@@ -5,6 +5,7 @@ import { setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import { bindPttIndicators, renderPttIndicator } from '../../PttIndicator';
 import { bindMicrophoneLevelMeter } from '../../../core/MicrophoneLevelMeter';
 import { audioDeviceError, populateAudioDeviceSelect, selectAudioDevice, selectedAudioDevice } from '../../../core/AudioDeviceService';
+import { recoverSavedMediaDevices } from '../../../core/mediaDeviceRecovery';
 import { MicrophoneTest } from '../../../core/MicrophoneTest';
 import { NoiseSuppressionControl } from '../NoiseSuppressionControl';
 import { AudioOutputControls } from '../AudioOutputControls';
@@ -463,6 +464,8 @@ export class VoiceVideoTab {
     });
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
+      // A saved device found again under a new ID is shown as chosen, not as unavailable.
+      recoverSavedMediaDevices(devices);
       if (!isCurrent()) return;
       const selectMic = container.querySelector<HTMLSelectElement>('#select-mic');
       const selectSpeaker = container.querySelector<HTMLSelectElement>('#select-speaker');

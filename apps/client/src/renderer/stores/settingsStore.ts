@@ -23,6 +23,7 @@ import {
   isNoiseSuppressionMode, resolveAudioOutput, restoreAudioOutputDevices, restoreNoiseSuppressionMode,
   type AudioOutputCategory, type AudioOutputDevices, type NoiseSuppressionMode,
 } from '../utils/audioPreferences';
+import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
@@ -69,6 +70,7 @@ function savedSettings(store: SettingsStore) {
     advancedAudioOutputs: store.advancedAudioOutputs,
     audioOutputDevices: store.audioOutputDevices,
     selectedCameraId: store.selectedCameraId,
+    mediaDeviceLabels: store.mediaDeviceLabels,
     maxUploadKbps: store.maxUploadKbps,
     maxDownloadKbps: store.maxDownloadKbps,
     userVolumes: store.userVolumes,
@@ -241,6 +243,8 @@ export class SettingsStore {
   public advancedAudioOutputs: boolean = false;
   public audioOutputDevices: AudioOutputDevices = { voice: null, screen: null, media: null };
   public selectedCameraId: string = '';
+  /** The name each chosen device had, to find it again when the system gives it another ID. */
+  public mediaDeviceLabels: Record<string, string> = {};
   public maxUploadKbps: number = 1000;
   public maxDownloadKbps: number = 2000;
   /**
@@ -355,6 +359,7 @@ export class SettingsStore {
     this.botUserPreferences = {};
     this.botLocalePreferences = {};
     this.autoEntryServerKeys = [];
+    this.mediaDeviceLabels = {};
     this.overlayHideStagePreviews = false;
     this.overlayHideInactiveParticipants = false;
     if (typeof localStorage === 'undefined') return;
@@ -401,6 +406,7 @@ export class SettingsStore {
           ? parsed.lastNoiseSuppressionMode : this.noiseSuppressionMode === 'off' ? 'rnnoise' : this.noiseSuppressionMode;
         this.advancedAudioOutputs = parsed.advancedAudioOutputs === true;
         this.audioOutputDevices = restoreAudioOutputDevices(parsed.audioOutputDevices);
+        this.mediaDeviceLabels = restoreMediaDeviceLabels(parsed.mediaDeviceLabels);
         if (typeof this.soundboardFolderPath !== 'string') {
           this.soundboardFolderPath = '';
         }

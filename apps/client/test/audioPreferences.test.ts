@@ -5,7 +5,9 @@ import {
   resolveAudioOutput, restoreAudioOutputDevices, restoreNoiseSuppressionMode,
   type AudioOutputPreferences,
 } from '../src/renderer/utils/audioPreferences';
-import { SettingsStore } from '../src/renderer/stores/settingsStore';
+import { SettingsStore, settingsStore } from '../src/renderer/stores/settingsStore';
+import { reconcileSavedMediaDevices, type ListedMediaDevice, type SavedMediaDevices } from '../src/renderer/utils/savedMediaDevices';
+import { captureMicrophone } from '../src/renderer/core/mediaDeviceRecovery';
 import { DEFAULT_CUSTOM_PROFILE } from '@monky/shared';
 import { customVideoFpsLimit, normalizeCustomQualityProfile } from '../src/renderer/utils/qualityProfileLimits';
 
@@ -312,4 +314,113 @@ test('store migration prioritizes an explicit engine regardless of JSON field or
     assert.equal(restored.advancedAudioOutputs, false);
     assert.deepEqual(restored.audioOutputDevices, { voice: null, screen: '', media: null });
   });
+});
+
+
+const BLUE_YETI = 'Microfone (2- Blue Yeti)';
+
+function savedDevices(overrides: Partial<SavedMediaDevices> = {}): SavedMediaDevices {
+  return {
+    selectedMicrophoneId: 'old-mic',
+    selectedSpeakerId: 'old-speaker',
+    audioOutputDevices: { voice: 'old-headset', screen: '', media: null },
+    selectedCameraId: 'old-camera',
+    mediaDeviceLabels: {
+      'old-mic': BLUE_YETI, 'old-speaker': 'Alto-falantes (Realtek)', 'old-headset': 'Fone (Jabra)', 'old-camera': 'HD Webcam',
+    },
+    ...overrides,
+  };
+}
+
+const connected: ListedMediaDevice[] = [
+  { kind: 'audioinput', deviceId: 'default', label: 'Padrão - Microfone (3- Blue Yeti)' },
+  // Plugged into another USB port: Windows numbers it again and Chromium lists it under a new ID.
+  { kind: 'audioinput', deviceId: 'new-mic', label: 'Microfone (3- Blue Yeti)' },
+  { kind: 'audioinput', deviceId: 'webcam-mic', label: 'HD Webcam' },
+  { kind: 'audiooutput', deviceId: 'new-speaker', label: 'Alto-falantes (Realtek)' },
+  { kind: 'audiooutput', deviceId: 'jabra-1', label: 'Fone (Jabra)' },
+  { kind: 'audiooutput', deviceId: 'jabra-2', label: 'Fone (Jabra)' },
+  { kind: 'videoinput', deviceId: 'new-camera', label: 'HD Webcam' },
+];
+
+test('a saved device listed under a new ID is found again by its name, of the same kind, only when unambiguous', () => {
+  const next = reconcileSavedMediaDevices(savedDevices(), connected);
+  assert.deepEqual(next, {
+    selectedMicrophoneId: 'new-mic',
+    selectedSpeakerId: 'new-speaker',
+    // Two headsets share the name: the choice is kept rather than guessed.
+    audioOutputDevices: { voice: 'old-headset', screen: '', media: null },
+    selectedCameraId: 'new-camera',
+    mediaDeviceLabels: {
+      'new-mic': 'Microfone (3- Blue Yeti)', 'new-speaker': 'Alto-falantes (Realtek)', 'old-headset': 'Fone (Jabra)', 'new-camera': 'HD Webcam',
+    },
+  });
+  assert.equal(reconcileSavedMediaDevices(next!, connected), null, 'A second pass changes nothing');
+  // Without media permission Chromium hides IDs and names: nothing can be judged absent.
+  assert.equal(reconcileSavedMediaDevices(savedDevices(), connected.map(device => ({ ...device, deviceId: '', label: '' }))), null);
+  // A choice saved before names were recorded waits for its device instead of becoming another one.
+  assert.equal(reconcileSavedMediaDevices(savedDevices({ mediaDeviceLabels: {} }), connected), null);
+});
+
+test('the name of each connected choice is recorded, and names of devices no longer chosen are dropped', () => {
+  const saved = savedDevices({
+    selectedMicrophoneId: 'new-mic', selectedSpeakerId: 'default', selectedCameraId: '',
+    audioOutputDevices: { voice: null, screen: null, media: null },
+    mediaDeviceLabels: { 'old-mic': BLUE_YETI },
+  });
+  assert.deepEqual(reconcileSavedMediaDevices(saved, connected)?.mediaDeviceLabels, { 'new-mic': 'Microfone (3- Blue Yeti)' });
+  withSettingsStorage(storage => {
+    const settings = new SettingsStore();
+    settings.mediaDeviceLabels = { 'new-mic': BLUE_YETI };
+    settings.save();
+    assert.deepEqual(new SettingsStore().mediaDeviceLabels, { 'new-mic': BLUE_YETI });
+    storage.setItem('monky_settings', JSON.stringify({ mediaDeviceLabels: { a: 42, default: 'Padrão', '': 'x', b: 'Mic' } }));
+    assert.deepEqual(new SettingsStore().mediaDeviceLabels, { b: 'Mic' });
+    storage.setItem('monky_settings', JSON.stringify({ mediaDeviceLabels: ['Mic'] }));
+    assert.deepEqual(new SettingsStore().mediaDeviceLabels, {});
+  });
+});
+
+test('opening the saved microphone follows it to its new ID and saves it, instead of using the default one', async (t) => {
+  const values = new Map<string, string>();
+  const storage: Pick<Storage, 'getItem' | 'setItem'> = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+  };
+  const originals = (['localStorage', 'navigator'] as const).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
+  t.after(() => {
+    for (const [name, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else Reflect.deleteProperty(globalThis, name);
+    }
+  });
+  const opened: string[] = [];
+  const stream = new EventTarget();
+  let devices: ListedMediaDevice[] = connected;
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { mediaDevices: {
+    enumerateDevices: async () => devices,
+    getUserMedia: async ({ audio }: { audio: MediaTrackConstraints }) => {
+      const requested = audio.deviceId;
+      const deviceId = typeof requested === 'object' && !Array.isArray(requested) && typeof requested.exact === 'string' ? requested.exact : '';
+      if (!devices.some(device => device.kind === 'audioinput' && device.deviceId === deviceId)) {
+        throw new DOMException('', 'OverconstrainedError');
+      }
+      opened.push(deviceId);
+      return stream;
+    },
+  } } });
+  Object.assign(settingsStore, savedDevices());
+
+  assert.equal(await captureMicrophone('old-mic', 'rnnoise'), stream);
+  assert.deepEqual(opened, ['new-mic'], 'The chosen microphone opens, not the system default');
+  assert.equal(settingsStore.selectedMicrophoneId, 'new-mic');
+  assert.equal(JSON.parse(values.get('monky_settings') ?? '{}').selectedMicrophoneId, 'new-mic', 'The new ID is saved');
+
+  // With no device of that name connected, the failure is left to the caller, which falls back and says so.
+  devices = connected.filter(device => device.deviceId !== 'new-mic');
+  settingsStore.selectedMicrophoneId = 'gone-mic';
+  settingsStore.mediaDeviceLabels = { 'gone-mic': 'Microfone (USB Audio)' };
+  await assert.rejects(captureMicrophone('gone-mic', 'rnnoise'), { name: 'OverconstrainedError' });
+  assert.equal(settingsStore.selectedMicrophoneId, 'gone-mic', 'A missing device stays chosen for when it returns');
 });

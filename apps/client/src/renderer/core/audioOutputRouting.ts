@@ -35,6 +35,11 @@ export function effectiveAudioOutput(route: AudioOutputRoute): string {
   return route === 'general' ? normalizeAudioOutputId(preferences.selectedSpeakerId) : resolveAudioOutput(preferences, route);
 }
 
+/** Whether a selection is moving the players right now: a device refusing then undoes it. */
+export function isSelectingAudioOutputs(): boolean {
+  return candidate !== null;
+}
+
 /** Players follow every change of output from registration until the returned function is called. */
 export function registerAudioOutputConsumer(apply: AudioOutputConsumer): () => void {
   consumers.add(apply);

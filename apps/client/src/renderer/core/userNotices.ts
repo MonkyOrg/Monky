@@ -68,6 +68,18 @@ export function bindUserNotices(): () => void {
       }
     }),
 
+    appEvents.on('voice.microphone_fallback', () => {
+      showInfoToast(t('voiceJoin.microphoneFallback'), 8000);
+    }),
+
+    appEvents.on('audio.output_fallback', () => {
+      showInfoToast(t('audioDevices.outputFallback'), 8000);
+    }),
+
+    appEvents.on('camera.device_fallback', () => {
+      showInfoToast(t('stage.cameraFallback'), 8000);
+    }),
+
     appEvents.on('audio.processing_error', () => {
       mediaFailure(t('audioNoise.title'), t('audioNoise.processingFailed'));
     }),
