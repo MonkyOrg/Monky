@@ -74,7 +74,7 @@ async function runAutomationSmoke(locale, sharedUrl) {
   let checks = 0;
   const check = (condition, description) => { if (!condition) throw new Error(description); checks++; };
   let snapshot = { enabled: true, url: 'http://127.0.0.1:45123/mcp', error: null, connections: [], audit: [] };
-  let changed, mutation;
+  let changed, mutation, rotations = 0;
   const api = {
     platform: 'win32', capabilities: { automation: true, nativeScreenAudio: false },
     getAutomationSnapshot: async () => snapshot,
@@ -85,6 +85,9 @@ async function runAutomationSmoke(locale, sharedUrl) {
         const connection = { ...input.connection, id: input.connection.id ?? crypto.randomUUID() };
         snapshot = { ...snapshot, connections: [...snapshot.connections.filter(item => item.id !== connection.id), connection] };
         result.credential = { id: connection.id, token: 'test-token-shown-once' };
+      } else if (input.action === 'rotate') {
+        rotations++;
+        result.credential = { id: input.id, token: 'rotated-token' };
       } else if (input.action === 'revoke') snapshot = { ...snapshot, connections: [] };
       else if (input.action === 'enable') snapshot = { ...snapshot, enabled: input.enabled };
       result.snapshot = snapshot;
@@ -277,8 +280,25 @@ async function runAutomationSmoke(locale, sharedUrl) {
   await frame();
   check(snapshot.connections.length === 1 && snapshot.connections[0].serverIds.length === 1, 'saving grants only the selected server and capability');
   check(!window.injected && !document.querySelector('.automation-list img'), 'external names render as escaped text');
-  const setup = [...document.querySelectorAll('.automation-setup pre')].at(-1)?.textContent;
-  check(setup?.includes('--bearer-token-env-var MONKY_MCP_') && setup.includes('$env:'), 'setup generates a valid PowerShell command with token environment authentication');
-  check(!!document.querySelector('[data-copy]') && !document.body.innerText.includes('automation.'), 'localized setup provides an accessible copy action');
+  const fields = [...document.querySelectorAll('.automation-setup .automation-copy-row code')].map(item => item.textContent);
+  check(fields.join() === `${snapshot.url},test-token-shown-once` && !document.querySelector('.automation-setup')?.textContent.includes('codex'), 'setup shows the client-neutral URL and bearer credential');
+  const copied = [];
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied.push(text); } } });
+  for (const key of ['url', 'token', 'prompt']) document.querySelector(`.automation-setup [data-copy="${key}"]`).click();
+  await frame();
+  check(copied[0] === snapshot.url && copied[1] === 'test-token-shown-once'
+    && copied[2].includes(snapshot.url) && copied[2].includes('Authorization: Bearer test-token-shown-once'), 'setup copies each value and a prompt with the URL and bearer header');
+  check(document.querySelectorAll('.automation-setup [data-copy]').length === 3 && !document.body.innerText.includes('automation.'), 'localized setup provides accessible copy actions');
+  const until = async condition => { for (let i = 0; i < 120 && !condition(); i++) await frame(); return condition(); };
+  document.querySelector('.automation-setup [data-modal-close]').click();
+  check(await until(() => !document.querySelector('.automation-setup')), 'setup closes');
+  document.querySelector('[data-action=rotate]').click();
+  check(await until(() => !!document.querySelector('.dialog-card [data-action=cancel]')), 'reconnecting asks for confirmation first');
+  document.querySelector('.dialog-card [data-action=cancel]').click();
+  check(await until(() => !document.querySelector('.dialog-card')) && rotations === 0 && !document.querySelector('.automation-setup'), 'cancelling keeps the current credential working');
+  document.querySelector('[data-action=rotate]').click();
+  check(await until(() => !!document.querySelector('.dialog-card [data-action=confirm]')), 'reconnect confirmation reopens');
+  document.querySelector('.dialog-card [data-action=confirm]').click();
+  check(await until(() => document.querySelector('.automation-setup')?.textContent.includes('rotated-token')) && rotations === 1, 'confirming rotates once and shows the new connection details');
   return checks;
 }
