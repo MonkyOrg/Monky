@@ -1,4 +1,5 @@
 import { EMOJI_CATALOG } from './emojiCatalog';
+import { accountStorage } from '../utils/accountStorage';
 
 export const RECENT_EMOJIS_KEY = 'monky.recent-emojis';
 export const MAX_RECENT_EMOJIS = 32;
@@ -20,13 +21,14 @@ export class RecentEmojis {
   private recent: string[] = [];
   private unsaved = false;
 
-  constructor(private readonly storage: () => EmojiStorage | undefined = () => globalThis.localStorage) {}
+  constructor(private readonly storage: () => EmojiStorage | undefined = () => (typeof localStorage === 'undefined' ? undefined : accountStorage)) {}
 
   public get(): string[] {
     if (this.unsaved) return [...this.recent];
     try {
       const raw = this.storage()?.getItem(RECENT_EMOJIS_KEY);
-      if (raw && raw.length <= 65536) this.recent = sanitizeRecentEmojis(JSON.parse(raw));
+      if (!raw) this.recent = [];
+      else if (raw.length <= 65536) this.recent = sanitizeRecentEmojis(JSON.parse(raw));
     } catch (error) {
       console.warn('[RecentEmojis] Could not read recent emojis', error);
     }

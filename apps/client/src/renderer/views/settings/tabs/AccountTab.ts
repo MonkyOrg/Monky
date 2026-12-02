@@ -413,7 +413,6 @@ export class AccountTab {
         this.detachIdentitySessions?.();
         this.detachIdentitySessions = null;
         container.querySelector('[data-settings-section="identity-sessions"]')?.remove();
-        if (connectionStore.guest) await sessionManager.removeAll();
         connectionStore.setIdentity(imported);
         connectionStore.loadUserProfile();
         // Connections already open stay signed in as before; when they reconnect, they sign in as this identity.

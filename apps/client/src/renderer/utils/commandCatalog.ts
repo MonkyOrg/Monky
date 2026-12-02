@@ -1,4 +1,5 @@
 import { getCommandPresentation, resolveBotLocale, type BotLocale, type SlashCommand } from '@monky/shared';
+import { accountStorage } from './accountStorage';
 
 export const COMMAND_USAGE_STORAGE_KEY = 'monky_bot_command_usage_v1';
 export const MAX_COMMAND_USAGE_SCOPES = 20;
@@ -76,7 +77,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function storageOrDefault(storage?: CommandUsageStorage): CommandUsageStorage | undefined {
   if (storage) return storage;
   try {
-    return typeof localStorage === 'undefined' ? undefined : localStorage;
+    return typeof localStorage === 'undefined' ? undefined : accountStorage;
   } catch {
     return undefined;
   }

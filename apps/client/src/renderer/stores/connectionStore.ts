@@ -5,6 +5,7 @@ import { LIMITS, VoiceMode, parseTrustedProxies, serverPublicKeySchema, type Ser
 import { favoritesStore } from './favoritesStore';
 import { settingsStore } from './settingsStore';
 import { isLoopbackHost, isSecureServer, sameServerAddress, serverAddressKey, setServerTransport, type ServerAddress } from '../utils/serverAddress';
+import { accountStorage, setGuestStorage } from '../utils/accountStorage';
 
 export interface SavedServer {
   host: string;
@@ -92,6 +93,10 @@ export class ConnectionStore {
   public savedAvatarBase64: string = '';
 
   constructor() {
+    this.loadAccountData();
+  }
+
+  private loadAccountData(): void {
     this.loadSavedServers();
     this.loadRailLayout();
     this.loadCreatedServers();
@@ -100,10 +105,9 @@ export class ConnectionStore {
   }
 
   public loadUserProfile(): void {
-    if (this.guest) return;
     try {
-      this.savedNickname = localStorage.getItem('monky_nickname') || '';
-      this.savedAvatarBase64 = localStorage.getItem('monky_avatar') || '';
+      this.savedNickname = accountStorage.getItem('monky_nickname') || '';
+      this.savedAvatarBase64 = accountStorage.getItem('monky_avatar') || '';
     } catch (e) {
       this.savedNickname = '';
       this.savedAvatarBase64 = '';
@@ -111,24 +115,19 @@ export class ConnectionStore {
   }
 
   public saveUserProfile(nickname: string, avatarBase64?: string | null): void {
-    if (this.guest) {
-      if (nickname) this.savedNickname = nickname;
-      if (avatarBase64 !== undefined) this.savedAvatarBase64 = avatarBase64 ?? '';
-      return;
-    }
     if (nickname) {
       this.savedNickname = nickname;
       try {
-        localStorage.setItem('monky_nickname', nickname);
+        accountStorage.setItem('monky_nickname', nickname);
       } catch (e) {}
     }
     if (avatarBase64 !== undefined) {
       this.savedAvatarBase64 = avatarBase64 || '';
       try {
         if (avatarBase64) {
-          localStorage.setItem('monky_avatar', avatarBase64);
+          accountStorage.setItem('monky_avatar', avatarBase64);
         } else {
-          localStorage.removeItem('monky_avatar');
+          accountStorage.removeItem('monky_avatar');
         }
       } catch (e) {}
     }
@@ -137,7 +136,7 @@ export class ConnectionStore {
   public loadSavedServers(): void {
     this.savedServers = [];
     try {
-      const raw = localStorage.getItem(ConnectionStore.SAVED_SERVERS_STORAGE_KEY);
+      const raw = accountStorage.getItem(ConnectionStore.SAVED_SERVERS_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         this.savedServers = Array.isArray(parsed)
@@ -343,7 +342,7 @@ export class ConnectionStore {
     if (!server || server.name === name) return;
     server.name = name;
     try {
-      localStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
+      accountStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
     } catch (e) {}
   }
 
@@ -378,7 +377,7 @@ export class ConnectionStore {
 
   public loadRailLayout(): void {
     try {
-      const raw = localStorage.getItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY);
+      const raw = accountStorage.getItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY);
       if (!raw) {
         this.railLayout = [];
       } else {
@@ -399,7 +398,7 @@ export class ConnectionStore {
   public saveRailLayout(): void {
     this.dissolveSmallFolders();
     try {
-      localStorage.setItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY, JSON.stringify(this.railLayout));
+      accountStorage.setItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY, JSON.stringify(this.railLayout));
     } catch (e) {}
   }
 
@@ -580,7 +579,7 @@ export class ConnectionStore {
 
   public loadCreatedServers(): void {
     try {
-      const raw = localStorage.getItem('monky_created_servers');
+      const raw = accountStorage.getItem('monky_created_servers');
       if (!raw) {
         this.createdServers = [];
         return;
@@ -639,7 +638,7 @@ export class ConnectionStore {
     }
     if (!changed) return;
     try {
-      localStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
+      accountStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
     } catch (e) {}
   }
 
@@ -684,7 +683,7 @@ export class ConnectionStore {
     this.createdServers = this.createdServers.slice(0, 10);
 
     try {
-      localStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
+      accountStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
     } catch (e) {}
     this.syncCreatedServersIntoSavedServers();
   }
@@ -692,17 +691,34 @@ export class ConnectionStore {
   public removeCreatedServer(id: string): void {
     this.createdServers = this.createdServers.filter((s) => s.id !== id);
     try {
-      localStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
+      accountStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
     } catch (e) {}
   }
 
   public setIdentity(identity: { publicKey: string; clientId: string; guest?: boolean; nickname?: string } | null): void {
-    this.guest = identity?.guest === true;
-    if (this.guest) { this.savedNickname = identity?.nickname ?? ''; this.savedAvatarBase64 = ''; }
+    const guest = identity?.guest === true;
+    if (guest !== this.guest) this.switchAccountStorage(guest, identity?.nickname);
     clientLog.info('IDENTITY', `Identity ${identity ? 'set' : 'cleared'}`);
     this.publicKey = identity?.publicKey || '';
     this.clientId = identity?.clientId || '';
     this.hasIdentity = !!identity;
+  }
+
+  /**
+   * A guest starts with nothing this device saved and keeps what it adds in
+   * memory only (`utils/accountStorage.ts`); leaving guest mode brings back
+   * what is saved here. The guest's name is its first profile.
+   */
+  private switchAccountStorage(guest: boolean, nickname?: string): void {
+    for (const server of this.savedServers) setServerTransport(server, false);
+    this.unsavedServerKeys.clear();
+    setGuestStorage(guest);
+    this.guest = guest;
+    if (guest && nickname) accountStorage.setItem('monky_nickname', nickname);
+    favoritesStore.load();
+    settingsStore.useGuestAccount(guest);
+    this.loadAccountData();
+    appEvents.emit('connection.saved_servers_changed');
   }
 
   /**
@@ -727,7 +743,7 @@ export class ConnectionStore {
       'monky_profile_at',
     ]) {
       try {
-        localStorage.removeItem(key);
+        accountStorage.removeItem(key);
       } catch (e) {}
     }
     appEvents.emit('connection.saved_servers_changed');
@@ -735,7 +751,7 @@ export class ConnectionStore {
 
   private saveSavedServers(): void {
     try {
-      localStorage.setItem(ConnectionStore.SAVED_SERVERS_STORAGE_KEY, JSON.stringify(this.savedServers));
+      accountStorage.setItem(ConnectionStore.SAVED_SERVERS_STORAGE_KEY, JSON.stringify(this.savedServers));
     } catch (e) {}
   }
 

@@ -674,5 +674,33 @@ async function runRegression(language) {
   await waitFor(() => !dialog(), () => 'Escape did not cancel guest logout');
   await logOut();
   check(localStorage.getItem('monky_nickname') === 'Previous permanent profile', 'Leaving a guest preserves the previous persistent account profile');
+
+  // A guest's servers, passwords and status live in memory only: the next
+  // guest on this device, after the page reloads, finds storage as it was.
+  const { settingsStore } = await import('/stores/settingsStore.ts');
+  connectionStore.setIdentity({ publicKey: 'self-key', clientId: 'self-client' });
+  connectionStore.addSavedServer({ host: 'saved.example', port: 3000, name: 'Saved', lastConnected: 1 });
+  settingsStore.appearOffline = true;
+  settingsStore.save();
+  const savedServers = localStorage.getItem('monky_saved_servers');
+  connectionStore.setIdentity({ publicKey: 'guest-a', clientId: 'guest-a', guest: true, nickname: 'Guest A' });
+  check(connectionStore.savedServers.length === 0 && !settingsStore.appearOffline && connectionStore.savedNickname === 'Guest A',
+    'A guest starts without the servers, status or profile saved on this device');
+  connectionStore.addSavedServer({ host: 'guest.example', port: 3001, name: 'Guest server', password: 'guest-secret', lastConnected: 2 });
+  connectionStore.saveUserProfile('Guest A renamed');
+  settingsStore.customStatus = { text: 'Guest status', color: '#5865f2', showEmoji: false, showTag: false };
+  settingsStore.customStatusActive = true;
+  settingsStore.vadSensitivity = 61;
+  settingsStore.save();
+  const stored = JSON.parse(localStorage.getItem('monky_settings'));
+  check(localStorage.getItem('monky_saved_servers') === savedServers && !JSON.stringify({ ...localStorage }).includes('guest-secret')
+    && localStorage.getItem('monky_nickname') === 'Previous permanent profile' && stored.customStatus == null && stored.appearOffline === true,
+    'Nothing a guest saves reaches storage, and the saved account settings stay as they were');
+  check(stored.vadSensitivity === 61 && settingsStore.customStatusActive && connectionStore.savedServers[0]?.host === 'guest.example',
+    'The guest keeps its own choices in memory while device preferences are still saved');
+  connectionStore.setIdentity({ publicKey: 'self-key', clientId: 'self-client' });
+  check(connectionStore.findSavedServer({ host: 'saved.example', port: 3000 }) && !connectionStore.findSavedServer({ host: 'guest.example', port: 3001 })
+    && settingsStore.appearOffline && !settingsStore.customStatusActive && settingsStore.vadSensitivity === 61,
+    'Leaving guest mode brings back what this device saved, without the guest servers or status');
   return checks;
 }

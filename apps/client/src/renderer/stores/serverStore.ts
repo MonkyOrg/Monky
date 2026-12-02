@@ -2,6 +2,7 @@ import { ChannelSummary, DEFAULT_PERMISSIONS, Permission, Role, ServerDetails, S
 import { appEvents, type AppEventBus } from '../core/EventBus';
 import { createActiveProxy } from '../core/activeProxy';
 import { clientLog } from '../core/ClientLogService';
+import { accountStorage } from '../utils/accountStorage';
 import type { ChannelCategory } from '@monky/shared';
 import { getChannelPermissions, hasChannelPermission, resolveLegacyMemberPermissions, resolveMemberPermissions, resolveRoleDenyMemberPermissions, resolveChannelPermissions, roleModelFor, withVoicePresence, channelTreeRoot, type ChannelAccessRules, type ChannelTreeRootItem, type RoleModel } from '@monky/shared';
 
@@ -161,7 +162,7 @@ export class ServerStore {
     const key = this.categoryCollapseKey();
     if (!key) return false;
     try {
-      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+      const stored: unknown = JSON.parse(accountStorage.getItem(key) ?? '[]');
       return Array.isArray(stored) && stored.includes(categoryId);
     } catch { return false; }
   }
@@ -175,11 +176,11 @@ export class ServerStore {
     const key = this.categoryCollapseKey();
     if (!key) return;
     try {
-      const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+      const stored: unknown = JSON.parse(accountStorage.getItem(key) ?? '[]');
       const ids = new Set<string>(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : []);
       if (ids.has(categoryId)) ids.delete(categoryId);
       else ids.add(categoryId);
-      localStorage.setItem(key, JSON.stringify([...ids]));
+      accountStorage.setItem(key, JSON.stringify([...ids]));
     } catch {
       clientLog.warn('SERVER_HOST', 'Could not persist category collapse state');
     }

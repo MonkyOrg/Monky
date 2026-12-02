@@ -13,6 +13,8 @@ import { isButtonLoading, setButtonLoading, withButtonLoading } from '../utils/b
 import { showConfirm } from './Dialog';
 import { acceptExportPassword, exportPasswordHint } from './exportPassword';
 import { lockedBlock } from '../utils/desktopOnly';
+import { connectionStore } from '../stores/connectionStore';
+import { sessionManager } from '../core/SessionManager';
 
 export interface IdentityInfo {
   publicKey: string;
@@ -344,6 +346,12 @@ export async function showIdentityImportDialog(): Promise<IdentityInfo | null> {
       try {
         const identity = await importCode();
         if (!identity) return;
+        // A guest leaves here, before the attached backup is applied: it belongs
+        // to the imported identity's storage, not to the guest's memory.
+        if (connectionStore.guest) {
+          await sessionManager.removeAll();
+          connectionStore.setIdentity(identity);
+        }
         let restoredScopes: BackupScope[] | undefined;
         let extrasFailed = false;
         if (identity.extras) {

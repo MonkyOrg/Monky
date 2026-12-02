@@ -144,6 +144,16 @@ function savedSettings(store: SettingsStore) {
 /** A saved setting: `settings.updated` names the ones whose value changed. */
 export type SettingsKey = keyof ReturnType<typeof savedSettings>;
 
+/**
+ * The settings that belong to the identity rather than to this device: logout
+ * forgets them, and a guest keeps its own in memory only.
+ */
+const ACCOUNT_SETTINGS = [
+  'autoEntryServerKeys', 'chatSoundServerOverrides', 'chatSoundChannelOverrides', 'botUserPreferences',
+  'botLocalePreferences', 'botDownloadConfirmationExceptions', 'appearOffline', 'brb', 'customStatus',
+  'customStatusActive', 'onboardingCompleted',
+] as const satisfies readonly SettingsKey[];
+
 /** Payload of `settings.updated`. */
 export interface SettingsUpdate {
   readonly keys: readonly SettingsKey[];
@@ -189,6 +199,17 @@ function joinFields(fields: ReadonlyMap<string, string | undefined>): string {
 /** What storage holds now; an unreadable storage holds nothing worth keeping. */
 function storedSettings(): string | null {
   try { return localStorage.getItem(STORAGE_KEY); } catch { return null; }
+}
+
+/** The stored settings, each serialized on its own; anything unreadable counts as none. */
+function storedFields(): Map<string, string | undefined> {
+  try {
+    const parsed: unknown = JSON.parse(storedSettings() ?? '{}');
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return new Map(Object.entries(parsed).map(([key, value]) => [key, JSON.stringify(value)]));
+    }
+  } catch { /* nothing readable is stored */ }
+  return new Map();
 }
 
 function restoreBotLocalePreferences(value: unknown): Record<string, BotLocale> {
@@ -345,9 +366,54 @@ export class SettingsStore {
   /** Each saved setting as last written or read: `save()` writes and announces only what differs. */
   private saved = new Map<SettingsKey, string | undefined>();
   private pendingSave: ReturnType<typeof setTimeout> | null = null;
+  /** A guest's account settings, kept here instead of in storage; `null` outside guest mode. */
+  private guestAccount: Map<SettingsKey, string | undefined> | null = null;
 
   constructor() {
     this.load(false);
+  }
+
+  /**
+   * Enters or leaves guest mode: a guest starts with the account settings at
+   * their defaults and never writes them; leaving reads the saved ones again.
+   * Device preferences are shared by both.
+   */
+  public useGuestAccount(guest: boolean): void {
+    this.flush();
+    this.guestAccount = guest ? new Map() : null;
+    this.resetAccountFields();
+    this.load();
+  }
+
+  /** The text `load()` reads: what is stored, with a guest's account settings in place of the saved ones. */
+  private settingsText(): string | null {
+    if (!this.guestAccount) return localStorage.getItem(STORAGE_KEY);
+    const fields = storedFields();
+    for (const key of ACCOUNT_SETTINGS) fields.set(key, this.guestAccount.get(key));
+    return joinFields(fields);
+  }
+
+  /** For a guest: its account settings stay in memory and storage keeps the ones saved here. */
+  private keepStoredAccount(fields: ReadonlyMap<string, string | undefined>): Map<string, string | undefined> {
+    const stored = storedFields();
+    const written = new Map(fields);
+    for (const key of ACCOUNT_SETTINGS) {
+      this.guestAccount?.set(key, fields.get(key));
+      written.set(key, stored.get(key));
+    }
+    return written;
+  }
+
+  /** Replaces the settings with those of a backup and reads them back; device-specific ones are already left out. */
+  public restore(settings: Record<string, unknown>): void {
+    const fields = new Map(Object.entries(settings).map(([key, value]) => [key, JSON.stringify(value)]));
+    localStorage.setItem(STORAGE_KEY, joinFields(this.guestAccount ? this.keepStoredAccount(fields) : fields));
+    this.load();
+  }
+
+  /** The settings as they are in use, for a backup. */
+  public toBackup(): unknown {
+    return JSON.parse(joinFields(serializeFields(savedSettings(this))));
   }
 
   public load(notify = true): void {
@@ -368,7 +434,7 @@ export class SettingsStore {
     this.overlayHideInactiveParticipants = false;
     if (typeof localStorage === 'undefined') return;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = this.settingsText();
       if (raw) {
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -675,18 +741,26 @@ export class SettingsStore {
    * audio, video, language and shortcuts.
    */
   public clearAccountData(): void {
-    this.autoEntryServerKeys = [];
-    this.chatSoundServerOverrides = {};
-    this.chatSoundChannelOverrides = {};
-    this.botUserPreferences = {};
-    this.botLocalePreferences = {};
-    this.botDownloadConfirmationExceptions = [];
-    this.appearOffline = false;
-    this.brb = false;
-    this.customStatus = null;
-    this.customStatusActive = false;
-    this.onboardingCompleted = false;
+    this.resetAccountFields();
     this.save();
+  }
+
+  private resetAccountFields(): void {
+    // Typed by ACCOUNT_SETTINGS: a setting added to the list without a default here does not compile.
+    const defaults: Pick<SettingsStore, (typeof ACCOUNT_SETTINGS)[number]> = {
+      autoEntryServerKeys: [],
+      chatSoundServerOverrides: {},
+      chatSoundChannelOverrides: {},
+      botUserPreferences: {},
+      botLocalePreferences: {},
+      botDownloadConfirmationExceptions: [],
+      appearOffline: false,
+      brb: false,
+      customStatus: null,
+      customStatusActive: false,
+      onboardingCompleted: false,
+    };
+    Object.assign(this, defaults);
   }
 
   public retainAutoEntryServers(servers: readonly AutoEntryServerAddress[]): void {
@@ -991,7 +1065,7 @@ export class SettingsStore {
       this.limitCustomProfile();
       const changed = this.diff();
       keys = changed.keys;
-      const json = joinFields(changed.fields);
+      const json = joinFields(this.guestAccount ? this.keepStoredAccount(changed.fields) : changed.fields);
       // Only a different text is written: an unchanged save costs no write,
       // while what storage holds from older versions is still rewritten.
       if (storedSettings() !== json) localStorage.setItem(STORAGE_KEY, json);

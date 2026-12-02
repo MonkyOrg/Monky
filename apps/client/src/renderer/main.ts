@@ -26,6 +26,7 @@ import { chatStore } from './stores/chatStore';
 import { connectionStore } from './stores/connectionStore';
 import { dmStore } from './stores/dmStore';
 import { initProfileSync } from './core/profileSync';
+import { forgetAccountData } from './core/accountData';
 import { bindDmNotifications } from './core/dmNotifications';
 import { serverStore } from './stores/serverStore';
 import { settingsStore } from './stores/settingsStore';
@@ -232,6 +233,10 @@ class App {
     // could not be opened is never replaced on its own (#490): the onboarding
     // offers to try again, import or explicitly create another one.
     connectionStore.hasIdentity = identityStatus.state === 'ready';
+    // Without any identity, what is saved here belongs to no one: it was left
+    // by a guest of an older version, which wrote to storage, and must not
+    // reach whoever enters next.
+    if (identityStatus.state === 'missing') forgetAccountData();
 
     let webBackupClientId: string | undefined;
     if (!connectionStore.hasIdentity) {

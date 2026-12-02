@@ -4,12 +4,13 @@ import { clientLog } from './ClientLogService';
 import { connectionStore } from '../stores/connectionStore';
 import { dmStore } from '../stores/dmStore';
 import { getAvatarUrl, resolveImageUrl } from '../utils/avatar';
+import { accountStorage } from '../utils/accountStorage';
 
 /**
  * Nickname and avatar travel with the identity (#743 follow-up): every device
  * of the same identity converges on the newest choice, and friends see it in
  * their DMs. The main process keeps the shared profile; this module keeps the
- * local copy (localStorage) in step with it.
+ * local copy (account storage) in step with it.
  */
 
 const STAMPS_KEY = 'monky_profile_at';
@@ -25,7 +26,7 @@ interface ProfileStamps {
 
 function readStamps(): ProfileStamps {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STAMPS_KEY) || '{}') as Partial<ProfileStamps>;
+    const parsed = JSON.parse(accountStorage.getItem(STAMPS_KEY) || '{}') as Partial<ProfileStamps>;
     return {
       nicknameAt: typeof parsed.nicknameAt === 'number' && parsed.nicknameAt > 0 ? parsed.nicknameAt : 0,
       avatarAt: typeof parsed.avatarAt === 'number' && parsed.avatarAt > 0 ? parsed.avatarAt : 0,
@@ -37,7 +38,7 @@ function readStamps(): ProfileStamps {
 
 function writeStamps(stamps: ProfileStamps): void {
   try {
-    localStorage.setItem(STAMPS_KEY, JSON.stringify(stamps));
+    accountStorage.setItem(STAMPS_KEY, JSON.stringify(stamps));
   } catch {
     // Without stamps the local values only seed an empty profile; nothing breaks.
   }
@@ -45,7 +46,7 @@ function writeStamps(stamps: ProfileStamps): void {
 
 export function clearProfileStamps(): void {
   try {
-    localStorage.removeItem(STAMPS_KEY);
+    accountStorage.removeItem(STAMPS_KEY);
   } catch {
     // Nothing to clear.
   }
