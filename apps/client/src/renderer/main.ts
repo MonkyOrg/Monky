@@ -31,6 +31,7 @@ import { serverStore } from './stores/serverStore';
 import { settingsStore } from './stores/settingsStore';
 import { voiceStore } from './stores/voiceStore';
 import { joinInviteModal } from './views/JoinInviteModal';
+import { openServerInvite } from './views/openServerInvite';
 import { addServerModal } from './views/addServer/AddServerModal';
 import { MainView } from './views/MainView';
 import { HomeView } from './views/home/HomeView';
@@ -345,7 +346,7 @@ class App {
             clientLog.warn('CONNECTION', 'Invalid server invitation');
             reportError(t('invite.invalidLink'));
           } else {
-            await joinInviteModal.open(pending.invite);
+            await openServerInvite(pending.invite);
           }
         }
       } catch (error: unknown) {

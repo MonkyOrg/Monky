@@ -73,6 +73,16 @@ enter it if the server requires one.
 With the password included, recipients do not need a separate address, port
 or password: just the invitation and confirmation in the app.
 
+To take someone straight to a channel, right-click the channel and choose
+**Copy channel link**. This link never carries the password. For someone who
+already has the server saved in Monky, it works like clicking the server icon
+on the rail: it opens the server, without the confirmation, and goes straight
+to the channel. Someone who does not have the server yet goes through the
+confirmation above and reaches the channel after joining. A voice channel opens
+the room without joining the call. If the channel was deleted or the person
+has no access to it, Monky says so and stays on the server, without revealing
+which case it is. Earlier versions of Monky open only the server.
+
 Data stays in the fragment after `#`, not in an HTTP query to the website.
 This is encoding, not encryption: anyone with a password-bearing invitation
 can use that password. The HTTPS certificate belongs to the official website;

@@ -486,10 +486,17 @@ export const en: TranslationMap = {
   'invite.cardSent': 'You sent an invite to join a server',
   'invite.cardEventReceived': "You've been invited to an event",
   'invite.cardEventSent': 'You sent an invite to an event',
+  'invite.cardChannelReceived': "You've received a link to a channel",
+  'invite.cardChannelSent': 'You sent a link to a channel',
   'invite.cardCompose': 'Server invitation',
   'invite.cardComposeEvent': 'Event invitation',
+  'invite.cardComposeChannel': 'Channel link',
   'invite.cardJoin': 'Join',
   'invite.cardJoinLabel': 'Join the server {name}',
+  'invite.cardOpenChannel': 'Open channel',
+  'invite.cardOpenChannelLabel': 'Open the channel on the server {name}',
+  'invite.channelHint': 'This link opens a channel after joining. Channel access rules still apply.',
+  'channelLink.unavailable': "This channel no longer exists or you don't have access to it.",
 
   // ── Server monitor (ServerMonitorModal.ts) ───────────────────────────────
   'serverMonitor.title': 'Server Monitor',
@@ -2604,6 +2611,9 @@ export const en: TranslationMap = {
   'chatSound.none': 'Mute',
   'channelMenu.notifications': 'Message notifications',
   'channelMenu.markAsRead': 'Mark as read',
+  'channelMenu.copyLink': 'Copy channel link',
+  'channelMenu.linkCopied': 'Channel link copied!',
+  'channelMenu.linkCopyFailed': 'Could not copy the channel link.',
   'keybind.space': 'Space',
 
   // ── Onboarding Wizard ────────────────────────────────────────────────

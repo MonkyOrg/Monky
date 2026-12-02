@@ -448,10 +448,17 @@ export const ptBR = {
   'invite.cardSent': 'Você enviou um convite para um servidor',
   'invite.cardEventReceived': 'Você recebeu um convite para um evento',
   'invite.cardEventSent': 'Você enviou um convite para um evento',
+  'invite.cardChannelReceived': 'Você recebeu um link para um canal',
+  'invite.cardChannelSent': 'Você enviou um link para um canal',
   'invite.cardCompose': 'Convite para um servidor',
   'invite.cardComposeEvent': 'Convite para um evento',
+  'invite.cardComposeChannel': 'Link para um canal',
   'invite.cardJoin': 'Entrar',
   'invite.cardJoinLabel': 'Entrar no servidor {name}',
+  'invite.cardOpenChannel': 'Abrir canal',
+  'invite.cardOpenChannelLabel': 'Abrir o canal no servidor {name}',
+  'invite.channelHint': 'Este link abre um canal depois de entrar. As permissões do canal continuam valendo.',
+  'channelLink.unavailable': 'Esse canal não existe mais ou você não tem acesso a ele.',
 
   // ── Monitor do servidor (ServerMonitorModal.ts) ──────────────────────────
   'serverMonitor.title': 'Monitor do Servidor',
@@ -2566,6 +2573,9 @@ export const ptBR = {
   'chatSound.none': 'Silenciar',
   'channelMenu.notifications': 'Notificações de mensagem',
   'channelMenu.markAsRead': 'Marcar como lido',
+  'channelMenu.copyLink': 'Copiar link do canal',
+  'channelMenu.linkCopied': 'Link do canal copiado!',
+  'channelMenu.linkCopyFailed': 'Não foi possível copiar o link do canal.',
   'keybind.space': 'Espaço',
 
   // ── Onboarding Wizard ────────────────────────────────────────────────

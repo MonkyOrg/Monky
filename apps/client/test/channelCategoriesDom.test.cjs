@@ -1113,6 +1113,59 @@ async function regression(locale) {
   store.setServerDetails(details, user);
   view.renderChannels();
 
+  {
+    // Channel links: copied from the channel menu, opened by the server view on screen.
+    const [{ sessionManager }, { connectionStore }, { requestChannelOpen, takeChannelRequest }, { serverInviteFromLink }, { voiceStore }] = await Promise.all([
+      import('/core/SessionManager.ts'), import('/stores/connectionStore.ts'), import('/core/serverLinks.ts'),
+      import('/views/ServerInviteCard.ts'), import('/stores/voiceStore.ts'),
+    ]);
+    const serverKey = `302a300506032b6570032100${'ab'.repeat(32)}`;
+    const saved = { host: '203.0.113.7', port: 3000, name: 'Server', lastConnected: 1, password: 'fixture-only-password', serverKey };
+    connectionStore.savedServers.push(saved);
+    const original = { getActive: sessionManager.getActive, getActiveKey: sessionManager.getActiveKey, isHome: sessionManager.isHome };
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async value => { copied = value; } } });
+    sessionManager.getActive = () => ({ key: 'server', client: { getHttpBaseUrl: () => 'http://203.0.113.7:3000' }, serverStore: store, participants: participantManager });
+    sessionManager.getActiveKey = () => 'server';
+    sessionManager.isHome = () => false;
+    try {
+      view.channels.openChannelMenu('text', 10, 10);
+      const copyLink = menuItems().find(item => menuLabel(item) === t('channelMenu.copyLink'));
+      check(copyLink && !copyLink.disabled, 'every channel offers to copy its link');
+      copyLink.click();
+      await flush();
+      const invite = serverInviteFromLink(copied);
+      check(invite?.channelId === 'text' && invite.host === saved.host && invite.port === saved.port && invite.name === details.name
+        && invite.serverKey === serverKey && !Object.hasOwn(invite, 'password'),
+      'the copied link names the channel, the server and its pinned key, never the password');
+      check(document.querySelector('.chat-copy-toast-label')?.textContent === t('channelMenu.linkCopied'), 'copying confirms with the shared toast');
+
+      // This view binds only its sidebar; the app routes `navigation.channel_requested` here.
+      const open = (sessionKey, channelId) => { requestChannelOpen(sessionKey, channelId); view.openRequestedChannel(); };
+      const requestsBefore = requests.length;
+      open('server', 'voice');
+      check(view.activeContentView === 'stage' && view.viewedVoiceChannelId === 'voice' && !voiceStore.currentVoiceChannelId
+        && requests.length === requestsBefore, 'a voice room link shows the room without joining the call');
+      check(takeChannelRequest('server') === null, 'the request is handed over once');
+
+      open('server', 'gone');
+      check([...document.querySelectorAll('.chat-copy-toast')].some(toast => toast.textContent.includes(t('channelLink.unavailable'))),
+        'a channel that is gone or hidden is explained the same way');
+
+      open('elsewhere', 'text');
+      check(view.viewedVoiceChannelId === 'voice' && takeChannelRequest('elsewhere') === null,
+        'a link for another server neither opens here nor waits to surface on a later visit');
+    } finally {
+      Object.assign(sessionManager, original);
+      if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+      else delete navigator.clipboard;
+      connectionStore.savedServers.splice(connectionStore.savedServers.indexOf(saved), 1);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.querySelectorAll('.chat-copy-toast').forEach(toast => toast.remove());
+    }
+  }
+
   // Reordering is a pointer drag: synthetic pointer events drive its real handlers,
   // aimed through elementFromPoint like a user would.
   const pointAt = (element, yRatio = 0.5) => {

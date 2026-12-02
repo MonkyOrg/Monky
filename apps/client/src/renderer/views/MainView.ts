@@ -9,6 +9,7 @@ import { ProtocolRequestError } from '../core/NetworkClient';
 import { sessionManager } from '../core/SessionManager';
 import { isForegroundEvent } from '../core/sessionRouting';
 import { isVoiceAdmissionPending, joinCallOnSession, rejoinCallOnSession } from '../core/serverConnection';
+import { takeChannelRequest } from '../core/serverLinks';
 import { participantManager } from '../core/ParticipantManager';
 import { accessSignature, serverStore } from '../stores/serverStore';
 import { voiceStore } from '../stores/voiceStore';
@@ -281,6 +282,7 @@ export class MainView {
     }
     this.mountServerTools();
     this.finishLayout(navigating);
+    this.openRequestedChannel();
   }
 
   private renderHomeShell(): void {
@@ -455,6 +457,7 @@ export class MainView {
     let lastPermissionMuted = voiceStore.permissionMuted;
     let lastVoiceChannelId = voiceStore.currentVoiceChannelId;
     this.unbindEvents.push(
+      appEvents.on('navigation.channel_requested', () => this.openRequestedChannel()),
       appEvents.on('server.updated', () => {
         this.renderChannels();
         this.renderMembers();
@@ -785,6 +788,30 @@ export class MainView {
     this.footer.updateVoiceConnectionRow();
   }
 
+  /**
+   * The channel a link pointed at, on the server now on screen. A voice room
+   * shows its stage without joining: entering a call stays the person's click.
+   * A channel that is gone and one this member cannot see answer the same,
+   * so the link reveals nothing about a private channel.
+   */
+  private openRequestedChannel(): void {
+    const sessionKey = sessionManager.getActiveKey();
+    if (!sessionKey || sessionManager.isHome() || !serverStore.serverDetails) return;
+    const channelId = takeChannelRequest(sessionKey);
+    if (!channelId) return;
+    const channel = serverStore.getChannel(channelId);
+    if (!channel) {
+      reportError(t('channelLink.unavailable'));
+      return;
+    }
+    if (channel.type !== 'VOICE') this.activateTextChannel(channelId);
+    else {
+      // The chat of another room would sit next to this one's stage.
+      if (this.voiceChatChannelId !== channelId) this.closeVoiceChannelChat(false);
+      this.showVoiceRoom(channelId);
+    }
+  }
+
   private activateTextChannel(channelId: string): void {
     this.channels.clearTextChannelDragHover();
     this.viewedVoiceChannelId = null;
@@ -801,12 +828,18 @@ export class MainView {
   private openVoiceChannelChat(channelId: string): void {
     const channel = serverStore.getChannel(channelId);
     if (channel?.type !== 'VOICE' || !serverStore.hasPermission(Permission.READ_MESSAGES, channelId)) return;
+    this.showVoiceRoom(channelId, true);
+  }
+
+  /** A voice room's stage on screen, joined or not, with its chat when asked or when that is the one open. */
+  private showVoiceRoom(channelId: string, withChat = false): void {
+    // Decided before the stage takes over: on a compact layout it closes the chat it replaces.
+    const chat = withChat || this.voiceChatChannelId === channelId;
     this.viewedVoiceChannelId = channelId;
     this.viewedVoiceSessionKey = sessionManager.getActiveKey();
-    this.voiceChatChannelId = channelId;
     this.setActiveContentView('stage');
     this.voiceStageView?.setChannel(channelId);
-    this.mountVoiceChannelChat(channelId, true);
+    if (chat) this.mountVoiceChannelChat(channelId, true);
     this.responsive.showContent();
     this.renderChannels();
     this.updateScreenShareNotice();

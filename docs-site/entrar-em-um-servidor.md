@@ -73,6 +73,16 @@ ela: quem entra a informa se o servidor exigir.
 Com a senha incluída, não é necessário receber endereço, porta ou senha
 separadamente: basta o convite e a confirmação no aplicativo.
 
+Para levar alguém direto a um canal, clique com o botão direito no canal e
+escolha **Copiar link do canal**. Esse link nunca leva a senha. Para quem já
+tem o servidor salvo no Monky, ele funciona como clicar no ícone do servidor no
+trilho: abre o servidor, sem a confirmação, e vai direto ao canal. Quem ainda
+não tem o servidor passa pela confirmação acima e chega ao canal depois de
+entrar. Um canal de voz abre a sala sem entrar na chamada. Se o canal tiver
+sido apagado ou se a pessoa não tiver acesso a ele, o Monky avisa e fica no
+servidor, sem revelar qual é o caso. Versões anteriores do Monky abrem só o
+servidor.
+
 Os dados ficam no fragmento após `#`, não em uma consulta ao site. Isso é
 codificação, não criptografia: qualquer pessoa com um convite que inclua
 senha poderá usá-la. O certificado HTTPS é o do site oficial; não é preciso

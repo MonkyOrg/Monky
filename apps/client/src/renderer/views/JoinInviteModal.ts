@@ -1,5 +1,6 @@
 import { LIMITS, getNicknameIssue, normalizeNickname, serverInviteSchema, type ServerInvite } from '@monky/shared';
 import { getServerSessionForAddress, openServerSession, updateSessionAvatar } from '../core/serverConnection';
+import { requestChannelOpen } from '../core/serverLinks';
 import { connectionStore } from '../stores/connectionStore';
 import { recordProfileChange } from '../core/profileSync';
 import { clientLog } from '../core/ClientLogService';
@@ -38,6 +39,7 @@ export class JoinInviteModal {
         </div>
         <p>${escapeHtml(t('invite.review', { name: invite.name ?? 'Monky' }))}</p>
         ${invite.eventId ? `<p>${escapeHtml(t('community.invitedEventHint'))}</p>` : ''}
+        ${invite.channelId ? `<p>${escapeHtml(t('invite.channelHint'))}</p>` : ''}
         <dl style="display: grid; grid-template-columns: auto 1fr; gap: 8px; margin: 0;">
           <dt>${t('connection.hostLabel')}</dt><dd style="overflow-wrap: anywhere; margin: 0;" data-invite-host>${escapeHtml(invite.tls ? `wss://${invite.host}` : invite.host)}</dd>
           <dt>${t('connection.portLabel')}</dt><dd style="margin: 0;" data-invite-port>${invite.port}</dd>
@@ -145,11 +147,13 @@ export class JoinInviteModal {
           });
           await updateSessionAvatar(invite.host, invite.port, avatar);
         }
-        const eventSession = invite.eventId ? getServerSessionForAddress(invite.host, invite.port) : undefined;
+        const session = getServerSessionForAddress(invite.host, invite.port);
+        const eventSession = invite.eventId ? session : undefined;
         if (invite.eventId && !eventSession) throw new Error(t('community.loadError'));
         joined = true;
         shell.close('api');
         if (invite.eventId && eventSession) eventSession.community.requestOpenEvent(invite.eventId);
+        if (invite.channelId && session) requestChannelOpen(session.key, invite.channelId);
         await window.api.maximize?.().catch(() => clientLog.warn('APP', 'Could not maximize after joining the invited server'));
       } catch (error: unknown) {
         clientLog.warn('CONNECTION', 'Could not join the invited server');

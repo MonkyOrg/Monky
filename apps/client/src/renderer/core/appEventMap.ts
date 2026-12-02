@@ -51,6 +51,8 @@ export interface AppEvents extends ServerMessageEvents {
   'session.background_activity': { key: string };
   'session.voice_context_updated': { key: string };
   'navigation.home': void;
+  /** A link asked to open a channel; see `takeChannelRequest`. */
+  'navigation.channel_requested': void;
   'connection.saved_servers_changed': void;
   'connection.saved_server_online': SavedServer;
   'connection.manual_disconnect': { key: string };

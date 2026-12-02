@@ -69,6 +69,8 @@ or `monky://#~…`), read as the desktop app reads it: Light joins the invitatio
 address, uses the invitation's password when `MONKY_LIGHT_PASSWORD` is not set
 and, if the invitation carries the server's identity key, expects that key.
 That is how Light joins again a server whose key changed (see below).
+A channel link enters only the server: Light ignores the link's channel, and
+the call is still chosen with `--channel`, the `join` command or the tray.
 
 Output consists of JSON events, including `authenticated` with the server name
 and the channel list, and `channels-changed` whenever that list changes.

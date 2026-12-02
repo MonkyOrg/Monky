@@ -1,4 +1,4 @@
-import { MessageType, Permission, type ChannelSummary, type ClientMessageArgs } from '@monky/shared';
+import { MessageType, Permission, isInviteChannelId, type ChannelSummary, type ClientMessageArgs } from '@monky/shared';
 import { categoryModal } from '../CategoryModal';
 import '../channelCategories.css';
 import { html, trustedHtml } from '../../utils/html';
@@ -8,6 +8,7 @@ import { networkClient } from '../../core/NetworkClient';
 import { sessionManager } from '../../core/SessionManager';
 import { participantManager, type ParticipantViewModel } from '../../core/ParticipantManager';
 import { markChannelsRead } from '../../core/readState';
+import { serverLink } from '../../core/serverLinks';
 import { isViewingCallServer } from '../../core/voiceControls';
 import { serverStore } from '../../stores/serverStore';
 import { voiceStore } from '../../stores/voiceStore';
@@ -16,7 +17,7 @@ import { settingsStore, type ChatSoundMode } from '../../stores/settingsStore';
 import { createChannelModal } from '../CreateChannelModal';
 import { editChannelModal } from '../EditChannelModal';
 import { showInfoToast } from '../CopyToast';
-import { errorMessage, reportError } from '../../utils/feedback';
+import { copyText, errorMessage, reportError } from '../../utils/feedback';
 import { contextMenu, type ContextMenuEntry } from '../ContextMenu';
 import { showConfirm } from '../Dialog';
 import { showVoicePermissionDenied, warnIfMoveBlocked } from '../../utils/channelAccess';
@@ -929,6 +930,24 @@ export class ChannelSidebar {
         label: t('channelMenu.notifications'),
         icon: 'notifications',
         onClick: () => this.openChannelNotificationMenu(channelId, x, y),
+      });
+    }
+
+    const session = sessionManager.getActive();
+    if (channel && session && isInviteChannelId(channelId)) {
+      items.push({
+        label: t('channelMenu.copyLink'),
+        icon: 'link',
+        onClick: () => {
+          let link: string;
+          try {
+            link = serverLink(session.client, serverStore.serverDetails?.name, { channelId });
+          } catch (error: unknown) {
+            reportError(t('channelMenu.linkCopyFailed'), { log: 'APP', error });
+            return;
+          }
+          void copyText(link, { copied: t('channelMenu.linkCopied'), failed: t('channelMenu.linkCopyFailed') });
+        },
       });
     }
 
