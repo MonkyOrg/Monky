@@ -11876,6 +11876,19 @@ button.member-live-badge:focus-visible {
   padding: 20px 24px;
 }
 
+/* Inside a settings page the dialog becomes the page: no card of its own, and the page's title size. */
+.modal-step--panel > .modal-card {
+  width: 100% !important;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.modal-step--panel > .modal-card > .modal-header :is(h1, h2, .modal-title) {
+  font-size: 16px;
+}
+
 /* Over a whole card the dialog scrolls itself, as it did on its own; the step clips nothing. */
 .modal-step:not(.modal-step--panel) {
   overflow: visible;
@@ -12066,6 +12079,14 @@ button.member-live-badge:focus-visible {
 .modal-title {
   font-size: 18px;
   font-weight: 700;
+}
+
+/* A dialog titled by a bare heading gets the same title, never the browser's 24 px default. */
+.modal-header :is(h1, h2) {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
 .modal-close-btn {
