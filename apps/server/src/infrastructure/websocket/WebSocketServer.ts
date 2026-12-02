@@ -351,6 +351,8 @@ export class WebSocketServer {
     this.sfuManager.setHealthListener((sessionId, channelId, transportHealth) =>
       this.sfuSignaling.transportHealthChanged(sessionId, channelId, transportHealth));
     this.sfuManager.setWorkerLostListener(() => this.sfuSignaling.sfuWorkerLost());
+    this.sfuManager.setProducersClosedListener((channelId, producerIds) =>
+      this.sfuSignaling.notifyProducersClosed(channelId, producerIds));
     if (selectorService) {
       this.botSelectors = new BotSelectorHandler(selectorService, this.channelService, this.userService, {
         sessions: () => this.sessions.values(),

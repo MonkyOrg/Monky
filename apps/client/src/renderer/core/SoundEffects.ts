@@ -6,8 +6,7 @@ import joinVoiceUrl from '../assets/sounds/Entrando_Na_Call.wav';
 import leaveVoiceUrl from '../assets/sounds/Saindo_Da_Call.wav';
 import { settingsStore } from '../stores/settingsStore';
 import { t, type TranslationKey } from '../i18n';
-import { setAudioOutputSink } from './AudioOutputSink';
-import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutputRouting';
+import { effectiveAudioOutput, registerAudioOutputConsumer, routeToOutput } from './audioOutputRouting';
 
 export const SOUND_EFFECT_TYPES = [
   'mic_mute', 'mic_unmute', 'deafen', 'undeafen', 'join_voice', 'leave_voice',
@@ -119,7 +118,7 @@ export class SoundEffectManager {
    * sound effects respect the user's choice instead of the OS default.
    */
   private applySink(audio: HTMLAudioElement): Promise<void> {
-    return setAudioOutputSink(audio, effectiveAudioOutput('general'));
+    return routeToOutput(audio, effectiveAudioOutput('general'));
   }
 
   /** Moves every preloaded cue and the tone context to the general output. */
@@ -127,7 +126,7 @@ export class SoundEffectManager {
     for (const audio of Object.values(this.audioMap)) {
       if (audio) await this.applySink(audio);
     }
-    if (this.toneCtx) await setAudioOutputSink(this.toneCtx, effectiveAudioOutput('general'));
+    if (this.toneCtx) await routeToOutput(this.toneCtx, effectiveAudioOutput('general'));
   }
 
   /**
@@ -152,7 +151,7 @@ export class SoundEffectManager {
    */
   private withRunningToneCtx(schedule: (ctx: AudioContext, now: number) => void): void {
     const ctx = this.ensureToneCtx();
-    void setAudioOutputSink(ctx, effectiveAudioOutput('general'))
+    void routeToOutput(ctx, effectiveAudioOutput('general'))
       .then(async () => {
         if (ctx.state === 'suspended') await ctx.resume();
         if (ctx.state !== 'closed') schedule(ctx, ctx.currentTime);

@@ -318,11 +318,16 @@ export class RemoteScreenPresentations {
     });
   }
 
+  /** The volume chosen for this publisher's screen, in percent, before the master output level. */
+  private screenVolume(call: Call, entry: Presentation): number {
+    return settingsStore.getScreenAudioVolume(entry.publisherSessionId,
+      call.context.participants.get(entry.publisherSessionId)?.user.clientId);
+  }
+
   private audioPreferences(call: Call, entry: Presentation) {
     return {
       sinkId: entry.sinkId, muted: voiceStore.getEffectiveDeafened() || voiceStore.isScreenAudioMuted(entry.publisherSessionId),
-      volume: Math.min(2, settingsStore.getScreenAudioVolume(entry.publisherSessionId,
-        call.context.participants.get(entry.publisherSessionId)?.user.clientId) / 100 * settingsStore.outputVolume / 100),
+      volume: Math.min(2, this.screenVolume(call, entry) / 100 * settingsStore.outputVolume / 100),
     };
   }
 
@@ -385,7 +390,8 @@ export class RemoteScreenPresentations {
       if (entry.browser) {
         if (entry.audioTrack) {
           this.mediaRouter.setScreenAudioMuted(entry.publisherSessionId, muted);
-          this.mediaRouter.setScreenAudioVolume(entry.publisherSessionId, volume * 100);
+          // The router applies the master output level itself; `volume` already includes it.
+          this.mediaRouter.setScreenAudioVolume(entry.publisherSessionId, this.screenVolume(call, entry));
         }
         await entry.browser.setMuted(muted);
       } else {

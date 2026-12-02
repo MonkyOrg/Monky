@@ -13,7 +13,8 @@ import { updateRtpSenderParameters } from '../rtpSenderParameters';
 import type { MicrophoneChange, Rollback, VoiceTransport } from '../VoiceTransport';
 import type { CallStatsSample, LinkStatsSample } from '../voiceQuality';
 import {
-  cameraTransceiver, closeLink, hasUnnegotiatedSenders, microphoneTransceiver, type PeerLink, type PeerNegotiation,
+  cameraTransceiver, closeLink, hasUnnegotiatedSenders, microphoneTransceiver, releaseHeldOffer,
+  type PeerLink, type PeerNegotiation,
 } from './PeerLink';
 import { P2pRecovery } from './P2pRecovery';
 
@@ -67,6 +68,13 @@ export class P2pMeshTransport implements VoiceTransport {
    * allow too, and it keeps a buggy or hostile peer from growing it forever.
    */
   private static readonly MAX_PENDING_ICE_CANDIDATES = 256;
+  /**
+   * How long the impolite side of a collision waits for the peer to answer its
+   * offer. A polite peer rolls back and answers within a round trip; with no
+   * answer by then, our offer never reached its current connection, and only
+   * the peer's own offer can still connect the two of us.
+   */
+  private static readonly HELD_OFFER_GRACE_MS = 4000;
 
   public readonly mode = 'p2p';
   public readonly peers = new Map<string, PeerLink>();
@@ -378,19 +386,32 @@ export class P2pMeshTransport implements VoiceTransport {
     if (signalType !== 'offer' && signalType !== 'answer' && signalType !== 'candidate') return;
 
     let link = this.peers.get(fromSessionId);
+    if (link && signalType === 'offer' && this.isFromRebuiltConnection(link, payload) && !this.holdsOwnOffer(link)) {
+      // The peer rebuilt its connection (a rejoin, a hard reconnect): nothing
+      // negotiated with the old one carries over, so it is answered afresh.
+      this.retire(link);
+      link = undefined;
+    }
     if (!link && signalType === 'offer') {
       await this.connect(fromSessionId, false);
       link = this.peers.get(fromSessionId);
     }
     if (!link) return;
+    await this.negotiate(link, payload, false);
+  }
 
-    const peer = link;
+  /**
+   * Applies a signal on its link and sends whatever it leaves owed.
+   * `yieldOwnOffer` takes an offer even over our own unanswered one.
+   */
+  private async negotiate(peer: PeerLink, payload: WebRtcSignalPayload, yieldOwnOffer: boolean): Promise<void> {
+    const { fromSessionId, signalType } = payload;
     try {
       // Every description names the connection it belongs to (PeerLink.subscriptionId).
       if ((signalType === 'offer' || signalType === 'answer') && !payload.subscriptionId) return;
       // Candidates share the queue of descriptions, so none reaches the
       // connection ahead of the description it follows (R-VOICE-7).
-      const changed = await this.runTask(peer, () => this.applySignal(peer, payload));
+      const changed = await this.runTask(peer, () => this.applySignal(peer, payload, yieldOwnOffer));
       if (!changed || !this.isCurrent(peer)) return;
       this.host.applyQuality();
       // Follow-up offers must run outside the incoming-description queue.
@@ -402,21 +423,71 @@ export class P2pMeshTransport implements VoiceTransport {
     }
   }
 
-  private async applySignal(link: PeerLink, payload: WebRtcSignalPayload): Promise<boolean> {
+  /** The offer comes from another connection of the peer than the one this link negotiated with. */
+  private isFromRebuiltConnection(link: PeerLink, payload: WebRtcSignalPayload): boolean {
+    return !!link.remoteSubscriptionId && !!payload.subscriptionId && payload.subscriptionId !== link.remoteSubscriptionId;
+  }
+
+  /** As the impolite side of a collision, the link keeps its own offer for now. */
+  private holdsOwnOffer(link: PeerLink): boolean {
+    return !link.isPolite && (link.makingOffer || link.pc.signalingState !== 'stable');
+  }
+
+  /**
+   * Holds an offer dropped in a collision until the peer answers ours. Our
+   * offer can be lost for good — sent while the peer was offline or still
+   * being admitted, or to a connection it has since rebuilt — and then the
+   * peer waits for our answer while we wait for theirs. The deadline is not
+   * pushed back by later offers, so the wait stays bounded.
+   */
+  private holdOffer(link: PeerLink, payload: WebRtcSignalPayload): void {
+    link.heldOffer = payload;
+    if (link.heldOfferTimer) return;
+    link.heldOfferTimer = setTimeout(() => {
+      link.heldOfferTimer = undefined;
+      void this.acceptHeldOffer(link);
+    }, P2pMeshTransport.HELD_OFFER_GRACE_MS);
+  }
+
+  private async acceptHeldOffer(link: PeerLink): Promise<void> {
+    const offer = link.heldOffer;
+    // An answer already on its way through the queue may still settle the collision.
+    await this.runTask(link, async () => {});
+    if (!offer || link.heldOffer !== offer || !this.isCurrent(link) || !this.host.isPeerInCall(link.peerSessionId)) return;
+    clientLog.warn('WEBRTC', `No answer from ${link.peerSessionId} to our offer; taking theirs instead`);
+    if (!this.isFromRebuiltConnection(link, offer)) {
+      await this.negotiate(link, offer, true);
+      return;
+    }
+    // Candidates of the held offer wait in the queue; they belong to the new link.
+    const candidates = link.candidateQueue.splice(0);
+    this.retire(link);
+    await this.connect(link.peerSessionId, false);
+    const fresh = this.peers.get(link.peerSessionId);
+    if (!fresh) return;
+    fresh.candidateQueue.push(...candidates);
+    await this.negotiate(fresh, offer, false);
+  }
+
+  private async applySignal(link: PeerLink, payload: WebRtcSignalPayload, yieldOwnOffer = false): Promise<boolean> {
     if (!this.isCurrent(link)) return false;
     const { fromSessionId, signalType, sdp, candidate } = payload;
     try {
       if (signalType === 'offer' && sdp) {
+        // A held offer is only taken while it is still the one held.
+        if (yieldOwnOffer && link.heldOffer !== payload) return false;
         const offerCollision = link.makingOffer || link.pc.signalingState !== 'stable';
         // The impolite side keeps its own offer; the candidates that follow
-        // the dropped one are then expected not to apply.
-        link.ignoreOffer = offerCollision && !link.isPolite;
+        // the dropped one wait with it.
+        link.ignoreOffer = offerCollision && !link.isPolite && !yieldOwnOffer;
         if (link.ignoreOffer) {
           console.log(`[WebRTC] Impolite peer ignoring offer collision from ${fromSessionId}`);
+          this.holdOffer(link, payload);
           return false;
         }
+        releaseHeldOffer(link);
         if (offerCollision) {
-          console.log(`[WebRTC] Polite peer rolling back for offer from ${fromSessionId}`);
+          console.log(`[WebRTC] ${link.isPolite ? 'Polite' : 'Impolite'} peer rolling back for offer from ${fromSessionId}`);
         }
         const negotiation: PeerNegotiation = {};
         link.negotiation = negotiation;
@@ -428,6 +499,7 @@ export class P2pMeshTransport implements VoiceTransport {
         if (!this.isCurrent(link) || link.negotiation !== negotiation) return false;
         await link.pc.setRemoteDescription(new RTCSessionDescription(sdp));
         if (!this.isCurrent(link) || link.negotiation !== negotiation) return false;
+        link.remoteSubscriptionId = payload.subscriptionId;
         await this.flushCandidates(link);
 
         const microphone = this.host.microphone();
@@ -461,14 +533,21 @@ export class P2pMeshTransport implements VoiceTransport {
         return await this.sendAnswer(link, negotiation);
       } else if (signalType === 'answer' && sdp) {
         if (link.pc.signalingState === 'have-local-offer') {
-          link.ignoreOffer = false;
+          // The connection whose offer we held rolled it back to answer ours.
+          // The candidates held with that offer may name its discarded ICE
+          // credentials, so their failures are expected while they flush.
+          const heldOfferAnswered = !!link.heldOffer && link.heldOffer.subscriptionId === payload.subscriptionId;
+          if (heldOfferAnswered) releaseHeldOffer(link);
+          link.ignoreOffer = heldOfferAnswered;
           await link.pc.setRemoteDescription(new RTCSessionDescription(sdp));
           if (!this.isCurrent(link)) return false;
+          link.remoteSubscriptionId = payload.subscriptionId;
           await this.flushCandidates(link);
+          link.ignoreOffer = false;
           return true;
         }
       } else if (signalType === 'candidate' && candidate) {
-        if (link.pc.remoteDescription?.type) await this.addCandidate(link, candidate);
+        if (link.pc.remoteDescription?.type && !link.heldOffer) await this.addCandidate(link, candidate);
         else this.queueCandidate(link, candidate);
       }
     } catch (err) {
@@ -481,7 +560,7 @@ export class P2pMeshTransport implements VoiceTransport {
     return false;
   }
 
-  /** Holds a candidate until the first remote description arrives, within a bound (R-VOICE-7). */
+  /** Holds a candidate until the description it follows applies, within a bound (R-VOICE-7). */
   private queueCandidate(link: PeerLink, candidate: RTCIceCandidateInit): void {
     if (link.candidateQueue.length < P2pMeshTransport.MAX_PENDING_ICE_CANDIDATES) {
       link.candidateQueue.push(candidate);

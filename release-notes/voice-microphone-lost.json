@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Se o microfone for desconectado no meio da chamada, o Monky agora avisa e passa a usar o microfone padrão. Quando o microfone escolhido volta, a chamada volta a usá-lo sozinha.",
+  "en": "If your microphone is unplugged mid-call, Monky now lets you know and switches to the default microphone. When your chosen microphone comes back, the call switches back to it on its own."
+}

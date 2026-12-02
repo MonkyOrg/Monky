@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O volume do áudio de uma tela compartilhada agora aplica o volume geral uma vez só. Antes, com o volume geral em 50%, você ouvia a tela a 25%.",
+  "en": "Shared screen audio now applies the master volume only once. Previously, with master volume at 50%, you heard the screen at 25%."
+}

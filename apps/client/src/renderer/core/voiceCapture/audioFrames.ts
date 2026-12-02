@@ -21,6 +21,22 @@ export function downmix(planes: readonly Float32Array[], frames: number): Float3
   return mono;
 }
 
+/**
+ * Applies the input volume and the voice gate to one transmitted chunk in place. A gate
+ * that changes ramps across the chunk, so opening or closing it never clicks, and the
+ * chunk keeps its size (VOICE_CHUNK_SIZE): silence is written as zeros, never skipped.
+ */
+export function applyTransmitGain(samples: Float32Array, gain: number, gateFrom: number, gateTo: number): void {
+  if (gateFrom === gateTo) {
+    const scale = gain * gateTo;
+    if (scale === 0) samples.fill(0);
+    else if (scale !== 1) for (let index = 0; index < samples.length; index++) samples[index] *= scale;
+    return;
+  }
+  const step = (gateTo - gateFrom) / samples.length;
+  for (let index = 0; index < samples.length; index++) samples[index] *= gain * (gateFrom + step * (index + 1));
+}
+
 /** Converts a continuous signal to 48 kHz by linear interpolation, keeping phase across chunks. */
 export class LinearResampler {
   private rate = VOICE_SAMPLE_RATE;

@@ -78,7 +78,7 @@ const profile = (width = 1280, height = 720, fps = 60) => ({
 });
 const cancelled = () => new DOMException('Modeled operation was cancelled.', 'AbortError');
 
-function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false, commandResult = () => undefined, capabilities = {
+function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false, commandResult = () => undefined, mediaRouter, capabilities = {
   capture: true, captureAudio: true, receive: true, backend: 'libobs-amf', reason: null,
 } } = {}) {
   const appBus = new EventEmitter();
@@ -252,7 +252,7 @@ function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false
     window: { api }, document: { createElement: () => new Video(), body: { append: element => elements.set(element.id, element) } },
     MediaStream: Stream, navigator,
   });
-  const controller = new exports.NativeScreenController(() => visibleContext, async stream => { retired.push(stream); });
+  const controller = new exports.NativeScreenController(() => visibleContext, async stream => { retired.push(stream); }, mediaRouter);
   const attachRemote = () => participants.set('publisher', { user: { sessionId: 'publisher', clientId: 'remote-client' },
     voiceState: { channelId: 'room', nativeScreenShares: [remote] }, remoteScreenStreams: new Map() });
   const local = async (selection = input) => {
@@ -359,6 +359,25 @@ test('a codec refusal that reaches the call is reported as unsupported, not as t
   for (const listener of f.networkListeners) listener(`message.${shared.MessageType.SFU_NEW_PRODUCER}`, producer);
   for (let i = 0; i < 10; i++) await tick();
   assert.equal(f.controller.getWatchState('publisher', f.remote.shareId)?.reason, 'unsupported');
+});
+
+test('Chromium screen audio gets the per-user volume once; the router applies the master level itself', async t => {
+  const volumes = [];
+  const mediaRouter = {
+    routeScreenAudioTrack() {}, setScreenAudioMuted() {},
+    setScreenAudioVolume: (sessionId, volume) => { volumes.push([sessionId, volume]); },
+    async cleanupScreenAudio() {},
+  };
+  const f = fixture(t, { receiver: 'chromium', allowBrowser: true, mediaRouter });
+  f.audio({ volume: 150, outputVolume: 50 });
+  f.watching(true);
+  await f.controller.sync();
+  f.browsers[0].options.onTrack({ kind: 'audio', stop() {} });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(volumes.at(-1), ['publisher', 150]);
+  f.audio({ volume: 80, outputVolume: 200 });
+  await f.controller.updateAudio();
+  assert.deepEqual(volumes.at(-1), ['publisher', 80], 'The master output level must not be applied twice.');
 });
 
 for (const failure of ['capabilities', 'watch']) {

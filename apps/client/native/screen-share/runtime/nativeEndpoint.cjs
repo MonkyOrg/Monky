@@ -161,13 +161,15 @@ class NativeScreenEndpoint {
         });
         this.transport = new NativeP2pTransport(this.broker, error => this.report(error), {
           audioPublication: source.audio,
-          preparePeer: async (peerId, remoteSessionId) => {
+          preparePeer: async (peerId, remoteSessionId, attempt) => {
             if (this.role === 'publish') await this.commands.request('peer.configureBitrate', peerId, {
               startBitrateBps: Math.min(5000000, this.profile.maxBitrateKbps * 1000),
               maxBitrateBps: this.profile.maxBitrateKbps * 1000,
             });
             else await this.commands.request('peer.configureVideoPlayout', peerId, { minimumDelayMs: 0 });
             this.abort.signal.throwIfAborted();
+            // A closed attempt must not mark a later connection of the same remote as prepared.
+            if (this.connections.get(remoteSessionId) !== attempt) throw cancelled();
             this.peerReady(remoteSessionId).resolve();
           },
         });
@@ -543,10 +545,22 @@ class NativeScreenEndpoint {
     assert.ok(!this.connections.has(remoteSessionId));
     if (this.role === 'receive') assert.equal(remoteSessionId, this.publisherSessionId);
     await this.broker.setRoster(remoteSessionId, this.role === 'receive' ? [this.source.shareId] : []);
-    this.connections.set(remoteSessionId, configuration);
+    // Each connection attempt is its own object, so late work of a closed attempt can recognize itself.
+    const attempt = { ...configuration };
+    this.connections.set(remoteSessionId, attempt);
     let peerId;
-    try { peerId = await this.transport.connect(remoteSessionId, configuration); }
-    catch (error) { this.peerReady(remoteSessionId).reject(error); throw error; }
+    try { peerId = await this.transport.connect(remoteSessionId, attempt); }
+    catch (error) {
+      // closePeer() already rejected and removed a closed attempt's readiness; recreating it here
+      // would leave a stale entry that refuses (or prematurely admits) the next connection's CONTROL.
+      if (this.connections.get(remoteSessionId) === attempt) {
+        this.connections.delete(remoteSessionId);
+        this.peerReadiness.get(remoteSessionId)?.reject(error);
+        this.peerReadiness.delete(remoteSessionId);
+        this.refreshCapture();
+      }
+      throw error;
+    }
     if (this.role === 'receive') {
       if (this.audio) {
         await this.broker.setAudioMuted(remoteSessionId, this.source.shareId, this.audioMuted);

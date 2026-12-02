@@ -5,6 +5,7 @@ import { applyAudioDevice } from './applyAudioDevice';
 import { audioProcessor } from './AudioProcessor';
 import { routeAudioOutputs } from './audioOutputRouting';
 import { refreshSavedMediaDevices } from './mediaDeviceRecovery';
+import { appEvents } from './EventBus';
 import {
   AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, resolveAudioOutput,
   type AudioOutputPreferences, type NoiseSuppressionMode,
@@ -103,6 +104,8 @@ export async function selectAudioDevice(kind: AudioDeviceKind, deviceId: string,
     settingsStore.selectedMicrophoneId = deviceId;
     settingsStore.save();
     void refreshSavedMediaDevices();
+    // The person chose a microphone: the call no longer waits for an earlier one to return.
+    fallbackCall = null;
   } catch (error) {
     settingsStore.selectedMicrophoneId = previous;
     if (applied) {
@@ -116,6 +119,113 @@ export async function selectAudioDevice(kind: AudioDeviceKind, deviceId: string,
   } finally {
     selecting = false;
   }
+}
+
+let microphoneRecovery: Promise<void> | null = null;
+let recoveryRequested = false;
+/** A loss the person has not been told about yet: the first failed recovery reports it. */
+let lossUnreported = false;
+/** The call runs on the system default because `deviceId`, the chosen microphone, went away. */
+let fallbackCall: { channelId: string; sessionKey: string | null; deviceId: string } | null = null;
+
+function requestMicrophoneRecovery(): void {
+  if (microphoneRecovery) {
+    recoveryRequested = true;
+    return;
+  }
+  microphoneRecovery = recoverMicrophone().finally(() => {
+    microphoneRecovery = null;
+    if (!recoveryRequested) return;
+    recoveryRequested = false;
+    requestMicrophoneRecovery();
+  });
+}
+
+function isCurrentCall(channelId: string, sessionKey: string | null): boolean {
+  return voiceStore.currentVoiceChannelId === channelId && voiceStore.voiceSessionKey === sessionKey;
+}
+
+/**
+ * Captures a microphone that ended mid-call again, through the same switch as a selection:
+ * the chosen device, else the system default. The fallback is never saved as the preference,
+ * and the call returns to the chosen device as soon as it is connected again.
+ */
+async function recoverMicrophone(): Promise<void> {
+  const reportLoss = lossUnreported;
+  lossUnreported = false;
+  const channelId = voiceStore.currentVoiceChannelId;
+  // A selection in progress replaces the microphone by itself.
+  if (selecting || !channelId) return;
+  const sessionKey = voiceStore.voiceSessionKey;
+  if (!audioProcessor.hasLostMicrophone()) {
+    await returnToChosenMicrophone(channelId, sessionKey);
+    return;
+  }
+  const preferred = settingsStore.selectedMicrophoneId;
+  const wasFallback = fallbackCall !== null;
+  for (const deviceId of preferred ? [preferred, ''] : ['']) {
+    try {
+      await (applyLiveDevice ?? applyAudioDevice)('input', deviceId);
+    } catch (error) {
+      // Leaving the call or a selection superseded the recovery.
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      continue;
+    }
+    if (!isCurrentCall(channelId, sessionKey)) return;
+    if (audioProcessor.hasLostMicrophone()) continue;
+    if (deviceId === preferred) {
+      fallbackCall = null;
+      // Back on the chosen device at once is seamless; anything else is news.
+      if (!reportLoss) appEvents.emit('voice.microphone_recovered', { outcome: 'restored' });
+      else if (wasFallback) appEvents.emit('voice.microphone_recovered', { outcome: 'returned' });
+    } else {
+      fallbackCall = { channelId, sessionKey, deviceId: preferred };
+      if (!wasFallback || !reportLoss) appEvents.emit('voice.microphone_recovered', { outcome: 'fallback' });
+    }
+    return;
+  }
+  if (reportLoss && isCurrentCall(channelId, sessionKey)) appEvents.emit('voice.microphone_disconnected');
+}
+
+/** A device change while the call runs on the default: the chosen microphone may be back. */
+async function returnToChosenMicrophone(channelId: string, sessionKey: string | null): Promise<void> {
+  const fallback = fallbackCall;
+  if (!fallback) return;
+  if (fallback.channelId !== channelId || fallback.sessionKey !== sessionKey
+    || fallback.deviceId !== settingsStore.selectedMicrophoneId) {
+    fallbackCall = null;
+    return;
+  }
+  const inputs = (await navigator.mediaDevices.enumerateDevices())
+    .filter((device) => device.kind === 'audioinput' && device.deviceId).map((device) => device.deviceId);
+  // Without media permission Chromium hides device IDs: then trying is the only way to know.
+  if (inputs.length && !inputs.includes(fallback.deviceId)) return;
+  if (selecting || fallbackCall !== fallback || !isCurrentCall(channelId, sessionKey)) return;
+  try {
+    await (applyLiveDevice ?? applyAudioDevice)('input', fallback.deviceId);
+  } catch {
+    // Still not usable: the call stays on the default until the next device change.
+    return;
+  }
+  if (fallbackCall !== fallback || !isCurrentCall(channelId, sessionKey)) return;
+  fallbackCall = null;
+  appEvents.emit('voice.microphone_recovered', { outcome: 'returned' });
+}
+/**
+ * Follows the call's microphone when it ends under the call, and retries at each
+ * device change while none could be opened. Only the main window binds it.
+ */
+export function bindMicrophoneRecovery(): () => void {
+  const devices = new AbortController();
+  const offLost = appEvents.on('audio.microphone_lost', () => {
+    lossUnreported = true;
+    requestMicrophoneRecovery();
+  });
+  navigator.mediaDevices?.addEventListener('devicechange', requestMicrophoneRecovery, { signal: devices.signal });
+  return () => {
+    offLost();
+    devices.abort();
+  };
 }
 
 export async function selectAudioOutputPreferences(next: AudioOutputPreferences, signal?: AbortSignal): Promise<void> {

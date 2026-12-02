@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Quem é expulso ou cai durante uma movimentação entre salas não aparece mais como fantasma na sala de destino, e mover alguém para a sala onde já está não mostra mais um erro falso.",
+  "en": "Members kicked or disconnected during a move between rooms no longer linger as ghosts in the destination room, and moving someone to the room they are already in no longer shows a false error."
+}

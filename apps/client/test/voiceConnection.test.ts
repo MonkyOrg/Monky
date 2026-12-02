@@ -5,6 +5,7 @@ import { ParticipantManager } from '../src/renderer/core/ParticipantManager';
 import { NetworkClient, ProtocolRequestError } from '../src/renderer/core/NetworkClient';
 import { SfuClientEngine } from '../src/renderer/core/webrtc/SfuClientEngine';
 import { RemoteMediaRouter } from '../src/renderer/core/webrtc/RemoteMediaRouter';
+import { effectiveAudioOutput, registerAudioOutputConsumer } from '../src/renderer/core/audioOutputRouting';
 import { RemoteVadMonitor } from '../src/renderer/core/webrtc/RemoteVadMonitor';
 import { settingsStore } from '../src/renderer/stores/settingsStore';
 import { VoiceStore, voiceStore } from '../src/renderer/stores/voiceStore';
@@ -1239,6 +1240,98 @@ test('a saved speaker that is no longer connected plays voice on its new ID or o
   assert.equal(router.getAudioElement('peer')?.sinkId, '');
   assert.equal(fallbacks.length, 1, 'The fallback is announced once');
   assert.equal(settingsStore.selectedSpeakerId, 'gone-speaker', 'The choice is kept for when the device returns');
+});
+
+test('a chosen speaker that is not connected plays the call on the system default and returns when plugged in', async (t) => {
+  const connected = new Set<string>();
+  const sinkFor = (id: string) => {
+    if (id && !connected.has(id)) throw new DOMException('Requested device not found', 'NotFoundError');
+    return id;
+  };
+  let plays = 0;
+  class SinkElement extends AudioElement {
+    sinkId = '';
+    async setSinkId(id: string) { this.sinkId = sinkFor(id); }
+    override async play() { plays++; }
+  }
+  const contexts: SinkContext[] = [];
+  class SinkContext {
+    state = 'running';
+    sinkId: string | { type: string };
+    destination = {};
+    constructor(options: { sinkId: string | { type: string } }) {
+      this.sinkId = options.sinkId;
+      contexts.push(this);
+    }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+    createAnalyser() {
+      return { context: this, fftSize: 1024, connect() {}, disconnect() {}, getFloatTimeDomainData(values: Float32Array) { values.fill(0); } };
+    }
+    async setSinkId(id: string) { this.sinkId = sinkFor(id); }
+    async close() { this.state = 'closed'; }
+  }
+  const mediaDevices = Object.assign(new EventTarget(), {
+    enumerateDevices: async () => ['default', ...connected].map(deviceId => ({ kind: 'audiooutput', deviceId })),
+  });
+  const restoreMediaGlobals: Array<() => void> = [];
+  for (const [key, value] of Object.entries({
+    document: { createElement: () => new SinkElement(), body: { appendChild() {} } },
+    MediaStream: Stream, AudioContext: SinkContext, navigator: { mediaDevices },
+  })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    restoreMediaGlobals.push(() => { if (previous) Object.defineProperty(globalThis, key, previous); else Reflect.deleteProperty(globalThis, key); });
+  }
+  const previousSettings = {
+    selectedSpeakerId: settingsStore.selectedSpeakerId,
+    advancedAudioOutputs: settingsStore.advancedAudioOutputs,
+    userVolumes: settingsStore.userVolumes,
+  };
+  let notices = 0;
+  const offNotice = appEvents.on('audio.output_fallback', () => { notices++; });
+  const router = new RemoteMediaRouter(() => new ParticipantManager());
+  // The call follows connected outputs the way WebRtcManager registers it.
+  const unfollowOutputs = registerAudioOutputConsumer(() =>
+    router.setOutputDeviceIds(effectiveAudioOutput('voice'), effectiveAudioOutput('screen')));
+  t.after(() => {
+    try {
+      offNotice();
+      unfollowOutputs();
+      router.closeAllMedia();
+      Object.assign(settingsStore, previousSettings);
+    } finally {
+      for (const restore of restoreMediaGlobals.reverse()) restore();
+    }
+  });
+  settingsStore.selectedSpeakerId = 'usb-headset';
+  settingsStore.advancedAudioOutputs = false;
+  settingsStore.userVolumes = {};
+  const settle = async () => { for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setImmediate(resolve)); };
+  const voice = router.ensureVoiceAudioElement('peer', new MediaStream([{ id: 'microphone', kind: 'audio', stop() {} } as MediaStreamTrack]));
+  await settle();
+
+  assert.equal(plays, 1, 'the call still plays when its saved speaker was unplugged');
+  assert.equal(contexts[0].sinkId, '', 'the voice graph falls back to the system default instead of staying silent');
+  assert.equal(voice.sinkId, '');
+  assert.equal(notices, 1, 'the person is told once why the sound moved');
+
+  connected.add('usb-headset');
+  mediaDevices.dispatchEvent(new Event('devicechange'));
+  await settle();
+  assert.equal(contexts[0].sinkId, 'usb-headset', 'plugging the speaker back moves the call to it');
+  assert.equal(voice.sinkId, 'usb-headset');
+
+  connected.delete('usb-headset');
+  mediaDevices.dispatchEvent(new Event('devicechange'));
+  await settle();
+  assert.equal(contexts[0].sinkId, '', 'unplugging it mid-call moves the call to the system default');
+  assert.equal(notices, 2, 'a new absence is announced again');
+  router.closeAllMedia();
+  connected.add('usb-headset');
+  mediaDevices.dispatchEvent(new Event('devicechange'));
+  await settle();
+  assert.equal(contexts[0].sinkId, '', 'a closed call stops following device changes');
 });
 
 test('screen audio opt-in and 0–200% volume stay independent of voice deafen in the shared P2P/SFU router', (t) => {

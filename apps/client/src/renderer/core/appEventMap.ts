@@ -94,6 +94,13 @@ export interface AppEvents extends ServerMessageEvents {
   'voice.microphone_failed': { error: string };
   /** The saved microphone could not be opened, and the call uses the system default instead. */
   'voice.microphone_fallback': void;
+  /**
+   * A microphone lost mid-call is captured again: on the system default instead of the chosen one
+   * (`fallback`), on the chosen one after a failure (`restored`), or back on the chosen one (`returned`).
+   */
+  'voice.microphone_recovered': { outcome: 'fallback' | 'restored' | 'returned' };
+  /** The microphone ended mid-call and none could replace it: the call goes on without one. */
+  'voice.microphone_disconnected': void;
   'voice.microphone_updated': void;
   'voice.mode_switched': { mode: VoiceMode };
   'voice.ping_updated': number | null;
@@ -127,10 +134,12 @@ export interface AppEvents extends ServerMessageEvents {
   /** The shared window was closed or the system stopped the capture; carries the share id. */
   'local.screen_ended_externally': string;
   'audio.processing_error': void;
-  /** A saved output device is not connected: sound plays on the system default until it returns. */
+  /** A chosen output device is not connected: sound plays on the system default until it returns. */
   'audio.output_fallback': void;
   /** The saved camera could not be opened, and the system default camera is used instead. */
   'camera.device_fallback': void;
+  /** The call's physical microphone ended under it (unplugged, disabled by the system). */
+  'audio.microphone_lost': void;
   'camera.state_changed': CameraState;
   'camera.effects_error': CameraEffectError;
   'camera.publication_failed': unknown;

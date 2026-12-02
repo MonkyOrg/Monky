@@ -403,7 +403,8 @@ async function runRegression(language) {
   const setSinkId = HTMLMediaElement.prototype.setSinkId;
   const previousSpeaker = settingsStore.selectedSpeakerId;
   HTMLMediaElement.prototype.setSinkId = async function(id) {
-    if (id === 'broken-media') throw new DOMException('Speaker unavailable', 'NotFoundError');
+    // A connected device that refuses (a missing one falls back to the system default instead).
+    if (id === 'broken-media') throw new DOMException('Speaker refused', 'NotAllowedError');
   };
   settingsStore.selectedSpeakerId = 'broken-media';
   document.querySelectorAll('.chat-copy-toast').forEach(item => item.remove());

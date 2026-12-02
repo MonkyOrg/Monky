@@ -62,6 +62,7 @@ import { bindAutomation } from './core/automation/bridge';
 import { adoptCallAfterSignIn, bindVoiceEvents, callBeforeSignIn, resumeCallAfterSignIn } from './core/voiceEvents';
 import { syncSavedServer } from './core/savedServerSync';
 import { bindUserNotices } from './core/userNotices';
+import { bindMicrophoneRecovery } from './core/AudioDeviceService';
 import { bindTraySync } from './core/traySync';
 import { bindKeybindActions } from './core/keybindActions';
 import { bindViewportSize } from './utils/viewport';
@@ -442,6 +443,7 @@ class App {
       }),
       bindCameraPublication(),
       bindUserNotices(),
+      bindMicrophoneRecovery(),
     ];
     window.addEventListener('pagehide', () => unbindOnPageHide.forEach(unbind => unbind()), { once: true });
 

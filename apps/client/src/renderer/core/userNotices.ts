@@ -80,8 +80,19 @@ export function bindUserNotices(): () => void {
       showInfoToast(t('stage.cameraFallback'), 8000);
     }),
 
+    appEvents.on('voice.microphone_disconnected', () => {
+      mediaFailure(t('voiceJoin.microphoneLostTitle'), t('voiceJoin.microphoneDisconnected'), retryMicrophone);
+    }),
+
     appEvents.on('audio.processing_error', () => {
       mediaFailure(t('audioNoise.title'), t('audioNoise.processingFailed'));
+    }),
+
+    appEvents.on('voice.microphone_recovered', ({ outcome }: { outcome: 'fallback' | 'restored' | 'returned' }) => {
+      const messages = {
+        fallback: 'voiceJoin.microphoneFallback', restored: 'voiceJoin.microphoneRestored', returned: 'voiceJoin.microphoneReturned',
+      } as const;
+      showInfoToast(t(messages[outcome]), 8000);
     }),
 
     appEvents.on('native_screen.capture_fallback', (_payload: { shareId: string }) => {

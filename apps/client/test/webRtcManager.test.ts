@@ -448,6 +448,57 @@ test('a peer that never answers holds up the camera only on its own link (R-VOIC
   }
 });
 
+test('an offer that was never answered gives way to the peer\'s own, on a fresh link for a rebuilt connection', async t => {
+  const f = callFixture(t);
+  t.mock.method(f.manager, 'isSfuMode', () => false);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const answersTo = (peer: string) => f.sent.filter(({ payload }) =>
+    field(payload, 'signalType') === 'answer' && field(payload, 'targetSessionId') === peer).length;
+
+  // A polite link: the peer rejoined, and its new connection is answered on a new link.
+  const polite = await f.join('zed');
+  assert.equal(polite.session.isPolite, true);
+  await f.signal('zed', { signalType: 'offer', sdp: { type: 'offer', sdp: 'first' }, subscriptionId: 'zed-1' });
+  await f.signal('zed', { signalType: 'offer', sdp: { type: 'offer', sdp: 'restart' }, subscriptionId: 'zed-1' });
+  assert.equal(f.manager['p2p'].peers.get('zed'), polite.session, 'an ICE restart of the same connection stays on its link');
+  await f.signal('zed', { signalType: 'offer', sdp: { type: 'offer', sdp: 'rejoined' }, subscriptionId: 'zed-2' });
+  const rebuilt = f.manager['p2p'].peers.get('zed');
+  assert.notEqual(rebuilt, polite.session);
+  assert.equal(polite.pc.signalingState, 'closed');
+  assert.deepEqual(PeerConnection.created.at(-1)?.applied, ['offer:rejoined']);
+
+  // An impolite link sent an ICE restart while the peer was offline, so it is
+  // never answered; the peer comes back with a new connection and offers.
+  const impolite = await f.join('amy');
+  assert.equal(impolite.session.isPolite, false);
+  await f.signal('amy', { signalType: 'offer', sdp: { type: 'offer', sdp: 'first' }, subscriptionId: 'amy-1' });
+  await f.manager['p2p'].sendOffer(impolite.session, true);
+  assert.equal(impolite.pc.signalingState, 'have-local-offer');
+  await f.signal('amy', { signalType: 'offer', sdp: { type: 'offer', sdp: 'rejoined' }, subscriptionId: 'amy-2' });
+  await f.signal('amy', { signalType: 'candidate', candidate: candidate('rejoined') });
+  assert.deepEqual(impolite.pc.applied, ['offer:first'], 'the collision first waits for the answer to our offer');
+  const answered = answersTo('amy');
+  t.mock.timers.tick(4000);
+  await settle();
+  const fresh = f.manager['p2p'].peers.get('amy');
+  assert.ok(fresh && fresh !== impolite.session, 'the rebuilt connection gets a link of its own');
+  assert.equal(impolite.pc.signalingState, 'closed');
+  const freshPc = PeerConnection.created.at(-1);
+  assert.equal(freshPc?.applied[0], 'offer:rejoined');
+  assert.match(freshPc?.applied[1] ?? '', /candidate:rejoined/, 'the candidates held with the offer follow it');
+  assert.equal(answersTo('amy'), answered + 1);
+
+  // The usual collision is untouched: the polite peer rolls back and answers ours.
+  const crossing = await f.join('bob');
+  await f.manager['p2p'].sendOffer(crossing.session);
+  await f.signal('bob', { signalType: 'offer', sdp: { type: 'offer', sdp: 'crossing' }, subscriptionId: 'bob-1' });
+  await f.signal('bob', { signalType: 'answer', sdp: { type: 'answer', sdp: 'ours' }, subscriptionId: 'bob-1' });
+  t.mock.timers.tick(4000);
+  await settle();
+  assert.deepEqual(crossing.pc.applied, ['answer:ours'], 'an answered collision never takes the dropped offer');
+  assert.equal(f.manager['p2p'].peers.get('bob'), crossing.session);
+});
+
 test('a bot still waiting for its own offer does not fail a microphone switch for everyone (R-VOICE-4)', async t => {
   const f = callFixture(t);
   t.mock.method(f.manager, 'isSfuMode', () => false);
@@ -936,6 +987,84 @@ for (const [mode, open] of [['p2p', meshUnderTest], ['sfu', sfuUnderTest]] as co
     assert.equal(subject.transport.receiverForTrack(peerSessionId, 'unknown'), null);
   });
 }
+
+/** An SFU call joining its room, whose room and microphone publication the test releases by hand. */
+function sfuJoining(t: TestContext) {
+  const f = callFixture(t);
+  t.mock.method(f.manager, 'isSfuMode', () => true);
+  const engine = f.manager['sfu'].engine;
+  const cameras: MediaStreamTrack[] = [];
+  let publishMicrophone = () => {};
+  const microphonePublished = new Promise<void>(resolve => { publishMicrophone = resolve; });
+  let joinRoom = () => {};
+  const roomJoined = new Promise<void>(resolve => { joinRoom = resolve; });
+  const sendTransport = {
+    id: 'send',
+    connectionState: 'new' as RTCPeerConnectionState,
+    async produce({ track: value }: { track: MediaStreamTrack }) {
+      if (value.kind === 'audio') await microphonePublished;
+      else cameras.push(value);
+      return new Producer(value);
+    },
+    close() {},
+  };
+  t.mock.method(engine, 'join', async () => {
+    await roomJoined;
+    Object.defineProperties(engine, {
+      isInitialized: { configurable: true, writable: true, value: true },
+      channelId: { configurable: true, writable: true, value: 'room' },
+      device: { configurable: true, writable: true, value: { loaded: true, canProduce: () => true, sendRtpCapabilities: { codecs: [] } } },
+      sendTransport: { configurable: true, writable: true, value: sendTransport },
+      recvTransport: { configurable: true, writable: true, value: { id: 'recv', connectionState: 'new', close() {} } },
+    });
+    return true;
+  });
+  f.manager['localAudioTrack'] = track('microphone', 'audio');
+  const joined = f.manager.initSfuForCurrentChannel();
+  return { manager: f.manager, engine, cameras, joinRoom, publishMicrophone, joined };
+}
+
+test('a camera turned on while the SFU room is being joined waits for the join instead of failing', async t => {
+  const call = sfuJoining(t);
+  const camera = track('camera', 'video');
+  const turnedOn = call.manager.setLocalCameraTrack(camera);
+  await settle();
+  call.joinRoom();
+  await settle();
+  call.publishMicrophone();
+  await Promise.all([turnedOn, call.joined]);
+  assert.deepEqual(call.cameras, [camera], 'published once, by the join');
+  assert.equal(call.engine.getCameraTrack(), camera);
+  assert.equal(call.manager['localCameraTrack'], camera);
+});
+
+test('a camera turned off while the SFU room is being joined is never published', async t => {
+  const call = sfuJoining(t);
+  const turnedOn = call.manager.setLocalCameraTrack(track('camera', 'video'));
+  await settle();
+  const turnedOff = call.manager.setLocalCameraTrack(null);
+  call.joinRoom();
+  await settle();
+  call.publishMicrophone();
+  await assert.rejects(turnedOn, { name: 'AbortError' });
+  await Promise.all([turnedOff, call.joined]);
+  assert.deepEqual(call.cameras, []);
+  assert.equal(call.engine.getCameraTrack(), null);
+});
+
+test('the join and a camera change never both publish the camera: one producer owns it', async t => {
+  const call = sfuJoining(t);
+  call.joinRoom();
+  await settle();
+  assert.ok(call.engine.isReady(), 'the room exists; the join is still publishing the microphone');
+  const camera = track('camera', 'video');
+  await call.manager.setLocalCameraTrack(camera);
+  call.publishMicrophone();
+  await call.joined;
+  assert.deepEqual(call.cameras, [camera], 'the join does not publish it a second time over the first');
+  assert.equal(call.engine.getCameraTrack(), camera);
+  assert.equal(call.manager['localCameraTrack'], camera);
+});
 
 interface AudioInterval {
   received: number;
