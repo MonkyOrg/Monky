@@ -954,9 +954,10 @@ async function* runRegression(language, sharedModule) {
   yield 'role-editor-open';
   await flush();
   const roleEditor = field('[data-role-editor]');
-  check(roleEditor && roleEditor !== mainBackdrop() && mainBackdrop().inert,
-    'A real Edit click opens a dedicated modal and suspends settings');
-  check(!field('.server-settings-modal-card').checkVisibility(), 'The suspended settings card is visually hidden behind the editor');
+  check(roleEditor && roleEditor.closest('[data-modal-step]') && document.querySelectorAll('.modal-backdrop:not([data-ui-closing])').length === 1,
+    'A real Edit click opens the editor as a step of the settings, not a second modal');
+  check(field('.server-settings-modal-card .settings-main-container > :not([data-modal-step])').inert,
+    'The settings content waits out of reach behind the editor');
   check(document.activeElement === field('#role-editor-name'), 'The editor focuses the role name without scrolling the settings list');
   check(field('[data-role-editor-tab="general"]').textContent === t('roles.generalTab') &&
     field('#role-editor-tab-general .role-delete-section #btn-role-delete') &&
@@ -1024,7 +1025,7 @@ async function* runRegression(language, sharedModule) {
   check(field('#role-add-members-search').value === 'BOB', 'Acknowledgements preserve the candidate search');
   yield 'role-member-picker-escape';
   await flush();
-  check(!field('[data-role-member-picker]') && !roleEditor.inert && mainBackdrop().inert &&
+  check(!field('[data-role-member-picker]') && !roleEditor.inert && !!field('[data-role-editor]') &&
     document.activeElement === field('#btn-role-add-members'),
     'Real Escape closes only the picker and restores focus to Add members');
   field('[data-role-editor-tab="permissions"]').click();
@@ -1103,7 +1104,7 @@ async function* runRegression(language, sharedModule) {
   acknowledge('ROLE_UPDATE');
   await flush();
   field('#role-editor-color').click();
-  const colorOwner = field('#role-editor-color').closest('.modal-backdrop');
+  const colorOwner = field('#role-editor-color').closest('[data-modal-step], .modal-backdrop');
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   check(colorOwner.isConnected && !field('.color-picker-popover'),
     'Escape closes the role color picker before the server settings capture-phase handler');
@@ -1336,7 +1337,7 @@ async function* runRegression(language, sharedModule) {
   field('#btn-install-bot').click();
   await flush();
   check(failed(t('bots.manifestUrlRequired')) && field('#bot-manifest-url').getAttribute('aria-invalid') === 'true'
-    && requests.length === beforeManifest && !document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card'),
+    && requests.length === beforeManifest && !document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card'),
   'An empty manifest URL is explained in the alert toast, on the marked field, without a request');
   change('#bot-manifest-url', 'ftp://example.invalid/bot.json');
   field('#btn-install-bot').click();

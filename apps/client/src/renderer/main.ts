@@ -328,7 +328,7 @@ class App {
     // Debug helper to check voice engine status in console
     window.debugVoice = () => {
       const status = webRtcManager.getVoiceStatus();
-      console.log('%c🎙️ [Monky Voice Status]', 'color: #5865f2; font-weight: bold; font-size: 14px;');
+      console.log('%c🎙️ [Monky Voice Status]', 'font-weight: 700; font-size: 14px;');
       console.table(status);
       return status;
     };

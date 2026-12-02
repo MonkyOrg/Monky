@@ -61,7 +61,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     align-items: stretch;
     justify-content: flex-start;
   }
-  :root .input-mode-card-title { font-size: 15px; }
+  :root .input-mode-card-title { font-size: 16px; }
   :root .input-mode-card-description { font-size: 13px; }
 
   /* iOS scrolls the page to the focused field before the keyboard resize
@@ -86,7 +86,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     /* Room the header leaves for the toolbar over its end: search and members, or members alone. */
     --compact-header-tools: 96px;
     display: grid;
-    grid-template-columns: var(--compact-rail-width, 64px) minmax(0, 1fr);
+    grid-template-columns: var(--compact-rail-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto;
     padding-top: env(safe-area-inset-top);
     padding-left: env(safe-area-inset-left);
@@ -152,7 +152,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .main-layout[data-compact] > .server-rail {
     grid-column: 1;
-    width: var(--compact-rail-width, 64px) !important;
+    width: var(--compact-rail-width) !important;
     padding: 12px 0;
     border: 0;
   }
@@ -162,7 +162,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     width: 100% !important;
     padding: 0;
     border: 0;
-    border-radius: 20px 0 0 0;
+    border-radius: var(--radius-sheet) 0 0 0;
     overflow: hidden;
     background: var(--bg-sidebar);
   }
@@ -222,7 +222,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     --compact-strip-border: color-mix(in srgb, var(--success) 28%, var(--bg-sidebar));
     width: auto;
     margin: 6px 8px 8px;
-    border-radius: 14px;
+    border-radius: var(--radius-xl);
     border: 1px solid var(--border-color);
     box-shadow: none;
     padding: 0;
@@ -299,7 +299,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .compact-footer .voice-conn-channel {
     font-size: 14px;
-    font-weight: 650;
+    font-weight: 600;
     color: var(--text-primary);
   }
 
@@ -312,7 +312,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     flex: 0 0 auto;
     width: 44px;
     height: 44px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
   }
 
   :root .compact-footer #media-btn-camera:not(.active) {
@@ -403,7 +403,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   :root .forum-post-open { padding-right: 60px; }
 
   :root .compact-footer .user-name-display {
-    font-size: 15px;
+    font-size: 16px;
   }
 
   :root .compact-footer .user-quick-actions {
@@ -417,12 +417,12 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .main-layout[data-compact] .server-name {
     font-size: 20px;
-    font-weight: 750;
+    font-weight: 700;
   }
 
   :root .main-layout[data-compact] .channel-item {
     min-height: 44px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
   }
 
   /* 44 px rows and tight category headers: about 40% more channels before scrolling.
@@ -433,7 +433,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   }
 
   :root .main-layout[data-compact] .server-name {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   :root .main-layout[data-compact] .channels-list-container {
@@ -476,7 +476,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     min-height: 34px;
     gap: 8px;
     padding-block: 0;
-    font-size: 14.5px;
+    font-size: 14px;
   }
 
   :root .main-layout[data-compact] .voice-mini-avatar {
@@ -498,9 +498,9 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     padding: 1px 5px;
     border-radius: var(--radius-sm);
     background: var(--danger);
-    color: #fff;
+    color: var(--white);
     font-size: 10px;
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: 0.5px;
     line-height: 1.4;
     text-transform: uppercase;
@@ -516,7 +516,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     padding: 22px 8px 16px;
     margin: 0;
     color: var(--text-primary);
-    font-size: 23px;
+    font-size: 24px;
     line-height: 1.2;
   }
 
@@ -678,7 +678,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   }
 
   :root .chat-composer-surface {
-    border-radius: 24px;
+    border-radius: var(--radius-sheet);
     overflow: visible;
   }
 
@@ -758,7 +758,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     bottom: calc(100% + 2px);
     margin: 0;
     padding: 0 6px;
-    border-radius: 8px;
+    border-radius: var(--radius-md);
     background: var(--bg-panel);
     font-size: 12px;
     line-height: 20px;
@@ -801,7 +801,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   }
 
   :root .friends-home-heading {
-    min-height: var(--compact-header-height, 64px);
+    min-height: var(--compact-header-height);
     padding-left: 40px;
   }
 
@@ -895,7 +895,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     flex-wrap: nowrap;
     gap: 8px;
     padding: 8px;
-    border-radius: 32px;
+    border-radius: var(--radius-sheet);
   }
 
   :root .stage-call-controls .btn-icon {
@@ -914,7 +914,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     height: 44px !important;
     padding: 0 !important;
     margin-left: 0 !important;
-    border-radius: 24px;
+    border-radius: var(--radius-sheet);
   }
 
   /* Shown while sharing; round here like the other call buttons. */
@@ -959,7 +959,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .stage-card,
   :root .stage-card--video {
-    border-radius: 20px;
+    border-radius: var(--radius-sheet);
   }
 
   :root .modal-backdrop.compact-call-sheet {
@@ -969,14 +969,14 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .compact-call-sheet > .modal-card {
     width: 100%;
-    border-radius: 24px 24px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding-bottom: max(24px, env(safe-area-inset-bottom));
   }
 
   :root .compact-sheet-grabber {
     width: 36px;
     height: 4px;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     background: var(--text-muted);
     margin: -4px auto 16px;
   }
@@ -992,7 +992,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     gap: 16px;
     min-height: 56px;
     padding: 12px 16px;
-    border-radius: 14px;
+    border-radius: var(--radius-xl);
     background: var(--bg-secondary);
     color: var(--text-primary);
     text-align: left;
@@ -1036,7 +1036,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     max-height: 100%;
     overflow-y: auto;
     padding: 20px 16px max(20px, env(safe-area-inset-bottom));
-    border-radius: 24px 24px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     overflow-wrap: anywhere;
   }
 
@@ -1122,7 +1122,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     margin: 0;
     white-space: normal;
     padding: 14px 16px;
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     background: var(--bg-input);
     color: var(--text-primary);
     gap: 12px;
@@ -1300,7 +1300,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .emoji-picker.emoji-picker--compact {
     max-width: 100%;
-    border-radius: 24px 24px 0 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     padding-bottom: env(safe-area-inset-bottom);
   }
   :root .emoji-picker-mobile-header {
@@ -1343,7 +1343,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 }
 
 :root .main-layout[data-compact-split] > :is(.channels-sidebar, .home-sidebar-shell) {
-  border-radius: 14px 0 0 0;
+  border-radius: var(--radius-xl) 0 0 0;
 }
 
 :root .main-layout[data-compact-split] > .main-center-column {
@@ -1403,7 +1403,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 }
 
 :root .main-layout[data-compact-split] .compact-navigation .material-symbols-outlined {
-  font-size: 22px;
+  font-size: 24px;
 }
 
 /* Navigation is already on screen; only the immersive stage needs a way back. */
@@ -1413,7 +1413,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
 :root .main-layout[data-compact-split]:not([data-compact-stage][data-compact-panel="content"]) .content-header,
 :root .main-layout[data-compact-split]:not([data-compact-stage][data-compact-panel="content"]) #main-center-stage > .chat-container > .content-header {
-  padding: 0 calc(var(--compact-header-tools, 96px) - 4px) 0 12px;
+  padding: 0 calc(var(--compact-header-tools) - 4px) 0 12px;
 }
 
 /* The 40px header fits icon buttons drawn at 36px; the ::after keeps a 44px touch target. */
@@ -1452,13 +1452,13 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 }
 
 :root .main-layout[data-compact-split] .server-name {
-  font-size: 15px;
+  font-size: 16px;
 }
 
 :root .main-layout[data-compact-split] .compact-home-heading {
   padding: 10px 8px 8px;
   overflow: hidden;
-  font-size: 15px;
+  font-size: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1468,7 +1468,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 }
 
 :root .main-layout[data-compact-split] .friends-home-heading h1 {
-  font-size: 17px;
+  font-size: 16px;
 }
 
 :root .main-layout[data-compact-split] .compact-footer .user-status-text {
@@ -1500,7 +1500,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
    leave) above a 48 px user row (profile, headphones, settings). */
 :root .main-layout[data-compact-split] .compact-footer > .user-control-bar {
   margin: 0 6px 6px;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
 
 :root .main-layout[data-compact-split] .compact-footer .camera-control-group {
@@ -1533,7 +1533,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   min-width: 36px;
   height: 36px;
   min-height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 
 :root .main-layout[data-compact-split] .compact-footer .user-avatar-main {
@@ -1720,7 +1720,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   aspect-ratio: var(--watched-screen-aspect, 1.7778);
   overflow: hidden;
   border-radius: var(--radius-lg);
-  background: #000;
+  background: var(--black);
   box-shadow: 0 8px 24px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 10%);
   touch-action: none;
   user-select: none;
@@ -1765,7 +1765,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   overflow: hidden;
   border-radius: var(--radius-sm);
   background: rgb(0 0 0 / 60%);
-  color: #fff;
+  color: var(--white);
   font-size: 11px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -1798,7 +1798,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   border: 0;
   border-radius: var(--radius-full);
   background: rgb(0 0 0 / 60%);
-  color: #fff;
+  color: var(--white);
   cursor: pointer;
 }
 
@@ -1953,7 +1953,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     width: auto;
     height: auto;
     aspect-ratio: auto;
-    border-radius: 16px;
+    border-radius: var(--radius-xl);
   }
 
   :root .main-layout[data-compact]:not([data-compact-chat-below]) .stage-focused-stack:not(.stage-focused-stack--split) ~ .stage-focused-strip .stage-avatar-img {
@@ -1983,7 +1983,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 :root .main-layout[data-compact][data-compact-immersive]:has(.stage-focused-main) .voice-stage-container {
   padding: 0 0 0 env(safe-area-inset-left);
   gap: 0;
-  background: #000;
+  background: var(--black);
 }
 
 :root .main-layout[data-compact][data-compact-immersive]:has(.stage-focused-main) .voice-stage-container > .content-header {
@@ -2018,7 +2018,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 :root .main-layout[data-compact][data-compact-immersive]:has(.stage-focused-main) .stage-focused-main {
   border: 0;
   border-radius: 0;
-  background: #000;
+  background: var(--black);
 }
 
 :root .main-layout[data-compact-immersive] .stage-focused-main :is(.stage-capture-mode-badge, .stage-viewers),
@@ -2102,7 +2102,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   width: 56px;
   height: 42px;
   aspect-ratio: auto;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
 }
 
 /* The compact strips clip their overflow, and touch keeps :hover on the last tile tapped: a growing tile loses its border. */

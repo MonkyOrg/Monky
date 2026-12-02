@@ -372,7 +372,7 @@ export class ScreenSharePickerModal {
         ${trustedHtml(this.audience.render())}
 
         <div class="modal-footer">
-          <div id="share-audio-label" style="display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 0.85rem; color: var(--text-secondary); ${audioAlreadyCaptured ? 'opacity: 0.5;' : ''}">
+          <div id="share-audio-label" style="display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 14px; color: var(--text-secondary); ${audioAlreadyCaptured ? 'opacity: 0.5;' : ''}">
             <span class="material-symbols-outlined md-16">volume_up</span>
             <label id="share-audio-text" for="chk-share-audio">${this.audioToggleLabel(this.activeTab)}</label>
             <label class="toggle-switch share-audio-toggle" style="margin-left: 4px;">

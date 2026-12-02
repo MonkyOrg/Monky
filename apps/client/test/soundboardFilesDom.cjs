@@ -297,7 +297,7 @@ async function runDom(fixture) {
   const exactStatus = text => document.querySelector('#sb-file-status')?.textContent === text;
   const name = fileName => soundboardService.getSounds().find(sound => sound.fileName === fileName);
   // Play controls by file, in the open (not closing) soundboard: the grid card's button or the whole list row.
-  const activeCard = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .soundboard-modal-card');
+  const activeCard = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .soundboard-modal-card');
   const soundButton = fileName => [...activeCard().querySelectorAll('.sb-sound-btn')]
     .find(element => element.dataset.filepath === name(fileName).filePath);
   const soundGlyph = fileName => soundButton(fileName).querySelector('.sb-sound-icon').textContent;
@@ -385,7 +385,7 @@ async function runDom(fixture) {
   check(!popup(), 'Closing parent removes dropdown');
   await modal.open();
   check(!root().querySelector('input[type="radio"], input[type="checkbox"]:not([role="switch"])'), 'No standalone native choices');
-  const shortcutDialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) [role="dialog"][aria-labelledby="sb-keybind-title"]');
+  const shortcutDialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [role="dialog"][aria-labelledby="sb-keybind-title"]');
   [...root().querySelectorAll('.sb-btn-add-shortcut')].find(button => button.dataset.soundname === 'tone').click();
   check(shortcutDialog()?.getAttribute('aria-modal') === 'true' && shortcutDialog().querySelector('strong')?.textContent === 'tone',
     'The soundboard and the settings share one accessible shortcut dialog');
@@ -603,7 +603,7 @@ async function runDom(fixture) {
       'Recent sound preview stop releases its local playback');
     const allowSoundboard = session.serverStore.hasPermission;
     const reopen = async () => { modal.close(); await wait(50); await modal.open(); };
-    const restriction = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .sb-modal-notice--danger > span:last-child')?.textContent.trim();
+    const restriction = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .sb-modal-notice--danger > span:last-child')?.textContent.trim();
     session.serverStore.hasPermission = (permission, channelId) => permission !== shared.Permission.USE_SOUNDBOARD || !channelId;
     await reopen();
     check(restriction() === t('soundboard.noChannelPermission'),
@@ -857,7 +857,7 @@ async function runDom(fixture) {
       }
       check(baselineListeners() === listenerCount, 'Repeated editor/modal teardown leaves exact listener baseline');
       actions('delete', 'tone.wav').click(); modal.close();
-      check(!document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card'), 'Closing parent aborts delete confirmation');
+      check(!document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card'), 'Closing parent aborts delete confirmation');
       await modal.open(); check(!!name('tone.wav'), 'Aborted confirmation preserves original');
       check(settingsStore.soundboardVolume === 37 && settingsStore.soundboardLoudnessLimit === 4 && !settingsStore.soundboardLimiterEnabled, 'All file operations preserve volume/limiter preferences');
       check(JSON.parse(localStorage.getItem('monky_settings')).soundboardLoudnessLimit === 4, 'Ceiling remains persisted');

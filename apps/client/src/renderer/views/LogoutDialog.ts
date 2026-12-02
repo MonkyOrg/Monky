@@ -35,6 +35,7 @@ export function showLogoutDialog(): Promise<void> {
   return new Promise((resolve) => {
     let busy = false;
     const shell = openModal({
+      stack: true,
       card: `
       <div class="modal-card dialog-card logout-dialog" aria-labelledby="logout-dialog-title">
         <div class="modal-header">

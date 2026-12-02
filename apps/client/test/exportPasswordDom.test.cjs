@@ -178,7 +178,7 @@ async function runRegression(language) {
   // Backup import only unlocks an existing file, so no policy applies.
   await waitFor(() => !openDialog(), () => 'Backup export did not close');
   const importing = showBackupImportDialog();
-  const unlock = await waitFor(() => document.querySelector('.modal-backdrop:not([data-ui-closing]) #backup-dialog-password'),
+  const unlock = await waitFor(() => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) #backup-dialog-password'),
     () => 'Backup import did not open');
   check(!unlock.hasAttribute('aria-describedby') && !document.querySelector('#backup-dialog-password-hint'), 'No policy hint to unlock');
   unlock.value = 'old';

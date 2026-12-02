@@ -7,11 +7,11 @@
   box-sizing: border-box;
   padding: 7px 10px;
   border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 7px;
-  background: #111318;
-  color: #f2f3f5;
+  border-radius: var(--radius-md);
+  background: var(--bg-app);
+  color: var(--text-primary);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.38), 0 1px 3px rgba(0, 0, 0, 0.3);
-  font-family: var(--font-main, 'Inter', 'Segoe UI', sans-serif);
+  font-family: var(--font-main);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.4;
@@ -38,10 +38,10 @@
 .monky-tooltip::after {
   content: '';
   position: absolute;
-  left: var(--tooltip-pointer-x);
+  left: var(--tooltip-pointer-x, 50%);
   width: 7px;
   height: 7px;
-  background: #111318;
+  background: var(--bg-app);
   transform: translateX(-50%) rotate(45deg);
 }
 

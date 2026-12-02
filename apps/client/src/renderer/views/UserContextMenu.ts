@@ -310,7 +310,7 @@ export class UserContextMenu {
       const percentage = Math.max(0, Math.min(100, (volume / 200) * 100));
       slider.style.setProperty('--slider-fill', `${percentage}%`);
       // Vermelho quando acima de 100% para indicar amplificação
-      slider.style.setProperty('--slider-color', volume > 100 ? '#ed4245' : 'var(--accent-primary)');
+      slider.style.setProperty('--slider-color', volume > 100 ? 'var(--danger)' : 'var(--accent-primary)');
     }
   }
 

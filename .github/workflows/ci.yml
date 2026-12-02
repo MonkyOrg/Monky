@@ -241,6 +241,13 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/check-client-release-notes.js --base "$BASE_SHA" --head "$HEAD_SHA" --merge-base
 
+      # Cada tela nova trazia cores, tamanhos de fonte e cantos proprios, e um
+      # token escrito errado (var(--primary)) nao pinta nada sem dar erro.
+      - name: Identidade visual do app
+        run: |
+          node --test scripts/test-check-ui-identity.js
+          node scripts/check-ui-identity.js
+
       - name: Conferir slug dos templates de discussao
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

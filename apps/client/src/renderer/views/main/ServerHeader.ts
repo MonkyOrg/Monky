@@ -33,7 +33,7 @@ export class ServerHeader {
     return html`
       <div class="server-header">
         <button id="server-dropdown-toggle" class="server-dropdown-toggle" title="${t('main.serverOptions')}">
-          <img id="server-header-icon" src="${server.iconUrl ? getAvatarUrl(server.iconUrl) : logoUrl}" alt="${t('serverSettings.iconAlt')}" style="width: 22px; height: 22px; object-fit: cover; border-radius: 4px; flex-shrink: 0;">
+          <img id="server-header-icon" src="${server.iconUrl ? getAvatarUrl(server.iconUrl) : logoUrl}" alt="${t('serverSettings.iconAlt')}" style="width: 22px; height: 22px; object-fit: cover; border-radius: var(--radius-sm); flex-shrink: 0;">
           <span id="server-name-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700;">${server.name}</span>
           <span class="material-symbols-outlined md-18 server-dropdown-caret">expand_more</span>
         </button>

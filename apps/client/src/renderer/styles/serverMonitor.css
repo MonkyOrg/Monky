@@ -74,7 +74,7 @@
 .server-monitor-levels > .server-monitor-level[aria-pressed="true"] {
   border-color: var(--accent-primary);
   background: var(--accent-primary);
-  color: #fff;
+  color: var(--white);
 }
 
 /* Above the base input rule, which pads every text field for a full form. */
@@ -105,7 +105,7 @@
   padding: 8px 10px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  background: var(--bg-tertiary, #1e1f22);
+  background: var(--bg-tertiary);
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.6;
@@ -136,7 +136,7 @@
 }
 
 .server-monitor-category[data-level="WARN"] {
-  color: var(--warning, #faa61a);
+  color: var(--warning);
 }
 
 .server-monitor-category[data-level="ERROR"] {

@@ -92,7 +92,7 @@ export function renderCapacityEstimatorHtml(prefix = 'general'): string {
         </div>
         <div style="display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted);">
           <span>${t('capacity.uploadSpeed')}:</span>
-          <select id="${prefix}-select-capacity-upload" style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 4px; padding: 2px 8px; font-size: 11px; cursor: pointer;">
+          <select id="${prefix}-select-capacity-upload" style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 2px 8px; font-size: 11px; cursor: pointer;">
             <option value="50">50 Mbps</option>
             <option value="100" selected>100 Mbps</option>
             <option value="300">300 Mbps</option>
@@ -160,7 +160,7 @@ export function attachCapacityEstimatorEvents(
 
       <div style="background: var(--bg-card); padding: 8px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
         <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 2px;">🛡️ ${t('capacity.recommendedMax')}</div>
-        <div style="font-size: 14px; font-weight: 700; color: var(--success, #23a55a);">~${est.recommendedMaxUsers}</div>
+        <div style="font-size: 14px; font-weight: 700; color: var(--success);">~${est.recommendedMaxUsers}</div>
         <div style="font-size: 9px; color: var(--text-muted);">${t('capacity.usersUnit')}</div>
       </div>
     `;

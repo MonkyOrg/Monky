@@ -100,7 +100,7 @@ select optgroup {
   position: relative;
   min-height: 34px;
   padding: 8px 30px 8px 12px;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -117,9 +117,9 @@ select optgroup {
   width: 24px;
   height: 24px;
   overflow: hidden;
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   background: var(--bg-card);
-  color: var(--text-normal);
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
 }
@@ -171,7 +171,7 @@ select optgroup {
 /* Only ordinary menu rows: command palettes and emoji grids keep their layouts. */
 .server-dropdown-item,
 .ctx-submenu-item {
-  border-radius: 7px;
+  border-radius: var(--radius-md);
   transition: background-color 120ms ease, color 120ms ease;
 }
 

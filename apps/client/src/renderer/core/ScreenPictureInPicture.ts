@@ -47,7 +47,7 @@ const PIP_FRAME_PREFIX = 'monky-screen-pip-';
 const PIP_STYLE = `
 :root { color-scheme: dark; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
-body { -webkit-app-region: drag; user-select: none; -webkit-user-select: none; font-family: system-ui, sans-serif; }
+body { -webkit-app-region: drag; user-select: none; -webkit-user-select: none; font-family: var(--font-main); }
 video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; pointer-events: none; }
 .shade {
   position: fixed; inset: 0 0 auto 0; height: 64px; pointer-events: none;
@@ -61,7 +61,7 @@ video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contai
 .controls:focus-within { opacity: 1; }
 button {
   -webkit-app-region: no-drag; display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
-  border: 0; border-radius: 6px; background: rgba(18, 18, 22, .75); color: #fff; cursor: pointer;
+  border: 0; border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg-app) 75%, transparent); color: var(--white); cursor: pointer;
 }
 button:hover { background: rgba(64, 64, 72, .92); }
 button:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
@@ -284,6 +284,11 @@ class ScreenPictureInPicture {
     const style = doc.createElement('style');
     style.textContent = PIP_STYLE;
     doc.head.append(style);
+    // The window is another document: it gets the app's tokens, so its controls keep the app's colors.
+    const tokens = getComputedStyle(document.documentElement);
+    for (const name of tokens) {
+      if (name.startsWith('--')) doc.documentElement.style.setProperty(name, tokens.getPropertyValue(name));
+    }
     const video = doc.createElement('video');
     video.muted = true;
     video.autoplay = true;

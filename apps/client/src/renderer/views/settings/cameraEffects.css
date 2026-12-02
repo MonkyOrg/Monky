@@ -8,11 +8,6 @@
   display: none !important;
 }
 
-.camera-effects h3 {
-  margin: 0 0 6px;
-  font-size: 13px;
-  color: var(--text-primary);
-}
 
 .camera-effects-hint {
   margin: 6px 0 10px;
@@ -150,7 +145,7 @@
   width: min(100%, 360px);
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background: #000;
+  background: var(--black);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   touch-action: none;
@@ -217,7 +212,7 @@
   padding: 3px;
   border-radius: var(--radius-sm);
   background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  color: var(--white);
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--motion-popover-duration) var(--motion-easing);
@@ -227,14 +222,22 @@
   opacity: 1;
 }
 
+/* Drawn like the other settings cards (settingsLayout.ts). */
 .camera-effects-preview-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 10px;
-  font-size: 13px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  font-size: 12px;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
 }
 
 .camera-effects-switch {
@@ -245,8 +248,8 @@
   height: 22px;
   padding: 3px;
   border: 0;
-  border-radius: 20px;
-  background: var(--bg-tertiary, #4e5058);
+  border-radius: var(--radius-sheet);
+  background: var(--bg-tertiary);
   cursor: pointer;
 }
 
@@ -271,7 +274,7 @@
   width: 100%;
   aspect-ratio: 16 / 9;
   max-height: 260px;
-  background: #000;
+  background: var(--black);
   border-radius: var(--radius-md);
   overflow: hidden;
 }
@@ -311,7 +314,7 @@
 }
 
 .camera-effects-status.is-error {
-  color: var(--danger, #ed7676);
+  color: var(--danger);
 }
 
 .camera-effects-notices {

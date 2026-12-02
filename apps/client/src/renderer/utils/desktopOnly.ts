@@ -199,6 +199,7 @@ let offer: ModalShell | null = null;
 export function showDesktopOnly(feature: DesktopFeature, returnFocus?: Element): void {
   if (offer && !offer.closed) return;
   const shell = openModal({
+    stack: true,
     card: `<div class="modal-card dialog-card desktop-only-dialog">
       <div class="modal-header">
         <div class="modal-title desktop-only-dialog__title">

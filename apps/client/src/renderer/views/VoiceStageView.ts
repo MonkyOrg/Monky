@@ -81,11 +81,11 @@ const SCREEN_VOLUME: StageVolumeTexts = { volume: 'stage.screenAudioVolume', mut
 /** How the call travels, in the stage header: through the server (SFU) or peer to peer. */
 function modeBadge(): string {
   return webRtcManager.isSfuMode()
-    ? `<div class="header-status-badge sfu-mode-badge" style="background-color: rgba(88, 101, 242, 0.15); color: var(--accent-primary); display: flex; align-items: center; gap: 6px;" title="${t('stage.sfuModeTooltip')}">
+    ? `<div class="header-status-badge sfu-mode-badge" style="background-color: color-mix(in srgb, var(--accent-primary) 15%, transparent); color: var(--accent-primary); display: flex; align-items: center; gap: 6px;" title="${t('stage.sfuModeTooltip')}">
        <span class="material-symbols-outlined md-14">hub</span>
        <span>${t('stage.connectedSfu')}</span>
      </div>`
-    : `<div class="header-status-badge p2p-mode-badge" style="background-color: rgba(35, 165, 90, 0.15); color: var(--success); display: flex; align-items: center; gap: 6px;" title="${t('stage.p2pModeTooltip')}">
+    : `<div class="header-status-badge p2p-mode-badge" style="background-color: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); display: flex; align-items: center; gap: 6px;" title="${t('stage.p2pModeTooltip')}">
        <span class="material-symbols-outlined md-14">wifi_tethering</span>
        <span>${t('stage.connectedMesh')}</span>
      </div>`;
@@ -524,13 +524,13 @@ export class VoiceStageView {
             <div class="stage-broadcast-banner">
               <div style="display: flex; align-items: center; gap: 10px;">
                 <span class="live-pulse-dot"></span>
-                <span style="font-weight: 600; font-size: 12px; color: #ffffff;">
+                <span style="font-weight: 600; font-size: 12px; color: var(--white);">
                   ${voiceStore.isScreenSharing
                     ? (hasScreenAudio ? t('stage.bannerScreenWithAudio') : t('stage.bannerScreen'))
                     : t('stage.bannerCamera')}
                 </span>
               </div>
-              <button id="btn-stage-quick-stop" class="btn btn-secondary" style="font-size: 11px; padding: 4px 12px; height: 26px; border-color: rgba(242, 63, 67, 0.5); color: #ff7b72;">
+              <button id="btn-stage-quick-stop" class="btn btn-secondary" style="font-size: 11px; padding: 4px 12px; height: 26px; border-color: color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger-text);">
                 <span class="material-symbols-outlined md-14" style="margin-right: 4px;">stop_circle</span>
                 ${voiceStore.isScreenSharing ? t('stage.stopScreen') : t('stage.cameraOff')}
               </button>
@@ -1609,7 +1609,7 @@ export class VoiceStageView {
         ${renderPresenceTag(p.user)}
         ${isPeerFailed ? `<span class="material-symbols-outlined md-14 stage-peer-failed-icon" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}">link_off</span>` : ''}
         ${isConnecting ? `<span class="material-symbols-outlined md-14 stage-peer-connecting-icon" title="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}">sync</span>` : ''}
-        ${isRelayed ? `<span class="material-symbols-outlined md-14" style="color: var(--warning, #f0b232);" title="${t('stage.peerRelayed')}">swap_horiz</span>` : ''}
+        ${isRelayed ? `<span class="material-symbols-outlined md-14" style="color: var(--warning);" title="${t('stage.peerRelayed')}">swap_horiz</span>` : ''}
         ${renderAudioMuteIndicators({ ...p.voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted })}
         ${isCamOn ? '<span class="material-symbols-outlined md-14" style="color: var(--accent-primary);">videocam</span>' : ''}
         ${isScreenOn ? '<span class="material-symbols-outlined md-14" style="color: var(--success);">screen_share</span>' : ''}

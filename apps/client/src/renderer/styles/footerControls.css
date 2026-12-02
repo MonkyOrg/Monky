@@ -129,9 +129,9 @@
 }
 
 .user-control-bar .user-media-bar .audio-control-group.camera-control-group:has(> .broadcasting-pulse) {
-  --split-control-background: rgba(242, 63, 67, 0.25);
-  --split-control-border: #f23f43;
-  box-shadow: inset 0 0 0 1px var(--split-control-border), 0 0 12px rgba(242, 63, 67, 0.4);
+  --split-control-background: color-mix(in srgb, var(--danger) 25%, transparent);
+  --split-control-border: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--split-control-border), 0 0 12px color-mix(in srgb, var(--danger) 40%, transparent);
 }
 
 .user-control-bar .camera-control-group > #media-btn-camera.broadcasting-pulse {
@@ -141,7 +141,7 @@
 }
 
 .user-control-bar .camera-control-group:has(> .broadcasting-pulse) > .audio-device-trigger {
-  color: #ff7b72;
+  color: var(--danger-text);
 }
 
 @media (prefers-reduced-motion: reduce) {

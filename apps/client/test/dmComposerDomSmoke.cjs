@@ -371,7 +371,7 @@ async function installFixture() {
   const content = () => find('#chat-message-input .cm-content');
   const menu = () => document.querySelector('.floating-context-menu:not(.floating-context-submenu):not([data-ui-closing])');
   const submenu = () => document.querySelector('.floating-context-submenu:not([data-ui-closing])');
-  const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+  const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
   const dismissAlert = async () => {
     dialog()?.querySelector('[data-action="confirm"]')?.click();
     await settle();

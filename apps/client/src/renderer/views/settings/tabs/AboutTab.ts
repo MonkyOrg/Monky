@@ -135,8 +135,8 @@ export class AboutTab {
           ${t('settings.communityDesc')}
         </small>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button id="btn-support-project" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: #ffdd00; border-color: rgba(255, 221, 0, 0.4); background: rgba(255, 221, 0, 0.08);">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px; color: #ffdd00;">coffee</span>
+          <button id="btn-support-project" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--warning); border-color: color-mix(in srgb, var(--warning) 40%, transparent); background: color-mix(in srgb, var(--warning) 8%, transparent);">
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px; color: var(--warning);">coffee</span>
             ${t('settings.supportProject')}
           </button>
           <button id="btn-suggest-idea" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">

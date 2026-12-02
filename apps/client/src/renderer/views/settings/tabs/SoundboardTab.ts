@@ -49,8 +49,8 @@ export class SoundboardTab {
     this.favoriteMotion.cancel();
     return `
       <div data-settings-section="sound-folder" data-settings-label="${escapeHtml(t('settings.soundFolder'))}" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-        <span style="font-size: 13px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">music_note</span>
+        <span class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">music_note</span>
           ${t('settings.soundboardSection')}
         </span>
       </div>
@@ -102,15 +102,15 @@ export class SoundboardTab {
         </div>
       </div>
 
-      <div data-settings-section="soundboard-limiter" data-settings-label="${escapeHtml(t('settings.soundboardLimiter'))}" class="form-group" style="margin-top: 16px;">
+      <div data-settings-section="soundboard-limiter" data-settings-label="${escapeHtml(t('settings.soundboardLimiter'))}" class="form-group settings-card settings-card-stack" style="margin-top: 16px;">
         ${renderSoundboardLimiterControls('soundboard')}
       </div>
 
       <!-- Soundboard shortcuts are global: the desktop's, locked elsewhere (#858). -->
       <div data-settings-section="soundboard-shortcuts" data-settings-label="${escapeHtml(t('soundboard.shortcut'))}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-          <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 0;">
-            <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">keyboard</span>
+          <label class="settings-group-title">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">keyboard</span>
             ${t('soundboard.shortcut')}
             ${lockedBadge('globalShortcuts')}
           </label>
@@ -193,7 +193,7 @@ export class SoundboardTab {
           </span>
           <div style="display: flex; align-items: center; gap: 6px;">
             ${renderFavoriteToggle(soundFavoriteKey(sound.filePath), sound.name, favoritesStore.isSoundFavorite(sound.filePath))}
-            <span class="sb-keybind-badge ${hasShortcut ? 'has-key' : ''}" style="font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; background: rgba(255,255,255,0.06); border-radius: 4px; border: 1px solid var(--border-color); color: ${hasShortcut ? 'var(--accent-primary)' : 'var(--text-muted)'}; min-width: 60px; text-align: center;">
+            <span class="sb-keybind-badge ${hasShortcut ? 'has-key' : ''}" style="font-family: var(--font-mono); font-size: 11px; padding: 2px 8px; background: rgba(255,255,255,0.06); border-radius: var(--radius-sm); border: 1px solid var(--border-color); color: ${hasShortcut ? 'var(--accent-primary)' : 'var(--text-muted)'}; min-width: 60px; text-align: center;">
               ${escapeHtml(displayKey)}
             </span>
             <button type="button" class="btn-bind-shortcut btn btn-secondary" data-sound-name="${escapeHtml(sound.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} style="font-size: 11px; padding: 2px 8px; height: 24px;" title="${hasShortcut ? t('soundboard.keybindTitle') : t('soundboard.addShortcut')}">

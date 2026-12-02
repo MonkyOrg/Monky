@@ -91,7 +91,7 @@ export class OverlayConfigModal {
             <!-- Switch de Foco no Orador Ativo (quando cameras-only) -->
             <div id="overlay-focus-speaker-row" style="margin-top: 10px; display: ${this.currentMode === 'cameras-only' && !this.currentMinimalistMode ? 'flex' : 'none'}; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px 14px;">
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="material-symbols-outlined md-18" style="color: var(--primary);">record_voice_over</span>
+                <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">record_voice_over</span>
                 <div>
                   <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${t('overlay.focusActiveSpeakerTitle')}</div>
                   <div style="font-size: 11px; color: var(--text-muted);">${t('overlay.focusActiveSpeakerDesc')}</div>
@@ -250,11 +250,11 @@ export class OverlayConfigModal {
               <label style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin: 0;">
                 ${t('overlay.sectionOpacity')}
               </label>
-              <span id="overlay-opacity-value-label" style="font-size: 12px; font-weight: 700; color: var(--primary);">
+              <span id="overlay-opacity-value-label" style="font-size: 12px; font-weight: 700; color: var(--accent-primary);">
                 ${this.currentCardOpacity}%
               </span>
             </div>
-            <input type="range" id="overlay-opacity-slider" min="20" max="100" value="${this.currentCardOpacity}" style="width: 100%; accent-color: var(--primary); cursor: pointer;" />
+            <input type="range" id="overlay-opacity-slider" min="20" max="100" value="${this.currentCardOpacity}" style="width: 100%; accent-color: var(--accent-primary); cursor: pointer;" />
             <div style="display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted); margin-top: 4px;">
               <span>${t('overlay.opacityTranslucent')} (20%)</span>
               <span>${t('overlay.opacitySolid')} (100%)</span>

@@ -34,11 +34,11 @@ export class VoiceVideoTab {
     return `
       <!-- Device Header with Refresh Button -->
       <div data-settings-section="input-devices" data-settings-label="${escapeHtml(t('settings.devicesSection'))}" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-        <span style="font-size: 13px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.5px;">
-          ${t('settings.devicesSection')}
+        <span class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">settings_input_component</span>${t('settings.devicesSection')}
         </span>
-        <button id="btn-refresh-devices" class="btn btn-secondary" style="font-size: 11px; padding: 3px 8px; height: 26px;" title="${t('settings.refreshDevicesTitle')}">
-          <span class="material-symbols-outlined md-14" style="margin-right: 4px;">refresh</span>
+        <button id="btn-refresh-devices" class="btn btn-secondary" style="gap: 4px; font-size: 12px; padding: 6px 12px;" title="${t('settings.refreshDevicesTitle')}">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">refresh</span>
           ${t('settings.refreshDevices')}
         </button>
       </div>
@@ -123,7 +123,7 @@ export class VoiceVideoTab {
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span id="ptt-key-badge" style="font-family: monospace; font-size: 12px; font-weight: 700; background: var(--bg-modifier-selected, rgba(255,255,255,0.08)); padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border-color); color: var(--text-primary); min-width: 48px; text-align: center;">
+              <span id="ptt-key-badge" style="font-family: var(--font-mono); font-size: 12px; font-weight: 700; background: var(--bg-active); padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); color: var(--text-primary); min-width: 48px; text-align: center;">
                 ${settingsStore.pttKey?.display || 'V'}
               </span>
               <button id="btn-record-ptt-key" class="btn btn-secondary" style="font-size: 11px; padding: 4px 10px; height: 28px;">

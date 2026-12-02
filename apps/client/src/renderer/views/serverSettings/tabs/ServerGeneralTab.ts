@@ -44,9 +44,9 @@ export class ServerGeneralTab {
       <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">
       <div data-settings-section="server-profile" data-settings-label="${escapeHtml(t('serverSettings.nameLabel'))}" style="padding: 14px; background: var(--bg-card); border-radius: var(--radius-md); margin-bottom: 16px; border: 1px solid var(--border-color);">
         <div style="display: flex; gap: 16px; align-items: center;">
-        <button type="button" id="server-icon-wrapper" class="settings-avatar-wrapper" style="border-radius: 12px; width: 64px; height: 64px; padding: 0; border: 0; flex-shrink: 0;" title="${t('serverSettings.iconTitle')}">
-          ${html`<img id="server-icon-preview" class="settings-avatar-img" style="border-radius: 10px; width: 64px; height: 64px; object-fit: cover;" src="${iconSrc}" alt="${t('serverSettings.iconAlt')}">`}
-          <div class="settings-avatar-overlay" style="border-radius: 10px;">
+        <button type="button" id="server-icon-wrapper" class="settings-avatar-wrapper" style="border-radius: var(--radius-lg); width: 64px; height: 64px; padding: 0; border: 0; flex-shrink: 0;" title="${t('serverSettings.iconTitle')}">
+          ${html`<img id="server-icon-preview" class="settings-avatar-img" style="border-radius: var(--radius-lg); width: 64px; height: 64px; object-fit: cover;" src="${iconSrc}" alt="${t('serverSettings.iconAlt')}">`}
+          <div class="settings-avatar-overlay" style="border-radius: var(--radius-lg);">
             <span class="material-symbols-outlined md-20">photo_camera</span>
           </div>
         </button>

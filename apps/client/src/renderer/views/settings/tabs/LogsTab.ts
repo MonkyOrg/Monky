@@ -26,9 +26,9 @@ export class LogsTab {
           ${t('settings.logsDesc')}
         </small>
 
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-          <div>
-            <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-logs-enabled">
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" style="cursor: pointer;" for="checkbox-logs-enabled">
               <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">toggle_on</span>
               ${t('settings.logsEnabled')}
             </label>
@@ -41,13 +41,13 @@ export class LogsTab {
       </div>
 
       <!-- Size Limit -->
-      <div data-settings-section="log-size" data-settings-label="${escapeHtml(t('settings.logsSizeLimit'))}" class="form-group" style="margin-bottom: 16px; border-top: 1px dashed var(--border-color); padding-top: 12px;">
+      <div data-settings-section="log-size" data-settings-label="${escapeHtml(t('settings.logsSizeLimit'))}" class="form-group" style="margin-bottom: 16px; border-top: 1px solid var(--border-color); padding-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600;">
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">storage</span>
           ${t('settings.logsSizeLimit')}
         </label>
         <div style="display: flex; align-items: center; gap: 12px;">
-          <select id="select-logs-max-size" style="flex: 1; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); font-size: 13px;">
+          <select id="select-logs-max-size" style="flex: 1; padding: 6px 10px; border-radius: var(--radius-md); border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); font-size: 13px;">
             <option value="10485760">10 MB</option>
             <option value="26214400">25 MB</option>
             <option value="52428800">50 MB</option>
@@ -73,7 +73,7 @@ export class LogsTab {
             <span class="material-symbols-outlined md-16" style="margin-right: 4px;">send</span>
             ${t('settings.logsSendToChannel')}
           </button>
-          <button id="btn-clear-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--text-danger); border-color: rgba(255, 80, 80, 0.4);">
+          <button id="btn-clear-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 40%, transparent);">
             <span class="material-symbols-outlined md-16" style="margin-right: 4px;">delete</span>
             ${t('settings.logsClear')}
           </button>

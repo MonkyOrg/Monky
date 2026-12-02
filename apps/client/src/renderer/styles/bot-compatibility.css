@@ -8,7 +8,7 @@
 
 .bot-compatibility-warning {
   margin-top: 6px;
-  color: var(--warning-color, #f0b232);
+  color: var(--warning);
   font-size: 11px;
   line-height: 1.5;
   overflow-wrap: anywhere;

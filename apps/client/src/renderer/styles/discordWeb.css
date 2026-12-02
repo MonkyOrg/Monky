@@ -9,7 +9,7 @@
   border: none;
   border-radius: 50%;
   background-color: var(--bg-card);
-  color: #5865f2;
+  color: var(--accent-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -19,9 +19,9 @@
 
 .server-rail-discord:hover,
 .server-rail-discord[aria-pressed="true"] {
-  border-radius: 16px;
-  background-color: #5865f2;
-  color: #fff;
+  border-radius: var(--radius-xl);
+  background-color: var(--accent-primary);
+  color: var(--white);
 }
 
 .discord-web-icon {
@@ -76,9 +76,9 @@ body.discord-web-shown {
   width: 32px;
   height: 2px;
   margin-top: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
-  background: linear-gradient(90deg, var(--border-color), #5865f2, var(--border-color));
+  background: linear-gradient(90deg, var(--border-color), var(--accent-primary), var(--border-color));
   transition: height var(--motion-panel-duration) var(--motion-easing),
     margin-top var(--motion-panel-duration) var(--motion-easing),
     opacity var(--motion-panel-duration) var(--motion-easing);
@@ -316,12 +316,12 @@ body.discord-web-shown .server-rail-list {
 .discord-web__identity .discord-web-icon {
   width: 14px;
   height: 14px;
-  color: #5865f2;
+  color: var(--accent-primary);
   flex-shrink: 0;
 }
 
 .discord-web__identity strong {
-  color: var(--text-secondary, var(--text-primary));
+  color: var(--text-secondary);
   font-weight: 600;
 }
 
@@ -388,7 +388,7 @@ body.discord-web-expanded :is(.user-control-bar, .compact-footer) {
 /* A video Discord shows on its whole screen: Monky's window shows the page
    alone, on the whole screen too (see DiscordWebView.enterFullscreen). */
 .discord-web--fullscreen {
-  background-color: #000;
+  background-color: var(--black);
 }
 
 .discord-web--fullscreen .discord-web__rail,
@@ -398,5 +398,5 @@ body.discord-web-expanded :is(.user-control-bar, .compact-footer) {
 
 .discord-web--fullscreen .discord-web__main {
   inset: 0;
-  background-color: #000;
+  background-color: var(--black);
 }

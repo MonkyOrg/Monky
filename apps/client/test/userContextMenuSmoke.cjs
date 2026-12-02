@@ -266,7 +266,7 @@ async function runUserContextMenuSmoke() {
       appEvents.emit('voice.state_updated');
       check(strip() === sameStrip, 'Unrelated voice updates keep the same strip instead of rebuilding it');
       // One explicit yes before anything is captured.
-      const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+      const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
       cta().click();
       await settle();
       check(dialog()?.textContent.includes(language.t('gameShare.confirmTitle', { game: 'Moonlighter' })), 'Compartilhar asks for confirmation first');

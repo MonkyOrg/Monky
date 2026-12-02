@@ -55,7 +55,7 @@ export class ServerBotsTab {
               <span class="material-symbols-outlined md-16">add_circle</span>
               ${t('bots.installTitle')}
             </div>
-            <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(88,101,242,0.16); color: var(--accent-primary); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.recommended')}</span>
+            <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--accent-primary) 16%, transparent); color: var(--accent-primary); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.recommended')}</span>
           </div>
           <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">${t('bots.installDescription')}</div>
           <div class="bot-install-controls">
@@ -68,7 +68,7 @@ export class ServerBotsTab {
               ${t('bots.installBtn')}
             </button>
           </div>
-          <div id="bot-install-status" role="status" hidden style="margin-top: 8px; font-size: 12px; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-elevated); color: var(--text-muted);"></div>
+          <div id="bot-install-status" role="status" hidden style="margin-top: 8px; font-size: 12px; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-tertiary); color: var(--text-muted);"></div>
         </div>
 
         <div data-settings-section="manual-link-bot" data-settings-label="${escapeHtml(t('bots.createTitle'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
@@ -76,7 +76,7 @@ export class ServerBotsTab {
             <div style="min-width: 0;">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <div style="font-size: 13px; font-weight: 700;">${t('bots.createTitle')}</div>
-                <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(250,166,26,0.16); color: var(--warning-color, #f0b232); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.advanced')}</span>
+                <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.advanced')}</span>
               </div>
               <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${t('bots.createDescription')}</div>
             </div>
@@ -94,12 +94,12 @@ export class ServerBotsTab {
           </div>
         </div>
 
-        <div id="bot-token-reveal" hidden style="background: var(--bg-card); border: 1px solid var(--warning-color, #f0b232); border-radius: var(--radius-md); padding: 14px;">
-          <div style="font-size: 12px; font-weight: 700; color: var(--warning-color, #f0b232); margin-bottom: 6px;">
+        <div id="bot-token-reveal" hidden style="background: var(--bg-card); border: 1px solid var(--warning); border-radius: var(--radius-md); padding: 14px;">
+          <div style="font-size: 12px; font-weight: 700; color: var(--warning); margin-bottom: 6px;">
             <span class="material-symbols-outlined md-14" style="vertical-align: middle;">warning</span>
             ${t('bots.tokenWarning')}
           </div>
-          <code id="bot-token-value" style="display: block; background: var(--bg-elevated); padding: 8px 10px; border-radius: var(--radius-sm); font-size: 12px; word-break: break-all; color: var(--text-primary); user-select: all; -webkit-user-select: all;"></code>
+          <code id="bot-token-value" style="display: block; background: var(--bg-tertiary); padding: 8px 10px; border-radius: var(--radius-sm); font-size: 12px; word-break: break-all; color: var(--text-primary); user-select: all; -webkit-user-select: all;"></code>
           <button id="btn-copy-token" type="button" class="btn btn-secondary" style="margin-top: 8px; font-size: 11px;">
             <span class="material-symbols-outlined md-14">content_copy</span>
             ${t('bots.copyToken')}
@@ -380,13 +380,13 @@ export class ServerBotsTab {
             : null
         : null;
       return `
-        <div class="bot-list-item" data-bot-id="${escapeHtml(bot.id)}" style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-elevated);">
+        <div class="bot-list-item" data-bot-id="${escapeHtml(bot.id)}" style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-tertiary);">
           <img src="${avatarUrl}" alt="" data-fallback="avatar" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover;">
           <div style="flex: 1; min-width: 0;">
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">${name}</span>
               <span class="member-badge-bot">${t('botChat.badge')}</span>
-              ${bot.online ? `<span style="width: 8px; height: 8px; border-radius: 50%; background: var(--success-color, #3ba55d);" title="${escapeHtml(t('botSettings.online'))}"></span>` : ''}
+              ${bot.online ? `<span style="width: 8px; height: 8px; border-radius: 50%; background: var(--success);" title="${escapeHtml(t('botSettings.online'))}"></span>` : ''}
             </div>
             <div style="font-size: 11px; color: var(--text-muted);">${meta}</div>
             ${compatibilityWarning ? `<div class="bot-compatibility-warning" role="status">${escapeHtml(compatibilityWarning)}</div>` : ''}
@@ -396,7 +396,7 @@ export class ServerBotsTab {
               <span class="material-symbols-outlined md-16">settings</span>
               ${t('bots.configure')}
             </button>
-            <button type="button" class="btn-revoke-bot btn btn-secondary" data-bot-revoke="${escapeHtml(bot.id)}" style="font-size: 11px; padding: 4px 10px; color: var(--danger-color, #ed4245);">
+            <button type="button" class="btn-revoke-bot btn btn-secondary" data-bot-revoke="${escapeHtml(bot.id)}" style="font-size: 11px; padding: 4px 10px; color: var(--danger);">
               <span class="material-symbols-outlined md-14">delete</span>
               ${t('bots.revoke')}
             </button>

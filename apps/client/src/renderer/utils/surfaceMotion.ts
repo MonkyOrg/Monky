@@ -391,6 +391,16 @@ function belongsToSurface(root: HTMLElement, target: Node, ownership: ReadonlyMa
   }
 }
 
+/** Like `ownsSurface`, also through popups still leaving: a menu closes before its action runs. */
+export function ownsSurfaceOrLeaving(root: HTMLElement, target: Node): boolean {
+  const ownership = new Map(owners);
+  for (const surface of motions.keys()) {
+    const anchor = lastOwners.get(surface);
+    if (anchor && surface.isConnected && !ownership.has(surface)) ownership.set(surface, anchor);
+  }
+  return belongsToSurface(root, target, ownership);
+}
+
 export function hasOwnedSurface(root: HTMLElement): boolean {
   return [...owners].some(([surface, anchor]) => surface.isConnected
     && !surface.hasAttribute('data-ui-closing') && ownsSurface(root, anchor));

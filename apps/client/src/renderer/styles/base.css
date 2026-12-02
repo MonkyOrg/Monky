@@ -49,14 +49,34 @@
   --success-glow: rgba(35, 165, 90, 0.4);
   --danger: #f23f43;
   --danger-hover: #d83a3e;
+  /* Error text on dark surfaces: --danger is for fills and borders, too dark to read as text. */
+  --danger-text: #ff7b72;
   --warning: #f0b232;
   --info: #5865f2;
+
+  --white: #ffffff;
+  --black: #000000;
+
+  /* Code blocks and command snippets (highlight.js and the tutorials). */
+  --code-comment: #7d8590;
+  --code-keyword: #ff7b72;
+  --code-string: #a5d6ff;
+  --code-number: #ffa657;
+  --code-title: #d2a8ff;
+  --code-attribute: #79c0ff;
+  --code-addition: #7ee787;
+  --code-deletion: #ffa198;
 
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  --radius-xl: 16px;
+  /* Bottom sheets and other surfaces that take over a phone screen. */
+  --radius-sheet: 24px;
   --radius-full: 9999px;
 
+  /* Type scale (scripts/check-ui-identity.js): 9 badges · 10 hints · 11 descriptions · 12 labels and
+     small buttons · 13 body · 14 emphasized body · 16 · 18 · 20 · 24 titles; above that, icons only. */
   --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 }

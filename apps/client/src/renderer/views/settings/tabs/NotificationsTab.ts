@@ -120,8 +120,8 @@ export class NotificationsTab {
       const label = labels[key];
       const isCustom = Boolean(settingsStore.customSounds[key]);
       return `
-        <div style="display: flex; align-items: center; gap: 8px; padding: 4px 0;">
-          <span style="flex: 1; font-size: 12px; color: var(--text-secondary);">${label}</span>
+        <div class="settings-card settings-card-item">
+          <span class="settings-card-title" style="flex: 1; min-width: 0;">${label}</span>
           ${isCustom ? `<span style="font-size: 10px; color: var(--accent-primary);">${t('settings.customBadge')}</span>` : ''}
           <button class="btn-sound-preview btn btn-secondary" data-sound-key="${key}" style="font-size: 10px; padding: 2px 8px;" title="${t('settings.playSound')}">
             <span class="material-symbols-outlined md-14">play_arrow</span>

@@ -12,7 +12,7 @@ export class ServerStorageTab {
     const maxTotalBytes = s.attachmentStorage?.maxTotalBytes ?? 1024 * 1024 * 1024;
     const maxFileBytes = s.attachmentStorage?.maxFileBytes ?? 25 * 1024 * 1024;
     const usedPct = maxTotalBytes > 0 ? Math.min(100, Math.round((usedBytes / maxTotalBytes) * 100)) : 0;
-    const barColor = usedPct >= 90 ? 'var(--danger)' : usedPct >= 75 ? '#f0b232' : 'var(--accent-primary)';
+    const barColor = usedPct >= 90 ? 'var(--danger)' : usedPct >= 75 ? 'var(--warning)' : 'var(--accent-primary)';
     const fileMb = Math.round(maxFileBytes / (1024 * 1024));
     const totalMb = Math.round(maxTotalBytes / (1024 * 1024));
 
@@ -22,8 +22,8 @@ export class ServerStorageTab {
           <span id="server-storage-usage">${t('serverSettings.storageUsed', { used: formatBytes(usedBytes), total: formatBytes(maxTotalBytes) })}</span>
           <span id="server-storage-percent" style="font-weight: 600; color: ${barColor};">${usedPct}%</span>
         </div>
-        <div style="height: 8px; background: var(--bg-input); border-radius: 999px; overflow: hidden; margin-bottom: 4px;">
-          <div id="server-storage-fill" style="height: 100%; width: ${usedPct}%; background: ${barColor}; border-radius: 999px; transition: width 0.3s;"></div>
+        <div style="height: 8px; background: var(--bg-input); border-radius: var(--radius-full); overflow: hidden; margin-bottom: 4px;">
+          <div id="server-storage-fill" style="height: 100%; width: ${usedPct}%; background: ${barColor}; border-radius: var(--radius-full); transition: width 0.3s;"></div>
         </div>
         <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 14px;">
           ${t('serverSettings.storageHint')}
@@ -47,7 +47,7 @@ export class ServerStorageTab {
     const storage = serverStore.serverDetails?.attachmentStorage;
     if (!storage) return;
     const percent = storage.maxTotalBytes > 0 ? Math.max(0, Math.min(100, Math.round(storage.usedBytes / storage.maxTotalBytes * 100))) : 0;
-    const color = percent >= 90 ? 'var(--danger)' : percent >= 75 ? '#f0b232' : 'var(--accent-primary)';
+    const color = percent >= 90 ? 'var(--danger)' : percent >= 75 ? 'var(--warning)' : 'var(--accent-primary)';
     const usage = root.querySelector('#server-storage-usage');
     if (usage) usage.textContent = t('serverSettings.storageUsed', { used: formatBytes(storage.usedBytes), total: formatBytes(storage.maxTotalBytes) });
     const label = root.querySelector<HTMLElement>('#server-storage-percent');

@@ -60,7 +60,7 @@ export class ScreenEncodingControls {
     const locked = isDesktopOnly('screenEncoderChoice');
     return lockedBlock('screenEncoderChoice', 'screenEncoder', `<div class="form-group" data-settings-section="screen-encoding"
       data-settings-label="${escapeHtml(t('settings.screenEncodingSection'))}">
-      <label>${t('settings.screenEncodingSection')}</label>
+      <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">video_settings</span>${t('settings.screenEncodingSection')}</label>
       <div class="input-mode-cards" role="group" aria-label="${escapeHtml(t('settings.screenEncodingStrategy'))}"
         aria-describedby="screen-codec-description">
         ${(['automatic', 'manual'] as const).map(strategy => `
@@ -71,7 +71,7 @@ export class ScreenEncodingControls {
         </button>`).join('')}
       </div>
       <p id="screen-codec-description" class="audio-device-status">${t('settings.videoCodecDesc')}</p>
-      <label>${t('settings.screenEncodingMethod')}</label>
+      <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">memory</span>${t('settings.screenEncodingMethod')}</label>
       <div class="input-mode-cards" role="group" aria-label="${escapeHtml(t('settings.screenEncodingSection'))}"
         aria-describedby="screen-encoding-status screen-encoding-apply">
         <button type="button" class="voice-mode-card input-mode-card" id="screen-encoding-hardware"
@@ -89,7 +89,7 @@ export class ScreenEncodingControls {
         </button>
       </div>
       <div class="form-group" style="margin-top: 12px; margin-bottom: 0;">
-        <label for="select-video-codec">${t('settings.videoCodecSection')}</label>
+        <label for="select-video-codec" style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">movie</span>${t('settings.videoCodecSection')}</label>
         <select id="select-video-codec" aria-describedby="screen-codec-description screen-encoding-status screen-encoding-choices"
           ${settingsStore.screenEncodingStrategy === 'automatic' && !locked ? 'disabled' : ''}>
           <option value="" disabled hidden id="screen-codec-placeholder">${t('common.loading')}</option>

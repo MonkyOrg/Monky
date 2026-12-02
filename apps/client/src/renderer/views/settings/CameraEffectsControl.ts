@@ -178,7 +178,7 @@ export class CameraEffectsControl {
           <button type="button" class="btn btn-secondary" data-camera-disable>${t('cameraEffects.disableEffect')}</button>
         </div>
         <div data-settings-section="camera-effects" data-settings-label="${escapeHtml(t('cameraEffects.title'))}">
-        <h3>${t('cameraEffects.title')}</h3>
+        <h3 class="settings-group-title"><span class="material-symbols-outlined md-16" aria-hidden="true">auto_awesome</span>${t('cameraEffects.title')}</h3>
         <p class="camera-effects-hint" id="${this.id('camera-effects-local')}">${t('cameraEffects.localOnly')}</p>
         <div class="camera-effects-field-heading camera-effects-mirror-row">
           <span class="camera-effects-label">
