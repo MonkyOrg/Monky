@@ -4,6 +4,7 @@ import './platform/install';
 import { platformSupports } from './platform/capabilities';
 import { MessageType, Permission, type AppIdentityStatus, type AuthSuccessPayload } from '@monky/shared';
 import { audioProcessor } from './core/AudioProcessor';
+import { bindSavedMediaDeviceRecovery } from './core/mediaDeviceRecovery';
 import { appEvents } from './core/EventBus';
 import { leaveCurrentCall, rejoinCallOnSession, showHome } from './core/serverConnection';
 import { VoiceModeReconnect, type VoiceReconnectCall } from './core/VoiceModeReconnect';
@@ -154,6 +155,8 @@ class App {
     // The overlay window loads overlay.html, not this app: microphone, push-to-talk,
     // cues and soundboard start here, in the main window only (R-MEDIA-3).
     audioProcessor.init();
+    const unbindDeviceRecovery = bindSavedMediaDeviceRecovery();
+    window.addEventListener('pagehide', unbindDeviceRecovery, { once: true });
     soundEffects.init();
     soundboardService.init();
 

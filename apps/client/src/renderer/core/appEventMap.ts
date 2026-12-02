@@ -92,6 +92,8 @@ export interface AppEvents extends ServerMessageEvents {
   'voice.join_requested': void;
   'voice.rejoin_failed': { error: string };
   'voice.microphone_failed': { error: string };
+  /** The saved microphone could not be opened, and the call uses the system default instead. */
+  'voice.microphone_fallback': void;
   'voice.microphone_updated': void;
   'voice.mode_switched': { mode: VoiceMode };
   'voice.ping_updated': number | null;
@@ -125,6 +127,10 @@ export interface AppEvents extends ServerMessageEvents {
   /** The shared window was closed or the system stopped the capture; carries the share id. */
   'local.screen_ended_externally': string;
   'audio.processing_error': void;
+  /** A saved output device is not connected: sound plays on the system default until it returns. */
+  'audio.output_fallback': void;
+  /** The saved camera could not be opened, and the system default camera is used instead. */
+  'camera.device_fallback': void;
   'camera.state_changed': CameraState;
   'camera.effects_error': CameraEffectError;
   'camera.publication_failed': unknown;

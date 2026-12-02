@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import { applyAudioDevice } from './applyAudioDevice';
 import { audioProcessor } from './AudioProcessor';
 import { routeAudioOutputs } from './audioOutputRouting';
+import { refreshSavedMediaDevices } from './mediaDeviceRecovery';
 import {
   AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, resolveAudioOutput,
   type AudioOutputPreferences, type NoiseSuppressionMode,
@@ -80,9 +81,14 @@ export async function selectAudioDevice(kind: AudioDeviceKind, deviceId: string,
   if (selecting) throw new Error('Audio device selection already in progress');
   if (signal?.aborted) throw new DOMException('Selection cancelled', 'AbortError');
   selecting = true;
-  const previous = settingsStore.selectedMicrophoneId;
   let applied = false;
+  let previous = settingsStore.selectedMicrophoneId;
   try {
+    if (deviceId && deviceId === previous) {
+      // Choosing the saved microphone again (Try again) follows it to a new ID first.
+      await refreshSavedMediaDevices();
+      deviceId = previous = settingsStore.selectedMicrophoneId;
+    }
     if (!voiceStore.currentVoiceChannelId) {
       // Validate before persisting; never attach this local permission probe to a call.
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -96,6 +102,7 @@ export async function selectAudioDevice(kind: AudioDeviceKind, deviceId: string,
     if (signal?.aborted) throw new DOMException('Selection cancelled', 'AbortError');
     settingsStore.selectedMicrophoneId = deviceId;
     settingsStore.save();
+    void refreshSavedMediaDevices();
   } catch (error) {
     settingsStore.selectedMicrophoneId = previous;
     if (applied) {
@@ -130,6 +137,7 @@ async function selectOutputs(next: AudioOutputPreferences, devices: Iterable<str
       if (signal?.aborted) throw new DOMException('Selection cancelled', 'AbortError');
     }
     await routeAudioOutputs(next, { signal, commit: () => saveOutputPreferences(next) });
+    void refreshSavedMediaDevices();
   } finally {
     selecting = false;
   }

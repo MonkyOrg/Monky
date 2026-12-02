@@ -6,6 +6,7 @@ import { clientLog } from './ClientLogService';
 import { createNoiseSuppressor, destroyNoiseSuppressor, type NoiseSuppressorNode } from './NoiseSuppression';
 import { createMicrophoneChain, type MicrophoneChain, type PreparedSuppression } from './voiceCapture/microphoneChain';
 import { microphoneConstraints, type NoiseSuppressionMode } from '../utils/audioPreferences';
+import { captureMicrophone } from './mediaDeviceRecovery';
 import { isVoiceActive, speechLevel } from '../audio/voiceActivity';
 
 export class AudioProcessor {
@@ -34,6 +35,8 @@ export class AudioProcessor {
   private graphReady = false;
   private microphonePublicationPending = false;
   private initialized = false;
+  /** The saved microphone the person was last told is missing. */
+  private announcedFallback: string | null = null;
 
   private get audioContext(): AudioContext | null {
     return this.chain?.context ?? null;
@@ -62,9 +65,8 @@ export class AudioProcessor {
 
     let rawStream: MediaStream;
     try {
-      rawStream = await navigator.mediaDevices.getUserMedia({
-        audio: microphoneConstraints(targetDeviceId, settingsStore.noiseSuppressionMode), video: false,
-      });
+      rawStream = await captureMicrophone(targetDeviceId, settingsStore.noiseSuppressionMode);
+      if (this.announcedFallback === targetDeviceId) this.announcedFallback = null;
     } catch (err: unknown) {
       if (generation !== this.captureGeneration) throw new DOMException('Microphone startup was cancelled', 'AbortError');
       if (targetDeviceId) {
@@ -80,6 +82,11 @@ export class AudioProcessor {
         rawStream = await navigator.mediaDevices.getUserMedia({
           audio: microphoneConstraints('', settingsStore.noiseSuppressionMode), video: false,
         });
+        // Said once per missing choice, so the call does not silently use another microphone.
+        if (generation === this.captureGeneration && this.announcedFallback !== targetDeviceId) {
+          this.announcedFallback = targetDeviceId;
+          appEvents.emit('voice.microphone_fallback');
+        }
       } else {
         throw err;
       }

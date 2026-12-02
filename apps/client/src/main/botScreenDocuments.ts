@@ -17,12 +17,26 @@ export function botScreenDocumentStorage(url: string, owner: WebContents): BotSc
   return entry && entry.owner === owner && !owner.isDestroyed() ? entry.storage : null;
 }
 
+/**
+ * Everything a miniapp origin may store, except `cookies`: clearing cookies resets Electron's media
+ * device ID salt for the whole session, which gives every microphone, speaker and camera in the app a
+ * new ID and leaves the saved device choices pointing at nothing. Cookies are removed one by one.
+ */
+const MINIAPP_STORAGES: Electron.ClearStorageDataOptions['storages'] = [
+  'filesystem', 'indexdb', 'localstorage', 'shadercache', 'serviceworkers', 'cachestorage',
+];
+
 async function removeDocument(url: string): Promise<void> {
   const entry = documents.get(url);
   if (!entry) return;
   documents.delete(url);
   const parsed = new URL(url);
-  await entry.session.clearStorageData({ origin: `${parsed.protocol}//${parsed.host}` });
+  const origin = `${parsed.protocol}//${parsed.host}`;
+  const cookies = await entry.session.cookies.get({ url: origin });
+  await Promise.all([
+    entry.session.clearStorageData({ origin, storages: MINIAPP_STORAGES }),
+    ...cookies.map(cookie => entry.session.cookies.remove(origin, cookie.name)),
+  ]);
 }
 
 export function registerBotScreenScheme(): void {
