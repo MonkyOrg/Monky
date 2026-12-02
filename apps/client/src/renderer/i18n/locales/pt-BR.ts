@@ -1986,6 +1986,8 @@ export const ptBR = {
   'settings.haptics': 'Resposta tátil',
   'settings.hapticsDesc': 'O celular vibra de leve ao tocar nos controles da chamada e nas chaves, e quando algo dá errado.',
   'settings.chatSoundMentionsDesc': 'Toca o som somente quando você for mencionado na mensagem.',
+  'settings.voiceAttentionEnabled': 'Receber chamadas de atenção',
+  'settings.voiceAttentionEnabledDesc': 'Quem está no mesmo canal de voz pode tocar um som no seu Monky para chamar sua atenção, mesmo com o microfone ou o áudio desligados. Desligado, quem chamar fica sabendo que você não recebe.',
   'settings.customBadge': 'Personalizado',
   'settings.playSound': 'Ouvir',
   'settings.changeSound': 'Trocar',
@@ -2064,6 +2066,17 @@ export const ptBR = {
   'gameShare.stopFailed': 'Não foi possível parar a transmissão. {reason}',
   'gameShare.windowNotFound': 'Não encontrei a janela do jogo para transmitir.',
   'gameShare.failed': 'Não foi possível transmitir o jogo. {reason}',
+  'userMenu.callAttention': 'Chamar a atenção',
+  'attention.sent': 'Você chamou a atenção de {name}.',
+  'attention.disabled': '{name} desativou as chamadas de atenção.',
+  'attention.wait': 'Você acabou de chamar. Aguarde alguns segundos para chamar de novo.',
+  'attention.unavailable': 'Não é possível chamar a atenção desta pessoa agora.',
+  'attention.title': '{name} está chamando sua atenção',
+  'attention.muted': 'Seu microfone está desligado.',
+  'attention.unmute': 'Ligar microfone',
+  'attention.deafened': 'Seu áudio está desligado.',
+  'attention.undeafen': 'Ligar áudio',
+  'attention.inCall': 'Vocês estão na mesma chamada.',
 
   // ── Atalhos de Teclado (KeybindsTab.ts) ──────────────────────────────────
   'keybinds.title': 'Atalhos do Teclado',
@@ -2265,6 +2278,7 @@ export const ptBR = {
   'sounds.pttPress': 'Pressionar push-to-talk',
   'sounds.pttRelease': 'Soltar push-to-talk',
   'sounds.reconnecting': 'Reconectando à chamada',
+  'sounds.attention': 'Chamada de atenção',
 
   // ── Rede e conexão (NetworkClient.ts) ────────────────────────────────────
   'network.genericConnectError': 'Não foi possível conectar. O servidor pode estar offline ou fechado, ou o IP/porta podem estar incorretos.',

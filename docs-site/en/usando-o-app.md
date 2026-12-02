@@ -206,6 +206,21 @@ If someone in the same call shows the game they are playing, their card offers
 request with **Share** and **Not now**, and nothing is streamed unless they
 accept. The call's server must run a version that supports this request.
 
+### Getting someone's attention {#getting-someones-attention}
+
+When someone in the call is muted or distracted, right-click them, in the voice
+channel or in the member list, and choose **Get their attention**. Their Monky
+plays a sound for a few seconds, even with their microphone or audio off, and
+shows a notice with your name. If their microphone or audio is off, the notice
+has a button to turn it back on.
+
+The option only appears for people in the same voice channel as you. So it
+cannot become a siren, the same person can only be called again after a few
+seconds. Anyone who does not want these turns them off in
+[Notifications and Sounds → Attention calls](/en/configuracoes#attention-calls),
+and whoever tries to call them is told so. Both people's Monky, and the call's
+server, must run a version that supports this feature.
+
 ## Events
 
 <AppScreenshot src="/screenshots/eventos-en.png" alt="Event list with covers, start date, location, interested count and the Interested and Start now buttons." caption="Events live in the sidebar shortcut. The cover, cropped to 5:2, identifies each one in the list." />

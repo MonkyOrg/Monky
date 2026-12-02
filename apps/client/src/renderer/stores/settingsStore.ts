@@ -118,6 +118,7 @@ function savedSettings(store: SettingsStore) {
     customStatusActive: store.customStatusActive,
     shareGameActivity: store.shareGameActivity,
     suggestGameShare: store.suggestGameShare,
+    voiceAttentionEnabled: store.voiceAttentionEnabled,
     chatSoundServerOverrides: store.chatSoundServerOverrides,
     chatSoundChannelOverrides: store.chatSoundChannelOverrides,
     onboardingCompleted: store.onboardingCompleted,
@@ -314,6 +315,9 @@ export class SettingsStore {
   // Suggest sharing the game being played while in a call (#763), as Discord
   // does. On by default: the detection it needs stays on this machine.
   public suggestGameShare: boolean = true;
+  // Receive "Chamar a atenção" from people in the same voice channel. Per
+  // device, and told to each server so the caller learns it is off.
+  public voiceAttentionEnabled: boolean = true;
   // Per-server / per-channel overrides of the global chat-sound mode (#153).
   // A missing entry (or 'inherit') means "use the level above".
   public chatSoundServerOverrides: Record<string, ChatSoundMode> = {};
@@ -541,6 +545,9 @@ export class SettingsStore {
         }
         if (typeof this.suggestGameShare !== 'boolean') {
           this.suggestGameShare = true;
+        }
+        if (typeof this.voiceAttentionEnabled !== 'boolean') {
+          this.voiceAttentionEnabled = true;
         }
         this.chatSoundServerOverrides = this.sanitizeModeMap(parsed.chatSoundServerOverrides);
         this.chatSoundChannelOverrides = this.sanitizeModeMap(this.chatSoundChannelOverrides);

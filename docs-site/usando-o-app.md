@@ -208,6 +208,21 @@ recebe o pedido com **Compartilhar** e **Agora não**, e nada é transmitido sem
 que ela aceite. O servidor da chamada precisa ser de uma versão com suporte a
 esse pedido.
 
+### Chamar a atenção {#chamar-a-atencao}
+
+Quando alguém está mutado ou distraído na chamada, clique com o botão direito
+na pessoa, no canal de voz ou na lista de membros, e escolha **Chamar a
+atenção**. O Monky dela toca um som por alguns segundos, mesmo com o microfone
+ou o áudio desligados, e mostra um aviso com o seu nome. Se ela estiver com o
+microfone ou o áudio desligados, o aviso traz um botão para religá-los.
+
+A opção só aparece para quem está no mesmo canal de voz que você. Para não
+virar sirene, a mesma pessoa só pode ser chamada de novo depois de alguns
+segundos. Quem não quiser receber desliga em
+[Notificações e Sons → Chamadas de atenção](/configuracoes#chamadas-de-atencao),
+e quem tentar chamar fica sabendo disso. Os dois precisam de uma versão do
+Monky, e o servidor da chamada também, com suporte a esse recurso.
+
 ## Eventos
 
 <AppScreenshot src="/screenshots/eventos-pt.png" alt="Lista de eventos com capas, data de início, local, número de interessados e os botões Tenho interesse e Começar agora." caption="Eventos ficam no atalho da barra lateral. A capa recortada em 5:2 identifica cada um na lista." />

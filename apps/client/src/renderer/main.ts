@@ -13,6 +13,7 @@ import { sessionManager } from './core/SessionManager';
 import { gamePresence } from './core/GamePresenceController';
 import { gameShareRequests } from './core/GameShareRequests';
 import { gameShareSuggestion } from './core/GameShareSuggestion';
+import { voiceAttention } from './core/VoiceAttention';
 import { afkMonitor } from './core/AfkMonitor';
 import { currentEventOrigin, isForegroundEvent } from './core/sessionRouting';
 import { soundEffects } from './core/SoundEffects';
@@ -171,6 +172,7 @@ class App {
     gamePresence.start();
     gameShareRequests.start();
     gameShareSuggestion.start();
+    voiceAttention.start();
     afkMonitor.start();
     this.homeView = new HomeView();
     this.mainView = new MainView(this.appContainer, this.homeView);
@@ -185,6 +187,7 @@ class App {
       gamePresence.dispose();
       gameShareRequests.dispose();
       gameShareSuggestion.dispose();
+      voiceAttention.dispose();
       afkMonitor.dispose();
       this.homeView.destroy();
       void sessionManager.dispose().catch((error: unknown) => {

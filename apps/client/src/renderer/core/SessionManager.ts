@@ -175,6 +175,15 @@ export class SessionManager {
     }
   }
 
+  /** Tells every server that negotiated it whether this device receives "Chamar a atenção" (voice-attention). */
+  public setVoiceAttentionEnabled(enabled: boolean): void {
+    for (const session of this.sessions.values()) {
+      if (session.client.getStatus() !== 'CONNECTED') continue;
+      if (!session.serverStore.serverDetails?.protocol?.features.includes('voice-attention')) continue;
+      session.client.send(MessageType.VOICE_ATTENTION_PREFERENCE, { enabled });
+    }
+  }
+
   /**
    * Online, "Volto já", the custom status or invisible: one choice, kept in
    * settings and applied to every server. Invisible hides the others, and the

@@ -4298,6 +4298,11 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--bg-secondary));
 }
 .chat-copy-toast--danger .material-symbols-outlined { color: var(--danger); }
+.chat-copy-toast--attention {
+  border-color: color-mix(in srgb, var(--accent-primary) 55%, var(--border-color));
+  background: color-mix(in srgb, var(--accent-primary) 12%, var(--bg-secondary));
+}
+.chat-copy-toast--attention .material-symbols-outlined { color: var(--accent-primary); }
 /* The toast lets clicks through to what it covers; only its close button takes them. */
 .chat-copy-toast-close {
   display: inline-flex;

@@ -21,6 +21,8 @@ and macOS; you do not need to program or install a bot to talk.
   audio depends on the platform and source.
 - **Games:** on Windows, show the game open on Steam and stream only its window
   in one click; people in the call can ask to watch the match.
+- **Get their attention:** play a sound on the Monky of someone muted in your
+  call, even with their audio off.
 - **Soundboard:** local library, favorites, search, keybinds and server-controlled
   permissions.
 

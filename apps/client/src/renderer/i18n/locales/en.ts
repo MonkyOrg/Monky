@@ -2024,6 +2024,8 @@ export const en: TranslationMap = {
   'settings.haptics': 'Haptic feedback',
   'settings.hapticsDesc': 'Your phone vibrates lightly when you tap call controls and switches, and when something goes wrong.',
   'settings.chatSoundMentionsDesc': 'Plays the sound only when you are mentioned in the message.',
+  'settings.voiceAttentionEnabled': 'Receive attention calls',
+  'settings.voiceAttentionEnabledDesc': 'People in the same voice channel can play a sound on your Monky to get your attention, even with your microphone or audio off. When off, whoever calls is told you do not receive them.',
   'settings.customBadge': 'Custom',
   'settings.playSound': 'Play',
   'settings.changeSound': 'Change',
@@ -2102,6 +2104,17 @@ export const en: TranslationMap = {
   'gameShare.stopFailed': 'Could not stop the stream. {reason}',
   'gameShare.windowNotFound': 'Could not find the game window to stream.',
   'gameShare.failed': 'Could not stream the game. {reason}',
+  'userMenu.callAttention': 'Get their attention',
+  'attention.sent': 'You called {name}.',
+  'attention.disabled': '{name} turned attention calls off.',
+  'attention.wait': 'You just called. Wait a few seconds to call again.',
+  'attention.unavailable': 'You cannot call this person right now.',
+  'attention.title': '{name} wants your attention',
+  'attention.muted': 'Your microphone is off.',
+  'attention.unmute': 'Turn on microphone',
+  'attention.deafened': 'Your audio is off.',
+  'attention.undeafen': 'Turn on audio',
+  'attention.inCall': 'You are both in the same call.',
 
   // ── Keyboard Shortcuts (KeybindsTab.ts) ──────────────────────────────────
   'keybinds.title': 'Keyboard Shortcuts',
@@ -2303,6 +2316,7 @@ export const en: TranslationMap = {
   'sounds.pttPress': 'Press push-to-talk',
   'sounds.pttRelease': 'Release push-to-talk',
   'sounds.reconnecting': 'Reconnecting to the call',
+  'sounds.attention': 'Attention call',
 
   // ── Network and connection (NetworkClient.ts) ────────────────────────────
   'network.genericConnectError': 'Could not connect. The server may be offline or closed, or the IP/port may be wrong.',

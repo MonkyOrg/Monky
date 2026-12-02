@@ -85,6 +85,9 @@ export const MESSAGE_BUDGETS: ReadonlyMap<MessageType, MessageBudget> = new Map<
   [MessageType.USER_UPDATE_BRB, { max: 20, windowMs: 60_000 }],
   [MessageType.USER_UPDATE_CUSTOM_STATUS, { max: 20, windowMs: 60_000 }],
   [MessageType.USER_UPDATE_ACTIVITY, { max: 20, windowMs: 60_000 }],
+  // Each one plays a cue on someone else's app; the handler also spaces calls to the same person.
+  [MessageType.VOICE_ATTENTION_SEND, { max: 20, windowMs: 60_000 }],
+  [MessageType.VOICE_ATTENTION_PREFERENCE, { max: 20, windowMs: 60_000 }],
   // A page of history runs thousands of statements; a client asks for one per channel opened.
   [MessageType.CHAT_LOAD_HISTORY, { max: 30, windowMs: 10_000 }],
   // May look up the public address on an external service.

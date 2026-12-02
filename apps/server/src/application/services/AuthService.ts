@@ -81,6 +81,8 @@ export interface AuthResult {
   appearOffline?: boolean;
   /** The user arrived "be right back" (user-brb); applied only when negotiated. */
   brb?: boolean;
+  /** This device turned "Chamar a atenção" off (voice-attention); applied only when negotiated. */
+  voiceAttentionOff?: boolean;
   /** The user arrived with a custom status (custom-status); applied only when negotiated. */
   customStatus?: CustomStatus;
   /** True on the first connection of a member, which registers them on the server. */
@@ -107,6 +109,7 @@ interface PendingAuthChallenge {
   /** The user wants to appear offline to everyone else (#561). */
   appearOffline: boolean;
   brb: boolean;
+  voiceAttentionOff: boolean;
   customStatus?: CustomStatus;
 }
 
@@ -249,6 +252,7 @@ export class AuthService {
       deviceId: parseResult.data.deviceId || randomBytes(16).toString('hex'),
       appearOffline: parseResult.data.appearOffline === true,
       brb: parseResult.data.brb === true,
+      voiceAttentionOff: parseResult.data.voiceAttentionOff === true,
       customStatus: parseResult.data.customStatus,
     });
     const timer = setTimeout(() => this.clearChallenge(ws), 30_000);
@@ -570,6 +574,7 @@ export class AuthService {
       serverDetails,
       appearOffline: pending.appearOffline,
       brb: pending.brb,
+      voiceAttentionOff: pending.voiceAttentionOff,
       customStatus: pending.customStatus,
       newMember,
       rolesChanged,

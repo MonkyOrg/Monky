@@ -10,15 +10,17 @@ export interface ToastAction {
   run(): void;
 }
 
+type ToastIcon = 'check_circle' | 'info' | 'error' | 'notifications_active';
+
 /**
  * Transient feedback shares one slot; never stack toasts. Every toast can be closed before it expires,
  * since it may cover what the user wants to click; the rest of it still lets clicks through.
  */
 function showToast(
   message: string,
-  icon: 'check_circle' | 'info' | 'error',
+  icon: ToastIcon,
   durationMs: number,
-  variant: 'default' | 'danger' = 'default',
+  variant: 'default' | 'danger' | 'attention' = 'default',
   notice?: { title: string; action?: ToastAction },
 ): () => void {
   clearActiveToast?.();
@@ -27,7 +29,7 @@ function showToast(
     closing.remove();
   }
   const toast = document.createElement('div');
-  toast.className = `chat-copy-toast${variant === 'danger' ? ' chat-copy-toast--danger' : ''}${notice ? ' chat-copy-toast--notice' : ''}`;
+  toast.className = `chat-copy-toast${variant === 'default' ? '' : ` chat-copy-toast--${variant}`}${notice ? ' chat-copy-toast--notice' : ''}`;
   toast.setAttribute('role', variant === 'danger' ? 'alert' : 'status');
   toast.setAttribute('aria-atomic', 'true');
   const dismiss = escapeHtml(t('toast.dismiss'));
@@ -92,4 +94,12 @@ export function showErrorNotice(
   durationMs = 10000,
 ): () => void {
   return showToast(notice.message, 'error', durationMs, 'danger', { title: notice.title, action: notice.action });
+}
+
+/** Someone wants the person's attention: a titled toast in the accent colour, optionally with what answers it. */
+export function showAttentionNotice(
+  notice: { title: string; message: string; action?: ToastAction },
+  durationMs = 8000,
+): () => void {
+  return showToast(notice.message, 'notifications_active', durationMs, 'attention', { title: notice.title, action: notice.action });
 }

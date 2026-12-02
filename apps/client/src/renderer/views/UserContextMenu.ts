@@ -27,6 +27,8 @@ import { botSettingsMenuItem } from './BotSettingsModal';
 import { dmStore } from '../stores/dmStore';
 import { gameShareRequests } from '../core/GameShareRequests';
 import { canAskToWatchGame } from '../core/gameShareEligibility';
+import { voiceAttention } from '../core/VoiceAttention';
+import { canCallAttention as canCallAttentionOf } from '../core/voiceAttentionEligibility';
 import { confirmBlock, openDirectMessage, reportDmFailure, sendFriendRequest } from './home/friendActions';
 
 export class UserContextMenu {
@@ -78,6 +80,14 @@ export class UserContextMenu {
       targetVoiceStates: participantManager.getSessionsOfUser(user.id)
         .flatMap(participant => participant.voiceState ? [participant.voiceState] : []),
     });
+    const canCallAttention = canCallAttentionOf({
+      isSelf,
+      isBot: !!user.isBot,
+      features: serverStore.serverDetails?.protocol?.features,
+      myVoiceChannelId: voiceStore.currentVoiceChannelId,
+      targetVoiceChannelIds: participantManager.getSessionsOfUser(user.id)
+        .flatMap(participant => participant.voiceState ? [participant.voiceState.channelId] : []),
+    });
 
     this.menuEl = document.createElement('div');
     this.menuEl.className = 'user-context-menu';
@@ -123,6 +133,11 @@ export class UserContextMenu {
       ` : ''}
 
       ${this.renderFriendSection(user, isSelf)}
+
+      ${canCallAttention ? `<button type="button" class="btn btn-secondary" data-action="call-attention">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">notifications_active</span>
+        ${escapeHtml(t('userMenu.callAttention'))}
+      </button>` : ''}
 
       ${user.isBot ? `<button type="button" class="btn btn-secondary" data-action="bot-settings">
         <span class="material-symbols-outlined md-18" aria-hidden="true">settings</span>
@@ -543,6 +558,11 @@ export class UserContextMenu {
     this.menuEl.querySelector('[data-action="ask-to-watch-game"]')?.addEventListener('click', () => {
       this.close();
       void gameShareRequests.ask({ id: user.id, nickname: user.nickname });
+    });
+
+    this.menuEl.querySelector('[data-action="call-attention"]')?.addEventListener('click', () => {
+      this.close();
+      void voiceAttention.call({ id: user.id, nickname: user.nickname });
     });
 
     if (user.isBot) {

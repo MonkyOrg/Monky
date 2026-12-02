@@ -1,4 +1,5 @@
 import { settingsStore } from '../../../stores/settingsStore';
+import { sessionManager } from '../../../core/SessionManager';
 import { soundEffects, getSoundLabels, isSoundEffectType, SOUND_EFFECT_TYPES } from '../../../core/SoundEffects';
 import { t } from '../../../i18n';
 import { escapeHtml } from '../../../utils/html';
@@ -55,6 +56,24 @@ export class NotificationsTab {
               </div>
             </div>
             ${renderSwitch({ id: 'checkbox-chat-sound-mentions', label: t('settings.chatSoundMentionsOnly'), checked: settingsStore.chatMessageSoundMentionsOnly })}
+          </div>
+        </div>
+      </div>
+
+      <!-- "Chamar a atenção" from people in the same voice channel -->
+      <div data-settings-section="voice-attention" data-settings-label="${escapeHtml(t('settings.voiceAttentionEnabled'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
+        <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 0;">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+            <div>
+              <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-voice-attention">
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">notifications_active</span>
+                ${t('settings.voiceAttentionEnabled')}
+              </label>
+              <div style="font-size: 11px; color: var(--text-muted);">
+                ${t('settings.voiceAttentionEnabledDesc')}
+              </div>
+            </div>
+            ${renderSwitch({ id: 'checkbox-voice-attention', label: t('settings.voiceAttentionEnabled'), checked: settingsStore.voiceAttentionEnabled })}
           </div>
         </div>
       </div>
@@ -147,6 +166,15 @@ export class NotificationsTab {
       }
     };
 
+    const checkboxVoiceAttention = container.querySelector<HTMLInputElement>('#checkbox-voice-attention');
+    const onVoiceAttention = () => {
+      if (checkboxVoiceAttention) {
+        settingsStore.voiceAttentionEnabled = checkboxVoiceAttention.checked;
+        settingsStore.save();
+        sessionManager.setVoiceAttentionEnabled(checkboxVoiceAttention.checked);
+      }
+    };
+
     const onClick = (event: MouseEvent) => {
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>(
         '.btn-sound-preview, .btn-sound-change, .btn-sound-reset, #btn-reset-all-sounds') : null;
@@ -156,11 +184,13 @@ export class NotificationsTab {
     };
     checkboxChatSound?.addEventListener('change', onChatSound);
     checkboxChatSoundMentions?.addEventListener('change', onMentions);
+    checkboxVoiceAttention?.addEventListener('change', onVoiceAttention);
     checkboxHaptics?.addEventListener('change', onHaptics);
     container.addEventListener('click', onClick);
     this.unbind = () => {
       checkboxChatSound?.removeEventListener('change', onChatSound);
       checkboxChatSoundMentions?.removeEventListener('change', onMentions);
+      checkboxVoiceAttention?.removeEventListener('change', onVoiceAttention);
       checkboxHaptics?.removeEventListener('change', onHaptics);
       container.removeEventListener('click', onClick);
     };

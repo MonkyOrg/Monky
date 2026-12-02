@@ -21,6 +21,8 @@ Windows e macOS; não é preciso programar ou instalar um bot para conversar.
   assistir. O áudio disponível depende da plataforma e da fonte.
 - **Jogos:** no Windows, mostre o jogo aberto na Steam e transmita só a janela
   dele com um clique; quem está na chamada pode pedir para ver a partida.
+- **Chamar a atenção:** toque um som no Monky de quem está mutado na sua
+  chamada, mesmo com o áudio dela desligado.
 - **Soundboard:** biblioteca local, favoritos, busca, atalhos e permissões
   controladas pelo servidor.
 

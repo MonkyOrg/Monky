@@ -370,6 +370,9 @@ export const LIMITS = {
     // how long the same person waits before asking the same player again.
     GAME_SHARE_REQUEST_TIMEOUT_MS: 30000,
     GAME_SHARE_REQUEST_COOLDOWN_MS: 60000,
+    // "Chamar a atenção" (voice-attention): how long the same person waits before
+    // calling the same person again, so the cue cannot be turned into a siren.
+    VOICE_ATTENTION_COOLDOWN_MS: 10000,
     MAX_AVATAR_SIZE: 5 * 1024 * 1024, // 5 MB
     MAX_USERS_DEFAULT: 20,
     // Sentinel stored in `max_users` when the owner chose not to cap membership
@@ -794,6 +797,14 @@ export enum MessageType {
     GAME_SHARE_ANSWERED = 'GAME_SHARE_ANSWERED',
     /** Server -> player: the ask is over (answered elsewhere, expired, already sharing), close the prompt (#763). */
     GAME_SHARE_CLOSED = 'GAME_SHARE_CLOSED',
+    /** Client -> server: call the attention of someone in the same voice channel (voice-attention). */
+    VOICE_ATTENTION_SEND = 'VOICE_ATTENTION_SEND',
+    /** Server -> caller: the call reached the person, or they turned the calls off (voice-attention). */
+    VOICE_ATTENTION_SENT = 'VOICE_ATTENTION_SENT',
+    /** Server -> called person: someone in the call wants their attention (voice-attention). */
+    VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
+    /** Client -> server: this device receives attention calls, or not (voice-attention). */
+    VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
     SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
     // SFU Client <-> Server Messages (#515)
     SFU_GET_ROUTER_RTP_CAPABILITIES = 'SFU_GET_ROUTER_RTP_CAPABILITIES',

@@ -253,6 +253,7 @@ export class AuthHandler {
     const sessionId = result.user.sessionId!;
     session.sessionId = sessionId;
     session.invisible = result.appearOffline === true;
+    session.voiceAttentionOff = result.voiceAttentionOff === true;
     // "Volto já" only exists between peers that negotiated it (user-brb).
     result.user.brb = !session.isBot && result.brb === true && session.protocol?.features.includes('user-brb') ? true : undefined;
     // A custom status is the other choice beside "Volto já", never both (custom-status).
