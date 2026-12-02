@@ -11,8 +11,14 @@ const RECOVERY_REASONS = new Set(['rtc-unconsumed', 'input-expired', 'publicatio
 // one configured-rate GOP of encoded AUs. Encoders skip frames under CPU load,
 // which stretches that GOP in wall time; the recovery bound therefore counts
 // AUs (three GOPs, tolerating discarded IDRs) instead of elapsed milliseconds.
+// A real IDR that native refuses as older than its 500 ms age bound proves the
+// encoder kept that cadence while the publisher ran behind real time, so it
+// restarts the encoder's IDR window. A lagging stream recovers in place once
+// the backlog drains; at one IDR per second, ten refused IDRs mean about ten
+// seconds frozen, after which rebuilding the pipeline beats waiting longer.
 const KEYFRAME_INTERVAL_SECONDS = 1;
 const RECOVERY_GOPS = 3;
+const STALE_RECOVERY_IDRS = 10;
 // Windows hardware encoders restart on every bitrate setting: stock AMF runs
 // Flush()+ReInit() and NVENC resets with a forced IDR. Each restart emits an
 // extra IDR and a rate-control warm-up, so small congestion-estimate swings must
@@ -35,7 +41,7 @@ class LiveSenderFlow {
     this.capturePaused = false;
     this.currentKbps = initialBitrateKbps; this.desiredKbps = initialBitrateKbps; this.lastUpdateAt = -Infinity;
     this.applyingKbps = null;
-    this.feedbackSequence = 0; this.awaitedFrames = null; this.peakRtcArrivalFps = null;
+    this.feedbackSequence = 0; this.awaitedFrames = null; this.refusedSubmissions = 0; this.refusedIdrs = 0; this.peakRtcArrivalFps = null;
     this.counts = { observed: 0, admitted: 0, notWatched: 0, pausedPackets: 0, awaitingIdr: 0,
       bitrateSettingsUpdates: 0, keyframeRequests: 0, actualIdrsAdmitted: 0, cancelledFeedbackRequests: 0,
       nativeCopiesReleased: 0, inputBackpressure: 0, nativeRecoveryRequests: 0, nativeRecoveryRejections: 0,
@@ -46,6 +52,9 @@ class LiveSenderFlow {
   fail(error) {
     this.errors.push(error.message); this.onError(error);
   }
+  restartIdrWait() {
+    this.needsIdr = true; this.awaitedFrames = null; this.refusedSubmissions = 0; this.refusedIdrs = 0;
+  }
   bind(host) {
     assert.equal(this.host, undefined);
     assert.equal(typeof host.setBitrate, 'function'); assert.equal(typeof host.requestKeyFrame, 'function');
@@ -53,17 +62,17 @@ class LiveSenderFlow {
   }
   setDemand(value) {
     assert.equal(typeof value, 'boolean');
-    if (this.demand !== value) { this.needsIdr = true; this.awaitedFrames = null; }
+    if (this.demand !== value) this.restartIdrWait();
     this.demand = value;
   }
   setConnected(value) {
     assert.equal(typeof value, 'boolean');
-    if (this.connected !== value) { this.needsIdr = true; this.awaitedFrames = null; }
+    if (this.connected !== value) this.restartIdrWait();
     this.connected = value;
   }
   setCapturePaused(value) {
     assert.equal(typeof value, 'boolean');
-    if (this.capturePaused !== value) { this.needsIdr = true; this.awaitedFrames = null; }
+    if (this.capturePaused !== value) this.restartIdrWait();
     this.capturePaused = value;
   }
   feedback(event) {
@@ -96,7 +105,7 @@ class LiveSenderFlow {
     if (data.kind === 'encoder-closed' && data.bitrateBps === 0 && !data.paused) {
       // A new codec is initialized by its first frame. No remaining encoder is
       // not a zero-rate network allocation; retain the applied setting for IDR bootstrap.
-      this.paused = false; this.needsIdr = true; this.awaitedFrames = null;
+      this.paused = false; this.restartIdrWait();
       this.desiredKbps = this.applyingKbps ?? this.currentKbps;
       this.lastFeedback = { ...data, hostSelectedKbps: this.desiredKbps };
       return;
@@ -105,7 +114,7 @@ class LiveSenderFlow {
     // Keep real media reaching RTC's pacer while it has a positive allocation.
     // The encoder's property minimum must not become a network pause/floor.
     const paused = data.paused || data.bitrateBps === 0;
-    if (paused !== this.paused) { this.needsIdr = true; this.awaitedFrames = null; }
+    if (paused !== this.paused) this.restartIdrWait();
     this.paused = paused;
     if (!paused) {
       const reference = this.applyingKbps ?? this.currentKbps;
@@ -174,14 +183,14 @@ class LiveSenderFlow {
       return;
     }
     if (this.closing || !this.connected || !this.demand) {
-      this.counts.observed++; this.counts.notWatched++; this.needsIdr = true; this.awaitedFrames = null; return;
+      this.counts.observed++; this.counts.notWatched++; this.restartIdrWait(); return;
     }
     assert.deepEqual(this.errors, [], 'Live source admission follows an earlier failure.');
     if (this.capturePaused) {
-      this.counts.observed++; this.counts.sourcePausedPackets++; this.needsIdr = true; this.awaitedFrames = null; return;
+      this.counts.observed++; this.counts.sourcePausedPackets++; this.restartIdrWait(); return;
     }
     if (this.paused) {
-      this.counts.observed++; this.counts.pausedPackets++; this.needsIdr = true; this.awaitedFrames = null; return;
+      this.counts.observed++; this.counts.pausedPackets++; this.restartIdrWait(); return;
     }
     if (this.needsIdr && !frame.keyframe) {
       this.awaitedFrames = (this.awaitedFrames ?? 0) + 1;
@@ -221,9 +230,12 @@ class LiveSenderFlow {
   rejectFrame(frame, error) {
     if (error.code === 'ERR_RTC_ENCODED_RECOVERY' && error.status === 8) {
       this.counts.observed++; this.counts.nativeRecoveryRejections++;
-      this.needsIdr = true; this.awaitedFrames = (this.awaitedFrames ?? 0) + 1;
-      assert.ok(this.awaitedFrames <= this.recoveryFrameBound,
-        'Native input did not recover through a fresh IDR within the live recovery bound.');
+      this.needsIdr = true; this.refusedSubmissions++;
+      if (frame.keyframe) {
+        this.awaitedFrames = 0;
+        assert.ok(++this.refusedIdrs <= STALE_RECOVERY_IDRS,
+          'Real IDRs kept arriving too late for native admission within the stale recovery bound.');
+      } else this.awaitedFrames = (this.awaitedFrames ?? 0) + 1;
       this.requestIdr();
       return;
     }
@@ -236,7 +248,7 @@ class LiveSenderFlow {
     assert.equal(result.sourceId, this.sourceId); assert.equal(result.networkDeliveryConfirmed, false);
     this.inFlight.add(frame.frameId);
     this.counts.observed++; this.counts.admitted++; if (frame.keyframe) this.counts.actualIdrsAdmitted++;
-    this.needsIdr = false; this.awaitedFrames = null;
+    this.needsIdr = false; this.awaitedFrames = null; this.refusedSubmissions = 0; this.refusedIdrs = 0;
   }
   released(event) {
     assert.equal(event.target, this.sourceId); assert.equal(event.data.sourceId, this.sourceId);
@@ -263,6 +275,8 @@ class LiveSenderFlow {
   snapshot() {
     return { ...this.counts, demand: this.demand, connected: this.connected, paused: this.paused, capturePaused: this.capturePaused,
       awaitingRealIdr: this.needsIdr, awaitedRecoveryFrames: this.awaitedFrames ?? 0,
+      refusedRecoverySubmissions: this.refusedSubmissions, staleRecoveryIdrs: this.refusedIdrs,
+      staleRecoveryIdrBound: STALE_RECOVERY_IDRS,
       recoveryFrameBound: this.recoveryFrameBound, currentSettingsKbps: this.currentKbps, desiredSettingsKbps: this.desiredKbps,
       bitratePolicy: { targetHeadroomPercent: TARGET_HEADROOM_PERCENT, minimumIncreasePercent: MINIMUM_INCREASE_PERCENT },
       feedback: this.lastFeedback ?? null, errors: [...this.errors], queuedJavaScriptFrames: 0,

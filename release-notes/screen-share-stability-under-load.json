@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O compartilhamento de tela ficou mais estável com o computador sobrecarregado, como ao jogar: quadros-chave atrasados não reiniciam mais a transmissão a cada poucos segundos. Também não fecha mais o vídeo ao voltar a assistir uma tela.",
+  "en": "Screen sharing is more stable when the computer is under heavy load, such as while gaming: late keyframes no longer restart the broadcast every few seconds. Watching a screen again also no longer closes the video."
+}

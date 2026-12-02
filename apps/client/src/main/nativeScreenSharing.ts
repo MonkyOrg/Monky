@@ -36,6 +36,7 @@ type SourceRecord = {
   monitor: CapturedSourceMonitor;
   preview: NativeScreenPreviewBridge | null;
   previewMode: NativeScreenCaptureMode | null;
+  retirement: Promise<void> | null;
 };
 type SubscriptionRecord = { source: NativeScreenSource; publisherSessionId: string; subscription: NativeScreenSubscription };
 type WatchIntent = { presentationId: string; audio: NativeScreenAudioPreferences };
@@ -568,7 +569,7 @@ class NativeScreenSharingService {
         },
       });
       const entry: SourceRecord = { desktopSourceId: command.desktopSourceId, source, publisher, captureHub, audioScope,
-        monitor, preview: null, previewMode: null };
+        monitor, preview: null, previewMode: null, retirement: null };
       call.sources.set(source.shareId, entry);
       // An announcement owns its exact target even without a capture pipeline.
       monitor.start({
@@ -620,7 +621,18 @@ class NativeScreenSharingService {
     await this.retireSource(call, shareId, entry);
   }
 
-  private async retireSource(call: CallRecord, shareId: string, entry: SourceRecord): Promise<void> {
+  // A Stop pressed while a lost source is still retiring joins that retirement; a second pass would
+  // stop the same preview twice and report the same failures twice. A failed pass can be retried.
+  private retireSource(call: CallRecord, shareId: string, entry: SourceRecord): Promise<void> {
+    if (entry.retirement) return entry.retirement;
+    const work = this.runSourceRetirement(call, shareId, entry);
+    entry.retirement = work;
+    const settled = (): void => { if (entry.retirement === work) entry.retirement = null; };
+    void work.then(settled, settled);
+    return work;
+  }
+
+  private async runSourceRetirement(call: CallRecord, shareId: string, entry: SourceRecord): Promise<void> {
     this.diagnostics.log('source-retirement', callContext(call, shareId));
     entry.monitor.stop();
     const errors: unknown[] = [];

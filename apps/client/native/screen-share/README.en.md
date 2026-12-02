@@ -241,7 +241,10 @@ from the serialized byte copy. Audio probes/calibration run in the child using
 the original RTC clock; QPC/renderer timestamps and uncertainty limits are not
 modified. Synchronous capabilities describe the verified build and are checked
 against the real child DLL before `ready`. Synchronous snapshots are cached;
-diagnostics request a fresh native observation.
+diagnostics request a fresh native observation. A call issued before the owned
+process has spawned (such as diagnostics read right after a Watch reconnects)
+waits, in order, until `initialize` has been sent: the host treats any call ahead
+of `initialize` as a contract violation and exits with code 74.
 
 Ordinary calls have 128 credits/32 MiB. Retirement has a separate reserve of
 64 credits/64 KiB for `releaseFrame`, `close`, `resource.close` and
@@ -264,6 +267,10 @@ does not authorize presenting stale media. Timestamps, sequence, feedback ACKs
 and closure proofs are unchanged; retirement deadlines have not increased.
 `maxBackpressureMs` reports the observed wait, not a latency ceiling. The native
 build requires the device-free pipe regression with parent reads delayed 1200 ms.
+After STOP the bridge discards the remaining AUs instead of offering them to the
+sender: an AU still awaiting (or failing) its native admission would otherwise
+keep the pipe paused, and the host process only closes once that pipe reaches
+EOF. `live.discardedAfterStop` counts them.
 
 An RTC dispatch still outstanding after 500 ms, such as when the system network
 stack is blocked by a firewall rebuilding its filters, fences the stale queued
@@ -710,6 +717,24 @@ do not authorize a method switch. If Normal also fails, the error is explicit.
 For these games, Normal may require windowed/borderless mode; compatibility
 is not guaranteed. The picker's searchable guide summarizes OBS-documented
 limitations, not a complete list of games certified for Monky.
+
+A capture failure (including the one that starts this fallback) carries its
+reason into the persistent log as `nativeDiagnostics`, read from the host's
+retained stderr when the failure is logged
+(`runtime/captureFailureEvidence.cjs`). A `capture-failure` entry has the
+`code`, a fixed `reason` (a known host/runtime text or OBS log template, else
+`unrecognized`), the `obsModule` tag of the OBS line, the last `stage`,
+`boundary`, `phase` and `elapsedMs` the host traced before failing, the first
+traced failure (`failureCode`, `failureStage`, `failureReason`,
+`failureElapsedMs`) and, for an unrequested exit, `exitCode`/`exitSignal`.
+Up to twelve recent distinct OBS events (Game Capture injection and hook
+steps, relayed graphics-hook failures, D3D11 shared textures, WGC calls,
+NVENC calls) become `capture-obs-event` entries with a `count` and, when
+present, `win32`, `status`, `hresult` and `operation`. Main rebuilds every
+field from the same allowlists and ranges before writing it; message text,
+source and window names, executables and paths are never logged. A reason is
+only as precise as the OBS line behind it: a hook that fails silently leaves
+only the stage and the deadline.
 
 ## Building from a checkout
 

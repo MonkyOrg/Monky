@@ -129,6 +129,67 @@ test('a native release resumes the pipe only after the bounded framer has consum
   await f.close();
 });
 
+test('stop drains a live pipe held by a pending native admission so the host can reach EOF and close', async () => {
+  // 42.13.11-beta: the shared window closed while an AU waited for native admission; the paused
+  // pipe never reached EOF, the host never closed and retirement failed after 2 x 5 s exit deadlines.
+  const { HEADER_BYTES, MAGIC } = require('../runtime/capturePackets.cjs');
+  const packet = (sequence, frameId) => {
+    const header = Buffer.alloc(HEADER_BYTES), data = Buffer.from([0, 0, 0, 1, frameId === 1 ? 0x65 : 0x41]);
+    const timestamp = 1000000n + BigInt(frameId) * 1000000n / 120n;
+    header.writeUInt32LE(MAGIC, 0); header.writeUInt32LE(1, 4);
+    header.writeUInt32LE(HEADER_BYTES, 8); header.writeUInt32LE(data.length, 12);
+    header.writeBigUInt64LE(BigInt(sequence), 16); header.writeBigUInt64LE(BigInt(frameId), 24);
+    header.writeBigUInt64LE(timestamp * 10n, 32); header.writeBigUInt64LE(10000000n, 40);
+    header.writeBigInt64LE(timestamp, 48); header.writeBigInt64LE(BigInt(frameId - 1), 56);
+    header.writeBigInt64LE(BigInt(frameId - 2), 64); header.writeBigInt64LE(timestamp, 72);
+    header.writeUInt32LE(1, 80); header.writeUInt32LE(120, 84);
+    header.writeUInt32LE(frameId === 1 ? 1 : 0, 88); header.writeUInt32LE(1000, 92);
+    return Buffer.concat([header, data]);
+  };
+  let admissions = 0;
+  const f = fixture(() => { admissions++; return false; });
+  const pipe = f.bridge.child.stdio[3];
+  pipe.write(Buffer.concat([packet(1, 1), packet(2, 2)]));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.bridge.packetBackpressured, true);
+  assert.equal(pipe.isPaused(), true);
+  assert.equal(admissions, 1);
+  await f.bridge.stop();
+  assert.equal(admissions, 1, 'No AU is offered for transmission after STOP.');
+  assert.equal(f.bridge.packetBackpressured, false);
+  assert.equal(pipe.isPaused(), false);
+  assert.equal(f.bridge.liveFrames.packets, 2);
+  assert.equal(f.bridge.snapshot().live.discardedAfterStop, 2);
+  await f.close();
+});
+
+test('feedback racing a host failure or STOP settles with that cause instead of a second contract error', async () => {
+  // 42.13.11-beta: after "No real IDR arrived within the live recovery bound" failed the host,
+  // the sender's IDR request tripped the feedback precondition and added a second error to the cascade.
+  const failed = fixture(), failure = new Error('No real IDR arrived within the live recovery bound.');
+  failed.bridge.fail(failure);
+  await assert.rejects(failed.bridge.requestKeyFrame(), error => error === failure);
+  await assert.rejects(failed.bridge.setBitrate(1000), error => error === failure);
+  assert.deepEqual(failed.errors, [failure]);
+  assert.deepEqual(failed.commands, []);
+  await failed.close();
+
+  const stopping = fixture();
+  const stopped = stopping.bridge.stop();
+  await assert.rejects(stopping.bridge.requestKeyFrame(), { name: 'AbortError' });
+  await stopped;
+  await assert.rejects(stopping.bridge.setBitrate(1000), { name: 'AbortError' });
+  assert.deepEqual(stopping.commands, []);
+  assert.deepEqual(stopping.errors, []);
+  await stopping.close();
+
+  const unprepared = fixture();
+  unprepared.bridge.prepared = undefined;
+  assert.throws(() => unprepared.bridge.requestKeyFrame(), { code: 'ERR_ASSERTION' });
+  assert.throws(() => failed.bridge.setBitrate(49), { code: 'ERR_ASSERTION' });
+  await unprepared.close();
+});
+
 test('owner cancellation still requires native teardown, exact process exit and live EOF before capture OFF', async () => {
   for (const corrupt of [null, 'sourceReleased', 'exit', 'eof', 'liveEof']) {
     const f = fixture(), controller = new AbortController();
@@ -189,4 +250,28 @@ test('native failure crosses the media pipe before control EOF without losing it
     f.bridge.detach();
     f.bridge.child.stdio[3].destroy(); f.bridge.child.stdio[4].destroy();
   }
+});
+
+test('a Game Capture failure from the media pipe carries the OBS reason and stage from the retained stderr', () => {
+  const f = fixture();
+  const line = text => `[game-capture: 'Monky explicitly selected source'] ${text}`;
+  const fatal = line('hook_direct: inject failed: -1');
+  const failure = { code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION', message: fatal };
+  const trace = (stage, phase, elapsedMs, traced = null) => JSON.stringify({ schemaVersion: 1,
+    kind: 'screen-capture-stage', runId: f.bridge.runId, helperProcessId: 42, qpc: '1', qpcFrequency: '10000000',
+    stage, boundary: 'returned', phase, elapsedMs, phaseLimitMs: 10000, failure: traced });
+  f.bridge.stderr = [trace('start.source', 'starting', 1702), line('attempting to hook process: secret-game.exe'),
+    line('using direct hook'), fatal, trace('retire.begin', 'stopping', 4711, { ...failure, stage: 'start.source' })].join('\n');
+  f.bridge.receiveLive({ type: 'closed', value: { kind: 'closed', runId: f.bridge.runId, failure } });
+  const evidence = f.errors[0].captureEvidence;
+  assert.equal(evidence.reason, 'game-direct-inject-failed');
+  assert.equal(evidence.code, failure.code);
+  assert.equal(evidence.stage, 'start.source');
+  assert.equal(evidence.failureStage, 'start.source');
+  assert.equal(evidence.failureElapsedMs, 4711);
+  assert.deepEqual(evidence.obsEvents, [{ reason: 'game-hook-attempt', count: 1 }, { reason: 'game-inject-direct', count: 1 },
+    { reason: 'game-direct-inject-failed', status: -1, count: 1 }]);
+  assert.doesNotMatch(JSON.stringify(evidence), /secret|Monky explicitly/);
+  f.bridge.detach();
+  f.bridge.child.stdio[3].destroy(); f.bridge.child.stdio[4].destroy();
 });
