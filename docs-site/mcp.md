@@ -1,16 +1,17 @@
 # Integração com IA por MCP
 
-O Monky Desktop pode disponibilizar ferramentas para assistentes compatíveis com MCP, como o Codex CLI. O assistente controla sua identidade nas sessões já conectadas. O Monky precisa continuar em execução, inclusive minimizado.
+O Monky Desktop pode disponibilizar ferramentas para qualquer assistente compatível com MCP por HTTP, como Codex CLI, Claude Code, GitHub Copilot CLI ou VS Code. O assistente controla sua identidade nas sessões já conectadas. O Monky precisa continuar em execução, inclusive minimizado.
 
 ## Conectar um assistente
 
 1. Abra **Configurações → Integração com IA** no aplicativo desktop.
 2. Ative **Habilitar integração**. O Monky mostrará a URL local.
 3. Selecione **Adicionar assistente**, informe um nome e escolha os servidores e as ações permitidas. Para autorizar um servidor novo, conecte-se a ele primeiro.
-4. Salve e copie os comandos da tela **Conectar ao Codex CLI**. A credencial aparece somente nessa tela.
-5. Execute os comandos no terminal em que abrirá o Codex CLI. Depois inicie uma nova sessão do Codex e consulte `/mcp` para verificar a conexão.
+4. Salve. A tela **Conectar um assistente** mostra a URL e a credencial, cada uma com um botão de copiar. A credencial aparece somente nessa tela.
+5. Informe os dois na configuração de servidores MCP do seu assistente: a URL como servidor HTTP e a credencial no cabeçalho `Authorization: Bearer <credencial>`. Se preferir, use **Copiar como prompt** e cole o texto no próprio assistente para que ele faça a configuração.
+6. Reinicie a sessão do assistente e confira se as ferramentas do Monky aparecem.
 
-Os comandos definem uma variável de ambiente e executam `codex mcp add` com `--url` e `--bearer-token-env-var`. A variável vale para o terminal atual; em outro terminal, defina-a novamente usando a credencial que guardou ou gere uma nova. O cliente do assistente pode ter suas próprias confirmações de ferramentas.
+Sempre que o cliente permitir, guarde a credencial em uma variável de ambiente ou no armazenamento de segredos dele, em vez de texto puro. No Codex CLI, por exemplo, defina uma variável com a credencial e execute `codex mcp add monky --url <URL> --bearer-token-env-var <VARIÁVEL>`. O cliente do assistente pode ter suas próprias confirmações de ferramentas.
 
 O transporte é **Streamable HTTP**, autenticado por bearer token. O endpoint escuta apenas em `127.0.0.1`; programas executados inteiramente na nuvem não conseguem acessá-lo diretamente. Um programa local pode usar um modelo na nuvem: informações retornadas pelas ferramentas podem ser enviadas ao provedor desse modelo.
 
@@ -35,7 +36,7 @@ Se uma escrita retornar `unknown_outcome`, confira o destino antes de repetir: p
 
 ## Gerenciar acesso
 
-Na mesma aba, **Editar** altera os servidores e as capacidades. **Gerar nova credencial** invalida o token anterior; **Revogar acesso** impede novas chamadas e cancela operações pendentes. Ações que já chegaram ao servidor não são desfeitas. As permissões do servidor continuam valendo.
+Na mesma aba, **Editar** altera os servidores e as capacidades. **Conectar novamente** pede confirmação, gera uma nova credencial e mostra outra vez a tela de conexão; o token anterior deixa de funcionar na hora. Como o Monky guarda apenas o hash da credencial, essa é a forma de recuperar os dados de conexão. **Revogar acesso** impede novas chamadas e cancela operações pendentes. Ações que já chegaram ao servidor não são desfeitas. As permissões do servidor continuam valendo.
 
 Depois de alterar permissões, reconecte o assistente para atualizar seu catálogo de ferramentas.
 

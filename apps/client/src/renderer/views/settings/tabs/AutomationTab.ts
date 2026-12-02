@@ -9,6 +9,7 @@ import { html } from '../../../utils/html';
 import { renderSwitch } from '../../../utils/formControls';
 import { copyText, reportError } from '../../../utils/feedback';
 import { openModal } from '../../../utils/modalShell';
+import { showConfirm } from '../../Dialog';
 import { preserveViewState } from '../../../utils/preserveViewState';
 import '../automation.css';
 
@@ -52,9 +53,7 @@ export class AutomationTab {
         case 'revoke': if (connection) void this.mutate({ action: 'revoke', id: connection.id }); break;
         case 'rotate': {
           if (!this.snapshot?.url) { reportError(t('automation.enableFirst')); break; }
-          if (connection) void this.mutate({ action: 'rotate', id: connection.id }).then(result => {
-            if (result?.credential && !signal.aborted) this.showCredential(result);
-          });
+          if (connection) void this.reconnect(connection);
           break;
         }
       }
@@ -89,7 +88,7 @@ export class AutomationTab {
           <p>${connection.capabilities.map(scope => t(`automation.scope.${scope}`)).join(' · ')}</p>
           <div class="automation-actions">
             <button class="btn btn-secondary" data-action="edit" data-connection="${connection.id}">${t('common.edit')}</button>
-            <button class="btn btn-secondary" data-action="rotate" data-connection="${connection.id}">${t('automation.rotate')}</button>
+            <button class="btn btn-secondary" data-action="rotate" data-connection="${connection.id}">${t('automation.reconnect')}</button>
             <button class="btn btn-secondary" data-action="revoke" data-connection="${connection.id}">${t('automation.revoke')}</button>
           </div></article>`) : html`<p>${t('automation.noConnections')}</p>`}`.toString();
     }, { itemKeys: ['data-connection'], fallback: () => root.querySelector('[data-action=add]') });
@@ -156,22 +155,47 @@ export class AutomationTab {
     }, { signal: modal.signal });
   }
 
+  private async reconnect(connection: AutomationConnection): Promise<void> {
+    const signal = this.lifetime.signal;
+    const confirmed = await showConfirm({
+      title: t('automation.reconnectTitle'),
+      message: t('automation.reconnectMessage', { name: connection.name }),
+      confirmLabel: t('automation.reconnect'),
+      variant: 'warning',
+      signal,
+    });
+    if (!confirmed || signal.aborted) return;
+    const result = await this.mutate({ action: 'rotate', id: connection.id });
+    if (result?.credential && !signal.aborted) this.showCredential(result);
+  }
+
   private showCredential(result: AutomationMutationResult): void {
     const credential = result.credential;
     const url = result.snapshot.url;
     if (!credential || !url) return;
-    const suffix = credential.id.replaceAll('-', '').slice(0, 12);
-    const variable = `MONKY_MCP_${suffix.toUpperCase()}`;
-    const assign = window.api.platform === 'win32' ? `$env:${variable} = '${credential.token}'` : `export ${variable}='${credential.token}'`;
-    const commands = `${assign}\ncodex mcp add monky-${suffix} --url "${url}" --bearer-token-env-var ${variable}`;
+    const name = `monky-${credential.id.replaceAll('-', '').slice(0, 12)}`;
+    const values: Record<string, string> = {
+      url,
+      token: credential.token,
+      prompt: t('automation.prompt', { name, url, token: credential.token }),
+    };
+    const field = (key: 'url' | 'token', label: string, copyLabel: string) => html`
+      <div class="automation-field"><span>${label}</span>
+        <div class="automation-copy-row"><code>${values[key]}</code>
+          <button class="btn btn-secondary" data-copy="${key}" aria-label="${copyLabel}" title="${copyLabel}">
+            <span class="material-symbols-outlined md-18" aria-hidden="true">content_copy</span></button></div></div>`;
     const modal = openModal({ signal: this.lifetime.signal, label: t('automation.setup'),
       card: html`<div class="modal-card automation-setup"><div class="modal-header"><h2>${t('automation.setup')}</h2></div>
-        <div class="modal-body"><p>${t('automation.setupDescription')}</p><pre>${commands}</pre></div>
+        <div class="modal-body"><p>${t('automation.setupDescription')}</p>
+          ${field('url', t('automation.setupUrl'), t('automation.copyUrl'))}
+          ${field('token', t('automation.setupToken'), t('automation.copyToken'))}</div>
         <div class="modal-footer"><button class="btn btn-secondary" data-modal-close>${t('common.close')}</button>
-          <button class="btn btn-primary" data-copy>${t('automation.copy')}</button></div></div>`,
+          <button class="btn btn-primary" data-copy="prompt">${t('automation.copyPrompt')}</button></div></div>`,
     });
-    modal.card.querySelector('[data-copy]')?.addEventListener('click', () => {
-      void copyText(commands, { copied: t('automation.copied'), failed: t('automation.copyFailed') });
+    modal.card.addEventListener('click', event => {
+      const key = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-copy]')?.dataset.copy : undefined;
+      const text = key ? values[key] : undefined;
+      if (text) void copyText(text, { copied: t('automation.copied'), failed: t('automation.copyFailed') });
     }, { signal: modal.signal });
   }
 
