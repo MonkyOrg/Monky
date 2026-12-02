@@ -296,6 +296,9 @@ async function runAutomationSmoke(locale, sharedUrl) {
   document.querySelector('[data-action=add]').click();
   await frame();
   check(document.activeElement?.matches('[name=assistant]'), 'editor receives keyboard focus');
+  const tabRoot = document.getElementById('app');
+  check(!document.querySelector('.modal-backdrop') && tabRoot.contains(document.activeElement)
+    && document.querySelector('[data-action=add]').getAttribute('aria-expanded') === 'true', 'the assistant editor unfolds inside the tab instead of stacking a modal over the settings');
   document.querySelector('[name=assistant]').value = '<img src=x onerror="window.injected=true">';
   document.querySelector('[data-server="server-a"]').click();
   document.querySelector('[data-scope=read]').click();
@@ -314,8 +317,9 @@ async function runAutomationSmoke(locale, sharedUrl) {
   check(copied[0] === snapshot.url && copied[1] === 'test-token-shown-once'
     && copied[2].includes(snapshot.url) && copied[2].includes('Authorization: Bearer test-token-shown-once'), 'setup copies each value and a prompt with the URL and bearer header');
   check(document.querySelectorAll('.automation-setup [data-copy]').length === 3 && !document.body.innerText.includes('automation.'), 'localized setup provides accessible copy actions');
+  check(!document.querySelector('.modal-backdrop') && tabRoot.contains(document.querySelector('.automation-setup')), 'the one-time credential replaces the editor in the same panel, without a modal');
   const until = async condition => { for (let i = 0; i < 120 && !condition(); i++) await frame(); return condition(); };
-  document.querySelector('.automation-setup [data-modal-close]').click();
+  document.querySelector('.automation-setup [data-panel-close]').click();
   check(await until(() => !document.querySelector('.automation-setup')), 'setup closes');
   document.querySelector('[data-action=rotate]').click();
   check(await until(() => !!document.querySelector('.dialog-card [data-action=cancel]')), 'reconnecting asks for confirmation first');
@@ -325,5 +329,9 @@ async function runAutomationSmoke(locale, sharedUrl) {
   check(await until(() => !!document.querySelector('.dialog-card [data-action=confirm]')), 'reconnect confirmation reopens');
   document.querySelector('.dialog-card [data-action=confirm]').click();
   check(await until(() => document.querySelector('.automation-setup')?.textContent.includes('rotated-token')) && rotations === 1, 'confirming rotates once and shows the new connection details');
+  const revoked = new Promise(resolve => { mutation = resolve; });
+  document.querySelector('[data-action=revoke]').click();
+  await revoked;
+  check(!document.querySelector('.automation-setup') && document.querySelector('[data-automation-panel]').hidden, 'revoking the assistant removes its credential at once');
   return checks;
 }

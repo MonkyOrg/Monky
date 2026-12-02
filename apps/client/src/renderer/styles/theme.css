@@ -11860,6 +11860,119 @@ button.member-live-badge:focus-visible {
   animation: fadeIn 0.15s ease;
 }
 
+/* Groups and cards of a settings tab (settingsLayout.ts): the same look every tab had inline. */
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.settings-group + .settings-group {
+  border-top: 1px solid var(--border-color);
+  padding-top: 14px;
+}
+
+.settings-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+}
+
+.settings-group-title > .material-symbols-outlined,
+.settings-card-title > .material-symbols-outlined {
+  color: var(--accent-primary);
+}
+
+.settings-group-desc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.settings-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.settings-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+}
+
+/* A listed item (an assistant, a server, an entry) keeps its name as written. */
+.settings-card-item .settings-card-title {
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--text-primary);
+}
+
+.settings-card-desc {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.settings-card-control {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.settings-group .btn {
+  gap: 4px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.settings-group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-group-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 /* Small windows: a centered card wastes the little space there is, so both the
    app and the server settings stop being a modal and take over the whole
    window. The layout inside is deliberately left untouched — same vertical tab
