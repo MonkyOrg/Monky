@@ -139,11 +139,16 @@ EncoderSetup MakeEncoderSetup(const webrtc::VideoCodec& codec,
       throw AdapterError("ERR_RTC_SPATIAL_MODE", "Additional spatial layers are unsupported",
           WEBRTC_VIDEO_CODEC_ERR_SIMULCAST_PARAMETERS_NOT_SUPPORTED);
   }
-  const std::uint64_t start = static_cast<std::uint64_t>(codec.startBitrate) * 1000;
+  constexpr std::uint64_t kMinimumBitrate = 64000;
   const std::uint64_t maximum = static_cast<std::uint64_t>(codec.maxBitrate) * 1000;
   const std::uint64_t minimum = static_cast<std::uint64_t>(codec.minBitrate) * 1000;
+  // RTC derives startBitrate from its live congestion estimate, which decays
+  // below the encoder floor while a paused source sends nothing. That is a
+  // network state, not a configuration error: start at the floor instead.
+  std::uint64_t start = static_cast<std::uint64_t>(codec.startBitrate) * 1000;
+  if (start && start < kMinimumBitrate) start = kMinimumBitrate;
   const auto negotiated_maximum = sv::H264LevelMaxBitrate(negotiated.level);
-  if ((start && start < 64000) || (maximum && maximum < 64000) || start > negotiated_maximum ||
+  if ((maximum && maximum < kMinimumBitrate) || start > negotiated_maximum ||
       maximum > negotiated_maximum || (maximum && (start > maximum || minimum > maximum)) ||
       minimum > negotiated_maximum || codec.H264().keyFrameInterval < 0) {
     const auto message = "Unsupported initial H264 bitrate/interval: start=" + std::to_string(start) +
@@ -153,7 +158,7 @@ EncoderSetup MakeEncoderSetup(const webrtc::VideoCodec& codec,
     throw AdapterError("ERR_RTC_ENCODER_BITRATE", message.c_str());
   }
   EncoderSetup result;
-  const auto reserve = static_cast<std::uint32_t>((std::max)({std::uint64_t{64000}, start, maximum}));
+  const auto reserve = static_cast<std::uint32_t>((std::max)({kMinimumBitrate, start, maximum}));
   const auto level = sv::RequiredH264Level(codec.width, codec.height, codec.maxFramerate, reserve);
   if (level > negotiated.level)
     throw AdapterError("ERR_RTC_ENCODER_LEVEL", "Geometry/rate exceeds the negotiated H264 level");

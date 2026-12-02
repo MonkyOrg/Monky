@@ -41,6 +41,10 @@ class ProcessEngine {
     this.encodedPending = 0;
     this.audioPending = 0;
     this.lastSnapshot = null;
+    // The host rejects any call that precedes `initialize` (exit 74), and the transport delivers
+    // messages posted before `spawn` ahead of it, so early calls wait here in their own order.
+    this.initializeSent = false;
+    this.startupCalls = [];
     this.readyState = Promise.withResolvers();
     this.exitState = Promise.withResolvers();
     this.ready = this.readyState.promise;
@@ -69,6 +73,8 @@ class ProcessEngine {
         }
         this.send({ type: 'initialize', filename, capabilities, handlesFile, options,
           surfaceChannel: this.surfaces?.name });
+        this.initializeSent = true;
+        for (const bytes of this.startupCalls.splice(0)) this.sendBytes(bytes, error => this.fail(error));
       } catch (error) { this.fail(error); }
     };
     this.child.once('spawn', initialize);
@@ -188,6 +194,7 @@ class ProcessEngine {
   exited(code, signal) {
     if (this.hostExited) return;
     this.hostExited = true;
+    this.startupCalls.length = 0;
     clearTimeout(this.startupTimer);
     clearTimeout(this.exitTimer);
     if (!this.closeAcknowledged || code !== 0)
@@ -245,8 +252,10 @@ class ProcessEngine {
     const timeout = method === 'releaseFrame' ? Math.min(this.options.operationTimeoutMs ?? 12000, 8000)
       : (this.options.operationTimeoutMs ?? 12000) + 1000;
     record.timer = setTimeout(() => this.fail(hostFailure(`Native RTC ${method} timed out.`)), timeout);
-    try { this.sendBytes(bytes, error => this.fail(error)); }
-    catch (error) { this.fail(error); }
+    try {
+      if (this.initializeSent) this.sendBytes(bytes, error => this.fail(error));
+      else this.startupCalls.push(bytes);
+    } catch (error) { this.fail(error); }
     return record.promise;
   }
 

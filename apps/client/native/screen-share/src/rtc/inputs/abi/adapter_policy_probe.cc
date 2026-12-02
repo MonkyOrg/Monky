@@ -92,6 +92,19 @@ void VerifySetupAndTimestampPolicies() {
         setup.initial_bitrate == 60000000 && setup.core.profile ==
             screen_video::H264Profile::ConstrainedBaseline,
         "1080p120 policy does not map to the qualified H264 configuration");
+  // A resumed source restarts the encoder at RTC's decayed congestion estimate.
+  auto resumed = codec;
+  resumed.maxFramerate = 60;
+  resumed.startBitrate = 36;
+  resumed.minBitrate = 30;
+  resumed.maxBitrate = 8000;
+  Check(codec_policy::MakeEncoderSetup(resumed, settings,
+            {screen_video::H264Profile::ConstrainedBaseline, 51}, 8).initial_bitrate == 64000,
+        "A start below the encoder floor was not raised to it");
+  auto starved = resumed;
+  starved.maxBitrate = 50;
+  Reject([&] { codec_policy::MakeEncoderSetup(starved, settings,
+             {screen_video::H264Profile::ConstrainedBaseline, 51}, 8); }, "ERR_RTC_ENCODER_BITRATE");
   policy::RtpTimeline timeline;
   Check(timeline.Push(0xfffffff0u) == 0 && timeline.Push(0x20u) == 533,
         "RTP wraparound lost the original 90kHz timeline");

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
 const { within } = require('./asyncTools.cjs');
+const { attachCaptureEvidence } = require('./captureFailureEvidence.cjs');
 class ObsHostBridge {
   constructor({ host, runtime, onError, protocol, argumentsForSource, validateRetirement,
     runId = randomBytes(16).toString('hex') }, dependencies = {}) {
@@ -52,6 +53,7 @@ class ObsHostBridge {
 
   fail(value) {
     const error = value instanceof Error ? value : new Error(String(value));
+    attachCaptureEvidence(error, () => this.stderr, () => this.closed && this.eof.stderr);
     if (!this.firstError) {
       this.firstError = error;
       this.errors.push(error.message);
