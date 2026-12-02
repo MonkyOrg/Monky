@@ -3,7 +3,7 @@ import * as screenAudio from '@monky/screen-audio';
 import { sanitizeDownloadFileName } from '@monky/shared';
 import { downloadToFile } from './attachmentDownload';
 import type { ClientLogger } from './clientLogger';
-import { registerDmIpc, writeDmAttachment } from './dm/dmIpc';
+import { readDmAttachment, registerDmIpc, writeDmAttachment } from './dm/dmIpc';
 import { registerEditorCommands } from './editorCommands';
 import { registerFileBatchDownloadIpc } from './fileBatchDownloadIpc';
 import { registerHostingSkillIpc } from './hostingSkills';
@@ -86,7 +86,7 @@ export function setupIpcHandlers(
   mainWindow.once('closed', () => registry.dispose());
   const miniappBrowsers = registerMiniappBrowserIpc(mainWindow);
   const discordWeb = registerDiscordWebIpc(registry, mainWindow);
-  const automation = registerAutomationIpc(registry, mainWindow, app.getPath('userData'));
+  const automation = registerAutomationIpc(registry, mainWindow, app.getPath('userData'), readDmAttachment);
 
   registerWindowIpc(registry, { window: mainWindow, pipWindows: new ScreenPictureInPictureWindows(mainWindow) });
   registerOverlayIpc(registry, overlayManager);

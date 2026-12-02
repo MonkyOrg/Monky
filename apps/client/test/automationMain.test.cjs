@@ -12,6 +12,7 @@ const shared = require('@monky/shared');
 const { loadMain, fakeIpcMain } = require('./mainModules.cjs');
 const { AutomationStore } = loadMain('automation/AutomationStore');
 const { AutomationService } = loadMain('automation/AutomationService');
+const { AutomationFiles } = loadMain('automation/automationFiles');
 
 function profile(t) {
   const directory = mkdtempSync(join(tmpdir(), 'monky-mcp-'));
@@ -37,15 +38,15 @@ test('tool schemas reject arbitrary commands, excessive history, ambiguous desti
   assert.equal(parse('create_event', { sessionRef: 'socket', event: { ...event, timeZone: 'unknown' } }), false);
 });
 
-async function fixture(t, execute = async () => ({ ok: true, data: { connectedServers: 1 } })) {
+async function fixture(t, execute = async () => ({ ok: true, data: { connectedServers: 1 } }), capabilities = ['read'], files) {
   const store = new AutomationStore(profile(t));
-  const service = new AutomationService(store, execute);
+  const service = new AutomationService(store, execute, undefined, files);
   t.after(() => service.close());
   const enabled = await service.mutate({ action: 'enable', enabled: true });
   assert.equal(enabled.error, undefined);
   assert.ok(enabled.snapshot.url);
   const created = await service.mutate({ action: 'save', connection: {
-    name: 'Personal assistant', serverIds: ['server-a'], capabilities: ['read'],
+    name: 'Personal assistant', serverIds: ['server-a'], capabilities,
   } });
   assert.ok(created.credential);
   return { store, service, credential: created.credential, url: created.snapshot.url };
@@ -79,9 +80,10 @@ test('a real MCP client discovers permitted tools and invocation still enforces 
     requestInit: { headers: { Authorization: `Bearer ${credential.token}` } },
   }));
   const tools = (await client.listTools()).tools;
-  assert.equal(tools.length, 7);
+  assert.equal(tools.length, 12);
   assert.ok(tools.some(tool => tool.name === 'read_messages' && tool.inputSchema.properties.limit.maximum === 50));
   assert.equal(tools.some(tool => tool.name === 'send_message'), false);
+  assert.equal(tools.some(tool => tool.name === 'save_attachment'), false, 'saving to disk also needs the files grant');
   const result = await client.callTool({ name: 'get_state', arguments: {} });
   assert.equal(result.isError, false);
   assert.deepEqual(result.structuredContent, { connectedServers: 1 });
@@ -116,6 +118,116 @@ test('HTTP rejects missing credentials, foreign origins and hosts, invalid metho
   assert.equal((await fetch(url + '/other', { method: 'POST', headers, body: '{}' })).status, 404);
   assert.equal((await fetch(url, { method: 'POST', headers, body: 'invalid' })).status, 400);
   assert.equal((await fetch(url, { method: 'POST', headers, body: 'x'.repeat(65537) })).status, 413);
+});
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+
+async function attachmentHost(t, files) {
+  let downloads = 0;
+  const host = http.createServer((request, response) => {
+    const file = files[request.url];
+    downloads++;
+    if (!file) { response.writeHead(404).end(); return; }
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end(file);
+  });
+  await new Promise(resolve => host.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => host.close(resolve)));
+  return { base: `http://127.0.0.1:${host.address().port}`, downloads: () => downloads };
+}
+
+async function mcpClient(t, url, token) {
+  const client = new Client({ name: 'attachment-test', version: '1' });
+  t.after(() => client.close());
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  return client;
+}
+
+test('attachments reach the assistant as media, text or a saved file, never as an address', async t => {
+  const host = await attachmentHost(t, { '/attachments/photo.png': PNG, '/attachments/notes.txt': Buffer.from('olá'), '/attachments/movie.mp4': Buffer.from('movie') });
+  const metadata = {
+    photo: { name: 'photo.png', mimeType: 'image/png', sizeBytes: PNG.length, path: '/attachments/photo.png' },
+    notes: { name: 'notes.txt', mimeType: 'text/plain', sizeBytes: 4, path: '/attachments/notes.txt' },
+    movie: { name: 'movie.mp4', mimeType: 'video/mp4', sizeBytes: 5, path: '/attachments/movie.mp4' },
+    huge: { name: 'huge.png', mimeType: 'image/png', sizeBytes: shared.AUTOMATION_INLINE_MAX_BYTES + 1, path: '/attachments/huge.png' },
+  };
+  const folder = join(profile(t), 'saved');
+  const { url, credential } = await fixture(t, async command => {
+    const { path: address, ...attachment } = metadata[command.args.attachmentId];
+    return { ok: true, data: { attachment, url: host.base + address } };
+  }, ['read', 'files'], new AutomationFiles(folder));
+  const client = await mcpClient(t, url, credential.token);
+  const read = id => client.callTool({ name: 'read_attachment', arguments: { sessionRef: 'socket', attachmentId: id } });
+
+  const photo = await read('photo');
+  assert.equal(photo.isError, false);
+  assert.deepEqual(photo.content[1], { type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' });
+  assert.deepEqual(photo.structuredContent, { attachment: { name: 'photo.png', mimeType: 'image/png', sizeBytes: PNG.length } });
+  assert.equal(JSON.stringify(photo.structuredContent).includes(host.base) || photo.content[0].text.includes(host.base), false);
+  assert.deepEqual((await read('notes')).content[1], { type: 'text', text: 'olá' });
+
+  const before = host.downloads();
+  assert.match((await read('movie')).content[0].text, /inline_unavailable/);
+  assert.match((await read('huge')).content[0].text, /too_large/);
+  assert.equal(host.downloads(), before, 'files the model cannot receive are refused before downloading');
+
+  const saved = await client.callTool({ name: 'save_attachment', arguments: { sessionRef: 'socket', attachmentId: 'movie' } });
+  assert.equal(saved.isError, false);
+  assert.equal(require('node:path').dirname(saved.structuredContent.path), folder);
+  assert.equal(readFileSync(saved.structuredContent.path, 'utf8'), 'movie');
+  const again = await client.callTool({ name: 'save_attachment', arguments: { sessionRef: 'socket', attachmentId: 'movie' } });
+  assert.notEqual(again.structuredContent.path, saved.structuredContent.path, 'a second copy never overwrites the first');
+});
+
+test('local files are attached only with the files grant and only as absolute regular files', async t => {
+  const directory = profile(t);
+  const file = join(directory, 'report.png');
+  writeFileSync(file, PNG);
+  let received;
+  const execute = async (command, _grant, _signal, files) => {
+    received = files;
+    return { ok: true, data: { message: {
+      id: command.args.clientMessageId, channelId: 'chat', userId: 'me', nickname: 'Me', content: '', createdAt: 1, editedAt: null,
+      deleted: false, isBot: false, forwarded: false, replyTo: null, reactions: [], attachments: [], pollId: null,
+    } } };
+  };
+  const { service, store, credential } = await fixture(t, execute, ['send_messages']);
+  const send = filePaths => service.run(store.get(credential.id), { tool: 'send_message', args: {
+    sessionRef: 'socket', channelId: 'chat', content: '', clientMessageId: randomUUID(), filePaths,
+  } }, new AbortController().signal);
+  assert.deepEqual(await send([file]), { ok: false, code: 'not_authorized' });
+  assert.equal(received, undefined, 'nothing is read without the files grant');
+
+  await service.mutate({ action: 'save', connection: { id: credential.id, name: 'Personal assistant', serverIds: ['server-a'], capabilities: ['send_messages', 'files'] } });
+  assert.equal((await send([file])).ok, true);
+  assert.equal(received.length, 1);
+  assert.equal(received[0].name, 'report.png');
+  assert.equal(received[0].mime, 'image/png');
+  assert.ok(Buffer.from(received[0].data).equals(PNG));
+  assert.deepEqual(await send(['report.png']), { ok: false, code: 'invalid_input' });
+  assert.deepEqual(await send([join(directory, 'missing.png')]), { ok: false, code: 'not_found' });
+  assert.deepEqual(await send([directory]), { ok: false, code: 'invalid_input' });
+});
+
+test('direct-message attachments are read by the main process from the encrypted store', async t => {
+  const reads = [];
+  const files = new AutomationFiles(join(profile(t), 'saved'), (peer, messageId, fileId) => {
+    reads.push([peer, messageId, fileId]);
+    if (fileId !== 'photo') throw new Error('Not downloaded yet');
+    return { name: 'photo.png', mime: 'image/png', data: PNG };
+  });
+  let executed = 0;
+  const { service, store, credential } = await fixture(t, async () => { executed++; return { ok: false, code: 'failed' }; }, ['direct_messages'], files);
+  const read = fileId => service.run(store.get(credential.id), { tool: 'read_dm_attachment', args: { peer: 'friend', messageId: 'm', fileId } },
+    new AbortController().signal);
+  const result = await read('photo');
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.content, [{ type: 'image', data: PNG.toString('base64'), mimeType: 'image/png' }]);
+  assert.deepEqual(await read('pending'), { ok: false, code: 'not_found' });
+  assert.deepEqual(reads, [['friend', 'm', 'photo'], ['friend', 'm', 'pending']]);
+  assert.equal(executed, 0, 'the renderer is not involved');
+  const saved = await service.run(store.get(credential.id), { tool: 'save_dm_attachment', args: { peer: 'friend', messageId: 'm', fileId: 'photo' } },
+    new AbortController().signal);
+  assert.deepEqual(saved, { ok: false, code: 'not_authorized' }, 'saving to disk also needs the files grant');
 });
 
 test('revocation cancels in-flight work and discards its late content', async t => {
