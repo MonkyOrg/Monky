@@ -1,21 +1,32 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { dirname, join } from 'node:path';
 import { Server as McpServer } from '@modelcontextprotocol/sdk/server/index.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, CancelledNotificationSchema, ListToolsRequestSchema, isJSONRPCRequest } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
 import {
-  AUTOMATION_TOOLS, AutomationError, automationCommandSchema, automationMutationSchema,
-  type AutomationCommand, type AutomationConnection, type AutomationGrant, type AutomationMutationResult,
+  AUTOMATION_TOOLS, AutomationError, automationCapabilitiesFor, automationCommandSchema, automationMutationSchema,
+  automationReplySchema, automationResolvedAttachmentSchema, isReadOnlyAutomationTool,
+  type AutomationCommand, type AutomationConnection, type AutomationFile, type AutomationGrant, type AutomationMutationResult,
   type AutomationResult, type AutomationSnapshot, type AutomationErrorCode,
 } from '@monky/shared';
 import { AutomationStore } from './AutomationStore';
+import { AutomationFiles } from './automationFiles';
 
-export type AutomationExecutor = (command: AutomationCommand, grant: AutomationGrant, signal: AbortSignal) => Promise<AutomationResult>;
+export type AutomationExecutor = (command: AutomationCommand, grant: AutomationGrant, signal: AbortSignal, files?: AutomationFile[]) => Promise<AutomationResult>;
 
 function objectSchema(schema: z.ZodType<unknown>): { type: 'object'; [key: string]: unknown } {
   const json: object = zodToJsonSchema<'jsonSchema7'>(schema, { $refStrategy: 'none' });
   return { ...json, type: 'object' };
+}
+
+/** Where the audit says a call went: a server channel or a DM peer, never its content. */
+function destination(command: AutomationCommand): string {
+  const args = command.args;
+  if ('peer' in args) return `dm:${args.peer.slice(0, 16)}`;
+  if ('sessionRef' in args) return args.sessionRef + ('channelId' in args ? `/${args.channelId}` : '');
+  return '';
 }
 
 export class AutomationService {
@@ -28,7 +39,8 @@ export class AutomationService {
   private generation = 0;
 
   constructor(readonly store: AutomationStore, private readonly execute: AutomationExecutor,
-    private readonly changed: (snapshot: AutomationSnapshot) => void = () => {}) {}
+    private readonly changed: (snapshot: AutomationSnapshot) => void = () => {},
+    readonly files = new AutomationFiles(join(dirname(store.file), 'automation-files'))) {}
 
   snapshot(): AutomationSnapshot {
     const address = this.server?.address();
@@ -134,16 +146,19 @@ export class AutomationService {
     const mcp = new McpServer({ name: 'monky', version: '1.0.0' }, { capabilities: { tools: {} } });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     mcp.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: Object.entries(AUTOMATION_TOOLS)
-      .filter(([, tool]) => connection.capabilities.includes(tool.capability))
+      .filter(([, tool]) => tool.capabilities.every(capability => connection.capabilities.includes(capability)))
       .map(([name, tool]) => ({
         name, description: tool.description, inputSchema: objectSchema(tool.input), outputSchema: objectSchema(tool.output),
-        annotations: { readOnlyHint: tool.capability === 'read' },
+        annotations: { readOnlyHint: tool.capabilities.every(capability => capability === 'read') },
       })) }));
     mcp.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const parsed = automationCommandSchema.safeParse({ tool: request.params.name, args: request.params.arguments ?? {} });
       const result: AutomationResult = parsed.success
         ? await this.run(connection, parsed.data, AbortSignal.any([extra.signal, disconnected.signal]), generation) : { ok: false, code: 'invalid_input' };
-      return { isError: !result.ok, content: [{ type: 'text', text: JSON.stringify(result) }], ...(result.ok ? { structuredContent: result.data } : {}) };
+      if (!result.ok) return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }] };
+      // Media stays out of the JSON text and the structured result: clients render it as its own content.
+      return { isError: false, content: [{ type: 'text', text: JSON.stringify({ ok: true, data: result.data }) }, ...result.content ?? []],
+        structuredContent: result.data };
     });
     response.once('close', () => {
       disconnected.abort();
@@ -157,7 +172,7 @@ export class AutomationService {
   async run(connection: AutomationConnection, command: AutomationCommand, signal: AbortSignal, generation = this.generation): Promise<AutomationResult> {
     const current = this.store.get(connection.id);
     if (this.closed || generation !== this.generation || !this.store.enabled || !current || JSON.stringify(current) !== JSON.stringify(connection)
-      || !current.capabilities.includes(AUTOMATION_TOOLS[command.tool].capability)) return { ok: false, code: 'not_authorized' };
+      || !automationCapabilitiesFor(command).every(capability => current.capabilities.includes(capability))) return { ok: false, code: 'not_authorized' };
     const controller = new AbortController();
     const abort = (): void => controller.abort();
     signal.addEventListener('abort', abort, { once: true });
@@ -167,10 +182,10 @@ export class AutomationService {
     try {
       if (controller.signal.aborted) throw new AutomationError('cancelled');
       const { serverIds, capabilities } = current;
-      result = await this.execute(command, { serverIds, capabilities }, controller.signal);
+      result = await this.perform(command, { serverIds, capabilities }, controller.signal);
       if (result.ok) {
         const parsed = AUTOMATION_TOOLS[command.tool].output.safeParse(result.data);
-        result = parsed.success ? { ok: true, data: parsed.data } : { ok: false, code: 'failed' };
+        result = parsed.success ? { ok: true, data: parsed.data, ...(result.content ? { content: result.content } : {}) } : { ok: false, code: 'failed' };
       }
     } catch (error) {
       result = { ok: false, code: error instanceof AutomationError ? error.code : 'failed' };
@@ -178,18 +193,35 @@ export class AutomationService {
       signal.removeEventListener('abort', abort);
       this.pending.delete(controller);
     }
-    if (controller.signal.aborted) result = { ok: false,
-      code: AUTOMATION_TOOLS[command.tool].capability === 'read' ? 'cancelled' : 'unknown_outcome' };
+    if (controller.signal.aborted) result = { ok: false, code: isReadOnlyAutomationTool(command.tool) ? 'cancelled' : 'unknown_outcome' };
     try {
       this.store.record({
-        connection: connection.name, tool: command.tool,
-        destination: 'sessionRef' in command.args ? command.args.sessionRef + ('channelId' in command.args ? `/${command.args.channelId}` : '') : '',
-        timestamp: Date.now(),
+        connection: connection.name, tool: command.tool, destination: destination(command), timestamp: Date.now(),
         result: result.ok ? 'completed' : result.code === 'unknown_outcome' ? 'unknown' : 'rejected',
       });
     } catch { this.error = 'storage_failed'; }
     this.changed(this.snapshot());
     return result;
+  }
+
+  /** Local files and attachment bytes are handled here; everything about servers and DMs runs in the renderer. */
+  private async perform(command: AutomationCommand, grant: AutomationGrant, signal: AbortSignal): Promise<AutomationResult> {
+    if (command.tool === 'read_dm_attachment' || command.tool === 'save_dm_attachment') {
+      const delivered = await this.files.deliver(command.tool === 'read_dm_attachment' ? 'read' : 'save', { dm: command.args }, signal);
+      return { ok: true, data: { attachment: delivered.attachment, ...(delivered.path ? { path: delivered.path } : {}) },
+        ...(delivered.content ? { content: delivered.content } : {}) };
+    }
+    const uploads = 'filePaths' in command.args && command.args.filePaths ? await this.files.readUploads(command.args.filePaths) : undefined;
+    if (signal.aborted) throw new AutomationError('cancelled');
+    const reply = await this.execute(command, grant, signal, uploads);
+    if (!reply.ok) return reply;
+    const parsed = automationReplySchema(command.tool).safeParse(reply.data);
+    if (!parsed.success) return { ok: false, code: 'failed' };
+    if (command.tool !== 'read_attachment' && command.tool !== 'save_attachment') return { ok: true, data: parsed.data };
+    const resolved = automationResolvedAttachmentSchema.parse(parsed.data);
+    const delivered = await this.files.deliver(command.tool === 'read_attachment' ? 'read' : 'save', resolved, signal);
+    return { ok: true, data: { attachment: delivered.attachment, ...(delivered.path ? { path: delivered.path } : {}) },
+      ...(delivered.content ? { content: delivered.content } : {}) };
   }
 
   private cancel(id?: string): void {

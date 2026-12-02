@@ -19,20 +19,53 @@ The transport is **Streamable HTTP** with bearer token authentication. The endpo
 
 | Permission | Tools |
 | --- | --- |
-| Read information and history | `get_state`, `list_servers`, `list_channels`, `list_members`, `read_messages`, `list_events`, `get_call_state` |
-| Send messages | `send_message` |
+| Read information, history and attachments | `get_state`, `list_servers`, `list_channels`, `list_members`, `read_messages`, `search_messages`, `wait_for_messages`, `read_attachment`, `list_forum_posts`, `get_poll`, `list_events`, `get_call_state` |
+| Send, edit and react to messages, posts and polls | `send_message`, `edit_message`, `delete_message`, `react_to_message`, `create_forum_post`, `create_poll`, `vote_poll` |
 | Create events | `create_event` |
 | Join and leave calls | `join_call`, `leave_call` |
+| Attach files from this computer and save attachments to it | `save_attachment`, `save_dm_attachment` and the `filePaths` field of the sending tools |
+| Read and send direct messages (all conversations) | `list_dm_conversations`, `read_dm_messages`, `send_dm`, `read_dm_attachment` |
+| Change your status on every server | `set_status` |
+
+A tool appears to the assistant only when every permission it uses was granted. `save_dm_attachment`, for example, needs direct messages and files.
 
 `list_servers` returns a `sessionRef` for each authorized connection. Use it for subsequent operations; list the servers again after reconnecting. Operations do not change the visible server or channel. Reading history does not mark messages read.
 
-Messages are plain text in channels, without attachments or bot commands. `send_message` requires a UUID in `clientMessageId`; reuse the same UUID when retrying the same attempt. The server must advertise `chat-delivery`, which prevents delivering the same attempt twice.
+### Messages
+
+`read_messages`, `search_messages` and `wait_for_messages` include the author, reply, reactions, edits, deletion, poll and each attachment's details (name, type, size and dimensions). `list_channels` flags channels with unread messages and mentions, and lists who is in each voice channel. Forum posts are channels with a `forumId`; read a post and its replies with `read_messages`.
+
+`wait_for_messages` waits up to 20 seconds for new messages in a channel. Pass the `createdAt` of the newest message already seen in `afterTimestamp`, so messages that arrived between two calls are not missed.
+
+`send_message` requires a UUID in `clientMessageId`; reuse the same UUID when retrying the same attempt. The server must advertise `chat-delivery`, which prevents delivering the same attempt twice. A message can reply to another (`replyToMessageId`) and attach local files. Bot commands are not executed.
+
+The assistant only edits or deletes its own messages that it already received through one of the tools on this connection. Reacting again with the same emoji changes nothing and is confirmed normally.
+
+### Attachments and files
+
+`read_attachment` hands the content to the assistant: PNG, JPEG, GIF and WebP images as images, audio as audio and text files as text, up to 10 MB. The file's address on the server is never revealed. Videos, PDFs, archives and larger files return `inline_unavailable` or `too_large`; use `save_attachment` for them, which saves the file in the `automation-files` folder of the Monky profile and returns its path. Files in that folder are deleted after 7 days. Only attachments of messages the assistant already received on this connection can be read.
+
+To attach files, pass absolute paths in `filePaths` (up to 10 files). Monky reads the files, and the server's size limit still applies. This permission lets the assistant send any file your computer account can read: grant it only to assistants you trust.
+
+### Forum, polls and events
+
+`create_forum_post` creates a post with a title, text and attachments. `create_poll` requires a `clientMessageId`, 2 to 10 options and a duration or a voter limit. `vote_poll` replaces your vote; `get_poll` shows the totals.
 
 Events are one-off, without images or recurrence, using the app’s default audience. Supply start and end times as Unix epoch milliseconds, an IANA time zone such as `America/Sao_Paulo`, and a location. Listing includes scheduled and active events. The server must offer `server-community`, and your user must have permission to create events.
 
-A newly joined call starts muted without capturing the microphone. You can manually unmute in the app. The assistant receives no audio. Explicitly leave any other active call before joining a new one. `leave_call` only ends the specified session and room, confirming local cleanup even during reconnection without waiting for a remote leave acknowledgement.
+### Calls
 
-If a write returns `unknown_outcome`, check its destination before retrying: losing a response does not mean the action did not happen. Event creation is not automatically retried.
+A newly joined call starts muted without capturing the microphone. You can manually unmute in the app. The assistant receives no call audio. Explicitly leave any other active call before joining a new one. `leave_call` only ends the specified session and room, confirming local cleanup even during reconnection without waiting for a remote leave acknowledgement.
+
+### Direct messages and status
+
+Direct messages belong to your identity, not to a server: the permission covers every conversation, even when the assistant is authorized on a single server. The `peer` is the friend's public key, returned by `list_dm_conversations`. `read_dm_messages` does not mark the conversation read. `send_dm` cannot be safely retried: another call sends another message.
+
+`set_status` changes your presence (`online`, `brb`, `custom` or `invisible`) and custom status on every connected server, like the choice made in the app.
+
+### Uncertain outcomes
+
+If a write returns `unknown_outcome`, check its destination before retrying: losing a response does not mean the action did not happen. Event and post creation, deletions and direct messages are not automatically retried.
 
 ## Manage access
 
@@ -52,4 +85,4 @@ npm run test:mcp --workspace=apps/client
 npm run start --workspace=apps/client
 ```
 
-`test:mcp` checks contracts, authentication, cancellation, PT/EN settings, and a disposable server from the same branch with two P2P and SFU participants. It uses neither the physical microphone nor installed profiles. For manual validation, create a disposable server in Monky Dev and follow the assistant setup above; verify messages, events and calls before continuing publication.
+`test:mcp` checks contracts, authentication, cancellation, attachments, local files, PT/EN settings, and a disposable server from the same branch with two P2P and SFU participants. It uses neither the physical microphone nor installed profiles. For manual validation, create a disposable server in Monky Dev and follow the assistant setup above; verify messages, attachments, events and calls before continuing publication.

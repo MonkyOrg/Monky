@@ -307,6 +307,12 @@ export class DmStore {
     }
   }
 
+  /** One page read for someone other than the screen: nothing is stored, opened or marked read. */
+  async page(peer: string, before: string | null, limit: number): Promise<DmResult<DmConversationPage>> {
+    if (!this.api) return { ok: false, error: unavailable() };
+    return this.api.conversation(normalizeKey(peer), before, limit);
+  }
+
   sendMessage(
     peer: string, content: string, files: DmOutgoingFile[] = [], replyTo: string | null = null,
     forwarded: MessageForward | null = null,

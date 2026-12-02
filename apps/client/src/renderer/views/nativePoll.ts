@@ -130,14 +130,15 @@ export async function submitNativePollVote(
   client: NetworkClient,
   pollId: string,
   optionIds: string[],
+  requestId?: string,
 ): Promise<NativePoll> {
-  const result: unknown = await client.sendRequest(MessageType.POLL_VOTE, { id: pollId, optionIds });
+  const result: unknown = await client.sendRequest(MessageType.POLL_VOTE, { id: pollId, optionIds }, requestId);
   return nativePollSchema.parse(result);
 }
 
 /** The requester's current view of a poll, including the audience they are allowed to see. */
-export async function fetchNativePoll(client: NetworkClient, pollId: string): Promise<NativePoll> {
-  const result: unknown = await client.sendRequest(MessageType.POLL_GET, { id: pollId });
+export async function fetchNativePoll(client: NetworkClient, pollId: string, requestId?: string): Promise<NativePoll> {
+  const result: unknown = await client.sendRequest(MessageType.POLL_GET, { id: pollId }, requestId);
   return nativePollSchema.parse(result);
 }
 

@@ -115,14 +115,14 @@ export class ChatHandler {
   private async react(session: SignedInSession, reaction: ChatReactionPayload, add: boolean, requestId?: string): Promise<void> {
     if (!this.host.isCurrentSession(session)) return;
     const result = await this.host.chat.setReaction(session.user, reaction, add, this.host.captureChannelOperation(session));
+    const type = add ? MessageType.CHAT_REACTION_ADDED : MessageType.CHAT_REACTION_REMOVED;
     if (!result.success) {
       this.host.sendError(session.ws, result.errorCode, result.errorMessage, requestId);
     } else if (result.event) {
-      await this.host.broadcastToChannel(reaction.channelId, {
-        type: add ? MessageType.CHAT_REACTION_ADDED : MessageType.CHAT_REACTION_REMOVED,
-        requestId,
-        payload: result.event,
-      });
+      await this.host.broadcastToChannel(reaction.channelId, { type, requestId, payload: result.event });
+    } else if (requestId && this.host.isCurrentSession(session)) {
+      // Nothing changed, so nobody else is told; a requester still learns its reaction is in place.
+      this.host.send(session.ws, { type, requestId, payload: { ...reaction, userId: session.user.id, userNickname: session.user.nickname } });
     }
   }
 

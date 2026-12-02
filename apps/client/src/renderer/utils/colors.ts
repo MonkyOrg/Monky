@@ -9,6 +9,9 @@ export const COLOR_PRESETS = [
   '#9b59b6', '#1abc9c', '#3498db', '#e91e63', '#95a5a6', '#e67e22',
 ] as const;
 
+/** Dot colour of a custom status nobody coloured yet. */
+export const DEFAULT_CUSTOM_STATUS_COLOR = COLOR_PRESETS[0];
+
 export function isHexColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 }

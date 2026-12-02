@@ -155,19 +155,29 @@ async function runAutomationSmoke(locale, sharedUrl) {
   check(replies.at(-1)?.result.ok && replies.at(-1).result.data.connectedServers === 1, 'validated bridge requests execute and return a reply');
   unbindAutomation();
   check(receiveRequest === null, 'the automation bridge removes its subscription');
-  let sent = 0, saved = 0, resolveHistory;
+  let sent = 0, saved = 0, edits = 0, resolveHistory;
   const events = [];
   let pendingHistory = false, pendingJoin = false, resolveJoin;
+  const ownMessage = { id: 'm', channelId: 'chat-a', userId: 'owner', userNickname: 'Owner', content: '<b>text</b>', createdAt: 100,
+    attachments: [
+      { id: 'photo', messageId: 'm', kind: 'image', url: '/attachments/photo.png', originalName: 'photo.png', mimeType: 'image/png', sizeBytes: 3, createdAt: 100 },
+      { id: 'hostile', messageId: 'm', kind: 'file', url: 'https://elsewhere.example/x', originalName: 'x', mimeType: 'text/plain', sizeBytes: 1, createdAt: 100 },
+    ] };
+  const otherMessage = { id: 'other', channelId: 'chat-a', userId: 'someone', userNickname: 'Someone', content: 'hi', createdAt: 90 };
   a.client.cancelRequest = () => true;
   a.client.send = () => {};
   a.client.sendRequest = async (type, payload) => {
     if (type === shared.MessageType.CHAT_LOAD_HISTORY) {
-      const result = { channelId: 'chat-a', messages: [{ id: 'm', userId: 'owner', content: '<b>text</b>', createdAt: 100 }] };
+      const result = { channelId: 'chat-a', messages: payload.limit === 1 ? [ownMessage] : [ownMessage, otherMessage] };
       return pendingHistory ? new Promise(resolve => { resolveHistory = () => resolve(result); }) : result;
+    }
+    if (type === shared.MessageType.CHAT_EDIT) {
+      edits++;
+      return { message: { ...ownMessage, content: payload.content, editedAt: 300 } };
     }
     if (type === shared.MessageType.CHAT_SEND) {
       sent++;
-      return { id: payload.clientMessageId, userId: 'owner', channelId: payload.channelId, content: payload.content, createdAt: 200 };
+      return { id: payload.clientMessageId, userId: 'owner', userNickname: 'Owner', channelId: payload.channelId, content: payload.content, createdAt: 200 };
     }
     if (type === shared.MessageType.EVENT_SAVE) {
       saved++;
@@ -189,6 +199,21 @@ async function runAutomationSmoke(locale, sharedUrl) {
   const history = await run('read_messages', { sessionRef: ref, channelId: 'chat-a', limit: 1 });
   check(history.ok && history.data.nextBeforeTimestamp === 100, 'bounded history returns its pagination cursor');
   check(a.serverStore.activeTextChannelId === null, 'history does not navigate or mark a channel read');
+  check(history.data.messages[0].attachments[0].name === 'photo.png' && history.data.messages[0].nickname === 'Owner', 'history exposes attachment metadata');
+  check(!JSON.stringify(history.data).includes('/attachments/'), 'attachment addresses stay inside the app');
+  a.client.getHttpBaseUrl = () => 'http://127.0.0.1:45000';
+  const photo = await run('read_attachment', { sessionRef: ref, attachmentId: 'photo' });
+  check(photo.ok && photo.data.url === 'http://127.0.0.1:45000/attachments/photo.png', 'a shown attachment resolves on its own server');
+  check((await run('read_attachment', { sessionRef: ref, attachmentId: 'hostile' })).code === 'not_found', 'a server cannot point an attachment elsewhere');
+  check((await run('read_attachment', { sessionRef: ref, attachmentId: 'never-shown' })).code === 'not_found', 'unseen attachments cannot be addressed');
+  check((await run('edit_message', { sessionRef: ref, channelId: 'chat-a', messageId: 'other', content: 'x' })).code === 'not_found', 'unseen messages cannot be edited');
+  await run('read_messages', { sessionRef: ref, channelId: 'chat-a', limit: 2 });
+  check((await run('edit_message', { sessionRef: ref, channelId: 'chat-a', messageId: 'other', content: 'x' })).code === 'not_authorized' && edits === 0,
+    "another member's message is never edited");
+  const edited = await run('edit_message', { sessionRef: ref, channelId: 'chat-a', messageId: 'm', content: 'fixed' });
+  check(edited.ok && edited.data.message.content === 'fixed' && edits === 1, 'own shown messages can be edited');
+  const caughtUp = await run('wait_for_messages', { sessionRef: ref, channelId: 'chat-a', afterTimestamp: 95, timeoutSeconds: 1 });
+  check(caughtUp.ok && caughtUp.data.messages.map(message => message.id).join() === 'm', 'waiting first returns messages newer than the last one seen');
   const messageId = crypto.randomUUID();
   check((await run('send_message', { sessionRef: ref, channelId: 'chat-a', content: 'hello', clientMessageId: messageId })).ok && sent === 1, 'message waits for server acknowledgement');
   const eventInput = { title: 'Meeting', description: '', startsAt: 2000000000000, endsAt: 2000003600000,

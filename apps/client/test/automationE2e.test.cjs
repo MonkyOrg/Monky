@@ -89,8 +89,9 @@ if (!process.versions.electron) {
     assert.equal(a.mode, process.env.MONKY_AUTOMATION_E2E_MODE);
     const browser = windows[0];
     await browser.webContents.executeJavaScript('window.enableEvents()');
-    service = new AutomationService(new AutomationStore(app.getPath('userData')), (command, grant) =>
-      browser.webContents.executeJavaScript(`window.executeMcp(${JSON.stringify(command)}, ${JSON.stringify(grant)})`));
+    service = new AutomationService(new AutomationStore(app.getPath('userData')), (command, grant, _signal, files) =>
+      browser.webContents.executeJavaScript(`window.executeMcp(${JSON.stringify(command)}, ${JSON.stringify(grant)}, ${JSON.stringify(
+        (files ?? []).map(file => ({ name: file.name, mime: file.mime, data: Buffer.from(file.data).toString('base64') })))})`));
     await service.mutate({ action: 'enable', enabled: true });
     const setup = await service.mutate({ action: 'save', connection: { name: 'Real MCP QA', serverIds: [a.serverId], capabilities: [...AUTOMATION_CAPABILITIES] } });
     client = new Client({ name: 'monky-e2e', version: '1' });
@@ -113,6 +114,44 @@ if (!process.versions.electron) {
     assert.equal((await call('send_message', input)).message.id, id);
     const messages = (await call('read_messages', { sessionRef: a.sessionRef, channelId: a.textId })).messages;
     assert.equal(messages.filter(message => message.id === id).length, 1);
+
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const local = path.join(process.env.MONKY_AUTOMATION_E2E_PROFILE, 'mcp-upload.png');
+    fs.writeFileSync(local, png);
+    const withFile = (await call('send_message', { sessionRef: a.sessionRef, channelId: a.textId, clientMessageId: require('node:crypto').randomUUID(),
+      content: 'Isolated MCP picture', filePaths: [local] })).message;
+    assert.equal(withFile.attachments.length, 1);
+    const shown = (await call('read_messages', { sessionRef: a.sessionRef, channelId: a.textId })).messages.find(message => message.id === withFile.id);
+    const attachmentId = shown.attachments[0].id;
+    assert.equal(shown.attachments[0].kind, 'image');
+    const inline = await client.callTool({ name: 'read_attachment', arguments: { sessionRef: a.sessionRef, attachmentId } });
+    assert.equal(inline.isError, false, JSON.stringify(inline));
+    assert.equal(inline.content[1].type, 'image');
+    assert.equal(inline.content[1].mimeType, 'image/png');
+    const saved = await call('save_attachment', { sessionRef: a.sessionRef, attachmentId });
+    assert.ok(fs.statSync(saved.path).size > 0);
+
+    const reaction = { sessionRef: a.sessionRef, channelId: a.textId, messageId: withFile.id, emoji: '👍' };
+    assert.equal((await call('react_to_message', reaction)).reacted, true);
+    assert.equal((await call('react_to_message', reaction)).reacted, true, 'a reaction already in place is confirmed, not left waiting');
+    assert.equal((await call('edit_message', { sessionRef: a.sessionRef, channelId: a.textId, messageId: withFile.id, content: 'Edited by MCP' })).message.content, 'Edited by MCP');
+    assert.ok((await call('search_messages', { sessionRef: a.sessionRef, query: 'Isolated' })).messages.some(message => message.id === id));
+    assert.equal((await call('delete_message', { sessionRef: a.sessionRef, channelId: a.textId, messageId: withFile.id })).message.deleted, true);
+
+    const latest = Math.max(...(await call('read_messages', { sessionRef: a.sessionRef, channelId: a.textId })).messages.map(message => message.createdAt));
+    const waiting = call('wait_for_messages', { sessionRef: a.sessionRef, channelId: a.textId, afterTimestamp: latest, timeoutSeconds: 10 });
+    const fromB = await windows[1].webContents.executeJavaScript(`window.executeMcp(${JSON.stringify({ tool: 'send_message', args: {
+      sessionRef: b.sessionRef, channelId: b.textId, clientMessageId: require('node:crypto').randomUUID(), content: 'Hello from B' } })})`);
+    assert.equal(fromB.ok, true, JSON.stringify(fromB));
+    assert.ok((await waiting).messages.some(message => message.id === fromB.data.message.id && message.content === 'Hello from B'));
+
+    const poll = await call('create_poll', { sessionRef: a.sessionRef, channelId: a.textId, clientMessageId: require('node:crypto').randomUUID(),
+      question: 'Isolated MCP poll?', options: ['Yes', 'No'], durationMinutes: 60 });
+    const pollId = poll.message.pollId;
+    const optionId = (await call('get_poll', { sessionRef: a.sessionRef, pollId })).poll.options[0].id;
+    const voted = await call('vote_poll', { sessionRef: a.sessionRef, pollId, optionIds: [optionId] });
+    assert.deepEqual(voted.poll.myVoteOptionIds, [optionId]);
+    assert.equal(voted.poll.totalVotes, 1);
     const begins = Date.now() + 3600000;
     const created = await call('create_event', { sessionRef: a.sessionRef, event: {
       title: 'Isolated MCP event', description: '', startsAt: begins, endsAt: begins + 3600000,
@@ -128,7 +167,7 @@ if (!process.versions.electron) {
     await windows[1].webContents.executeJavaScript(`window.executeMcp(${JSON.stringify({ tool: 'leave_call', args: { sessionRef: b.sessionRef, channelId: b.voiceId } })})`);
     await service.mutate({ action: 'revoke', id: setup.credential.id });
     await assert.rejects(client.listTools());
-    console.log(`Real ${a.mode} MCP: messages, deduplication, events, two participants and revocation passed`);
+    console.log(`Real ${a.mode} MCP: messages, attachments, reactions, edits, search, waiting, polls, events, two participants and revocation passed`);
     await finish(0);
   }).catch(async error => { console.error(error); await finish(1); });
 }
@@ -138,7 +177,7 @@ async function prepareParticipant(port, index, sharedUrl) {
   window.api = { platform: 'win32', capabilities: { localExecution: false, botScreens: false, nativeScreenAudio: false, plainRemoteServers: true },
     signChallenge: identity.signWebChallenge };
   const [{ sessionManager }, { hydrateServerSession, bindServerStateEvents }, { bindVoiceEvents }, { executeAutomation },
-    { appEvents }, { soundEffects }, { voiceStore }, { MessageType, automationRequestSchema }, { webRtcManager }] = await Promise.all([
+    { appEvents }, { soundEffects }, { voiceStore }, { MessageType, AUTOMATION_CAPABILITIES, automationRequestSchema }, { webRtcManager }] = await Promise.all([
     import('/core/SessionManager.ts'), import('/core/serverStateEvents.ts'), import('/core/voiceEvents.ts'),
     import('/core/automation/executeAutomation.ts'), import('/core/EventBus.ts'), import('/core/SoundEffects.ts'),
     import('/stores/voiceStore.ts'), import(sharedUrl),
@@ -156,8 +195,9 @@ async function prepareParticipant(port, index, sharedUrl) {
   hydrateServerSession(auth);
   webRtcManager.setIceServers(auth.iceServers);
   const serverId = auth.server.id;
-  window.executeMcp = (command, grant = { serverIds: [serverId], capabilities: ['read', 'send_messages', 'create_events', 'control_calls'] }) => {
-    const request = automationRequestSchema.parse({ requestId: crypto.randomUUID(), command, grant });
+  window.executeMcp = (command, grant = { serverIds: [serverId], capabilities: [...AUTOMATION_CAPABILITIES] }, files = []) => {
+    const request = automationRequestSchema.parse({ requestId: crypto.randomUUID(), command, grant,
+      files: files.map(file => ({ ...file, data: Uint8Array.from(atob(file.data), character => character.charCodeAt(0)) })) });
     return executeAutomation(request, new AbortController().signal);
   };
   window.enableEvents = () => session.client.sendRequest(MessageType.COMMUNITY_UPDATE_SETTINGS, { eventsEnabled: true });

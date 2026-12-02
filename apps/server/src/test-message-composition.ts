@@ -43,6 +43,19 @@ test('voice channels expose their persistent chat without requiring voice admiss
     emoji: '👍',
   });
   assert.equal(reaction.type, MessageType.CHAT_REACTION_ADDED);
+  const repeated = await reader.peer.request(MessageType.CHAT_REACTION_ADD, {
+    channelId,
+    messageId: sent.payload.id,
+    emoji: '👍',
+  });
+  assert.equal(repeated.type, MessageType.CHAT_REACTION_ADDED, 'A reaction already in place still answers its requester');
+  assert.equal(record(repeated.payload).userId, text(record(reader.auth.payload.currentUser).id));
+  const absent = await reader.peer.request(MessageType.CHAT_REACTION_REMOVE, {
+    channelId,
+    messageId: sent.payload.id,
+    emoji: '🎉',
+  });
+  assert.equal(absent.type, MessageType.CHAT_REACTION_REMOVED);
   const search = await reader.peer.request(MessageType.CHAT_SEARCH, {
     query: 'persistent',
     channelIds: [channelId],
