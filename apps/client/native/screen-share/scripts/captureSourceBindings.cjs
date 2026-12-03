@@ -121,6 +121,11 @@ function bindWindowSource(source) {
 
 function bindMonitorSource(source) {
   source = '#include "sourceBinding.h"\n' + source;
+  // The monitor lookup and the monitor list read each output's interface like the rest of Monky (activeMonitor.h):
+  // a connected but disabled monitor listed first under an output must not stand in for the active one.
+  const read = 'EnumDisplayDevicesA(mi.szDevice, 0, &device, EDD_GET_DEVICE_INTERFACE_NAME)';
+  assert.equal(source.split(read).length, 3, 'Pinned monitor interface reads changed.');
+  source = source.replaceAll(read, 'monky_monitor_interface(mi.szDevice, device.DeviceID, sizeof(device.DeviceID))');
   const create = 'static void *duplicator_capture_create(obs_data_t *settings, obs_source_t *source)';
   source = replaceOnce(source, create, `static void monky_monitor_get_hooked(void *data, calldata_t *cd)
 {

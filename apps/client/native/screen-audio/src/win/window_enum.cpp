@@ -18,6 +18,8 @@
 #include <string>
 #include <cmath>
 #include "../packet_core.h"
+// Shared with the capture helpers: the same monitor identity on both sides.
+#include "../../../screen-share/src/win/activeMonitor.h"
 
 namespace {
 
@@ -277,7 +279,7 @@ BOOL CALLBACK EnumMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM parameter) noexc
     }
     DISPLAY_DEVICEW device{};
     device.cb = sizeof(device);
-    const bool identified = EnumDisplayDevicesW(info.szDevice, 0, &device, EDD_GET_DEVICE_INTERFACE_NAME) != FALSE
+    const bool identified = monky_active_monitor_device(EnumDisplayDevicesW, info.szDevice, &device) != FALSE
         && device.DeviceID[0];
     // Empty deviceId / odd bounds still reach JS: validateCaptureTarget rejects them
     // as unidentified screens instead of emptying the Screens tab.

@@ -341,7 +341,12 @@ another program writes to the registry froze every screen. Each capture tick
 checks only the GDI name and bounds, which come from cached metadata. Thumbnails
 follow the same rule with the same code (`src/win/monitorIdentity.h`): they read
 the interface once, when they start. The main
-process follows Electron's screen events for the same read. Minimizing or hiding a window/game is treated as a pause,
+process follows Electron's screen events for the same read. A display output can
+list more than one monitor: one connected but disabled in the Windows display
+settings is listed too, sometimes first and under every output. Every reader (Main,
+capture, thumbnails and the OBS module) takes the output's first active monitor with
+the same code (`src/win/activeMonitor.h`); reading only the first one gave every
+screen the disabled monitor's interface, and none could be shared. Minimizing or hiding a window/game is treated as a pause,
 not an identity loss: a minimized window can also be selected, and its preview
 stays paused until it is restored. The title is not
 part of the identity either: browsers, editors and players rename their window

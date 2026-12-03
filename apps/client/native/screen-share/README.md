@@ -342,6 +342,12 @@ A cada ciclo, a captura confere só o nome GDI e os limites, que vêm de metadad
 em cache. As miniaturas seguem a mesma regra, com o mesmo código
 (`src/win/monitorIdentity.h`): leem a interface uma vez, ao começar. No processo
 principal, a mesma leitura acompanha os eventos de tela do Electron.
+Uma saída de vídeo pode listar mais de um monitor: o que está conectado, mas
+desativado nas configurações de tela do Windows, também aparece, às vezes em
+primeiro e em todas as saídas. Todos os leitores (Main, captura, miniaturas e o
+módulo do OBS) usam o primeiro monitor ativo da saída, com o mesmo código
+(`src/win/activeMonitor.h`); ler só o primeiro dava a todas as telas a interface do
+monitor desativado, e nenhuma podia ser compartilhada.
 Minimizar ou ocultar uma janela/jogo é tratado como pausa, não como perda da
 identidade: uma janela minimizada também pode ser escolhida, e a prévia fica
 pausada até ela ser restaurada. O título também não faz parte
