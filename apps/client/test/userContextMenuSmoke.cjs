@@ -93,6 +93,7 @@ async function runUserContextMenuSmoke() {
   const delay = () => new Promise(resolve => setTimeout(resolve, 20));
   const find = selector => document.querySelector(`.user-context-menu:not([data-ui-closing]) ${selector}`);
   const button = action => find(`[data-action="${action}"]`);
+  const label = action => button(action)?.querySelector('[data-row-label]')?.textContent;
   const click = action => { check(!!button(action), `${action} action exists`); button(action).click(); };
   const currentServer = servers.getActiveServerStore();
   const server = servers.createServerStore();
@@ -159,7 +160,7 @@ async function runUserContextMenuSmoke() {
     check(!find('#ctx-volume-slider') && !find('.context-menu-volume-section') && !find('.btn-ctx-quick'), 'Self has no volume controls');
     check(!find('input[type="checkbox"],input[type="radio"]'), 'No native checkboxes or radio buttons');
     check(!button('server-mute') && !button('toggle-role'), 'Permission-gated actions absent without permission');
-    check(button('self-mute').textContent === 'Mute microphone', 'Initial manual microphone label');
+    check(label('self-mute') === 'Mute microphone', 'Initial manual microphone label');
     click('self-mute');
     check(voice.isMuted && settings.isMuted && button('self-mute').getAttribute('aria-pressed') === 'true', 'Pre-call mute preference persists and updates menu');
     check(sent.length === 0, 'Pre-call preferences do not send voice traffic');
@@ -169,9 +170,9 @@ async function runUserContextMenuSmoke() {
     click('self-deafen');
     check(!voice.isMuted && !voice.isDeafened, 'Undeafen restores earlier microphone preference');
     voice.setMuted(true);
-    check(button('self-mute').textContent === 'Unmute microphone', 'External mute updates open menu');
+    check(label('self-mute') === 'Unmute microphone', 'External mute updates open menu');
     language.setLanguage('pt-BR');
-    check(button('self-mute').textContent === language.t('stage.unmuteMic'), 'Open self buttons follow language');
+    check(label('self-mute') === language.t('stage.unmuteMic'), 'Open self buttons follow language');
     voice.setServerMuted(true);
     server.updateVoiceRestrictions(user.id, voice);
     click('self-mute');
@@ -475,8 +476,8 @@ async function runUserContextMenuSmoke() {
     }
     manager.removeVoiceState(musicBot.sessionId);
     await open({ ...musicBot, sessionId: undefined, status: 'DISCONNECTED' });
-    check(button('server-mute').textContent === language.t('userMenu.serverUnmute') &&
-      button('server-deafen').textContent === language.t('userMenu.serverUndeafen'),
+    check(label('server-mute') === language.t('userMenu.serverUnmute') &&
+      label('server-deafen') === language.t('userMenu.serverUndeafen'),
     'Bot moderation remains visible with its saved values after leaving voice');
     server.myPermissions = 0;
     await open(musicBot);
@@ -496,7 +497,7 @@ async function runUserContextMenuSmoke() {
           await open(target);
           check(!!button('server-mute') && !!button('server-deafen') && !button('kick-voice') && !button('move-user'),
             'Administrative apply/remove remains available for idle and offline members without voice-only actions');
-          check(button(action).textContent === language.t(enabled ? offLabel : onLabel) && !button(action).disabled,
+          check(label(action) === language.t(enabled ? offLabel : onLabel) && !button(action).disabled,
             'Administrative labels reflect the authoritative saved restriction, not a missing voice participant');
           click(action);
           await delay();
@@ -520,10 +521,10 @@ async function runUserContextMenuSmoke() {
       'The menu cannot submit a guessed restriction before the lookup finishes');
     network.sendRequest = request;
     await open(user);
-    const ownLabel = button('server-mute').textContent;
+    const ownLabel = label('server-mute');
     resolvePolicy({ userId: remote.id, serverMuted: true, serverDeafened: true });
     await delay();
-    check(find('.context-menu-nickname').textContent === user.nickname && button('server-mute').textContent === ownLabel,
+    check(find('.context-menu-nickname').textContent === user.nickname && label('server-mute') === ownLabel,
       'A late lookup never overwrites a newly opened member menu');
 
     let resolveAction;
@@ -608,6 +609,56 @@ async function runUserContextMenuSmoke() {
     network.sendRequest = request;
     await open(user);
     check(!button('toggle-admin') && !!button('toggle-role'), 'Owner keeps roles but not redundant administrator toggle');
+
+    // Layout: every action is the same icon + label row, red only when destructive,
+    // and the header names the member's highest role instead of "Audio settings".
+    const memberRoles = server.userRoles;
+    server.userRoles = [{ userId: remote.id, roleIds: ['custom-role', 'admin-role'] }];
+    await open(remote);
+    const menuEl = document.querySelector('.user-context-menu:not([data-ui-closing])');
+    check(find('.context-menu-subtext')?.textContent === 'Admin', 'The header names the highest role of the member');
+    const rows = [...menuEl.querySelectorAll('.server-dropdown-item')];
+    check(rows.length >= 5 && !menuEl.querySelector('button.btn') && rows.every(row => !!row.querySelector('[data-row-icon]')?.textContent.trim()),
+      'Every menu action is a row with an icon, never a centered button');
+    check(new Set(rows.map(row => Math.round(row.querySelector('[data-row-icon]').getBoundingClientRect().left))).size === 1,
+      'All action icons line up on the same left edge');
+    check(button('kick-voice').classList.contains('danger') && (!button('ban-identity') || button('ban-identity').classList.contains('danger'))
+      && !button('server-mute').classList.contains('danger'), 'Only destructive actions use the danger row');
+    server.userRoles = [];
+    await open(remote);
+    check(!find('.context-menu-subtext'), 'Members without a role get no misleading subtitle');
+    server.userRoles = memberRoles;
+
+    // A menu taller than the window scrolls, and its submenus stay visible beside it.
+    await open(remote);
+    const tall = document.querySelector('.user-context-menu:not([data-ui-closing])');
+    const spacer = document.createElement('div');
+    spacer.style.height = `${window.innerHeight * 2}px`;
+    tall.prepend(spacer);
+    const tallBox = tall.getBoundingClientRect();
+    check(tallBox.height <= window.innerHeight - 24 + 1 && tall.scrollHeight > tall.clientHeight
+      && getComputedStyle(tall).overflowY === 'auto', 'A menu taller than the window scrolls inside the viewport');
+    tall.scrollTop = tall.scrollHeight;
+    await delay();
+    const rolesWrap = button('toggle-role').closest('.ctx-submenu-wrap');
+    const rolesSubmenu = rolesWrap.querySelector('.ctx-submenu');
+    rolesWrap.querySelector('.ctx-submenu-trigger').click();
+    await delay();
+    const submenuBox = rolesSubmenu.getBoundingClientRect();
+    const optionButton = rolesSubmenu.querySelector('[data-action="toggle-role"]');
+    const option = optionButton.getBoundingClientRect();
+    const hit = document.elementFromPoint(option.left + option.width / 2, option.top + option.height / 2);
+    check(!rolesSubmenu.hidden && submenuBox.left >= tall.getBoundingClientRect().right && rolesSubmenu.contains(hit),
+      'An open submenu is beside the scrolling menu, even mid-entrance, and not clipped by it');
+    check(submenuBox.bottom <= window.innerHeight - 12 + 1 && submenuBox.top >= 12 - 1, 'The submenu stays inside the window');
+    optionButton.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    check(!!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'Pressing inside an open submenu keeps the menu open');
+    tall.scrollTop = 0;
+    // A hidden test window paints no frames, so the scroll event is sent by hand.
+    tall.dispatchEvent(new Event('scroll'));
+    check(!rolesWrap.classList.contains('open'), 'Scrolling the menu closes a submenu that would drift off its row');
+    menu.close();
+    check(!rolesSubmenu.isConnected || rolesSubmenu.hasAttribute('data-ui-closing'), 'Closing the menu removes its submenus');
     const [{ ServerMembersTab }, { ServerMemberMenu }] = await Promise.all([
       import('/views/serverSettings/tabs/ServerMembersTab.ts'), import('/views/serverSettings/ServerMemberMenu.ts'),
     ]);
