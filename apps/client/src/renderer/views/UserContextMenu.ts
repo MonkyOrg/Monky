@@ -28,6 +28,8 @@ import { dmStore } from '../stores/dmStore';
 import { gameShareRequests } from '../core/GameShareRequests';
 import { canAskToWatchGame } from '../core/gameShareEligibility';
 import { voiceAttention } from '../core/VoiceAttention';
+import { voiceSoftMute } from '../core/VoiceSoftMute';
+import { softMuteOption } from '../core/voiceSoftMuteEligibility';
 import { canCallAttention as canCallAttentionOf } from '../core/voiceAttentionEligibility';
 import { confirmBlock, openDirectMessage, reportDmFailure, sendFriendRequest } from './home/friendActions';
 
@@ -58,6 +60,14 @@ export class UserContextMenu {
       .sort((a, b) => b.position - a.position);
 
     const canMuteMembers = serverStore.hasPermission(Permission.MUTE_MEMBERS);
+    const softMute = softMuteOption({
+      isSelf,
+      isBot: !!user.isBot,
+      canMuteMembers,
+      features: serverStore.serverDetails?.protocol?.features,
+      targetVoiceStates: participantManager.getSessionsOfUser(user.id)
+        .flatMap(participant => participant.voiceState ? [participant.voiceState] : []),
+    });
     const canDeafenMembers = serverStore.hasPermission(Permission.DEAFEN_MEMBERS);
     const canKickMembers = !!targetState && serverStore.hasPermission(Permission.KICK_MEMBERS);
     const canMoveMembers = !!targetState && serverStore.hasPermission(Permission.MOVE_MEMBERS) && voiceChannels.length > 0;
@@ -188,6 +198,10 @@ export class UserContextMenu {
         <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px;">
           ${t('userMenu.adminActions')}
         </div>
+        ${softMute !== 'hidden' ? `<button type="button" class="btn btn-secondary" data-action="soft-mute"
+          title="${t(softMute === 'available' ? 'userMenu.softMuteHint' : 'userMenu.softMuteAlready')}"${softMute === 'available' ? '' : ' disabled'}>
+          ${t(softMute === 'available' ? 'userMenu.softMute' : 'userMenu.softMuteAlready')}
+        </button>` : ''}
         ${canMuteMembers ? `<button type="button" class="btn btn-secondary" data-action="server-mute" disabled aria-busy="true">${t('userMenu.loadingRestrictions')}</button>` : ''}
         ${canDeafenMembers ? `<button type="button" class="btn btn-secondary" data-action="server-deafen" disabled aria-busy="true">${t('userMenu.loadingRestrictions')}</button>` : ''}
         ${canKickMembers ? `<button type="button" class="btn btn-secondary" data-action="kick-voice">${t('userMenu.kickFromVoice')}</button>` : ''}
@@ -563,6 +577,12 @@ export class UserContextMenu {
     this.menuEl.querySelector('[data-action="call-attention"]')?.addEventListener('click', () => {
       this.close();
       void voiceAttention.call({ id: user.id, nickname: user.nickname });
+    });
+
+    this.menuEl.querySelector('[data-action="soft-mute"]')?.addEventListener('click', () => {
+      const client = getActiveNetworkClient();
+      this.close();
+      void voiceSoftMute.mute(client, { id: user.id, nickname: user.nickname });
     });
 
     if (user.isBot) {

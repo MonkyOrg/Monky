@@ -299,6 +299,47 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
         cameraTrack.stop();
       }
 
+      // Any number of tiles share the focus, in a grid past two, and the strip beside them fades after a pause.
+      {
+        const { FocusStripAutoHide } = await import('/views/stage/FocusStripAutoHide.ts');
+        const container = root.querySelector('.voice-stage-container');
+        const strip = () => root.querySelector('.stage-focused-strip');
+        const waitFor = async (condition, message) => {
+          for (let tries = 0; tries < 120 && !condition(); tries++) await new Promise(resolve => setTimeout(resolve, 10));
+          check(condition(), message);
+        };
+        const delay = FocusStripAutoHide.HIDE_DELAY_MS;
+        FocusStripAutoHide.HIDE_DELAY_MS = 40;
+        try {
+          const keys = [`${remote.sessionId}:camera`, `${remote.sessionId}:screen:${remoteSource.shareId}`,
+            `${remote.sessionId}:screen:remote-browser`];
+          stage.setFocusedTiles(keys);
+          await frame();
+          const stack = root.querySelector('.stage-focused-stack');
+          check(focused().join() === keys.join() && stack.classList.contains('stage-focused-stack--grid')
+            && Number(stack.style.getPropertyValue('--stage-focus-columns')) > 0,
+          'Three focused tiles stay focused together in a grid');
+          const panes = [...stack.children].map(pane => pane.getBoundingClientRect());
+          check(panes.every(pane => pane.width > 0 && pane.height > 0 && pane.right <= stack.getBoundingClientRect().right + 1
+            && pane.bottom <= stack.getBoundingClientRect().bottom + 1), 'Every focused pane fits the focus area');
+          check(strip()?.querySelector(`[data-tile-key="${local.sessionId}:voice"]`), 'The remaining tile waits in the strip');
+          await waitFor(() => container.hasAttribute('data-strip-idle') && strip().getBoundingClientRect().height < 1,
+            'The strip gives way to the focused tiles after a pause');
+          // Long enough for the strip to come back before it would fade again.
+          FocusStripAutoHide.HIDE_DELAY_MS = 60_000;
+          document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+          check(!container.hasAttribute('data-strip-idle'), 'Moving the mouse brings the strip back');
+          await waitFor(() => strip().getBoundingClientRect().height > 50, 'The strip returns to its size');
+          FocusStripAutoHide.HIDE_DELAY_MS = 40;
+          stage.setFocusedTiles([]);
+          await waitFor(() => !root.querySelector('.stage-focused-strip'), 'Back to the grid');
+          await new Promise(resolve => setTimeout(resolve, 80));
+          check(!container.hasAttribute('data-strip-idle'), 'The grid has no strip to fade');
+        } finally {
+          FocusStripAutoHide.HIDE_DELAY_MS = delay;
+        }
+      }
+
       const first = start();
       check(!card(local.sessionId, first.id) && focused().length === 0,
         'The early start event must wait for the local source to enter the roster');

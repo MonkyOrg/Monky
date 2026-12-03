@@ -271,6 +271,12 @@ export enum MessageType {
   VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
   /** Client -> server: this device receives attention calls, or not (voice-attention). */
   VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
+  /** Client -> server: mute someone's microphone in a way they can undo themselves (voice-soft-mute). */
+  ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
+  /** Server -> moderator: the person was asked to mute, or already was (voice-soft-mute). */
+  ADMIN_SOFT_MUTE_RESULT = 'ADMIN_SOFT_MUTE_RESULT',
+  /** Server -> muted person: a moderator muted this device's microphone; turning it back on is up to them (voice-soft-mute). */
+  VOICE_SOFT_MUTED = 'VOICE_SOFT_MUTED',
   SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
 
   // SFU Client <-> Server Messages (#515)
@@ -1091,6 +1097,27 @@ export interface VoiceAttentionReceivedPayload {
 /** Client -> server: whether this device receives attention calls (voice-attention). */
 export interface VoiceAttentionPreferencePayload {
   enabled: boolean;
+}
+
+/**
+ * Client -> server (voice-soft-mute): turn off the microphone of someone in a
+ * call, as if they had muted it themselves. Unlike ADMIN_MUTE_USER nothing is
+ * held by the server: they may turn it back on whenever they want.
+ */
+export interface AdminSoftMuteUserPayload {
+  targetUserId: string;
+}
+
+/** Server -> moderator (voice-soft-mute). `already-muted` when every device of the person in a call was muted. */
+export interface AdminSoftMuteResultPayload {
+  outcome: 'muted' | 'already-muted';
+}
+
+/** Server -> muted person: who turned the microphone off, and in which call (voice-soft-mute). */
+export interface VoiceSoftMutedPayload {
+  fromUserId: string;
+  nickname: string;
+  channelId: string;
 }
 
 export interface ChannelCreatedPayload {

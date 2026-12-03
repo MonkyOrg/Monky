@@ -607,7 +607,7 @@ preview, screen reception and telemetry; profiles still include voice and camera
 **Automatic PiP** is enabled by default under **Quality & sharing**. Leaving
 the stage, minimizing Monky or hiding it to the tray opens the focused
 broadcast you are watching in a floating window. Merely switching windows or
-apps (Alt+Tab) while Monky stays open on screen does not open PiP. With two focused broadcasts,
+apps (Alt+Tab) while Monky stays open on screen does not open PiP. With several focused broadcasts,
 it uses the one focused most recently. Cameras, your own preview and
 broadcasts you have not chosen to watch never open automatically.
 A notification explains the action and where to disable it. PiP survives app

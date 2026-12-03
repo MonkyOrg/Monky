@@ -620,7 +620,7 @@ compartilhamento, recepção de tela e telemetria; os perfis continuam incluindo
 **PiP automático** vem ativado em **Qualidade e compartilhamento**. Ao sair do
 palco, minimizar o Monky ou escondê-lo na bandeja, a transmissão que
 você está assistindo em foco abre numa janela flutuante. Só trocar de janela ou
-de aplicativo (Alt+Tab), com o Monky ainda aberto na tela, não abre o PiP. Com duas transmissões
+de aplicativo (Alt+Tab), com o Monky ainda aberto na tela, não abre o PiP. Com várias transmissões
 em foco, entra a colocada em foco mais recentemente. Câmeras, sua própria
 prévia e transmissões ainda não assistidas não são abertas automaticamente.
 Um aviso explica a ação e onde desativá-la. O PiP continua ao navegar pelo

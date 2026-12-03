@@ -69,6 +69,7 @@ import { ScreenAccessCoordinator, type ScreenAccessHost } from './voice/ScreenAc
 import { SfuSignalingHandler, type SfuSignalingHost } from './voice/SfuSignalingHandler';
 import { VoiceSessionHandler, type VoiceSessionHost } from './voice/VoiceSessionHandler';
 import { VoiceAttentionHandler, type VoiceAttentionHost } from './voice/VoiceAttentionHandler';
+import { VoiceSoftMuteHandler } from './voice/VoiceSoftMuteHandler';
 import { requestHostname, requestServerUrl } from './requestAddress';
 import { isLocalRequest } from '../http/publicRoutes';
 import { AuditRecorder, type AuditRecorderHost } from './AuditRecorder';
@@ -195,6 +196,7 @@ export class WebSocketServer {
   private serverSettingsHandler?: ServerSettingsHandler;
   private soundboardHandler?: SoundboardHandler;
   private voiceAttentionHandler?: VoiceAttentionHandler;
+  private voiceSoftMuteHandler?: VoiceSoftMuteHandler;
   private botManagementHandler?: BotManagementHandler;
   private authHandler?: AuthHandler;
   private identityAccessHandler?: IdentityAccessHandler;
@@ -508,7 +510,7 @@ export class WebSocketServer {
       ...this.connectionRoutes(), ...this.authentication.routes(), ...this.chatMessages.routes(), ...this.polls.routes(), ...this.channelAdmin.routes(),
       ...this.identityAccess.routes(),
       ...this.presence.routes(), ...this.roleAdmin.routes(), ...this.serverSettings.routes(), ...this.soundboard.routes(),
-      ...this.voiceAttention.routes(),
+      ...this.voiceAttention.routes(), ...this.voiceSoftMute.routes(),
       ...this.botManagement.routes(), ...this.callRoutes(), ...this.featureRoutes(), ...this.botRoutes());
   }
 
@@ -543,6 +545,11 @@ export class WebSocketServer {
   /** "Chamar a atenção" of someone in the same voice channel. */
   private get voiceAttention(): VoiceAttentionHandler {
     return this.voiceAttentionHandler ??= new VoiceAttentionHandler(this.host);
+  }
+
+  /** A moderator turning off someone's microphone as a mute they can undo themselves. */
+  private get voiceSoftMute(): VoiceSoftMuteHandler {
+    return this.voiceSoftMuteHandler ??= new VoiceSoftMuteHandler(this.host);
   }
 
   /** The server's own settings, and the addresses an invitation can use. */
