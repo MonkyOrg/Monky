@@ -7,6 +7,7 @@ import {
   DM_IPC,
   dmRelayKindSchema,
   sanitizeDmForward,
+  type DmAttachmentData,
   type DmEvent,
   type DmExportMode,
   type DmFailure,
@@ -110,6 +111,13 @@ export async function writeDmAttachment(peer: string, messageId: string, fileId:
   const dm = currentService();
   if (!dm) throw new Error('Direct messages are unavailable: no identity is loaded.');
   await writeDmAttachmentFile(dm, text(peer), text(messageId), text(fileId), text(destination));
+}
+
+/** A ready/local DM attachment of the active identity, decrypted in memory. Throws like `writeDmAttachment`. */
+export function readDmAttachment(peer: string, messageId: string, fileId: string): DmAttachmentData {
+  const dm = currentService();
+  if (!dm) throw new Error('Direct messages are unavailable: no identity is loaded.');
+  return dm.readAttachment(text(peer), text(messageId), text(fileId));
 }
 
 /** Runs `run` on the store of the current identity; errors travel as data because Electron drops custom error fields. */

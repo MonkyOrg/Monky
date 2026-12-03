@@ -11,12 +11,13 @@ import type {
 import { getLanguage, t, type TranslationKey } from '../../../i18n';
 import { formatBytes } from '../../../utils/attachment';
 import { reportError } from '../../../utils/feedback';
-import { escapeHtml } from '../../../utils/html';
+import { escapeHtml, html, trustedHtml } from '../../../utils/html';
 import { renderLoadingIndicator } from '../../../utils/loadingIndicator';
 import { renderLoadingError } from '../../../utils/loadingSkeleton';
 import { setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import { BotDeviceStorageList } from '../BotDeviceStorageList';
 import { isDesktopOnly } from '../../../utils/desktopOnly';
+import { renderSettingsCard, renderSettingsSection } from '../settingsLayout';
 
 type Mutation =
   | { kind: 'permission'; permissionId: string; enabled: boolean }
@@ -31,7 +32,7 @@ const COMPLETED: Record<Mutation['kind'], TranslationKey> = {
   cache: 'localExecution.cacheCleared',
   cancel: 'localExecution.taskCancelled',
 };
-const CARD_STYLE = 'padding: 12px; margin-bottom: 10px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow-wrap: anywhere;';
+const CARD_STYLE = 'padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow-wrap: anywhere;';
 let nextTabId = 0;
 
 function requiredElement<T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string): T {
@@ -49,12 +50,10 @@ function show(element: HTMLElement, visible: boolean): void {
   if (element.hidden !== !visible) element.hidden = !visible;
 }
 
-function sectionHtml(id: string, label: TranslationKey, content: string): string {
-  return `<section data-settings-section="${id}" data-settings-label="${escapeHtml(t(label))}"
-    class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 16px;">
-    <h3 tabindex="-1" style="font-size: 13px; margin: 0 0 10px;">${escapeHtml(t(label))}</h3>
-    ${content}
-  </section>`;
+function sectionHtml(id: string, label: TranslationKey, icon: string, content: string, description?: TranslationKey): string {
+  return renderSettingsSection({
+    id, label: t(label), icon, description: description ? t(description) : undefined, content: trustedHtml(content),
+  }).toString();
 }
 
 /** A collapsed panel under its button; `toggleDisclosure` opens it with the app's motion. */
@@ -143,7 +142,7 @@ export class LocalToolsTab {
 
   /** What bots keep in this browser or on this computer: on the web, it stays usable beside the read-only tab (#861). */
   public static botStorageHtml(): string {
-    return sectionHtml('local-tools-bot-storage', 'botStorage.localTitle', BotDeviceStorageList.html());
+    return sectionHtml('local-tools-bot-storage', 'botStorage.localTitle', 'database', BotDeviceStorageList.html());
   }
 
   public attachBotStorage(container: HTMLElement): void {
@@ -156,38 +155,40 @@ export class LocalToolsTab {
     const locked = isDesktopOnly('localExecution');
     const emptyHidden = locked ? '' : 'hidden';
     return `<div data-local-tools-root style="font-size: 12px; line-height: 1.5;">
-      <p style="margin-top: 0; color: var(--text-secondary);">${escapeHtml(t('localExecution.description'))}</p>
-      <p style="color: var(--text-muted);">${escapeHtml(t('localExecution.safety'))}</p>
+      <div class="settings-group">
+        <p class="settings-group-desc">${escapeHtml(t('localExecution.description'))}</p>
+        <p class="settings-group-desc">${escapeHtml(t('localExecution.safety'))}</p>
+      </div>
       <div data-local-loading role="status" ${locked ? 'hidden' : ''}>${renderLoadingIndicator(t('localExecution.loading'))}</div>
       <div data-local-load-error hidden></div>
-      <p data-local-unsupported role="status" hidden>${escapeHtml(t('localExecution.unsupported'))}</p>
+      <p class="settings-group-empty" data-local-unsupported role="status" hidden>${escapeHtml(t('localExecution.unsupported'))}</p>
       <div data-local-feedback role="status" aria-live="polite" aria-atomic="true"
         style="position: sticky; top: 0; background: var(--bg-secondary); color: var(--text-secondary); z-index: 1; overflow-wrap: anywhere;" hidden></div>
-      ${sectionHtml('local-tools-storage', 'localExecution.storage', `
-        <div style="display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 10px;">
-          <div>${escapeHtml(t('localExecution.toolsSize'))}<br><strong data-local-tools-size>${escapeHtml(t('localExecution.notLoaded'))}</strong></div>
-          <div>${escapeHtml(t('localExecution.cacheSize'))}<br><strong data-local-cache-size>${escapeHtml(t('localExecution.notLoaded'))}</strong></div>
+      ${sectionHtml('local-tools-storage', 'localExecution.storage', 'storage', `
+        ${renderSettingsCard({ icon: 'inventory_2', title: t('localExecution.toolsSize'),
+          description: html`<span data-local-tools-size>${t('localExecution.notLoaded')}</span>` })}
+        ${renderSettingsCard({ icon: 'cached', title: t('localExecution.cacheSize'),
+          description: html`<span data-local-cache-size>${t('localExecution.notLoaded')}</span>`,
+          control: html`<button type="button" data-local-action="cache" class="btn btn-secondary" ${locked ? null : trustedHtml('disabled')}>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">delete_sweep</span>${t('localExecution.clearCache')}</button>` })}
+        <p class="settings-group-desc">${escapeHtml(t('localExecution.removalHint'))}</p>
+        <div class="settings-group-actions">
+          <button type="button" data-local-action="refresh" class="btn btn-secondary">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">refresh</span>${escapeHtml(t('localExecution.refresh'))}</button>
         </div>
-        <p style="color: var(--text-muted);">${escapeHtml(t('localExecution.removalHint'))}</p>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button type="button" data-local-action="cache" class="btn btn-secondary" ${locked ? '' : 'disabled'}>${escapeHtml(t('localExecution.clearCache'))}</button>
-          <button type="button" data-local-action="refresh" class="btn btn-secondary">${escapeHtml(t('localExecution.refresh'))}</button>
-        </div>
       `)}
-      ${sectionHtml('local-tools-tools', 'localExecution.tools', `
-        <p style="color: var(--text-muted);">${escapeHtml(t('localExecution.sharedTools'))}</p>
-        <p data-local-empty="tools" style="color: var(--text-muted);" ${emptyHidden}>${escapeHtml(t('localExecution.noTools'))}</p>
-        <div data-local-list="tools"></div>
-      `)}
-      ${sectionHtml('local-tools-permissions', 'localExecution.permissions', `
-        <p style="color: var(--text-muted);">${escapeHtml(t('localExecution.permissionScope'))}</p>
-        <p data-local-empty="permissions" style="color: var(--text-muted);" ${emptyHidden}>${escapeHtml(t('localExecution.noPermissions'))}</p>
-        <div data-local-list="permissions"></div>
-      `)}
+      ${sectionHtml('local-tools-tools', 'localExecution.tools', 'construction', `
+        <p class="settings-group-empty" data-local-empty="tools" ${emptyHidden}>${escapeHtml(t('localExecution.noTools'))}</p>
+        <div class="settings-group-list" data-local-list="tools"></div>
+      `, 'localExecution.sharedTools')}
+      ${sectionHtml('local-tools-permissions', 'localExecution.permissions', 'verified_user', `
+        <p class="settings-group-empty" data-local-empty="permissions" ${emptyHidden}>${escapeHtml(t('localExecution.noPermissions'))}</p>
+        <div class="settings-group-list" data-local-list="permissions"></div>
+      `, 'localExecution.permissionScope')}
       ${locked ? '' : LocalToolsTab.botStorageHtml()}
-      ${sectionHtml('local-tools-tasks', 'localExecution.tasks', `
-        <p data-local-empty="tasks" style="color: var(--text-muted);" ${emptyHidden}>${escapeHtml(t('localExecution.noTasks'))}</p>
-        <div data-local-list="tasks"></div>
+      ${sectionHtml('local-tools-tasks', 'localExecution.tasks', 'pending_actions', `
+        <p class="settings-group-empty" data-local-empty="tasks" ${emptyHidden}>${escapeHtml(t('localExecution.noTasks'))}</p>
+        <div class="settings-group-list" data-local-list="tasks"></div>
       `)}
     </div>`;
   }

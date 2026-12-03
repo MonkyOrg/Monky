@@ -6,12 +6,11 @@ import joinVoiceUrl from '../assets/sounds/Entrando_Na_Call.wav';
 import leaveVoiceUrl from '../assets/sounds/Saindo_Da_Call.wav';
 import { settingsStore } from '../stores/settingsStore';
 import { t, type TranslationKey } from '../i18n';
-import { setAudioOutputSink } from './AudioOutputSink';
-import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutputRouting';
+import { effectiveAudioOutput, registerAudioOutputConsumer, routeToOutput } from './audioOutputRouting';
 
 export const SOUND_EFFECT_TYPES = [
   'mic_mute', 'mic_unmute', 'deafen', 'undeafen', 'join_voice', 'leave_voice',
-  'screen_share_start', 'screen_share_stop', 'chat_message', 'ptt_press', 'ptt_release', 'reconnecting',
+  'screen_share_start', 'screen_share_stop', 'chat_message', 'ptt_press', 'ptt_release', 'reconnecting', 'attention',
 ] as const;
 export type SoundEffectType = typeof SOUND_EFFECT_TYPES[number];
 
@@ -28,11 +27,15 @@ const SOUND_LABEL_KEYS: Record<SoundEffectType, TranslationKey> = {
   ptt_press: 'sounds.pttPress',
   ptt_release: 'sounds.pttRelease',
   reconnecting: 'sounds.reconnecting',
+  attention: 'sounds.attention',
 };
 
 export function isSoundEffectType(value: unknown): value is SoundEffectType {
   return SOUND_EFFECT_TYPES.some(key => key === value);
 }
+
+/** How long the "Chamar a atenção" chime rings. */
+export const ATTENTION_CUE_MS = 2700;
 
 const DEFAULT_URLS: Partial<Record<SoundEffectType, string>> = {
   mic_unmute: micUnmuteUrl,
@@ -119,7 +122,7 @@ export class SoundEffectManager {
    * sound effects respect the user's choice instead of the OS default.
    */
   private applySink(audio: HTMLAudioElement): Promise<void> {
-    return setAudioOutputSink(audio, effectiveAudioOutput('general'));
+    return routeToOutput(audio, effectiveAudioOutput('general'));
   }
 
   /** Moves every preloaded cue and the tone context to the general output. */
@@ -127,7 +130,7 @@ export class SoundEffectManager {
     for (const audio of Object.values(this.audioMap)) {
       if (audio) await this.applySink(audio);
     }
-    if (this.toneCtx) await setAudioOutputSink(this.toneCtx, effectiveAudioOutput('general'));
+    if (this.toneCtx) await routeToOutput(this.toneCtx, effectiveAudioOutput('general'));
   }
 
   /**
@@ -152,7 +155,7 @@ export class SoundEffectManager {
    */
   private withRunningToneCtx(schedule: (ctx: AudioContext, now: number) => void): void {
     const ctx = this.ensureToneCtx();
-    void setAudioOutputSink(ctx, effectiveAudioOutput('general'))
+    void routeToOutput(ctx, effectiveAudioOutput('general'))
       .then(async () => {
         if (ctx.state === 'suspended') await ctx.resume();
         if (ctx.state !== 'closed') schedule(ctx, ctx.currentTime);
@@ -278,6 +281,43 @@ export class SoundEffectManager {
   }
 
   /**
+   * "Chamar a atenção": a bright rising chime rung three times over about
+   * ATTENTION_CUE_MS, louder and longer than every other cue so it is heard
+   * over a game, yet still a chime rather than an alarm.
+   */
+  private playAttentionCue(): void {
+    try {
+      this.withRunningToneCtx((ctx, now) => {
+        const ring = ATTENTION_CUE_MS / 1000 / 3;
+        for (let repeat = 0; repeat < 3; repeat++) {
+          [880, 1174.66].forEach((freq, i) => { // A5 -> D6
+            const start = now + repeat * ring + i * 0.16;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.0001, start);
+            gain.gain.exponentialRampToValueAtTime(0.3, start + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.6);
+            gain.connect(ctx.destination);
+            // A quieter octave above gives the sine the shimmer of a bell.
+            for (const [multiple, level] of [[1, 1], [2, 0.25]] as const) {
+              const partial = ctx.createGain();
+              partial.gain.value = level;
+              partial.connect(gain);
+              const osc = ctx.createOscillator();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(freq * multiple, start);
+              osc.connect(partial);
+              osc.start(start);
+              osc.stop(start + 0.62);
+            }
+          });
+        }
+      });
+    } catch (e) {
+      console.debug('[SoundEffects] Attention cue synthesis failed:', e);
+    }
+  }
+
+  /**
    * Starts a recurring reconnection cue that keeps playing for the whole
    * duration of a voice reconnection (#553). Idempotent: calling it again while
    * already looping is a no-op, so repeated 'sfu.reconnecting' events don't
@@ -329,6 +369,7 @@ export class SoundEffectManager {
         case 'ptt_press': this.playPttCue(true); return;
         case 'ptt_release': this.playPttCue(false); return;
         case 'reconnecting': this.playReconnectCue(); return;
+        case 'attention': this.playAttentionCue(); return;
         case 'mic_mute':
         case 'mic_unmute':
         case 'deafen':

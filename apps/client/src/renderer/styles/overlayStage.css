@@ -38,7 +38,7 @@ body.overlay-window-mode #app {
   inset: 0;
   box-sizing: border-box;
   border: 1px solid var(--text-muted);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   opacity: 0;
   pointer-events: none;
   z-index: 1;
@@ -56,8 +56,8 @@ body.overlay-window-mode #app {
   flex-shrink: 0;
   padding: 0 6px;
   /* Keep the entire drag affordance discoverable, without a separate title chip. */
-  background: rgba(14, 17, 23, 0.35);
-  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg-input) 35%, transparent);
+  border-radius: var(--radius-md);
   margin-bottom: 6px;
   transition: background 0.2s ease, backdrop-filter 0.2s ease;
   -webkit-app-region: drag;
@@ -69,7 +69,7 @@ body.overlay-window-mode #app {
 }
 
 .overlay-stage-root.is-hovered .overlay-stage-topbar {
-  background: rgba(14, 17, 23, 0.75);
+  background: color-mix(in srgb, var(--bg-input) 75%, transparent);
   backdrop-filter: blur(8px);
 }
 
@@ -89,7 +89,7 @@ body.overlay-window-mode #app {
   user-select: none;
   -webkit-user-select: none;
   padding: 2px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   min-width: 0;
 }
 .overlay-channel-title {
@@ -109,7 +109,7 @@ body.overlay-window-mode #app {
   width: 20px;
   height: 20px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   display: flex;
@@ -127,7 +127,7 @@ body.overlay-window-mode #app {
 
 .overlay-action-btn.close:hover {
   background: var(--danger);
-  color: #ffffff;
+  color: var(--white);
 }
 
 .overlay-empty-state {
@@ -142,9 +142,9 @@ body.overlay-window-mode #app {
   line-height: 1.5;
   color: var(--text-muted);
   font-size: 12px;
-  background: rgba(14, 17, 23, 0.6);
+  background: color-mix(in srgb, var(--bg-input) 60%, transparent);
   backdrop-filter: blur(6px);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   border: 1px dashed rgba(255, 255, 255, 0.1);
 }
 
@@ -184,8 +184,8 @@ body.overlay-window-mode .overlay-cards-container.fixed-card-size .overlay-video
   height: 0;
 }
 body.overlay-window-mode .overlay-cards-container.fixed-card-size .overlay-card.leaving {
-  width: var(--overlay-card-width);
-  height: var(--overlay-card-height);
+  width: var(--overlay-card-width, auto);
+  height: var(--overlay-card-height, auto);
   margin: auto;
 }
 .overlay-cards-container.preserve-aspect video { object-fit: contain; }
@@ -276,14 +276,14 @@ body.overlay-window-mode .overlay-cards-container.fixed-card-size .overlay-card.
   /* Transparente por padrão: a borda existe só para o realce de quem fala, e a
      linha branca antiga aparecia recortada sobre o jogo (#543). */
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
 }
 
 .overlay-card.speaking {
   border-color: var(--success) !important;
-  box-shadow: 0 0 10px rgba(35, 165, 90, 0.45);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--success) 45%, transparent);
 }
 
 .overlay-video-wrapper {
@@ -291,7 +291,7 @@ body.overlay-window-mode .overlay-cards-container.fixed-card-size .overlay-card.
   width: 100%;
   height: 100%;
   position: relative;
-  background: #000000;
+  background: var(--black);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -323,7 +323,7 @@ body.overlay-window-mode .overlay-cards-container.fixed-card-size .overlay-card.
 
 .overlay-avatar-img.speaking-pulse {
   border-color: var(--success);
-  box-shadow: 0 0 12px rgba(35, 165, 90, 0.5);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--success) 50%, transparent);
 }
 
 .overlay-avatar-placeholder {
@@ -343,7 +343,7 @@ body.overlay-window-mode .overlay-cards-container.fixed-card-size .overlay-card.
 
 .overlay-avatar-placeholder.speaking-pulse {
   border-color: var(--success);
-  box-shadow: 0 0 12px rgba(35, 165, 90, 0.5);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--success) 50%, transparent);
 }
 
 .overlay-card-footer {
@@ -362,7 +362,7 @@ body.overlay-window-mode .overlay-cards-container.fixed-card-size .overlay-card.
 .overlay-user-name {
   font-size: 11px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--white);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -393,18 +393,18 @@ body.overlay-window-mode .overlay-cards-container.fixed-card-size .overlay-card.
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  background: rgba(14, 17, 23, var(--overlay-card-opacity, 0.85));
+  background: color-mix(in srgb, var(--bg-input) calc(var(--overlay-card-opacity, 0.85) * 100%), transparent);
   backdrop-filter: blur(8px);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
 .overlay-mini-item.speaking {
   border-color: var(--success);
-  background: rgba(35, 165, 90, 0.12);
-  box-shadow: 0 0 8px rgba(35, 165, 90, 0.35);
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--success) 35%, transparent);
 }
 
 .overlay-mini-avatar-wrapper {

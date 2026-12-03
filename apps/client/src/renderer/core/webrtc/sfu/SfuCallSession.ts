@@ -70,6 +70,15 @@ export class SfuCallSession implements VoiceTransport {
    * after the state moved: it runs again once the current one unwinds.
    */
   private joinRequested = false;
+  /** The join in flight, which a caller waiting for the room awaits instead of starting its own. */
+  private runningJoin: Promise<void> | null = null;
+  /**
+   * The camera publications, one at a time. The join and a camera change both
+   * publish the call's camera; run side by side, each closed the producer the
+   * other was creating, which turned the camera off with an error or left it
+   * published while the call believed it off.
+   */
+  private cameraPublication: Promise<void> = Promise.resolve();
   /**
    * Bumped whenever the session is torn down or a new join starts. A join
    * takes several round-trips, and the user can leave the channel or a newer
@@ -141,10 +150,10 @@ export class SfuCallSession implements VoiceTransport {
    * channel that was already left — so it checks the epoch it started with and
    * undoes itself instead.
    */
-  private async join(): Promise<void> {
+  private join(): Promise<void> {
     const channelId = voiceStore.currentVoiceChannelId;
     if (!channelId || !this.host.isSfuMode() || this.host.isSuspended()
-      || this.host.client().getStatus() !== 'CONNECTED') return;
+      || this.host.client().getStatus() !== 'CONNECTED') return Promise.resolve();
     // Two joins in flight interleave their assignments inside the engine and
     // can leave it holding a send transport from one and a recv transport from
     // the other, whose server-side peer is already gone. The request is not
@@ -154,11 +163,19 @@ export class SfuCallSession implements VoiceTransport {
     // channel is still in flight when the join for the new one is asked for —
     // and dropping the second one left the client in the new channel with no
     // session at all, because the first then discarded itself for being stale.
+    // The caller waits for that run, which includes any join it queues.
     if (this.joining) {
       this.joinRequested = true;
-      return;
+      return this.runningJoin ?? Promise.resolve();
     }
+    const run = this.runJoin(channelId);
+    this.runningJoin = run;
+    const settled = () => { if (this.runningJoin === run) this.runningJoin = null; };
+    void run.then(settled, settled);
+    return run;
+  }
 
+  private async runJoin(channelId: string): Promise<void> {
     const epoch = ++this.epoch;
     this.joining = true;
     try {
@@ -197,10 +214,10 @@ export class SfuCallSession implements VoiceTransport {
           return;
         }
         try {
-          const producer = await this.engine.produceCamera(camera);
-          if (!producer) throw new Error('SFU camera transport is unavailable');
+          await this.publishCamera(camera, () => this.host.camera() === camera);
         } catch (error) {
-          if (!this.isJoinStale(epoch, channelId)) this.host.cameraFailed(camera, error);
+          // A camera replaced or turned off meanwhile is its own change's to report.
+          if (!this.isJoinStale(epoch, channelId) && this.host.camera() === camera) this.host.cameraFailed(camera, error);
         }
       }
 
@@ -412,24 +429,47 @@ export class SfuCallSession implements VoiceTransport {
       this.closeCamera();
       return;
     }
+    // A join in flight publishes the call's camera itself, so it is waited for
+    // rather than raced. Without a room afterwards (its rejoin ladder is
+    // running), the camera stays the call's and the next join publishes it.
     if (!this.engine.isReady()) await this.ensureJoined();
     ensureCurrent();
-    if (!this.engine.isReady()) throw new Error('SFU camera transport is not ready');
-    const current = this.engine.getCameraTrack();
-    if (current === track) return;
-    if (current) {
-      if (!await this.engine.replaceTrack('camera', track)) throw new Error('Could not replace SFU camera');
-    } else if (!await this.engine.produceCamera(track)) {
-      throw new Error('Could not publish SFU camera');
-    }
+    await this.publishCamera(track, () => {
+      ensureCurrent();
+      return true;
+    });
   }
 
-  /** Stops publishing the camera, whatever track it carries. */
+  /**
+   * Publishes `track` once any publication still running settled, if it is
+   * still wanted then: replacing the track of the producer the call has, or
+   * creating one. A camera turned off or replaced while waiting is not
+   * published after the fact.
+   */
+  private publishCamera(track: MediaStreamTrack, isWanted: () => boolean): Promise<void> {
+    const publish = async (): Promise<void> => {
+      if (!isWanted() || !this.engine.isReady()) return;
+      const current = this.engine.getCameraTrack();
+      if (current === track) return;
+      if (current) {
+        if (!await this.engine.replaceTrack('camera', track)) throw new Error('Could not replace SFU camera');
+      } else if (!await this.engine.produceCamera(track)) {
+        throw new Error('Could not publish SFU camera');
+      }
+    };
+    const run = this.cameraPublication.then(publish);
+    this.cameraPublication = run.then(() => {}, () => {});
+    return run;
+  }
+
+  /** Stops publishing the camera, whatever track it carries; a publication in flight is abandoned. */
   public closeCamera(): void {
     this.engine.closeProducer('camera');
   }
 
   public async detachCamera(track: MediaStreamTrack): Promise<void> {
+    // A publication still running for this track settles before it is taken down.
+    await this.cameraPublication;
     if (this.engine.getCameraTrack() === track) this.engine.closeProducer('camera');
   }
 

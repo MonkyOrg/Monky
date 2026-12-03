@@ -801,11 +801,19 @@ de menção ou os eventos publicados pelo servidor; esses controles pertencem
 Em **Sons Personalizados**, todos os efeitos do aplicativo têm controles de
 prévia, escolha de arquivo e restauração: microfone, áudio recebido,
 entrada/saída da chamada, início/fim de compartilhamento, notificação do chat,
-pressionar/soltar push-to-talk e reconexão. Os arquivos escolhidos persistem
+pressionar/soltar push-to-talk, reconexão e chamada de atenção. Os arquivos escolhidos persistem
 ao reiniciar, inclusive nos efeitos cujo padrão é sintetizado.
 Restaurar um efeito recupera seu arquivo ou tom original; **Restaurar todos**
 remove todas as substituições. Isso não ativa notificações de chat nem sons
 de PTT que você tenha desligado nas respectivas opções.
+
+### Chamadas de atenção {#chamadas-de-atencao}
+
+**Receber chamadas de atenção** vem ligado. Com ele, quem está no mesmo canal
+de voz pode [chamar a sua atenção](/usando-o-app#chamar-a-atencao): o Monky toca
+um som por alguns segundos, mesmo com o microfone ou o áudio desligados, e mostra
+quem chamou. Desligado, nada toca neste dispositivo, e quem tentar chamar recebe
+o aviso de que você desativou as chamadas. A escolha vale por dispositivo.
 
 ### Notificações por servidor e mensagens não lidas
 

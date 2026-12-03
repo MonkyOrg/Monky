@@ -1,13 +1,15 @@
 import { connectionStore } from '../stores/connectionStore';
 import { settingsStore } from '../stores/settingsStore';
 import { clientLog } from '../core/ClientLogService';
+import { accountStorage } from './accountStorage';
 
 /**
  * Export/import of everything that is not the identity itself (#472).
  *
- * All of this lives in the renderer's localStorage, so the backup is assembled
- * and applied here; the main process only sees an opaque string when it writes
- * the file or ships the data inside the encrypted identity envelope.
+ * All of this lives in the renderer's storage (in memory for a guest), so the
+ * backup is assembled and applied here; the main process only sees an opaque
+ * string when it writes the file or ships the data inside the encrypted
+ * identity envelope.
  */
 
 export type BackupScope = 'servers' | 'settings';
@@ -39,11 +41,13 @@ export interface MonkyBackup {
  * dropped on the way in: a restored backup falls back to the system default
  * instead of pointing at a microphone that does not exist here.
  */
-const MACHINE_SPECIFIC_SETTINGS = ['selectedMicrophoneId', 'selectedSpeakerId', 'selectedCameraId', 'audioOutputDevices'] as const;
+const MACHINE_SPECIFIC_SETTINGS = [
+  'selectedMicrophoneId', 'selectedSpeakerId', 'selectedCameraId', 'audioOutputDevices', 'mediaDeviceLabels',
+] as const;
 
 function readJson(key: string): unknown {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = accountStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -66,12 +70,10 @@ export function collectBackup(scopes: BackupScope[]): MonkyBackup {
   }
 
   if (scopes.includes('settings')) {
-    // A slider save still waiting would otherwise be missing from the backup.
-    settingsStore.flush();
     backup.settings = {
-      settings: readJson('monky_settings') ?? {},
-      nickname: localStorage.getItem('monky_nickname') || '',
-      avatar: localStorage.getItem('monky_avatar') || '',
+      settings: settingsStore.toBackup(),
+      nickname: accountStorage.getItem('monky_nickname') || '',
+      avatar: accountStorage.getItem('monky_avatar') || '',
     };
   }
 
@@ -108,7 +110,7 @@ export function scopesInBackup(backup: MonkyBackup): BackupScope[] {
 
 function writeJson(key: string, value: unknown): void {
   try {
-    localStorage.setItem(key, JSON.stringify(value ?? null));
+    accountStorage.setItem(key, JSON.stringify(value ?? null));
   } catch (error) {
     clientLog.warn('STORE', `Could not write ${key} while importing a backup`, {
       error: error instanceof Error ? error.message : String(error),
@@ -136,18 +138,23 @@ export function applyBackup(backup: MonkyBackup, scopes: BackupScope[]): BackupS
   if (scopes.includes('settings') && backup.settings) {
     const incoming = { ...(backup.settings.settings as Record<string, unknown> | null ?? {}) };
     for (const key of MACHINE_SPECIFIC_SETTINGS) delete incoming[key];
-    writeJson('monky_settings', incoming);
+    try {
+      settingsStore.restore(incoming);
+    } catch (error) {
+      clientLog.warn('STORE', 'Could not restore the saved settings', {
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
 
     try {
-      if (backup.settings.nickname) localStorage.setItem('monky_nickname', backup.settings.nickname);
-      if (backup.settings.avatar) localStorage.setItem('monky_avatar', backup.settings.avatar);
+      if (backup.settings.nickname) accountStorage.setItem('monky_nickname', backup.settings.nickname);
+      if (backup.settings.avatar) accountStorage.setItem('monky_avatar', backup.settings.avatar);
     } catch (error) {
       clientLog.warn('STORE', 'Could not restore the saved profile', {
         error: error instanceof Error ? error.message : String(error),
       });
     }
 
-    settingsStore.load();
     connectionStore.loadUserProfile();
     applied.push('settings');
   }

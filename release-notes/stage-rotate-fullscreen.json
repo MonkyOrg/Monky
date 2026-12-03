@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Girar uma tela no palco não tira mais a tela cheia nem recarrega o vídeo na próxima atualização da chamada.",
+  "en": "Rotating a screen on the stage no longer exits fullscreen or reloads the video on the next call update."
+}

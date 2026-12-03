@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "No modo de ativação por voz, o microfone agora só transmite enquanto você fala, respeitando a sensibilidade escolhida. Antes, ruídos de fundo eram enviados o tempo todo.",
+  "en": "In voice activity mode, your microphone now only transmits while you speak, following the sensitivity you chose. Background noise used to be sent all the time."
+}

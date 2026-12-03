@@ -1163,9 +1163,10 @@ export class ServerRailView {
     connectionStore.moveServerToFolder(dragged.host, dragged.port, null, rootIndex);
   }
 
-  private async connectToSavedServer(server: SavedServer): Promise<void> {
+  /** Puts a saved server on screen, connecting it if needed; true once it is there. */
+  public async connectToSavedServer(server: SavedServer): Promise<boolean> {
     const targetUrl = getServerSessionForAddress(server.host, server.port)?.key ?? sessionKeyFor(server.host, server.port);
-    if (this.connectingKey) return;
+    if (this.connectingKey) return false;
 
     // Already connected in the background: switching back is just repointing
     // the views at the state that was kept alive (#400). No probe, no
@@ -1173,7 +1174,7 @@ export class ServerRailView {
     if (showServerSession(targetUrl)) {
       // Already on screen, Monky announces no navigation, so Monky takes the screen back here, as Home does.
       discordWeb.backToMonky();
-      return;
+      return true;
     }
 
     // Everything below is async and used to happen with no feedback at all: the
@@ -1182,20 +1183,21 @@ export class ServerRailView {
     const isCurrent = captureServerBrowseIntent();
     this.setConnecting(ServerRailView.keyOf(server.host, server.port));
     try {
-      await this.runConnectToSavedServer(server, isCurrent);
+      return await this.runConnectToSavedServer(server, isCurrent);
     } catch (error: unknown) {
-      if (showSecureServerHelp(error)) return;
+      if (showSecureServerHelp(error)) return false;
       await showAlert({
         title: t('connection.connectFailedTitle'),
         message: error instanceof Error && error.message ? error.message : t('connection.connectError'),
         variant: 'danger',
       });
+      return false;
     } finally {
       this.setConnecting(null);
     }
   }
 
-  private async runConnectToSavedServer(server: SavedServer, isCurrent: () => boolean): Promise<void> {
+  private async runConnectToSavedServer(server: SavedServer, isCurrent: () => boolean): Promise<boolean> {
     assertServerBrowseAvailable(server.host, server.port);
     // The web cannot even ask a server without TLS whether it is online (#874).
     const insecure = insecureServerError(server.host, server.port);
@@ -1206,25 +1208,25 @@ export class ServerRailView {
     // Starting is independent of both browsing and the current voice session.
     if (mine) {
       try {
-        if (!(await prepareHostedServerJoin(mine, isCurrent))) return;
+        if (!(await prepareHostedServerJoin(mine, isCurrent))) return false;
       } catch (error: unknown) {
         await showAlert({
           title: t('main.serverStartFailedTitle'),
           message: error instanceof Error && error.message ? error.message : t('main.serverStartFailedMessage'),
           variant: 'danger',
         });
-        return;
+        return false;
       }
     } else {
       // Probe remote servers without changing the visible session or the ongoing call.
       const online = await checkServerOnline(server.host, server.port);
-      if (!isCurrent()) return;
+      if (!isCurrent()) return false;
       if (!online) {
         await showAlert({
           title: t('main.serverOfflineTitle'),
           message: t('main.serverOfflineMessage', { name: label }),
         });
-        return;
+        return false;
       }
     }
 
@@ -1232,7 +1234,7 @@ export class ServerRailView {
       const identity = connectionStore.hasIdentity && connectionStore.clientId && connectionStore.publicKey
         ? { clientId: connectionStore.clientId, publicKey: connectionStore.publicKey }
         : await window.api.getIdentity();
-      if (!isCurrent()) return;
+      if (!isCurrent()) return false;
       connectionStore.setIdentity(identity);
       const nickname = connectionStore.savedNickname || t('connection.unknownUser');
       const res = await openServerSession(server.host, server.port, identity, nickname, server.password);
@@ -1243,8 +1245,9 @@ export class ServerRailView {
         password: server.password,
         lastConnected: Date.now(),
       });
+      return true;
     } catch (err: unknown) {
-      if (showSecureServerHelp(err)) return;
+      if (showSecureServerHelp(err)) return false;
       const message = err instanceof Error && err.message
         ? err.message
         : t('main.serverOfflineMessage', { name: server.name || server.host });
@@ -1256,6 +1259,7 @@ export class ServerRailView {
         title: t('connection.connectFailedTitle'),
         message,
       });
+      return false;
     }
   }
 }

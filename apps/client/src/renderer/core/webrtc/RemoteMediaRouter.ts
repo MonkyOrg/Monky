@@ -2,8 +2,7 @@ import { settingsStore } from '../../stores/settingsStore';
 import { voiceStore } from '../../stores/voiceStore';
 import type { ParticipantManager } from '../ParticipantManager';
 import { normalizeAudioOutputId } from '../../utils/audioPreferences';
-import { setAudioOutputSink } from '../AudioOutputSink';
-import { effectiveAudioOutput } from '../audioOutputRouting';
+import { effectiveAudioOutput, routeToOutput } from '../audioOutputRouting';
 
 interface AudioPlaybackPipeline {
   source: MediaStreamAudioSourceNode;
@@ -66,10 +65,9 @@ export class RemoteMediaRouter {
 
   private async routeAudioOutput(category: 'voice' | 'screen'): Promise<void> {
     const context = this.getOrCreateAudioContext(category);
-    const sinkId = this.speakerDeviceIds[category] ?? effectiveAudioOutput(category);
     // Without AudioContext.setSinkId (Safari, #883) the graph already plays on the default output;
     // only a specific speaker is out of reach, and setAudioOutputSink refuses that one.
-    await setAudioOutputSink(context, sinkId);
+    await routeToOutput(context, this.chosenOutput(category));
     if (context.state === 'suspended') await context.resume();
   }
 
@@ -78,12 +76,15 @@ export class RemoteMediaRouter {
       if (!audioEl.isConnected) return;
       // The native renderer is shared across elements. Serialize its switches
       // globally and resolve the latest voice preference after waiting.
-      const voiceId = this.speakerDeviceIds.voice ?? effectiveAudioOutput('voice');
-      await setAudioOutputSink(audioEl, voiceId);
+      await routeToOutput(audioEl, this.chosenOutput('voice'));
     };
     const change = this.decoderOutputQueue.then(apply, apply);
     this.decoderOutputQueue = change;
     return change;
+  }
+
+  private chosenOutput(category: 'voice' | 'screen'): string {
+    return this.speakerDeviceIds[category] ?? effectiveAudioOutput(category);
   }
 
   private async playRemoteAudio(

@@ -996,6 +996,59 @@ test('asynchronous capture and preview failures persist bounded diagnostics with
   assert.equal(endpoint.closed, true);
 });
 
+test('capture failures log the OBS reason, native stage and hook steps the capture host left, without its text', async t => {
+  const { attachCaptureEvidence } = require('../native/screen-share/runtime/captureFailureEvidence.cjs');
+  const f = fixture(t);
+  await f.join();
+  const { source } = await f.addSource('game', { captureKind: 'game' });
+  await f.command({ action: 'preview-start', shareId: source.shareId,
+    sourceInstanceId: source.instanceId, presentationId: randomUUID() });
+  const endpoint = f.endpoints[0];
+  const obs = text => `[game-capture: 'secret-source-name'] ${text}`;
+  const trace = (stage, phase, elapsedMs, failure = null) => JSON.stringify({ schemaVersion: 1,
+    kind: 'screen-capture-stage', runId: 'b'.repeat(32), helperProcessId: 7, qpc: '1', qpcFrequency: '10000000',
+    stage, boundary: 'returned', phase, elapsedMs, phaseLimitMs: phase === 'preparing' ? 15000 : 10000, failure });
+  const fatal = obs('inject process failed: -1');
+  const stderr = [trace('prepare.prepared-envelope', 'preparing', 812), trace('start.source', 'starting', 1702),
+    obs(String.raw`attempting to hook process: C:\secret-path\secret-game.exe`), obs('using helper (compatibility hook)'),
+    fatal, trace('retire.begin', 'stopping', 4711,
+      { code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION', message: fatal, stage: 'start.source' })].join('\n');
+  const logged = () => f.logs.findLast(entry => entry.message === 'Native screen capture-diagnostic failed');
+
+  endpoint.options.onDiagnostic(attachCaptureEvidence(Object.assign(new Error(fatal),
+    { code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION' }), () => stderr));
+  assert.deepEqual(logged().data.nativeCodes, ['ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION']);
+  assert.deepEqual(logged().data.nativeDiagnostics, [
+    { kind: 'capture-failure', code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION', reason: 'game-inject-helper-failed',
+      obsModule: 'game-capture', stage: 'start.source', boundary: 'returned', phase: 'starting', elapsedMs: 1702,
+      phaseLimitMs: 10000, failureCode: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION', failureStage: 'start.source',
+      failureReason: 'game-inject-helper-failed', failureElapsedMs: 4711, exitCode: null, exitSignal: null },
+    { kind: 'capture-obs-event', reason: 'game-hook-attempt', count: 1 },
+    { kind: 'capture-obs-event', reason: 'game-inject-helper-compatibility', count: 1 },
+    { kind: 'capture-obs-event', reason: 'game-inject-helper-failed', status: -1, count: 1 },
+  ]);
+
+  endpoint.options.onDiagnostic(attachCaptureEvidence(new Error('OBS host preparation timed out.'),
+    () => [trace('admission', 'preparing', 2), trace('prepare.win-capture.obs-init-module', 'preparing', 240)].join('\n')));
+  const [timeout] = logged().data.nativeDiagnostics;
+  assert.equal(timeout.reason, 'preparation-timeout');
+  assert.equal(timeout.stage, 'prepare.win-capture.obs-init-module');
+  assert.equal(timeout.phase, 'preparing');
+  assert.equal(timeout.elapsedMs, 240);
+
+  // Neither unknown native text nor a forged, untyped evidence property reaches the log.
+  endpoint.options.onDiagnostic(attachCaptureEvidence(Object.assign(new Error('secret window title at C:\\secret-path'),
+    { code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION' }), () => obs('secret-free-text')));
+  assert.equal(logged().data.nativeDiagnostics[0].reason, 'unrecognized');
+  endpoint.options.onDiagnostic(Object.assign(new Error('forged'), { captureEvidence: {
+    kind: 'capture-failure', code: 'secret-code', reason: 'secret-reason', stage: 'secret-stage', obsModule: 'secret-module',
+    obsEvents: [{ reason: 'game-hook-attempt', count: 1, operation: 'secret-operation', path: 'secret-path' }],
+  } }));
+  assert.deepEqual(logged().data.nativeDiagnostics.slice(-1), [{ kind: 'capture-obs-event', reason: 'game-hook-attempt', count: 1 }]);
+  assert.equal(logged().data.nativeDiagnostics[0].reason, 'unrecognized');
+  assert.doesNotMatch(JSON.stringify(f.logs), /secret-/);
+});
+
 test('a failed diagnostic sink cannot bypass native ownership guards or prevent teardown', async t => {
   const f = fixture(t, { logger: { write() { throw new Error('modeled disk failure'); } } });
   await f.join();
@@ -2423,6 +2476,34 @@ test('global shutdown and a source-gone monitor share the same pending endpoint 
   await closing;
   assert.equal(endpoint.closed, true);
   assert.equal(stops, 1);
+});
+
+test('Stop pressed while a lost source is still retiring joins that retirement instead of starting another', async t => {
+  // 42.13.11-beta: the shared window closed, the user pressed Stop 4 s later and Main ran
+  // two concurrent retirements of the same source, each reporting the same failures.
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const f = fixture(t), gate = deferred();
+  await f.join(); await f.participants();
+  const source = (await f.addSource()).source;
+  await f.command({ action: 'signal', signal: {
+    fromSessionId: 'viewer', targetSessionId: 'publisher', publisherSessionId: 'publisher',
+    channelId: f.config.channelId, shareId: source.shareId, sourceInstanceId: source.instanceId,
+    subscriptionId: randomUUID(), action: 'watch', quality: 'source', backend: 'native',
+  } });
+  const endpoint = f.endpoints[0], close = endpoint.close.bind(endpoint);
+  endpoint.close = async () => { await gate.promise; await close(); };
+  f.closeWindow();
+  t.mock.timers.tick(250);
+  await tick();
+  const stopping = f.command({ action: 'source-remove', shareId: source.shareId });
+  await tick();
+  gate.resolve();
+  await stopping;
+  const count = message => f.logs.filter(entry => entry.message === `Native screen ${message}`).length;
+  assert.equal(count('source-retirement'), 1);
+  assert.equal(count('source-retirement-result'), 1);
+  assert.equal(endpoint.closed, true);
+  assert.equal((await f.command({ action: 'stats' })).publishers.length, 0);
 });
 
 test('cancelling pending audio admission releases only its own reservation', async t => {

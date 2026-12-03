@@ -89,7 +89,7 @@ if (!process.versions.electron) {
         await evaluate(`window.surfaceVisibleDialogs = ${JSON.stringify(dialogs)}`);
       } else if (step.value === 'trusted-confirm') {
         const point = await evaluate(`(() => {
-          const rect = document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action="confirm"]').getBoundingClientRect();
+          const rect = document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action="confirm"]').getBoundingClientRect();
           return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
         })()`);
         await browser.webContents.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
@@ -136,42 +136,39 @@ async function* regression() {
   const trigger = parent.content.querySelector('button');
   trigger.focus();
   const child = openCommunityModal('Child');
-  check(parent.element.inert && parent.element.querySelector('.modal-card').hasAttribute('data-ui-closing'),
-    'Parent becomes inert immediately while its real card transitions out');
-  check(!parent.element.hidden && getComputedStyle(child.element).backgroundColor === 'rgba(0, 0, 0, 0)', 'Only one dark scrim while child enters');
+  check(motion.topModal() === parent.element && child.element.matches('[data-modal-step]') && !parent.element.contains(child.element),
+    'A dialog opened inside a modal becomes a step of it: one modal, one scrim');
+  check(!parent.element.inert && !parent.card.hidden && !parent.card.hasAttribute('data-ui-closing'),
+    'The modal around the step never leaves the screen, so nothing blinks');
+  check(child.element.getAnimations().length > 0, 'The step slides in');
   await settle(child.element);
-  check(parent.element.querySelector('.modal-card').hidden, 'Suspended parent finishes its visual exit behind the child');
   child.close();
-  check(child.signal.aborted && child.element.inert && child.element.hasAttribute('data-ui-closing'), 'Cleanup and inert state are immediate on exit');
-  check(child.element.isConnected && child.element.getAnimations().length > 0, 'Child retains real DOM during exit');
-  check(motion.topModal() === parent.element && !parent.element.inert, 'Exiting child never masks active parent');
+  check(child.signal.aborted && !child.element.isConnected, 'Closing a step gives the content back at once');
+  check(motion.topModal() === parent.element && !parent.content.closest('[data-modal-step-covered]'), 'The modal shows its own content again');
   check(document.activeElement === trigger, 'Parent trigger regains focus synchronously');
-  await settle(child.element);
-  check(!child.element.isConnected, 'Child is removed after exit');
+  await settle(parent.element);
 
+  trigger.focus();
   const middle = openCommunityModal('Nested middle');
   middle.content.innerHTML = '<button>Nested trigger</button>';
   const middleTrigger = middle.content.querySelector('button');
   middleTrigger.focus();
   const leaf = openCommunityModal('Nested leaf');
-  check(parent.element.inert && middle.element.inert && motion.topModal() === leaf.element,
-    'Three nested modals retain only the leaf as the interactive top modal');
+  check(motion.topModal() === parent.element && middle.element.inert && middle.element.style.visibility === 'hidden' && !leaf.element.inert,
+    'A step opened from a step covers it: only the newest one is shown');
   yield 'nested-aria';
   check(JSON.stringify(window.surfaceVisibleDialogs) === '["Nested leaf"]',
-    'Chromium accessibility tree exposes only the active dialog, not suspended parents');
+    'Chromium accessibility tree exposes one dialog: the newest step');
   delete window.surfaceVisibleDialogs;
   leaf.close();
-  check(motion.topModal() === middle.element && !middle.element.inert && parent.element.inert,
-    'Closing a leaf restores only its immediate parent');
-  check(document.activeElement === middleTrigger, 'Nested close restores its own trigger focus');
-  await settle(leaf.element);
+  check(!middle.element.inert && middle.element.style.visibility !== 'hidden' && document.activeElement === middleTrigger, 'Closing the newest step shows the one below and its trigger');
   const replacementLeaf = openCommunityModal('Nested replacement');
   middle.close();
   check(replacementLeaf.signal.aborted && !replacementLeaf.element.isConnected,
-    'Reopened leaf belongs to the unsuspended middle parent and aborts synchronously with it');
-  check(motion.topModal() === parent.element && !parent.element.inert,
-    'Parent abort through multiple nested levels restores the surviving root');
-  await settle(middle.element);
+    'A step opened from another leaves with it, at once');
+  check(motion.topModal() === parent.element && !parent.element.inert && !parent.content.closest('[data-modal-step-covered]'),
+    'Closing the steps restores the modal content');
+  await settle(parent.element);
 
   selectEnhancer.init();
   const select = parent.content.querySelector('select');

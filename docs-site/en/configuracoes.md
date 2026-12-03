@@ -782,11 +782,19 @@ permissions or events published by the server; those belong to
 
 Under **Custom sounds**, every app effect has preview, file selection and reset
 controls: microphone, received audio, joining/leaving calls, starting/stopping
-screen sharing, chat notifications, pressing/releasing push-to-talk and
-reconnection. Selected files survive restarts, including effects with
+screen sharing, chat notifications, pressing/releasing push-to-talk,
+reconnection and attention calls. Selected files survive restarts, including effects with
 synthesized defaults. Resetting an effect restores its original file or tone;
 **Reset all** removes every override. This does not enable chat notifications
 or PTT cues that you disabled in their respective options.
+
+### Attention calls {#attention-calls}
+
+**Receive attention calls** is on by default. With it, people in the same voice
+channel can [get your attention](/en/usando-o-app#getting-someones-attention):
+Monky plays a sound for a few seconds, even with your microphone or audio off,
+and shows who called. When off, nothing plays on this device, and whoever tries
+to call is told you turned the calls off. The choice applies per device.
 
 ### Per-server notifications and unread messages
 

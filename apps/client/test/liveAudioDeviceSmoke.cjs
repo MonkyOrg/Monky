@@ -681,6 +681,49 @@ async function runLiveAudioDeviceSmoke() {
     check(settings.audioOutputDevices.voice === 'voice-output' && settings.audioOutputDevices.screen === 'screen-output',
       'Disabling advanced mode does not discard category choices');
 
+    // A saved speaker that is no longer connected (unplugged while the app was closed, or by another
+    // window's choice): alerts, chat players, the soundboard and the call fall back to the system default.
+    const goneSpeaker = 'unplugged-speaker';
+    const presentElementSink = HTMLMediaElement.prototype.setSinkId;
+    const presentContextSink = AudioContext.prototype.setSinkId;
+    HTMLMediaElement.prototype.setSinkId = async function(id) {
+      if (id === goneSpeaker) throw new DOMException('Requested device not found', 'NotFoundError');
+      return presentElementSink.call(this, id);
+    };
+    AudioContext.prototype.setSinkId = async function(id) {
+      if (id === goneSpeaker) throw new DOMException('Requested device not found', 'NotFoundError');
+      return presentContextSink.call(this, id);
+    };
+    const { appEvents: outputEvents } = await import('/core/EventBus.ts');
+    let outputNotices = 0;
+    const offOutputNotices = outputEvents.on('audio.output_fallback', () => { outputNotices++; });
+    const savedSpeaker = settings.selectedSpeakerId;
+    try {
+      settings.selectedSpeakerId = goneSpeaker;
+      outputEvents.emit('settings.updated', { keys: ['selectedSpeakerId'] });
+      const fellBack = () => outputs.every(element => element.sinkId === '') && boardContext.sinkId === ''
+        && sinkByContext.get(voiceContext) === '' && sinkByContext.get(screenContext) === '';
+      for (let attempt = 0; attempt < 100 && !fellBack(); attempt++) await tick();
+      check(fellBack(), 'Alerts, chat players, the soundboard and the call play on the system default instead of going silent');
+      effects.play('mic_mute');
+      const lateClip = document.createElement('video');
+      document.body.append(lateClip);
+      await routeChatMedia(lateClip);
+      for (let attempt = 0; attempt < 100 && effects.audioMap.mic_mute.sinkId !== ''; attempt++) await tick();
+      check(lateClip.sinkId === '' && effects.audioMap.mic_mute.sinkId === '',
+        'Players that start while the speaker is missing go straight to the system default');
+      lateClip.remove();
+      check(outputNotices === 1, `The missing speaker is announced once, not once per player or sound (got ${outputNotices})`);
+    } finally {
+      HTMLMediaElement.prototype.setSinkId = presentElementSink;
+      AudioContext.prototype.setSinkId = presentContextSink;
+      offOutputNotices();
+      settings.selectedSpeakerId = savedSpeaker;
+      await devices.selectAudioDevice('output', savedSpeaker);
+    }
+    check(outputs.every(element => element.sinkId === savedSpeaker) && boardContext.sinkId === savedSpeaker,
+      'Choosing the speaker again moves every player back to it');
+
     const [{ AudioOutputControls }, { NoiseSuppressionControl }] = await Promise.all([
       import('/views/settings/AudioOutputControls.ts'), import('/views/settings/NoiseSuppressionControl.ts'),
     ]);
@@ -903,9 +946,9 @@ async function runLiveAudioDeviceSmoke() {
         'Ending real screen playback keeps both received microphones attached');
 
       const independentScreen = new RemoteMediaRouter(() => ({ get: () => undefined }));
-      const warnings = [];
-      const warn = console.warn;
-      console.warn = (...args) => { warnings.push(args); warn(...args); };
+      const { appEvents: routerEvents } = await import('/core/EventBus.ts');
+      let outputNotices = 0;
+      const offOutputNotices = routerEvents.on('audio.output_fallback', () => { outputNotices++; });
       try {
         await independentScreen.setOutputDeviceIds('missing-voice-headset', 'available-screen-speakers');
         independentScreen.routeScreenAudioTrack('independent-screen', received.get(toneStreams[2].id));
@@ -916,11 +959,10 @@ async function runLiveAudioDeviceSmoke() {
         await waitFor(() => independentGraph.gain.context.sinkId === 'available-screen-speakers'
           && independentSignal.rms() > 0.005, 'Missing voice headset blocked valid independent screen output');
         check(true, 'A disconnected voice headset does not prevent real received screen audio on available speakers');
-        check(warnings.some(args => String(args[0]).includes('voice echo-reference')
-          && args[1]?.name === 'NotFoundError'),
-          'Voice-reference failure is reported explicitly instead of being silently ignored');
+        check(independentScreen.getScreenAudioElement('independent-screen').sinkId === '' && outputNotices === 1,
+          'A disconnected voice headset is announced once and the echo reference falls back to the system default');
       } finally {
-        console.warn = warn;
+        offOutputNotices();
         independentScreen.closeAllMedia();
       }
     } finally {

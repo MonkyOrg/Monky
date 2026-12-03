@@ -684,7 +684,7 @@ async function shellNavigationSmoke() {
     id: 'owned-start-fixture', name: 'Owned startup', port: 5600,
     voiceChannel: 'Geral', textChannel: 'geral', createdAt: 1, lastStarted: 1,
   });
-  const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+  const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
   const clickOwned = () => document.querySelector('.server-rail-avatar[data-port="5600"]').click();
   const confirmStart = async () => {
     clickOwned();

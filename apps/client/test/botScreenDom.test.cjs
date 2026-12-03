@@ -117,15 +117,15 @@ if (!process.versions.electron) {
   };
   const frames = (window) => window.webContents.mainFrame.frames.filter((frame) => frameUrl(frame)?.startsWith('monky-miniapp:'));
   const approveMiniapp = async window => {
-    await waitFor(async () => await run(window, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card [data-action=confirm]")'), 'individual miniapp permission review');
-    await run(window, 'document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card [data-action=confirm]").focus()');
+    await waitFor(async () => await run(window, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card [data-action=confirm]")'), 'individual miniapp permission review');
+    await run(window, 'document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card [data-action=confirm]").focus()');
     await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r',
     });
     await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
       type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13,
     });
-    await waitFor(async () => await run(window, '!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), 'trusted permission confirmation');
+    await waitFor(async () => await run(window, '!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), 'trusted permission confirmation');
   };
   // A frame torn down while a script runs in it can leave executeJavaScript pending forever, as
   // when a reopened miniapp replaces a closing one. The probe gives up and the next round
@@ -294,7 +294,7 @@ if (!process.versions.electron) {
       '!!document.querySelector("#voice-mini-user-remote-device [data-member-miniapp=presence]")'), 'replacement miniapp indicator');
     await run(aliceWindow, `document.querySelector("#voice-mini-user-remote-device").append(window.savedPresenceButton);
       window.savedPresenceButton.click(); window.savedPresenceButton.remove()`);
-    assert.equal(await run(aliceWindow, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), false,
+    assert.equal(await run(aliceWindow, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), false,
       'An old indicator cannot start a permission review for its replacement instance');
     await run(aliceWindow, 'window.screenFixture.remove({id: "presence", instanceId: "presence-2", channelId: "voice", reason: "closed"})');
     await waitFor(async () => await run(aliceWindow, '!document.querySelector("[data-member-miniapp=presence]")'),
@@ -304,22 +304,22 @@ if (!process.versions.electron) {
     // Both the pointer shortcut and its keyboard activation follow the ordinary stage/consent path.
     await run(aliceWindow, 'document.querySelector("#voice-mini-user-alice-device [data-member-miniapp=game]").click()');
     await waitFor(async () => await run(aliceWindow,
-      '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), 'miniapp consent from channel member shortcut');
+      '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), 'miniapp consent from channel member shortcut');
     assert.equal(frames(aliceWindow).length, 0, 'The member shortcut never bypasses miniapp consent');
-    await run(aliceWindow, 'document.querySelector(".modal-backdrop:not([data-ui-closing]) [data-action=cancel]").click()');
-    await waitFor(async () => await run(aliceWindow, '!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'),
+    await run(aliceWindow, 'document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action=cancel]").click()');
+    await waitFor(async () => await run(aliceWindow, '!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'),
       'member shortcut consent cancelled');
     await run(aliceWindow, 'document.querySelector(".member-item[data-user-id=alice] [data-member-miniapp=second]").focus()');
     for (const type of ['keyDown', 'keyUp']) await aliceWindow.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
       type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}),
     });
     await waitFor(async () => await run(aliceWindow,
-      '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), 'keyboard miniapp shortcut');
+      '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), 'keyboard miniapp shortcut');
     assert.equal(await run(aliceWindow,
       '!!document.querySelector("#stage-participants-area .stage-focused-main[data-bot-screen-slot=second]")'), true,
     'The member shortcut focuses its own miniapp, not the first available one');
-    await run(aliceWindow, 'document.querySelector(".modal-backdrop:not([data-ui-closing]) [data-action=cancel]").click()');
-    await waitFor(async () => await run(aliceWindow, '!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'),
+    await run(aliceWindow, 'document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action=cancel]").click()');
+    await waitFor(async () => await run(aliceWindow, '!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'),
       'keyboard shortcut consent cancelled');
     assert.equal(await run(aliceWindow, 'window.screenFixture.cues.length'), 4, 'Opening/cancelling a local view adds no availability cues');
     await run(aliceWindow, `window.screenFixture.receive({
@@ -347,7 +347,7 @@ if (!process.versions.electron) {
     await run(aliceWindow, 'window.screenFixture.selfShare(); document.querySelector("#screenshare-self-stop-btn").click()');
     await waitFor(async () => await run(aliceWindow, '!window.screenFixture.isSelfSharing()'), 'self screen-share stop');
     assert.equal(await run(aliceWindow, 'window.screenFixture.sent.some(entry => entry.type === "VOICE_STATE_UPDATE" && entry.payload.isScreenSharing === false)'), true);
-    const dialog = '.modal-backdrop:not([data-ui-closing]) .dialog-card';
+    const dialog = ':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card';
     const focusedScreen = '!!document.querySelector("#stage-participants-area .stage-focused-main[data-kind=screen]")';
     // Your own share icon and LIVE badge stay informational: there is nothing to watch.
     await run(aliceWindow, 'window.screenFixture.selfLive(true)');
@@ -388,9 +388,9 @@ if (!process.versions.electron) {
     await run(aliceWindow, 'document.querySelector("[data-bot-screen-id=game] [data-bot-screen-action=fullscreen]").click()');
     await waitFor(async () => await run(aliceWindow, '!document.fullscreenElement'), 'closed tile fullscreen exit');
     await run(aliceWindow, 'window.savedGameInvitation = document.querySelector("[data-watch-bot-screen=game]"); document.querySelector("[data-bot-screen-id=game] [data-bot-screen-action=open]").click()');
-    await waitFor(async () => await run(aliceWindow, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), 'review before any execution');
+    await waitFor(async () => await run(aliceWindow, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), 'review before any execution');
     await run(aliceWindow, 'document.querySelector("[data-bot-screen-id=game] [data-bot-screen-action=open]").click()');
-    assert.equal(await run(aliceWindow, 'document.querySelectorAll(".modal-backdrop:not([data-ui-closing]) .dialog-card").length'), 1, 'Repeated opening does not stack permission prompts');
+    assert.equal(await run(aliceWindow, 'document.querySelectorAll(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card").length'), 1, 'Repeated opening does not stack permission prompts');
     aliceWindow.setContentSize(800, 400);
     await waitFor(async () => await run(aliceWindow, 'innerHeight === 400'), 'short mobile review viewport');
     await run(aliceWindow, `Promise.all(document.querySelector(".modal-backdrop:not([data-ui-closing])")
@@ -400,7 +400,7 @@ if (!process.versions.electron) {
     // under a sticky title and sticky buttons. Either way the text starts visible.
     assert.equal(await run(aliceWindow, `(() => {
       const message = document.querySelector(".dialog-message");
-      const cardElement = document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card");
+      const cardElement = document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card");
       const card = cardElement.getBoundingClientRect();
       const confirm = cardElement.querySelector("[data-action=confirm]").getBoundingClientRect();
       const scrolls = element => element.scrollHeight > element.clientHeight && element.scrollTop === 0;
@@ -411,14 +411,14 @@ if (!process.versions.electron) {
     assert.equal(frames(aliceWindow).length, 0, 'Opening a tile is not consent to execute the bot app');
     assert.equal(await run(aliceWindow, 'document.activeElement?.dataset.action'), 'cancel', 'Deny has initial keyboard focus');
     assert.equal(await run(aliceWindow, 'document.querySelector(".dialog-message").textContent.includes("rede local")'), true, 'The review discloses local-network access too');
-    assert.equal(await run(aliceWindow, 'document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card [data-action=confirm]").textContent'), 'Continuar e abrir');
-    assert.equal(await run(aliceWindow, 'document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card [data-action=cancel]").textContent'), 'Cancelar');
+    assert.equal(await run(aliceWindow, 'document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card [data-action=confirm]").textContent'), 'Continuar e abrir');
+    assert.equal(await run(aliceWindow, 'document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card [data-action=cancel]").textContent'), 'Cancelar');
     assert.equal(await run(aliceWindow, 'document.querySelector(".dialog-message").textContent.includes("não concede novas permissões ao bot")'), true, 'The participant notice does not replace administrator authorization');
-    assert.equal(await run(aliceWindow, 'document.querySelectorAll(".modal-backdrop:not([data-ui-closing]) .dialog-card input").length'), 0, 'The viewer never selects or grants bot capabilities');
-    await run(aliceWindow, 'document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card [data-action=confirm]").click()');
+    assert.equal(await run(aliceWindow, 'document.querySelectorAll(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card input").length'), 0, 'The viewer never selects or grants bot capabilities');
+    await run(aliceWindow, 'document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card [data-action=confirm]").click()');
     assert.equal(frames(aliceWindow).length, 0, 'A synthetic click cannot authorize execution');
-    await run(aliceWindow, 'document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card [data-action=cancel]").click()');
-    await waitFor(async () => await run(aliceWindow, '!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), 'denied review closes');
+    await run(aliceWindow, 'document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card [data-action=cancel]").click()');
+    await waitFor(async () => await run(aliceWindow, '!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), 'denied review closes');
     assert.equal(frames(aliceWindow).length, 0);
     assert.equal(leaks, beforeConsent, 'Denied miniapps cannot issue HTTP requests');
     assert.equal(await run(aliceWindow, `(() => {
@@ -431,14 +431,14 @@ if (!process.versions.electron) {
     await run(aliceWindow, 'document.querySelector("[data-bot-screen-id=game] [data-bot-screen-action=fullscreen]").click()');
     await waitFor(async () => await run(aliceWindow, '!!document.fullscreenElement'), 'fullscreen before review');
     await run(aliceWindow, 'document.querySelector("[data-bot-screen-id=game] [data-bot-screen-action=open]").click()');
-    await waitFor(async () => await run(aliceWindow, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card") && !document.fullscreenElement'), 'review remains visible outside fullscreen');
+    await waitFor(async () => await run(aliceWindow, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card") && !document.fullscreenElement'), 'review remains visible outside fullscreen');
     await approveMiniapp(aliceWindow);
     await waitFor(() => frames(aliceWindow).length === 1, 'ordinary tile opt-in');
     assert.equal(await run(aliceWindow, '!!document.querySelector("#stage-participants-area .stage-focused-main[data-bot-screen-slot=game]") && !document.querySelector(".stage-focused-main[data-kind=screen]")'), true, 'Opening a stage tile focuses the miniapp just like its invitation');
     await run(aliceWindow, 'window.savedGameInvitation.click(); window.savedGameInvitation.click(); delete window.savedGameInvitation');
     await run(spectatorWindow, 'document.querySelector("[data-watch-bot-screen=game]").click()');
     assert.equal(frames(spectatorWindow).length, 0, 'The creator opening a view does not skip another participant notice');
-    assert.equal(await run(spectatorWindow, 'document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card [data-action=confirm]").textContent'), 'Continue and open');
+    assert.equal(await run(spectatorWindow, 'document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card [data-action=confirm]").textContent'), 'Continue and open');
     await approveMiniapp(spectatorWindow);
     for (const window of windows) await waitFor(() => frames(window).length === 1, 'opted-in stage frame');
     await run(spectatorWindow, 'document.querySelector("[data-bot-screen-id=game] [data-bot-screen-action=close]").click(); document.querySelector("[data-bot-screen-id=game] [data-bot-screen-action=focus]").click(); document.querySelector("[data-bot-screen-id=game] [data-bot-screen-action=open]").click()');
@@ -875,7 +875,7 @@ if (!process.versions.electron) {
     assert.equal(await run(aliceWindow, '[...document.querySelectorAll("#screenshare-notice-slot, #bot-screen-background-slot")].some(slot => slot.textContent.includes("WRONG SERVER"))'), false);
     await run(aliceWindow, `document.querySelector(${gameReturn}).click()`);
     await waitFor(async () => await run(aliceWindow, 'document.querySelector("#server-name-title").textContent === "Voice server" && !!document.querySelector("#stage-bot-screens [data-bot-screen-id=game] iframe")'), 'Back to miniapp activates the call server');
-    assert.equal(await run(aliceWindow, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), false, 'Coming back is not a new opening: no permission review');
+    assert.equal(await run(aliceWindow, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), false, 'Coming back is not a new opening: no permission review');
     assert.equal(await navigated.executeJavaScript('window.navigatedToken'), navigatedToken, 'The view comes back without reloading');
     assert.equal(await run(aliceWindow, 'document.querySelectorAll("#stage-participants-area .stage-focused-main").length === 1 && !!document.querySelector(".stage-focused-main[data-bot-screen-slot=game]")'), true, 'Back to miniapp arrives focused on it');
     await waitFor(async () => await run(aliceWindow, '!document.querySelector("[data-bot-screen-background]")'), 'the background notice leaves once the view is back');
@@ -901,7 +901,7 @@ if (!process.versions.electron) {
     await waitFor(async () => await run(aliceWindow, '!!document.querySelector("[data-watch-bot-screen=game]")'), 'voice after second-device rejection');
     await run(aliceWindow, 'document.querySelector("[data-watch-bot-screen=game]").click(); window.screenFixture.disconnect()');
     await waitFor(() => frames(aliceWindow).length === 0, 'disconnect destroys local view');
-    assert.equal(await run(aliceWindow, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), false, 'Disconnect cancels a pending consent dialog');
+    assert.equal(await run(aliceWindow, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), false, 'Disconnect cancels a pending consent dialog');
     await run(aliceWindow, 'window.screenFixture.reconnect()');
     await waitFor(async () => await run(aliceWindow, 'document.querySelectorAll("[data-watch-bot-screen]").length === 4'), 'reconnected list');
     assert.equal(frames(aliceWindow).length, 0);
@@ -939,10 +939,10 @@ if (!process.versions.electron) {
     assert.equal(frames(aliceWindow).length, 0, 'A replacement with the same logical ID needs fresh opt-in');
     await run(aliceWindow, 'window.retiredMiniappInvitation = document.querySelector("[data-watch-bot-screen=game]")');
     await run(aliceWindow, 'window.retiredMiniappInvitation.click()');
-    await waitFor(async () => await run(aliceWindow, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), 'pending review for an instance being replaced');
+    await waitFor(async () => await run(aliceWindow, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), 'pending review for an instance being replaced');
     const currentReplacement = { ...replacement, instanceId: 'current-instance', createdAt: replacement.createdAt + 1 };
     await run(aliceWindow, `window.screenFixture.receive(${JSON.stringify(currentReplacement)})`);
-    assert.equal(await run(aliceWindow, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), false, 'Replacing the instance cancels its pending review');
+    assert.equal(await run(aliceWindow, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), false, 'Replacing the instance cancels its pending review');
     assert.equal(await run(aliceWindow, 'document.querySelector("[data-watch-bot-screen=game]") !== window.retiredMiniappInvitation'), true, 'Replacing an instance retires its invitation even when the title is unchanged');
     await run(aliceWindow, 'window.retiredMiniappInvitation.click(); delete window.retiredMiniappInvitation');
     assert.equal(await run(aliceWindow, 'document.querySelectorAll("[data-bot-screen-id=game] iframe").length'), 0, 'A stale invitation cannot opt into the new instance');
@@ -1281,7 +1281,7 @@ if (!process.versions.electron) {
     await waitFor(async () => await run(aliceWindow, '!!document.querySelector(".stage-focused-main[data-bot-screen-slot=hooks]")'), 'back on stage, focused');
     await visible(true, 'back on stage');
     assert.equal(await hooks.frame.executeJavaScript('window.gameToken'), hooks.token);
-    assert.equal(await run(aliceWindow, '!!document.querySelector(".modal-backdrop:not([data-ui-closing]) .dialog-card")'), false, 'Coming back needs no new permission review');
+    assert.equal(await run(aliceWindow, '!!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card")'), false, 'Coming back needs no new permission review');
     await waitFor(async () => await run(aliceWindow, '!document.querySelector("[data-bot-screen-background]")'), 'the notice leaves once the view is back');
 
     // Home replaces the whole layout, but not the document.

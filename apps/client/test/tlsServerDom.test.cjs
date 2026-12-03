@@ -167,7 +167,7 @@ async function setupFixture() {
       document.querySelector('#add-server-join-form').requestSubmit();
     },
     closeAll: () => {
-      for (const button of document.querySelectorAll('.modal-backdrop:not([data-ui-closing]) [data-modal-close]')) button.click();
+      for (const button of document.querySelectorAll(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-modal-close]')) button.click();
     },
     closed: () => !document.querySelector('.modal-backdrop'),
     httpBase: (host, port) => address.toHttpBase({ host, port }),

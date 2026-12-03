@@ -13,6 +13,8 @@ import { isButtonLoading, setButtonLoading, withButtonLoading } from '../utils/b
 import { showConfirm } from './Dialog';
 import { acceptExportPassword, exportPasswordHint } from './exportPassword';
 import { lockedBlock } from '../utils/desktopOnly';
+import { connectionStore } from '../stores/connectionStore';
+import { sessionManager } from '../core/SessionManager';
 
 export interface IdentityInfo {
   publicKey: string;
@@ -77,7 +79,7 @@ export async function showIdentityExportDialog(currentClientId: string): Promise
       </div>
       <div id="identity-export-result" hidden>
         <div id="identity-export-qr-wrap" style="display: flex; justify-content: center; margin-bottom: 12px;">
-          <img id="identity-export-qr" alt="${escapeHtml(t('identity.qrAlt'))}" style="width: 220px; height: 220px; border-radius: 12px; background: white; padding: 8px;">
+          <img id="identity-export-qr" alt="${escapeHtml(t('identity.qrAlt'))}" style="width: 220px; height: 220px; border-radius: var(--radius-lg); background: var(--white); padding: 8px;">
         </div>
         <div id="identity-export-qr-warning" hidden style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px;">
           ${escapeHtml(t('backup.qrTooLarge'))}
@@ -210,7 +212,7 @@ export async function showIdentityImportDialog(): Promise<IdentityInfo | null> {
         </div>
         <div id="identity-import-scan-wrap" hidden style="border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px; background: var(--bg-card);">
           <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">${escapeHtml(t('identity.scanHint'))}</div>
-          <video id="identity-import-video" autoplay playsinline muted style="width: 100%; max-height: 260px; border-radius: 10px; background: #000;"></video>
+          <video id="identity-import-video" autoplay playsinline muted style="width: 100%; max-height: 260px; border-radius: var(--radius-md); background: var(--black);"></video>
         </div>
       </div>
     `,
@@ -344,6 +346,12 @@ export async function showIdentityImportDialog(): Promise<IdentityInfo | null> {
       try {
         const identity = await importCode();
         if (!identity) return;
+        // A guest leaves here, before the attached backup is applied: it belongs
+        // to the imported identity's storage, not to the guest's memory.
+        if (connectionStore.guest) {
+          await sessionManager.removeAll();
+          connectionStore.setIdentity(identity);
+        }
         let restoredScopes: BackupScope[] | undefined;
         let extrasFailed = false;
         if (identity.extras) {

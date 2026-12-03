@@ -123,7 +123,7 @@ export class ServerMembersTab {
                   ${member.id === serverStore.currentUser?.id ? html`<span class="member-badge-you">${t('common.you')}</span>` : ''}
                   ${isOwner ? html`<span class="member-badge-you">${t('roles.ownerBadge')}</span>` : ''}
                   ${member.status === 'DISCONNECTED' ? html`<span class="member-badge-offline">${t('roles.offlineBadge')}</span>` : ''}
-                  ${isAdmin ? html`<span class="member-badge-you" style="background: rgba(88, 101, 242, 0.18); color: var(--accent-primary);">${t('roles.adminBadge')}</span>` : ''}
+                  ${isAdmin ? html`<span class="member-badge-you" style="background: color-mix(in srgb, var(--accent-primary) 18%, transparent); color: var(--accent-primary);">${t('roles.adminBadge')}</span>` : ''}
                 </div>
               </div>
             </div>

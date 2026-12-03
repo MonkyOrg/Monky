@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Compartilhar uma janela não cai mais ao voltar para ela depois de minimizá-la ou escondê-la, e clicar em parar logo após fechar a janela compartilhada não mostra mais erro.",
+  "en": "Sharing a window no longer drops when you return to it after minimizing or hiding it, and pressing stop right after closing the shared window no longer shows an error."
+}

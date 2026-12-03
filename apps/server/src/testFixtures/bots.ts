@@ -306,10 +306,11 @@ export async function createFixture(options: {
     protocolOffer?: ProtocolOffer,
     brb?: boolean,
     customStatus?: CustomStatus,
+    voiceAttentionOff?: boolean,
   ) => {
     const peer = await connect();
     const challenge = await peer.request(MessageType.AUTH_CONNECT, {
-      protocolVersion, protocolOffer, nickname, publicKey: keys.publicKey, deviceId, appearOffline, brb, customStatus,
+      protocolVersion, protocolOffer, nickname, publicKey: keys.publicKey, deviceId, appearOffline, brb, customStatus, voiceAttentionOff,
     });
     assert.equal(challenge.type, MessageType.AUTH_CHALLENGE);
     const signature = sign(null, challengeBytes(challenge.payload), keys.privateKey).toString('hex');

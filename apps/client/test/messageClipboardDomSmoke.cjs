@@ -277,7 +277,7 @@ async function runLightboxZoomSmoke(window) {
             const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
             return { x, y, label: toast.querySelector('.chat-copy-toast-label').textContent, role: toast.getAttribute('role'),
               onTop: document.elementFromPoint(x, y)?.closest('button') === close,
-              dialog: !!document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card'),
+              dialog: !!document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card'),
               viewerOpen: !!document.querySelector('.attachment-lightbox:not([data-ui-closing])') };
           })()`);
           if (value) return value;
@@ -1033,7 +1033,7 @@ async function installFixture(systemClipboard = false) {
     input.setSelectionRange(start, end);
     input.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  const openDialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+  const openDialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
   const successToast = () => document.querySelector('.chat-copy-toast:not(.chat-copy-toast--danger):not([data-ui-closing])');
   const alertText = () => document.querySelector('.chat-copy-toast--danger:not([data-ui-closing]) .chat-copy-toast-label')?.textContent ?? '';
   const dismissAlert = () => {
@@ -1248,7 +1248,7 @@ async function installFixture(systemClipboard = false) {
         const rect = close?.getBoundingClientRect();
         return !!rect && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest('button') === close;
       };
-      const noDialog = () => !document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+      const noDialog = () => !document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
       await view.actions.copyAttachmentImage(find('[data-message-id="photo"] .chat-attachment-image'));
       await waitForFailure(copyFailed, 'Clipboard rejection is reported in the shared error toast');
       expect(failure().getAttribute('role') === 'alert' && noDialog()
@@ -1723,7 +1723,7 @@ async function installFixture(systemClipboard = false) {
       destroying.reject(new Error('Late clipboard failure'));
       await settle();
       const remainingSurfaces = [...document.querySelectorAll(
-        '.chat-copy-toast:not([data-ui-closing]), .floating-context-menu:not([data-ui-closing]), .modal-backdrop:not([data-ui-closing]) .dialog-card',
+        '.chat-copy-toast:not([data-ui-closing]), .floating-context-menu:not([data-ui-closing]), :is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card',
       )].map(element => element.className);
       expect(remainingSurfaces.length === 0,
         `Destroyed views suppress late successes, failures and all open submenus: ${JSON.stringify(remainingSurfaces)}`);

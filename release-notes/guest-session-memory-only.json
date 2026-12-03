@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Quem entra como convidado não vê mais os servidores de quem usou o Monky antes no mesmo navegador ou computador. Servidores, senhas, perfil e status do convidado somem ao sair ou fechar a aba. Preferências do aparelho, como microfone e idioma, continuam salvas.",
+  "en": "Guests no longer see the servers of whoever used Monky before on the same browser or computer. A guest's servers, passwords, profile and status are cleared on leaving or closing the tab. Device preferences such as microphone and language stay saved."
+}

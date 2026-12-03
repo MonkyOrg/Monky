@@ -1,5 +1,6 @@
 import { appEvents } from '../core/EventBus';
 import { audioDeviceError, populateAudioDeviceSelect, selectAudioDevice, selectedAudioDevice } from '../core/AudioDeviceService';
+import { recoverSavedMediaDevices } from '../core/mediaDeviceRecovery';
 import { bindMicrophoneLevelMeter } from '../core/MicrophoneLevelMeter';
 import { t, type TranslationKey } from '../i18n';
 import { animateEnter, hasOwnedSurface, hideWithMotion, ownSurface, ownsSurface, removeWithMotion, showWithMotion } from '../utils/surfaceMotion';
@@ -233,6 +234,8 @@ export function bindAudioDevicePopovers(root: HTMLElement): () => void {
         const version = ++loading;
         try {
           const devices = await navigator.mediaDevices.enumerateDevices();
+          // A saved device found again under a new ID is shown as chosen, not as unavailable.
+          recoverSavedMediaDevices(devices);
           if (closed || version !== loading) return;
           deviceStatus = kind === 'camera' ? populateCameraDeviceSelect(select, devices) : populateAudioDeviceSelect(select, kind, devices);
           select.disabled = busy;

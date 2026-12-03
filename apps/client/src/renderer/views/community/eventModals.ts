@@ -1,12 +1,12 @@
 import {
-  MessageType, ProtocolErrorCode, createServerInviteLink, eventInterestedListResultSchema,
+  MessageType, ProtocolErrorCode, eventInterestedListResultSchema,
   eventResultSchema, type EventControl, type EventInterestedListResult, type ServerEventPublic,
 } from '@monky/shared';
 import type { CommunityFeed } from '../../core/CommunityFeed';
 import { EventHistory } from '../../core/EventHistory';
 import { ProtocolRequestError } from '../../core/NetworkClient';
-import { connectionStore } from '../../stores/connectionStore';
-import { getLanguage, t } from '../../i18n';
+import { serverLink } from '../../core/serverLinks';
+import { t } from '../../i18n';
 import { copyText, reportError } from '../../utils/feedback';
 import { html, trustedHtml } from '../../utils/html';
 import { renderKeyedList } from '../../utils/keyedList';
@@ -62,15 +62,7 @@ async function confirmEvent(ctx: CommunityContext, id: string, signal: AbortSign
 }
 
 function eventLink(feed: CommunityFeed, event: ServerEventPublic): string {
-  const address = new URL(feed.client.getHttpBaseUrl());
-  const host = address.hostname;
-  const port = Number(address.port || (address.protocol === 'https:' ? 443 : 80));
-  // The key this app pinned for the server, so whoever follows the link signs in bound to it (#821).
-  const serverKey = connectionStore.serverKeyExpectation({ host, port }).pinned;
-  return createServerInviteLink({
-    v: 1, host, port, name: feed.server.serverDetails?.name, eventId: event.id,
-    ...(serverKey ? { serverKey } : {}), ...(address.protocol === 'https:' ? { tls: true } : {}),
-  }, getLanguage());
+  return serverLink(feed.client, feed.server.serverDetails?.name, { eventId: event.id });
 }
 
 /** A notice that is not an error, such as a calendar saved: it stays in the dialog until the next action. */

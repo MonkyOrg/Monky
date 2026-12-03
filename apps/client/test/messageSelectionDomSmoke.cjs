@@ -381,7 +381,7 @@ async function runSmoke(window) {
     check(layout.itemInset >= 10 && layout.itemRadius >= 6, `Destinations have inner spacing and rounded corners: ${JSON.stringify(layout)}`);
     check(layout.rowInset >= 40 && layout.rowRadius >= 6, `A selected message keeps room around its content: ${JSON.stringify(layout)}`);
     // Several destinations: each card toggles, and the button counts them.
-    const destination = id => `.modal-backdrop:not([data-ui-closing]) .forward-modal .forward-destination[data-forward-key="channel:${id}"]`;
+    const destination = id => `:is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .forward-modal .forward-destination[data-forward-key="channel:${id}"]`;
     value = await state();
     check(value.forwardConfirmDisabled === true && value.forwardPressed.length === 0, 'Nothing is forwarded before a destination is picked');
     await click(destination('other'));
@@ -409,7 +409,7 @@ async function runSmoke(window) {
     await click(destination('third'));
     // The server refuses the first send as too fast: the forward waits and sends it again instead of failing.
     await fixture('refuseNextSend()');
-    await click('.modal-backdrop:not([data-ui-closing]) .forward-modal [data-forward-confirm]');
+    await click(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .forward-modal [data-forward-confirm]');
     value = await until('state().then(value => value.forwards.length === 2 && !value.active && !value.forwardDestinations.length ? value : null)',
       'Forwarding to two destinations sends twice and leaves selection mode', 15000).catch(async (error) => {
       const snapshot = await state();
@@ -592,7 +592,7 @@ async function installFixture() {
   const media = name => `/attachments/${name}`;
   const image = (messageId, name) => ({ id: `${messageId}-${name.replace(/[^A-Za-z0-9-]/g, '')}`, messageId, kind: 'image', url: media(name), originalName: name,
     mimeType: 'image/png', sizeBytes: 100, createdAt: 1 });
-  const openDialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+  const openDialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
 
   const prepare = async () => {
     view?.destroy();
@@ -698,12 +698,12 @@ async function installFixture() {
       };
     },
     async chooseAndConfirm(choice) {
-      find(`.modal-backdrop:not([data-ui-closing]) [data-dialog-choice="${choice}"]`).click();
-      find('.modal-backdrop:not([data-ui-closing]) [data-action="confirm"]').click();
+      find(`:is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-dialog-choice="${choice}"]`).click();
+      find(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action="confirm"]').click();
       await settle();
     },
     async confirmDialog() {
-      find('.modal-backdrop:not([data-ui-closing]) [data-action="confirm"]').click();
+      find(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action="confirm"]').click();
       await settle();
     },
     async openGalleryLightbox() {

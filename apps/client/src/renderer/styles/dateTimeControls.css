@@ -24,7 +24,7 @@
 }
 .date-time-popup button:not(:disabled):hover { background: var(--bg-card-hover); }
 .date-time-popup button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
-.date-time-popup button[aria-selected=true] { background: var(--accent-primary); color: white; }
+.date-time-popup button[aria-selected=true] { background: var(--accent-primary); color: var(--white); }
 .date-time-popup button:disabled { color: var(--text-muted); cursor: not-allowed; }
 .calendar-popup { width: 300px; }
 .calendar-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }

@@ -512,7 +512,7 @@ export class OverlayStageView {
     return `
       ${renderAudioMuteIndicators(p)}
       ${p.screenShareIds.length > 0 ? '<span class="material-symbols-outlined md-14" style="color: var(--success);">screen_share</span>' : ''}
-      ${p.isCameraOn ? '<span class="material-symbols-outlined md-14" style="color: var(--primary);">videocam</span>' : ''}
+      ${p.isCameraOn ? '<span class="material-symbols-outlined md-14" style="color: var(--accent-primary);">videocam</span>' : ''}
     `;
   }
 
@@ -523,7 +523,7 @@ export class OverlayStageView {
     const label = mode ? escapeHtml(t(mode === 'game' ? 'screenShare.gameCapture' : 'screenShare.windowCapture')) : '';
     return `
       ${renderAudioMuteIndicators(tile.p, { size: 12 })}
-      ${tile.kind === 'camera' ? '<span class="material-symbols-outlined md-12" style="color: var(--primary);">videocam</span>' : ''}
+      ${tile.kind === 'camera' ? '<span class="material-symbols-outlined md-12" style="color: var(--accent-primary);">videocam</span>' : ''}
       ${tile.kind === 'screen' ? `<span class="material-symbols-outlined md-12" style="color: var(--success);"
         ${mode ? `data-capture-mode="${mode}" role="img" aria-label="${label}" title="${label}"` : 'aria-hidden="true"'}
         >${mode === 'game' ? 'sports_esports' : 'screen_share'}</span>` : ''}

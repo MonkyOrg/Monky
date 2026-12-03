@@ -5,6 +5,7 @@ import { ParticipantManager } from '../src/renderer/core/ParticipantManager';
 import { NetworkClient, ProtocolRequestError } from '../src/renderer/core/NetworkClient';
 import { SfuClientEngine } from '../src/renderer/core/webrtc/SfuClientEngine';
 import { RemoteMediaRouter } from '../src/renderer/core/webrtc/RemoteMediaRouter';
+import { effectiveAudioOutput, registerAudioOutputConsumer } from '../src/renderer/core/audioOutputRouting';
 import { RemoteVadMonitor } from '../src/renderer/core/webrtc/RemoteVadMonitor';
 import { settingsStore } from '../src/renderer/stores/settingsStore';
 import { VoiceStore, voiceStore } from '../src/renderer/stores/voiceStore';
@@ -1153,6 +1154,184 @@ test('without AudioContext.setSinkId (Safari) remote voice still plays on the de
   assert.equal(router['audioContexts'].get('voice')?.state, 'running');
   await assert.rejects(router.setOutputDeviceIds('headphones', 'headphones'), /unavailable/,
     'a specific speaker is refused, so the selection rolls back instead of going silent');
+});
+
+test('a saved speaker that is no longer connected plays voice on its new ID or on the default, never silently', async (t) => {
+  const connected = new Set(['', 'new-headset', 'desk-speakers']);
+  const refuse = (id: string) => {
+    if (!connected.has(id)) throw new DOMException('Requested device not found', 'NotFoundError');
+  };
+  let plays = 0;
+  class SinkAudioElement extends AudioElement {
+    sinkId = '';
+    async setSinkId(id: string) { refuse(id); this.sinkId = id; }
+    override async play() { plays++; }
+  }
+  class Context {
+    state = 'running';
+    sinkId: string | { type: string };
+    destination = {};
+    constructor(options: { sinkId: string | { type: string } }) { this.sinkId = options.sinkId; }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+    createAnalyser() {
+      return { context: this, fftSize: 1024, connect() {}, disconnect() {}, getFloatTimeDomainData(values: Float32Array) { values.fill(0); } };
+    }
+    async close() { this.state = 'closed'; }
+    async setSinkId(id: string) { refuse(id); this.sinkId = id; }
+  }
+  const values = new Map<string, string>();
+  const restoreGlobals: Array<() => void> = [];
+  for (const [key, value] of Object.entries({
+    document: { createElement: () => new SinkAudioElement(), body: { appendChild() {} } },
+    MediaStream: Stream, AudioContext: Context,
+    localStorage: { getItem: (name: string) => values.get(name) ?? null, setItem: (name: string, text: string) => { values.set(name, text); } },
+    navigator: { mediaDevices: { enumerateDevices: async () => [
+      { kind: 'audiooutput', deviceId: 'new-headset', label: 'Fone (USB Headset)' },
+      { kind: 'audiooutput', deviceId: 'desk-speakers', label: 'Alto-falantes' },
+    ] } },
+  })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    restoreGlobals.push(() => { if (previous) Object.defineProperty(globalThis, key, previous); else Reflect.deleteProperty(globalThis, key); });
+  }
+  const previousSettings = {
+    selectedMicrophoneId: settingsStore.selectedMicrophoneId,
+    selectedSpeakerId: settingsStore.selectedSpeakerId,
+    selectedCameraId: settingsStore.selectedCameraId,
+    advancedAudioOutputs: settingsStore.advancedAudioOutputs,
+    audioOutputDevices: settingsStore.audioOutputDevices,
+    mediaDeviceLabels: settingsStore.mediaDeviceLabels,
+    userVolumes: settingsStore.userVolumes,
+  };
+  const fallbacks: unknown[] = [];
+  const offFallback = appEvents.on('audio.output_fallback', () => fallbacks.push(true));
+  t.mock.method(console, 'warn', () => {});
+  const router = new RemoteMediaRouter(() => new ParticipantManager());
+  t.after(() => {
+    try {
+      offFallback();
+      router.closeAllMedia();
+      Object.assign(settingsStore, previousSettings);
+    } finally {
+      for (const restore of restoreGlobals.reverse()) restore();
+    }
+  });
+  Object.assign(settingsStore, {
+    selectedMicrophoneId: '', selectedCameraId: '', advancedAudioOutputs: false, userVolumes: {},
+    audioOutputDevices: { voice: null, screen: null, media: null },
+    // Saved before Electron's device ID salt was reset: the headset is listed under a new ID.
+    selectedSpeakerId: 'old-headset', mediaDeviceLabels: { 'old-headset': 'Fone (USB Headset)' },
+  });
+  const microphone = { id: 'microphone', kind: 'audio', stop() {} } as MediaStreamTrack;
+  router.ensureVoiceAudioElement('peer', new MediaStream([microphone]));
+  for (let turn = 0; turn < 50 && plays === 0; turn++) await new Promise(resolve => setImmediate(resolve));
+  const voiceContext = router['audioContexts'].get('voice');
+  assert.equal(voiceContext?.sinkId, 'new-headset', 'Voice plays on the headset found again by its name');
+  assert.equal(settingsStore.selectedSpeakerId, 'new-headset', 'The new ID is saved');
+  assert.equal(plays, 1);
+  assert.deepEqual(fallbacks, []);
+
+  // A speaker that is gone: voice moves to the system default and the person is told once.
+  Object.assign(settingsStore, { selectedSpeakerId: 'gone-speaker', mediaDeviceLabels: { 'gone-speaker': 'Fone (Bluetooth)' } });
+  await router.setOutputDeviceIds('gone-speaker', 'gone-speaker');
+  await router.setOutputDeviceIds('gone-speaker', 'gone-speaker');
+  assert.equal(voiceContext?.sinkId, '', 'Voice plays on the default output instead of going silent');
+  assert.equal(router.getAudioElement('peer')?.sinkId, '');
+  assert.equal(fallbacks.length, 1, 'The fallback is announced once');
+  assert.equal(settingsStore.selectedSpeakerId, 'gone-speaker', 'The choice is kept for when the device returns');
+});
+
+test('a chosen speaker that is not connected plays the call on the system default and returns when plugged in', async (t) => {
+  const connected = new Set<string>();
+  const sinkFor = (id: string) => {
+    if (id && !connected.has(id)) throw new DOMException('Requested device not found', 'NotFoundError');
+    return id;
+  };
+  let plays = 0;
+  class SinkElement extends AudioElement {
+    sinkId = '';
+    async setSinkId(id: string) { this.sinkId = sinkFor(id); }
+    override async play() { plays++; }
+  }
+  const contexts: SinkContext[] = [];
+  class SinkContext {
+    state = 'running';
+    sinkId: string | { type: string };
+    destination = {};
+    constructor(options: { sinkId: string | { type: string } }) {
+      this.sinkId = options.sinkId;
+      contexts.push(this);
+    }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1 }, connect() {}, disconnect() {} }; }
+    createAnalyser() {
+      return { context: this, fftSize: 1024, connect() {}, disconnect() {}, getFloatTimeDomainData(values: Float32Array) { values.fill(0); } };
+    }
+    async setSinkId(id: string) { this.sinkId = sinkFor(id); }
+    async close() { this.state = 'closed'; }
+  }
+  const mediaDevices = Object.assign(new EventTarget(), {
+    enumerateDevices: async () => ['default', ...connected].map(deviceId => ({ kind: 'audiooutput', deviceId })),
+  });
+  const restoreMediaGlobals: Array<() => void> = [];
+  for (const [key, value] of Object.entries({
+    document: { createElement: () => new SinkElement(), body: { appendChild() {} } },
+    MediaStream: Stream, AudioContext: SinkContext, navigator: { mediaDevices },
+  })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    restoreMediaGlobals.push(() => { if (previous) Object.defineProperty(globalThis, key, previous); else Reflect.deleteProperty(globalThis, key); });
+  }
+  const previousSettings = {
+    selectedSpeakerId: settingsStore.selectedSpeakerId,
+    advancedAudioOutputs: settingsStore.advancedAudioOutputs,
+    userVolumes: settingsStore.userVolumes,
+  };
+  let notices = 0;
+  const offNotice = appEvents.on('audio.output_fallback', () => { notices++; });
+  const router = new RemoteMediaRouter(() => new ParticipantManager());
+  // The call follows connected outputs the way WebRtcManager registers it.
+  const unfollowOutputs = registerAudioOutputConsumer(() =>
+    router.setOutputDeviceIds(effectiveAudioOutput('voice'), effectiveAudioOutput('screen')));
+  t.after(() => {
+    try {
+      offNotice();
+      unfollowOutputs();
+      router.closeAllMedia();
+      Object.assign(settingsStore, previousSettings);
+    } finally {
+      for (const restore of restoreMediaGlobals.reverse()) restore();
+    }
+  });
+  settingsStore.selectedSpeakerId = 'usb-headset';
+  settingsStore.advancedAudioOutputs = false;
+  settingsStore.userVolumes = {};
+  const settle = async () => { for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setImmediate(resolve)); };
+  const voice = router.ensureVoiceAudioElement('peer', new MediaStream([{ id: 'microphone', kind: 'audio', stop() {} } as MediaStreamTrack]));
+  await settle();
+
+  assert.equal(plays, 1, 'the call still plays when its saved speaker was unplugged');
+  assert.equal(contexts[0].sinkId, '', 'the voice graph falls back to the system default instead of staying silent');
+  assert.equal(voice.sinkId, '');
+  assert.equal(notices, 1, 'the person is told once why the sound moved');
+
+  connected.add('usb-headset');
+  mediaDevices.dispatchEvent(new Event('devicechange'));
+  await settle();
+  assert.equal(contexts[0].sinkId, 'usb-headset', 'plugging the speaker back moves the call to it');
+  assert.equal(voice.sinkId, 'usb-headset');
+
+  connected.delete('usb-headset');
+  mediaDevices.dispatchEvent(new Event('devicechange'));
+  await settle();
+  assert.equal(contexts[0].sinkId, '', 'unplugging it mid-call moves the call to the system default');
+  assert.equal(notices, 2, 'a new absence is announced again');
+  router.closeAllMedia();
+  connected.add('usb-headset');
+  mediaDevices.dispatchEvent(new Event('devicechange'));
+  await settle();
+  assert.equal(contexts[0].sinkId, '', 'a closed call stops following device changes');
 });
 
 test('screen audio opt-in and 0–200% volume stay independent of voice deafen in the shared P2P/SFU router', (t) => {

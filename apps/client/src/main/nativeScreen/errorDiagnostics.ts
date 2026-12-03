@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 import { encodeScreenShareFailure, errorChain, nativeErrorCodes, type NativeScreenVideoProfile } from '@monky/shared';
+import {
+  sanitizeCaptureEvidence, type CaptureFailureEvidence,
+} from '@monky/screen-share/runtime/captureFailureEvidence.cjs';
 import { isRecord } from '../ipc/guards';
 
 /** Identifiers and numbers read from a known native error format; never its free text. */
@@ -17,9 +20,30 @@ const nvencCapabilities = [
 
 /**
  * What the log may keep of a native error: the allowlisted fields of the formats Monky knows (macOS status,
- * RTC host exit, AMF level, H.264 color, NVENC operations), each range-checked. Anything else yields nothing.
+ * RTC host exit, AMF level, H.264 color, NVENC operations, capture host failure evidence), each range-checked.
+ * Anything else yields nothing.
  */
 export function nativeErrorDiagnostics(error: Error): NativeErrorDiagnostic[] {
+  return [...messageDiagnostics(error), ...captureFailureDiagnostics(error)];
+}
+
+/**
+ * The evidence the capture runtime attached to a Windows capture failure, rebuilt from its allowlists and ranges:
+ * the property is untyped data on an error, never trusted as is. Each OBS event becomes its own flat entry.
+ */
+function captureFailureDiagnostics(error: Error): NativeErrorDiagnostic[] {
+  let evidence: CaptureFailureEvidence | null;
+  try {
+    evidence = sanitizeCaptureEvidence(isRecord(error) ? error.captureEvidence : undefined);
+  } catch {
+    return [];
+  }
+  if (!evidence) return [];
+  const { obsEvents, ...failure } = evidence;
+  return [{ ...failure }, ...obsEvents.map(event => ({ kind: 'capture-obs-event', ...event }))];
+}
+
+function messageDiagnostics(error: Error): NativeErrorDiagnostic[] {
   if (isRecord(error) && typeof error.code === 'string' && /^ERR_MAC_[A-Z0-9_]{1,80}$/.test(error.code)
     && typeof error.nativeStatus === 'number' && Number.isInteger(error.nativeStatus)
     && error.nativeStatus >= -2147483648 && error.nativeStatus <= 2147483647)

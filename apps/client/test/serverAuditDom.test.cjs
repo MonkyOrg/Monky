@@ -132,8 +132,8 @@ async function runRegression(config) {
     related: {}, changes: [{ field: 'name', before: 'old', after: `canal-${id}` }], detail: null, ...overrides,
   });
   const page = (entries, hasMore = false) => ({ serverId: 'server-a', entries, hasMore, retentionDays: 90 });
-  const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) [role="dialog"]');
-  const rows = () => [...document.querySelectorAll('.modal-backdrop:not([data-ui-closing]) .server-audit-entry')];
+  const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [role="dialog"]');
+  const rows = () => [...document.querySelectorAll(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .server-audit-entry')];
   const toast = () => document.querySelector('.chat-copy-toast--danger:not([data-ui-closing])');
 
   const session = sessionManager.create('server-a', 3000, 'Auditor');

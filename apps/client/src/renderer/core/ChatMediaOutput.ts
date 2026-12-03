@@ -1,7 +1,6 @@
 import { t } from '../i18n';
 import { reportError } from '../utils/feedback';
-import { setAudioOutputSink } from './AudioOutputSink';
-import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutputRouting';
+import { effectiveAudioOutput, registerAudioOutputConsumer, routeToOutput } from './audioOutputRouting';
 
 /**
  * Puts a chat player on the media output. Players are routed when they mount
@@ -11,7 +10,7 @@ import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutput
 export async function routeChatMedia(media: HTMLMediaElement): Promise<void> {
   media.dataset.audioOutput = 'media';
   try {
-    await setAudioOutputSink(media, effectiveAudioOutput('media'));
+    await routeToOutput(media, effectiveAudioOutput('media'));
   } catch (error) {
     media.pause();
     throw error;

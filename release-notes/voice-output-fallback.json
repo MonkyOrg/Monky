@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Chamadas, alertas, vídeos do chat e soundboard não ficam mais mudos quando o fone ou a caixa de som escolhidos estão desconectados: o som vai para a saída padrão e volta sozinho quando o aparelho é reconectado.",
+  "en": "Calls, alerts, chat videos and the soundboard no longer go silent when your chosen headset or speaker is disconnected: sound moves to the default output and returns on its own when the device is plugged back in."
+}

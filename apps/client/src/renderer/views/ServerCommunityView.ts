@@ -3,6 +3,7 @@ import type { CommunityFeed } from '../core/CommunityFeed';
 import { appEvents } from '../core/EventBus';
 import { t } from '../i18n';
 import { escapeHtml } from '../utils/html';
+import { accountStorage } from '../utils/accountStorage';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { openCommunityModal, type CommunityModal } from './CommunityModal';
 import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarousel';
@@ -57,7 +58,7 @@ export class ServerCommunityView {
     };
     this.storageKey = JSON.stringify(['monky-hidden-activity', feed.server.serverDetails?.id, feed.server.currentUser?.id]);
     try {
-      const stored: unknown = JSON.parse(localStorage.getItem(this.storageKey) ?? '[]');
+      const stored: unknown = JSON.parse(accountStorage.getItem(this.storageKey) ?? '[]');
       if (Array.isArray(stored)) this.dismissed = new Set(stored.filter((value): value is string => typeof value === 'string').slice(-500));
     } catch (error) { console.warn('[Community] Could not restore hidden banners.', error); }
     this.unbind.push(feed.subscribe(() => { this.render(); this.openRequestedEvent(); }), appEvents.on('i18n.language_changed', () => this.render()));
@@ -182,7 +183,7 @@ export class ServerCommunityView {
       case 'dismiss':
         if (!item) return;
         this.dismissed.add(item.key);
-        try { localStorage.setItem(this.storageKey, JSON.stringify([...this.dismissed].slice(-500))); }
+        try { accountStorage.setItem(this.storageKey, JSON.stringify([...this.dismissed].slice(-500))); }
         catch (failure) { console.warn('[Community] Could not persist hidden banners.', failure); }
         this.render(true);
         break;

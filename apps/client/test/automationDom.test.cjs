@@ -74,7 +74,7 @@ async function runAutomationSmoke(locale, sharedUrl) {
   let checks = 0;
   const check = (condition, description) => { if (!condition) throw new Error(description); checks++; };
   let snapshot = { enabled: true, url: 'http://127.0.0.1:45123/mcp', error: null, connections: [], audit: [] };
-  let changed, mutation;
+  let changed, mutation, rotations = 0;
   const api = {
     platform: 'win32', capabilities: { automation: true, nativeScreenAudio: false },
     getAutomationSnapshot: async () => snapshot,
@@ -85,6 +85,9 @@ async function runAutomationSmoke(locale, sharedUrl) {
         const connection = { ...input.connection, id: input.connection.id ?? crypto.randomUUID() };
         snapshot = { ...snapshot, connections: [...snapshot.connections.filter(item => item.id !== connection.id), connection] };
         result.credential = { id: connection.id, token: 'test-token-shown-once' };
+      } else if (input.action === 'rotate') {
+        rotations++;
+        result.credential = { id: input.id, token: 'rotated-token' };
       } else if (input.action === 'revoke') snapshot = { ...snapshot, connections: [] };
       else if (input.action === 'enable') snapshot = { ...snapshot, enabled: input.enabled };
       result.snapshot = snapshot;
@@ -152,19 +155,29 @@ async function runAutomationSmoke(locale, sharedUrl) {
   check(replies.at(-1)?.result.ok && replies.at(-1).result.data.connectedServers === 1, 'validated bridge requests execute and return a reply');
   unbindAutomation();
   check(receiveRequest === null, 'the automation bridge removes its subscription');
-  let sent = 0, saved = 0, resolveHistory;
+  let sent = 0, saved = 0, edits = 0, resolveHistory;
   const events = [];
   let pendingHistory = false, pendingJoin = false, resolveJoin;
+  const ownMessage = { id: 'm', channelId: 'chat-a', userId: 'owner', userNickname: 'Owner', content: '<b>text</b>', createdAt: 100,
+    attachments: [
+      { id: 'photo', messageId: 'm', kind: 'image', url: '/attachments/photo.png', originalName: 'photo.png', mimeType: 'image/png', sizeBytes: 3, createdAt: 100 },
+      { id: 'hostile', messageId: 'm', kind: 'file', url: 'https://elsewhere.example/x', originalName: 'x', mimeType: 'text/plain', sizeBytes: 1, createdAt: 100 },
+    ] };
+  const otherMessage = { id: 'other', channelId: 'chat-a', userId: 'someone', userNickname: 'Someone', content: 'hi', createdAt: 90 };
   a.client.cancelRequest = () => true;
   a.client.send = () => {};
   a.client.sendRequest = async (type, payload) => {
     if (type === shared.MessageType.CHAT_LOAD_HISTORY) {
-      const result = { channelId: 'chat-a', messages: [{ id: 'm', userId: 'owner', content: '<b>text</b>', createdAt: 100 }] };
+      const result = { channelId: 'chat-a', messages: payload.limit === 1 ? [ownMessage] : [ownMessage, otherMessage] };
       return pendingHistory ? new Promise(resolve => { resolveHistory = () => resolve(result); }) : result;
+    }
+    if (type === shared.MessageType.CHAT_EDIT) {
+      edits++;
+      return { message: { ...ownMessage, content: payload.content, editedAt: 300 } };
     }
     if (type === shared.MessageType.CHAT_SEND) {
       sent++;
-      return { id: payload.clientMessageId, userId: 'owner', channelId: payload.channelId, content: payload.content, createdAt: 200 };
+      return { id: payload.clientMessageId, userId: 'owner', userNickname: 'Owner', channelId: payload.channelId, content: payload.content, createdAt: 200 };
     }
     if (type === shared.MessageType.EVENT_SAVE) {
       saved++;
@@ -186,6 +199,21 @@ async function runAutomationSmoke(locale, sharedUrl) {
   const history = await run('read_messages', { sessionRef: ref, channelId: 'chat-a', limit: 1 });
   check(history.ok && history.data.nextBeforeTimestamp === 100, 'bounded history returns its pagination cursor');
   check(a.serverStore.activeTextChannelId === null, 'history does not navigate or mark a channel read');
+  check(history.data.messages[0].attachments[0].name === 'photo.png' && history.data.messages[0].nickname === 'Owner', 'history exposes attachment metadata');
+  check(!JSON.stringify(history.data).includes('/attachments/'), 'attachment addresses stay inside the app');
+  a.client.getHttpBaseUrl = () => 'http://127.0.0.1:45000';
+  const photo = await run('read_attachment', { sessionRef: ref, attachmentId: 'photo' });
+  check(photo.ok && photo.data.url === 'http://127.0.0.1:45000/attachments/photo.png', 'a shown attachment resolves on its own server');
+  check((await run('read_attachment', { sessionRef: ref, attachmentId: 'hostile' })).code === 'not_found', 'a server cannot point an attachment elsewhere');
+  check((await run('read_attachment', { sessionRef: ref, attachmentId: 'never-shown' })).code === 'not_found', 'unseen attachments cannot be addressed');
+  check((await run('edit_message', { sessionRef: ref, channelId: 'chat-a', messageId: 'other', content: 'x' })).code === 'not_found', 'unseen messages cannot be edited');
+  await run('read_messages', { sessionRef: ref, channelId: 'chat-a', limit: 2 });
+  check((await run('edit_message', { sessionRef: ref, channelId: 'chat-a', messageId: 'other', content: 'x' })).code === 'not_authorized' && edits === 0,
+    "another member's message is never edited");
+  const edited = await run('edit_message', { sessionRef: ref, channelId: 'chat-a', messageId: 'm', content: 'fixed' });
+  check(edited.ok && edited.data.message.content === 'fixed' && edits === 1, 'own shown messages can be edited');
+  const caughtUp = await run('wait_for_messages', { sessionRef: ref, channelId: 'chat-a', afterTimestamp: 95, timeoutSeconds: 1 });
+  check(caughtUp.ok && caughtUp.data.messages.map(message => message.id).join() === 'm', 'waiting first returns messages newer than the last one seen');
   const messageId = crypto.randomUUID();
   check((await run('send_message', { sessionRef: ref, channelId: 'chat-a', content: 'hello', clientMessageId: messageId })).ok && sent === 1, 'message waits for server acknowledgement');
   const eventInput = { title: 'Meeting', description: '', startsAt: 2000000000000, endsAt: 2000003600000,
@@ -268,6 +296,9 @@ async function runAutomationSmoke(locale, sharedUrl) {
   document.querySelector('[data-action=add]').click();
   await frame();
   check(document.activeElement?.matches('[name=assistant]'), 'editor receives keyboard focus');
+  const tabRoot = document.getElementById('app');
+  check(!document.querySelector('.modal-backdrop') && tabRoot.contains(document.activeElement)
+    && document.querySelector('[data-action=add]').getAttribute('aria-expanded') === 'true', 'the assistant editor unfolds inside the tab instead of stacking a modal over the settings');
   document.querySelector('[name=assistant]').value = '<img src=x onerror="window.injected=true">';
   document.querySelector('[data-server="server-a"]').click();
   document.querySelector('[data-scope=read]').click();
@@ -277,8 +308,30 @@ async function runAutomationSmoke(locale, sharedUrl) {
   await frame();
   check(snapshot.connections.length === 1 && snapshot.connections[0].serverIds.length === 1, 'saving grants only the selected server and capability');
   check(!window.injected && !document.querySelector('.automation-list img'), 'external names render as escaped text');
-  const setup = [...document.querySelectorAll('.automation-setup pre')].at(-1)?.textContent;
-  check(setup?.includes('--bearer-token-env-var MONKY_MCP_') && setup.includes('$env:'), 'setup generates a valid PowerShell command with token environment authentication');
-  check(!!document.querySelector('[data-copy]') && !document.body.innerText.includes('automation.'), 'localized setup provides an accessible copy action');
+  const fields = [...document.querySelectorAll('.automation-setup .automation-copy-row code')].map(item => item.textContent);
+  check(fields.join() === `${snapshot.url},test-token-shown-once` && !document.querySelector('.automation-setup')?.textContent.includes('codex'), 'setup shows the client-neutral URL and bearer credential');
+  const copied = [];
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied.push(text); } } });
+  for (const key of ['url', 'token', 'prompt']) document.querySelector(`.automation-setup [data-copy="${key}"]`).click();
+  await frame();
+  check(copied[0] === snapshot.url && copied[1] === 'test-token-shown-once'
+    && copied[2].includes(snapshot.url) && copied[2].includes('Authorization: Bearer test-token-shown-once'), 'setup copies each value and a prompt with the URL and bearer header');
+  check(document.querySelectorAll('.automation-setup [data-copy]').length === 3 && !document.body.innerText.includes('automation.'), 'localized setup provides accessible copy actions');
+  check(!document.querySelector('.modal-backdrop') && tabRoot.contains(document.querySelector('.automation-setup')), 'the one-time credential replaces the editor in the same panel, without a modal');
+  const until = async condition => { for (let i = 0; i < 120 && !condition(); i++) await frame(); return condition(); };
+  document.querySelector('.automation-setup [data-panel-close]').click();
+  check(await until(() => !document.querySelector('.automation-setup')), 'setup closes');
+  document.querySelector('[data-action=rotate]').click();
+  check(await until(() => !!document.querySelector('.dialog-card [data-action=cancel]')), 'reconnecting asks for confirmation first');
+  document.querySelector('.dialog-card [data-action=cancel]').click();
+  check(await until(() => !document.querySelector('.dialog-card')) && rotations === 0 && !document.querySelector('.automation-setup'), 'cancelling keeps the current credential working');
+  document.querySelector('[data-action=rotate]').click();
+  check(await until(() => !!document.querySelector('.dialog-card [data-action=confirm]')), 'reconnect confirmation reopens');
+  document.querySelector('.dialog-card [data-action=confirm]').click();
+  check(await until(() => document.querySelector('.automation-setup')?.textContent.includes('rotated-token')) && rotations === 1, 'confirming rotates once and shows the new connection details');
+  const revoked = new Promise(resolve => { mutation = resolve; });
+  document.querySelector('[data-action=revoke]').click();
+  await revoked;
+  check(!document.querySelector('.automation-setup') && document.querySelector('[data-automation-panel]').hidden, 'revoking the assistant removes its credential at once');
   return checks;
 }

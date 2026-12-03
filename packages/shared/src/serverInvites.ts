@@ -41,8 +41,10 @@ const EXTENSION_TLS = 1;
 /** The 32 raw bytes of the server's Ed25519 key (server-key-auth, #821); the SPKI prefix is the same for every server. */
 const EXTENSION_SERVER_KEY = 2;
 const SERVER_KEY_BYTES = 32;
+/** The channel the link opens once inside the server: its length, then its id. */
+const EXTENSION_CHANNEL = 4;
 
-type InviteExtension = Pick<ServerInvite, 'tls' | 'serverKey'>;
+type InviteExtension = Pick<ServerInvite, 'tls' | 'serverKey' | 'channelId'>;
 
 function inviteExtension(invite: ServerInvite): number[] | null {
   let flags = 0;
@@ -51,6 +53,11 @@ function inviteExtension(invite: ServerInvite): number[] | null {
   if (invite.serverKey !== undefined) {
     flags |= EXTENSION_SERVER_KEY;
     fields.push(...hexBytes(invite.serverKey.slice(ED25519_SPKI_PUBLIC_KEY_DER_PREFIX_HEX.length)));
+  }
+  if (invite.channelId !== undefined) {
+    flags |= EXTENSION_CHANNEL;
+    const channel = encoder.encode(invite.channelId);
+    fields.push(channel.length, ...channel);
   }
   return flags ? [...fields, flags, fields.length, ...EXTENSION_MARKER] : null;
 }
@@ -67,11 +74,18 @@ function readInviteExtension(bytes: Uint8Array): { streamEnd: number; fields: ()
     streamEnd,
     fields: () => {
       const extension: InviteExtension = {};
+      let offset = 0;
       if (flags & EXTENSION_TLS) extension.tls = true;
       if (flags & EXTENSION_SERVER_KEY) {
         if (fields.length < SERVER_KEY_BYTES) throw new Error('Truncated invitation extension');
         extension.serverKey = ED25519_SPKI_PUBLIC_KEY_DER_PREFIX_HEX
           + [...fields.subarray(0, SERVER_KEY_BYTES)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+        offset = SERVER_KEY_BYTES;
+      }
+      if (flags & EXTENSION_CHANNEL) {
+        const length = fields[offset];
+        if (length === undefined || offset + 1 + length > fields.length) throw new Error('Truncated invitation extension');
+        extension.channelId = decoder.decode(fields.subarray(offset + 1, offset + 1 + length));
       }
       return extension;
     },
@@ -95,6 +109,14 @@ function normalizeHost(value: string): string | null {
   }
 }
 
+/** An event or channel id an invitation points at. */
+const inviteTargetIdSchema = z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/);
+
+/** Whether a channel can be the destination of an invitation link. */
+export function isInviteChannelId(value: string): boolean {
+  return inviteTargetIdSchema.safeParse(value).success;
+}
+
 export const serverInviteSchema = z.object({
   v: z.literal(1),
   host: z.string().min(1).max(255).transform((value, context) => {
@@ -106,7 +128,9 @@ export const serverInviteSchema = z.object({
   port: z.number().int().min(1).max(65535),
   name: z.string().min(1).max(100).refine(validUnicode).optional(),
   password: z.string().min(1).max(1024).refine(validUnicode).refine(value => !/[\x00-\x1f\x7f]/.test(value)).optional(),
-  eventId: z.string().min(1).max(128).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  eventId: inviteTargetIdSchema.optional(),
+  /** The channel the link opens once inside. Apps that predate it ignore it and just enter the server. */
+  channelId: inviteTargetIdSchema.optional(),
   /** Reached over TLS (`wss://`), as behind a reverse proxy. Apps that predate it ignore it and connect plain. */
   tls: z.literal(true).optional(),
   /** The server's identity (server-key-auth, #821): the only way the app accepts a key other than the one it pinned. */

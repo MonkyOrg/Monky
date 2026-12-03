@@ -333,7 +333,7 @@ async function setupHomeDiscordSmoke() {
   const deletionTarget = { id: 'delete-fixture', name: '<Delete Fixture>', port: 5300,
     textChannel: 'geral', voiceChannel: 'Geral', createdAt: 1, lastStarted: 1 };
   connection.saveCreatedServer(deletionTarget);
-  const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+  const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
   for (const scenario of ['cancel-delete', 'cancel-stop', 'stop-fails', 'delete-fails', 'other-instance', 'success']) {
     let stops = 0, deletions = 0;
     window.api.hostServerStatus = async () => ({ servers: [
@@ -423,12 +423,12 @@ async function setupHomeDiscordSmoke() {
     && document.querySelector('#logout-dialog-confirm')?.classList.contains('btn-danger'), 'logout dialog offers export, cancel and a red confirm');
   document.querySelector('#logout-dialog-export').click();
   await until(() => !!document.querySelector('#identity-export-password'), 'export-first did not open the identity export dialog');
-  const exportBackdrop = document.querySelector('#identity-export-password').closest('.modal-backdrop');
+  const exportStep = document.querySelector('#identity-export-password').closest('[data-modal-step]');
   const logoutBackdrop = document.querySelector('.logout-dialog').closest('.modal-backdrop');
-  check(!exportBackdrop.style.zIndex && !logoutBackdrop.style.zIndex
-    && !!(logoutBackdrop.compareDocumentPosition(exportBackdrop) & Node.DOCUMENT_POSITION_FOLLOWING) && logoutBackdrop.inert,
-  'identity export opens above the logout confirmation, stacked by order instead of a fixed z-index');
-  exportBackdrop.querySelector('[data-action="cancel"]').click();
+  check(exportStep && !logoutBackdrop.style.zIndex && [...document.querySelectorAll('.modal-backdrop:not([data-ui-closing])')].at(-1) === logoutBackdrop
+    && document.querySelectorAll('.modal-backdrop:not([data-ui-closing])').length === 2,
+  'identity export opens as a step of the logout confirmation, which stays over the settings');
+  exportStep.querySelector('[data-action="cancel"]').click();
   await until(() => !document.querySelector('#identity-export-password'), 'identity export dialog did not close');
   document.querySelector('#logout-dialog-cancel').click();
   await until(() => !document.querySelector('.logout-dialog'), 'cancel did not close the logout dialog');

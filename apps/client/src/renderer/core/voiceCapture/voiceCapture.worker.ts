@@ -1,5 +1,5 @@
 import {
-  LinearResampler, SampleQueue, SampleTimeline, VOICE_BLOCK_SIZE, VOICE_CHUNK_SIZE, VOICE_SAMPLE_RATE, downmix,
+  LinearResampler, SampleQueue, SampleTimeline, VOICE_BLOCK_SIZE, VOICE_CHUNK_SIZE, VOICE_SAMPLE_RATE, applyTransmitGain, downmix,
 } from './audioFrames';
 import type { SuppressionAssets, VoiceCaptureRequest, VoiceCaptureResponse } from './voiceCaptureProtocol';
 
@@ -77,6 +77,9 @@ class VoiceCaptureWorker {
   private level: WritableStreamDefaultWriter<AudioData> | null = null;
   private levelBusy = false;
   private gain = 1;
+  /** Where the voice gate is heading (1 transmits, 0 sends silence) and where the last chunk left it. */
+  private gate = 1;
+  private gateLevel = 1;
   private engine: EngineProcessor | null = null;
   private readonly prepared = new Map<number, EngineProcessor | null>();
   private readonly discarded = new Set<number>();
@@ -96,6 +99,7 @@ class VoiceCaptureWorker {
         this.output = request.output.getWriter();
         this.level = request.level.getWriter();
         this.gain = request.gain;
+        this.gate = this.gateLevel = request.gate ? 1 : 0;
         this.setInput(request.readable);
         return;
       case 'input':
@@ -112,6 +116,9 @@ class VoiceCaptureWorker {
         return;
       case 'gain':
         this.gain = request.value;
+        return;
+      case 'gate':
+        this.gate = request.open ? 1 : 0;
         return;
       case 'dispose':
         this.dispose();
@@ -177,9 +184,8 @@ class VoiceCaptureWorker {
       if (!this.processed.take(voice)) return;
       const stamp = this.timeline.stamp(timestamp, voice.length);
       this.writeLevel(voice, stamp);
-      if (this.gain !== 1) {
-        for (let index = 0; index < voice.length; index++) voice[index] *= this.gain;
-      }
+      applyTransmitGain(voice, this.gain, this.gateLevel, this.gate);
+      this.gateLevel = this.gate;
       await this.output.write(audioData(voice, stamp));
     }
   }

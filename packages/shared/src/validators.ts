@@ -384,6 +384,8 @@ export const authConnectSchema = z.object({
   appearOffline: z.boolean().optional(),
   // "Be right back" status (user-brb); applied only when the feature is negotiated.
   brb: z.boolean().optional(),
+  // This device does not receive "Chamar a atenção" (voice-attention); applied only when negotiated.
+  voiceAttentionOff: z.boolean().optional(),
   // Custom status (custom-status); applied only when negotiated, and never with brb.
   customStatus: customStatusSchema.optional(),
   // Bot token for bot authentication (#569). Mutually exclusive with the
@@ -657,4 +659,12 @@ export const gameShareRequestSchema = z.object({
 export const gameShareResponseSchema = z.object({
   shareRequestId: z.string().uuid(),
   accepted: z.boolean(),
+}).strict();
+
+export const voiceAttentionSendSchema = z.object({
+  targetUserId: messageReferenceSchema,
+}).strict();
+
+export const voiceAttentionPreferenceSchema = z.object({
+  enabled: z.boolean(),
 }).strict();

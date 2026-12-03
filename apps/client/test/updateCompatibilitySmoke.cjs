@@ -166,7 +166,7 @@ async function runRegression(language) {
   };
   const banner = () => document.querySelector('.update-banner:not([data-ui-closing])');
   const updateButton = () => banner()?.querySelector('.update-banner__download');
-  const openDialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .update-compatibility-card');
+  const openDialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .update-compatibility-card');
   await updateService.checkManually();
   check(!document.querySelector('.update-bot-compatibility'), 'General banner must never mention bots');
   updateButton().click();

@@ -31,8 +31,9 @@ async function runCustomSoundsSmoke(base64) {
     manager.playChatCue = () => synthetic.push('chat_message');
     manager.playPttCue = active => synthetic.push(active ? 'ptt_press' : 'ptt_release');
     manager.playReconnectCue = () => synthetic.push('reconnecting');
-    check(SOUND_EFFECT_TYPES.length === 12 && Object.keys(getSoundLabels()).length === 12,
-      'One complete catalogue covers all built-in, chat, screen-share, PTT and reconnection cues');
+    manager.playAttentionCue = () => synthetic.push('attention');
+    check(SOUND_EFFECT_TYPES.length === 13 && Object.keys(getSoundLabels()).length === 13,
+      'One complete catalogue covers all built-in, chat, screen-share, PTT, reconnection and attention cues');
     for (const key of SOUND_EFFECT_TYPES) {
       const audio = manager.audioMap[key];
       check(audio instanceof HTMLAudioElement && audio.src === source, `${key} loads its saved custom audio after restart`);

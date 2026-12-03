@@ -806,7 +806,7 @@ async function runQualitySettingsSmoke() {
         guideTrigger.focus();
         guideTrigger.click();
         const guide = document.querySelector('#game-capture-guide');
-        const guideBackdrop = guide.closest('.modal-backdrop');
+        const guideBackdrop = guide.closest('[data-modal-step]');
         await settled(() => guideBackdrop.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'),
           `${locale}/game capture guide entrance`);
         const guideSearch = guide.querySelector('#game-capture-guide-search');
@@ -815,10 +815,10 @@ async function runQualitySettingsSmoke() {
         check(guideTrigger.textContent.includes(language.t('screenShare.gameGuideButton')) &&
           guideTrigger.getAttribute('aria-haspopup') === 'dialog' && guideTrigger.getAttribute('aria-expanded') === 'true',
         'The localized guide must open as an explicit informational dialog.');
-        check(pickerBackdrop.inert && document.activeElement === guideSearch &&
-          guide.getAttribute('role') === 'dialog' && guide.getAttribute('aria-modal') === 'true' &&
-          guide.getAttribute('aria-labelledby') === 'game-capture-guide-title',
-        'The second modal must focus its search field and make the parent picker inert.');
+        check(guideBackdrop && !pickerBackdrop.contains(guide) &&
+          document.querySelectorAll('.modal-backdrop:not([data-ui-closing])').length === 1 &&
+          document.activeElement === guideSearch && guide.getAttribute('aria-labelledby') === 'game-capture-guide-title',
+        'The guide opens as a step of the picker, not a second modal, and focuses its search field.');
         check(guide.querySelector('#game-capture-guide-intro').textContent === language.t('screenShare.gameGuideIntro') &&
           guide.querySelectorAll('[data-game-guide-entry]').length === 14 &&
           guide.querySelectorAll('[data-game-guide-group="normal"] [data-game-guide-entry]').length === 5,
@@ -827,12 +827,11 @@ async function runQualitySettingsSmoke() {
           'Game entries are advice, not controls that can select a window or start capture.');
         const guideBounds = guide.getBoundingClientRect();
         const guideBody = guide.querySelector('.game-capture-guide-body');
-        const compactGuide = matchMedia(COMPACT_VIEWPORT_QUERY).matches;
-        const guideMargin = compactGuide ? 0 : 23;
-        check(guideBounds.left >= guideMargin && guideBounds.top >= guideMargin &&
-          guideBounds.right <= innerWidth - guideMargin && guideBounds.bottom <= innerHeight - guideMargin &&
-          (!compactGuide || guideBounds.width === innerWidth) && guide.scrollWidth <= guide.clientWidth + 1,
-        `The bilingual guide must fit the viewport: ${JSON.stringify(guideBounds.toJSON())}`);
+        const pickerBounds = pickerBackdrop.querySelector(':scope > .modal-card').getBoundingClientRect();
+        check(guideBounds.left >= pickerBounds.left && guideBounds.top >= pickerBounds.top &&
+          guideBounds.right <= pickerBounds.right + 1 && guideBounds.bottom <= pickerBounds.bottom + 1 &&
+          pickerBounds.top >= 0 && pickerBounds.bottom <= innerHeight + 1 && guide.scrollWidth <= guide.clientWidth + 1,
+        `The bilingual guide must fit inside the picker and the viewport: ${JSON.stringify(guideBounds.toJSON())}`);
         check(guideBody.clientHeight >= 48 && guideBody.scrollHeight > guideBody.clientHeight &&
           [guideSearch, guideClose, guide.querySelector('#game-capture-guide-source')].every(element => {
             const rect = element.getBoundingClientRect();
@@ -910,7 +909,7 @@ async function runQualitySettingsSmoke() {
         check(freshGuide.isConnected && freshGuide.querySelectorAll('[data-game-guide-entry]').length === 14 &&
           sourceOpens.length === externalCallsAfterClose && guideBackdrop.querySelector('#game-capture-guide-results'),
         'Retired guide controls must not search, close or navigate from a replacement modal.');
-        freshGuide.closest('.modal-backdrop').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        pickerBackdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         await settled(() => !freshGuide.isConnected, `${locale}/game capture guide backdrop`);
         check(!freshGuide.isConnected && document.activeElement === guideTrigger && !pickerBackdrop.inert,
           'Backdrop dismissal also restores the picker without changing its selection.');

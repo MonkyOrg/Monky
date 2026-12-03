@@ -201,7 +201,7 @@ async function runRegression(language) {
   check(field('[data-local-tools-size]').textContent === '0 B' && field('[data-local-cache-size]').textContent === '0 B', 'actual zero totals render after loading');
   const sections = [...container.querySelectorAll('[data-settings-section]')];
   check(sections.length === 5 && new Set(sections.map(section => section.dataset.settingsSection)).size === 5, 'sections have distinct navigation anchors');
-  check(sections.every(section => section.dataset.settingsLabel === section.querySelector('h3').textContent), 'section labels match localized headings');
+  check(sections.every(section => section.dataset.settingsLabel === section.querySelector('h3').lastChild.textContent.trim()), 'section labels match localized headings');
 
   const storageList = field('[data-bot-storage-list]');
   await waitFor(() => storageList.textContent.includes(t('botStorage.localEmpty')), () => 'bot data list shows its empty state');

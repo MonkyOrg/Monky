@@ -204,9 +204,19 @@ function isScreenMedia(appData: SfuMediaAppData): boolean {
 
 export class SfuManager {
   private healthListener?: (sessionId: string, channelId: string, health: VoiceConnectionHealth) => void;
+  private producersClosedListener?: (channelId: string, producerIds: string[]) => void;
 
   public setHealthListener(listener: (sessionId: string, channelId: string, health: VoiceConnectionHealth) => void): void {
     this.healthListener = listener;
+  }
+
+  /**
+   * Producers that went with a transport the SFU closed on its own (its DTLS
+   * failed, or the client closed it). No request reports them: a close request
+   * arriving afterwards finds them gone, so this is their only announcement.
+   */
+  public setProducersClosedListener(listener: (channelId: string, producerIds: string[]) => void): void {
+    this.producersClosedListener = listener;
   }
 
   public getConnectionHealth(
@@ -776,9 +786,7 @@ export class SfuManager {
       transport.on('dtlsstatechange', (dtlsState) => {
         console.log(`[SFU Server] Transport ${transport.id} (${direction}, session ${sessionId}) DTLS state changed: ${dtlsState}`);
         this.updateTransportHealth(transport.id);
-        if (dtlsState === 'failed' || dtlsState === 'closed') {
-          transport.close();
-        }
+        if (dtlsState === 'failed' || dtlsState === 'closed') this.closeFailedTransport(transport);
       });
 
       transport.on('@close', () => {
@@ -818,6 +826,22 @@ export class SfuManager {
     if (!record) return;
     this.transports.delete(transportId);
     record.transport.close();
+  }
+
+  /**
+   * Closes a transport whose DTLS ended. Its record stays, so the failed
+   * direction keeps the call's health failed until replaced or left, but its
+   * producers are taken out first and reported: closing the transport would
+   * otherwise drop them silently, and nobody would tell their consumers.
+   */
+  private closeFailedTransport(transport: mediasoup.types.WebRtcTransport): void {
+    const record = this.transports.get(transport.id);
+    const closed: Array<[string, SfuProducerRecord]> = record?.transport === transport
+      ? [...this.producers].filter(([, producer]) => producer.transportId === transport.id) : [];
+    for (const [producerId] of closed) this.producers.delete(producerId);
+    transport.close();
+    if (!record || closed.length === 0) return;
+    this.producersClosedListener?.(record.channelId, closed.map(([producerId]) => producerId));
   }
 
   /**

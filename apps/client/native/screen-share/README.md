@@ -239,6 +239,10 @@ Probes/calibração executam no filho usando o relógio RTC original; timestamps
 QPC/renderer e limites de incerteza permanecem inalterados. Capabilities
 síncronas descrevem o build verificado, conferido novamente no filho antes
 de `ready`; snapshots síncronos são cache, diagnósticos solicitam observação nova.
+Uma chamada feita antes de o processo próprio nascer (como os diagnósticos lidos
+logo depois de um Watch reconectar) espera, na ordem, até o `initialize` ser
+enviado: o host trata qualquer chamada antes do `initialize` como violação de
+contrato e sai com código 74.
 
 Chamadas comuns têm 128 créditos/32 MiB. A retirada usa uma reserva independente
 de 64 créditos/64 KiB para `releaseFrame`, `close`, `resource.close` e
@@ -262,6 +266,10 @@ sequência, confirmações de feedback e provas de encerramento não são altera
 os prazos de retirada também não aumentaram. `maxBackpressureMs` registra a
 espera observada, não um teto de latência. O build nativo exige a regressão de
 pipe com leitura do pai atrasada por 1200 ms, sem GPU.
+Depois do STOP a ponte descarta os AUs restantes em vez de oferecê-los ao envio:
+um AU ainda à espera (ou com falha) da admissão nativa manteria a pipe pausada,
+e o processo do host só fecha quando essa pipe chega ao EOF.
+`live.discardedAfterStop` conta esses AUs.
 
 Um despacho ao RTC que continua pendente depois de 500 ms, como quando a pilha
 de rede do sistema fica bloqueada por um firewall reconstruindo seus filtros,
@@ -729,6 +737,24 @@ autorizam trocar de método. Se Normal também falhar, o erro é explícito.
 Para esses jogos, Normal pode exigir modo janela/sem bordas; não há garantia
 de compatibilidade. O guia pesquisável no seletor resume limitações publicadas
 pelo OBS, não uma lista completa de jogos homologados no Monky.
+
+Uma falha de captura (inclusive a que inicia esse fallback) leva o motivo ao
+log persistente em `nativeDiagnostics`, lido do stderr retido do host no
+momento em que a falha é registrada (`runtime/captureFailureEvidence.cjs`).
+Uma entrada `capture-failure` traz o `code`, um `reason` fixo (um texto
+conhecido do host/runtime ou um modelo de log do OBS; senão `unrecognized`),
+a tag `obsModule` da linha do OBS, os últimos `stage`, `boundary`, `phase` e
+`elapsedMs` que o host registrou antes de falhar, a primeira falha registrada
+(`failureCode`, `failureStage`, `failureReason`, `failureElapsedMs`) e, numa
+saída não solicitada, `exitCode`/`exitSignal`. Até doze eventos recentes e
+distintos do OBS (passos de injeção e hook da Captura de Jogo, falhas do
+graphics-hook repassadas, texturas compartilhadas D3D11, chamadas WGC e NVENC)
+viram entradas `capture-obs-event`, com `count` e, quando existem, `win32`,
+`status`, `hresult` e `operation`. O Main reconstrói cada campo com as mesmas
+listas permitidas e faixas antes de gravar; texto de mensagem, nomes de fonte e
+de janela, executáveis e caminhos nunca entram no log. O motivo só é tão preciso
+quanto a linha do OBS por trás dele: um hook que falha em silêncio deixa apenas
+o estágio e o prazo.
 
 ## Build a partir de um checkout
 

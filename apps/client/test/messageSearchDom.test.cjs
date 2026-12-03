@@ -533,7 +533,7 @@ async function* regression(language) {
   form().querySelector('[name=authorType]').value = 'human';
   form().querySelector('[name=date]').value = 'range';
   form().querySelector('[name=date]').dispatchEvent(new Event('change'));
-  await Promise.allSettled(form().closest('.modal-backdrop').getAnimations({ subtree: true }).map(animation => animation.finished));
+  await Promise.allSettled(form().closest('[data-modal-step], .modal-backdrop').getAnimations({ subtree: true }).map(animation => animation.finished));
   yield 'search-calendar';
   const calendar = document.querySelector('.date-time-popup:not([data-ui-closing])');
   check(calendar?.querySelectorAll('[role=gridcell]').length === 42, 'Advanced search shares the themed calendar with event scheduling');

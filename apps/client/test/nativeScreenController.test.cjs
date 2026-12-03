@@ -78,7 +78,7 @@ const profile = (width = 1280, height = 720, fps = 60) => ({
 });
 const cancelled = () => new DOMException('Modeled operation was cancelled.', 'AbortError');
 
-function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false, commandResult = () => undefined, capabilities = {
+function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false, commandResult = () => undefined, mediaRouter, capabilities = {
   capture: true, captureAudio: true, receive: true, backend: 'libobs-amf', reason: null,
 } } = {}) {
   const appBus = new EventEmitter();
@@ -252,7 +252,7 @@ function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false
     window: { api }, document: { createElement: () => new Video(), body: { append: element => elements.set(element.id, element) } },
     MediaStream: Stream, navigator,
   });
-  const controller = new exports.NativeScreenController(() => visibleContext, async stream => { retired.push(stream); });
+  const controller = new exports.NativeScreenController(() => visibleContext, async stream => { retired.push(stream); }, mediaRouter);
   const attachRemote = () => participants.set('publisher', { user: { sessionId: 'publisher', clientId: 'remote-client' },
     voiceState: { channelId: 'room', nativeScreenShares: [remote] }, remoteScreenStreams: new Map() });
   const local = async (selection = input) => {
@@ -294,12 +294,11 @@ function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false
       status = 'RECONNECTING'; connectionId = 'replacement-connection';
       for (const listener of networkListeners) listener('network.status', status);
     },
-    request: (command, type = 'rpc') => {
+    request: (command, type = 'rpc', rpc = { method: shared.MessageType.SFU_GET_PRODUCERS, payload: { channelId: 'room' } }) => {
       const requestId = randomUUID(), gate = deferred();
       replyGates.set(requestId, gate);
       emit({ type, requestId, callId: command.callId,
-        ...(type === 'rpc' ? { method: shared.MessageType.SFU_GET_PRODUCERS, payload: { channelId: 'room' } }
-          : { presentationId: randomUUID() }) });
+        ...(type === 'rpc' ? rpc : { presentationId: randomUUID() }) });
       return gate.promise;
     },
   };
@@ -360,6 +359,25 @@ test('a codec refusal that reaches the call is reported as unsupported, not as t
   for (const listener of f.networkListeners) listener(`message.${shared.MessageType.SFU_NEW_PRODUCER}`, producer);
   for (let i = 0; i < 10; i++) await tick();
   assert.equal(f.controller.getWatchState('publisher', f.remote.shareId)?.reason, 'unsupported');
+});
+
+test('Chromium screen audio gets the per-user volume once; the router applies the master level itself', async t => {
+  const volumes = [];
+  const mediaRouter = {
+    routeScreenAudioTrack() {}, setScreenAudioMuted() {},
+    setScreenAudioVolume: (sessionId, volume) => { volumes.push([sessionId, volume]); },
+    async cleanupScreenAudio() {},
+  };
+  const f = fixture(t, { receiver: 'chromium', allowBrowser: true, mediaRouter });
+  f.audio({ volume: 150, outputVolume: 50 });
+  f.watching(true);
+  await f.controller.sync();
+  f.browsers[0].options.onTrack({ kind: 'audio', stop() {} });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(volumes.at(-1), ['publisher', 150]);
+  f.audio({ volume: 80, outputVolume: 200 });
+  await f.controller.updateAudio();
+  assert.deepEqual(volumes.at(-1), ['publisher', 80], 'The master output level must not be applied twice.');
 });
 
 for (const failure of ['capabilities', 'watch']) {
@@ -1269,6 +1287,30 @@ test('Main requests are replied to outside source queues and use the captured ca
   assert.equal(f.requests.length, 1);
   assert.equal(f.requests[0].owner, 'call-client');
   assert.deepEqual(f.replies[0].value, { acknowledged: true });
+});
+
+test('a media release the server already performed when the call left voice is acknowledged, other refusals are not', async t => {
+  // 42.13.11-beta: switching to a voice room on another server sent VOICE_LEAVE first; the server released the
+  // share's SFU media and refused its late SFU_CLOSE_WEBRTC_TRANSPORT as "not yours" (PERMISSION_DENIED).
+  const f = fixture(t);
+  const denied = () => Object.assign(new Error('protocolError.permissionDenied'), { code: shared.ProtocolErrorCode.PERMISSION_DENIED });
+  f.context.client.relayRequest = async () => { throw denied(); };
+  const replies = [];
+  f.hook(async command => {
+    if (command.action !== 'source-add') return;
+    const transport = { channelId: 'room', transportId: 'transport-1', purpose: 'screen' };
+    replies.push(await f.request(command, 'rpc', { method: shared.MessageType.SFU_CLOSE_WEBRTC_TRANSPORT, payload: transport }));
+    replies.push(await f.request(command, 'rpc', { method: shared.MessageType.SFU_PRODUCER_CLOSED,
+      payload: { channelId: 'room', producerId: 'producer-1' } }));
+    replies.push(await f.request(command, 'rpc', { method: shared.MessageType.SFU_PRODUCER_SET_PAUSED,
+      payload: { channelId: 'room', producerId: 'producer-1', paused: true, purpose: 'screen' } }));
+    replies.push(await f.request(command));
+  });
+  await f.local();
+  assert.deepEqual(replies.map(reply => reply.ok), [true, true, false, false]);
+  assert.deepEqual(replies[0].value, { channelId: 'room', transportId: 'transport-1', purpose: 'screen' });
+  assert.deepEqual(replies[1].value, { channelId: 'room', producerId: 'producer-1' });
+  assert.equal(replies[2].error, 'protocolError.permissionDenied');
 });
 
 test('presentation-stop acknowledgements carry explicit null rather than undefined JSON', async t => {

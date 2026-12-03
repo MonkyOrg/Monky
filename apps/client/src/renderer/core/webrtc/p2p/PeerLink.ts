@@ -1,3 +1,5 @@
+import type { WebRtcSignalPayload } from '@monky/shared';
+
 /**
  * One offer/answer exchange with a peer. A newer exchange replaces it, so one
  * that resumes after an await stops instead of applying a stale description.
@@ -19,7 +21,7 @@ export interface PeerLink {
   pc: RTCPeerConnection;
   isPolite: boolean;
   makingOffer: boolean;
-  /** Candidates that arrived before any remote description, bounded (R-VOICE-7). */
+  /** Candidates that arrived before any remote description, or with a held offer, bounded (R-VOICE-7). */
   candidateQueue: RTCIceCandidateInit[];
   /** The queue overflowed since it was last flushed; logged once. */
   candidatesDropped?: boolean;
@@ -28,6 +30,17 @@ export interface PeerLink {
    * collision, so the candidates that follow it are expected not to apply.
    */
   ignoreOffer?: boolean;
+  /**
+   * The offer dropped in that collision, held while the peer answers ours. A
+   * peer whose current connection never received our offer — it was offline,
+   * still being admitted, or rebuilt its connection — never will, so the held
+   * offer is taken once `heldOfferTimer` runs out instead of leaving both
+   * sides waiting on each other.
+   */
+  heldOffer?: WebRtcSignalPayload;
+  heldOfferTimer?: ReturnType<typeof setTimeout>;
+  /** The peer connection this one last negotiated with: the `subscriptionId` of its descriptions. */
+  remoteSubscriptionId?: string;
   /**
    * A local change (such as the camera direction) still has to reach this peer
    * in an offer. Raised by the change, cleared by the next offer or answer, which
@@ -111,6 +124,13 @@ export function clearLinkTimers(link: PeerLink): void {
   }
 }
 
+/** The collision that held an offer is over: the peer answered ours, or its offer was taken. */
+export function releaseHeldOffer(link: PeerLink): void {
+  if (link.heldOfferTimer) clearTimeout(link.heldOfferTimer);
+  link.heldOfferTimer = undefined;
+  link.heldOffer = undefined;
+}
+
 /**
  * The single teardown of a link, whatever replaces or ends it: a departure, a
  * hard reconnect or a new connection to the same person. Authority is retired
@@ -119,6 +139,7 @@ export function clearLinkTimers(link: PeerLink): void {
  */
 export function closeLink(link: PeerLink): void {
   clearLinkTimers(link);
+  releaseHeldOffer(link);
   link.pc.ontrack = null;
   link.pc.onicecandidate = null;
   link.pc.oniceconnectionstatechange = null;

@@ -35,11 +35,15 @@ export interface MicrophoneChain {
   setInput(stream: MediaStream): void;
   prepareSuppression(mode: NoiseSuppressionMode): Promise<PreparedSuppression>;
   setVolume(volume: number): void;
+  /** Voice activity: whether `output` carries the voice or silence. The analyser always hears the voice. */
+  setGate(open: boolean): void;
   destroy(): void;
 }
 
 interface ChainOptions {
   volume: number;
+  /** Whether the voice is transmitted from the start. */
+  gate: boolean;
   onFailure: () => void;
 }
 
@@ -92,12 +96,14 @@ class WorkerMicrophoneChain implements MicrophoneChain {
   private readonly levelSource: MediaStreamAudioSourceNode;
   private readonly pending = new Map<number, { resolve: () => void; reject: (error: unknown) => void }>();
   private nextPreparation = 0;
+  private gateOpen: boolean;
   private destroyed = false;
 
   public constructor(raw: MediaStream, private readonly options: ChainOptions) {
     if (typeof MediaStreamTrackProcessor !== 'function' || typeof MediaStreamTrackGenerator !== 'function') {
       throw new Error('Worker microphone processing is unavailable');
     }
+    this.gateOpen = options.gate;
     const transmitted = new MediaStreamTrackGenerator({ kind: 'audio' });
     const level = new MediaStreamTrackGenerator({ kind: 'audio' });
     let worker: Worker | null = null;
@@ -105,7 +111,7 @@ class WorkerMicrophoneChain implements MicrophoneChain {
       const { readable } = new MediaStreamTrackProcessor({ track: audioTrack(raw) });
       worker = new VoiceCaptureWorker();
       const init: VoiceCaptureRequest = {
-        type: 'init', readable, output: transmitted.writable, level: level.writable, gain: options.volume / 100,
+        type: 'init', readable, output: transmitted.writable, level: level.writable, gain: options.volume / 100, gate: options.gate,
       };
       worker.postMessage(init, [readable, transmitted.writable, level.writable]);
     } catch (error) {
@@ -171,6 +177,12 @@ class WorkerMicrophoneChain implements MicrophoneChain {
     if (!this.destroyed) this.send({ type: 'gain', value: volume / 100 });
   }
 
+  public setGate(open: boolean): void {
+    if (this.destroyed || this.gateOpen === open) return;
+    this.gateOpen = open;
+    this.send({ type: 'gate', open });
+  }
+
   public destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
@@ -234,6 +246,8 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
   public suppression: WorkletNoiseSuppressionMode | null = null;
   private source: MediaStreamAudioSourceNode;
   private readonly gain: GainNode;
+  private readonly gate: GainNode;
+  private gateOpen: boolean;
   private readonly destination: MediaStreamAudioDestinationNode;
   private node: NoiseSuppressorNode | null = null;
   private destroyed = false;
@@ -244,7 +258,11 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
     this.destination = this.context.createMediaStreamDestination();
     this.gain = this.context.createGain();
     this.gain.gain.value = options.volume / 100;
-    this.gain.connect(this.destination);
+    this.gateOpen = options.gate;
+    this.gate = this.context.createGain();
+    this.gate.gain.value = options.gate ? 1 : 0;
+    this.gain.connect(this.gate);
+    this.gate.connect(this.destination);
     this.source = this.context.createMediaStreamSource(raw);
     this.output = this.destination.stream;
   }
@@ -315,13 +333,20 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
     this.gain.gain.value = volume / 100;
   }
 
+  public setGate(open: boolean): void {
+    if (this.destroyed || this.gateOpen === open) return;
+    this.gateOpen = open;
+    // A few milliseconds of ramp, so the gate never clicks.
+    this.gate.gain.setTargetAtTime(open ? 1 : 0, this.context.currentTime, 0.003);
+  }
+
   public destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
     this.audioUnlock.abort();
     destroyNoiseSuppressor(this.node);
     this.node = null;
-    for (const node of [this.source, this.analyser, this.gain, this.destination]) {
+    for (const node of [this.source, this.analyser, this.gain, this.gate, this.destination]) {
       try {
         node.disconnect();
       } catch {}

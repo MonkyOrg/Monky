@@ -488,6 +488,7 @@ export class NetworkClient {
             deviceId: getDeviceId(),
             appearOffline: settingsStore.appearOffline || undefined,
             brb: (!settingsStore.appearOffline && settingsStore.brb) || undefined,
+            voiceAttentionOff: !settingsStore.voiceAttentionEnabled || undefined,
             customStatus: (!settingsStore.appearOffline && !settingsStore.brb && settingsStore.customStatusActive
               && settingsStore.customStatus) || undefined,
           },
@@ -741,6 +742,7 @@ export class NetworkClient {
             protocolOffer: clientProtocolOffer(), deviceId: getDeviceId(),
             appearOffline: settingsStore.appearOffline || undefined,
             brb: (!settingsStore.appearOffline && settingsStore.brb) || undefined,
+            voiceAttentionOff: !settingsStore.voiceAttentionEnabled || undefined,
             customStatus: (!settingsStore.appearOffline && !settingsStore.brb && settingsStore.customStatusActive
               && settingsStore.customStatus) || undefined,
           }, requestId);

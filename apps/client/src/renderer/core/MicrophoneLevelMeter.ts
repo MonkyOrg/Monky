@@ -2,7 +2,8 @@ import { audioProcessor } from './AudioProcessor';
 import { appEvents } from './EventBus';
 import { settingsStore } from '../stores/settingsStore';
 import { createNoiseSuppressor, destroyNoiseSuppressor, type NoiseSuppressorNode } from './NoiseSuppression';
-import { microphoneConstraints, type NoiseSuppressionMode } from '../utils/audioPreferences';
+import { captureMicrophone } from './mediaDeviceRecovery';
+import type { NoiseSuppressionMode } from '../utils/audioPreferences';
 import { isVoiceActive, speechLevel, VAD_SENSITIVITY_MAX, vadSensitivity } from '../audio/voiceActivity';
 
 interface MeterSubscriber {
@@ -151,7 +152,7 @@ class MicrophoneLevelMeter {
       clone.enabled = true;
       return new MediaStream([clone]);
     }
-    return navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(this.deviceId, this.mode), video: false });
+    return captureMicrophone(this.deviceId, this.mode);
   }
 
   private async start(generation: number): Promise<void> {

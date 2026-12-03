@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Ligar a câmera logo ao entrar numa chamada não falha mais, e a câmera nunca é transmitida enquanto o botão mostra que ela está desligada.",
+  "en": "Turning the camera on right as you join a call no longer fails, and the camera is never sent while its button shows it as off."
+}

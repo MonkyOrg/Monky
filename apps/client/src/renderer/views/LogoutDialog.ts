@@ -1,36 +1,13 @@
 import { t } from '../i18n';
 import { clientLog } from '../core/ClientLogService';
+import { forgetAccountData } from '../core/accountData';
 import { sessionManager } from '../core/SessionManager';
 import { webRtcManager } from '../core/WebRtcManager';
 import { connectionStore } from '../stores/connectionStore';
-import { settingsStore } from '../stores/settingsStore';
-import { RECENT_EMOJIS_KEY } from '../emoji/recentEmojis';
-import { COMMAND_USAGE_STORAGE_KEY } from '../utils/commandCatalog';
 import { escapeHtml } from '../utils/html';
 import { openModal } from '../utils/modalShell';
 import { reportError } from '../utils/feedback';
 import { showIdentityExportDialog } from './IdentityDialogs';
-
-/** Personal activity kept outside the stores: recent emojis, command usage, per-server UI state. */
-const ACCOUNT_STORAGE_KEYS = [RECENT_EMOJIS_KEY, COMMAND_USAGE_STORAGE_KEY];
-const ACCOUNT_STORAGE_PREFIXES = ['monky.categories.collapsed.', '["monky-hidden-activity"'];
-
-function clearAccountStorage(): void {
-  try {
-    const keys: string[] = [];
-    for (let index = 0; index < localStorage.length; index++) {
-      const key = localStorage.key(index);
-      if (key && (ACCOUNT_STORAGE_KEYS.includes(key) || ACCOUNT_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix)))) {
-        keys.push(key);
-      }
-    }
-    for (const key of keys) localStorage.removeItem(key);
-  } catch (error: unknown) {
-    clientLog.warn('IDENTITY', 'Could not clear local account activity', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  }
-}
 
 /**
  * Leaves every server, forgets what belongs to the identity and asks the main
@@ -48,11 +25,7 @@ export async function logOut(): Promise<void> {
     });
   }
   await sessionManager.removeAll();
-  if (!connectionStore.guest) {
-    connectionStore.clearAccountData();
-    settingsStore.clearAccountData();
-    clearAccountStorage();
-  }
+  if (!connectionStore.guest) forgetAccountData();
   const result = await window.api.logOut();
   if (!result?.success) throw new Error(result?.error || 'logout failed');
 }
@@ -62,6 +35,7 @@ export function showLogoutDialog(): Promise<void> {
   return new Promise((resolve) => {
     let busy = false;
     const shell = openModal({
+      stack: true,
       card: `
       <div class="modal-card dialog-card logout-dialog" aria-labelledby="logout-dialog-title">
         <div class="modal-header">

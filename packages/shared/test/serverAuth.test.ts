@@ -10,6 +10,9 @@ import { createServerInviteAppLink, createServerInviteLink, parseServerInviteLin
 import {
   createServerInviteLink as createBefore821, parseServerInviteLink as parseBefore821, serverInviteSchema as beforeSchema,
 } from './fixtures/serverInvitesBefore821';
+import {
+  parseServerInviteLink as parseBeforeChannelLinks, serverInviteSchema as beforeChannelLinksSchema,
+} from './fixtures/serverInvitesBeforeChannelLinks';
 
 const key = (digit: string) => `302a300506032b6570032100${digit.repeat(64)}`;
 const nonce = 'ab'.repeat(32);
@@ -99,6 +102,39 @@ test('apps released before #821 open an invitation with a server key, TLS or bot
       assert.deepEqual(parseServerInviteLink(createBefore821(invite)), { ok: true, invite });
     }
   }
+});
+
+test('a channel link keeps opening the server in apps released before it, alongside every other field', () => {
+  const real = () => generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).toString('hex');
+  const channelIds = ['c1829235-48ad-4824-840e-d613171d4031', 'general', 'a'.repeat(128)];
+  const cases: ServerInvite[] = [
+    { v: 1, host: 'localhost', port: 3000 },
+    { v: 1, host: '203.0.113.7', port: 3000, name: 'Casa', serverKey: real() },
+    { v: 1, host: 'monky.example.com', port: 443, name: 'Proxy', password: 'senha', serverKey: real(), tls: true, eventId: 'event-1' },
+    { v: 1, host: '10.0.0.2', port: 3000, name: 'ç'.repeat(90), password: 'x'.repeat(600), tls: true },
+  ];
+  for (const invite of cases) {
+    for (const channelId of channelIds) {
+      const linked = { ...invite, channelId };
+      for (const link of [createServerInviteLink(linked), createServerInviteAppLink(linked), createServerInviteLink(linked, 'en')]) {
+        assert.deepEqual(parseServerInviteLink(link), { ok: true, invite: linked }, link);
+        assert.deepEqual(parseBeforeChannelLinks(link), { ok: true, invite: beforeChannelLinksSchema.parse(invite) }, link);
+        const { serverKey: _key, tls: _tls, ...before821 } = invite;
+        assert.deepEqual(parseBefore821(link), { ok: true, invite: beforeSchema.parse(before821) }, link);
+      }
+    }
+  }
+  assert.throws(() => createServerInviteLink({ v: 1, host: 'localhost', port: 3000, channelId: 'a/b' }));
+  assert.throws(() => createServerInviteLink({ v: 1, host: 'localhost', port: 3000, channelId: 'a'.repeat(129) }));
+});
+
+test('a channel the extension announces must be carried whole', () => {
+  const link = createServerInviteAppLink({ v: 1, host: '203.0.113.7', port: 3000, channelId: 'chat' });
+  const bytes = Buffer.from(link.slice('monky://#~'.length), 'base64url');
+  // fields: length "chat" | flags | fields length | "M" "K" | version: claim a longer id than the bytes carry.
+  const forged = Buffer.from(bytes);
+  forged[forged.length - 10] = 9;
+  assert.deepEqual(parseServerInviteLink(`monky://#~${forged.toString('base64url')}`), { ok: false, reason: 'invalid' });
 });
 
 test('the invitation extension refuses a field it announces but does not carry', () => {

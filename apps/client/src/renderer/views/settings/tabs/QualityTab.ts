@@ -1,12 +1,13 @@
 import {
   QUALITY_PRESETS, QualityPresetType, QualityProfile, NATIVE_SCREEN_VIDEO_LIMITS, screenFormatSchema, type NativeScreenVideoProfile,
 } from '@monky/shared';
-import { renderChoiceCards, selectChoiceCard } from '../../../utils/formControls';
+import { renderChoiceCards, renderSwitch, selectChoiceCard } from '../../../utils/formControls';
 import { screenFormatChoice } from '../../screenShare/screenFormatChoices';
 import { settingsStore } from '../../../stores/settingsStore';
 import { webRtcManager } from '../../../core/WebRtcManager';
 import { t, type TranslationKey } from '../../../i18n';
-import { escapeHtml } from '../../../utils/html';
+import { escapeHtml, html } from '../../../utils/html';
+import { renderSettingsCard } from '../settingsLayout';
 import { setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import {
   CUSTOM_QUALITY_FIELDS, customQualityBounds, normalizeCustomQualityProfile, type QualityNumberKey,
@@ -178,13 +179,13 @@ export class QualityTab {
       ${ScreenEncodingControls.html()}
       <div id="screen-format-section" class="form-group" data-settings-section="screen-format"
         data-settings-label="${escapeHtml(t('screenShare.format'))}" ${this.encoding.transmittedCodec === 'h264' ? '' : 'hidden'}>
-        <label>${t('screenShare.format')}</label>
+        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">aspect_ratio</span>${t('screenShare.format')}</label>
         ${renderChoiceCards({ id: 'screen-format-choice', label: t('screenShare.format'), attribute: 'data-screen-format',
           selected: settingsStore.screenFormat, choices: screenFormatSchema.options.map(screenFormatChoice) })}
         <p id="screen-format-apply" class="audio-device-status">${t('settings.screenFormatApply')}</p>
       </div>
       ${lockedBlock('nativeScreenAudio', 'screenReceiver', `<div data-settings-section="screen-receiver" data-settings-label="${escapeHtml(t('settings.screenReceiverSection'))}" class="form-group">
-        <label>${t('settings.screenReceiverSection')}</label>
+        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">cast</span>${t('settings.screenReceiverSection')}</label>
         <div class="input-mode-cards" role="group" aria-label="${escapeHtml(t('settings.screenReceiverSection'))}" aria-describedby="screen-receiver-warning screen-receiver-apply">
           <button type="button" class="voice-mode-card input-mode-card" id="screen-receiver-native"
             aria-pressed="${settingsStore.getScreenShareReceiver() === 'native'}">
@@ -225,47 +226,32 @@ export class QualityTab {
       </div>
 
       ${lockedBlock('automaticPictureInPicture', 'screenAutoPip', `<div data-settings-section="screen-pip" data-settings-label="${escapeHtml(t('settings.screenAutoPipLabel'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-          <div>
-            <label for="checkbox-screen-auto-pip" style="cursor: pointer;">${t('settings.screenAutoPipLabel')}</label>
-            <small id="screen-auto-pip-description" style="display: block; color: var(--text-muted);">${t('settings.screenAutoPipDesc')}</small>
-          </div>
-          <label class="toggle-switch" aria-label="${escapeHtml(t('settings.screenAutoPipLabel'))}">
-            <input id="checkbox-screen-auto-pip" type="checkbox" role="switch" aria-describedby="screen-auto-pip-description" ${settingsStore.screenShareAutoPictureInPicture ? 'checked' : ''}>
-            <span class="toggle-slider"></span>
-          </label>
-        </div>
+        ${renderSettingsCard({
+          icon: 'picture_in_picture_alt', title: t('settings.screenAutoPipLabel'), titleId: 'screen-auto-pip-title',
+          description: html`<span id="screen-auto-pip-description">${t('settings.screenAutoPipDesc')}</span>`,
+          control: renderSwitch({ id: 'checkbox-screen-auto-pip', labelledBy: 'screen-auto-pip-title', describedBy: 'screen-auto-pip-description',
+            checked: settingsStore.screenShareAutoPictureInPicture }),
+        })}
       </div>`)}
 
       <div data-settings-section="screen-preview" data-settings-label="${escapeHtml(t('settings.screenPreviewSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-          <div>
-            <label for="checkbox-screen-preview-focus" style="cursor: pointer;">${t('settings.screenPreviewPauseLabel')}</label>
-            <small id="screen-preview-focus-description" style="display: block; color: var(--text-muted);">${t('settings.screenPreviewPauseDesc')}</small>
-          </div>
-          <label class="toggle-switch" aria-label="${escapeHtml(t('settings.screenPreviewPauseLabel'))}">
-            <input id="checkbox-screen-preview-focus" type="checkbox" role="switch" aria-describedby="screen-preview-focus-description" ${settingsStore.screenSharePreviewPauseWhenUnfocused ? 'checked' : ''}>
-            <span class="toggle-slider"></span>
-          </label>
-        </div>
+        ${renderSettingsCard({
+          icon: 'pause_presentation', title: t('settings.screenPreviewPauseLabel'), titleId: 'screen-preview-focus-title',
+          description: html`<span id="screen-preview-focus-description">${t('settings.screenPreviewPauseDesc')}</span>`,
+          control: renderSwitch({ id: 'checkbox-screen-preview-focus', labelledBy: 'screen-preview-focus-title', describedBy: 'screen-preview-focus-description',
+            checked: settingsStore.screenSharePreviewPauseWhenUnfocused }),
+        })}
       </div>
 
       <div data-settings-section="video-telemetry" data-settings-label="${escapeHtml(t('settings.telemetrySection'))}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 13px; font-weight: 700; color: var(--text-primary);">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">monitoring</span>
-          ${t('settings.telemetrySection')}
+        <div class="settings-group-title" style="margin-bottom: 10px;">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">monitoring</span>${t('settings.telemetrySection')}
         </div>
-        <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 12px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label style="margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-screen-telemetry">${t('settings.telemetryLabel')}</label>
-              <div style="font-size: 11px; color: var(--text-muted);">${t('settings.telemetryDesc')}</div>
-            </div>
-            <label class="toggle-switch" aria-label="${escapeHtml(t('settings.telemetryLabel'))}">
-              <input id="checkbox-screen-telemetry" type="checkbox" role="switch" ${settingsStore.screenShareTelemetryEnabled ? 'checked' : ''}>
-              <span class="toggle-slider"></span>
-            </label>
-          </div>
+        <div class="form-group" style="margin-bottom: 12px;">
+          ${renderSettingsCard({
+            icon: 'speed', title: t('settings.telemetryLabel'), titleId: 'screen-telemetry-title', description: t('settings.telemetryDesc'),
+            control: renderSwitch({ id: 'checkbox-screen-telemetry', labelledBy: 'screen-telemetry-title', checked: settingsStore.screenShareTelemetryEnabled }),
+          })}
         </div>
         <div class="form-group" style="margin-bottom: 12px;">
           <label for="select-screen-telemetry-position">${t('settings.telemetryPosition')}</label>

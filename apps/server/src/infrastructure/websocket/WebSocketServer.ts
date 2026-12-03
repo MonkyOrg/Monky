@@ -68,6 +68,7 @@ import { RtcSignalRelay, type RtcSignalHost } from './voice/RtcSignalRelay';
 import { ScreenAccessCoordinator, type ScreenAccessHost } from './voice/ScreenAccessCoordinator';
 import { SfuSignalingHandler, type SfuSignalingHost } from './voice/SfuSignalingHandler';
 import { VoiceSessionHandler, type VoiceSessionHost } from './voice/VoiceSessionHandler';
+import { VoiceAttentionHandler, type VoiceAttentionHost } from './voice/VoiceAttentionHandler';
 import { requestHostname, requestServerUrl } from './requestAddress';
 import { isLocalRequest } from '../http/publicRoutes';
 import { AuditRecorder, type AuditRecorderHost } from './AuditRecorder';
@@ -133,7 +134,7 @@ export interface WebSocketServerDeps {
 /** What the modules of the server use of it, each through its own part of it. */
 type ServerHost = IdentityAccessHost & AuditRecorderHost & OutboxHost & AuthorizerHost & RouterHost & ChannelVisibilityHost
   & AuthHost & ChatHost & PollHost & ChannelHost & PresenceHost & RoleHost & ServerSettingsHost & SoundboardHost & BotManagementHost
-  & ScreenAccessHost & RtcSignalHost & SfuSignalingHost & VoiceSessionHost;
+  & ScreenAccessHost & RtcSignalHost & SfuSignalingHost & VoiceSessionHost & VoiceAttentionHost;
 
 /**
  * The WebSocket side of a Monky server. It accepts connections and keeps the
@@ -193,6 +194,7 @@ export class WebSocketServer {
   private roleHandler?: RoleHandler;
   private serverSettingsHandler?: ServerSettingsHandler;
   private soundboardHandler?: SoundboardHandler;
+  private voiceAttentionHandler?: VoiceAttentionHandler;
   private botManagementHandler?: BotManagementHandler;
   private authHandler?: AuthHandler;
   private identityAccessHandler?: IdentityAccessHandler;
@@ -351,6 +353,8 @@ export class WebSocketServer {
     this.sfuManager.setHealthListener((sessionId, channelId, transportHealth) =>
       this.sfuSignaling.transportHealthChanged(sessionId, channelId, transportHealth));
     this.sfuManager.setWorkerLostListener(() => this.sfuSignaling.sfuWorkerLost());
+    this.sfuManager.setProducersClosedListener((channelId, producerIds) =>
+      this.sfuSignaling.notifyProducersClosed(channelId, producerIds));
     if (selectorService) {
       this.botSelectors = new BotSelectorHandler(selectorService, this.channelService, this.userService, {
         sessions: () => this.sessions.values(),
@@ -504,6 +508,7 @@ export class WebSocketServer {
       ...this.connectionRoutes(), ...this.authentication.routes(), ...this.chatMessages.routes(), ...this.polls.routes(), ...this.channelAdmin.routes(),
       ...this.identityAccess.routes(),
       ...this.presence.routes(), ...this.roleAdmin.routes(), ...this.serverSettings.routes(), ...this.soundboard.routes(),
+      ...this.voiceAttention.routes(),
       ...this.botManagement.routes(), ...this.callRoutes(), ...this.featureRoutes(), ...this.botRoutes());
   }
 
@@ -533,6 +538,11 @@ export class WebSocketServer {
   /** Sounds played to a call, and the cache of the recent ones. */
   private get soundboard(): SoundboardHandler {
     return this.soundboardHandler ??= new SoundboardHandler(this.host);
+  }
+
+  /** "Chamar a atenção" of someone in the same voice channel. */
+  private get voiceAttention(): VoiceAttentionHandler {
+    return this.voiceAttentionHandler ??= new VoiceAttentionHandler(this.host);
   }
 
   /** The server's own settings, and the addresses an invitation can use. */
@@ -637,6 +647,7 @@ export class WebSocketServer {
       isRevoked: (session) => session.replaced === true || server.closing || server.sessions.get(session.ws) !== session,
       sessions: () => server.sessions.values(),
       sessionsOfUser: (userId) => server.getSessionsOfUser(userId),
+      voiceChannelOf: (sessionId) => server.signalingService.getVoiceState(sessionId)?.channelId ?? null,
       closeSessionsOfUser: (userId) => server.closeSessionsOfUser(userId),
       disconnectSession: (session) => {
         session.intentionalLogout = true;

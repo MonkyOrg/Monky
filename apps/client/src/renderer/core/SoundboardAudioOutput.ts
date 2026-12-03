@@ -1,7 +1,6 @@
 import limiterUrl from '../audio/soundboardLimiter.worklet.js?url&no-inline';
 import { settingsStore } from '../stores/settingsStore';
-import { setAudioOutputSink } from './AudioOutputSink';
-import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutputRouting';
+import { effectiveAudioOutput, registerAudioOutputConsumer, routeToOutput } from './audioOutputRouting';
 
 interface SoundboardGraph {
   context: AudioContext;
@@ -41,7 +40,7 @@ export class SoundboardAudioOutput {
     const graph: SoundboardGraph = {
       context, mixer, gate: context.createGain(), limiter: null, failure: null,
       unfollowOutput: registerAudioOutputConsumer(async () => {
-        if (this.graph === graph) await setAudioOutputSink(context, effectiveAudioOutput('general'));
+        if (this.graph === graph) await routeToOutput(context, effectiveAudioOutput('general'));
       }),
     };
     this.graph = graph;
@@ -82,7 +81,7 @@ export class SoundboardAudioOutput {
       limiter.connect(graph.gate);
       graph.gate.connect(context.destination);
       this.updateLimiter();
-      await setAudioOutputSink(context, effectiveAudioOutput('general'));
+      await routeToOutput(context, effectiveAudioOutput('general'));
       return graph;
     })();
     return this.ready;

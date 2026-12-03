@@ -51,10 +51,13 @@ if (!process.versions.electron) {
   const server = { v: 1, host: 'invite-card.test', port: 4321, name: '<img src=x data-injected> Sala & "teste"', password: 'fixture-only-password' };
   const event = { v: 1, host: '192.0.2.10', port: 3000, name: 'Agenda', eventId: 'event-123' };
   const unnamed = { v: 1, host: '[2001:db8::2]', port: 3000 };
+  const channel = { v: 1, host: 'channel-card.test', port: 4322, name: 'Canais', channelId: 'channel-1' };
   const fixture = {
     server,
     event,
     unnamed,
+    channel,
+    channelLink: createServerInviteLink(channel),
     pt: createServerInviteLink(server),
     en: createServerInviteLink(server, 'en'),
     legacy: createServerInviteLink(event).replace('/Monky/convite/', '/Monky/'),
@@ -255,5 +258,41 @@ async function runInviteCardSmoke(language, fixture) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   check(!document.querySelector('#join-invite-form'), 'the review opened from the link closes again');
+
+  // A channel link has a card of its own: a server this app lacks asks to join first, one it has opens the channel.
+  const [{ sessionManager, sessionKeyFor }, { takeChannelRequest }] = await Promise.all([
+    import('/core/SessionManager.ts'), import('/core/serverLinks.ts'),
+  ]);
+  const channelFeed = document.createElement('div');
+  channelFeed.innerHTML = row('channel', 'friend', `Olha esse canal: ${fixture.channelLink}`);
+  document.querySelector('#app').append(channelFeed);
+  cards.mountServerInviteCards(channelFeed, isSent);
+  const channelCard = channelFeed.querySelector('.chat-invite-card');
+  check(channelCard.querySelector('.chat-invite-card-heading').textContent === t('invite.cardChannelReceived'), 'a channel link says it leads to a channel');
+  check(channelCard.querySelector('.chat-invite-card-join').textContent === t('invite.cardOpenChannel')
+    && channelCard.querySelector('.chat-invite-card-join').getAttribute('aria-label') === t('invite.cardOpenChannelLabel', { name: fixture.channel.name }),
+  'its button opens the channel and says so to assistive technology');
+  compose.innerHTML = cards.renderComposeServerInvite(fixture.channel);
+  check(compose.querySelector('.compose-link-preview-site').textContent === t('invite.cardComposeChannel'), 'the composer labels a channel link');
+  check(cards.openServerInviteLink(fixture.channelLink) === true, 'a channel link opens inside the app');
+  for (let attempt = 0; attempt < 100 && !document.querySelector('#join-invite-form'); attempt++) await flush();
+  check(document.querySelector('#join-invite-form')?.textContent.includes(t('invite.channelHint')),
+    'a server this app does not have asks to join first, saying the link opens a channel');
+  document.querySelector('#join-invite-form [data-invite-cancel]').click();
+  for (let attempt = 0; attempt < 100 && document.querySelector('#join-invite-form'); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  check(takeChannelRequest(sessionKeyFor(fixture.channel.host, fixture.channel.port)) === null, 'cancelling the review opens no channel');
+  const known = sessionManager.create(fixture.channel.host, fixture.channel.port, 'Eu');
+  known.client.getStatus = () => 'CONNECTED';
+  try {
+    check(cards.openServerInviteLink(fixture.channelLink) === true, 'a channel link of a known server opens inside the app');
+    await flush();
+    check(!document.querySelector('#join-invite-form') && takeChannelRequest(known.key) === fixture.channel.channelId,
+      'a server this app already has opens the channel directly, without the join review');
+  } finally {
+    sessionManager.remove(known.key);
+  }
+  channelFeed.remove();
   return checks;
 }

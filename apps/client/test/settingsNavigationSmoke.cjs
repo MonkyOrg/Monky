@@ -243,6 +243,12 @@ if (!process.versions.electron) {
       let checks = 0;
       for (const [width, height] of [[1100, 850], [640, 440]]) {
         window.setContentSize(width, height);
+        // macOS applies the new size asynchronously: run the pass only once the page has it, after a frame,
+        // so surfaces placed from script (modal steps) were already told about the resize.
+        for (let attempt = 0; attempt < 100 && !await evaluate(`innerWidth === ${width} && innerHeight === ${height}`); attempt++) {
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         checks += await evaluate(`(${runQualitySettingsSmoke.toString()})()`);
       }
       console.log(`Quality settings: ${checks} checks passed, software rendering only, no media capture`);

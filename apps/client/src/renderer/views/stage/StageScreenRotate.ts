@@ -125,7 +125,11 @@ export function applyScreenRotation(video: HTMLVideoElement, degrees: ScreenRota
   video.style.transform = screenRotationTransform(degrees);
 }
 
-/** Re-applies remembered turns after the stage re-renders its tiles. */
+/**
+ * Re-applies remembered turns after the stage re-renders its tiles. The buttons' pressed state is set
+ * here, not in the markup: the stage keeps a card only while its markup is unchanged, and a turn must not
+ * rebuild the card (which would drop its fullscreen and zoom).
+ */
 export function syncScreenRotations(root: HTMLElement): void {
   const live = new Set<string>();
   for (const video of root.querySelectorAll<HTMLVideoElement>('video.screen-share[data-video-tile-key]')) {
@@ -137,14 +141,17 @@ export function syncScreenRotations(root: HTMLElement): void {
   for (const key of [...rotations.keys()]) {
     if (!live.has(key)) rotations.delete(key);
   }
+  for (const button of root.querySelectorAll<HTMLButtonElement>(ROTATE_SELECTOR)) {
+    const pressed = String(screenRotationFor(button.dataset.screenRotate ?? '') !== 0);
+    if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+  }
 }
 
 /** One control per screen tile: each tap turns the picture 90° for this viewer only. */
 export function renderScreenRotateButton(tileKey: string): SafeHtml {
-  const degrees = screenRotationFor(tileKey);
   return html`<button type="button" class="stage-screen-rotate-btn" data-screen-rotate="${tileKey}"
     data-haptic="impact" title="${t('stage.rotateScreen')}" aria-label="${t('stage.rotateScreen')}"
-    aria-pressed="${degrees !== 0}">
+    aria-pressed="false">
     <span class="material-symbols-outlined md-18" aria-hidden="true">rotate_right</span>
   </button>`;
 }

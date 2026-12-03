@@ -227,7 +227,7 @@
 
   :root .settings-modal-card .settings-sidebar .settings-tab-btn.active {
     background: var(--bg-active);
-    color: #ffffff;
+    color: var(--white);
   }
 
   :root .settings-modal-card .settings-sidebar .settings-tab-btn::after {

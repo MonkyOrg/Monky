@@ -1,0 +1,5 @@
+{
+  "group": "novidades",
+  "pt-BR": "Agora dá para copiar o link de um canal pelo botão direito. Quem já tem o servidor vai direto ao canal; quem não tem entra no servidor e cai nele. Canal de voz abre a sala sem entrar na chamada, e o link nunca leva a senha.",
+  "en": "You can now copy a channel link from the right-click menu. People who have the server go straight to the channel; others join the server and land there. Voice channels open the room without joining the call, and the link never carries the password."
+}

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { downmix, LinearResampler, SampleQueue, SampleTimeline, VOICE_SAMPLE_RATE } from '../src/renderer/core/voiceCapture/audioFrames';
+import {
+  applyTransmitGain, downmix, LinearResampler, SampleQueue, SampleTimeline, VOICE_CHUNK_SIZE, VOICE_SAMPLE_RATE,
+} from '../src/renderer/core/voiceCapture/audioFrames';
 
 function sine(rate: number, frames: number): Float32Array {
   return Float32Array.from({ length: frames }, (_, index) => Math.sin(2 * Math.PI * 440 * index / rate));
@@ -47,4 +49,27 @@ test('timestamps follow the samples written, not the input clock', () => {
   assert.equal(timeline.stamp(5_000_000, 480), 5_000_000);
   assert.equal(timeline.stamp(5_000_000, 480), 5_010_000);
   assert.equal(timeline.stamp(1_000, 480), 5_020_000);
+});
+
+test('the voice gate sends silence of the same chunk size and ramps when it opens or closes', () => {
+  const chunk = () => new Float32Array(VOICE_CHUNK_SIZE).fill(0.5);
+  const closed = chunk();
+  applyTransmitGain(closed, 1.5, 0, 0);
+  assert.equal(closed.length, VOICE_CHUNK_SIZE, 'a closed gate never changes the chunk size');
+  assert.ok(closed.every(sample => sample === 0), 'a closed gate transmits silence');
+
+  const open = chunk();
+  applyTransmitGain(open, 1.5, 1, 1);
+  assert.ok(open.every(sample => sample === 0.75), 'an open gate only applies the input volume');
+
+  const opening = chunk();
+  applyTransmitGain(opening, 1, 0, 1);
+  assert.ok(opening[0] > 0 && opening[0] < 0.01, 'opening starts near silence');
+  assert.ok(Math.abs((opening.at(-1) ?? 0) - 0.5) < 1e-6, 'and reaches the full voice within the chunk');
+  for (let index = 1; index < opening.length; index++) assert.ok(opening[index] >= opening[index - 1], 'without a step');
+
+  const closing = chunk();
+  applyTransmitGain(closing, 1, 1, 0);
+  assert.ok(closing[0] > 0.49, 'closing starts at the full voice');
+  assert.ok(Math.abs(closing.at(-1) ?? 1) < 1e-6, 'and ends silent within the chunk');
 });

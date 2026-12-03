@@ -119,12 +119,13 @@ if (!process.versions.electron) {
           const point = await browser.webContents.executeJavaScript(`(() => {
             const box = document.querySelector('#sidebar-layout-fixture .server-dropdown-toggle').getBoundingClientRect();
             return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
-          })()`);
+          })()`, true);
           browser.webContents.sendInputEvent({ type: 'mouseMove', ...point });
           await browser.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         }
         if (step.value === 'event-confirm-start') {
-          const point = await browser.webContents.executeJavaScript(`(() => {
+          const point = await browser.webContents.executeJavaScript(`(async () => {
+            await Promise.allSettled(document.getAnimations().map(animation => animation.finished));
             const box = document.querySelector('[data-event-action=confirm-start]').getBoundingClientRect();
             return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
           })()`);
@@ -1397,7 +1398,7 @@ async function* regression(locale, inviteModule) {
       .map(item => item.textContent.trim()).join(',') === 'Owner,Audience Member'
     && votersModal.querySelector('[data-native-poll-voters-group=no] .native-poll-voters-empty')?.textContent === t('poll.noVotersForOption'),
   'The votes list shows every voter per answer with current member names');
-  votersModal.closest('.modal-backdrop').querySelector('[data-community-close]').click();
+  votersModal.closest('[data-modal-step], .modal-backdrop').querySelector('[data-community-close]').click();
   await flush();
   document.querySelector('.live-action-detail-modal [data-community-close]').click();
   await flush();
@@ -1574,15 +1575,15 @@ async function* regression(locale, inviteModule) {
       base64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     })) };
   document.querySelector('[data-carousel-dropzone]').click();
-  const activeCrop = selector => document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card')?.querySelector(selector);
+  const activeCrop = selector => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card')?.querySelector(selector);
   await until(() => activeCrop('[data-action=confirm]')?.disabled === false);
-  const pollBatchModal = document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card');
+  const pollBatchModal = document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card');
   const firstPollZoom = activeCrop('.crop-zoom-slider');
   firstPollZoom.value = '1.5';
   firstPollZoom.dispatchEvent(new Event('input'));
   activeCrop('[data-action=confirm]').click();
   await until(() => activeCrop('.crop-counter')?.textContent.includes('2'));
-  check(document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card') === pollBatchModal,
+  check(document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card') === pollBatchModal,
     'Selecting multiple poll images keeps one crop modal open while advancing to the next image');
   await until(() => activeCrop('[data-action=previous]')?.disabled === false);
   activeCrop('[data-action=previous]').click();
@@ -1602,7 +1603,7 @@ async function* regression(locale, inviteModule) {
     && pollCarousel.querySelectorAll('.image-carousel-dot').length === 2
     && !pollCarousel.querySelector('[data-carousel-edit="back"]').disabled,
   'Selecting multiple images at once opens the large carousel on the latest image');
-  await until(() => !pollCarousel.closest('.modal-backdrop').inert);
+  await until(() => !pollCarousel.closest('[data-modal-step], .modal-backdrop').inert);
   const reorderButton = pollCarousel.querySelector('[data-carousel-edit="back"]');
   reorderButton.click();
   const reorderedCarousel = document.querySelector('.native-poll-image-editor [data-image-carousel]');
@@ -1936,12 +1937,13 @@ async function* regression(locale, inviteModule) {
     server.knownMembers.set(id, { id, nickname: `Scroll Member ${index}`, avatarUrl: null, status: 'DISCONNECTED' });
   }
   document.querySelector('[data-create-event]').click();
-  const eventListBackdrop = document.querySelector('.event-list-modal').closest('.modal-backdrop');
+  const eventListBackdrop = document.querySelector('.event-list-modal').closest('[data-modal-step], .modal-backdrop');
   const eventListCard = eventListBackdrop.querySelector('.modal-card');
-  check(eventListBackdrop.inert && (eventListBackdrop.hidden || eventListCard.hidden || eventListCard.hasAttribute('data-ui-closing')),
-    'Opening the wizard immediately suspends the outgoing event list');
+  check(document.querySelector('.event-wizard').closest('[data-modal-step]') && [...eventListCard.children].every(child => child.inert),
+    'Opening the wizard makes it a step that immediately covers the event list');
   await flush();
-  check(eventListBackdrop.hidden || eventListCard.hidden, 'The parent event list is hidden when the modal transition finishes');
+  check(eventListCard.getAttribute('aria-hidden') === 'true' && !eventListCard.hidden,
+    'The event list stays in place behind the wizard, out of reach and of the accessibility tree');
   yield 'event-location';
   check(!document.querySelector('[data-event-next]').disabled, 'Wizard keeps Next actionable so validation can explain missing data');
   document.querySelector('[data-event-next]').click();
@@ -1974,7 +1976,7 @@ async function* regression(locale, inviteModule) {
     await flush();
   }
   yield 'event-channel-open';
-  check(picker() && !document.querySelector('.event-wizard').closest('.modal-backdrop').inert,
+  check(picker() && !document.querySelector('.event-wizard').closest('[data-modal-step], .modal-backdrop').inert,
     'The searchable channel dropdown stays inside the same active wizard');
   check(picker().querySelectorAll('[role=option][aria-disabled=false]').length === 1 && !picker().textContent.includes('Forum'),
     'Voice selection lists voice channels only, not text or forum containers');
@@ -1990,7 +1992,7 @@ async function* regression(locale, inviteModule) {
   search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
   check(search.getAttribute('aria-activedescendant') === picker().querySelector('[role=option][aria-disabled=false]').id, 'Search results are reachable with the keyboard');
   search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-  check(!picker() && !document.querySelector('.event-wizard').closest('.modal-backdrop').hidden &&
+  check(!picker() && !document.querySelector('.event-wizard').closest('[data-modal-step], .modal-backdrop').hidden &&
     document.activeElement === channelSelect(), 'Selecting a channel keeps the wizard and restores focus');
   await flush();
   yield 'event-voice';
@@ -2230,13 +2232,13 @@ async function* regression(locale, inviteModule) {
   'The event image trigger shows loading and blocks duplicate native picker requests');
   resolveEventImages();
   await until(() => activeCrop('[data-action=confirm]')?.disabled === false);
-  const eventBatchModal = document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card');
+  const eventBatchModal = document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card');
   for (let index = 0; index < 2; index++) {
     await until(() => activeCrop('[data-action=confirm]')?.disabled === false);
     activeCrop('[data-action=confirm]').click();
     if (index === 0) {
       await until(() => activeCrop('.crop-counter')?.textContent.includes('2'));
-      check(document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card') === eventBatchModal,
+      check(document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card') === eventBatchModal,
         'Selecting multiple event images advances inside one crop modal instead of reopening it');
     }
     await flush();
@@ -2249,7 +2251,7 @@ async function* regression(locale, inviteModule) {
   check(!!eventAdjust, 'Event image editor exposes a later framing adjustment for the active image');
   eventAdjust.click();
   await until(() => activeCrop('[data-action=confirm]')?.disabled === false);
-  check(document.querySelectorAll('.modal-backdrop:not([data-ui-closing]) .crop-modal-card').length === 1,
+  check(document.querySelectorAll(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card').length === 1,
     'Readjusting an event image opens one crop surface over the existing wizard');
   activeCrop('[data-action=confirm]').click();
   await until(() => !document.querySelector('.crop-modal-card'));
@@ -2492,7 +2494,7 @@ async function* regression(locale, inviteModule) {
   document.querySelector('[data-location=channel]').click();
   openChannel();
   picker().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-  check(!picker() && !document.querySelector('.event-wizard').closest('.modal-backdrop').hidden, 'Escape returns from the picker to the wizard');
+  check(!picker() && !document.querySelector('.event-wizard').closest('[data-modal-step], .modal-backdrop').hidden, 'Escape returns from the picker to the wizard');
   await flush();
   openChannel();
   emit('message.COMMUNITY_SNAPSHOT', { ...snapshot, events: [] }, 'history-request');
@@ -2848,8 +2850,8 @@ async function* regression(locale, inviteModule) {
   showCards(['card-b', 'card-c'], ['poll-a', 'poll-b', 'poll-c']);
   const controlsBeforeCancel = calls.filter(call => call.type === 'EVENT_CONTROL').length;
   menuItem(t('community.cancelEvent')).click();
-  await until(() => document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action=confirm]'));
-  document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action=confirm]').click();
+  await until(() => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action=confirm]'));
+  document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action=confirm]').click();
   await until(() => calls.filter(call => call.type === 'EVENT_CONTROL').length > controlsBeforeCancel);
   await flush();
   const cancelControl = calls.filter(call => call.type === 'EVENT_CONTROL').at(-1).payload;
@@ -2957,7 +2959,7 @@ async function* regression(locale, inviteModule) {
       'Focus falls back from the closed dialog to the list title, not to the body or another event');
     document.querySelectorAll('.chat-copy-toast').forEach(toast => toast.remove());
     feed.requestOpenEvent('historic');
-    const linkDialog = () => [...document.querySelectorAll('.modal-backdrop:not([data-ui-closing]) .community-modal')].at(-1);
+    const linkDialog = () => [...document.querySelectorAll(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .community-modal')].at(-1);
     await until(() => linkDialog() && document.querySelector('.chat-copy-toast--danger:not([data-ui-closing])'));
     check(!detail() && !linkDialog().querySelector('[data-event-id]'), 'A link to the deleted event does not bring its old copy back');
     linkDialog().querySelector('[data-community-close]').click();
@@ -3176,7 +3178,7 @@ async function* regression(locale, inviteModule) {
     'When the live action of an open menu closes, the menu closes and focus moves to the list title instead of the card now in its place');
   staleClose.click();
   await flush();
-  check(staleClose && !document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action=confirm]'),
+  check(staleClose && !document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action=confirm]'),
     'An item of that closed menu asks nothing about another live action');
   document.querySelector('.live-action-list-modal [data-community-close]').click();
   await flush();
@@ -4337,7 +4339,7 @@ async function* regression(locale, inviteModule) {
   const pixels = canvas.getContext('2d');
   pixels.fillStyle = 'red'; pixels.fillRect(0, 0, 600, 600);
   pixels.fillStyle = 'blue'; pixels.fillRect(600, 0, 600, 600);
-  const cropControl = selector => document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card')?.querySelector(selector);
+  const cropControl = selector => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card')?.querySelector(selector);
   for (const [shape, width, height] of [['banner', 1000, 400], ['avatar', 512, 512]]) {
     const crop = openImageCropper(canvas.toDataURL(), shape);
     await until(() => cropControl('[data-action=confirm]')?.disabled === false);
@@ -4383,7 +4385,7 @@ async function* regression(locale, inviteModule) {
   await until(() => cropControl('.crop-counter')?.textContent.includes('2'));
   cropControl('[data-action=cancel]').click();
   check(await cancelledBatch === null
-    && !document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card'),
+    && !document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card'),
     'Cancelling one batch image cancels the complete crop session without partial results');
   const pending = [];
   const raceListeners = new Set();

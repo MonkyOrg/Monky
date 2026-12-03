@@ -26,7 +26,7 @@
 }
 
 .miniapp-browser-privacy {
-  height: calc(var(--miniapp-browser-chrome-height) - var(--miniapp-browser-toolbar-height));
+  height: calc(var(--miniapp-browser-chrome-height, var(--miniapp-browser-toolbar-height)) - var(--miniapp-browser-toolbar-height));
   padding: 6px 12px;
   color: var(--text-secondary);
   font-size: 11px;
@@ -43,7 +43,7 @@
   transform: none;
   width: calc(100% - 20px);
   max-width: none;
-  max-height: calc(var(--miniapp-browser-chrome-height) - var(--miniapp-browser-toolbar-height) - 8px);
+  max-height: calc(var(--miniapp-browser-chrome-height, var(--miniapp-browser-toolbar-height)) - var(--miniapp-browser-toolbar-height) - 8px);
   padding: 6px 10px;
   font-size: 12px;
   line-height: 16px;

@@ -263,6 +263,14 @@ export enum MessageType {
   GAME_SHARE_ANSWERED = 'GAME_SHARE_ANSWERED',
   /** Server -> player: the ask is over (answered elsewhere, expired, already sharing), close the prompt (#763). */
   GAME_SHARE_CLOSED = 'GAME_SHARE_CLOSED',
+  /** Client -> server: call the attention of someone in the same voice channel (voice-attention). */
+  VOICE_ATTENTION_SEND = 'VOICE_ATTENTION_SEND',
+  /** Server -> caller: the call reached the person, or they turned the calls off (voice-attention). */
+  VOICE_ATTENTION_SENT = 'VOICE_ATTENTION_SENT',
+  /** Server -> called person: someone in the call wants their attention (voice-attention). */
+  VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
+  /** Client -> server: this device receives attention calls, or not (voice-attention). */
+  VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
   SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
 
   // SFU Client <-> Server Messages (#515)
@@ -448,6 +456,8 @@ export interface AuthConnectPayload {
    * the unknown field, so it is safe to send before negotiation.
    */
   brb?: boolean;
+  /** This device turned "Chamar a atenção" off (voice-attention); dropped the same way by servers without it. */
+  voiceAttentionOff?: boolean;
   /** The user's custom status (custom-status); dropped the same way by servers without it. */
   customStatus?: CustomStatus;
   /**
@@ -1056,6 +1066,31 @@ export interface GameShareAnsweredPayload {
 /** Server -> player: dismiss the prompt for this ask (#763). */
 export interface GameShareClosedPayload {
   shareRequestId: string;
+}
+
+/** Client -> server: "Chamar a atenção" of someone in the same voice channel (voice-attention). */
+export interface VoiceAttentionSendPayload {
+  targetUserId: string;
+}
+
+/**
+ * Server -> caller (voice-attention). `disabled` when every device of the
+ * person in the call turned the calls off; nothing was played then.
+ */
+export interface VoiceAttentionSentPayload {
+  outcome: 'delivered' | 'disabled';
+}
+
+/** Server -> called person: who wants their attention, and in which call (voice-attention). */
+export interface VoiceAttentionReceivedPayload {
+  fromUserId: string;
+  nickname: string;
+  channelId: string;
+}
+
+/** Client -> server: whether this device receives attention calls (voice-attention). */
+export interface VoiceAttentionPreferencePayload {
+  enabled: boolean;
 }
 
 export interface ChannelCreatedPayload {

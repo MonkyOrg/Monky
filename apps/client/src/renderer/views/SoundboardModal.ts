@@ -72,7 +72,7 @@ export class SoundboardModal {
           <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
             <span class="material-symbols-outlined" style="color: var(--accent-primary);" aria-hidden="true">music_note</span>
             <span id="sb-modal-title">Soundboard</span>
-            <span id="sb-sound-count" style="font-size: 11px; background: var(--bg-tertiary); padding: 2px 8px; border-radius: 12px; color: var(--text-muted); font-weight: 500;">
+            <span id="sb-sound-count" style="font-size: 11px; background: var(--bg-tertiary); padding: 2px 8px; border-radius: var(--radius-lg); color: var(--text-muted); font-weight: 500;">
               ${t('common.loading')}
             </span>
             <div class="sb-help-badge" title="${t('soundboard.formatsBadge')}" style="margin-left: 2px;">
@@ -279,7 +279,7 @@ export class SoundboardModal {
                 ${renderFavoriteToggle(soundFavoriteKey(s.filePath), s.name, favoritesStore.isSoundFavorite(s.filePath))}
                 <!-- Play Sound Button -->
                 <button type="button" class="sb-sound-btn" data-filepath="${escapeHtml(s.filePath)}" data-soundname="${escapeHtml(s.name)}" title="${escapeHtml(t('soundboard.playSoundTitle', { name: s.name, size: (s.sizeBytes / 1024).toFixed(0) }))}" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 28px 8px 6px; background: transparent; border: none; color: var(--text-primary); cursor: pointer; text-align: center; outline: none; width: 100%;">
-                  <span class="material-symbols-outlined sb-sound-icon" aria-hidden="true" style="color: var(--accent-primary); font-size: 26px;">${isPlaying ? 'volume_up' : 'play_circle'}</span>
+                  <span class="material-symbols-outlined sb-sound-icon" aria-hidden="true" style="color: var(--accent-primary); font-size: 24px;">${isPlaying ? 'volume_up' : 'play_circle'}</span>
                   <span style="font-size: 12px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; width: 100%; word-break: break-word;">
                     ${escapeHtml(s.name)}
                   </span>
@@ -289,7 +289,7 @@ export class SoundboardModal {
                 <!-- Shortcut Badge or Add Shortcut Button -->
                 <div style="padding: 4px 6px 8px; display: flex; align-items: center; justify-content: center;">
                   ${shortcut && shortcut.display ? `
-                    <div class="sb-shortcut-badge" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.shortcutBadgeTitle', { combo: escapeHtml(shortcut.display) })}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: rgba(88, 101, 242, 0.15); border: 1px solid rgba(88, 101, 242, 0.4); border-radius: 4px; font-family: var(--font-mono); font-size: 10px; color: #ffffff; cursor: pointer; max-width: 100%;">
+                    <div class="sb-shortcut-badge" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.shortcutBadgeTitle', { combo: escapeHtml(shortcut.display) })}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: color-mix(in srgb, var(--accent-primary) 15%, transparent); border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 10px; color: var(--white); cursor: pointer; max-width: 100%;">
                       <span class="material-symbols-outlined" style="font-size: 11px; color: var(--accent-primary);">keyboard</span>
                       <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70px;">${escapeHtml(shortcut.display)}</span>
                       <button type="button" class="sb-btn-remove-shortcut" data-soundname="${escapeHtml(s.name)}" title="${t('soundboard.removeShortcut')}" style="background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; padding: 0; margin-left: 2px;">
@@ -297,7 +297,7 @@ export class SoundboardModal {
                       </button>
                     </div>
                   ` : `
-                    <button type="button" class="sb-btn-add-shortcut" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.addShortcut')}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: transparent; border: 1px dashed var(--border-color); border-radius: 4px; font-size: 10px; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;">
+                    <button type="button" class="sb-btn-add-shortcut" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.addShortcut')}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: transparent; border: 1px dashed var(--border-color); border-radius: var(--radius-sm); font-size: 10px; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;">
                       <span class="material-symbols-outlined" style="font-size: 11px;">keyboard</span>
                       <span>${t('soundboard.shortcut')}</span>
                     </button>
@@ -337,7 +337,7 @@ export class SoundboardModal {
                      below stop the click from reaching it. -->
                 <div style="flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 0;">
                   <div style="width: 28px; height: 28px; border-radius: 50%; background: ${isPlaying ? 'var(--accent-primary)' : 'rgba(255,255,255,0.06)'}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                    <span class="material-symbols-outlined sb-sound-icon" aria-hidden="true" style="color: ${isPlaying ? '#ffffff' : 'var(--accent-primary)'}; font-size: 18px;">${isPlaying ? 'volume_up' : 'play_arrow'}</span>
+                    <span class="material-symbols-outlined sb-sound-icon" aria-hidden="true" style="color: ${isPlaying ? 'var(--white)' : 'var(--accent-primary)'}; font-size: 18px;">${isPlaying ? 'volume_up' : 'play_arrow'}</span>
                   </div>
                   <span style="font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;">
                     ${escapeHtml(s.name)}
@@ -351,7 +351,7 @@ export class SoundboardModal {
                 <!-- Shortcut Badge or Add Shortcut Button -->
                 <div style="display: flex; align-items: center; flex-shrink: 0;">
                   ${shortcut && shortcut.display ? `
-                    <div class="sb-shortcut-badge" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.shortcutBadgeTitle', { combo: escapeHtml(shortcut.display) })}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: rgba(88, 101, 242, 0.15); border: 1px solid rgba(88, 101, 242, 0.4); border-radius: 4px; font-family: var(--font-mono); font-size: 10px; color: #ffffff; cursor: pointer;">
+                    <div class="sb-shortcut-badge" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.shortcutBadgeTitle', { combo: escapeHtml(shortcut.display) })}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: color-mix(in srgb, var(--accent-primary) 15%, transparent); border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 10px; color: var(--white); cursor: pointer;">
                       <span class="material-symbols-outlined" style="font-size: 11px; color: var(--accent-primary);">keyboard</span>
                       <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 80px;">${escapeHtml(shortcut.display)}</span>
                       <button type="button" class="sb-btn-remove-shortcut" data-soundname="${escapeHtml(s.name)}" title="${t('soundboard.removeShortcut')}" style="background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; padding: 0; margin-left: 2px;">
@@ -359,7 +359,7 @@ export class SoundboardModal {
                       </button>
                     </div>
                   ` : `
-                    <button type="button" class="sb-btn-add-shortcut" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.addShortcut')}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: transparent; border: 1px dashed var(--border-color); border-radius: 4px; font-size: 10px; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;">
+                    <button type="button" class="sb-btn-add-shortcut" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.addShortcut')}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: transparent; border: 1px dashed var(--border-color); border-radius: var(--radius-sm); font-size: 10px; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;">
                       <span class="material-symbols-outlined" style="font-size: 11px;">keyboard</span>
                       <span>${t('soundboard.shortcut')}</span>
                     </button>

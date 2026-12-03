@@ -6,7 +6,20 @@ import { clientLog } from './ClientLogService';
 import { createNoiseSuppressor, destroyNoiseSuppressor, type NoiseSuppressorNode } from './NoiseSuppression';
 import { createMicrophoneChain, type MicrophoneChain, type PreparedSuppression } from './voiceCapture/microphoneChain';
 import { microphoneConstraints, type NoiseSuppressionMode } from '../utils/audioPreferences';
+import { captureMicrophone } from './mediaDeviceRecovery';
 import { isVoiceActive, speechLevel } from '../audio/voiceActivity';
+
+/** Who reported the push-to-talk key held: the focused window, or the global hook that sees it anywhere. */
+type PttSource = 'window' | 'global';
+
+/**
+ * How often voice activity reads the level. Voice activity also opens transmission, so a
+ * short period keeps the first syllable from being clipped while detection catches up.
+ */
+const VAD_POLL_MS = 20;
+/** Silence before voice activity stops transmitting: the tail keeps word endings and short pauses. */
+const VOICE_RELEASE_MS = 250;
+const VOICE_RELEASE_POLLS = Math.ceil(VOICE_RELEASE_MS / VAD_POLL_MS);
 
 export class AudioProcessor {
   private rawMicStream: MediaStream | null = null;
@@ -23,7 +36,8 @@ export class AudioProcessor {
   private isDeafened: boolean = voiceStore.getEffectiveDeafened();
 
   private isPttActive: boolean = false;
-  private isPttPressed: boolean = false;
+  /** Every source still holding the key: the release tail starts when the last one lets go. */
+  private pttSources = new Set<PttSource>();
   private inputMode = settingsStore.inputMode;
   private pttReleaseTimeout: ReturnType<typeof setTimeout> | null = null;
   private unbindPttEvents: Array<() => void> = [];
@@ -34,9 +48,15 @@ export class AudioProcessor {
   private graphReady = false;
   private microphonePublicationPending = false;
   private initialized = false;
+  /** The saved microphone the person was last told is missing. */
+  private announcedFallback: string | null = null;
 
   private get audioContext(): AudioContext | null {
     return this.chain?.context ?? null;
+  }
+
+  private get isPttPressed(): boolean {
+    return this.pttSources.size > 0;
   }
 
   private get analyser(): AnalyserNode | null {
@@ -62,9 +82,8 @@ export class AudioProcessor {
 
     let rawStream: MediaStream;
     try {
-      rawStream = await navigator.mediaDevices.getUserMedia({
-        audio: microphoneConstraints(targetDeviceId, settingsStore.noiseSuppressionMode), video: false,
-      });
+      rawStream = await captureMicrophone(targetDeviceId, settingsStore.noiseSuppressionMode);
+      if (this.announcedFallback === targetDeviceId) this.announcedFallback = null;
     } catch (err: unknown) {
       if (generation !== this.captureGeneration) throw new DOMException('Microphone startup was cancelled', 'AbortError');
       if (targetDeviceId) {
@@ -80,6 +99,11 @@ export class AudioProcessor {
         rawStream = await navigator.mediaDevices.getUserMedia({
           audio: microphoneConstraints('', settingsStore.noiseSuppressionMode), video: false,
         });
+        // Said once per missing choice, so the call does not silently use another microphone.
+        if (generation === this.captureGeneration && this.announcedFallback !== targetDeviceId) {
+          this.announcedFallback = targetDeviceId;
+          appEvents.emit('voice.microphone_fallback');
+        }
       } else {
         throw err;
       }
@@ -111,14 +135,17 @@ export class AudioProcessor {
   private bindMicrophoneTracks(): void {
     this.unbindMicrophoneEvents.forEach((unbind) => unbind());
     this.unbindMicrophoneEvents = [];
-    const tracks = new Set([
-      ...(this.rawMicStream?.getAudioTracks() ?? []),
-      ...(this.localStream?.getAudioTracks() ?? []),
-    ]);
+    const physical = new Set(this.rawMicStream?.getAudioTracks() ?? []);
+    const tracks = new Set([...physical, ...(this.localStream?.getAudioTracks() ?? [])]);
     for (const track of tracks) {
       const onEnded = () => {
         this.resetPttState();
         this.applyTrackEnabled();
+        // stop() never fires `ended`: this is the device going away (unplugged, disabled by the system).
+        if (physical.has(track) && voiceStore.currentVoiceChannelId) {
+          clientLog.warn('AUDIO', 'The microphone ended during the call');
+          appEvents.emit('audio.microphone_lost');
+        }
       };
       track.addEventListener('ended', onEnded);
       this.unbindMicrophoneEvents.push(() => track.removeEventListener('ended', onEnded));
@@ -258,6 +285,7 @@ export class AudioProcessor {
     this.chain?.destroy();
     const chain: MicrophoneChain = createMicrophoneChain(rawStream, {
       volume: settingsStore.inputVolume,
+      gate: this.transmitsVoice(),
       onFailure: () => this.handleProcessingFailure(chain),
     });
     this.chain = chain;
@@ -287,7 +315,7 @@ export class AudioProcessor {
 
   private initPtt(): void {
     if (window.api?.onPttStateChanged) {
-      const unbind = window.api.onPttStateChanged((active) => this.handlePttState(active));
+      const unbind = window.api.onPttStateChanged((active) => this.handlePttState(active, 'global'));
       this.unbindPttEvents.push(unbind);
     }
 
@@ -323,7 +351,7 @@ export class AudioProcessor {
         return;
       }
       if (e.code === settingsStore.pttKey.code || e.key === settingsStore.pttKey.code) {
-        this.handlePttState(true);
+        this.handlePttState(true, 'window');
       }
     };
 
@@ -331,7 +359,7 @@ export class AudioProcessor {
       if (settingsStore.inputMode !== 'push_to_talk') return;
       if (!settingsStore.pttKey || settingsStore.pttKey.keyType !== 'keyboard') return;
       if (e.code === settingsStore.pttKey.code || e.key === settingsStore.pttKey.code) {
-        this.handlePttState(false);
+        this.handlePttState(false, 'window');
       }
     };
 
@@ -342,7 +370,7 @@ export class AudioProcessor {
       if (e.button === 1) button = 3;
       else if (e.button === 2) button = 2;
       if (settingsStore.pttKey.mouseButton === button) {
-        this.handlePttState(true);
+        this.handlePttState(true, 'window');
       }
     };
 
@@ -353,20 +381,26 @@ export class AudioProcessor {
       if (e.button === 1) button = 3;
       else if (e.button === 2) button = 2;
       if (settingsStore.pttKey.mouseButton === button) {
-        this.handlePttState(false);
+        this.handlePttState(false, 'window');
       }
     };
+
+    // A key released after the window lost focus never reaches it: only the global hook,
+    // when it runs, can still report that release.
+    const handleWindowBlur = () => this.handlePttState(false, 'window');
 
     window.addEventListener('keydown', handleWindowKeyDown, true);
     window.addEventListener('keyup', handleWindowKeyUp, true);
     window.addEventListener('mousedown', handleWindowMouseDown, true);
     window.addEventListener('mouseup', handleWindowMouseUp, true);
+    window.addEventListener('blur', handleWindowBlur);
 
     this.unbindPttEvents.push(() => {
       window.removeEventListener('keydown', handleWindowKeyDown, true);
       window.removeEventListener('keyup', handleWindowKeyUp, true);
       window.removeEventListener('mousedown', handleWindowMouseDown, true);
       window.removeEventListener('mouseup', handleWindowMouseUp, true);
+      window.removeEventListener('blur', handleWindowBlur);
     });
 
     this.syncPttConfig();
@@ -382,7 +416,7 @@ export class AudioProcessor {
     });
   }
 
-  public handlePttState(active: boolean): void {
+  public handlePttState(active: boolean, source: PttSource = 'global'): void {
     if (settingsStore.inputMode !== 'push_to_talk'
       || !this.isMicrophonePermitted()) {
       this.resetPttState();
@@ -391,7 +425,7 @@ export class AudioProcessor {
     }
 
     if (active) {
-      this.isPttPressed = true;
+      this.pttSources.add(source);
       if (this.pttReleaseTimeout) {
         clearTimeout(this.pttReleaseTimeout);
         this.pttReleaseTimeout = null;
@@ -402,10 +436,10 @@ export class AudioProcessor {
       this.setSpeaking(true);
       if (newlyActive && voiceStore.microphoneOpen) soundEffects.playPttTone(true);
     } else {
-      // Native and focused-window handlers can report the same release.
-      // Only the first release starts the tail; duplicates must not extend it.
-      if (this.isPttPressed) {
-        this.isPttPressed = false;
+      // Native and focused-window handlers can report the same release, and a
+      // source that never saw the press (or already let go) reports nothing new.
+      // Only the last holder's release starts the tail; duplicates must not extend it.
+      if (this.pttSources.delete(source) && !this.isPttPressed) {
         this.applyTrackEnabled();
         const delay = Math.max(0, settingsStore.pttReleaseDelay || 0);
         this.pttReleaseTimeout = setTimeout(() => {
@@ -425,7 +459,7 @@ export class AudioProcessor {
   private resetPttState(): void {
     if (this.pttReleaseTimeout) clearTimeout(this.pttReleaseTimeout);
     this.pttReleaseTimeout = null;
-    this.isPttPressed = false;
+    this.pttSources.clear();
     this.isPttActive = false;
     if (this.inputMode === 'push_to_talk') this.setSpeaking(false);
   }
@@ -482,6 +516,8 @@ export class AudioProcessor {
       });
     }
     this.publishMicrophoneState();
+    // A change of input mode moves the gate even when speaking did not change.
+    this.chain?.setGate(this.transmitsVoice());
   }
 
   public async setNoiseSuppression(mode: NoiseSuppressionMode, signal?: AbortSignal): Promise<void> {
@@ -589,12 +625,17 @@ export class AudioProcessor {
         }
       } else {
         silenceCounter++;
-        // 4 cycles (~200ms) of silence before turning off to avoid jitter between words
-        if (silenceCounter > 4 && this.isSpeaking) {
+        // Speaking also gates what is sent: a short tail of silence keeps word endings and pauses.
+        if (silenceCounter >= VOICE_RELEASE_POLLS && this.isSpeaking) {
           this.setSpeaking(false);
         }
       }
-    }, 50);
+    }, VAD_POLL_MS);
+  }
+
+  /** Voice activity transmits only while speaking; push-to-talk opens and closes the tracks themselves. */
+  private transmitsVoice(): boolean {
+    return settingsStore.inputMode !== 'voice_activity' || this.isSpeaking;
   }
 
   private setSpeaking(speaking: boolean): void {
@@ -604,6 +645,7 @@ export class AudioProcessor {
       this.isSpeaking = active;
       appEvents.emit('local.speaking', active);
     }
+    this.chain?.setGate(this.transmitsVoice());
   }
 
   public setMuted(muted: boolean): void {
@@ -632,6 +674,12 @@ export class AudioProcessor {
 
   public getRawMicrophoneStream(): MediaStream | null {
     return this.rawMicStream;
+  }
+
+  /** The call's capture exists but its physical microphone ended (unplugged, disabled by the system). */
+  public hasLostMicrophone(): boolean {
+    return this.rawMicStream !== null
+      && !this.rawMicStream.getAudioTracks().some((track) => track.readyState === 'live');
   }
 
   /**

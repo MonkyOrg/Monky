@@ -31,6 +31,9 @@ export const LIMITS = {
   // how long the same person waits before asking the same player again.
   GAME_SHARE_REQUEST_TIMEOUT_MS: 30_000,
   GAME_SHARE_REQUEST_COOLDOWN_MS: 60_000,
+  // "Chamar a atenção" (voice-attention): how long the same person waits before
+  // calling the same person again, so the cue cannot be turned into a siren.
+  VOICE_ATTENTION_COOLDOWN_MS: 10_000,
   MAX_AVATAR_SIZE: 5 * 1024 * 1024, // 5 MB
   MAX_USERS_DEFAULT: 20,
   // Sentinel stored in `max_users` when the owner chose not to cap membership

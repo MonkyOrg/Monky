@@ -5,8 +5,10 @@ import {
   cycleScreenRotation,
   nextScreenRotation,
   quarterTurnBox,
+  renderScreenRotateButton,
   screenRotationFor,
   screenRotationTransform,
+  syncScreenRotations,
 } from '../src/renderer/views/stage/StageScreenRotate';
 
 test('each tap turns a screen 90° and wraps back to upright', () => {
@@ -69,4 +71,32 @@ test('applyScreenRotation sizes the swapped box and clears it when upright again
   assert.equal(video.style.width, '');
   assert.equal(video.style.height, '');
   assert.equal(video.style.transform, '');
+});
+
+test('a turn keeps the stage card markup unchanged; the pressed state is synced in place', () => {
+  const key = 'session:screen:share-card';
+  const before = renderScreenRotateButton(key).toString();
+  cycleScreenRotation(key);
+  // The stage rebuilds a card whose markup changed, dropping its fullscreen and zoom.
+  assert.equal(renderScreenRotateButton(key).toString(), before);
+
+  const video = {
+    dataset: { videoTileKey: key } as DOMStringMap,
+    style: { transform: '', objectFit: '', width: '', height: '', left: '', top: '', right: '', bottom: '' },
+    closest: () => null,
+  };
+  const attributes = new Map<string, string>([['aria-pressed', 'false']]);
+  const button = {
+    dataset: { screenRotate: key } as DOMStringMap,
+    getAttribute: (name: string) => attributes.get(name) ?? null,
+    setAttribute: (name: string, value: string) => { attributes.set(name, value); },
+  };
+  const root = {
+    querySelectorAll: (selector: string) => selector.startsWith('video') ? [video] : [button],
+  };
+  syncScreenRotations(root as unknown as HTMLElement);
+  assert.equal(attributes.get('aria-pressed'), 'true');
+  while (screenRotationFor(key) !== 0) cycleScreenRotation(key);
+  syncScreenRotations(root as unknown as HTMLElement);
+  assert.equal(attributes.get('aria-pressed'), 'false');
 });

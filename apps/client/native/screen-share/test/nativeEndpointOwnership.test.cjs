@@ -828,6 +828,67 @@ test('P2P CONTROL resolves on enqueue, before its acknowledgement, and a failed 
   assert.equal(deliveries.length, 2);
 });
 
+// A viewer that stops while its P2P peer is still being created, then watches the same pipeline again.
+async function reconnectAfterCancelledConnect(t, { closeDuring }) {
+  const f = fixture({ role: 'publish', mode: 'p2p' });
+  t.after(async () => { f.finish({ closed: true }); await f.endpoint.close(); });
+  await f.endpoint.ready;
+  const gates = { connect: Promise.withResolvers(), configure: Promise.withResolvers() };
+  const reached = { connect: Promise.withResolvers(), configure: Promise.withResolvers() };
+  const received = [];
+  let peerId = 0;
+  t.mock.method(f.endpoint.broker, 'connect', async () => {
+    reached.connect.resolve();
+    await gates.connect.promise;
+    return ++peerId;
+  });
+  t.mock.method(f.endpoint.broker, 'closePeer', async () => {});
+  t.mock.method(f.endpoint.broker, 'receive', async (remote, control) => {
+    received.push(control.connectionId);
+    return { accepted: true };
+  });
+  const request = f.engine.request;
+  t.mock.method(f.engine, 'request', async (id, operation, ...rest) => {
+    if (operation !== 'peer.configureBitrate') return request(id, operation, ...rest);
+    reached.configure.resolve();
+    await gates.configure.promise;
+    return {};
+  });
+  const pair = (connectionId, generation) => ({ connectionId, generation, iceServers: [] });
+  const first = f.endpoint.connectPeer('viewer', pair('pair-1', 1));
+  if (closeDuring === 'configure') gates.connect.resolve();
+  await reached[closeDuring].promise;
+  const closed = f.endpoint.closePeer('viewer');
+  gates.connect.resolve();
+  gates.configure.resolve();
+  await assert.rejects(first, { name: 'AbortError' });
+  await closed;
+  gates.configure = Promise.withResolvers();
+  const second = f.endpoint.connectPeer('viewer', pair('pair-2', 2));
+  const control = f.endpoint.receiveControl('viewer', { protocol: 'monky-native-screen-p2p', version: 1,
+    callId: f.endpoint.source.instanceId, channelId: 'channel', connectionId: 'pair-2', generation: 2,
+    type: 'ice', turn: 1, candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex: 0 });
+  return { f, gates, received, second, control };
+}
+
+test('a P2P connect cancelled before it returned leaves no refused readiness for the next connection', async t => {
+  const { gates, received, second, control } = await reconnectAfterCancelledConnect(t, { closeDuring: 'connect' });
+  gates.configure.resolve();
+  assert.equal(await second, 2);
+  assert.deepEqual(await control, { accepted: true }, 'The new pair\'s CONTROL reaches its broker.');
+  assert.deepEqual(received, ['pair-2']);
+});
+
+test('preparation of a closed P2P connect cannot admit CONTROL before the next connection is prepared', async t => {
+  const { gates, received, second, control } = await reconnectAfterCancelledConnect(t, { closeDuring: 'configure' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(received, [], 'CONTROL waits for the new peer\'s own preparation.');
+  gates.configure.resolve();
+  assert.equal(await second, 2);
+  assert.deepEqual(await control, { accepted: true });
+  assert.deepEqual(received, ['pair-2']);
+});
+
 for (const mode of ['p2p', 'sfu']) {
   test(`${mode}: an output-device change or repeated mute and volume do not renegotiate the audio Watch`, async t => {
     const f = fixture({ role: 'receive', mode, audio: true });
