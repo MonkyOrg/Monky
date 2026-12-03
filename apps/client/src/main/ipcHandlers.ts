@@ -16,7 +16,7 @@ import { OverlayManager } from './overlayManager';
 import { ScreenPictureInPictureWindows } from './screenPictureInPictureWindow';
 import { registerEventCalendarIpc } from './serverEventCalendarIpc';
 import type { ServerManager } from './serverManager';
-import { SteamPresence } from './steamPresence';
+import { createDesktopGamePresence, executableIconDataUrl } from './gamePresence/desktop';
 import type { TaskbarCallControls } from './taskbarCallControls';
 import type { TrayManager } from './trayManager';
 import { registerUpdaterIpc } from './updater';
@@ -25,6 +25,7 @@ import { registerAutomationIpc } from './ipc/automationIpc';
 import { registerClientLogIpc } from './ipc/clientLogIpc';
 import { DesktopSourceCatalog, registerDesktopSourcesIpc, windowsDesktopSources } from './ipc/desktopSourcesIpc';
 import { registerFilesIpc } from './ipc/filesIpc';
+import { registerGamePresenceIpc } from './ipc/gamePresenceIpc';
 import { registerHostedServerIpc } from './ipc/hostedServerIpc';
 import { registerIdentityIpc } from './ipc/identityIpc';
 import { registerMediaFoldersIpc } from './ipc/mediaFoldersIpc';
@@ -102,10 +103,11 @@ export function setupIpcHandlers(
     createLocalExecutionService(mainWindow, app.getPath('userData'), notifications, tools => { localTools = tools; }));
 
   // Presença de jogo (#675): só roda quando a pessoa liga nas configurações.
-  const steamPresence = new SteamPresence(activity => registry.send('main', 'game-presence:changed', activity));
-  registry.onDispose(() => steamPresence.stop());
+  const gamePresence = createDesktopGamePresence(activity => registry.send('main', 'game-presence:changed', activity));
+  registry.onDispose(() => gamePresence.stop());
+  registerGamePresenceIpc(registry, { presence: gamePresence, iconDataUrl: executableIconDataUrl });
   registerAppIpc(registry, {
-    trayManager, taskbarCallControls: options?.taskbarCallControls, setMinimizeToTray: options?.setMinimizeToTray, steamPresence,
+    trayManager, taskbarCallControls: options?.taskbarCallControls, setMinimizeToTray: options?.setMinimizeToTray,
   });
   if (options?.clientLogger) registerClientLogIpc(registry, options.clientLogger);
 
@@ -114,7 +116,7 @@ export function setupIpcHandlers(
     nativeSources: windowsDesktopSources(isExcluded), isExcluded, logger: options?.clientLogger,
   });
   registerDesktopSourcesIpc(registry, {
-    window: mainWindow, catalog: desktopSources, gameFolders: () => steamPresence.currentGameFolders(),
+    window: mainWindow, catalog: desktopSources, gameTarget: () => gamePresence.currentGameTarget(),
   });
   const nativeScreenSharing = registerNativeScreenSharingIpc(registry, {
     window: mainWindow, resolveSource: (sourceId, kind) => desktopSources.resolveTarget(sourceId, kind), logger: options?.clientLogger,

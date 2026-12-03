@@ -33,7 +33,8 @@ export function canAskToWatchGame(context: AskToWatchContext): boolean {
  * game closed and opened again gets a new key, and the row is rebuilt for it.
  */
 export function gameSessionKey(activity: UserActivity): string {
-  return `${activity.source}:${activity.appId}:${activity.startedAt}`;
+  const game = activity.source === 'steam' ? activity.appId : activity.name;
+  return `${activity.source}:${game}:${activity.startedAt}`;
 }
 
 export interface SuggestShareContext {

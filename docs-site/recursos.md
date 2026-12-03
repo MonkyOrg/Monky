@@ -19,7 +19,8 @@ Windows e macOS; não é preciso programar ou instalar um bot para conversar.
 - **Vídeo:** câmera, efeitos de fundo e compartilhamento de tela/janela;
   imagem e som do compartilhamento só são recebidos quando você escolhe
   assistir. O áudio disponível depende da plataforma e da fonte.
-- **Jogos:** no Windows, mostre o jogo aberto na Steam e transmita só a janela
+- **Jogos:** no Windows, mostre o jogo aberto, da Steam, de outras lojas ou
+  adicionado por você, e transmita só a janela
   dele com um clique; quem está na chamada pode pedir para ver a partida.
 - **Chamar a atenção:** toque um som no Monky de quem está mutado na sua
   chamada, mesmo com o áudio dela desligado.

@@ -470,6 +470,10 @@ export function createWebPlatformApi(): PlatformApi {
     onPttCaptured: never,
     setGamePresenceEnabled: done,
     getCurrentGameActivity: () => Promise.resolve(null),
+    listCustomGames: () => Promise.resolve([]),
+    listGameCandidates: () => Promise.resolve([]),
+    addCustomGame: unsupported('Game presence'),
+    removeCustomGame: () => Promise.resolve([]),
     getSystemIdleSeconds: () => Promise.resolve(0),
     onGamePresenceChanged: never,
 

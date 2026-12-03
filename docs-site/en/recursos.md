@@ -19,7 +19,8 @@ and macOS; you do not need to program or install a bot to talk.
 - **Video:** camera, background effects and screen/window sharing; shared
   video and sound are received only when you choose to watch. Available
   audio depends on the platform and source.
-- **Games:** on Windows, show the game open on Steam and stream only its window
+- **Games:** on Windows, show the open game, from Steam, other stores or added
+  by you, and stream only its window
   in one click; people in the call can ask to watch the match.
 - **Get their attention:** play a sound on the Monky of someone muted in your
   call, even with their audio off.

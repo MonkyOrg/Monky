@@ -35,7 +35,7 @@ function fixture() {
   const ipc = fakeIpcMain();
   const contents = { mainFrame: {}, isDestroyed: () => false };
   const registry = new IpcRegistry(ipc, { main: () => contents, overlay: () => null });
-  registerAppIpc(registry, { steamPresence: { setEnabled() {}, getCurrent: () => null } });
+  registerAppIpc(registry, {});
   const event = { sender: contents, senderFrame: contents.mainFrame };
   const call = (channel, ...args) => ipc.handlers.get(channel)(event, ...args);
   return { call, sockets, opened, registry, ipc };

@@ -203,7 +203,7 @@ mostrar uma contagem desatualizada. A prévia local não conta como espectador.
 
 ### Compartilhar um jogo {#compartilhar-um-jogo}
 
-No Windows, com um jogo da Steam aberto e você em um canal de voz, o Monky
+No Windows, com um jogo reconhecido aberto e você em um canal de voz, o Monky
 mostra acima dos seus controles um atalho com o nome do jogo. **Compartilhar**
 pede uma confirmação e transmite só a janela do jogo, com o áudio dele, para
 quem está no canal; **Parar** encerra. O atalho depende de **Sugerir compartilhar o jogo**, em

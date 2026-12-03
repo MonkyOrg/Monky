@@ -201,7 +201,7 @@ The local preview is not counted as a viewer.
 
 ### Sharing a game {#sharing-a-game}
 
-On Windows, with a Steam game open and you in a voice channel, Monky shows a
+On Windows, with a recognized game open and you in a voice channel, Monky shows a
 shortcut with the game's name above your controls. **Share** asks for
 confirmation and streams only the game window, with its audio, to the people
 in the channel; **Stop** ends it.

@@ -52,17 +52,32 @@ this limit and cannot send you larger files. See
 
 ### Game activity
 
-On Windows, Monky recognizes the game open on **Steam**. That is all for now:
-games from other stores or launchers (Epic, Riot, Battle.net, EA, Ubisoft,
-GOG) and games opened outside Steam do not show up, and game activity does not
-work on macOS. Only the game's name and icon leave your computer; the process
-list and executable paths stay on it.
+On Windows, Monky recognizes the open game in four ways, in this order:
+
+1. Through **Steam**, which reports the game it launched.
+2. Through the games you added by hand, under **Added games**.
+3. Through the data **Epic**, **GOG**, **EA app**, **Ubisoft Connect**,
+   **Battle.net** and **Xbox** keep on the computer about the games they
+   installed. For Xbox, only games installed in the `XboxGames` folder.
+4. Through a list of known games, which links an executable's name to the
+   game's name.
+
+A game none of these recognizes does not show up until you add it. Game
+activity does not work on macOS. Only the game's name, icon and start time
+leave your computer; the program list, the store and the executable paths stay
+on it.
 
 - **Show the game I am playing** (off by default): people in your servers see
   the game when they click you and in the voice channel list.
 - **Suggest sharing my game** (on by default): in a voice channel, shows a
   shortcut above your controls to stream the game. Works even without showing
   the game to others.
+- **Added games**: with the game open, click **Add game**, choose its program
+  in the list of open windows and give it a name. Others see the name while the
+  program is open. The list stays on this computer only.
+
+People on an earlier version of Monky see the game by name, with the generic
+icon. On a server that was not updated yet, only Steam games show up.
 
 See [Sharing a game](/en/usando-o-app#sharing-a-game).
 

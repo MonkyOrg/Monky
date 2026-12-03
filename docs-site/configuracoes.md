@@ -54,17 +54,34 @@ amigos veem esse limite e não conseguem enviar arquivos maiores. Veja
 
 ### Atividade de jogo
 
-No Windows, o Monky reconhece o jogo aberto na **Steam**. Por enquanto é só
-isso: jogos de outras lojas ou launchers (Epic, Riot, Battle.net, EA, Ubisoft,
-GOG) e jogos abertos fora da Steam não aparecem, e no macOS a atividade de jogo
-não funciona. Só o nome e o ícone do jogo saem do seu computador; a lista de
-processos e os caminhos dos executáveis ficam nele.
+No Windows, o Monky reconhece o jogo aberto de quatro jeitos, nesta ordem:
+
+1. Pela **Steam**, que informa o jogo que ela abriu.
+2. Pelos jogos que você adicionou à mão, em **Jogos adicionados**.
+3. Pelos dados que **Epic**, **GOG**, **EA app**, **Ubisoft Connect**,
+   **Battle.net** e **Xbox** guardam no computador sobre os jogos que
+   instalaram. Do Xbox, só os jogos instalados na pasta `XboxGames`.
+4. Por uma lista de jogos conhecidos, que liga o nome do executável ao nome do
+   jogo.
+
+Um jogo que nenhum desses caminhos reconhece não aparece até você adicioná-lo.
+No macOS, a atividade de jogo não funciona. Só o nome, o ícone e o início do
+jogo saem do seu computador; a lista de programas, a loja e os caminhos dos
+executáveis ficam nele.
 
 - **Mostrar o jogo que estou jogando** (desligado por padrão): quem está nos
   seus servidores vê o jogo ao clicar em você e na lista do canal de voz.
 - **Sugerir compartilhar o jogo** (ligado por padrão): em um canal de voz,
   mostra acima dos seus controles um atalho para transmitir o jogo. Funciona
   mesmo sem mostrar o jogo para os outros.
+- **Jogos adicionados**: com o jogo aberto, clique em **Adicionar jogo**,
+  escolha o programa dele na lista de janelas abertas e dê um nome. O nome
+  aparece para os outros enquanto o programa estiver aberto. A lista fica só
+  neste computador.
+
+Pessoas com uma versão anterior do Monky veem o jogo pelo nome, com o ícone
+genérico. Num servidor que ainda não foi atualizado, só os jogos da Steam
+aparecem.
 
 Veja [Compartilhar um jogo](/usando-o-app#compartilhar-um-jogo).
 

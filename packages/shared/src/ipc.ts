@@ -463,6 +463,34 @@ export interface ServerProbeResult {
   reason: 'online' | 'refused' | 'timeout' | 'unreachable';
 }
 
+/** A game the person added by hand (#675). Only the file name crosses IPC; the path stays in Main. */
+export interface CustomGameSummary {
+  id: string;
+  name: string;
+  executable: string;
+}
+
+/**
+ * A program with an open window, offered when adding a game by hand. `id` is a
+ * one-off token Main resolves back to the program, so the renderer never names
+ * a path itself.
+ */
+export interface GameCandidate {
+  id: string;
+  /** The window's title, empty when it has none. */
+  title: string;
+  /** File name of the executable. */
+  executable: string;
+  iconDataUrl?: string;
+  /** Title Monky already recognises it under, when it does. */
+  detectedName?: string;
+}
+
+export type AddCustomGameResult =
+  | { ok: true; games: CustomGameSummary[] }
+  /** expired: the list of programs was refreshed or is too old; full: the list holds its maximum. */
+  | { ok: false; reason: 'expired' | 'invalid-name' | 'full' };
+
 /**
  * Call state the renderer reports to the system shell: the tray icon and menu,
  * and the call buttons on the Windows taskbar thumbnail.
@@ -1038,6 +1066,10 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   // Presença de jogo (#675)
   'game-presence:set-enabled': { args: [enabled: boolean]; returnType: void };
   'game-presence:get-current': { args: []; returnType: UserActivity | null };
+  'game-presence:list-custom': { args: []; returnType: CustomGameSummary[] };
+  'game-presence:list-candidates': { args: []; returnType: GameCandidate[] };
+  'game-presence:add-custom': { args: [candidateId: string, name: string]; returnType: AddCustomGameResult };
+  'game-presence:remove-custom': { args: [id: string]; returnType: CustomGameSummary[] };
   /** Window source ids of the running game, for sharing it from the suggestion (#763). */
   'game-share:find-windows': { args: []; returnType: string[] };
   /** Seconds since the last keyboard or mouse input anywhere in the system, for the AFK channel. */
