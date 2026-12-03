@@ -57,6 +57,10 @@
   --white: #ffffff;
   --black: #000000;
 
+  /* Secondary buttons: a translucent tone that lifts off any surface, cards included. */
+  --btn-tonal-bg: color-mix(in srgb, var(--white) 8%, transparent);
+  --btn-tonal-bg-hover: color-mix(in srgb, var(--white) 12%, transparent);
+
   /* Code blocks and command snippets (highlight.js and the tutorials). */
   --code-comment: #7d8590;
   --code-keyword: #ff7b72;

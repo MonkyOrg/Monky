@@ -212,14 +212,17 @@
   background-color: var(--accent-hover);
 }
 
+/* Translucent so the button always sits one step above whatever surface holds it,
+   including cards that share --bg-card. */
 .btn-secondary {
-  background-color: var(--bg-card);
+  background-color: var(--btn-tonal-bg);
   color: var(--text-primary);
-  border: 1px solid var(--border-color);
+  /* Transparent border keeps the size it had with the old visible border. */
+  border: 1px solid transparent;
 }
 
 .btn-secondary:hover {
-  background-color: var(--bg-card-hover);
+  background-color: var(--btn-tonal-bg-hover);
 }
 
 .btn-danger {
