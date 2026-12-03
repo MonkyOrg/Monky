@@ -307,6 +307,13 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       (await import('../views/ServerSettingsModal')).serverSettingsModal.open('general');
       if (!document.querySelector('.server-settings-modal-card')) throw new Error('The real server-settings UI did not open.');
     }
+    if (config.joinVoice) {
+      await joinCallOnSession(session.key, voice.id);
+      await until(() => voiceStore.currentVoiceChannelId === voice.id, 'prepared voice channel', owner.signal);
+      report.voiceChannelId = voice.id;
+      report.muted = voiceStore.isMuted;
+      if (!report.muted) throw new Error('Prepared QA must join voice with its microphone muted.');
+    }
     if (session.client.getStatus() !== 'CONNECTED') throw new Error('The QA session disconnected during preparation.');
     if (config.scenario === 'voice' || config.scenario === 'voice-receive' || config.scenario === 'music') {
       const current = webRtcManager.getVoiceStatus();

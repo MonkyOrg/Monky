@@ -171,7 +171,7 @@ and the installed application are unchanged. No installed profile is copied.
 
 | Scenario | Preconfigured | Deliberately left to test |
 |---|---|---|
-| `connected` (default) | Fresh identity, real first-owner authentication, channels and sample message | The chat feature under test |
+| `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
 | `empty-forum` | Empty forum and chat, 20 members including you, 10 roles including built-ins, and events enabled | Empty thread search and scrolling members/roles in private visibility |
 | `server-settings` | Connected owner and the real General settings panel | Editing/applying settings |
 | `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; the labeled fixture is not production music |
@@ -193,6 +193,7 @@ npm run qa -- music --bot-root="C:\Projects\MonkyBot"
 npm run qa -- connected --smoke
 npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projects\MonkyBot"
+npm run qa -- connected --two-clients --in-voice
 ```
 
 `--bot=fixture` is an explicitly labeled SDK fixture, never a MonkyBot substitute.
@@ -226,6 +227,11 @@ both windows to test `/browser`: the caller controls the site and the other sees
 its image, without remote control. The launcher neither runs the command nor grants
 local consent. Closing one window leaves the other open to check host departure;
 closing both or pressing `Ctrl+C` stops the server and bot and deletes both profiles.
+
+`--in-voice` (only with `connected`) puts every instance in the first voice room
+with its microphone muted before **QA_READY**, so call-only actions (disconnecting
+or moving a member, getting their attention, per-person volume) are ready to test
+right away. With `--two-clients`, owner and member are in the same call.
 
 Wait for **QA_READY**, not merely a visible window. The launcher checks that the
 window is visible in interactive mode and hidden with `--smoke`. Server health, authentication,
