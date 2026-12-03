@@ -669,16 +669,20 @@ export const voiceAttentionPreferenceSchema = z.object({
   enabled: z.boolean(),
 }).strict();
 
+export const softMuteActionSchema = z.enum(['mute', 'deafen']);
+
 export const adminSoftMuteUserSchema = z.object({
   targetUserId: messageReferenceSchema,
+  action: softMuteActionSchema,
 }).strict();
 
 export const adminSoftMuteResultSchema = z.object({
-  outcome: z.enum(['muted', 'already-muted']),
+  outcome: z.enum(['applied', 'already']),
 });
 
 export const voiceSoftMutedSchema = z.object({
   fromUserId: messageReferenceSchema,
   nickname: z.string(),
   channelId: messageReferenceSchema,
+  action: softMuteActionSchema,
 });

@@ -510,6 +510,10 @@ if (!process.versions.electron) {
     assert.equal(await run(aliceWindow, `[...document.querySelectorAll("[data-bot-screen-id]")].map(tile =>
       tile.dataset.botScreenId + ":" + tile.querySelector(".stage-card-controls").hidden).sort().join()`),
     'fourth:true,game:false,second:false,third:true', 'Only open views, which can play audio, offer a volume control');
+    // Strip cards carry no controls: the screen joins the focus to show its volume beside the miniapp's.
+    await run(aliceWindow, 'document.querySelector("#stage-participants-area .stage-mini-card[data-kind=screen]").click()');
+    await waitFor(() => run(aliceWindow, '!!document.querySelector("#stage-participants-area .stage-focused-main[data-kind=screen] .stage-volume-wrapper")'),
+      'screen joining the miniapp in focus');
     assert.deepEqual(await run(aliceWindow, `(() => {
       const shape = wrapper => JSON.stringify([...wrapper.querySelectorAll("*")]
         .map(node => node.tagName + "." + [...node.classList].sort().join(".")).sort());
@@ -529,7 +533,7 @@ if (!process.versions.electron) {
       return tile.classList.contains("stage-mini-card") &&
         getComputedStyle(tile.querySelector(".stage-card-controls")).display !== "none" &&
         getComputedStyle(tile.querySelector(".stage-volume-btn")).display !== "none";
-    })()`), true, 'Like screen share thumbnails, a filmstrip miniapp keeps its volume button');
+    })()`), true, 'A filmstrip miniapp keeps its volume button: its audio plays on while it waits there');
     const second = await gameFrame(aliceWindow, 'second');
     for (const frame of [alice, second]) {
       assert.deepEqual(await frame.executeJavaScript(probeVolume), [0.8, 0.8], 'An unadjusted miniapp keeps its own levels');
@@ -666,7 +670,7 @@ if (!process.versions.electron) {
     await waitFor(async () => await run(aliceWindow, `document.querySelector(${screenMute}).getAttribute("aria-pressed") === "false"`),
       'the keyboard unmutes the screen audio');
     await run(aliceWindow, 'document.querySelector("#stage-participants-area [data-kind=screen] .stage-stopwatch-btn").click()');
-    assert.equal(await run(aliceWindow, '!!document.querySelector("[data-kind=screen] .screen-locked") && !!document.querySelector(".stage-focused-main[data-bot-screen-slot=second]")'), true, 'Stopping an unfocused share applies its gate without changing miniapp focus');
+    assert.equal(await run(aliceWindow, '!!document.querySelector("[data-kind=screen] .screen-locked") && !!document.querySelector(".stage-focused-main[data-bot-screen-slot=second]")'), true, 'Stopping a share beside a focused miniapp applies its gate without changing miniapp focus');
     await run(aliceWindow, 'document.querySelector("#stage-participants-area [data-kind=screen] .stage-watch-btn").click()');
     assert.equal(await run(aliceWindow, '!!document.querySelector(".stage-focused-main[data-kind=screen]") && !document.querySelector("[data-kind=screen] .screen-locked")'), true, 'Screen watch controls still apply media changes independently of miniapp viewing');
     const before = await alice.executeJavaScript('({token: window.gameToken, state: window.lastState, revision: window.lastRevision})');

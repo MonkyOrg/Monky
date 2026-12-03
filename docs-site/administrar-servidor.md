@@ -469,11 +469,13 @@ Um **bloqueio administrativo** vale para a identidade naquele servidor,
 incluindo seus outros dispositivos. Reconectar, trocar de canal ou reiniciar
 não remove a restrição: um administrador precisa liberá-la.
 
-**Mutar microfone** desliga o microfone de quem está numa chamada como se a
-própria pessoa tivesse mutado: ela vê um aviso com quem fez isso e pode ligar
-o microfone de novo quando quiser. Usa a mesma permissão **Mutar membros** e
-só aparece para quem está em chamada num canal que você vê. Para impedir a
-pessoa de falar, use **Mutar no servidor**.
+**Mutar microfone** e **Ensurdecer** desligam o microfone, ou o áudio da
+chamada, de quem está numa chamada como se a própria pessoa tivesse feito
+isso: ela vê um aviso com quem fez e pode ligar de novo quando quiser. Usam as
+mesmas permissões **Mutar membros** e **Ensurdecer membros** e só aparecem para
+quem está em chamada num canal que você vê. Para impedir a pessoa de falar ou
+de ouvir, use **Mutar no servidor** ou **Ensurdecer no servidor**, em vermelho
+no menu.
 
 O mute pessoal e o bloqueio administrativo são distintos. O primeiro não
 desfaz o segundo. Os ícones vermelhos de restrição indicam o bloqueio

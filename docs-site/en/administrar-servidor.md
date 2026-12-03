@@ -457,11 +457,12 @@ An **administrative restriction** applies to that identity on the server,
 including its other devices. Reconnecting, changing channels or restarting
 does not remove it: an administrator must lift the restriction.
 
-**Mute microphone** turns off the microphone of someone in a call as if they
-had muted it themselves: they see a notice saying who did it and can turn the
-microphone back on whenever they want. It uses the same **Mute members**
-permission and only shows for people in a call in a channel you can see. To
-stop someone from speaking, use **Server mute**.
+**Mute microphone** and **Deafen** turn off the microphone, or the call's
+audio, of someone in a call as if they had done it themselves: they see a
+notice saying who did it and can turn it back on whenever they want. They use
+the same **Mute members** and **Deafen members** permissions and only show for
+people in a call in a channel you can see. To stop someone from speaking or
+hearing, use **Server mute** or **Server deafen**, shown in red in the menu.
 
 Personal mute and administrative restrictions are different. The former
 does not override the latter. Red restriction icons indicate administrative

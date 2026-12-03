@@ -261,9 +261,15 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
         const stopCamera = cameraCard().querySelector('.stage-stopwatch-btn');
         check(voice.isWatchingCamera(remote.sessionId) && cameraTrack.enabled && playing.srcObject.getVideoTracks()[0] === cameraTrack,
           'A remote camera starts watched without an opt-in');
-        check(stopCamera?.getAttribute('aria-label') === language.t('stage.stopWatching'),
-          'Each remote camera has the same accessible stop control as a screen');
+        check(stopCamera?.getAttribute('aria-label') === language.t('stage.stopWatching') && !stopCamera.closest('.stage-card-menu'),
+          'Each remote camera has the same accessible stop control as a screen, always in sight');
+        const gear = cameraCard().querySelector('.stage-card-menu-button');
+        gear.click();
+        check(gear.getAttribute('aria-label') === language.t('stage.cardOptions') && gear.getAttribute('aria-expanded') === 'true'
+          && cameraCard().querySelector('.stage-card-menu').matches(':popover-open') && document.activeElement.closest('.stage-card-menu'),
+        'The gear opens the options and moves keyboard focus into them');
         stopCamera.focus();
+        check(gear.getAttribute('aria-expanded') === 'false', 'Leaving the options with the keyboard closes them');
         stopCamera.click();
         await settle();
         const watchCamera = cameraCard().querySelector('.stage-watch-btn');
@@ -323,6 +329,47 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
           check(panes.every(pane => pane.width > 0 && pane.height > 0 && pane.right <= stack.getBoundingClientRect().right + 1
             && pane.bottom <= stack.getBoundingClientRect().bottom + 1), 'Every focused pane fits the focus area');
           check(strip()?.querySelector(`[data-tile-key="${local.sessionId}:voice"]`), 'The remaining tile waits in the strip');
+          // A screen waiting in the strip shows only its picture and name, with no controls.
+          stage.setFocusedTiles(keys.slice(0, 2));
+          await frame();
+          const stripScreen = strip().querySelector(`[data-tile-key="${keys[2]}"]`);
+          check(stripScreen && !stripScreen.querySelector('.stage-card-controls, .stage-card-menu-button, .stage-stopwatch-btn, .stage-fullscreen-btn'),
+            'A screen in the strip carries no controls');
+          // A long name gives way before the screen's number and the controls beside it.
+          rtc.setRemoteScreenWatching(remote.sessionId, remoteSource.shareId, true);
+          participants.updateUser({ ...remote, nickname: 'Remote '.repeat(30).trim() });
+          stage.renderParticipants();
+          const namedCard = card(remote.sessionId, remoteSource.shareId);
+          const badge = namedCard.querySelector('.stage-badges-overlay').getBoundingClientRect();
+          const suffix = namedCard.querySelector('.stage-badge-suffix').getBoundingClientRect();
+          const bar = namedCard.querySelector('.stage-card-controls').getBoundingClientRect();
+          check(suffix.right <= badge.right + 1 && suffix.width > 0 && badge.right <= bar.left
+            && namedCard.querySelector('.stage-badge-label').title.endsWith(language.t('stage.screenLabelNumbered', { index: '1' })),
+          `A long name is cut short, keeping its screen number and clearing the controls: ${JSON.stringify({ badge, suffix, bar })}`);
+          participants.updateUser(remote);
+          stage.renderParticipants();
+          // Telemetry turns on from any video's options, and stacks below the corner badges instead of covering them.
+          settings.screenShareTelemetryPosition = 'top-right';
+          const telemetryToggle = namedCard.querySelector('.stage-telemetry-toggle');
+          telemetryToggle.checked = true;
+          telemetryToggle.dispatchEvent(new Event('change', { bubbles: true }));
+          stage.renderParticipants();
+          const hint = namedCard.querySelector('.stage-focus-hint-badge');
+          const overlay = namedCard.querySelector('.telemetry-overlay');
+          check(settings.screenShareTelemetryEnabled && [...root.querySelectorAll('.stage-telemetry-toggle')].every(toggle => toggle.checked)
+            && !overlay.classList.contains('is-hidden') && !namedCard.querySelector('.stage-diagnostics-btn').hidden,
+          'The options switch turns telemetry on for every video, with its copy action');
+          check(overlay.getBoundingClientRect().top >= hint.getBoundingClientRect().bottom
+            && overlay.getBoundingClientRect().top >= namedCard.querySelector('.stage-viewers').getBoundingClientRect().bottom,
+          'Telemetry in the top-right corner sits below the audience badge and the focus hint');
+          check(getComputedStyle(hint).opacity === '0' && getComputedStyle(namedCard.querySelector('.stage-capture-mode-badge')).opacity === '0',
+            'Focus mode\'s hint and the capture mode stay out of the picture until the card is hovered or focused');
+          telemetryToggle.checked = false;
+          telemetryToggle.dispatchEvent(new Event('change', { bubbles: true }));
+          check(!settings.screenShareTelemetryEnabled && overlay.classList.contains('is-hidden'), 'The same switch turns telemetry back off');
+          rtc.setRemoteScreenWatching(remote.sessionId, remoteSource.shareId, false);
+          stage.setFocusedTiles(keys);
+          await frame();
           await waitFor(() => container.hasAttribute('data-strip-idle') && strip().getBoundingClientRect().height < 1,
             'The strip gives way to the focused tiles after a pause');
           // Long enough for the strip to come back before it would fade again.
@@ -531,21 +578,29 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       const remoteStream = remoteVideo.srcObject;
       let remoteCard = card(remote.sessionId, remoteSource.shareId);
       let pipButton = remoteCard.querySelector('.stage-pip-btn');
-      const pipStyle = getComputedStyle(pipButton);
+      const gearButton = remoteCard.querySelector('.stage-card-menu-button');
+      const gearStyle = getComputedStyle(gearButton);
       const fullscreenButton = remoteCard.querySelector('.stage-fullscreen-btn');
       const fullscreenStyle = getComputedStyle(fullscreenButton);
       check(['width', 'height', 'backgroundColor', 'color', 'borderRadius', 'borderWidth', 'cursor', 'backdropFilter']
-        .every(property => pipStyle[property] === fullscreenStyle[property])
-        && pipStyle.width === '32px' && pipStyle.height === '32px' && pipStyle.cursor === 'pointer',
-      'Picture-in-Picture matches the size, dark background and clickable cursor of the other screen controls');
-      const pipIcon = pipButton.querySelector('.material-symbols-outlined');
-      const pipBounds = pipButton.getBoundingClientRect();
-      const iconBounds = pipIcon.getBoundingClientRect();
-      check(getComputedStyle(pipIcon).fontSize === getComputedStyle(fullscreenButton.querySelector('.material-symbols-outlined')).fontSize
-        && getComputedStyle(pipIcon).cursor === 'pointer'
-        && Math.abs(pipBounds.x + pipBounds.width / 2 - iconBounds.x - iconBounds.width / 2) < 1
-        && Math.abs(pipBounds.y + pipBounds.height / 2 - iconBounds.y - iconBounds.height / 2) < 1,
-      'The Picture-in-Picture glyph is centered, full-sized and retains the clickable cursor');
+        .every(property => gearStyle[property] === fullscreenStyle[property])
+        && gearStyle.width === '32px' && gearStyle.height === '32px' && gearStyle.cursor === 'pointer',
+      'The options gear matches the size, dark background and clickable cursor of the fullscreen button');
+      const visibleControls = [...remoteCard.querySelector('.stage-card-controls').children].filter(child => !child.hidden);
+      check(visibleControls.length === 4 && visibleControls[0].matches('.stage-volume-wrapper') && visibleControls[1].matches('.stage-stopwatch-btn')
+        && visibleControls[2].matches('.stage-card-menu-wrapper') && visibleControls[3] === fullscreenButton && pipButton.closest('.stage-card-menu')
+        && pipButton.querySelector('.stage-card-menu-label').textContent === language.t('stage.pictureInPicture'),
+      'A watched screen keeps only the volume, stop watching, the options and fullscreen in sight; Picture-in-Picture sits in the options');
+      gearButton.click();
+      const menu = pipButton.closest('.stage-card-menu');
+      // Where the menu settles, read past its entering motion: the placed edges and the untransformed size.
+      const gearBounds = gearButton.getBoundingClientRect();
+      const menuLeft = parseFloat(menu.style.left), menuTop = parseFloat(menu.style.top);
+      const menuBounds = { left: menuLeft, top: menuTop, right: menuLeft + menu.offsetWidth, bottom: menuTop + menu.offsetHeight };
+      check(menu.matches(':popover-open') && (menuBounds.bottom <= gearBounds.top || menuBounds.top >= gearBounds.bottom)
+        && (Math.abs(menuBounds.right - gearBounds.right) < 1 || menuBounds.right <= innerWidth - 8)
+        && menuBounds.left >= 8 && menuBounds.top >= 8 && getComputedStyle(pipButton).cursor === 'pointer',
+      `The options open beside the gear, above it when there is room, and inside the window: ${JSON.stringify({ open: menu.matches(':popover-open'), gear: gearBounds.toJSON(), menu: menuBounds, viewport: [innerWidth, innerHeight] })}`);
       pipButton.click();
       await settle();
       const manualPopup = pipPopups.at(-1);

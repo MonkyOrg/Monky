@@ -83,7 +83,8 @@ Em **Qualidade e compartilhamento**, os presets, codec e valores personalizados 
 **Telemetria de vídeo**. **Voz e Vídeo** concentra dispositivos, processamento
 de áudio e prévias. Para ver FPS, resolução e bitrate sobre câmera/tela, use
 **Qualidade e compartilhamento → Telemetria de vídeo**: o switch, a posição e o modo ficam salvos
-e são aplicados sem reiniciar a transmissão.
+e são aplicados sem reiniciar a transmissão. A engrenagem de **Opções** de cada vídeo no palco também
+liga e desliga a telemetria, e nela fica **Copiar diagnóstico**.
 
 O botão de copiar inclui até 20 amostras recentes do vídeo. Atualizar o layout
 do mesmo palco ou recriar somente a prévia local não apaga as medições RTP da
@@ -236,7 +237,7 @@ indicador **Normal** ou **Jogo** conforme o modo confirmado para aquele fluxo,
 inclusive nas miniaturas. Enquanto não houver confirmação por imagem, o
 indicador fica oculto; escolher Captura de jogo não basta para exibir Jogo.
 
-Ao assistir a uma tela nativa, **Qualidade recebida** solicita um perfil real
+Ao assistir a uma tela nativa, **Qualidade recebida**, na engrenagem de **Opções** do card, solicita um perfil real
 ao transmissor: **Máxima da fonte** ou perfis com tetos de **1080p/60**,
 **720p/60** e **480p/30**. Todos respeitam o limite de quem transmite;
 opções equivalentes não se repetem. O teto de 480p usa 852×480 para

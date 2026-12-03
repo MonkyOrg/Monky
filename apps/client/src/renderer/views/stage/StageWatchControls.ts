@@ -18,6 +18,7 @@ export function renderWatchOverlay(sessionId: string, shareId: string | undefine
   `;
 }
 
+/** Always in sight beside the volume: leaving a broadcast is one click, not an option to look for. */
 export function renderStopWatchingButton(sessionId: string, shareId?: string): SafeHtml {
   return html`
     <button type="button" class="stage-stopwatch-btn" data-stopwatch-session="${sessionId}" data-stopwatch-share="${shareId ?? ''}"
