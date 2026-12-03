@@ -88,7 +88,7 @@ export const MESSAGE_BUDGETS: ReadonlyMap<MessageType, MessageBudget> = new Map<
   // Each one plays a cue on someone else's app; the handler also spaces calls to the same person.
   [MessageType.VOICE_ATTENTION_SEND, { max: 20, windowMs: 60_000 }],
   [MessageType.VOICE_ATTENTION_PREFERENCE, { max: 20, windowMs: 60_000 }],
-  // Each one turns off a microphone on someone else's app.
+  // Each one turns off a microphone or the audio on someone else's app.
   [MessageType.ADMIN_SOFT_MUTE_USER, { max: 30, windowMs: 60_000 }],
   // A page of history runs thousands of statements; a client asks for one per channel opened.
   [MessageType.CHAT_LOAD_HISTORY, { max: 30, windowMs: 10_000 }],

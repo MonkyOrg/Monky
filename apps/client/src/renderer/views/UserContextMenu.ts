@@ -1,4 +1,4 @@
-import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload, MessageType, normalizePublicKeyHex, Permission, UserSummary, voiceRestrictionsUpdatedSchema } from '@monky/shared';
+import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload, MessageType, normalizePublicKeyHex, Permission, UserSummary, voiceRestrictionsUpdatedSchema, type SoftMuteAction } from '@monky/shared';
 import { openIdentityBanDialog } from './IdentityBanDialog';
 import { canBanIdentity } from '../utils/identityBan';
 import { escapeHtml, html, trustedHtml } from '../utils/html';
@@ -60,15 +60,16 @@ export class UserContextMenu {
       .sort((a, b) => b.position - a.position);
 
     const canMuteMembers = serverStore.hasPermission(Permission.MUTE_MEMBERS);
-    const softMute = softMuteOption({
+    const canDeafenMembers = serverStore.hasPermission(Permission.DEAFEN_MEMBERS);
+    const softMuteContext = {
       isSelf,
       isBot: !!user.isBot,
-      canMuteMembers,
       features: serverStore.serverDetails?.protocol?.features,
       targetVoiceStates: participantManager.getSessionsOfUser(user.id)
         .flatMap(participant => participant.voiceState ? [participant.voiceState] : []),
-    });
-    const canDeafenMembers = serverStore.hasPermission(Permission.DEAFEN_MEMBERS);
+    };
+    const softMute = softMuteOption('mute', { ...softMuteContext, permitted: canMuteMembers });
+    const softDeafen = softMuteOption('deafen', { ...softMuteContext, permitted: canDeafenMembers });
     const canKickMembers = !!targetState && serverStore.hasPermission(Permission.KICK_MEMBERS);
     const canMoveMembers = !!targetState && serverStore.hasPermission(Permission.MOVE_MEMBERS) && voiceChannels.length > 0;
     const canManageRoles = !user.isBot && serverStore.hasPermission(Permission.MANAGE_ROLES) && manageableRoles.length > 0;
@@ -198,10 +199,8 @@ export class UserContextMenu {
         <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px;">
           ${t('userMenu.adminActions')}
         </div>
-        ${softMute !== 'hidden' ? `<button type="button" class="btn btn-secondary" data-action="soft-mute"
-          title="${t(softMute === 'available' ? 'userMenu.softMuteHint' : 'userMenu.softMuteAlready')}"${softMute === 'available' ? '' : ' disabled'}>
-          ${t(softMute === 'available' ? 'userMenu.softMute' : 'userMenu.softMuteAlready')}
-        </button>` : ''}
+        ${this.renderSoftMuteButton('mute', softMute)}
+        ${this.renderSoftMuteButton('deafen', softDeafen)}
         ${canMuteMembers ? `<button type="button" class="btn btn-secondary" data-action="server-mute" disabled aria-busy="true">${t('userMenu.loadingRestrictions')}</button>` : ''}
         ${canDeafenMembers ? `<button type="button" class="btn btn-secondary" data-action="server-deafen" disabled aria-busy="true">${t('userMenu.loadingRestrictions')}</button>` : ''}
         ${canKickMembers ? `<button type="button" class="btn btn-secondary" data-action="kick-voice">${t('userMenu.kickFromVoice')}</button>` : ''}
@@ -403,10 +402,16 @@ export class UserContextMenu {
       if (!parsed.success || parsed.data.userId !== targetUserId) throw new Error(t('userMenu.actionFailed'));
       let restrictions = parsed.data;
       let busy = false;
+      // Applying a server mute or deafen stops the person from speaking or hearing: it reads as a danger action.
+      const setDanger = (button: HTMLButtonElement, applying: boolean) => {
+        button.classList.toggle('btn-danger', applying);
+        button.classList.toggle('btn-secondary', !applying);
+      };
       const updateLabels = () => {
         if (this.menuEl !== menu) return;
         if (mute) {
           mute.textContent = t(restrictions.serverMuted ? 'userMenu.serverUnmute' : 'userMenu.serverMute');
+          setDanger(mute, !restrictions.serverMuted);
           const blockedUnmute = targetPermissionMuted && restrictions.serverMuted;
           mute.disabled = busy || blockedUnmute;
           mute.setAttribute('aria-busy', String(busy));
@@ -414,6 +419,7 @@ export class UserContextMenu {
         }
         if (deafen) {
           deafen.textContent = t(restrictions.serverDeafened ? 'userMenu.serverUndeafen' : 'userMenu.serverDeafen');
+          setDanger(deafen, !restrictions.serverDeafened);
           deafen.disabled = busy;
           deafen.setAttribute('aria-busy', String(busy));
         }
@@ -445,6 +451,18 @@ export class UserContextMenu {
       this.close();
       reportError(errorMessage(err, t('userMenu.actionFailed')));
     }
+  }
+
+  /** "Mutar microfone" or "Ensurdecer": the person's own mute or deafen, which they can undo (voice-soft-mute). */
+  private renderSoftMuteButton(action: SoftMuteAction, option: ReturnType<typeof softMuteOption>): string {
+    if (option === 'hidden') return '';
+    const deafen = action === 'deafen';
+    const label = option === 'already'
+      ? t(deafen ? 'userMenu.softDeafenAlready' : 'userMenu.softMuteAlready')
+      : t(deafen ? 'userMenu.softDeafen' : 'userMenu.softMute');
+    const hint = option === 'already' ? label : t(deafen ? 'userMenu.softDeafenHint' : 'userMenu.softMuteHint');
+    return html`<button type="button" class="btn btn-secondary" data-action="${deafen ? 'soft-deafen' : 'soft-mute'}"
+      title="${hint}" ${option === 'already' ? trustedHtml('disabled') : null}>${label}</button>`.toString();
   }
 
   private isSelf(user: UserSummary): boolean {
@@ -579,11 +597,13 @@ export class UserContextMenu {
       void voiceAttention.call({ id: user.id, nickname: user.nickname });
     });
 
-    this.menuEl.querySelector('[data-action="soft-mute"]')?.addEventListener('click', () => {
-      const client = getActiveNetworkClient();
-      this.close();
-      void voiceSoftMute.mute(client, { id: user.id, nickname: user.nickname });
-    });
+    for (const action of ['mute', 'deafen'] as const) {
+      this.menuEl.querySelector(`[data-action="soft-${action}"]`)?.addEventListener('click', () => {
+        const client = getActiveNetworkClient();
+        this.close();
+        void voiceSoftMute.apply(client, { id: user.id, nickname: user.nickname }, action);
+      });
+    }
 
     if (user.isBot) {
       const settingsAction = botSettingsMenuItem(user.id, getActiveNetworkClient(), getActiveServerStore());

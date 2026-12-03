@@ -9152,7 +9152,20 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  transition: background-color 0.15s;
+  opacity: 0;
+  pointer-events: none;
+  transition: background-color 0.15s, opacity var(--motion-popover-duration) var(--motion-easing);
+}
+
+/* Hints, not content: focus mode's hint and the capture mode show while the pointer or keyboard is on the card. */
+.stage-focused-main:is(:hover, :focus-within) .stage-focus-hint-badge,
+:is(.stage-card, .stage-focused-main, .stage-mini-card):is(:hover, :focus-within) :is(.stage-capture-mode-badge, .stage-mini-card .stage-viewers) {
+  opacity: 1;
+}
+
+.stage-mini-card .stage-viewers {
+  opacity: 0;
+  transition: opacity var(--motion-popover-duration) var(--motion-easing);
 }
 
 .stage-focused-main:hover .stage-focus-hint-badge {
@@ -9226,6 +9239,7 @@
 .stage-mini-card .stage-badges-overlay {
   bottom: 4px;
   left: 4px;
+  max-width: calc(100% - 8px);
   padding: 2px 6px;
   font-size: 10px;
 }
@@ -9462,6 +9476,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-popover-duration) var(--motion-easing);
 }
 
 .stage-viewers {
@@ -9658,28 +9674,6 @@
   backdrop-filter: blur(4px);
 }
 
-/* "Parar de assistir" — mirrors the fullscreen button styling. */
-.stage-stopwatch-btn {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background-color: rgba(0, 0, 0, 0.55);
-  color: var(--white);
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-  backdrop-filter: blur(4px);
-}
-
-.stage-stopwatch-btn:hover {
-  background-color: rgba(0, 0, 0, 0.85);
-}
-
 /* Loading overlay shown while a camera/screen stream is buffering (#48) */
 .stage-loading-overlay {
   position: absolute;
@@ -9708,6 +9702,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
   background-color: rgba(0, 0, 0, 0.65);
   padding: 4px 10px;
   border-radius: var(--radius-sm);
@@ -9715,6 +9711,33 @@
   font-weight: 500;
   backdrop-filter: blur(4px);
   z-index: 2;
+}
+
+/* The volume, stop watching, the gear and fullscreen sit at the bottom right: the name stops before them. */
+:is(.stage-card, .stage-focused-main):has(> .stage-card-controls) > .stage-badges-overlay {
+  max-width: calc(100% - 190px);
+}
+
+.stage-badges-overlay > * {
+  flex-shrink: 0;
+}
+
+.stage-badges-overlay > .stage-badge-label {
+  display: flex;
+  flex-shrink: 1;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.stage-badge-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-badge-suffix {
+  flex-shrink: 0;
 }
 
 .stage-peer-failed-icon {
@@ -9770,8 +9793,21 @@
 
 .telemetry-overlay.position-top-right {
   top: 12px;
-  right: 48px;
+  right: 12px;
   text-align: right;
+}
+
+/* Top-right corner stacks the audience badge, then focus mode's hint, then the telemetry: none covers another. */
+:is(.stage-card, .stage-focused-main, .stage-mini-card):has(> .stage-viewers) > .telemetry-overlay.position-top-right {
+  top: 52px;
+}
+
+.stage-focused-main > .telemetry-overlay.position-top-right {
+  top: 46px;
+}
+
+.stage-focused-main:has(> .stage-viewers) > .telemetry-overlay.position-top-right {
+  top: 86px;
 }
 
 .telemetry-overlay.position-bottom-left {
@@ -9783,10 +9819,6 @@
   right: 12px;
   bottom: 48px;
   text-align: right;
-}
-
-.stage-focused-main .telemetry-overlay.position-top-right {
-  top: 48px;
 }
 
 .stage-card-controls,
@@ -9825,8 +9857,7 @@
   align-items: center;
 }
 
-.stage-volume-btn,
-.stage-quality-button {
+.stage-volume-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -9841,27 +9872,18 @@
   backdrop-filter: blur(4px);
 }
 
-.stage-volume-btn:hover,
-.stage-quality-button:hover {
+.stage-volume-btn:hover {
   background-color: rgba(0, 0, 0, 0.85);
 }
 
+/* The received quality opens as a list inside the card's options, under its row. */
 .stage-quality-menu:not([hidden]) {
   display: grid;
   gap: 4px;
 }
 
 .stage-quality-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  right: 0;
-  width: max-content;
-  max-width: min(320px, 80vw);
-  padding: 6px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: var(--bg-panel);
-  z-index: 10;
+  padding: 2px 0 4px 28px;
 }
 
 .stage-quality-menu button {
@@ -9873,7 +9895,7 @@
   color: var(--text-primary);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--bg-secondary);
+  background: var(--bg-tertiary);
   cursor: pointer;
 }
 
@@ -10059,10 +10081,9 @@
 }
 
 .stage-fullscreen-btn,
+.stage-stopwatch-btn,
 .stage-camera-flip-btn,
-.stage-screen-rotate-btn,
-.stage-pip-btn,
-.stage-diagnostics-btn {
+.stage-card-menu-button {
   position: relative;
   bottom: auto;
   right: auto;
@@ -10088,16 +10109,102 @@
 }
 
 .stage-fullscreen-btn:hover,
+.stage-stopwatch-btn:hover,
 .stage-camera-flip-btn:hover,
-.stage-screen-rotate-btn:hover,
-.stage-pip-btn:hover,
-.stage-diagnostics-btn:hover {
+.stage-card-menu-button:hover,
+.stage-card-menu-button[aria-expanded="true"] {
   background-color: rgba(0, 0, 0, 0.85);
 }
 
-.stage-screen-rotate-btn[aria-pressed="true"] {
-  background-color: rgba(0, 0, 0, 0.85);
+.stage-card-menu-button > .material-symbols-outlined {
+  transition: transform var(--motion-popover-duration) var(--motion-easing);
+}
+
+.stage-card-menu-button[aria-expanded="true"] > .material-symbols-outlined {
+  transform: rotate(45deg);
+}
+
+/* A card's options (StageCardMenu): a popover in the top layer, placed above its gear. */
+.stage-card-menu {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.stage-card-menu:not([hidden]) {
+  display: grid;
+  gap: 2px;
+}
+
+.stage-card-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stage-card-menu-item:is(button):hover,
+.stage-card-menu-item:is(button):focus-visible {
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  outline: none;
+}
+
+.stage-card-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stage-card-menu-item > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.stage-card-menu-item[aria-pressed="true"] > .material-symbols-outlined:first-child {
   color: var(--accent-primary);
+}
+
+.stage-card-menu-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.stage-card-menu-switch {
+  cursor: default;
+}
+
+.stage-card-menu-chevron {
+  transition: transform var(--motion-popover-duration) var(--motion-easing);
+}
+
+.stage-quality-button[aria-expanded="true"] .stage-card-menu-chevron {
+  transform: rotate(180deg);
+}
+
+.stage-card-menu .stage-quality-wrapper {
+  display: block;
 }
 
 /* Fullscreen a stage card (#68/#75): the <div> card — not the bare <video> —

@@ -547,7 +547,7 @@ export class WebSocketServer {
     return this.voiceAttentionHandler ??= new VoiceAttentionHandler(this.host);
   }
 
-  /** A moderator turning off someone's microphone as a mute they can undo themselves. */
+  /** A moderator turning off someone's microphone or audio as a mute they can undo themselves. */
   private get voiceSoftMute(): VoiceSoftMuteHandler {
     return this.voiceSoftMuteHandler ??= new VoiceSoftMuteHandler(this.host);
   }

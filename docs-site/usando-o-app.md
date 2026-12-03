@@ -131,6 +131,9 @@ bloqueado até você escolher uma imagem. Isso também vale para chroma key com
 substituição por imagem; nenhum vídeo sem o efeito é publicado como alternativa.
 
 Quem pode assistir vê o selo **LIVE**. Clique no card para destacar ou use tela cheia.
+No card ficam à vista o volume, **Parar de assistir** e a tela cheia; a engrenagem de **Opções**
+reúne qualidade recebida, girar tela, Picture-in-Picture e telemetria. Os cards da faixa ao lado do
+foco mostram só a imagem e o nome.
 Clicar em outro card com algo já em destaque o coloca em foco junto, sem limite de quantidade:
 três ou mais cards se dividem numa grade que acompanha o tamanho do palco. Com cards em foco,
 a faixa com os demais some depois de alguns segundos sem mexer o mouse e volta ao movê-lo,

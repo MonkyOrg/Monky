@@ -10,7 +10,7 @@ export interface ToastAction {
   run(): void;
 }
 
-type ToastIcon = 'check_circle' | 'info' | 'error' | 'notifications_active' | 'mic_off';
+type ToastIcon = 'check_circle' | 'info' | 'error' | 'notifications_active' | 'mic_off' | 'headset_off';
 
 /**
  * Transient feedback shares one slot; never stack toasts. Every toast can be closed before it expires,
@@ -104,10 +104,10 @@ export function showAttentionNotice(
   return showToast(notice.message, 'notifications_active', durationMs, 'attention', { title: notice.title, action: notice.action });
 }
 
-/** A moderator turned the person's microphone off: a titled toast with the action that turns it back on. */
-export function showMicrophoneMutedNotice(
-  notice: { title: string; message: string; action?: ToastAction },
+/** A moderator turned the person's microphone or audio off: a titled toast with the action that turns it back on. */
+export function showSoftMuteNotice(
+  notice: { title: string; message: string; action?: ToastAction; icon: 'mic_off' | 'headset_off' },
   durationMs = 8000,
 ): () => void {
-  return showToast(notice.message, 'mic_off', durationMs, 'default', { title: notice.title, action: notice.action });
+  return showToast(notice.message, notice.icon, durationMs, 'default', { title: notice.title, action: notice.action });
 }

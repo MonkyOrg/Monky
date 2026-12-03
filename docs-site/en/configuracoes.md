@@ -81,7 +81,8 @@ Under **Quality & sharing**, presets, codec and custom values are grouped with
 **Video telemetry**. **Voice and Video** contains devices, audio processing
 and previews. To show FPS, resolution and bitrate over camera/screen video,
 use **Quality & sharing → Video telemetry**: the switch, position and mode are saved
-and applied without restarting the stream.
+and applied without restarting the stream. Each stage video's **Options** gear also turns
+telemetry on and off, and holds **Copy diagnostics**.
 
 The copy button includes up to 20 recent video samples. Repainting the same
 stage or recreating only its local preview does not discard the stream's RTP
@@ -232,7 +233,7 @@ badge for the confirmed mode of that stream, including in thumbnails.
 Until an image confirms the mode, the badge stays hidden; selecting Game
 Capture alone does not establish that Game is in use.
 
-When watching a native screen, **Received quality** requests a real sender
+When watching a native screen, **Received quality**, in the card's **Options** gear, requests a real sender
 profile: **Source maximum** or profiles capped at **1080p/60**,
 **720p/60** and **480p/30**. All respect the publisher's configured limit;
 equivalent choices are not repeated. The 480p ceiling uses 852×480 for encoder

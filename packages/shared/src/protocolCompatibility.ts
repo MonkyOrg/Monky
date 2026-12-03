@@ -59,8 +59,8 @@ export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat
 // identity-ban-history: bounded moderation history with preserved actors and snapshot-bound revocation.
 // voice-attention: VOICE_ATTENTION_* and the voiceAttentionOff auth flag, "Chamar a atenção" of someone in the same
 // voice channel. Only devices that negotiated it are called, and older servers drop the flag and never offer the action.
-// voice-soft-mute: ADMIN_SOFT_MUTE_USER, ADMIN_SOFT_MUTE_RESULT and VOICE_SOFT_MUTED. Someone with Mute Members turns off
-// another person's microphone as a personal mute they can undo. Only devices that negotiated it are asked, since an older
+// voice-soft-mute: ADMIN_SOFT_MUTE_USER, ADMIN_SOFT_MUTE_RESULT and VOICE_SOFT_MUTED. Someone with Mute Members (or Deafen
+// Members) turns off another person's microphone (or audio) as a personal mute (or deafen) they can undo. Only devices that negotiated it are asked, since an older
 // app would ignore the request, and clients only offer the action to servers that negotiated it.
 export type ProtocolFeature = typeof PROTOCOL_FEATURES[number];
 /**

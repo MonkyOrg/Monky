@@ -49,6 +49,7 @@ import { bindScreenRotate, renderScreenRotateButton, syncScreenRotations } from 
 import { bindFocusedVideoFrame, syncFocusedVideoFrames } from './stage/FocusedVideoFrame';
 import { announceCompactFocus } from './stage/compactFocusHint';
 import { bindWatchControls, renderStopWatchingButton, renderWatchOverlay } from './stage/StageWatchControls';
+import { renderStageCardMenu, renderTelemetryMenuItem, StageCardMenu, stageMenuItem } from './stage/StageCardMenu';
 import { showErrorToast } from './CopyToast';
 import { reportError } from '../utils/feedback';
 import { toggleFullscreen } from '../utils/fullscreen';
@@ -955,6 +956,7 @@ export class VoiceStageView {
       overlay.textContent = '';
     }
     for (const button of normalized.querySelectorAll('.stage-diagnostics-btn')) button.removeAttribute('hidden');
+    for (const toggle of normalized.querySelectorAll('.stage-telemetry-toggle')) toggle.removeAttribute('checked');
     for (const thumbnail of normalized.querySelectorAll('.stage-native-thumbnail')) thumbnail.removeAttribute('data-live');
     for (const choice of normalized.querySelectorAll('[data-screen-quality]')) choice.removeAttribute('aria-pressed');
     normalized.querySelector(':scope > .stage-reconnecting-overlay')?.remove();
@@ -1053,6 +1055,7 @@ export class VoiceStageView {
     });
 
     const viewers = [...card.querySelectorAll<HTMLElement>('.stage-viewers')].map(root => new ScreenViewersView(root));
+    const cardMenus = [...card.querySelectorAll<HTMLElement>('.stage-card-menu-wrapper')].map(root => new StageCardMenu(root));
 
     const unbindWatching = bindWatchControls(card,
       () => isViewingCallServer() && this.currentChannelId === voiceStore.currentVoiceChannelId,
@@ -1134,6 +1137,7 @@ export class VoiceStageView {
         unbindWatching();
         menus.forEach(cancelSurfaceMotion);
         viewers.forEach(view => view.destroy());
+        cardMenus.forEach(menu => menu.destroy());
         // A discarded copy button must not keep copying, even if something still holds it.
         unbindDiagnostics.forEach(unbind => unbind());
       },
@@ -1191,8 +1195,10 @@ export class VoiceStageView {
   private renderScreenQuality(source: NativeScreenSource, sessionId: string): string {
     const selected = voiceStore.getScreenQuality(sessionId, source.shareId);
     return `<div class="stage-quality-wrapper">
-      <button type="button" class="stage-quality-button" aria-expanded="false" title="${t('stage.screenQuality')}" aria-label="${t('stage.screenQuality')}">
-        <span class="material-symbols-outlined md-18">tune</span>
+      <button type="button" class="stage-card-menu-item stage-quality-button" aria-expanded="false" title="${t('stage.screenQuality')}">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">tune</span>
+        <span class="stage-card-menu-label">${t('stage.screenQuality')}</span>
+        <span class="material-symbols-outlined md-18 stage-card-menu-chevron" aria-hidden="true">expand_more</span>
       </button>
       <div class="stage-quality-menu" hidden role="group" aria-label="${t('stage.screenQuality')}"
         data-session-id="${escapeHtml(sessionId)}" data-share-id="${escapeHtml(source.shareId)}">
@@ -1525,9 +1531,10 @@ export class VoiceStageView {
     const screenLabel = shareIds.length > 1 && shareIndex >= 0
       ? t('stage.screenLabelNumbered', { index: String(shareIndex + 1) })
       : t('stage.screenLabel');
-    const label = isScreenTile
-      ? `${escapeHtml(participantManager.displayName(p))} · ${screenLabel}`
-      : escapeHtml(participantManager.displayName(p));
+    // The name gives way first, so a long one never pushes the screen's number out of sight.
+    const label = html`<span class="stage-badge-label" title="${participantManager.displayName(p)}${isScreenTile ? ` · ${screenLabel}` : ''}"><span
+      class="stage-badge-name">${participantManager.displayName(p)}</span>${isScreenTile
+      ? html`<span class="stage-badge-suffix">· ${screenLabel}</span>` : null}</span>`;
 
     return `
       ${isVideoTile ? `
@@ -1567,26 +1574,24 @@ export class VoiceStageView {
             data-telemetry-key="${escapeHtml(tile.key)}"
           >${escapeHtml(this.telemetry.text(tile.key))}</div>
         ` : ''}
-        ${isLocked ? renderWatchOverlay(sidOf(p), tile.shareId, participantManager.displayName(p), isMini) : html`
+        ${isLocked ? renderWatchOverlay(sidOf(p), tile.shareId, participantManager.displayName(p), isMini) : isMini ? '' : html`
           <div class="stage-card-controls">
-            ${isRemoteVideo ? html`
-              ${remoteNative && !isMini ? trustedHtml(this.renderScreenQuality(remoteNative, sidOf(p))) : ''}
-              ${isRemoteScreen ? html`<span data-volume-slot hidden></span>` : ''}
-              ${renderStopWatchingButton(sidOf(p), tile.shareId)}
-              ${isRemoteScreen && this.isPictureInPictureAvailable() && hasVideo ? html`
-                <button type="button" class="stage-pip-btn" data-pip-target="${videoId}" title="${t('stage.pictureInPicture')}" aria-label="${t('stage.pictureInPicture')}">
-                  <span class="material-symbols-outlined md-18">picture_in_picture_alt</span>
-                </button>
-              ` : ''}
-            ` : ''}
-            ${!isMini && hasVideo ? html`
-              <button type="button" class="stage-diagnostics-btn" data-diagnostics-key="${tile.key}" ${settingsStore.screenShareTelemetryEnabled ? '' : 'hidden'}
-                title="${t('stage.telemetryCopy')}" aria-label="${t('stage.telemetryCopy')}">
-                <span class="material-symbols-outlined md-18">content_copy</span>
-              </button>
-            ` : ''}
+            ${isRemoteScreen ? html`<span data-volume-slot hidden></span>` : ''}
+            ${isRemoteVideo ? renderStopWatchingButton(sidOf(p), tile.shareId) : ''}
+            ${renderStageCardMenu(`stage-card-menu-${tileDomId(tile)}`, [
+              ...(remoteNative && hasVideo ? [trustedHtml(this.renderScreenQuality(remoteNative, sidOf(p)))] : []),
+              ...(hasVideo && isScreenTile ? [renderScreenRotateButton(tile.key)] : []),
+              ...(isRemoteScreen && this.isPictureInPictureAvailable() && hasVideo
+                ? [stageMenuItem('picture_in_picture_alt', t('stage.pictureInPicture'), html`data-pip-target="${videoId}"`, { className: 'stage-pip-btn' })]
+                : []),
+              ...(hasVideo ? [
+                renderTelemetryMenuItem(`stage-telemetry-${tileDomId(tile)}`),
+                stageMenuItem('content_copy', t('stage.telemetryCopyShort'),
+                  html`data-diagnostics-key="${tile.key}" title="${t('stage.telemetryCopy')}" ${settingsStore.screenShareTelemetryEnabled ? null : html`hidden`}`,
+                  { className: 'stage-diagnostics-btn' }),
+              ] : []),
+            ])}
             ${hasVideo && isLocal && tile.kind === 'camera' ? renderCameraFlipButton() : ''}
-            ${hasVideo && isScreenTile && !isLocked ? renderScreenRotateButton(tile.key) : ''}
             ${hasVideo ? html`<button class="stage-fullscreen-btn" data-fullscreen-target="${videoId}" title="${t('stage.fullscreen')}" aria-label="${t('stage.fullscreen')}">
               <span class="material-symbols-outlined md-18">fullscreen</span>
             </button>` : ''}
@@ -1605,7 +1610,7 @@ export class VoiceStageView {
         && serverStore.serverDetails?.protocol?.features.includes('screen-viewers') ? `
         <div class="stage-viewers" data-publisher="${escapeHtml(sidOf(p))}" data-share="${escapeHtml(tile.shareId!)}"></div>` : ''}
       <div class="stage-badges-overlay">
-        <span>${label}</span>
+        ${label}
         ${renderPresenceTag(p.user)}
         ${isPeerFailed ? `<span class="material-symbols-outlined md-14 stage-peer-failed-icon" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}">link_off</span>` : ''}
         ${isConnecting ? `<span class="material-symbols-outlined md-14 stage-peer-connecting-icon" title="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}">sync</span>` : ''}
