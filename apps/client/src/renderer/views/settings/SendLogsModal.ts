@@ -8,9 +8,7 @@ import { appEvents } from '../../core/EventBus';
 import { sessionManager, type ServerSession } from '../../core/SessionManager';
 import { channelPostBlocker, maxAttachmentBytes, sendToServerChannel, type ForwardItem } from '../../core/MessageForwarder';
 import { showSuccessToast } from '../CopyToast';
-import { resolveImageUrl } from '../../utils/avatar';
-import { firstInitial } from '../../utils/initial';
-import { initialPicture } from '../../utils/initialPicture';
+import { pictureOption as option, serverPictureOf, showFieldPicture } from '../../utils/serverPicture';
 
 function connectedSessions(): ServerSession[] {
   return sessionManager.getAll().filter(session => session.client.getStatus() === 'CONNECTED' && session.serverStore.serverDetails);
@@ -18,22 +16,6 @@ function connectedSessions(): ServerSession[] {
 
 function serverName(session: ServerSession): string {
   return session.serverStore.serverDetails?.name ?? session.host;
-}
-
-function serverPicture(session: ServerSession): { image: string | null; initial: string } {
-  return {
-    image: resolveImageUrl(session.serverStore.serverDetails?.iconUrl, session.client.getHttpBaseUrl()),
-    initial: firstInitial(serverName(session)),
-  };
-}
-
-function option(label: string, value: string, data: { icon?: string; image?: string | null; initial?: string; searchTerms?: string } = {}): HTMLOptionElement {
-  const element = new Option(label, value);
-  if (data.icon) element.dataset.icon = data.icon;
-  if (data.image) element.dataset.image = data.image;
-  if (data.initial) element.dataset.initial = data.initial;
-  if (data.searchTerms) element.dataset.searchTerms = data.searchTerms;
-  return element;
 }
 
 /** Shown while nothing is chosen; when the list is empty it explains why instead. */
@@ -76,7 +58,7 @@ export function openSendLogsModal(owner: AbortSignal): void {
         <p class="send-logs-description">${t('settings.logsSendDesc')}</p>
         <fieldset class="send-logs-fields" data-send-logs-fields>
           <div class="form-group"><label for="send-logs-server">${t('settings.logsSendServer')}</label>
-            <div class="send-logs-server-field" data-send-logs-server-field>
+            <div class="picture-select-field" data-send-logs-server-field>
               <select id="send-logs-server" class="input-field" data-send-logs-server
                 data-search-placeholder="${t('settings.logsSendServerSearch')}" data-empty-label="${t('settings.logsSendServerNoResults')}"></select>
             </div></div>
@@ -98,13 +80,9 @@ export function openSendLogsModal(owner: AbortSignal): void {
   if (!fields || !serverField || !servers || !channels || !confirm) return;
 
   const selectedSession = (): ServerSession | undefined => connectedSessions().find(session => session.key === serverKey);
-  // The closed field repeats the chosen server's picture, as its option does in the popup.
   const syncServerPicture = (): void => {
     const session = selectedSession();
-    serverField.querySelector(':scope > .initial-picture')?.remove();
-    if (!session) return;
-    const { image, initial } = serverPicture(session);
-    serverField.prepend(initialPicture(image, initial));
+    showFieldPicture(serverField, session ? serverPictureOf(session) : null);
   };
   const syncConfirm = (): void => {
     fields.disabled = busy;
@@ -131,7 +109,7 @@ export function openSendLogsModal(owner: AbortSignal): void {
       channelId = null;
     }
     servers.replaceChildren(...(sessions.length
-      ? sessions.map(session => option(serverName(session), session.key, { ...serverPicture(session), searchTerms: `${session.host}:${session.port}` }))
+      ? sessions.map(session => option(serverName(session), session.key, { ...serverPictureOf(session), searchTerms: `${session.host}:${session.port}` }))
       : [placeholder(t('settings.logsSendNoServers'), false)]));
     servers.value = serverKey ?? '';
     servers.disabled = !sessions.length;

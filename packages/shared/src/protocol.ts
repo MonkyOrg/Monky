@@ -277,6 +277,12 @@ export enum MessageType {
   ADMIN_SOFT_MUTE_RESULT = 'ADMIN_SOFT_MUTE_RESULT',
   /** Server -> person: a moderator muted or deafened this device; turning it back on is up to them (voice-soft-mute). */
   VOICE_SOFT_MUTED = 'VOICE_SOFT_MUTED',
+  /** Client -> server: put a sound in the server's pack, replacing the app's default for everyone (server-sound-pack). */
+  SERVER_SOUND_SET = 'SERVER_SOUND_SET',
+  /** Client -> server: take a sound out of the server's pack, so the app's default plays again (server-sound-pack). */
+  SERVER_SOUND_REMOVE = 'SERVER_SOUND_REMOVE',
+  /** Server -> members: the server's whole sound pack, after any change to it (server-sound-pack). */
+  SERVER_SOUND_PACK_UPDATED = 'SERVER_SOUND_PACK_UPDATED',
   SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
 
   // SFU Client <-> Server Messages (#515)

@@ -78,6 +78,7 @@ import type {
   nativeLiveFormIdSchema,
 } from './nativeLiveForms.js';
 import type { RecentSoundDownload, RecentSoundEntry, RecentSoundsList } from './recentSounds.js';
+import type { ServerSoundPackUpdatedPayload, ServerSoundRemovePayload, ServerSoundSetPayload } from './serverSoundPack.js';
 import type { ServerAuditGetPayload, ServerAuditPagePayload } from './serverAudit.js';
 import type { BotDiagnosticRequest, BotDiagnosticResult } from './botDiagnostics.js';
 import type { BotPermissionsSnapshot, BotPermissionsUpdate, botPermissionsGetSchema } from './botPermissions.js';
@@ -203,6 +204,8 @@ export interface ClientToServerPayloads {
   [MessageType.VOICE_ATTENTION_SEND]: VoiceAttentionSendPayload;
   [MessageType.VOICE_ATTENTION_PREFERENCE]: VoiceAttentionPreferencePayload;
   [MessageType.ADMIN_SOFT_MUTE_USER]: AdminSoftMuteUserPayload;
+  [MessageType.SERVER_SOUND_SET]: ServerSoundSetPayload;
+  [MessageType.SERVER_SOUND_REMOVE]: ServerSoundRemovePayload;
   [MessageType.SFU_GET_ROUTER_RTP_CAPABILITIES]: SfuGetRouterRtpCapabilitiesPayload;
   [MessageType.SFU_CREATE_WEBRTC_TRANSPORT]: SfuCreateWebRtcTransportPayload;
   [MessageType.SFU_CONNECT_WEBRTC_TRANSPORT]: SfuConnectWebRtcTransportPayload;
@@ -366,6 +369,7 @@ export interface ServerToClientPayloads {
   [MessageType.VOICE_ATTENTION_RECEIVED]: VoiceAttentionReceivedPayload;
   [MessageType.ADMIN_SOFT_MUTE_RESULT]: AdminSoftMuteResultPayload;
   [MessageType.VOICE_SOFT_MUTED]: VoiceSoftMutedPayload;
+  [MessageType.SERVER_SOUND_PACK_UPDATED]: ServerSoundPackUpdatedPayload;
   [MessageType.SFU_ROUTER_RTP_CAPABILITIES]: SfuRouterRtpCapabilitiesPayload;
   [MessageType.SFU_WEBRTC_TRANSPORT_CREATED]: SfuWebRtcTransportCreatedPayload;
   [MessageType.SFU_WEBRTC_TRANSPORT_CONNECTED]: { channelId: string; transportId: string };

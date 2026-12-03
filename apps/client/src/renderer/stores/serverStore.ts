@@ -1,4 +1,4 @@
-import { ChannelSummary, DEFAULT_PERMISSIONS, Permission, Role, ServerDetails, SlashCommand, TurnAvailability, UserRoleSummary, UserSummary, VoiceRestrictions, canAccessChannel, hasPermission, type ServerSettingsUpdatedPayload } from '@monky/shared';
+import { ChannelSummary, DEFAULT_PERMISSIONS, Permission, Role, ServerDetails, SlashCommand, TurnAvailability, UserRoleSummary, UserSummary, VoiceRestrictions, canAccessChannel, hasPermission, type ServerSettingsUpdatedPayload, type ServerSoundPack } from '@monky/shared';
 import { appEvents, type AppEventBus } from '../core/EventBus';
 import { createActiveProxy } from '../core/activeProxy';
 import { clientLog } from '../core/ClientLogService';
@@ -334,6 +334,14 @@ export class ServerStore {
     if (settings.showRoleBadgesToEveryone !== undefined) details.showRoleBadgesToEveryone = settings.showRoleBadgesToEveryone;
     this.bus.emit('server.updated');
     this.bus.emit('server.meta_updated', details);
+  }
+
+  /** The server's whole sound pack, after any change to it (server-sound-pack). */
+  public setSoundPack(soundPack: ServerSoundPack): void {
+    const details = this.serverDetails;
+    if (!details) return;
+    details.soundPack = soundPack;
+    this.bus.emit('server.updated');
   }
 
   /**

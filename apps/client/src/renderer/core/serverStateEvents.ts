@@ -1,6 +1,7 @@
 import {
   MessageType,
   Permission,
+  serverSoundPackUpdatedSchema,
   type AuthSuccessPayload,
   type CategoriesUpdatedPayload,
   type ChannelCreatedPayload,
@@ -93,6 +94,11 @@ export function bindServerStateEvents(host: ServerStateHost): () => void {
     appEvents.on(`message.${MessageType.USER_JOINED}`, (payload: UserJoinedPayload) => {
       serverStore.addMember(payload.user);
       participantManager.addUser(payload.user);
+    }),
+
+    appEvents.on(`message.${MessageType.SERVER_SOUND_PACK_UPDATED}`, (payload: unknown) => {
+      const update = serverSoundPackUpdatedSchema.safeParse(payload);
+      if (update.success) serverStore.setSoundPack(update.data.soundPack);
     }),
 
     appEvents.on(`message.${MessageType.ROLES_LIST}`, (payload: RolesListPayload) => {

@@ -808,6 +808,25 @@ Restaurar um efeito recupera seu arquivo ou tom original; **Restaurar todos**
 remove todas as substituições. Isso não ativa notificações de chat nem sons
 de PTT que você tenha desligado nas respectivas opções.
 
+### Sons dos servidores {#sons-dos-servidores}
+
+Um servidor pode ter sons próprios para o app
+([Sons do app](/administrar-servidor#sons-do-app)), mas o Monky sempre começa
+com os sons dele, em qualquer servidor. Em **Sons dos servidores**, escolha:
+
+- **Sons do Monky** (padrão): os sons do app, onde quer que você esteja.
+- **Sons de um servidor**: os do servidor escolhido na lista, onde quer que
+  você esteja. O Monky guarda os endereços desses sons, então eles continuam
+  tocando enquanto o servidor estiver no ar, mesmo sem você conectado nele.
+
+Ao conectar num servidor com sons próprios, ou entrar numa chamada dele, um
+aviso oferece **Usar sons do servidor**. **Agora não** só volta a perguntar
+quando você abrir o Monky de novo; **Não mostrar novamente** vale para aquele
+servidor. O aviso não aparece para o servidor cujos sons você já usa.
+
+Os seus **Sons Personalizados** sempre têm prioridade, e a lista mostra
+**Do servidor** nos sons que vêm do servidor escolhido.
+
 ### Chamadas de atenção {#chamadas-de-atencao}
 
 **Receber chamadas de atenção** vem ligado. Com ele, quem está no mesmo canal

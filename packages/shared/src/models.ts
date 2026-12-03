@@ -464,6 +464,8 @@ export interface ServerDetails {
    */
   hostSpecs?: HostSpecs;
   iconUrl?: string | null;
+  /** The sounds this server replaced in everyone's app (server-sound-pack); absent for apps without the feature. */
+  soundPack?: import('./serverSoundPack.js').ServerSoundPack;
   channels: ChannelSummary[];
   categories?: ChannelCategory[];
   /** One entry per live connection: a user signed in from two devices appears twice (#309). */

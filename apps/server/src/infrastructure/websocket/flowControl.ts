@@ -90,6 +90,9 @@ export const MESSAGE_BUDGETS: ReadonlyMap<MessageType, MessageBudget> = new Map<
   [MessageType.VOICE_ATTENTION_PREFERENCE, { max: 20, windowMs: 60_000 }],
   // Each one turns off a microphone or the audio on someone else's app.
   [MessageType.ADMIN_SOFT_MUTE_USER, { max: 30, windowMs: 60_000 }],
+  // Each writes a file of up to 1 MB and reaches every member online.
+  [MessageType.SERVER_SOUND_SET, { max: 30, windowMs: 60_000 }],
+  [MessageType.SERVER_SOUND_REMOVE, { max: 30, windowMs: 60_000 }],
   // A page of history runs thousands of statements; a client asks for one per channel opened.
   [MessageType.CHAT_LOAD_HISTORY, { max: 30, windowMs: 10_000 }],
   // May look up the public address on an external service.

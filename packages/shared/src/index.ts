@@ -88,6 +88,7 @@ export { releaseRequiresProtocolUpdate } from './releaseCompatibility.js';
 export { createMessageContentSchema, messageLengthLimitFor } from './validators.js';
 export * from './soundboardEditing';
 export * from './recentSounds.js';
+export * from './serverSoundPack.js';
 export * from './directMessages.js';
 export * from './secretEnvelope.js';
 export * from './identityAccess.js';

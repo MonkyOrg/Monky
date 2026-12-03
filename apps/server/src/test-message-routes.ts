@@ -109,6 +109,9 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   [MessageType.RECENT_SOUND_RECORD]: {},
   [MessageType.RECENT_SOUNDS_LIST]: {},
   [MessageType.RECENT_SOUND_DOWNLOAD]: {},
+  // The server's sound pack (ServerSoundPackHandler).
+  [MessageType.SERVER_SOUND_SET]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.INTERNAL_ERROR, schema: true, permission: Permission.MANAGE_SERVER },
+  [MessageType.SERVER_SOUND_REMOVE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.INTERNAL_ERROR, schema: true, permission: Permission.MANAGE_SERVER },
   // Bots as the server administers them (BotManagementHandler).
   [MessageType.BOT_SETTINGS_LIST]: {},
   [MessageType.BOT_SETTINGS_GET]: {},

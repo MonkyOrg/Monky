@@ -18,6 +18,8 @@ import { voiceSoftMute } from './core/VoiceSoftMute';
 import { afkMonitor } from './core/AfkMonitor';
 import { currentEventOrigin, isForegroundEvent } from './core/sessionRouting';
 import { soundEffects } from './core/SoundEffects';
+import { serverSoundPack } from './core/serverSoundPack';
+import { serverSoundPackOffer } from './core/serverSoundPackOffer';
 import { soundboardService } from './core/SoundboardService';
 import { keybindService } from './core/KeybindService';
 import { updateService } from './core/UpdateService';
@@ -163,6 +165,8 @@ class App {
     const unbindDeviceRecovery = bindSavedMediaDeviceRecovery();
     window.addEventListener('pagehide', unbindDeviceRecovery, { once: true });
     soundEffects.init();
+    serverSoundPack.start();
+    serverSoundPackOffer.start();
     soundboardService.init();
 
     // Routes incoming server events to the right state bundle. It must be in
@@ -193,6 +197,8 @@ class App {
       gameShareSuggestion.dispose();
       voiceAttention.dispose();
       voiceSoftMute.dispose();
+      serverSoundPack.dispose();
+      serverSoundPackOffer.dispose();
       afkMonitor.dispose();
       this.homeView.destroy();
       void sessionManager.dispose().catch((error: unknown) => {

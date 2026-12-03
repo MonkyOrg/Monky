@@ -27,6 +27,9 @@ import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
+import {
+  SERVER_SOUND_PACK_MODES, readMutedSoundPackOffers, readPinnedSoundPack, type PinnedSoundPack, type ServerSoundPackMode,
+} from '../core/serverSoundPackSources';
 
 const DEFAULT_SCREEN_FORMAT: ScreenFormat = 'main';
 
@@ -120,6 +123,9 @@ function savedSettings(store: SettingsStore) {
     suggestGameShare: store.suggestGameShare,
     voiceAttentionEnabled: store.voiceAttentionEnabled,
     chatSoundServerOverrides: store.chatSoundServerOverrides,
+    serverSoundPackMode: store.serverSoundPackMode,
+    serverSoundPackPinned: store.serverSoundPackPinned,
+    serverSoundPackOfferMuted: store.serverSoundPackOfferMuted,
     chatSoundChannelOverrides: store.chatSoundChannelOverrides,
     onboardingCompleted: store.onboardingCompleted,
     autoEntryServerKeys: store.autoEntryServerKeys,
@@ -151,7 +157,7 @@ export type SettingsKey = keyof ReturnType<typeof savedSettings>;
 const ACCOUNT_SETTINGS = [
   'autoEntryServerKeys', 'chatSoundServerOverrides', 'chatSoundChannelOverrides', 'botUserPreferences',
   'botLocalePreferences', 'botDownloadConfirmationExceptions', 'appearOffline', 'brb', 'customStatus',
-  'customStatusActive', 'onboardingCompleted',
+  'customStatusActive', 'onboardingCompleted', 'serverSoundPackMode', 'serverSoundPackPinned', 'serverSoundPackOfferMuted',
 ] as const satisfies readonly SettingsKey[];
 
 /** Payload of `settings.updated`. */
@@ -342,6 +348,11 @@ export class SettingsStore {
   // Per-server / per-channel overrides of the global chat-sound mode (#153).
   // A missing entry (or 'inherit') means "use the level above".
   public chatSoundServerOverrides: Record<string, ChatSoundMode> = {};
+  // Whose sounds the app plays (server-sound-pack): Monky's own by default, or those of one chosen server.
+  public serverSoundPackMode: ServerSoundPackMode = 'off';
+  public serverSoundPackPinned: PinnedSoundPack | null = null;
+  // Servers, by id, whose offer of their sounds the person asked never to see again.
+  public serverSoundPackOfferMuted: string[] = [];
   public chatSoundChannelOverrides: Record<string, ChatSoundMode> = {};
   public onboardingCompleted: boolean = false;
   public autoEntryServerKeys: string[] = [];
@@ -615,6 +626,9 @@ export class SettingsStore {
         if (typeof this.voiceAttentionEnabled !== 'boolean') {
           this.voiceAttentionEnabled = true;
         }
+        this.serverSoundPackPinned = readPinnedSoundPack(parsed.serverSoundPackPinned);
+        if (!SERVER_SOUND_PACK_MODES.includes(this.serverSoundPackMode) || !this.serverSoundPackPinned) this.serverSoundPackMode = 'off';
+        this.serverSoundPackOfferMuted = readMutedSoundPackOffers(parsed.serverSoundPackOfferMuted);
         this.chatSoundServerOverrides = this.sanitizeModeMap(parsed.chatSoundServerOverrides);
         this.chatSoundChannelOverrides = this.sanitizeModeMap(this.chatSoundChannelOverrides);
         if (typeof this.onboardingCompleted !== 'boolean') {
@@ -759,6 +773,9 @@ export class SettingsStore {
       customStatus: null,
       customStatusActive: false,
       onboardingCompleted: false,
+      serverSoundPackMode: 'off',
+      serverSoundPackPinned: null,
+      serverSoundPackOfferMuted: [],
     };
     Object.assign(this, defaults);
   }

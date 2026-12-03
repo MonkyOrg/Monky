@@ -789,6 +789,25 @@ synthesized defaults. Resetting an effect restores its original file or tone;
 **Reset all** removes every override. This does not enable chat notifications
 or PTT cues that you disabled in their respective options.
 
+### Server sounds {#server-sounds}
+
+A server can have its own app sounds
+([App sounds](/en/administrar-servidor#app-sounds)), but Monky always starts
+with its own sounds, on every server. In **Server sounds**, choose:
+
+- **Monky sounds** (default): the app's sounds, wherever you are.
+- **Sounds of a server**: the ones of the server chosen in the list, wherever
+  you are. Monky keeps the addresses of these sounds, so they keep playing
+  while that server is up, even when you are not connected to it.
+
+When you connect to a server with its own sounds, or join one of its calls, a
+notice offers **Use server sounds**. **Not now** only asks again the next time
+you open Monky; **Don't show again** applies to that server. The notice does
+not show for the server whose sounds you already use.
+
+Your own **Custom sounds** always take priority, and the list shows **From the
+server** on the sounds that come from the chosen server.
+
 ### Attention calls {#attention-calls}
 
 **Receive attention calls** is on by default. With it, people in the same voice

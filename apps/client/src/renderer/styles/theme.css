@@ -4346,6 +4346,13 @@
 .chat-copy-toast-title {
   font-weight: 600;
 }
+/* Several answers sit under the text, in a row that wraps on a narrow window. */
+.chat-copy-toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0 -10px;
+}
 .chat-copy-toast--notice .chat-copy-toast-label {
   color: var(--text-secondary);
   font-size: 12px;
@@ -4840,15 +4847,15 @@
   padding: 0;
   border: 0;
 }
-.send-logs-server-field { position: relative; }
-.send-logs-server-field > .initial-picture {
+.picture-select-field { position: relative; }
+.picture-select-field > .initial-picture {
   position: absolute;
   top: 50%;
   left: 10px;
   transform: translateY(-50%);
   pointer-events: none;
 }
-.send-logs-server-field:has(> .initial-picture) > select { padding-left: 44px; }
+.picture-select-field:has(> .initial-picture) > select { padding-left: 44px; }
 .send-logs-description {
   margin: 0;
   font-size: 13px;

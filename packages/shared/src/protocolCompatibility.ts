@@ -52,7 +52,7 @@ import { PROTOCOL_VERSION } from './constants.js';
 // Older servers only offer a capped whole snapshot, so clients never request progressive history from them.
 export const MIN_CLIENT_PROTOCOL = 35;
 export const MIN_BOT_PROTOCOL = 24;
-export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host', 'voice-attention', 'voice-soft-mute'] as const;
+export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host', 'voice-attention', 'voice-soft-mute', 'server-sound-pack'] as const;
 // identity-sessions: online sessions of one's own identity, with per-server disconnect.
 // guest-membership: temporary signed identities never remain members after their last live socket.
 // identity-bans: identity moderation and private notices before any server content is delivered.
@@ -62,6 +62,8 @@ export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat
 // voice-soft-mute: ADMIN_SOFT_MUTE_USER, ADMIN_SOFT_MUTE_RESULT and VOICE_SOFT_MUTED. Someone with Mute Members (or Deafen
 // Members) turns off another person's microphone (or audio) as a personal mute (or deafen) they can undo. Only devices that negotiated it are asked, since an older
 // app would ignore the request, and clients only offer the action to servers that negotiated it.
+// server-sound-pack: ServerDetails.soundPack, SERVER_SOUND_SET/REMOVE and SERVER_SOUND_PACK_UPDATED, the app sounds a
+// server replaces for its members. Apps without it never receive the pack and keep their own sounds.
 export type ProtocolFeature = typeof PROTOCOL_FEATURES[number];
 /**
  * What a bot is offered, listed rather than subtracted: a new feature is only

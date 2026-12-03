@@ -154,6 +154,10 @@ export const LIMITS = {
   MAX_BOT_AUDIO_PREVIEW_REQUESTS: 100,
   MAX_BOT_AUDIO_PREVIEW_HANDLERS: 4,
   MAX_SOUNDBOARD_FILE_SIZE: 3 * 1024 * 1024,
+  /** One sound of a server's pack (server-sound-pack): app cues are short, so 1 MB holds a few seconds even as WAV. */
+  MAX_SERVER_SOUND_SIZE: 1024 * 1024,
+  /** A pack sound longer than this is not played: the app's own default plays instead. */
+  SERVER_SOUND_MAX_DURATION_MS: 5000,
   RECENT_SOUND_CACHE_DEFAULT_LIMIT: 20,
   RECENT_SOUND_CACHE_MIN_LIMIT: 1,
   RECENT_SOUND_CACHE_MAX_LIMIT: 100,

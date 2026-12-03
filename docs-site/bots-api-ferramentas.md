@@ -493,6 +493,10 @@ export const LIMITS = {
     MAX_BOT_AUDIO_PREVIEW_REQUESTS: 100,
     MAX_BOT_AUDIO_PREVIEW_HANDLERS: 4,
     MAX_SOUNDBOARD_FILE_SIZE: 3 * 1024 * 1024,
+    /** One sound of a server's pack (server-sound-pack): app cues are short, so 1 MB holds a few seconds even as WAV. */
+    MAX_SERVER_SOUND_SIZE: 1024 * 1024,
+    /** A pack sound longer than this is not played: the app's own default plays instead. */
+    SERVER_SOUND_MAX_DURATION_MS: 5000,
     RECENT_SOUND_CACHE_DEFAULT_LIMIT: 20,
     RECENT_SOUND_CACHE_MIN_LIMIT: 1,
     RECENT_SOUND_CACHE_MAX_LIMIT: 100,
@@ -805,12 +809,18 @@ export enum MessageType {
     VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
     /** Client -> server: this device receives attention calls, or not (voice-attention). */
     VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
-    /** Client -> server: mute someone's microphone in a way they can undo themselves (voice-soft-mute). */
+    /** Client -> server: mute someone's microphone, or deafen them, in a way they can undo themselves (voice-soft-mute). */
     ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
-    /** Server -> moderator: the person was asked to mute, or already was (voice-soft-mute). */
+    /** Server -> moderator: the person was asked to mute or deafen, or already was (voice-soft-mute). */
     ADMIN_SOFT_MUTE_RESULT = 'ADMIN_SOFT_MUTE_RESULT',
-    /** Server -> muted person: a moderator muted this device's microphone; turning it back on is up to them (voice-soft-mute). */
+    /** Server -> person: a moderator muted or deafened this device; turning it back on is up to them (voice-soft-mute). */
     VOICE_SOFT_MUTED = 'VOICE_SOFT_MUTED',
+    /** Client -> server: put a sound in the server's pack, replacing the app's default for everyone (server-sound-pack). */
+    SERVER_SOUND_SET = 'SERVER_SOUND_SET',
+    /** Client -> server: take a sound out of the server's pack, so the app's default plays again (server-sound-pack). */
+    SERVER_SOUND_REMOVE = 'SERVER_SOUND_REMOVE',
+    /** Server -> members: the server's whole sound pack, after any change to it (server-sound-pack). */
+    SERVER_SOUND_PACK_UPDATED = 'SERVER_SOUND_PACK_UPDATED',
     SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
     // SFU Client <-> Server Messages (#515)
     SFU_GET_ROUTER_RTP_CAPABILITIES = 'SFU_GET_ROUTER_RTP_CAPABILITIES',

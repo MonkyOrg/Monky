@@ -25,6 +25,7 @@ import { ServerGeneralTab } from './serverSettings/tabs/ServerGeneralTab';
 import { ServerSecurityTab } from './serverSettings/tabs/ServerSecurityTab';
 import { ServerVoiceVideoTab, afkChannelName, turnBlockedReason } from './serverSettings/tabs/ServerVoiceVideoTab';
 import { ServerStorageTab } from './serverSettings/tabs/ServerStorageTab';
+import { ServerSoundsTab } from './serverSettings/tabs/ServerSoundsTab';
 import { ServerNotificationsTab } from './serverSettings/tabs/ServerNotificationsTab';
 import { ServerMembersTab } from './serverSettings/tabs/ServerMembersTab';
 import { ServerRolesTab } from './serverSettings/tabs/ServerRolesTab';
@@ -61,6 +62,7 @@ export class ServerSettingsModal {
   private generalTab = new ServerGeneralTab();
   private securityTab = new ServerSecurityTab();
   private storageTab = new ServerStorageTab();
+  private soundsTab = new ServerSoundsTab();
   private rolesTab = new ServerRolesTab();
   private membersTab = new ServerMembersTab();
   private botsTab = new ServerBotsTab();
@@ -107,6 +109,7 @@ export class ServerSettingsModal {
       { id: 'general', icon: 'tune', label: 'serverSettings.tabGeneral', permission: undefined, html: this.generalTab.renderHtml(this.communitySettings) },
       { id: 'security', icon: 'lock', label: 'serverSettings.tabSecurity', permission: Permission.MANAGE_SERVER, html: this.securityTab.renderHtml() },
       { id: 'voice_video', icon: 'music_note', label: 'serverSettings.tabVoiceVideo', permission: Permission.MANAGE_SERVER, html: new ServerVoiceVideoTab().renderHtml() },
+      { id: 'sounds', icon: 'graphic_eq', label: 'serverSettings.tabSounds', permission: Permission.MANAGE_SERVER, html: this.soundsTab.renderHtml() },
       { id: 'storage', icon: 'cloud', label: 'serverSettings.tabStorage', permission: Permission.MANAGE_SERVER, html: this.storageTab.renderHtml() },
       { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications', permission: undefined, html: new ServerNotificationsTab().renderHtml() },
       { id: 'members', icon: 'group', label: 'serverSettings.tabMembers', permission: undefined, html: this.membersTab.renderHtml() },
@@ -304,6 +307,7 @@ export class ServerSettingsModal {
         this.syncVoiceCards(mode);
       }, options);
     });
+    this.soundsTab.attach(root, context, this.domEvents.signal);
     this.rolesTab.attachEvents(root, context);
     this.membersTab.attachEvents(root, context, this.domEvents.signal);
     this.botsTab.attachEvents(root, context);
@@ -498,6 +502,7 @@ export class ServerSettingsModal {
     this.botsTab.refreshPermissions();
     this.membersTab.refreshAccess(root, store);
     this.storageTab.refreshState(root);
+    this.soundsTab.refreshState(root, context);
     this.communitySettings?.refreshState(root, context);
   }
 
