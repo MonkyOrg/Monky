@@ -339,6 +339,75 @@ test('framing preserves exact compressed ownership across backpressure, fragment
   assert.throws(() => split.end(), /split packet/);
 });
 
+test('capture host diagnostics are reported, and periodic health lines never displace the stderr evidence', async () => {
+  const video = profiles[2], errors = [], diagnostics = [], child = new EventEmitter();
+  child.pid = 42;
+  child.stdout = new PassThrough(); child.stderr = new PassThrough();
+  const media = new PassThrough();
+  const feedback = new Writable({ write(_bytes, _encoding, done) { done(); } });
+  const emit = (type, sequence) => child.stdout.write(JSON.stringify(observation(video, type, sequence)) + '\n');
+  child.stdin = new Writable({
+    write(bytes, _encoding, done) {
+      const [id, verb] = bytes.toString().trim().split(' '), sequence = Number(id);
+      if (verb === 'start') { media.write(packet(2, 1, video.fps)); emit('ready', sequence); }
+      else {
+        emit('stopped', sequence); media.end(notice(3, closed(1), 3));
+        child.stdout.end(); child.stderr.end();
+        setImmediate(() => { child.emit('exit', 0, null); child.emit('close', 0, null); });
+      }
+      done();
+    },
+  });
+  child.stdio = [child.stdin, child.stdout, child.stderr, media, feedback];
+  const fixture = path.join(__dirname, 'capture-runtime-fixture');
+  const options = {
+    host: { kind: 'verified-native-screen-capture-host', executable: path.join(fixture, 'host.exe'), sha256: 'a'.repeat(64) },
+    runtime: { kind: 'verified-stock-obs-runtime', version: '32.1.1', stockDirectory: fixture, binaryDirectory: fixture },
+    runId, runDirectory: path.join(fixture, `monky-screen-capture-${runId}`), video,
+    onError: error => errors.push(error), onPacket() {}, onNotice() {},
+  };
+  assert.throws(() => new CaptureBridge({ ...options, gpuPriority: 'maximum' }), /Unknown capture GPU priority/u);
+  const bridge = new CaptureBridge({ ...options, gpuPriority: 'high', onCaptureDiagnostic: value => diagnostics.push(value) }, {
+    spawnProcess(_executable, args) {
+      assert.equal(args.at(-1), '--gpu-priority=high');
+      queueMicrotask(() => {
+        media.write(notice(1, { kind: 'hello', runId, processId: 42, protocol: 1,
+          transmitterReencode: false, timestampSemantics: 'obs-system-pts' }));
+        emit('prepared', 0);
+      });
+      return child;
+    },
+  });
+  const health = frames => JSON.stringify({ schemaVersion: 1, kind: 'screen-capture-health', obsTotalFrames: frames,
+    obsLaggedFrames: 2, encoderTotalFrames: frames, encoderSkippedFrames: 1, outputPackets: frames - 1,
+    outputBytes: frames * 100, keyframes: 1 });
+  const gpu = JSON.stringify({ schemaVersion: 1, kind: 'screen-capture-gpu-scheduling', requested: 'high',
+    result: 'applied', priorityClass: 'high', threadPriority: 7, hags: 'enabled' });
+  try {
+    await bridge.prepare(source); await bridge.start(source);
+    child.stderr.write(`[game-capture: 'x'] hook not loaded yet, retrying..\n${gpu}\n${health(60)}\n${health(120).slice(0, 40)}`);
+    child.stderr.write(`${health(120).slice(40)}\r\n`);
+    // A line that only looks like one is ordinary stderr text.
+    child.stderr.write('{"schemaVersion":1,"kind":"screen-capture-health","obsTotalFrames":-1}\n');
+    for (let index = 0; index < 600; index++) child.stderr.write(`${health(180 + index)}\n`);
+    await delay(0);
+    assert.deepEqual(diagnostics.map(value => value.kind), ['gpu-scheduling', 'health', 'health',
+      ...Array.from({ length: 600 }, () => 'health')]);
+    assert.deepEqual(bridge.gpuScheduling, { requested: 'high', result: 'applied', priorityClass: 'high',
+      threadPriority: 7, hags: 'enabled' });
+    assert.equal(bridge.health.obsTotalFrames, 779);
+    assert.match(bridge.stderr, /hook not loaded yet/u);
+    assert.match(bridge.stderr, /screen-capture-gpu-scheduling/u);
+    assert.match(bridge.stderr, /"obsTotalFrames":-1/u);
+    assert.doesNotMatch(bridge.stderr, /"obsTotalFrames":60,/u);
+    const result = await bridge.stop();
+    assert.equal(result.nativeClosed, true); assert.deepEqual(errors, []);
+  } finally {
+    bridge.detach();
+    for (const stream of child.stdio) stream.destroy();
+  }
+});
+
 test('capture runs past 1 MiB and 256 commands without retaining completed requests or unbounded logs', async () => {
   const video = profiles[0], errors = [], child = new EventEmitter();
   child.pid = 42;

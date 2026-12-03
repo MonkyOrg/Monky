@@ -50,6 +50,7 @@ function encodingSettings() {
   return {
     encodingMode: settingsStore.screenEncodingMode, codec: settingsStore.preferredScreenCodec,
     encodingStrategy: settingsStore.screenEncodingStrategy, screenFormat: settingsStore.screenFormat,
+    gpuPriority: settingsStore.screenCaptureGpuPriority,
   };
 }
 

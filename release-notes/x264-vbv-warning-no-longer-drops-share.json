@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O compartilhamento de tela com codificação por software (x264) não cai mais em cenas pesadas, como jogos, por causa de um aviso comum do codificador. Quando a captura de jogo falha, o registro do app agora guarda o motivo completo.",
+  "en": "Screen sharing with software encoding (x264) no longer drops on heavy scenes such as games because of a routine encoder warning. When game capture fails, the app log now keeps the full reason."
+}

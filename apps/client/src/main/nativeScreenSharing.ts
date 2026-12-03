@@ -550,6 +550,7 @@ class NativeScreenSharingService {
             publisherSessionId: call.config.sessionId, target: captureTarget, captureDirectory, captureEncoder: proof.encoderId,
             ...(h264Profile ? { h264Profile } : {}),
             preserveAspectRatio: command.preserveAspectRatio ?? true,
+            gpuPriority: command.gpuPriority,
             isSourcePaused: () => monitor.paused,
             assertSourceCurrent: () => {
               this.current(call);

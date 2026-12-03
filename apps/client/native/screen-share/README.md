@@ -760,7 +760,26 @@ viram entradas `capture-obs-event`, com `count` e, quando existem, `win32`,
 listas permitidas e faixas antes de gravar; texto de mensagem, nomes de fonte e
 de janela, executáveis e caminhos nunca entram no log. O motivo só é tão preciso
 quanto a linha do OBS por trás dele: um hook que falha em silêncio deixa apenas
-o estágio e o prazo.
+o estágio e o prazo. A falha da Captura de Jogo que inicia o fallback só é
+registrada depois que o host dela encerra, porque as últimas linhas do OBS
+chegam ao stderr depois do envelope de erro.
+
+O host também escreve no stderr duas linhas de diagnóstico próprias
+(`runtime/captureDiagnostics.cjs`). Uma vez, depois de criar o dispositivo
+D3D11, `screen-capture-gpu-scheduling` informa a prioridade de GPU pedida
+(`--gpu-priority=normal|high|realtime`; sem o argumento, fica a que o
+libobs-d3d11 pede sozinho: REALTIME, ou HIGH com o agendamento de GPU por
+hardware), a classe e a prioridade de thread lidas de volta e o estado do
+HAGS. Enquanto captura, a cada dois segundos, `screen-capture-health` traz os
+contadores do canvas (`obsTotalFrames`, `obsLaggedFrames`, quadros renderizados
+tarde), do codificador (`encoderTotalFrames`, `encoderSkippedFrames`) e da
+saída. As linhas de saúde não ficam no stderr retido, para não empurrar para
+fora as linhas do OBS que servem de evidência. O Main junta esses contadores
+aos do envio (alocação do controle de congestionamento, quadros descartados à
+espera de um IDR, pedidos de recuperação) e registra `publish-quality degraded`,
+`recovered` e um resumo a cada dez minutos, como o monitor de qualidade da voz.
+Um aviso `VBV underflow` do x264, rotina do controle de taxa em cenas pesadas,
+não é tratado como falha mesmo no modo estrito de avisos.
 
 ## Build a partir de um checkout
 

@@ -1,7 +1,8 @@
 import {
   QUALITY_PRESETS, QualityPresetType, QualityProfile, NATIVE_SCREEN_VIDEO_LIMITS, screenFormatSchema, type NativeScreenVideoProfile,
+  screenCaptureGpuPrioritySchema, type ScreenCaptureGpuPriority,
 } from '@monky/shared';
-import { renderChoiceCards, renderSwitch, selectChoiceCard } from '../../../utils/formControls';
+import { renderChoiceCards, renderSwitch, selectChoiceCard, type ChoiceCard } from '../../../utils/formControls';
 import { screenFormatChoice } from '../../screenShare/screenFormatChoices';
 import { settingsStore } from '../../../stores/settingsStore';
 import { webRtcManager } from '../../../core/WebRtcManager';
@@ -42,6 +43,18 @@ const QUALITY_PRESET_OPTIONS = [
   ['UHD120', 'settings.presetUhd120'],
   ['CUSTOM', 'settings.presetCustom'],
 ] as const satisfies readonly (readonly [QualityPresetType, TranslationKey])[];
+
+const GPU_PRIORITY_CHOICES = {
+  default: ['auto_mode', 'settings.screenGpuPriorityDefault', 'settings.screenGpuPriorityDefaultDescription'],
+  normal: ['drag_handle', 'settings.screenGpuPriorityNormal', 'settings.screenGpuPriorityNormalDescription'],
+  high: ['keyboard_double_arrow_up', 'settings.screenGpuPriorityHigh', 'settings.screenGpuPriorityHighDescription'],
+  realtime: ['bolt', 'settings.screenGpuPriorityRealtime', 'settings.screenGpuPriorityRealtimeDescription'],
+} as const satisfies Readonly<Record<ScreenCaptureGpuPriority, readonly [string, TranslationKey, TranslationKey]>>;
+
+function gpuPriorityChoice(priority: ScreenCaptureGpuPriority): ChoiceCard<ScreenCaptureGpuPriority> {
+  const [icon, title, description] = GPU_PRIORITY_CHOICES[priority];
+  return { value: priority, icon, title: t(title), description: t(description) };
+}
 
 export class QualityTab {
   private eventController: AbortController | null = null;
@@ -184,6 +197,7 @@ export class QualityTab {
           selected: settingsStore.screenFormat, choices: screenFormatSchema.options.map(screenFormatChoice) })}
         <p id="screen-format-apply" class="audio-device-status">${t('settings.screenFormatApply')}</p>
       </div>
+      ${this.renderGpuPriority()}
       ${lockedBlock('nativeScreenAudio', 'screenReceiver', `<div data-settings-section="screen-receiver" data-settings-label="${escapeHtml(t('settings.screenReceiverSection'))}" class="form-group">
         <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">cast</span>${t('settings.screenReceiverSection')}</label>
         <div class="input-mode-cards" role="group" aria-label="${escapeHtml(t('settings.screenReceiverSection'))}" aria-describedby="screen-receiver-warning screen-receiver-apply">
@@ -272,6 +286,24 @@ export class QualityTab {
         </div>
       </div>
     `;
+  }
+
+  /**
+   * Windows capture only: macOS captures with ScreenCaptureKit, so there the cards stay visible but disabled, with
+   * the reason beside them. The web shows it locked, like the encoder choice.
+   */
+  private renderGpuPriority(): string {
+    const windowsOnly = window.api?.platform === 'darwin';
+    const title = t('settings.screenGpuPriority');
+    return lockedBlock('screenEncoderChoice', 'screenEncoder', `<div id="screen-gpu-priority-section" class="form-group"
+        data-settings-section="screen-gpu-priority" data-settings-label="${escapeHtml(title)}">
+        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">memory</span>${escapeHtml(title)}</label>
+        ${windowsOnly ? `<p id="screen-gpu-priority-unavailable" class="audio-device-status" role="note" style="color: var(--warning);">${t('settings.screenGpuPriorityWindowsOnly')}</p>` : ''}
+        ${renderChoiceCards({ id: 'screen-gpu-priority-choice', label: title, attribute: 'data-screen-gpu-priority',
+          selected: settingsStore.screenCaptureGpuPriority, disabled: windowsOnly,
+          choices: screenCaptureGpuPrioritySchema.options.map(gpuPriorityChoice) })}
+        <p id="screen-gpu-priority-description" class="audio-device-status">${t('settings.screenGpuPriorityDescription')}</p>
+      </div>`);
   }
 
   public getPresetDetailsHtml(preset: QualityPresetType): string {
@@ -444,6 +476,14 @@ export class QualityTab {
       if (!format.success || card?.hasAttribute('disabled')) return;
       settingsStore.setScreenFormat(format.data);
       selectChoiceCard(formats, 'data-screen-format', format.data);
+    }, options);
+    const gpuPriorities = container.querySelector<HTMLElement>('#screen-gpu-priority-choice');
+    gpuPriorities?.addEventListener('click', event => {
+      const card = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-screen-gpu-priority]') : null;
+      const priority = screenCaptureGpuPrioritySchema.safeParse(card?.dataset.screenGpuPriority);
+      if (!priority.success || card?.hasAttribute('disabled')) return;
+      settingsStore.setScreenCaptureGpuPriority(priority.data);
+      selectChoiceCard(gpuPriorities, 'data-screen-gpu-priority', priority.data);
     }, options);
     // A browser offers only the formats it encodes (Firefox and Safari have no H.264 Main); the desktop has both.
     if (platformSupports('browserScreenPicker')) void webRtcManager.getNativeScreenCapabilities().then(capabilities => {

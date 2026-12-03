@@ -17,6 +17,7 @@ import {
   type BotLocale,
   type ScreenEncodingMode,
   type ScreenCodec, type ScreenEncodingStrategy, type ScreenFormat, screenFormatSchema,
+  type ScreenCaptureGpuPriority, screenCaptureGpuPrioritySchema,
 } from '@monky/shared';
 import { appEvents } from '../core/EventBus';
 import {
@@ -60,6 +61,7 @@ function savedSettings(store: SettingsStore) {
     screenEncodingStrategy: store.screenEncodingStrategy,
     preferredScreenCodec: store.preferredScreenCodec,
     screenFormat: store.screenFormat,
+    screenCaptureGpuPriority: store.screenCaptureGpuPriority,
     vadSensitivity: store.vadSensitivity,
     inputVolume: store.inputVolume,
     outputVolume: store.outputVolume,
@@ -244,6 +246,8 @@ export class SettingsStore {
   public preferredScreenCodec: ScreenCodec = 'h264';
   /** The H.264 profile screens are shared in (#858): better quality by default, everywhere; AV1 ignores it (#890). */
   public screenFormat: ScreenFormat = DEFAULT_SCREEN_FORMAT;
+  /** Windows: the GPU priority of the screen capture; `default` keeps the capture library's own. */
+  public screenCaptureGpuPriority: ScreenCaptureGpuPriority = 'default';
   public customProfile: QualityProfile = { ...DEFAULT_CUSTOM_PROFILE };
   public inputMode: 'voice_activity' | 'push_to_talk' = 'voice_activity'; // #186
   public pttKey: PttKeyBinding = { code: 'KeyV', display: 'V', keyType: 'keyboard', keyCode: 47 };
@@ -433,6 +437,7 @@ export class SettingsStore {
     this.screenEncodingStrategy = 'automatic';
     this.preferredScreenCodec = 'h264';
     this.screenFormat = DEFAULT_SCREEN_FORMAT;
+    this.screenCaptureGpuPriority = 'default';
     this.screenShareReceiver = 'native';
     this.soundboardLimiterEnabled = false;
     this.soundboardLoudnessLimit = 6;
@@ -461,6 +466,8 @@ export class SettingsStore {
         // v41.5.4 saved the web's choice as browserScreenFormat.
         const screenFormat = screenFormatSchema.safeParse(parsed.screenFormat ?? parsed.browserScreenFormat);
         this.screenFormat = screenFormat.success ? screenFormat.data : DEFAULT_SCREEN_FORMAT;
+        const gpuPriority = screenCaptureGpuPrioritySchema.safeParse(parsed.screenCaptureGpuPriority);
+        this.screenCaptureGpuPriority = gpuPriority.success ? gpuPriority.data : 'default';
         this.screenEncodingStrategy = parsed.screenEncodingStrategy === 'manual' ? 'manual'
           : parsed.screenEncodingStrategy === undefined
             && (parsed.screenEncodingMode === 'software' || parsed.preferredScreenCodec === 'h264'
@@ -1059,6 +1066,11 @@ export class SettingsStore {
 
   public setScreenFormat(format: ScreenFormat): void {
     this.screenFormat = screenFormatSchema.parse(format);
+    this.save();
+  }
+
+  public setScreenCaptureGpuPriority(priority: ScreenCaptureGpuPriority): void {
+    this.screenCaptureGpuPriority = screenCaptureGpuPrioritySchema.parse(priority);
     this.save();
   }
 

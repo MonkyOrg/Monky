@@ -739,7 +739,26 @@ present, `win32`, `status`, `hresult` and `operation`. Main rebuilds every
 field from the same allowlists and ranges before writing it; message text,
 source and window names, executables and paths are never logged. A reason is
 only as precise as the OBS line behind it: a hook that fails silently leaves
-only the stage and the deadline.
+only the stage and the deadline. The Game Capture failure that starts the
+fallback is logged only once its host retired, because its last OBS lines
+reach stderr after the error envelope.
+
+The host also writes two diagnostic lines of its own to stderr
+(`runtime/captureDiagnostics.cjs`). Once its D3D11 device exists,
+`screen-capture-gpu-scheduling` reports the requested GPU priority
+(`--gpu-priority=normal|high|realtime`; without it, the one libobs-d3d11 asks
+for on its own: REALTIME, or HIGH under hardware-accelerated GPU scheduling),
+the class and thread priority read back, and the HAGS state. While capturing,
+every two seconds, `screen-capture-health` carries the canvas counters
+(`obsTotalFrames`, `obsLaggedFrames`, frames rendered late), the encoder's
+(`encoderTotalFrames`, `encoderSkippedFrames`) and the output's. Health lines
+are not kept in the retained stderr, so they never push out the OBS lines that
+serve as evidence. Main joins these counters with the sender's (congestion
+control allocation, frames dropped while waiting for an IDR, recovery requests)
+and logs `publish-quality degraded`, `recovered` and a summary every ten
+minutes, like the voice quality monitor. An x264 `VBV underflow` warning,
+routine rate control on heavy scenes, is not treated as a failure even in
+strict warning mode.
 
 ## Building from a checkout
 
