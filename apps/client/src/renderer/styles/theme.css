@@ -9832,7 +9832,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  opacity: 0.7;
+  opacity: 0;
   transition: opacity 0.15s ease;
   height: auto;
   background: transparent;
@@ -9840,12 +9840,15 @@
   padding: 0;
 }
 
+/* Hidden over the video until the pointer is on the card; keyboard focus, an open menu
+   and a volume drag keep them in sight. Touch screens show them always (responsive.css). */
 .stage-card:hover .stage-card-controls,
 .stage-focused-main:hover .stage-card-controls,
 .stage-mini-card:hover .stage-card-controls,
 .stage-card:hover .stage-controls-bar,
 .stage-focused-main:hover .stage-controls-bar,
-.stage-mini-card:hover .stage-controls-bar {
+.stage-mini-card:hover .stage-controls-bar,
+:is(.stage-card-controls, .stage-controls-bar):is(:focus-within, :has([aria-expanded="true"], .dragging)) {
   opacity: 1;
 }
 
@@ -9865,7 +9868,8 @@
   height: 32px;
   border: none;
   border-radius: var(--radius-sm);
-  background-color: rgba(0, 0, 0, 0.55);
+  background-color: var(--overlay-control-bg);
+  box-shadow: inset 0 0 0 1px var(--overlay-control-ring);
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -9873,7 +9877,7 @@
 }
 
 .stage-volume-btn:hover {
-  background-color: rgba(0, 0, 0, 0.85);
+  background-color: var(--overlay-control-bg-hover);
 }
 
 /* The received quality opens as a list inside the card's options, under its row:
@@ -10130,7 +10134,8 @@
   height: 32px;
   border: none;
   border-radius: var(--radius-sm);
-  background-color: rgba(0, 0, 0, 0.55);
+  background-color: var(--overlay-control-bg);
+  box-shadow: inset 0 0 0 1px var(--overlay-control-ring);
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -10148,7 +10153,7 @@
 .stage-camera-flip-btn:hover,
 .stage-card-menu-button:hover,
 .stage-card-menu-button[aria-expanded="true"] {
-  background-color: rgba(0, 0, 0, 0.85);
+  background-color: var(--overlay-control-bg-hover);
 }
 
 .stage-card-menu-button > .material-symbols-outlined {

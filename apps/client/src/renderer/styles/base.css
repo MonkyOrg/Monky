@@ -61,6 +61,11 @@
   --btn-tonal-bg: color-mix(in srgb, var(--white) 8%, transparent);
   --btn-tonal-bg-hover: color-mix(in srgb, var(--white) 12%, transparent);
 
+  /* Buttons over video: dark enough with a faint light ring to read on bright and dark frames alike. */
+  --overlay-control-bg: color-mix(in srgb, var(--black) 72%, transparent);
+  --overlay-control-bg-hover: color-mix(in srgb, var(--black) 88%, transparent);
+  --overlay-control-ring: color-mix(in srgb, var(--white) 18%, transparent);
+
   /* Code blocks and command snippets (highlight.js and the tutorials). */
   --code-comment: #7d8590;
   --code-keyword: #ff7b72;
