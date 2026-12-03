@@ -397,8 +397,8 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       checkBadgeLayout();
       const focusedCard = card(local.sessionId, first.id);
       check(!focusedCard.querySelector('.stage-pip-btn'), 'The broadcaster preview never exposes viewer Picture-in-Picture');
-      check(focusedCard.querySelector('.stage-viewers') && root.querySelector('.stage-mini-card .stage-viewers'),
-        'Viewer lists are present on local, focused and mini screen cards');
+      check(focusedCard.querySelector('.stage-viewers') && !root.querySelector('.stage-mini-card .stage-viewers'),
+        'Viewer lists stay on full cards, never on the small cards of the strip');
       const focusedVideo = video(local.sessionId, first.id);
       const mountedVideos = [...root.querySelectorAll('video')].map(element => ({ element, stream: element.srcObject }));
       const previews = root.querySelector('#stage-participants-area');
@@ -729,7 +729,13 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       watchState = null;
       appEvents.emit('native_screen.updated');
       card(remote.sessionId, remoteSource.shareId).querySelector('.stage-quality-button').click();
-      card(remote.sessionId, remoteSource.shareId).querySelector('[data-screen-quality="480p30"]').click();
+      const qualityChoice = card(remote.sessionId, remoteSource.shareId).querySelector('[data-screen-quality="480p30"]');
+      qualityChoice.click();
+      const qualityValue = card(remote.sessionId, remoteSource.shareId).querySelector('.stage-card-menu-value');
+      check(qualityValue.textContent === language.t('stage.screenQualityTitle', { height: 480, fps: 30 })
+        && qualityChoice.getAttribute('aria-pressed') === 'true'
+        && getComputedStyle(qualityChoice.querySelector('.stage-quality-option-detail')).whiteSpace === 'nowrap',
+      `The quality row names the chosen option, each on one compact line: ${qualityValue.textContent}`);
       modes.set(modeKey(remote.sessionId, remoteSource.shareId), 'normal');
       appEvents.emit('native_screen.updated');
       check(voice.getScreenQuality(remote.sessionId, remoteSource.shareId) === '480p30', 'Exercise the real viewer quality control');

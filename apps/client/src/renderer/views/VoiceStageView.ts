@@ -959,6 +959,7 @@ export class VoiceStageView {
     for (const toggle of normalized.querySelectorAll('.stage-telemetry-toggle')) toggle.removeAttribute('checked');
     for (const thumbnail of normalized.querySelectorAll('.stage-native-thumbnail')) thumbnail.removeAttribute('data-live');
     for (const choice of normalized.querySelectorAll('[data-screen-quality]')) choice.removeAttribute('aria-pressed');
+    for (const value of normalized.querySelectorAll('.stage-card-menu-value')) value.textContent = '';
     normalized.querySelector(':scope > .stage-reconnecting-overlay')?.remove();
     // Conditional template parts leave different blank text around them; only elements and text count.
     const walker = document.createTreeWalker(normalized, NodeFilter.SHOW_TEXT);
@@ -986,6 +987,9 @@ export class VoiceStageView {
         ?.getAttribute('aria-pressed');
       if (pressed && choice.getAttribute('aria-pressed') !== pressed) choice.setAttribute('aria-pressed', pressed);
     }
+    const value = card.querySelector('.stage-card-menu-value');
+    const freshValue = fresh.querySelector('.stage-card-menu-value')?.textContent;
+    if (value && freshValue !== undefined && freshValue !== null && value.textContent !== freshValue) value.textContent = freshValue;
   }
 
   /** Wires one card's controls; `dispose` releases what would outlive its DOM. */
@@ -1091,6 +1095,8 @@ export class VoiceStageView {
           voiceStore.setScreenQuality(sessionId, shareId, quality);
           for (const option of menu.querySelectorAll('[data-screen-quality]'))
             option.setAttribute('aria-pressed', String(option === choice));
+          const value = button.querySelector('.stage-card-menu-value');
+          if (value) value.textContent = choice.dataset.qualityTitle ?? '';
           setSurfaceVisible(menu, false, 'popover');
           button.setAttribute('aria-expanded', 'false');
           button.focus();
@@ -1194,23 +1200,36 @@ export class VoiceStageView {
 
   private renderScreenQuality(source: NativeScreenSource, sessionId: string): string {
     const selected = voiceStore.getScreenQuality(sessionId, source.shareId);
-    return `<div class="stage-quality-wrapper">
+    const qualities = getScreenShareQualities(source.video, source.codec);
+    // Like a video player's quality menu: a short name per option, the current one beside the row's label.
+    const title = ({ quality, profile }: typeof qualities[number]) => quality === 'source'
+      ? t('stage.screenQualitySource')
+      : t('stage.screenQualityTitle', { height: profile.height, fps: profile.fps });
+    const current = qualities.find(option => option.quality === selected) ?? qualities[0];
+    return html`<div class="stage-quality-wrapper">
       <button type="button" class="stage-card-menu-item stage-quality-button" aria-expanded="false" title="${t('stage.screenQuality')}">
         <span class="material-symbols-outlined md-18" aria-hidden="true">tune</span>
         <span class="stage-card-menu-label">${t('stage.screenQuality')}</span>
+        <span class="stage-card-menu-value">${current ? title(current) : ''}</span>
         <span class="material-symbols-outlined md-18 stage-card-menu-chevron" aria-hidden="true">expand_more</span>
       </button>
       <div class="stage-quality-menu" hidden role="group" aria-label="${t('stage.screenQuality')}"
-        data-session-id="${escapeHtml(sessionId)}" data-share-id="${escapeHtml(source.shareId)}">
-        ${getScreenShareQualities(source.video, source.codec).map(({ quality, profile }) => `
-          <button type="button" data-screen-quality="${quality}" aria-pressed="${selected === quality}">
-            ${quality === 'source' ? `<strong>${t('stage.screenQualitySource')}</strong>` : ''}
-            <span>${t('stage.screenQualityOption', {
-              width: profile.width, height: profile.height, fps: profile.fps, bitrate: profile.maxBitrateKbps,
-            })}</span>
-          </button>`).join('')}
+        data-session-id="${sessionId}" data-share-id="${source.shareId}">
+        ${qualities.map(option => html`
+          <button type="button" class="stage-quality-option" data-screen-quality="${option.quality}"
+            data-quality-title="${title(option)}" aria-pressed="${selected === option.quality}">
+            <span class="material-symbols-outlined md-18 stage-quality-check" aria-hidden="true">check</span>
+            <span class="stage-quality-option-text">
+              <span class="stage-quality-option-title">${title(option)}</span>
+              <span class="stage-quality-option-detail">${option.quality === 'source'
+                ? t('stage.screenQualityOption', {
+                  width: option.profile.width, height: option.profile.height, fps: option.profile.fps, bitrate: option.profile.maxBitrateKbps,
+                })
+                : t('stage.screenQualityBitrate', { bitrate: option.profile.maxBitrateKbps })}</span>
+            </span>
+          </button>`)}
       </div>
-    </div>`;
+    </div>`.toString();
   }
 
   /** The black standby layer covers the local preview until it shows live frames of a visible window. */
@@ -1606,7 +1625,7 @@ export class VoiceStageView {
         </div>
       `}
 
-      ${isScreenTile && isViewingCallServer() && this.currentChannelId === voiceStore.currentVoiceChannelId
+      ${isScreenTile && !isMini && isViewingCallServer() && this.currentChannelId === voiceStore.currentVoiceChannelId
         && serverStore.serverDetails?.protocol?.features.includes('screen-viewers') ? `
         <div class="stage-viewers" data-publisher="${escapeHtml(sidOf(p))}" data-share="${escapeHtml(tile.shareId!)}"></div>` : ''}
       <div class="stage-badges-overlay">

@@ -1802,6 +1802,8 @@ export const en: TranslationMap = {
   'stage.screenQuality': 'Received quality',
   'stage.screenQualityOption': '{width}×{height} · {fps} FPS · up to {bitrate} Kbps',
   'stage.screenQualitySource': 'Source maximum',
+  'stage.screenQualityTitle': '{height}p · {fps} FPS',
+  'stage.screenQualityBitrate': 'up to {bitrate} Kbps',
   'stage.screenRetry': 'Try watching again',
   'stage.screenAudioMute': 'Mute screen audio',
   'stage.screenAudioMuted': 'Screen audio muted (click to unmute)',

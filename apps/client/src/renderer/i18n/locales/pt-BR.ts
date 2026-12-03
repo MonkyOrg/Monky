@@ -1764,6 +1764,8 @@ export const ptBR = {
   'stage.screenQuality': 'Qualidade recebida',
   'stage.screenQualityOption': '{width}×{height} · {fps} FPS · até {bitrate} Kbps',
   'stage.screenQualitySource': 'Máxima da fonte',
+  'stage.screenQualityTitle': '{height}p · {fps} FPS',
+  'stage.screenQualityBitrate': 'até {bitrate} Kbps',
   'stage.screenRetry': 'Tentar assistir novamente',
   'stage.screenAudioMute': 'Mutar áudio da tela',
   'stage.screenAudioMuted': 'Áudio da tela mutado (clique para desmutar)',

@@ -63,9 +63,11 @@ async function runScreenViewersSmoke() {
       }
       check(button.querySelector('.stage-viewers-more').textContent === '+2', 'Extra viewers use +N');
       button.dispatchEvent(new PointerEvent('pointerenter'));
-      check(popup.matches(':popover-open') && button.getAttribute('aria-expanded') === 'true', 'Hover reveals full list');
+      check(!popup.matches(':popover-open') && button.getAttribute('aria-expanded') === 'false',
+        'Hover alone never opens the list');
       button.click();
-      check(cardClicks === 0 && popup.matches(':popover-open'), 'Click pins hover without toggling card focus');
+      check(cardClicks === 0 && popup.matches(':popover-open') && button.getAttribute('aria-expanded') === 'true',
+        'Click opens the full list without toggling card focus');
       popup.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       check(popup.hasAttribute('data-ui-closing') || !popup.matches(':popover-open'), 'Escape closes the list logically immediately');
       button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));

@@ -9159,13 +9159,8 @@
 
 /* Hints, not content: focus mode's hint and the capture mode show while the pointer or keyboard is on the card. */
 .stage-focused-main:is(:hover, :focus-within) .stage-focus-hint-badge,
-:is(.stage-card, .stage-focused-main, .stage-mini-card):is(:hover, :focus-within) :is(.stage-capture-mode-badge, .stage-mini-card .stage-viewers) {
+:is(.stage-card, .stage-focused-main, .stage-mini-card):is(:hover, :focus-within) .stage-capture-mode-badge {
   opacity: 1;
-}
-
-.stage-mini-card .stage-viewers {
-  opacity: 0;
-  transition: opacity var(--motion-popover-duration) var(--motion-easing);
 }
 
 .stage-focused-main:hover .stage-focus-hint-badge {
@@ -9522,11 +9517,6 @@
 .stage-viewers-avatars img + img { margin-left: -7px; }
 .stage-viewers-more { flex-shrink: 0; font-weight: 600; }
 .stage-viewers-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stage-mini-card .stage-viewers { top: 4px; right: 4px; max-width: calc(100% - 8px); }
-.stage-mini-card .stage-viewers-summary { display: none; }
-.stage-mini-card .stage-viewers-button { gap: 4px; padding: 3px 5px; }
-.stage-mini-card .stage-viewers-button > .material-symbols-outlined { display: none; }
-.stage-mini-card .stage-viewers-avatars img { width: 20px; height: 20px; }
 
 .stage-viewers-popup {
   position: fixed;
@@ -9876,36 +9866,71 @@
   background-color: rgba(0, 0, 0, 0.85);
 }
 
-/* The received quality opens as a list inside the card's options, under its row. */
+/* The received quality opens as a list inside the card's options, under its row:
+   one compact line per option, like a video player's quality menu. */
 .stage-quality-menu:not([hidden]) {
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 
 .stage-quality-menu {
-  padding: 2px 0 4px 28px;
+  padding: 2px 0 4px;
 }
 
-.stage-quality-menu button {
-  display: grid;
-  gap: 4px;
-  padding: 8px 12px;
-  text-align: left;
-  font: inherit;
-  color: var(--text-primary);
-  border: 1px solid transparent;
+.stage-quality-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
   border-radius: var(--radius-sm);
-  background: var(--bg-tertiary);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
   cursor: pointer;
 }
 
-.stage-quality-menu button[aria-pressed="true"] {
-  border-color: var(--accent-primary);
+.stage-quality-option:hover,
+.stage-quality-option:focus-visible {
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  outline: none;
 }
 
-.stage-quality-menu button:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 1px;
+.stage-quality-check {
+  flex-shrink: 0;
+  color: var(--accent-primary);
+  visibility: hidden;
+}
+
+.stage-quality-option[aria-pressed="true"] .stage-quality-check {
+  visibility: visible;
+}
+
+.stage-quality-option-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stage-quality-option-title,
+.stage-quality-option-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-quality-option[aria-pressed="true"] .stage-quality-option-title {
+  font-weight: 600;
+}
+
+.stage-quality-option-detail {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .stage-volume-popup {
@@ -10140,6 +10165,9 @@
   border-radius: var(--radius-md);
   background: var(--bg-secondary);
   color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
@@ -10191,8 +10219,22 @@
   min-width: 0;
 }
 
+.stage-card-menu-value {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .stage-card-menu-switch {
-  cursor: default;
+  cursor: pointer;
+}
+
+.stage-card-menu-switch:hover {
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
 }
 
 .stage-card-menu-chevron {

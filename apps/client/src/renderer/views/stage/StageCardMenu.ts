@@ -41,7 +41,7 @@ export function renderStageCardMenu(id: string, items: readonly SafeHtml[]): Saf
       title="${t('stage.cardOptions')}" aria-label="${t('stage.cardOptions')}">
       <span class="material-symbols-outlined md-18" aria-hidden="true">settings</span>
     </button>
-    <div id="${id}" class="stage-card-menu" popover="manual" role="group" aria-label="${t('stage.cardOptions')}" hidden>
+    <div id="${id}" class="stage-card-menu" popover="manual" role="group" aria-label="${t('stage.cardOptions')}" tabindex="-1" hidden>
       ${items}
     </div>
   </div>`;
@@ -75,6 +75,11 @@ export class StageCardMenu {
       // Captured, since the items stop their clicks; closing waits for the item's own handler to run.
       if (item) queueMicrotask(() => this.close());
     }, { ...options, capture: true });
+    // The whole telemetry row flips its switch, not only the switch itself.
+    menu.addEventListener('click', event => {
+      if (!(event.target instanceof Element) || event.target.closest('.toggle-switch')) return;
+      event.target.closest('.stage-card-menu-switch')?.querySelector<HTMLInputElement>('.stage-telemetry-toggle')?.click();
+    }, options);
     menu.addEventListener('change', event => {
       if (!(event.target instanceof HTMLInputElement) || !event.target.classList.contains('stage-telemetry-toggle')) return;
       settingsStore.screenShareTelemetryEnabled = event.target.checked;
