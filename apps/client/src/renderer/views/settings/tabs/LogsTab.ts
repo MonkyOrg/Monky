@@ -1,5 +1,6 @@
 import { CLIENT_LOG_DEFAULTS } from '@monky/shared';
 import { clientLog } from '../../../core/ClientLogService';
+import { connectionStore } from '../../../stores/connectionStore';
 import { t } from '../../../i18n';
 import { escapeHtml } from '../../../utils/html';
 import { renderSwitch } from '../../../utils/formControls';
@@ -128,7 +129,7 @@ export class LogsTab {
     btnExport?.addEventListener('click', async () => {
       if (statusEl) statusEl.textContent = t('settings.logsExporting');
       try {
-        const result = await window.api.exportClientLogs();
+        const result = await window.api.exportClientLogs(connectionStore.logOwner());
         if (result.success) {
           if (statusEl) statusEl.textContent = t('settings.logsExportSuccess');
         } else if (result.error === 'cancelled') {

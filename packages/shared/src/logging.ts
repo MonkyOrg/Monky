@@ -78,16 +78,73 @@ export type ClientLogBundle =
   | { success: true; fileName: string; content: string; truncated: boolean }
   | { success: false; error: 'no-logs' | 'failed' };
 
+/** Whose logs these are: the renderer knows the nickname and key in use. */
+export interface ClientLogOwner {
+  nickname: string;
+  publicKey: string;
+}
+
+/** Where the logs come from, filled in by the platform that keeps them. */
+export interface ClientLogSource {
+  version: string;
+  system: string;
+}
+
+const pad = (value: number): string => String(Math.abs(value)).padStart(2, '0');
+
+/** Text from the renderer or the system on a single line: a newline would forge header lines. */
+const oneLine = (value: string): string => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+
+/**
+ * The end of the public key, as the app shows it elsewhere ("public key
+ * suffix"): the start of an Ed25519 SPKI key is the same for everyone.
+ */
+export function clientLogOwnerId(publicKey: string): string {
+  const key = publicKey.trim().toLowerCase();
+  return /^[0-9a-f]{24,}$/.test(key) ? key.slice(-12) : '';
+}
+
+/** The nickname as part of a file name: Windows refuses `<>:"/\|?*`, and spaces become dashes. */
+function fileNamePart(nickname: string): string {
+  return [...oneLine(nickname).replace(/[<>:"/\\|?*]+/g, '').replace(/\s+/g, '-').replace(/^[.-]+|[.-]+$/g, '')]
+    .slice(0, 32).join('');
+}
+
 /**
  * Name of the file the client logs are exported to, on disk or in a channel:
- * local date and time down to the second, so exports of the same day neither
+ * the nickname, so several people's logs tell apart at a glance, then local
+ * date and time down to the second, so exports of the same day neither
  * collide nor sort out of order. Windows refuses `:` in file names.
  */
-export function clientLogExportName(now: Date = new Date()): string {
-  const pad = (value: number): string => String(value).padStart(2, '0');
+export function clientLogExportName(nickname = '', now: Date = new Date()): string {
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   const time = `${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
-  return `monky-logs-${date}_${time}.txt`;
+  const owner = fileNamePart(nickname);
+  return `monky-logs-${owner ? `${owner}-` : ''}${date}_${time}.txt`;
+}
+
+/** Local date and time with the UTC offset, since entries are in UTC and the reader may be elsewhere. */
+function localTime(now: Date): string {
+  const offset = -now.getTimezoneOffset();
+  const sign = offset < 0 ? '-' : '+';
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} `
+    + `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} `
+    + `(UTC${sign}${pad(Math.trunc(offset / 60))}:${pad(offset % 60)})`;
+}
+
+/**
+ * Opens every exported or sent log file, and is never cut with the oldest
+ * entries: who it belongs to and which app and system produced it.
+ */
+export function clientLogHeader(owner: ClientLogOwner, source: ClientLogSource, now: Date = new Date()): string {
+  const nickname = oneLine(owner.nickname) || '(unknown)';
+  const id = clientLogOwnerId(owner.publicKey);
+  return [
+    'Monky client logs',
+    `User: ${nickname}${id ? ` (public key …${id})` : ''}`,
+    `App: v${oneLine(source.version)} · ${oneLine(source.system)}`,
+    `Exported: ${localTime(now)}`,
+  ].join('\n') + '\n';
 }
 
 const NEWLINE = 0x0a;

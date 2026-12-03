@@ -553,6 +553,9 @@ function fixture(t, { gpu, directory, role = 'publisher', platform = 'win32',
   };
 }
 
+const LOG_OWNER = { nickname: 'Ana Souza', publicKey: '302a300506032b6570032100' + 'ab'.repeat(29) + 'c0ffee' };
+const LOG_SOURCE = { version: '9.8.7', system: 'win32 x64 10.0.26100' };
+
 function persistentLogger(t, { saveDialog } = {}) {
   const directory = path.join(__dirname, `native-log-test-${randomUUID()}`);
   fs.mkdirSync(directory);
@@ -570,7 +573,7 @@ function persistentLogger(t, { saveDialog } = {}) {
       return dialogResult;
     } },
   } : require(name), module);
-  const logger = new module.exports.ClientLogger();
+  const logger = new module.exports.ClientLogger(LOG_SOURCE);
   t.after(async () => {
     const stream = logger.writeStream;
     logger.shutdown();
@@ -630,7 +633,7 @@ test('failed preflight before source creation persists only selected diagnostics
   assert.equal(f.logs.filter(entry => entry.level === 'ERROR').length, 1, 'The IPC wrapper must not duplicate the same error.');
   await assert.rejects(f.invoke({ action: 'join', password: secret, iceServers: secret }));
   await f.command({ action: 'leave' });
-  const exported = await logger.exportLogs();
+  const exported = await logger.exportLogs(LOG_OWNER);
   assert.equal(exported.success, true);
   const text = fs.readFileSync(exportPath, 'utf8');
   assert.match(text, /SCREEN_SHARE/);
@@ -661,7 +664,7 @@ test('disabled persistent logging writes no lifecycle events and does not replay
   logger.setConfig({ enabled: true });
   await f.join();
   await f.command({ action: 'leave' });
-  assert.equal((await logger.exportLogs()).success, true);
+  assert.equal((await logger.exportLogs(LOG_OWNER)).success, true);
   const text = fs.readFileSync(exportPath, 'utf8');
   assert.match(text, /call-joined/);
   assert.doesNotMatch(text, /source-admission|source-admitted|preflight|nativeDiagnostics|nvEnc|h264-color/);
@@ -702,7 +705,7 @@ test('nested NVENC and H264 failures export exact allowlisted native measurement
   assert.deepEqual(diagnostics.find(value => value.kind === 'h264-color'),
     { kind: 'h264-color', fullRange: true, primaries: 6, transfer: 6, matrix: 6 });
   await f.command({ action: 'leave' });
-  assert.equal((await logger.exportLogs()).success, true);
+  assert.equal((await logger.exportLogs(LOG_OWNER)).success, true);
   const text = fs.readFileSync(exportPath, 'utf8');
   const exported = text.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line))
     .find(entry => entry.message === 'Native screen source-admission failed');
@@ -749,7 +752,7 @@ test('export keeps logging active while Save As is open and flushes those events
   const f = fixture(t, { logger });
   await f.join();
   const stream = logger.writeStream;
-  const exporting = logger.exportLogs();
+  const exporting = logger.exportLogs(LOG_OWNER);
   await opened.promise;
   try {
     assert.equal(logger.writeStream, stream);
@@ -773,9 +776,9 @@ test('persistent screen logs use existing rotation and report export write failu
   const f = fixture(t, { logger });
   await f.join(); await f.command({ action: 'leave' });
   dialogResult.filePath = path.join(directory, 'missing-directory', 'export.jsonl');
-  assert.equal((await logger.exportLogs()).success, false, 'An asynchronous output error is not a successful export.');
+  assert.equal((await logger.exportLogs(LOG_OWNER)).success, false, 'An asynchronous output error is not a successful export.');
   dialogResult.filePath = exportPath;
-  assert.equal((await logger.exportLogs()).success, true);
+  assert.equal((await logger.exportLogs(LOG_OWNER)).success, true);
   assert.match(fs.readFileSync(exportPath, 'utf8'), /call-retirement-result/);
 });
 
@@ -787,23 +790,28 @@ test('logs sent to a channel keep the newest whole lines that fit the server fil
   logger.setConfig({ enabled: true });
   logger.write({ timestamp: '2026-01-01T00:00:00.000Z', level: 'INFO', category: 'APP', message: 'newest entry' });
 
-  const whole = await logger.bundleLogs(1024 * 1024);
+  const whole = await logger.bundleLogs(1024 * 1024, LOG_OWNER);
   assert.equal(whole.success, true);
   assert.equal(whole.truncated, false);
-  assert.match(whole.fileName, /^monky-logs-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.txt$/);
-  assert.match(whole.content, /^\n--- session-old\.jsonl \(0\.0 KB\) ---\n\{"old":1\}\n\{"old":2\}\n\n--- session-.+newest entry/s,
+  assert.match(whole.fileName, /^monky-logs-Ana-Souza-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.txt$/, 'The file is named after its owner.');
+  assert.match(whole.content, /^Monky client logs\nUser: Ana Souza \(public key …abababc0ffee\)\nApp: v9\.8\.7 · win32 x64 10\.0\.26100\nExported: .+\n/,
+    'The file opens with whose logs these are and which app wrote them.');
+  const top = whole.content.slice(0, whole.content.indexOf('\n--- session-'));
+  assert.match(whole.content.slice(top.length), /^\n--- session-old\.jsonl \(0\.0 KB\) ---\n\{"old":1\}\n\{"old":2\}\n\n--- session-.+newest entry/s,
     'Sessions keep the exported layout, oldest first.');
-  const current = whole.content.slice(whole.content.indexOf('\n--- session-', 1));
-  const oldHeader = whole.content.slice(0, whole.content.indexOf('{"old":1}'));
+  const current = whole.content.slice(whole.content.indexOf('\n--- session-', top.length + 1));
+  const oldHeader = whole.content.slice(top.length, whole.content.indexOf('{"old":1}'));
+  const fixed = Buffer.byteLength(top);
 
-  const partial = await logger.bundleLogs(Buffer.byteLength(current) + Buffer.byteLength(oldHeader) + 11);
+  const partial = await logger.bundleLogs(fixed + Buffer.byteLength(current) + Buffer.byteLength(oldHeader) + 11, LOG_OWNER);
   assert.equal(partial.truncated, true);
-  assert.equal(partial.content, `${oldHeader}{"old":2}\n${current}`, 'The oldest line goes first, and no line is cut.');
+  assert.equal(partial.content.slice(top.length), `${oldHeader}{"old":2}\n${current}`, 'The oldest line goes first, and no line is cut.');
 
-  const newestOnly = await logger.bundleLogs(Buffer.byteLength(current) + 5);
+  const newestOnly = await logger.bundleLogs(fixed + Buffer.byteLength(current) + 5, LOG_OWNER);
   assert.equal(newestOnly.truncated, true);
-  assert.equal(newestOnly.content, current, 'A session whose header does not fit is left out whole.');
-  assert.ok(Buffer.byteLength(newestOnly.content) <= Buffer.byteLength(current) + 5);
+  assert.ok(newestOnly.content.startsWith(top.slice(0, top.indexOf('Exported:'))), 'The owner is never cut with the oldest entries.');
+  assert.equal(newestOnly.content.slice(top.length), current, 'A session whose header does not fit is left out whole.');
+  assert.ok(Buffer.byteLength(newestOnly.content) <= fixed + Buffer.byteLength(current) + 5);
 });
 
 test('publisher diagnostics correlate profiles, demand, fallback and teardown without per-frame or polling logs', async t => {

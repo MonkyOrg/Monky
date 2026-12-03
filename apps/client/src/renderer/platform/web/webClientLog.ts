@@ -1,6 +1,6 @@
 import {
-  CLIENT_LOG_DEFAULTS, clientLogExportName, newestLogBytes,
-  type ClientLogBundle, type ClientLogConfig, type ClientLogEntry,
+  CLIENT_LOG_DEFAULTS, clientLogExportName, clientLogHeader, newestLogBytes,
+  type ClientLogBundle, type ClientLogConfig, type ClientLogEntry, type ClientLogOwner, type ClientLogSource,
 } from '@monky/shared';
 import { saveText } from './webFiles';
 import { deleteRecordsWithPrefix, readRecord, readRecordsWithPrefix, writeRecord, writeRecords } from './webStorage';
@@ -121,27 +121,35 @@ async function logText(): Promise<string | null> {
   return [...sessions].map(([name, parts]) => `\n--- session-${name} ---\n${parts.join('')}`).join('');
 }
 
-export async function exportWebLogs(): Promise<{ success: boolean; error?: string }> {
+export async function exportWebLogs(owner: ClientLogOwner): Promise<{ success: boolean; error?: string }> {
   const text = await logText();
   if (text === null) return { success: false, error: 'no-logs' };
-  saveText(text, clientLogExportName());
+  saveText(header(owner) + text, clientLogExportName(owner.nickname));
   return { success: true };
 }
 
-/** The newest `maxBytes` of the log text, for sending to a channel. */
-export async function bundleWebLogs(maxBytes: number): Promise<ClientLogBundle> {
+/** The newest `maxBytes` of the log text, for sending to a channel; the header always stays. */
+export async function bundleWebLogs(maxBytes: number, owner: ClientLogOwner): Promise<ClientLogBundle> {
   try {
     const text = await logText();
     if (text === null) return { success: false, error: 'no-logs' };
+    const top = header(owner);
+    const room = maxBytes - bytes(top);
+    if (room < 0) return { success: false, error: 'failed' };
     const encoded = new TextEncoder().encode(text);
-    const kept = newestLogBytes(encoded, maxBytes);
+    const kept = newestLogBytes(encoded, room);
     return {
       success: true,
-      fileName: clientLogExportName(),
-      content: new TextDecoder().decode(kept),
+      fileName: clientLogExportName(owner.nickname),
+      content: top + new TextDecoder().decode(kept),
       truncated: kept.length < encoded.length,
     };
   } catch {
     return { success: false, error: 'failed' };
   }
+}
+
+function header(owner: ClientLogOwner): string {
+  const source: ClientLogSource = { version: __MONKY_VERSION__, system: `web · ${navigator.userAgent}` };
+  return clientLogHeader(owner, source);
 }

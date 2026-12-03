@@ -6,6 +6,7 @@ import { errorMessage, reportError } from '../../utils/feedback';
 import { withButtonLoading } from '../../utils/buttonLoading';
 import { appEvents } from '../../core/EventBus';
 import { sessionManager, type ServerSession } from '../../core/SessionManager';
+import { connectionStore } from '../../stores/connectionStore';
 import { channelPostBlocker, maxAttachmentBytes, sendToServerChannel, type ForwardItem } from '../../core/MessageForwarder';
 import { showSuccessToast } from '../CopyToast';
 import { pictureOption as option, serverPictureOf, showFieldPicture } from '../../utils/serverPicture';
@@ -163,7 +164,7 @@ export function openSendLogsModal(owner: AbortSignal): void {
 }
 
 async function sendLogs(session: ServerSession, channelId: string): Promise<void> {
-  const bundle = await window.api.bundleClientLogs(maxAttachmentBytes(session.serverStore));
+  const bundle = await window.api.bundleClientLogs(maxAttachmentBytes(session.serverStore), connectionStore.logOwner());
   if (!bundle.success) throw new Error(t(bundle.error === 'no-logs' ? 'settings.logsEmpty' : 'settings.logsSendFailed'));
   const file = new Blob([bundle.content], { type: 'text/plain' });
   const item: ForwardItem = {
