@@ -104,7 +104,7 @@ conectado à voz.
 A barra de busca fica no cabeçalho desse painel; os filtros e os resultados
 abrem dentro dele. Use **Ctrl+F** para buscar mensagens nesse canal de voz.
 
-Use clique direito em um participante para ajustar o volume individual dele. O ajuste vale só neste computador e para aquele dispositivo: se a mesma pessoa estiver conectada de duas máquinas, cada uma tem seu próprio volume.
+Clique em um participante na lista da sala de voz, ou use o clique direito no card dele na chamada, para ajustar o volume individual dele: há atalhos para mudo, 25%, 50%, 100% e 200%, o controle deslizante encaixa de 25% em 25% quando solto perto dessas marcas e a rolagem do mouse sobre ele ajusta de 5% em 5%. O ajuste vale só neste computador e para aquele dispositivo: se a mesma pessoa estiver conectada de duas máquinas, cada uma tem seu próprio volume.
 
 A chamada acompanha você: se trocar de servidor na coluna da esquerda, ela continua tocando, e o ícone do servidor onde ela está fica marcado. Entrar em um canal de voz de outro servidor move a chamada para lá. Veja [Vários servidores ao mesmo tempo](/entrar-em-um-servidor#varios-servidores-ao-mesmo-tempo).
 

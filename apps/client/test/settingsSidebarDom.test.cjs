@@ -285,6 +285,37 @@ async function settingsSidebarSmoke() {
   check(JSON.parse(localStorage.getItem('monky_settings')).userVolumes['ana:device'] === 89, 'the volume is saved where the slider stopped');
   (await import('/views/UserContextMenu.ts')).userContextMenu.close();
 
+  phase = 'voice room: left click and fine volume';
+  const biaMiniRow = document.querySelector('.voice-participant-mini[data-session-id="bia:device"]');
+  await until(() => !document.querySelector('.user-context-menu'), 'the previous menu did not close');
+  biaMiniRow.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, clientX: 120, clientY: 200 }));
+  await until(() => !!document.querySelector('.user-context-menu #ctx-volume-slider'), 'a left click on someone in a voice room did not open the menu');
+  const presets = [...document.querySelectorAll('.user-context-menu .btn-ctx-quick')].map(button => button.dataset.volume);
+  check(JSON.stringify(presets) === JSON.stringify(['0', '25', '50', '100', '200']), `the volume menu offers five presets: ${JSON.stringify(presets)}`);
+  document.querySelector('#ctx-vol-50').click();
+  check(document.querySelector('#ctx-volume-slider').value === '50' && document.querySelector('#ctx-vol-50').classList.contains('active'),
+    'a preset moves the slider and is marked as active');
+  const volumeSlider = document.querySelector('#ctx-volume-slider');
+  const releaseAt = (value, dragged) => {
+    if (dragged) volumeSlider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    volumeSlider.value = String(value);
+    volumeSlider.dispatchEvent(new Event('input', { bubbles: true }));
+    volumeSlider.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  releaseAt(73, true);
+  check(volumeSlider.value === '75', `a drag released near 75% lands on it: ${volumeSlider.value}`);
+  check(JSON.parse(localStorage.getItem('monky_settings')).userVolumes['bia:device'] === 75, 'the snapped volume is saved');
+  releaseAt(76, false);
+  check(volumeSlider.value === '76', `the keyboard still reaches values next to a mark: ${volumeSlider.value}`);
+  releaseAt(68, true);
+  check(volumeSlider.value === '68', `a drag released far from a mark stays put: ${volumeSlider.value}`);
+  volumeSlider.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 }));
+  check(volumeSlider.value === '70', `scrolling up moves to the next 5%: ${volumeSlider.value}`);
+  volumeSlider.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+  volumeSlider.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+  check(volumeSlider.value === '60' && document.querySelector('#ctx-volume-badge').textContent === '60%', `scrolling down moves 5% at a time: ${volumeSlider.value}`);
+  (await import('/views/UserContextMenu.ts')).userContextMenu.close();
+
   phase = 'R-SHELL-2: mute';
   updates.length = 0;
   toggleMicrophoneMute();

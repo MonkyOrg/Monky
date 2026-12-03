@@ -103,7 +103,7 @@ to voice.
 The search bar is in the panel's header; filters and results open inside it.
 Use **Ctrl+F** to search messages in that voice channel.
 
-Right-click a participant to adjust their individual volume. The setting applies only on this computer and to that device: if the same person is connected from two machines, each one gets its own volume.
+Click a participant in the voice room list, or right-click their card in the call, to adjust their individual volume: there are shortcuts for mute, 25%, 50%, 100% and 200%, the slider settles on 25% steps when released near those marks, and scrolling over it adjusts in 5% steps. The setting applies only on this computer and to that device: if the same person is connected from two machines, each one gets its own volume.
 
 The call follows you: switching servers in the left column keeps it running, and the icon of the server hosting it stays marked. Joining a voice channel on another server moves the call there. See [Several servers at once](/en/entrar-em-um-servidor#several-servers-at-once).
 
