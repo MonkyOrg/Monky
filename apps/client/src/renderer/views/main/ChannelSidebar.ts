@@ -337,7 +337,7 @@ export class ChannelSidebar {
     return {
       key: sessionId,
       html: html`
-        <div id="voice-mini-user-${sessionId}" class="voice-participant-mini" data-session-id="${sessionId}"${canMove ? trustedHtml(' draggable="true"') : ''} title="${displayName} (${t(isLocal ? 'common.you' : 'main.rightClickVolumeShort')})">
+        <div id="voice-mini-user-${sessionId}" class="voice-participant-mini" data-session-id="${sessionId}"${canMove ? trustedHtml(' draggable="true"') : ''} title="${displayName} (${t(isLocal ? 'common.you' : 'main.clickVolumeShort')})">
           <img class="voice-mini-avatar" src="${avatar}" data-fallback="avatar">
           <span class="voice-mini-name">${displayName}</span>
           ${trustedHtml(renderPresenceTag(p.user))}
@@ -399,6 +399,15 @@ export class ChannelSidebar {
     else list.querySelector(`.channel-category[data-category-id="${id}"]`)?.classList.add('category-dragging');
   }
 
+  private openParticipantMenu(element: Element | null, event: MouseEvent): boolean {
+    const participant = element?.closest<HTMLElement>('.voice-participant-mini[data-session-id]');
+    if (!participant) return false;
+    event.preventDefault();
+    const user = participantManager.get(participant.dataset.sessionId ?? '')?.user;
+    if (user) userContextMenu.open(event.clientX, event.clientY, user);
+    return true;
+  }
+
   private bindChannelListEvents(list: HTMLElement, signal: AbortSignal): void {
     const target = (event: Event): Element | null => event.target instanceof Element ? event.target : null;
     list.addEventListener('click', event => {
@@ -441,18 +450,14 @@ export class ChannelSidebar {
         if (menu.dataset.menuChannel) this.openChannelMenu(menu.dataset.menuChannel, rect.left, rect.bottom + 4);
         return;
       }
+      // A left click on someone in a voice room opens the same menu as the right click.
+      if (this.openParticipantMenu(element, event)) return;
       const item = element?.closest<HTMLElement>('.channel-item[data-channel-id]');
       if (item) void this.selectChannelItem(item);
     }, { signal });
     list.addEventListener('contextmenu', event => {
       const element = target(event);
-      const participant = element?.closest<HTMLElement>('.voice-participant-mini[data-session-id]');
-      if (participant) {
-        event.preventDefault();
-        const user = participantManager.get(participant.dataset.sessionId ?? '')?.user;
-        if (user) userContextMenu.open(event.clientX, event.clientY, user);
-        return;
-      }
+      if (this.openParticipantMenu(element, event)) return;
       const title = element?.closest<HTMLElement>('.category-title');
       if (title) {
         event.preventDefault();

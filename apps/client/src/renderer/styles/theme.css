@@ -13388,9 +13388,23 @@ button.member-live-badge:focus-visible {
   background: var(--slider-color);
 }
 
+.context-menu-volume-ticks {
+  display: flex;
+  justify-content: space-between;
+  /* Container padding plus half the thumb, so each tick sits under the thumb's centre. */
+  padding: 0 10px;
+  margin-top: -2px;
+}
+
+.context-menu-volume-ticks span {
+  width: 1px;
+  height: 4px;
+  background: var(--border-color);
+}
+
 .context-menu-quick-btns {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   margin-top: 2px;
 }
