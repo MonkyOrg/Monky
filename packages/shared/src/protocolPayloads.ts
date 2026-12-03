@@ -12,7 +12,8 @@
  */
 import type { z } from 'zod';
 import type {
-  AdminDeafenUserPayload, AdminKickVoicePayload, AdminMoveUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload,
+  AdminDeafenUserPayload, AdminKickVoicePayload, AdminMoveUserPayload, AdminMuteUserPayload, AdminSoftMuteResultPayload,
+  AdminSoftMuteUserPayload, AdminVoiceRestrictionsGetPayload,
   AuthChallengePayload, AuthChallengeResponsePayload, AuthConnectPayload, AuthFailedPayload, AuthSuccessPayload,
   BotCommandMessagePayload, BotCreatedPayload, BotCreatePayload, BotInstalledPayload, BotInstallPayload, BotListResponsePayload,
   BotProfileUpdatedPayload, BotProfileUpdatePayload, BotRevokedPayload, BotRevokePayload, BotSettingsGetPayload,
@@ -40,7 +41,7 @@ import type {
   UserUpdateAvatarPayload, UserUpdateBrbPayload, UserUpdateCustomStatusPayload, UserUpdatedPayload,
   UserUpdateVisibilityPayload, VoiceAfkPayload, VoiceAttentionPreferencePayload, VoiceAttentionReceivedPayload,
   VoiceAttentionSendPayload, VoiceAttentionSentPayload, VoiceJoinPayload, VoiceLeavePayload, VoiceReconnectPayload,
-  VoiceRestrictionsUpdatedPayload, VoiceStateChangedPayload, VoiceStateUpdatePayload, VoiceUserJoinedPayload,
+  VoiceRestrictionsUpdatedPayload, VoiceSoftMutedPayload, VoiceStateChangedPayload, VoiceStateUpdatePayload, VoiceUserJoinedPayload,
   VoiceUserLeftPayload, ProtocolMessage,
 } from './protocol.js';
 import type { ChatMessage, WebRtcSignalPayload } from './models.js';
@@ -201,6 +202,7 @@ export interface ClientToServerPayloads {
   [MessageType.GAME_SHARE_RESPONSE]: GameShareResponsePayload;
   [MessageType.VOICE_ATTENTION_SEND]: VoiceAttentionSendPayload;
   [MessageType.VOICE_ATTENTION_PREFERENCE]: VoiceAttentionPreferencePayload;
+  [MessageType.ADMIN_SOFT_MUTE_USER]: AdminSoftMuteUserPayload;
   [MessageType.SFU_GET_ROUTER_RTP_CAPABILITIES]: SfuGetRouterRtpCapabilitiesPayload;
   [MessageType.SFU_CREATE_WEBRTC_TRANSPORT]: SfuCreateWebRtcTransportPayload;
   [MessageType.SFU_CONNECT_WEBRTC_TRANSPORT]: SfuConnectWebRtcTransportPayload;
@@ -362,6 +364,8 @@ export interface ServerToClientPayloads {
   [MessageType.GAME_SHARE_CLOSED]: GameShareClosedPayload;
   [MessageType.VOICE_ATTENTION_SENT]: VoiceAttentionSentPayload;
   [MessageType.VOICE_ATTENTION_RECEIVED]: VoiceAttentionReceivedPayload;
+  [MessageType.ADMIN_SOFT_MUTE_RESULT]: AdminSoftMuteResultPayload;
+  [MessageType.VOICE_SOFT_MUTED]: VoiceSoftMutedPayload;
   [MessageType.SFU_ROUTER_RTP_CAPABILITIES]: SfuRouterRtpCapabilitiesPayload;
   [MessageType.SFU_WEBRTC_TRANSPORT_CREATED]: SfuWebRtcTransportCreatedPayload;
   [MessageType.SFU_WEBRTC_TRANSPORT_CONNECTED]: { channelId: string; transportId: string };

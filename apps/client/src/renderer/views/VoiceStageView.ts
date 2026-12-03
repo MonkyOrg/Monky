@@ -42,6 +42,8 @@ import {
 } from './stage/stageTiles';
 import { StageTelemetryMonitor } from './stage/StageTelemetryMonitor';
 import { FocusedScreenZoom } from './stage/FocusedScreenZoom';
+import { FocusedStackGrid } from './stage/FocusedStackGrid';
+import { FocusStripAutoHide } from './stage/FocusStripAutoHide';
 import { bindCameraFlip, renderCameraFlipButton } from './stage/StageCameraFlip';
 import { bindScreenRotate, renderScreenRotateButton, syncScreenRotations } from './stage/StageScreenRotate';
 import { bindFocusedVideoFrame, syncFocusedVideoFrames } from './stage/FocusedVideoFrame';
@@ -68,13 +70,6 @@ interface StageCard {
   /** Brings what the card's controls show (its screen volume) up to date. */
   sync: () => void;
 }
-
-/**
- * How many tiles can sit in the focus area at once (#253). Two side-by-side
- * panes stay readable on a normal screen; beyond that the grid is the better
- * layout anyway.
- */
-const MAX_FOCUSED_TILES = 2;
 
 const SCREEN_VOLUME: StageVolumeTexts = { volume: 'stage.screenAudioVolume', muted: 'stage.screenAudioMuted', mute: 'stage.screenAudioMute' };
 
@@ -109,6 +104,9 @@ export class VoiceStageView {
   private readonly seenScreenStarts = new WeakSet<MediaStream>();
   private readonly pendingScreenFocus = new Map<string, { tileKey: string; isCurrent: () => boolean }>();
   private readonly zoom = new FocusedScreenZoom(() => { this.suppressCardClickUntil = Date.now() + 200; });
+  private readonly focusGrid = new FocusedStackGrid();
+  /** Hides the strip beside the focused tiles while nobody touches the stage. */
+  private stripAutoHide: FocusStripAutoHide | null = null;
   private suppressCardClickUntil = 0;
   private unbindPing: (() => void) | null = null;
   private readonly telemetry: StageTelemetryMonitor;
@@ -611,7 +609,7 @@ export class VoiceStageView {
    * Focus toggle (#253). When any tile is already focused, clicking another
    * tile adds it to focus (multi-pane) instead of replacing. Clicking a
    * focused tile removes it. This makes multi-pane the natural default
-   * without requiring Shift.
+   * without requiring Shift, and any number of tiles can share the focus.
    */
   private toggleFocus(tileKey: string): void {
     // A broadcast a manual PiP took off the stage only comes back through it.
@@ -619,7 +617,7 @@ export class VoiceStageView {
     const isFocused = this.focusedTileKeys.includes(tileKey);
     this.setFocusedTiles(isFocused
       ? this.focusedTileKeys.filter((key) => key !== tileKey)
-      : [...this.focusedTileKeys, tileKey].slice(-MAX_FOCUSED_TILES));
+      : [...this.focusedTileKeys, tileKey]);
   }
 
   private clearFocusError(): void {
@@ -655,7 +653,7 @@ export class VoiceStageView {
       availableTiles.some(tile => tile.key === intent.tileKey));
     if (!ready.length) return false;
     const keys = [...new Set([...this.focusedTileKeys, ...ready.map(([, intent]) => intent.tileKey)])]
-      .filter(key => availableTiles.some(tile => tile.key === key)).slice(-MAX_FOCUSED_TILES);
+      .filter(key => availableTiles.some(tile => tile.key === key));
     const consume = () => {
       for (const [shareId, intent] of ready) {
         if (this.pendingScreenFocus.get(shareId) === intent) this.pendingScreenFocus.delete(shareId);
@@ -700,6 +698,8 @@ export class VoiceStageView {
       this.focusedTileKeys = tileKeys;
       hooks?.beforeRender?.();
       this.renderParticipants();
+      // A focus change, by hand or by a share starting, shows the strip again before it fades.
+      this.stripAutoHide?.reveal();
       hooks?.afterRender?.();
       if (entering) announceCompactFocus(this.container);
     };
@@ -794,7 +794,7 @@ export class VoiceStageView {
 
     const focusedTiles = this.focusedTileKeys.flatMap((key) => tiles.filter((tile) => tile.key === key));
     const otherTiles = tiles.filter((tile) => !this.focusedTileKeys.includes(tile.key));
-    const containers = this.stageContainers(area, focusedTiles.length > 0, focusedTiles.length > 1, otherTiles.length > 0);
+    const containers = this.stageContainers(area, focusedTiles.length > 0, otherTiles.length > 0);
     const groups: Array<[HTMLElement | null, StagePlacement, StageTile[]]> = focusedTiles.length > 0
       ? [[containers.focused, 'focused', focusedTiles], [containers.strip, 'strip', otherTiles]]
       : [[containers.grid, 'grid', tiles]];
@@ -831,6 +831,7 @@ export class VoiceStageView {
     }
     if (otherTiles.length === 0) containers.strip?.remove();
     else containers.strip?.setAttribute('data-label', t('stage.inCall', { count: participants.length }));
+    this.focusGrid.sync(containers.focused, focusedTiles.length);
     for (const { key, card } of created) {
       if (this.stageCards.get(key) === card) Object.assign(card, this.bindStageCard(card.element));
     }
@@ -845,7 +846,7 @@ export class VoiceStageView {
    * The grid, or the focus stack with the strip beside it. They stay while the layout does, so
    * their cards can stay too; switching between grid and focus reframes every card and starts over.
    */
-  private stageContainers(area: HTMLElement, focused: boolean, split: boolean, strip: boolean):
+  private stageContainers(area: HTMLElement, focused: boolean, strip: boolean):
     { grid: HTMLElement | null; focused: HTMLElement | null; strip: HTMLElement | null } {
     const layout = focused ? 'focused' : 'grid';
     let root = area.querySelector<HTMLElement>(`:scope > ${focused ? '.stage-focused-layout' : '.stage-grid'}`);
@@ -867,7 +868,6 @@ export class VoiceStageView {
       this.stageLayout = layout;
     }
     if (!stack) return { grid: root, focused: null, strip: null };
-    stack.classList.toggle('stage-focused-stack--split', split);
     let stripElement = root.querySelector<HTMLElement>(':scope > .stage-focused-strip');
     if (strip && !stripElement) {
       stripElement = document.createElement('div');
@@ -1399,7 +1399,7 @@ export class VoiceStageView {
     let keys = this.focusedTileKeys.filter(candidate => candidate !== key);
     if (release && release.tileKey !== key && !keys.includes(release.tileKey) && this.isJoinedHere()
         && release.sessionKey === this.renderedSessionKey && release.channelId === this.currentChannelId) {
-      keys = [...keys, release.tileKey].slice(-MAX_FOCUSED_TILES);
+      keys = [...keys, release.tileKey];
     }
     if (keys.length !== this.focusedTileKeys.length || keys.some((candidate, index) => candidate !== this.focusedTileKeys[index])) {
       this.setFocusedTiles(keys);
@@ -1436,7 +1436,7 @@ export class VoiceStageView {
     if (this.focusedTileKeys.includes(previousKey)) {
       this.setFocusedTiles(this.focusedTileKeys.map(key => key === previousKey ? nextKey : key), { screenStart: true });
     } else if (retired) {
-      this.setFocusedTiles([...this.focusedTileKeys, nextKey].slice(-MAX_FOCUSED_TILES), { screenStart: true });
+      this.setFocusedTiles([...this.focusedTileKeys, nextKey], { screenStart: true });
     }
   }
 
@@ -1449,7 +1449,7 @@ export class VoiceStageView {
     // current layout, back in focus only if it was focused when it opened.
     const keys = entry.automatic ? [...entry.focusedTileKeys] : this.focusedTileKeys.filter(candidate => candidate !== key);
     if ((entry.automatic || entry.focusedTileKeys.includes(key)) && !keys.includes(key)) keys.push(key);
-    this.setFocusedTiles(keys.slice(-MAX_FOCUSED_TILES), {
+    this.setFocusedTiles(keys, {
       isCurrent: () => screenPictureInPicture.getStageReturn(this.renderedSessionKey, this.currentChannelId) === entry,
       afterRender: () => {
         const target = this.container.querySelector<HTMLVideoElement>(`[data-video-tile-key="${CSS.escape(key)}"]`);
@@ -1762,6 +1762,15 @@ export class VoiceStageView {
     this.unbindEvents.push(bindCameraFlip(this.container));
     this.unbindEvents.push(bindScreenRotate(this.container));
     this.unbindEvents.push(bindFocusedVideoFrame(this.container));
+    const stage = this.container.querySelector<HTMLElement>('.voice-stage-container');
+    if (stage) {
+      const autoHide = new FocusStripAutoHide(stage);
+      this.stripAutoHide = autoHide;
+      this.unbindEvents.push(() => {
+        autoHide.dispose();
+        if (this.stripAutoHide === autoHide) this.stripAutoHide = null;
+      });
+    }
     const btnMic = document.getElementById('stage-btn-mic');
     const btnDeafen = document.getElementById('stage-btn-deafen');
     const btnCam = document.getElementById('stage-btn-camera');
@@ -1967,6 +1976,7 @@ export class VoiceStageView {
     this.stageCards.clear();
     this.stageLayout = null;
     this.zoom.release();
+    this.focusGrid.release();
   }
 
   private unbindListeners(): void {

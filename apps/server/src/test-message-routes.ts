@@ -154,6 +154,10 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   // "Chamar a atenção" (VoiceAttentionHandler).
   [MessageType.VOICE_ATTENTION_SEND]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
   [MessageType.VOICE_ATTENTION_PREFERENCE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
+  // "Mutar microfone" by a moderator (VoiceSoftMuteHandler).
+  [MessageType.ADMIN_SOFT_MUTE_USER]: {
+    unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true, permission: Permission.MUTE_MEMBERS,
+  },
   // Community features, the audit log and the monitor.
   [MessageType.COMMUNITY_GET]: { service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE },
   [MessageType.COMMUNITY_IMAGE_UPLOAD]: { service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE },

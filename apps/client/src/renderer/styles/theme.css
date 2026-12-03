@@ -9062,9 +9062,10 @@
   gap: 12px;
   height: 100%;
   min-height: 0;
+  transition: gap var(--motion-panel-duration) var(--motion-easing);
 }
 
-/* Focus area holds one pane, or two side by side in split focus (#253). */
+/* Focus area holds one pane, panes side by side in split focus (#253), or a grid of three or more. */
 .stage-focused-stack {
   flex: 1;
   display: flex;
@@ -9076,6 +9077,13 @@
 .stage-focused-stack--split > .stage-focused-main {
   flex: 1 1 0;
   min-width: 0;
+}
+
+/* Three or more focused tiles: FocusedStackGrid picks the columns for the area's shape. */
+.stage-focused-stack--grid {
+  display: grid;
+  grid-template-columns: repeat(var(--stage-focus-columns, 2), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
 }
 
 .stage-focused-main {
@@ -9158,6 +9166,24 @@
   padding: 4px 2px;
   height: 100px;
   min-height: 100px;
+  transition: height var(--motion-panel-duration) var(--motion-easing),
+    min-height var(--motion-panel-duration) var(--motion-easing),
+    padding var(--motion-panel-duration) var(--motion-easing),
+    opacity var(--motion-panel-duration) var(--motion-easing);
+}
+
+/* FocusStripAutoHide: after a few idle seconds the focused tiles take the strip's room. */
+.voice-stage-container[data-strip-idle]:not(.main-layout[data-compact] *) .stage-focused-layout {
+  gap: 0;
+}
+
+.voice-stage-container[data-strip-idle]:not(.main-layout[data-compact] *) .stage-focused-strip {
+  height: 0;
+  min-height: 0;
+  padding-block: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .stage-mini-card {

@@ -457,6 +457,12 @@ An **administrative restriction** applies to that identity on the server,
 including its other devices. Reconnecting, changing channels or restarting
 does not remove it: an administrator must lift the restriction.
 
+**Mute microphone** turns off the microphone of someone in a call as if they
+had muted it themselves: they see a notice saying who did it and can turn the
+microphone back on whenever they want. It uses the same **Mute members**
+permission and only shows for people in a call in a channel you can see. To
+stop someone from speaking, use **Server mute**.
+
 Personal mute and administrative restrictions are different. The former
 does not override the latter. Red restriction icons indicate administrative
 blocks; a person may still keep their own microphone muted after being

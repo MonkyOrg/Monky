@@ -1,3 +1,5 @@
+import { isAboutCurrentCall, type CallEventContext } from './currentCallEvent';
+
 const FEATURE = 'voice-attention';
 
 export interface CallAttentionContext {
@@ -18,15 +20,9 @@ export function canCallAttention(context: CallAttentionContext): boolean {
     context.features?.includes(FEATURE) === true && context.targetVoiceChannelIds.includes(channel);
 }
 
-export interface ReceivedAttentionContext {
+export interface ReceivedAttentionContext extends CallEventContext {
   /** The "Receber chamadas de atenção" setting. */
   enabled: boolean;
-  /** Server the call arrived from, and the channel it names. */
-  origin: string | null;
-  channelId: string;
-  /** The call this device is in now. */
-  voiceSessionKey: string | null;
-  currentVoiceChannelId: string | null;
 }
 
 /**
@@ -34,6 +30,5 @@ export interface ReceivedAttentionContext {
  * this device is in now. One that crossed a channel switch is dropped.
  */
 export function acceptsAttentionCall(context: ReceivedAttentionContext): boolean {
-  return context.enabled && context.origin !== null && context.origin === context.voiceSessionKey &&
-    context.channelId === context.currentVoiceChannelId;
+  return context.enabled && isAboutCurrentCall(context);
 }
