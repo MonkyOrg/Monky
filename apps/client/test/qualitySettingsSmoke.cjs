@@ -277,6 +277,31 @@ async function runQualitySettingsSmoke() {
       check(settingsStore.screenFormat === 'main' && settingsStore.preferredScreenCodec === 'h264'
         && !encodingRequests.some(command => 'screenFormat' in command),
       'Back in H.264 the format shows again; it never reaches encoder discovery (#890).');
+      const gpuCards = quality.querySelector('#screen-gpu-priority-choice');
+      if (window.api?.platform === 'darwin') {
+        const unavailable = quality.querySelector('#screen-gpu-priority-unavailable');
+        check(gpuCards && [...gpuCards.querySelectorAll('[data-screen-gpu-priority]')].length === 4
+          && [...gpuCards.querySelectorAll('[data-screen-gpu-priority]')].every(card => card.disabled)
+          && unavailable?.textContent === language.t('settings.screenGpuPriorityWindowsOnly'),
+        'macOS shows the capture GPU priority disabled, with why it only works on Windows.');
+        gpuCards.querySelector('[data-screen-gpu-priority="high"]').click();
+        check(settingsStore.screenCaptureGpuPriority === 'default', 'A disabled GPU priority card cannot be chosen.');
+      } else {
+        check(!quality.querySelector('#screen-gpu-priority-unavailable'), 'Windows needs no Windows-only notice.');
+        const gpuCard = value => gpuCards.querySelector(`[data-screen-gpu-priority="${value}"]`);
+        check(['default', 'normal', 'high', 'realtime'].every(value => gpuCard(value)?.classList.contains('input-mode-card'))
+          && gpuCard('default').getAttribute('aria-pressed') === 'true'
+          && gpuCard('realtime').textContent.includes(language.t('settings.screenGpuPriorityRealtime')),
+        'The capture GPU priority offers its four levels as cards, Automatic by default.');
+        gpuCard('high').click();
+        check(settingsStore.screenCaptureGpuPriority === 'high' && gpuCard('high').getAttribute('aria-pressed') === 'true'
+          && gpuCard('default').getAttribute('aria-pressed') === 'false'
+          && JSON.parse(localStorage.getItem('monky_settings')).screenCaptureGpuPriority === 'high'
+          && !encodingRequests.some(command => 'gpuPriority' in command),
+        'A chosen GPU priority is saved and never reaches encoder discovery.');
+        gpuCard('default').click();
+        check(settingsStore.screenCaptureGpuPriority === 'default', 'Automatic can be chosen again.');
+      }
       hardwareAvailable = false;
       screenCodec.value = 'av1';
       screenCodec.dispatchEvent(new Event('change', { bubbles: true }));

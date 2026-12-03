@@ -10,7 +10,7 @@ export interface ToastAction {
   run(): void;
 }
 
-type ToastIcon = 'check_circle' | 'info' | 'error' | 'notifications_active';
+type ToastIcon = 'check_circle' | 'info' | 'error' | 'notifications_active' | 'mic_off' | 'headset_off';
 
 /**
  * Transient feedback shares one slot; never stack toasts. Every toast can be closed before it expires,
@@ -21,8 +21,9 @@ function showToast(
   icon: ToastIcon,
   durationMs: number,
   variant: 'default' | 'danger' | 'attention' = 'default',
-  notice?: { title: string; action?: ToastAction },
+  notice?: { title: string; action?: ToastAction; actions?: readonly ToastAction[] },
 ): () => void {
+  const actions = notice?.actions ?? (notice?.action ? [notice.action] : []);
   clearActiveToast?.();
   for (const closing of document.querySelectorAll<HTMLElement>('.chat-copy-toast[data-ui-closing]')) {
     cancelSurfaceMotion(closing);
@@ -34,11 +35,14 @@ function showToast(
   toast.setAttribute('aria-atomic', 'true');
   const dismiss = escapeHtml(t('toast.dismiss'));
   const label = `<span class="chat-copy-toast-label">${escapeHtml(message)}</span>`;
+  const buttons = actions.map((action, index) =>
+    `<button type="button" class="chat-copy-toast-action" data-toast-action="${index}">${escapeHtml(action.label)}</button>`).join('');
   toast.innerHTML = `
     <span class="material-symbols-outlined md-18" aria-hidden="true">${icon}</span>
     ${notice ? `<span class="chat-copy-toast-text">
       <strong class="chat-copy-toast-title">${escapeHtml(notice.title)}</strong>${label}
-    </span>${notice.action ? `<button type="button" class="chat-copy-toast-action">${escapeHtml(notice.action.label)}</button>` : ''}` : label}
+      ${actions.length > 1 ? `<span class="chat-copy-toast-actions">${buttons}</span>` : ''}
+    </span>${actions.length === 1 ? buttons : ''}` : label}
     <button type="button" class="chat-copy-toast-close" aria-label="${dismiss}" title="${dismiss}">
       <span class="material-symbols-outlined md-16" aria-hidden="true">close</span>
     </button>
@@ -59,9 +63,11 @@ function showToast(
     if (clearActiveToast === clear) clearActiveToast = null;
   };
   toast.querySelector('.chat-copy-toast-close')?.addEventListener('click', clear);
-  toast.querySelector('.chat-copy-toast-action')?.addEventListener('click', () => {
-    clear();
-    notice?.action?.run();
+  toast.querySelectorAll<HTMLButtonElement>('[data-toast-action]').forEach((button) => {
+    button.addEventListener('click', () => {
+      clear();
+      actions[Number(button.dataset.toastAction)]?.run();
+    });
   });
   const timeout = window.setTimeout(clear, durationMs);
   clearActiveToast = clear;
@@ -102,4 +108,20 @@ export function showAttentionNotice(
   durationMs = 8000,
 ): () => void {
   return showToast(notice.message, 'notifications_active', durationMs, 'attention', { title: notice.title, action: notice.action });
+}
+
+/** A moderator turned the person's microphone or audio off: a titled toast with the action that turns it back on. */
+export function showSoftMuteNotice(
+  notice: { title: string; message: string; action?: ToastAction; icon: 'mic_off' | 'headset_off' },
+  durationMs = 8000,
+): () => void {
+  return showToast(notice.message, notice.icon, durationMs, 'default', { title: notice.title, action: notice.action });
+}
+
+/** A choice offered to the person: a titled toast with its answers, which stays long enough to be read and decided. */
+export function showOfferNotice(
+  notice: { title: string; message: string; actions: readonly ToastAction[] },
+  durationMs = 20000,
+): () => void {
+  return showToast(notice.message, 'info', durationMs, 'default', { title: notice.title, actions: notice.actions });
 }

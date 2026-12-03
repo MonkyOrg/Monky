@@ -11,7 +11,7 @@ function hiddenFor(state: CameraState): boolean {
 
 /**
  * Swaps the front and rear camera of a phone, beside the fullscreen button of the local camera's tile;
- * shown only while that camera is on the call.
+ * shown only while that camera is on the call, and only where there is another camera to swap to.
  */
 export function renderCameraFlipButton(): SafeHtml {
   const state = videoService.getCameraState();

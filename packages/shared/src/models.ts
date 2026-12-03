@@ -15,29 +15,41 @@ export type UserStatus = 'ONLINE' | 'IDLE' | 'VOICE' | 'DISCONNECTED';
  * absent while the setting is off, and cleared the moment it is turned off
  * rather than left frozen on the last game everyone saw.
  *
- * `source` is generic on purpose. Only Steam exists today, but widening the
- * union later costs nothing, whereas a `steam`-shaped field would force another
- * protocol bump for the next source.
+ * Steam games carry their app id. Every other game — read from another store's
+ * install data, the bundled executable catalogue or a game the person added
+ * themselves — travels as `detected`: only the title, the start and the icon
+ * leave the machine, never which store, folder or executable matched.
  */
-export interface UserActivity {
-  source: 'steam';
-  /** Steam application id of the running game. */
-  appId: number;
-  /** Title as Steam itself names it, read from the local app manifest. */
+export type UserActivity = SteamUserActivity | DetectedUserActivity;
+
+interface UserActivityBase {
+  /** Title as the store, the catalogue or the person names the game. */
   name: string;
   /**
    * Epoch ms of when the game was first *seen* running, not when it launched:
-   * Steam publishes which app is up, never since when. Someone who opens Monky
-   * mid-match therefore starts counting from zero, which is the honest reading
-   * of what we know.
+   * no source publishes since when. Someone who opens Monky mid-match therefore
+   * starts counting from zero, which is the honest reading of what we know.
    */
   startedAt: number;
   /**
-   * The app icon Steam already cached on the player's disk, base64 JPEG and
-   * without the data-URI prefix. Optional because the cache layout is Valve's
-   * private business: a missing or unreadable icon falls back to a generic one
-   * rather than hiding the game.
+   * The game's icon, base64 without the data-URI prefix. Optional: a missing or
+   * unreadable icon falls back to a generic one rather than hiding the game.
    */
+  iconBase64?: string;
+}
+
+export interface SteamUserActivity extends UserActivityBase {
+  source: 'steam';
+  /** Steam application id of the running game. */
+  appId: number;
+  /** JPEG Steam already cached on the player's disk. */
+  iconBase64?: string;
+}
+
+/** A game found outside Steam (game-activity-detected). */
+export interface DetectedUserActivity extends UserActivityBase {
+  source: 'detected';
+  /** JPEG or PNG: the icon of the game's own executable. */
   iconBase64?: string;
 }
 
@@ -464,6 +476,8 @@ export interface ServerDetails {
    */
   hostSpecs?: HostSpecs;
   iconUrl?: string | null;
+  /** The sounds this server replaced in everyone's app (server-sound-pack); absent for apps without the feature. */
+  soundPack?: import('./serverSoundPack.js').ServerSoundPack;
   channels: ChannelSummary[];
   categories?: ChannelCategory[];
   /** One entry per live connection: a user signed in from two devices appears twice (#309). */

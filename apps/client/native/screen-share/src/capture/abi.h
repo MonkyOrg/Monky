@@ -133,6 +133,8 @@ struct Api {
   Video*(__cdecl* obs_get_video)() = nullptr;
   std::uint32_t(__cdecl* obs_get_total_frames)() = nullptr;
   std::uint32_t(__cdecl* obs_get_lagged_frames)() = nullptr;
+  std::uint32_t(__cdecl* video_output_get_total_frames)(const Video*) = nullptr;
+  std::uint32_t(__cdecl* video_output_get_skipped_frames)(const Video*) = nullptr;
   bool(__cdecl* obs_nv12_tex_active)() = nullptr;
   void(__cdecl* obs_enter_graphics)() = nullptr;
   void(__cdecl* obs_leave_graphics)() = nullptr;

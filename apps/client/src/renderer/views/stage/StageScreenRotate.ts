@@ -1,5 +1,6 @@
 import { t } from '../../i18n';
 import { html, type SafeHtml } from '../../utils/html';
+import { stageMenuItem } from './StageCardMenu';
 
 /** Clockwise turn applied only on this viewer; the published capture stays as the phone sent it. */
 export type ScreenRotation = 0 | 90 | 180 | 270;
@@ -147,13 +148,10 @@ export function syncScreenRotations(root: HTMLElement): void {
   }
 }
 
-/** One control per screen tile: each tap turns the picture 90° for this viewer only. */
+/** One row per screen tile's options: each tap turns the picture 90° for this viewer only. */
 export function renderScreenRotateButton(tileKey: string): SafeHtml {
-  return html`<button type="button" class="stage-screen-rotate-btn" data-screen-rotate="${tileKey}"
-    data-haptic="impact" title="${t('stage.rotateScreen')}" aria-label="${t('stage.rotateScreen')}"
-    aria-pressed="false">
-    <span class="material-symbols-outlined md-18" aria-hidden="true">rotate_right</span>
-  </button>`;
+  return stageMenuItem('rotate_right', t('stage.rotateScreen'),
+    html`data-screen-rotate="${tileKey}" data-haptic="impact" aria-pressed="false"`, { stayOpen: true });
 }
 
 /** Drives every rotate button `root` holds, including those its tiles render later. */

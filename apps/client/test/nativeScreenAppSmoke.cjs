@@ -1112,6 +1112,9 @@ async function setupRenderer({ port, password, nickname, browserReceiver, audioE
     quality(quality) {
       const button = document.querySelector('.stage-quality-button');
       if (!(button instanceof HTMLButtonElement)) throw new Error('The real quality menu control is missing.');
+      const gear = button.closest('.stage-card-menu-wrapper')?.querySelector('.stage-card-menu-button');
+      if (!(gear instanceof HTMLButtonElement)) throw new Error('The real card options control is missing.');
+      gear.click();
       button.click();
       if (button.getAttribute('aria-expanded') !== 'true') throw new Error('The real quality control did not open its menu.');
       const menu = document.querySelector(`.stage-quality-menu [data-screen-quality="${quality}"]`);

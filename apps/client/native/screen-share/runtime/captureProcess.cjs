@@ -4,10 +4,13 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
-const { within } = require('./asyncTools.cjs');
+const { within, notifyObserver } = require('./asyncTools.cjs');
 const { attachCaptureEvidence } = require('./captureFailureEvidence.cjs');
+const { parseCaptureDiagnostic } = require('./captureDiagnostics.cjs');
+// Retained stderr is failure evidence; a line longer than this is kept as text without being parsed.
+const MAX_STDERR_RETAINED = 64 * 1024;
 class ObsHostBridge {
-  constructor({ host, runtime, onError, protocol, argumentsForSource, validateRetirement,
+  constructor({ host, runtime, onError, onCaptureDiagnostic = null, protocol, argumentsForSource, validateRetirement,
     runId = randomBytes(16).toString('hex') }, dependencies = {}) {
     assert.equal(runtime?.kind, 'verified-stock-obs-runtime');
     assert.equal(runtime.version, '32.1.1');
@@ -15,13 +18,14 @@ class ObsHostBridge {
     assert.match(host.sha256, /^[a-f0-9]{64}$/);
     assert.match(runId, /^[a-f0-9]{32}$/);
     assert.equal(typeof onError, 'function');
+    assert.ok(onCaptureDiagnostic === null || typeof onCaptureDiagnostic === 'function');
     for (const name of ['validateSource', 'validateMessage', 'validateProgress', 'command', 'errorDetails'])
       assert.equal(typeof protocol?.[name], 'function', `Missing OBS host protocol operation: ${name}`);
     assert.ok(Number.isSafeInteger(protocol.maxLineBytes) && protocol.maxLineBytes > 0
       && protocol.maxLineBytes <= 16384);
     assert.equal(typeof argumentsForSource, 'function');
     assert.equal(typeof validateRetirement, 'function');
-    Object.assign(this, { host, runtime, onError, runId, protocol, argumentsForSource, validateRetirement });
+    Object.assign(this, { host, runtime, onError, onCaptureDiagnostic, runId, protocol, argumentsForSource, validateRetirement });
     this.spawnProcess = dependencies.spawnProcess ?? spawn;
     this.deadline = dependencies.deadline ?? within;
     this.now = dependencies.now ?? (() => performance.now());
@@ -39,6 +43,9 @@ class ObsHostBridge {
     this.closeReason = null;
     this.outputBytes = 0;
     this.stderr = '';
+    this.stderrLine = '';
+    this.gpuScheduling = null;
+    this.health = null;
   }
 
   bind(target, event, listener) {
@@ -53,7 +60,7 @@ class ObsHostBridge {
 
   fail(value) {
     const error = value instanceof Error ? value : new Error(String(value));
-    attachCaptureEvidence(error, () => this.stderr, () => this.closed && this.eof.stderr);
+    attachCaptureEvidence(error, () => this.stderr + this.stderrLine, () => this.closed && this.eof.stderr);
     if (!this.firstError) {
       this.firstError = error;
       this.errors.push(error.message);
@@ -72,8 +79,7 @@ class ObsHostBridge {
         this.outputBytes += Buffer.byteLength(chunk);
         assert.ok(Number.isSafeInteger(this.outputBytes), 'Capture output counter overflow.');
         if (channel === 'stderr') {
-          const tail = Buffer.from(this.stderr + chunk);
-          this.stderr = tail.subarray(Math.max(0, tail.length - 64 * 1024)).toString('utf8');
+          this.receiveStderr(chunk);
           return;
         }
         if (this.protocolFailed) return;
@@ -95,12 +101,45 @@ class ObsHostBridge {
     });
     this.bind(stream, 'end', () => {
       this.eof[channel] = true;
+      if (channel === 'stderr' && this.stderrLine) {
+        this.retainStderr(this.stderrLine);
+        this.stderrLine = '';
+      }
       if (channel === 'stdout' && buffer && !this.protocolFailed)
         this.fail(new Error('OBS host ended with an incomplete protocol line.'));
       else if (channel === 'stdout' && !this.stopped)
         this.fail(new Error('OBS host stdout ended before its requested retirement response.'));
     });
     this.bind(stream, 'error', error => this.fail(error));
+  }
+
+  /**
+   * Keeps stderr as failure evidence, except the host's periodic health lines, which would push the OBS
+   * lines out of the retained tail. Health and GPU scheduling lines are reported; a broken observer never
+   * reaches the capture.
+   */
+  receiveStderr(chunk) {
+    const lines = (this.stderrLine + chunk).split('\n');
+    this.stderrLine = lines.pop();
+    if (this.stderrLine.length > MAX_STDERR_RETAINED) {
+      this.retainStderr(this.stderrLine);
+      this.stderrLine = '';
+    }
+    let retained = '';
+    for (const line of lines) {
+      const diagnostic = parseCaptureDiagnostic(line.replace(/\r$/, ''));
+      if (diagnostic?.kind === 'health') this.health = diagnostic.value;
+      else if (diagnostic) this.gpuScheduling = diagnostic.value;
+      if (diagnostic && this.onCaptureDiagnostic)
+        notifyObserver('OBS host diagnostic observer', this.onCaptureDiagnostic, diagnostic);
+      if (diagnostic?.kind !== 'health') retained += `${line}\n`;
+    }
+    if (retained) this.retainStderr(retained);
+  }
+
+  retainStderr(text) {
+    const tail = Buffer.from(this.stderr + text);
+    this.stderr = tail.subarray(Math.max(0, tail.length - MAX_STDERR_RETAINED)).toString('utf8');
   }
 
   receive(message) {

@@ -42,11 +42,14 @@ import {
 } from './stage/stageTiles';
 import { StageTelemetryMonitor } from './stage/StageTelemetryMonitor';
 import { FocusedScreenZoom } from './stage/FocusedScreenZoom';
+import { FocusedStackGrid } from './stage/FocusedStackGrid';
+import { FocusStripAutoHide } from './stage/FocusStripAutoHide';
 import { bindCameraFlip, renderCameraFlipButton } from './stage/StageCameraFlip';
 import { bindScreenRotate, renderScreenRotateButton, syncScreenRotations } from './stage/StageScreenRotate';
 import { bindFocusedVideoFrame, syncFocusedVideoFrames } from './stage/FocusedVideoFrame';
 import { announceCompactFocus } from './stage/compactFocusHint';
 import { bindWatchControls, renderStopWatchingButton, renderWatchOverlay } from './stage/StageWatchControls';
+import { renderStageCardMenu, renderTelemetryMenuItem, StageCardMenu, stageMenuItem } from './stage/StageCardMenu';
 import { showErrorToast } from './CopyToast';
 import { reportError } from '../utils/feedback';
 import { toggleFullscreen } from '../utils/fullscreen';
@@ -68,13 +71,6 @@ interface StageCard {
   /** Brings what the card's controls show (its screen volume) up to date. */
   sync: () => void;
 }
-
-/**
- * How many tiles can sit in the focus area at once (#253). Two side-by-side
- * panes stay readable on a normal screen; beyond that the grid is the better
- * layout anyway.
- */
-const MAX_FOCUSED_TILES = 2;
 
 const SCREEN_VOLUME: StageVolumeTexts = { volume: 'stage.screenAudioVolume', muted: 'stage.screenAudioMuted', mute: 'stage.screenAudioMute' };
 
@@ -109,6 +105,9 @@ export class VoiceStageView {
   private readonly seenScreenStarts = new WeakSet<MediaStream>();
   private readonly pendingScreenFocus = new Map<string, { tileKey: string; isCurrent: () => boolean }>();
   private readonly zoom = new FocusedScreenZoom(() => { this.suppressCardClickUntil = Date.now() + 200; });
+  private readonly focusGrid = new FocusedStackGrid();
+  /** Hides the strip beside the focused tiles while nobody touches the stage. */
+  private stripAutoHide: FocusStripAutoHide | null = null;
   private suppressCardClickUntil = 0;
   private unbindPing: (() => void) | null = null;
   private readonly telemetry: StageTelemetryMonitor;
@@ -611,7 +610,7 @@ export class VoiceStageView {
    * Focus toggle (#253). When any tile is already focused, clicking another
    * tile adds it to focus (multi-pane) instead of replacing. Clicking a
    * focused tile removes it. This makes multi-pane the natural default
-   * without requiring Shift.
+   * without requiring Shift, and any number of tiles can share the focus.
    */
   private toggleFocus(tileKey: string): void {
     // A broadcast a manual PiP took off the stage only comes back through it.
@@ -619,7 +618,7 @@ export class VoiceStageView {
     const isFocused = this.focusedTileKeys.includes(tileKey);
     this.setFocusedTiles(isFocused
       ? this.focusedTileKeys.filter((key) => key !== tileKey)
-      : [...this.focusedTileKeys, tileKey].slice(-MAX_FOCUSED_TILES));
+      : [...this.focusedTileKeys, tileKey]);
   }
 
   private clearFocusError(): void {
@@ -655,7 +654,7 @@ export class VoiceStageView {
       availableTiles.some(tile => tile.key === intent.tileKey));
     if (!ready.length) return false;
     const keys = [...new Set([...this.focusedTileKeys, ...ready.map(([, intent]) => intent.tileKey)])]
-      .filter(key => availableTiles.some(tile => tile.key === key)).slice(-MAX_FOCUSED_TILES);
+      .filter(key => availableTiles.some(tile => tile.key === key));
     const consume = () => {
       for (const [shareId, intent] of ready) {
         if (this.pendingScreenFocus.get(shareId) === intent) this.pendingScreenFocus.delete(shareId);
@@ -700,6 +699,8 @@ export class VoiceStageView {
       this.focusedTileKeys = tileKeys;
       hooks?.beforeRender?.();
       this.renderParticipants();
+      // A focus change, by hand or by a share starting, shows the strip again before it fades.
+      this.stripAutoHide?.reveal();
       hooks?.afterRender?.();
       if (entering) announceCompactFocus(this.container);
     };
@@ -794,7 +795,7 @@ export class VoiceStageView {
 
     const focusedTiles = this.focusedTileKeys.flatMap((key) => tiles.filter((tile) => tile.key === key));
     const otherTiles = tiles.filter((tile) => !this.focusedTileKeys.includes(tile.key));
-    const containers = this.stageContainers(area, focusedTiles.length > 0, focusedTiles.length > 1, otherTiles.length > 0);
+    const containers = this.stageContainers(area, focusedTiles.length > 0, otherTiles.length > 0);
     const groups: Array<[HTMLElement | null, StagePlacement, StageTile[]]> = focusedTiles.length > 0
       ? [[containers.focused, 'focused', focusedTiles], [containers.strip, 'strip', otherTiles]]
       : [[containers.grid, 'grid', tiles]];
@@ -831,6 +832,7 @@ export class VoiceStageView {
     }
     if (otherTiles.length === 0) containers.strip?.remove();
     else containers.strip?.setAttribute('data-label', t('stage.inCall', { count: participants.length }));
+    this.focusGrid.sync(containers.focused, focusedTiles.length);
     for (const { key, card } of created) {
       if (this.stageCards.get(key) === card) Object.assign(card, this.bindStageCard(card.element));
     }
@@ -845,7 +847,7 @@ export class VoiceStageView {
    * The grid, or the focus stack with the strip beside it. They stay while the layout does, so
    * their cards can stay too; switching between grid and focus reframes every card and starts over.
    */
-  private stageContainers(area: HTMLElement, focused: boolean, split: boolean, strip: boolean):
+  private stageContainers(area: HTMLElement, focused: boolean, strip: boolean):
     { grid: HTMLElement | null; focused: HTMLElement | null; strip: HTMLElement | null } {
     const layout = focused ? 'focused' : 'grid';
     let root = area.querySelector<HTMLElement>(`:scope > ${focused ? '.stage-focused-layout' : '.stage-grid'}`);
@@ -867,7 +869,6 @@ export class VoiceStageView {
       this.stageLayout = layout;
     }
     if (!stack) return { grid: root, focused: null, strip: null };
-    stack.classList.toggle('stage-focused-stack--split', split);
     let stripElement = root.querySelector<HTMLElement>(':scope > .stage-focused-strip');
     if (strip && !stripElement) {
       stripElement = document.createElement('div');
@@ -955,8 +956,10 @@ export class VoiceStageView {
       overlay.textContent = '';
     }
     for (const button of normalized.querySelectorAll('.stage-diagnostics-btn')) button.removeAttribute('hidden');
+    for (const toggle of normalized.querySelectorAll('.stage-telemetry-toggle')) toggle.removeAttribute('checked');
     for (const thumbnail of normalized.querySelectorAll('.stage-native-thumbnail')) thumbnail.removeAttribute('data-live');
     for (const choice of normalized.querySelectorAll('[data-screen-quality]')) choice.removeAttribute('aria-pressed');
+    for (const value of normalized.querySelectorAll('.stage-card-menu-value')) value.textContent = '';
     normalized.querySelector(':scope > .stage-reconnecting-overlay')?.remove();
     // Conditional template parts leave different blank text around them; only elements and text count.
     const walker = document.createTreeWalker(normalized, NodeFilter.SHOW_TEXT);
@@ -984,6 +987,9 @@ export class VoiceStageView {
         ?.getAttribute('aria-pressed');
       if (pressed && choice.getAttribute('aria-pressed') !== pressed) choice.setAttribute('aria-pressed', pressed);
     }
+    const value = card.querySelector('.stage-card-menu-value');
+    const freshValue = fresh.querySelector('.stage-card-menu-value')?.textContent;
+    if (value && freshValue !== undefined && freshValue !== null && value.textContent !== freshValue) value.textContent = freshValue;
   }
 
   /** Wires one card's controls; `dispose` releases what would outlive its DOM. */
@@ -1053,6 +1059,7 @@ export class VoiceStageView {
     });
 
     const viewers = [...card.querySelectorAll<HTMLElement>('.stage-viewers')].map(root => new ScreenViewersView(root));
+    const cardMenus = [...card.querySelectorAll<HTMLElement>('.stage-card-menu-wrapper')].map(root => new StageCardMenu(root));
 
     const unbindWatching = bindWatchControls(card,
       () => isViewingCallServer() && this.currentChannelId === voiceStore.currentVoiceChannelId,
@@ -1088,6 +1095,8 @@ export class VoiceStageView {
           voiceStore.setScreenQuality(sessionId, shareId, quality);
           for (const option of menu.querySelectorAll('[data-screen-quality]'))
             option.setAttribute('aria-pressed', String(option === choice));
+          const value = button.querySelector('.stage-card-menu-value');
+          if (value) value.textContent = choice.dataset.qualityTitle ?? '';
           setSurfaceVisible(menu, false, 'popover');
           button.setAttribute('aria-expanded', 'false');
           button.focus();
@@ -1134,6 +1143,7 @@ export class VoiceStageView {
         unbindWatching();
         menus.forEach(cancelSurfaceMotion);
         viewers.forEach(view => view.destroy());
+        cardMenus.forEach(menu => menu.destroy());
         // A discarded copy button must not keep copying, even if something still holds it.
         unbindDiagnostics.forEach(unbind => unbind());
       },
@@ -1190,21 +1200,36 @@ export class VoiceStageView {
 
   private renderScreenQuality(source: NativeScreenSource, sessionId: string): string {
     const selected = voiceStore.getScreenQuality(sessionId, source.shareId);
-    return `<div class="stage-quality-wrapper">
-      <button type="button" class="stage-quality-button" aria-expanded="false" title="${t('stage.screenQuality')}" aria-label="${t('stage.screenQuality')}">
-        <span class="material-symbols-outlined md-18">tune</span>
+    const qualities = getScreenShareQualities(source.video, source.codec);
+    // Like a video player's quality menu: a short name per option, the current one beside the row's label.
+    const title = ({ quality, profile }: typeof qualities[number]) => quality === 'source'
+      ? t('stage.screenQualitySource')
+      : t('stage.screenQualityTitle', { height: profile.height, fps: profile.fps });
+    const current = qualities.find(option => option.quality === selected) ?? qualities[0];
+    return html`<div class="stage-quality-wrapper">
+      <button type="button" class="stage-card-menu-item stage-quality-button" aria-expanded="false" title="${t('stage.screenQuality')}">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">tune</span>
+        <span class="stage-card-menu-label">${t('stage.screenQuality')}</span>
+        <span class="stage-card-menu-value">${current ? title(current) : ''}</span>
+        <span class="material-symbols-outlined md-18 stage-card-menu-chevron" aria-hidden="true">expand_more</span>
       </button>
       <div class="stage-quality-menu" hidden role="group" aria-label="${t('stage.screenQuality')}"
-        data-session-id="${escapeHtml(sessionId)}" data-share-id="${escapeHtml(source.shareId)}">
-        ${getScreenShareQualities(source.video, source.codec).map(({ quality, profile }) => `
-          <button type="button" data-screen-quality="${quality}" aria-pressed="${selected === quality}">
-            ${quality === 'source' ? `<strong>${t('stage.screenQualitySource')}</strong>` : ''}
-            <span>${t('stage.screenQualityOption', {
-              width: profile.width, height: profile.height, fps: profile.fps, bitrate: profile.maxBitrateKbps,
-            })}</span>
-          </button>`).join('')}
+        data-session-id="${sessionId}" data-share-id="${source.shareId}">
+        ${qualities.map(option => html`
+          <button type="button" class="stage-quality-option" data-screen-quality="${option.quality}"
+            data-quality-title="${title(option)}" aria-pressed="${selected === option.quality}">
+            <span class="material-symbols-outlined md-18 stage-quality-check" aria-hidden="true">check</span>
+            <span class="stage-quality-option-text">
+              <span class="stage-quality-option-title">${title(option)}</span>
+              <span class="stage-quality-option-detail">${option.quality === 'source'
+                ? t('stage.screenQualityOption', {
+                  width: option.profile.width, height: option.profile.height, fps: option.profile.fps, bitrate: option.profile.maxBitrateKbps,
+                })
+                : t('stage.screenQualityBitrate', { bitrate: option.profile.maxBitrateKbps })}</span>
+            </span>
+          </button>`)}
       </div>
-    </div>`;
+    </div>`.toString();
   }
 
   /** The black standby layer covers the local preview until it shows live frames of a visible window. */
@@ -1399,7 +1424,7 @@ export class VoiceStageView {
     let keys = this.focusedTileKeys.filter(candidate => candidate !== key);
     if (release && release.tileKey !== key && !keys.includes(release.tileKey) && this.isJoinedHere()
         && release.sessionKey === this.renderedSessionKey && release.channelId === this.currentChannelId) {
-      keys = [...keys, release.tileKey].slice(-MAX_FOCUSED_TILES);
+      keys = [...keys, release.tileKey];
     }
     if (keys.length !== this.focusedTileKeys.length || keys.some((candidate, index) => candidate !== this.focusedTileKeys[index])) {
       this.setFocusedTiles(keys);
@@ -1436,7 +1461,7 @@ export class VoiceStageView {
     if (this.focusedTileKeys.includes(previousKey)) {
       this.setFocusedTiles(this.focusedTileKeys.map(key => key === previousKey ? nextKey : key), { screenStart: true });
     } else if (retired) {
-      this.setFocusedTiles([...this.focusedTileKeys, nextKey].slice(-MAX_FOCUSED_TILES), { screenStart: true });
+      this.setFocusedTiles([...this.focusedTileKeys, nextKey], { screenStart: true });
     }
   }
 
@@ -1449,7 +1474,7 @@ export class VoiceStageView {
     // current layout, back in focus only if it was focused when it opened.
     const keys = entry.automatic ? [...entry.focusedTileKeys] : this.focusedTileKeys.filter(candidate => candidate !== key);
     if ((entry.automatic || entry.focusedTileKeys.includes(key)) && !keys.includes(key)) keys.push(key);
-    this.setFocusedTiles(keys.slice(-MAX_FOCUSED_TILES), {
+    this.setFocusedTiles(keys, {
       isCurrent: () => screenPictureInPicture.getStageReturn(this.renderedSessionKey, this.currentChannelId) === entry,
       afterRender: () => {
         const target = this.container.querySelector<HTMLVideoElement>(`[data-video-tile-key="${CSS.escape(key)}"]`);
@@ -1525,9 +1550,10 @@ export class VoiceStageView {
     const screenLabel = shareIds.length > 1 && shareIndex >= 0
       ? t('stage.screenLabelNumbered', { index: String(shareIndex + 1) })
       : t('stage.screenLabel');
-    const label = isScreenTile
-      ? `${escapeHtml(participantManager.displayName(p))} · ${screenLabel}`
-      : escapeHtml(participantManager.displayName(p));
+    // The name gives way first, so a long one never pushes the screen's number out of sight.
+    const label = html`<span class="stage-badge-label" title="${participantManager.displayName(p)}${isScreenTile ? ` · ${screenLabel}` : ''}"><span
+      class="stage-badge-name">${participantManager.displayName(p)}</span>${isScreenTile
+      ? html`<span class="stage-badge-suffix">· ${screenLabel}</span>` : null}</span>`;
 
     return `
       ${isVideoTile ? `
@@ -1567,26 +1593,24 @@ export class VoiceStageView {
             data-telemetry-key="${escapeHtml(tile.key)}"
           >${escapeHtml(this.telemetry.text(tile.key))}</div>
         ` : ''}
-        ${isLocked ? renderWatchOverlay(sidOf(p), tile.shareId, participantManager.displayName(p), isMini) : html`
+        ${isLocked ? renderWatchOverlay(sidOf(p), tile.shareId, participantManager.displayName(p), isMini) : isMini ? '' : html`
           <div class="stage-card-controls">
-            ${isRemoteVideo ? html`
-              ${remoteNative && !isMini ? trustedHtml(this.renderScreenQuality(remoteNative, sidOf(p))) : ''}
-              ${isRemoteScreen ? html`<span data-volume-slot hidden></span>` : ''}
-              ${renderStopWatchingButton(sidOf(p), tile.shareId)}
-              ${isRemoteScreen && this.isPictureInPictureAvailable() && hasVideo ? html`
-                <button type="button" class="stage-pip-btn" data-pip-target="${videoId}" title="${t('stage.pictureInPicture')}" aria-label="${t('stage.pictureInPicture')}">
-                  <span class="material-symbols-outlined md-18">picture_in_picture_alt</span>
-                </button>
-              ` : ''}
-            ` : ''}
-            ${!isMini && hasVideo ? html`
-              <button type="button" class="stage-diagnostics-btn" data-diagnostics-key="${tile.key}" ${settingsStore.screenShareTelemetryEnabled ? '' : 'hidden'}
-                title="${t('stage.telemetryCopy')}" aria-label="${t('stage.telemetryCopy')}">
-                <span class="material-symbols-outlined md-18">content_copy</span>
-              </button>
-            ` : ''}
+            ${isRemoteScreen ? html`<span data-volume-slot hidden></span>` : ''}
+            ${isRemoteVideo ? renderStopWatchingButton(sidOf(p), tile.shareId) : ''}
+            ${renderStageCardMenu(`stage-card-menu-${tileDomId(tile)}`, [
+              ...(remoteNative && hasVideo ? [trustedHtml(this.renderScreenQuality(remoteNative, sidOf(p)))] : []),
+              ...(hasVideo && isScreenTile ? [renderScreenRotateButton(tile.key)] : []),
+              ...(isRemoteScreen && this.isPictureInPictureAvailable() && hasVideo
+                ? [stageMenuItem('picture_in_picture_alt', t('stage.pictureInPicture'), html`data-pip-target="${videoId}"`, { className: 'stage-pip-btn' })]
+                : []),
+              ...(hasVideo ? [
+                renderTelemetryMenuItem(`stage-telemetry-${tileDomId(tile)}`),
+                stageMenuItem('content_copy', t('stage.telemetryCopyShort'),
+                  html`data-diagnostics-key="${tile.key}" title="${t('stage.telemetryCopy')}" ${settingsStore.screenShareTelemetryEnabled ? null : html`hidden`}`,
+                  { className: 'stage-diagnostics-btn' }),
+              ] : []),
+            ])}
             ${hasVideo && isLocal && tile.kind === 'camera' ? renderCameraFlipButton() : ''}
-            ${hasVideo && isScreenTile && !isLocked ? renderScreenRotateButton(tile.key) : ''}
             ${hasVideo ? html`<button class="stage-fullscreen-btn" data-fullscreen-target="${videoId}" title="${t('stage.fullscreen')}" aria-label="${t('stage.fullscreen')}">
               <span class="material-symbols-outlined md-18">fullscreen</span>
             </button>` : ''}
@@ -1601,11 +1625,11 @@ export class VoiceStageView {
         </div>
       `}
 
-      ${isScreenTile && isViewingCallServer() && this.currentChannelId === voiceStore.currentVoiceChannelId
+      ${isScreenTile && !isMini && isViewingCallServer() && this.currentChannelId === voiceStore.currentVoiceChannelId
         && serverStore.serverDetails?.protocol?.features.includes('screen-viewers') ? `
         <div class="stage-viewers" data-publisher="${escapeHtml(sidOf(p))}" data-share="${escapeHtml(tile.shareId!)}"></div>` : ''}
       <div class="stage-badges-overlay">
-        <span>${label}</span>
+        ${label}
         ${renderPresenceTag(p.user)}
         ${isPeerFailed ? `<span class="material-symbols-outlined md-14 stage-peer-failed-icon" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}">link_off</span>` : ''}
         ${isConnecting ? `<span class="material-symbols-outlined md-14 stage-peer-connecting-icon" title="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}">sync</span>` : ''}
@@ -1762,6 +1786,15 @@ export class VoiceStageView {
     this.unbindEvents.push(bindCameraFlip(this.container));
     this.unbindEvents.push(bindScreenRotate(this.container));
     this.unbindEvents.push(bindFocusedVideoFrame(this.container));
+    const stage = this.container.querySelector<HTMLElement>('.voice-stage-container');
+    if (stage) {
+      const autoHide = new FocusStripAutoHide(stage);
+      this.stripAutoHide = autoHide;
+      this.unbindEvents.push(() => {
+        autoHide.dispose();
+        if (this.stripAutoHide === autoHide) this.stripAutoHide = null;
+      });
+    }
     const btnMic = document.getElementById('stage-btn-mic');
     const btnDeafen = document.getElementById('stage-btn-deafen');
     const btnCam = document.getElementById('stage-btn-camera');
@@ -1967,6 +2000,7 @@ export class VoiceStageView {
     this.stageCards.clear();
     this.stageLayout = null;
     this.zoom.release();
+    this.focusGrid.release();
   }
 
   private unbindListeners(): void {

@@ -103,7 +103,7 @@ to voice.
 The search bar is in the panel's header; filters and results open inside it.
 Use **Ctrl+F** to search messages in that voice channel.
 
-Right-click a participant to adjust their individual volume. The setting applies only on this computer and to that device: if the same person is connected from two machines, each one gets its own volume.
+Click a participant in the voice room list, or right-click their card in the call, to adjust their individual volume: there are shortcuts for mute, 25%, 50%, 100% and 200%, the slider settles on 25% steps when released near those marks, and scrolling over it adjusts in 5% steps. The setting applies only on this computer and to that device: if the same person is connected from two machines, each one gets its own volume.
 
 The call follows you: switching servers in the left column keeps it running, and the icon of the server hosting it stays marked. Joining a voice channel on another server moves the call there. See [Several servers at once](/en/entrar-em-um-servidor#several-servers-at-once).
 
@@ -130,6 +130,13 @@ until you choose an image. This also applies to chroma key with an image
 replacement; unprocessed video is never published as a fallback.
 
 People allowed to watch see a **LIVE** badge. Click the card to spotlight it or use fullscreen.
+The card keeps the volume, **Stop watching** and fullscreen in sight; the **Options** gear
+holds received quality, rotate screen, Picture-in-Picture and telemetry. Cards in the strip beside the
+focus show only the picture and the name.
+Clicking another card while one is spotlighted brings it into focus too, with no limit:
+three or more cards share a grid that follows the size of the stage. With cards in focus,
+the strip with the others fades after a few seconds without moving the mouse and comes back
+when you move it, click, scroll or use the keyboard on the stage.
 Clicking the **LIVE** badge or the screen-share icon next to someone's name asks
 whether you want to watch and opens the stage on that broadcast; see
 [Watching shared screens](/en/configuracoes#watching-shared-screens).
@@ -180,8 +187,8 @@ different one, stop the stream and start again.
 
 On clients and servers supporting viewer lists (protocol 30), each screen-share
 card shows up to two avatars and **+N watching** for the rest, without repeating
-the total count. Hover, click, or use the
-keyboard to open the complete list; **Escape** closes it. Everyone in the call
+the total count. The small cards in the strip beside the focus do not show the badge.
+Click or use the keyboard to open the complete list; merely hovering does not open it. **Escape** closes it. Everyone in the call
 who can see the stream can inspect its viewers, even without watching.
 Private streams remain restricted to their authorized audience.
 
@@ -194,7 +201,7 @@ The local preview is not counted as a viewer.
 
 ### Sharing a game {#sharing-a-game}
 
-On Windows, with a Steam game open and you in a voice channel, Monky shows a
+On Windows, with a recognized game open and you in a voice channel, Monky shows a
 shortcut with the game's name above your controls. **Share** asks for
 confirmation and streams only the game window, with its audio, to the people
 in the channel; **Stop** ends it.

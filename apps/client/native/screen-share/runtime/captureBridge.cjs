@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { ObsHostBridge } = require('./captureProcess.cjs');
 const protocol = require('./capturePackets.cjs');
+const { GPU_PRIORITIES } = require('./captureDiagnostics.cjs');
 
 class CaptureBridge extends ObsHostBridge {
   constructor(options, dependencies = {}) {
@@ -20,6 +21,8 @@ class CaptureBridge extends ObsHostBridge {
     const bitrateCeilingKbps = options.bitrateCeilingKbps ?? 80000;
     assert.ok(Number.isSafeInteger(bitrateCeilingKbps) && bitrateCeilingKbps >= video.bitrateKbps
       && bitrateCeilingKbps <= 80000 && bitrateCeilingKbps % 50 === 0, 'Invalid capture bitrate ceiling.');
+    const gpuPriority = options.gpuPriority ?? 'default';
+    assert.ok(GPU_PRIORITIES.includes(gpuPriority), 'Unknown capture GPU priority.');
     assert.equal(typeof onPacket, 'function'); assert.equal(typeof onNotice, 'function');
     let owner;
     super({
@@ -35,6 +38,7 @@ class CaptureBridge extends ObsHostBridge {
         `--scale-mode=${video.scaleMode}`,
         ...(encoder === 'obs_nvenc_av1_tex' ? [`--bitrate-ceiling=${bitrateCeilingKbps}`] : []),
         ...(h264Profile === 'constrained-baseline' ? ['--h264-profile=constrained-baseline'] : []),
+        ...(gpuPriority === 'default' ? [] : [`--gpu-priority=${gpuPriority}`]),
       ],
       validateRetirement: bridge => {
         const terminal = bridge.stopped ?? bridge.failure;

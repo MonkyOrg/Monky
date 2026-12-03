@@ -1,4 +1,4 @@
-import { MessageType, type CustomStatus, type UserActivity } from '@monky/shared';
+import { MessageType, serverAcceptsActivity, type CustomStatus, type UserActivity } from '@monky/shared';
 import { CommunityFeed } from './CommunityFeed';
 import { settingsStore } from '../stores/settingsStore';
 import { BotScreenStore, setActiveBotScreenStore } from '../stores/botScreenStore';
@@ -240,9 +240,14 @@ export class SessionManager {
   public setGameActivity(activity: UserActivity | null): void {
     for (const session of this.sessions.values()) {
       if (session.client.getStatus() !== 'CONNECTED') continue;
+      const features = session.serverStore.serverDetails?.protocol?.features ?? [];
       // A server that did not negotiate the feature would answer with an error.
-      if (!session.serverStore.serverDetails?.protocol?.features.includes('game-activity')) continue;
-      session.client.send(MessageType.USER_UPDATE_ACTIVITY, { activity });
+      if (!features.includes('game-activity')) continue;
+      // One without game-activity-detected only takes Steam games: there, a
+      // game found elsewhere shows as nothing rather than as the previous one.
+      session.client.send(MessageType.USER_UPDATE_ACTIVITY, {
+        activity: serverAcceptsActivity(activity, features) ? activity : null,
+      });
     }
   }
 

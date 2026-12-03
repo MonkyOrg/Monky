@@ -1,7 +1,7 @@
 import type { ConnectionStatus } from '../core/NetworkClient';
 import { appEvents } from '../core/EventBus';
 import { clientLog } from '../core/ClientLogService';
-import { LIMITS, VoiceMode, parseTrustedProxies, serverPublicKeySchema, type ServerKeyExpectation } from '@monky/shared';
+import { LIMITS, VoiceMode, parseTrustedProxies, serverPublicKeySchema, type ClientLogOwner, type ServerKeyExpectation } from '@monky/shared';
 import { favoritesStore } from './favoritesStore';
 import { settingsStore } from './settingsStore';
 import { isLoopbackHost, isSecureServer, sameServerAddress, serverAddressKey, setServerTransport, type ServerAddress } from '../utils/serverAddress';
@@ -112,6 +112,11 @@ export class ConnectionStore {
       this.savedNickname = '';
       this.savedAvatarBase64 = '';
     }
+  }
+
+  /** Who exported or sent the client logs, written at the top of the file. */
+  public logOwner(): ClientLogOwner {
+    return { nickname: this.savedNickname, publicKey: this.publicKey };
   }
 
   public saveUserProfile(nickname: string, avatarBase64?: string | null): void {

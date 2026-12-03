@@ -21,6 +21,7 @@ disponíveis dependem do seu acesso.
 | Geral | Nome, imagem e banner, habilitação de eventos, limites, modo de voz e informações do processo servidor |
 | Segurança | Senha de entrada: se está ativa, mostrar, copiar, alterar ou remover |
 | Recursos de Voz e Vídeo | Permissão de Soundboard, cache de áudios recentes, relay de mensagens diretas, canal AFK e relay TURN integrado |
+| Sons do App | Sons que o Monky toca para os membros deste servidor |
 | Armazenamento | Limites e uso de anexos |
 | Notificações | Menções, edição de mensagens e avisos publicados no chat |
 | Membros | Consultar membros e administrar acessos conforme suas permissões |
@@ -107,6 +108,26 @@ arquivo. O botão de reprodução oferece uma prévia somente local, sem reenvia
 o áudio para a chamada nem criar outra posição no histórico; **Baixar** abre o
 diálogo seguro do sistema operacional. Um toast confirma quando o arquivo é
 salvo; cancelar o diálogo não mostra confirmação.
+
+### Sons do app {#sons-do-app}
+
+Em **Sons do App**, quem tem **Gerenciar servidor** troca os sons que o Monky
+toca para os membros: microfone, áudio, entrada e saída da chamada,
+compartilhamento de tela, mensagem nova, push-to-talk, reconexão e chamada de
+atenção. Use **Enviar som** em cada um; os que você não trocar continuam com o
+som padrão do Monky, e **Voltar ao som padrão** desfaz a troca. **Ouvir** toca o
+som como os membros vão ouvir.
+
+Os arquivos podem ser WAV, MP3, OGG ou WebM, com até 1 MB e até 5 segundos. O
+servidor confere o formato pelo conteúdo do arquivo, não pelo nome. Sons muito
+altos tocam mais baixo para os membros, e um som que não puder ser lido é
+trocado pelo padrão. Cada troca fica registrada na auditoria.
+
+Os membros ouvem os sons do Monky até escolherem os do servidor: ao conectar,
+recebem um aviso para usá-los, e podem mudar em
+[Notificações e Sons](/configuracoes#sons-dos-servidores). Os sons
+personalizados de cada um sempre têm prioridade. Clientes e servidores antigos
+continuam com os sons de sempre.
 
 ### Mensagens diretas
 
@@ -468,6 +489,14 @@ permissão correspondente.
 Um **bloqueio administrativo** vale para a identidade naquele servidor,
 incluindo seus outros dispositivos. Reconectar, trocar de canal ou reiniciar
 não remove a restrição: um administrador precisa liberá-la.
+
+**Mutar microfone** e **Ensurdecer** desligam o microfone, ou o áudio da
+chamada, de quem está numa chamada como se a própria pessoa tivesse feito
+isso: ela vê um aviso com quem fez e pode ligar de novo quando quiser. Usam as
+mesmas permissões **Mutar membros** e **Ensurdecer membros** e só aparecem para
+quem está em chamada num canal que você vê. Para impedir a pessoa de falar ou
+de ouvir, use **Mutar no servidor** ou **Ensurdecer no servidor**, em vermelho
+no menu.
 
 O mute pessoal e o bloqueio administrativo são distintos. O primeiro não
 desfaz o segundo. Os ícones vermelhos de restrição indicam o bloqueio

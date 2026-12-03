@@ -1,9 +1,15 @@
+import { MessageType } from '@monky/shared';
 import { settingsStore } from '../../../stores/settingsStore';
 import { sessionManager } from '../../../core/SessionManager';
 import { soundEffects, getSoundLabels, isSoundEffectType, SOUND_EFFECT_TYPES } from '../../../core/SoundEffects';
+import { appEvents } from '../../../core/EventBus';
+import { serverSoundPack } from '../../../core/serverSoundPack';
+import type { ServerSoundPackMode } from '../../../core/serverSoundPackSources';
 import { t } from '../../../i18n';
 import { escapeHtml } from '../../../utils/html';
-import { renderSwitch } from '../../../utils/formControls';
+import { pictureOption, showFieldPicture } from '../../../utils/serverPicture';
+import { renderChoiceCards, renderSwitch, selectChoiceCard } from '../../../utils/formControls';
+import { setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import { clientLog } from '../../../core/ClientLogService';
 import { reportError } from '../../../utils/feedback';
 import { setButtonLoading } from '../../../utils/buttonLoading';
@@ -97,6 +103,9 @@ export class NotificationsTab {
         </div>
       </div>` : ''}
 
+      <!-- Server sound packs (server-sound-pack) -->
+      ${this.serverSoundPackHtml()}
+
       <!-- Custom Sounds -->
       <div data-settings-section="custom-sounds" data-settings-label="${escapeHtml(t('settings.customSounds'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
@@ -114,6 +123,74 @@ export class NotificationsTab {
     `;
   }
 
+  /** Whose sounds play: Monky's own, or those of one chosen server (server-sound-pack). */
+  private serverSoundPackHtml(): string {
+    const mode = settingsStore.serverSoundPackMode;
+    return `
+      <div data-settings-section="server-sound-pack" data-settings-label="${escapeHtml(t('settings.serverSoundPack'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
+        <label style="display: flex; align-items: center; gap: 6px;">
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">graphic_eq</span>
+          ${escapeHtml(t('settings.serverSoundPack'))}
+        </label>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px; margin-bottom: 8px;">
+          ${escapeHtml(t('settings.serverSoundPackDesc'))}
+        </div>
+        ${renderChoiceCards<ServerSoundPackMode>({
+    id: 'server-sound-pack-mode', label: t('settings.serverSoundPack'), attribute: 'data-sound-pack-mode', selected: mode,
+    choices: [
+      { value: 'off', icon: 'music_note', title: t('settings.serverSoundPackOff'), description: t('settings.serverSoundPackOffDesc') },
+      { value: 'pinned', icon: 'dns', title: t('settings.serverSoundPackPinned'), description: t('settings.serverSoundPackPinnedDesc') },
+    ],
+  })}
+        <div id="server-sound-pack-server" class="form-group" style="margin-top: 10px; margin-bottom: 0;" ${mode === 'pinned' ? '' : 'hidden'}>
+          <label for="select-server-sound-pack">${escapeHtml(t('settings.serverSoundPackServer'))}</label>
+          <div class="picture-select-field" data-server-sound-pack-field><select id="select-server-sound-pack" class="input-field"></select></div>
+        </div>
+      </div>`;
+  }
+
+  /** Lists the servers that can be chosen, each with its picture, and shows the chosen one's in the closed field. */
+  private syncPinnableServers(container: HTMLElement): void {
+    const select = container.querySelector<HTMLSelectElement>('#select-server-sound-pack');
+    const field = container.querySelector<HTMLElement>('[data-server-sound-pack-field]');
+    if (!select || !field) return;
+    const servers = serverSoundPack.pinnableServers();
+    const pinned = settingsStore.serverSoundPackPinned?.sessionKey ?? '';
+    const signature = JSON.stringify(servers);
+    // Only a different list replaces the options, so an open popup is not redrawn for nothing.
+    if (select.dataset.servers !== signature) {
+      select.dataset.servers = signature;
+      select.replaceChildren(...servers.map(server => pictureOption(server.name, server.key, server)));
+    }
+    select.value = pinned;
+    const chosen = servers.find(server => server.key === pinned);
+    showFieldPicture(field, chosen ?? null);
+  }
+
+  /** Brings the sound pack controls and the "from the server" marks in line with what plays now. */
+  private refreshServerSoundPack(container: HTMLElement): void {
+    const mode = settingsStore.serverSoundPackMode;
+    const cards = container.querySelector<HTMLElement>('#server-sound-pack-mode');
+    if (cards) selectChoiceCard(cards, 'data-sound-pack-mode', mode);
+    const serverBox = container.querySelector<HTMLElement>('#server-sound-pack-server');
+    if (serverBox) setSurfaceVisible(serverBox, mode === 'pinned');
+    this.syncPinnableServers(container);
+    for (const badge of container.querySelectorAll<HTMLElement>('[data-server-sound-badge]')) {
+      const key = badge.dataset.serverSoundBadge;
+      badge.hidden = !isSoundEffectType(key) || soundEffects.hasCustomSound(key) || !serverSoundPack.soundUrl(key);
+    }
+  }
+
+  private chooseSoundPackMode(mode: string | undefined, container: HTMLElement): void {
+    if (mode === 'off') serverSoundPack.useAppSounds();
+    else if (mode === 'pinned') {
+      const key = settingsStore.serverSoundPackPinned?.sessionKey ?? serverSoundPack.currentServerKey()
+        ?? serverSoundPack.pinnableServers()[0]?.key;
+      if (!key || !serverSoundPack.pin(key)) reportError(t('settings.serverSoundPackNoServers'));
+    }
+    this.refreshServerSoundPack(container);
+  }
+
   public getCustomSoundsHtml(): string {
     const labels = getSoundLabels();
     return SOUND_EFFECT_TYPES.map((key) => {
@@ -123,6 +200,7 @@ export class NotificationsTab {
         <div class="settings-card settings-card-item">
           <span class="settings-card-title" style="flex: 1; min-width: 0;">${label}</span>
           ${isCustom ? `<span style="font-size: 10px; color: var(--accent-primary);">${t('settings.customBadge')}</span>` : ''}
+          <span data-server-sound-badge="${key}" style="font-size: 10px; color: var(--text-muted);" ${isCustom || !serverSoundPack.soundUrl(key) ? 'hidden' : ''}>${t('settings.serverSoundBadge')}</span>
           <button class="btn-sound-preview btn btn-secondary" data-sound-key="${key}" style="font-size: 10px; padding: 2px 8px;" title="${t('settings.playSound')}">
             <span class="material-symbols-outlined md-14">play_arrow</span>
           </button>
@@ -187,12 +265,38 @@ export class NotificationsTab {
     checkboxVoiceAttention?.addEventListener('change', onVoiceAttention);
     checkboxHaptics?.addEventListener('change', onHaptics);
     container.addEventListener('click', onClick);
+    const onModeCard = (event: MouseEvent) => {
+      const card = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-sound-pack-mode]') : null;
+      if (card && container.contains(card)) this.chooseSoundPackMode(card.dataset.soundPackMode, container);
+    };
+    const serverSelect = container.querySelector<HTMLSelectElement>('#select-server-sound-pack');
+    const onServerSelect = () => {
+      if (serverSelect?.value && !serverSoundPack.pin(serverSelect.value)) reportError(t('settings.serverSoundPackNoServers'));
+      this.refreshServerSoundPack(container);
+    };
+    container.addEventListener('click', onModeCard);
+    serverSelect?.addEventListener('change', onServerSelect);
+    this.syncPinnableServers(container);
+    // After the store of the server that sent it took the change in.
+    const refreshPack = () => queueMicrotask(() => {
+      if (generation === this.generation && container.isConnected) this.refreshServerSoundPack(container);
+    });
+    const unbindPack = [
+      appEvents.on('settings.updated', refreshPack),
+      appEvents.on('session.changed', refreshPack),
+      appEvents.on('session.connections_changed', refreshPack),
+      appEvents.on('server.updated', refreshPack),
+      appEvents.on(`message.${MessageType.SERVER_SOUND_PACK_UPDATED}`, refreshPack),
+    ];
     this.unbind = () => {
       checkboxChatSound?.removeEventListener('change', onChatSound);
       checkboxChatSoundMentions?.removeEventListener('change', onMentions);
       checkboxVoiceAttention?.removeEventListener('change', onVoiceAttention);
       checkboxHaptics?.removeEventListener('change', onHaptics);
       container.removeEventListener('click', onClick);
+      container.removeEventListener('click', onModeCard);
+      serverSelect?.removeEventListener('change', onServerSelect);
+      for (const off of unbindPack) off();
     };
   }
 

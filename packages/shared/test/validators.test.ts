@@ -355,8 +355,26 @@ assert.equal(
   'Limpar a atividade é tão válido quanto publicá-la — é o que o toggle desligado envia'
 );
 assert.equal(
-  userActivitySchema.safeParse({ source: 'epic', appId: 1, name: 'x' }).success, false,
-  'Só a Steam é aceita como fonte hoje'
+  userActivitySchema.safeParse({ source: 'epic', appId: 1, name: 'x', startedAt: 1 }).success, false,
+  'A loja nunca trafega: fora da Steam a fonte é sempre detected'
+);
+assert.equal(
+  userActivitySchema.safeParse({
+    source: 'detected', name: 'Rocket League', startedAt: 1, iconBase64: 'iVBORw0KGgoAAAANSUhEUg==',
+  }).success, true,
+  'Jogo detectado fora da Steam aceita PNG, o ícone do próprio executável'
+);
+assert.equal(
+  userActivitySchema.safeParse({ source: 'detected', appId: 1, name: 'x', startedAt: 1 }).success, false,
+  'Jogo detectado não carrega appId'
+);
+assert.equal(
+  userActivitySchema.safeParse({ source: 'detected', name: '   ', startedAt: 1 }).success, false,
+  'Nome só de espaços não vira "Jogando" vazio'
+);
+assert.equal(
+  userActivitySchema.safeParse({ source: 'detected', name: 'x', startedAt: 1, iconBase64: 'R0lGODlh' }).success, false,
+  'Fora de JPEG e PNG, nenhum ícone vira data URI'
 );
 assert.equal(
   userActivitySchema.safeParse({ source: 'steam', appId: 0, name: 'x' }).success, false,

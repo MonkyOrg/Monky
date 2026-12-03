@@ -12,7 +12,7 @@ import type { NativeWindowInfo, WindowOwner } from '@monky/screen-audio';
 import type { ClientLogger } from '../clientLogger';
 import { browserOcclusionEngine } from '../browserOcclusion';
 import { DesktopSourcePreviews } from '../desktopSourcePreviews';
-import { gameWindowIds } from '../gameWindows';
+import { gameWindowIds, type GameWindowTarget } from '../gameWindows';
 import { mt } from '../i18n';
 import {
   NativeDesktopSources, nativeMonitorDesktopSources, nativeWindowIdFromSourceId, unidentifiedDesktopSource,
@@ -456,12 +456,12 @@ export class DesktopSourceCatalog {
 export interface DesktopSourcesIpcDeps {
   window: BrowserWindow;
   catalog: DesktopSourceCatalog;
-  /** Where the running game is installed, to find its windows (#763). */
-  gameFolders: () => Promise<string[]>;
+  /** Which windows are the running game, to share it from the suggestion (#763). */
+  gameTarget: () => Promise<GameWindowTarget>;
 }
 
 /** The screen picker: sources, previews, the macOS permission and restoring a window before capture. */
-export function registerDesktopSourcesIpc(registry: IpcRegistry, { window, catalog, gameFolders }: DesktopSourcesIpcDeps): void {
+export function registerDesktopSourcesIpc(registry: IpcRegistry, { window, catalog, gameTarget }: DesktopSourcesIpcDeps): void {
   registry.handle('screen-share:ensure-permission', 'main', async () => ensureScreenRecordingPermission(window));
 
   registry.handle(DESKTOP_SOURCES_IPC.list, 'main', async (_event, input) => {
@@ -502,10 +502,10 @@ export function registerDesktopSourcesIpc(registry: IpcRegistry, { window, catal
   // Listing here also registers the ids, so the native capture can resolve them (#763).
   registry.handle('game-share:find-windows', 'main', async () => {
     if (process.platform !== 'win32') return [];
-    const folders = await gameFolders();
-    if (folders.length === 0) return [];
+    const target = await gameTarget();
+    if (target.folders.length === 0 && target.executables.length === 0) return [];
     try {
-      return gameWindowIds(catalog.nativeSources.listWindows(), folders);
+      return gameWindowIds(catalog.nativeSources.listWindows(), target);
     } catch (error) {
       console.warn('[GameShare] Could not list the game windows:', (error as Error).message);
       return [];

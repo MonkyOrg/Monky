@@ -109,6 +109,9 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   [MessageType.RECENT_SOUND_RECORD]: {},
   [MessageType.RECENT_SOUNDS_LIST]: {},
   [MessageType.RECENT_SOUND_DOWNLOAD]: {},
+  // The server's sound pack (ServerSoundPackHandler).
+  [MessageType.SERVER_SOUND_SET]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.INTERNAL_ERROR, schema: true, permission: Permission.MANAGE_SERVER },
+  [MessageType.SERVER_SOUND_REMOVE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.INTERNAL_ERROR, schema: true, permission: Permission.MANAGE_SERVER },
   // Bots as the server administers them (BotManagementHandler).
   [MessageType.BOT_SETTINGS_LIST]: {},
   [MessageType.BOT_SETTINGS_GET]: {},
@@ -154,6 +157,8 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   // "Chamar a atenção" (VoiceAttentionHandler).
   [MessageType.VOICE_ATTENTION_SEND]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
   [MessageType.VOICE_ATTENTION_PREFERENCE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
+  // "Mutar microfone" and "Ensurdecer" by a moderator (VoiceSoftMuteHandler); the permission depends on the action.
+  [MessageType.ADMIN_SOFT_MUTE_USER]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
   // Community features, the audit log and the monitor.
   [MessageType.COMMUNITY_GET]: { service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE },
   [MessageType.COMMUNITY_IMAGE_UPLOAD]: { service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE },

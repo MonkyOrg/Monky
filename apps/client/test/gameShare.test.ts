@@ -63,8 +63,19 @@ test('game windows are the ones whose executable lives under the install folder 
     listed('cloaked', 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Moonlighter\\Moonlighter.exe', { isCloaked: true }),
     listed('tool', 'C:\\Program Files (x86)\\Steam\\steamapps\\common\\Moonlighter\\Moonlighter.exe', { isToolWindow: true }),
   ];
-  assert.deepEqual(gameWindowIds(windows, [folder]), ['game', 'nested']);
-  assert.deepEqual(gameWindowIds(windows, [folder, 'D:\\Games\\SteamLibrary\\steamapps\\common\\Moonlighter\\']),
+  const steam = (...folders: string[]) => ({ folders, executables: [] });
+  assert.deepEqual(gameWindowIds(windows, steam(folder)), ['game', 'nested']);
+  assert.deepEqual(gameWindowIds(windows, steam(folder, 'D:\\Games\\SteamLibrary\\steamapps\\common\\Moonlighter\\')),
     ['game', 'nested', 'minimized']);
-  assert.deepEqual(gameWindowIds(windows, []), [], 'no folder never means every window');
+  assert.deepEqual(gameWindowIds(windows, steam()), [], 'no folder never means every window');
+});
+
+test('a game found outside Steam shares only the program that was recognised, not its neighbours', () => {
+  const windows = [
+    listed('game', 'C:\\Program Files\\Epic Games\\rocketleague\\Binaries\\Win64\\RocketLeague.exe'),
+    listed('launcher', 'C:\\Program Files\\Epic Games\\rocketleague\\Binaries\\Win64\\Launcher.exe'),
+  ];
+  assert.deepEqual(gameWindowIds(windows, {
+    folders: [], executables: ['c:/program files/epic games/rocketleague/binaries/win64/rocketleague.exe'],
+  }), ['game']);
 });

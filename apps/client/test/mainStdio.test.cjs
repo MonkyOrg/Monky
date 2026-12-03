@@ -37,6 +37,6 @@ test('stdio listeners never suppress other output errors or exceptions in diagno
 test('the actual release entry installs stdio protection before other Main imports', () => {
   const main = fs.readFileSync(path.join(client, 'src', 'main', 'main.ts'), 'utf8');
   assert.match(main, /^import \{ setMainStdioLogger \} from '\.\/mainStdio';/);
-  assert.match(main, /clientLogger = new ClientLogger\(\);\s+setMainStdioLogger\(clientLogger\);/);
+  assert.match(main, /clientLogger = new ClientLogger\([^;]*\);\s+setMainStdioLogger\(clientLogger\);/);
   assert.doesNotMatch(fs.readFileSync(path.join(client, 'src', 'main', 'mainStdio.ts'), 'utf8'), /uncaughtException/);
 });

@@ -1,12 +1,15 @@
 import type http from 'http';
 import type { ServerInviteInfoPayload } from '@monky/shared';
 import type { AvatarStorageService } from '../security/AvatarStorageService';
+import type { ServerSoundPackService } from '../../application/services/ServerSoundPackService';
 import { Logger } from '../logger/Logger';
 import { GET_OR_HEAD, sendJson, sendStatus, type HttpRoute } from './HttpRouter';
 import { decodePathSegment, serveFile } from './serveFile';
 
 export interface PublicRouteOptions {
   avatars: AvatarStorageService;
+  /** The files of the server's sound pack; absent when the pack is unavailable. */
+  serverSounds?: Pick<ServerSoundPackService, 'file'>;
   /** What a visitor sees before joining: who is online and whether there is room. */
   preview: () => Promise<object>;
   /** Addresses this host can be reached at, for the invite screen. */
@@ -61,6 +64,21 @@ export function publicRoutes(options: PublicRouteOptions): HttpRoute[] {
           return;
         }
         await serveFile(req, res, avatar, { cacheControl: 'public, max-age=86400', inline: true });
+      },
+    },
+    {
+      methods: GET_OR_HEAD,
+      path: '/server-sounds/',
+      // Public like the server icon: the pack is how the server sounds to whoever joins it.
+      handle: async (req, res, target) => {
+        const name = decodePathSegment(target.pathname, '/server-sounds/');
+        const sound = name === null ? null : options.serverSounds?.file(name);
+        if (!sound) {
+          sendStatus(res, 404);
+          return;
+        }
+        // Named by its hash, so the same address never serves other bytes.
+        await serveFile(req, res, sound, { cacheControl: 'public, max-age=31536000, immutable', inline: true });
       },
     },
   ];

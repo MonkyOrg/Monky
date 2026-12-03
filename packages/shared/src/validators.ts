@@ -618,27 +618,41 @@ export function isValidMessageContent(content: string): boolean {
 
 /**
  * Game presence and lobby invites (#675).
- */
-/**
+ *
  * The icon is checked by shape, not merely by length: base64 of a JPEG always
- * begins with `/9j/` (the FF D8 FF magic), so anything else never reaches an
- * `<img src>`. Deliberately not a data URI — the prefix is added by the client
- * that renders it, the same way the `steam://` URL is rebuilt rather than
- * accepted ready-made.
+ * begins with `/9j/` (the FF D8 FF magic) and of a PNG with `iVBORw0KGgo` (its
+ * eight-byte signature), so anything else never reaches an `<img src>`.
+ * Deliberately not a data URI — the prefix is added by the client that renders
+ * it, from the same magic, rather than accepted ready-made.
  */
-const activityIconSchema = z.string()
-  .max(LIMITS.MAX_ACTIVITY_ICON_LENGTH)
-  .regex(/^\/9j\/[A-Za-z0-9+/]*={0,2}$/, 'Ícone de atividade inválido');
+const BASE64_TAIL = '[A-Za-z0-9+/]*={0,2}$';
+const JPEG_ICON = new RegExp(`^/9j/${BASE64_TAIL}`);
+const PNG_ICON = new RegExp(`^iVBORw0KGgo${BASE64_TAIL}`);
+const activityIconSchema = z.string().max(LIMITS.MAX_ACTIVITY_ICON_LENGTH);
 
-export const userActivitySchema = z.object({
-  source: z.literal('steam'),
-  appId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  name: z.string().min(1).max(LIMITS.MAX_ACTIVITY_NAME_LENGTH),
+const activityBaseShape = {
+  name: z.string().trim().min(1).max(LIMITS.MAX_ACTIVITY_NAME_LENGTH),
   // Stamped by the player's own clock, so the reader clamps the elapsed time
   // instead of trusting it: a skewed clock must not show a negative counter.
   startedAt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  iconBase64: activityIconSchema.optional(),
-}).strict();
+};
+
+export const userActivitySchema = z.discriminatedUnion('source', [
+  z.object({
+    source: z.literal('steam'),
+    appId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    ...activityBaseShape,
+    // Steam's own cache only holds JPEGs, and clients from before
+    // game-activity-detected render nothing else.
+    iconBase64: activityIconSchema.regex(JPEG_ICON, 'Ícone de atividade inválido').optional(),
+  }).strict(),
+  z.object({
+    source: z.literal('detected'),
+    ...activityBaseShape,
+    iconBase64: activityIconSchema
+      .refine(icon => JPEG_ICON.test(icon) || PNG_ICON.test(icon), 'Ícone de atividade inválido').optional(),
+  }).strict(),
+]);
 
 export const userUpdateActivitySchema = z.object({
   activity: userActivitySchema.nullable(),
@@ -668,3 +682,21 @@ export const voiceAttentionSendSchema = z.object({
 export const voiceAttentionPreferenceSchema = z.object({
   enabled: z.boolean(),
 }).strict();
+
+export const softMuteActionSchema = z.enum(['mute', 'deafen']);
+
+export const adminSoftMuteUserSchema = z.object({
+  targetUserId: messageReferenceSchema,
+  action: softMuteActionSchema,
+}).strict();
+
+export const adminSoftMuteResultSchema = z.object({
+  outcome: z.enum(['applied', 'already']),
+});
+
+export const voiceSoftMutedSchema = z.object({
+  fromUserId: messageReferenceSchema,
+  nickname: z.string(),
+  channelId: messageReferenceSchema,
+  action: softMuteActionSchema,
+});

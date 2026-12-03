@@ -172,11 +172,56 @@ export interface NativeScreenRuntime {
   } | null;
 }
 
+export type NativeScreenCaptureGpuPriority = 'default' | 'normal' | 'high' | 'realtime';
+
+/** The GPU scheduling the Windows capture host runs with, read back once its device exists. */
+export interface NativeScreenCaptureGpuScheduling {
+  /** `default` keeps libobs' own request: REALTIME, or HIGH with hardware-accelerated GPU scheduling. */
+  readonly requested: NativeScreenCaptureGpuPriority;
+  readonly result: 'not-requested' | 'applied' | 'refused';
+  readonly priorityClass: 'idle' | 'below-normal' | 'normal' | 'above-normal' | 'high' | 'realtime' | null;
+  readonly threadPriority: number | null;
+  readonly hags: 'enabled' | 'disabled' | 'unsupported' | 'unknown';
+}
+
+/** Cumulative counters of a running Windows capture host, reported every two seconds. */
+export interface NativeScreenCaptureHealth {
+  /** Canvas frames libobs rendered, and those it rendered too late (GPU contention). */
+  readonly obsTotalFrames: number;
+  readonly obsLaggedFrames: number;
+  /** Frames the video output handled for the encoder, and how many of those it skipped because encoding lagged. */
+  readonly encoderTotalFrames: number;
+  readonly encoderSkippedFrames: number;
+  readonly outputPackets: number;
+  readonly outputBytes: number;
+  readonly keyframes: number;
+}
+
+/** Cumulative counters of the encoded sender, next to its current rate decisions. */
+export interface NativeScreenSenderHealth {
+  readonly observed: number;
+  readonly admitted: number;
+  readonly awaitingIdr: number;
+  readonly inputBackpressure: number;
+  readonly keyframeRequests: number;
+  readonly nativeRecoveryRequests: number;
+  readonly bitrateSettingsUpdates: number;
+  readonly sourcePausedPackets: number;
+  readonly settingsKbps: number;
+  /** What the RTC congestion control currently allows, or null before its first estimate. */
+  readonly allocationKbps: number | null;
+  readonly capturePaused: boolean;
+  readonly paused: boolean;
+}
+
 export type NativeScreenEndpointState =
   | { type: 'peer'; state: unknown }
   | { type: 'transport'; state: string }
   | { type: 'capture'; state: string }
   | { type: 'capture-mode'; capture: import('@monky/shared').NativeScreenCaptureStatus }
+  | { type: 'capture-gpu'; gpu: NativeScreenCaptureGpuScheduling }
+  | { type: 'capture-health'; health: NativeScreenCaptureHealth; sender: NativeScreenSenderHealth;
+    video: { readonly fps: number; readonly maxBitrateKbps: number } }
   | { type: 'capture-fallback' | 'frame' | 'closed' };
 
 export interface NativeScreenEndpointOptions {
@@ -193,6 +238,8 @@ export interface NativeScreenEndpointOptions {
   audio?: NativeScreenAudioOptions;
   target?: NativeScreenCaptureTarget | LegacyNativeWindowCaptureTarget;
   captureEncoder?: NativeScreenCaptureEncoder;
+  /** Windows capture only: the capture process's GPU scheduling priority; libobs' own when `default` or absent. */
+  gpuPriority?: NativeScreenCaptureGpuPriority;
   /** The H.264 profile an H.264 publisher encodes and negotiates; Main when absent. */
   h264Profile?: NativeScreenH264Profile;
   preserveAspectRatio?: boolean;

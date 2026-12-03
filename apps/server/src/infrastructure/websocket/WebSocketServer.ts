@@ -69,6 +69,7 @@ import { ScreenAccessCoordinator, type ScreenAccessHost } from './voice/ScreenAc
 import { SfuSignalingHandler, type SfuSignalingHost } from './voice/SfuSignalingHandler';
 import { VoiceSessionHandler, type VoiceSessionHost } from './voice/VoiceSessionHandler';
 import { VoiceAttentionHandler, type VoiceAttentionHost } from './voice/VoiceAttentionHandler';
+import { VoiceSoftMuteHandler } from './voice/VoiceSoftMuteHandler';
 import { requestHostname, requestServerUrl } from './requestAddress';
 import { isLocalRequest } from '../http/publicRoutes';
 import { AuditRecorder, type AuditRecorderHost } from './AuditRecorder';
@@ -84,6 +85,7 @@ import { RoleHandler, type RoleHost } from './RoleHandler';
 import { IdentityAccessHandler, type IdentityAccessHost } from './IdentityAccessHandler';
 import { ServerSettingsHandler, type ServerSettingsHost } from './ServerSettingsHandler';
 import { SoundboardHandler, type SoundboardHost } from './SoundboardHandler';
+import { ServerSoundPackHandler, type ServerSoundPackHost } from './ServerSoundPackHandler';
 import { BotManagementHandler, type BotManagementHost } from './BotManagementHandler';
 import { AuthHandler, type AuthHost } from './AuthHandler';
 import { ChannelVisibility, type ChannelVisibilityHost } from './access/ChannelVisibility';
@@ -94,6 +96,7 @@ import type { MessageSearchService } from '../../application/services/MessageSea
 import { ForumHandler } from './ForumHandler';
 import type { ForumService } from '../../application/services/ForumService';
 import type { RecentSoundCacheService } from '../../application/services/RecentSoundCacheService';
+import type { ServerSoundPackService } from '../../application/services/ServerSoundPackService';
 
 /** What the WebSocket server is built from. Optional services leave their features unavailable. */
 export interface WebSocketServerDeps {
@@ -123,6 +126,8 @@ export interface WebSocketServerDeps {
   forumService?: ForumService;
   pollService?: NativePollService;
   recentSoundCache?: RecentSoundCacheService;
+  /** The app sounds the server replaces for its members; absent when its folder could not be read. */
+  serverSounds?: ServerSoundPackService;
   audit?: ServerAuditService;
   botStorageService?: BotStorageService;
   /** Proxies whose `X-Forwarded-For`/`Forwarded` name the client (#829); none by default. */
@@ -133,7 +138,7 @@ export interface WebSocketServerDeps {
 
 /** What the modules of the server use of it, each through its own part of it. */
 type ServerHost = IdentityAccessHost & AuditRecorderHost & OutboxHost & AuthorizerHost & RouterHost & ChannelVisibilityHost
-  & AuthHost & ChatHost & PollHost & ChannelHost & PresenceHost & RoleHost & ServerSettingsHost & SoundboardHost & BotManagementHost
+  & AuthHost & ChatHost & PollHost & ChannelHost & PresenceHost & RoleHost & ServerSettingsHost & SoundboardHost & ServerSoundPackHost & BotManagementHost
   & ScreenAccessHost & RtcSignalHost & SfuSignalingHost & VoiceSessionHost & VoiceAttentionHost;
 
 /**
@@ -194,7 +199,9 @@ export class WebSocketServer {
   private roleHandler?: RoleHandler;
   private serverSettingsHandler?: ServerSettingsHandler;
   private soundboardHandler?: SoundboardHandler;
+  private serverSoundPackHandler?: ServerSoundPackHandler;
   private voiceAttentionHandler?: VoiceAttentionHandler;
+  private voiceSoftMuteHandler?: VoiceSoftMuteHandler;
   private botManagementHandler?: BotManagementHandler;
   private authHandler?: AuthHandler;
   private identityAccessHandler?: IdentityAccessHandler;
@@ -220,6 +227,7 @@ export class WebSocketServer {
   private readonly forumService?: ForumService;
   private readonly pollService?: NativePollService;
   private readonly recentSoundCache?: RecentSoundCacheService;
+  private readonly serverSounds?: ServerSoundPackService;
   private readonly audit?: ServerAuditService;
   private readonly isTrustedProxy: (address: string) => boolean;
   private readonly inviteInfo: () => Promise<ServerInviteInfoPayload>;
@@ -246,6 +254,7 @@ export class WebSocketServer {
     this.forumService = deps.forumService;
     this.pollService = deps.pollService;
     this.recentSoundCache = deps.recentSoundCache;
+    this.serverSounds = deps.serverSounds;
     this.audit = deps.audit;
     this.isTrustedProxy = createTrustedProxyMatcher(deps.trustedProxies ?? []);
     this.inviteInfo = deps.inviteInfo ?? (() => describeServerInvite({ serverRepo: this.serverRepo, port: () => {
@@ -508,7 +517,7 @@ export class WebSocketServer {
       ...this.connectionRoutes(), ...this.authentication.routes(), ...this.chatMessages.routes(), ...this.polls.routes(), ...this.channelAdmin.routes(),
       ...this.identityAccess.routes(),
       ...this.presence.routes(), ...this.roleAdmin.routes(), ...this.serverSettings.routes(), ...this.soundboard.routes(),
-      ...this.voiceAttention.routes(),
+      ...this.voiceAttention.routes(), ...this.voiceSoftMute.routes(), ...this.soundPack.routes(),
       ...this.botManagement.routes(), ...this.callRoutes(), ...this.featureRoutes(), ...this.botRoutes());
   }
 
@@ -540,9 +549,19 @@ export class WebSocketServer {
     return this.soundboardHandler ??= new SoundboardHandler(this.host);
   }
 
+  /** The app sounds the server replaces for its members. */
+  private get soundPack(): ServerSoundPackHandler {
+    return this.serverSoundPackHandler ??= new ServerSoundPackHandler(this.host);
+  }
+
   /** "Chamar a atenção" of someone in the same voice channel. */
   private get voiceAttention(): VoiceAttentionHandler {
     return this.voiceAttentionHandler ??= new VoiceAttentionHandler(this.host);
+  }
+
+  /** A moderator turning off someone's microphone or audio as a mute they can undo themselves. */
+  private get voiceSoftMute(): VoiceSoftMuteHandler {
+    return this.voiceSoftMuteHandler ??= new VoiceSoftMuteHandler(this.host);
   }
 
   /** The server's own settings, and the addresses an invitation can use. */
@@ -627,6 +646,7 @@ export class WebSocketServer {
       get auth() { return server.authService; },
       get coturn() { return server.coturnManager; },
       get recentSoundCache() { return server.recentSoundCache; },
+      get serverSounds() { return server.serverSounds; },
       get voiceSessions() { return server.voiceSessions; },
       get botScreens() { return server.botScreens; },
       get botDiagnostics() { return server.botDiagnostics; },

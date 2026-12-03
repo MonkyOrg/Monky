@@ -17,6 +17,7 @@ import {
   type BotLocale,
   type ScreenEncodingMode,
   type ScreenCodec, type ScreenEncodingStrategy, type ScreenFormat, screenFormatSchema,
+  type ScreenCaptureGpuPriority, screenCaptureGpuPrioritySchema,
 } from '@monky/shared';
 import { appEvents } from '../core/EventBus';
 import {
@@ -27,6 +28,9 @@ import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
+import {
+  SERVER_SOUND_PACK_MODES, readMutedSoundPackOffers, readPinnedSoundPack, type PinnedSoundPack, type ServerSoundPackMode,
+} from '../core/serverSoundPackSources';
 
 const DEFAULT_SCREEN_FORMAT: ScreenFormat = 'main';
 
@@ -57,6 +61,7 @@ function savedSettings(store: SettingsStore) {
     screenEncodingStrategy: store.screenEncodingStrategy,
     preferredScreenCodec: store.preferredScreenCodec,
     screenFormat: store.screenFormat,
+    screenCaptureGpuPriority: store.screenCaptureGpuPriority,
     vadSensitivity: store.vadSensitivity,
     inputVolume: store.inputVolume,
     outputVolume: store.outputVolume,
@@ -120,6 +125,9 @@ function savedSettings(store: SettingsStore) {
     suggestGameShare: store.suggestGameShare,
     voiceAttentionEnabled: store.voiceAttentionEnabled,
     chatSoundServerOverrides: store.chatSoundServerOverrides,
+    serverSoundPackMode: store.serverSoundPackMode,
+    serverSoundPackPinned: store.serverSoundPackPinned,
+    serverSoundPackOfferMuted: store.serverSoundPackOfferMuted,
     chatSoundChannelOverrides: store.chatSoundChannelOverrides,
     onboardingCompleted: store.onboardingCompleted,
     autoEntryServerKeys: store.autoEntryServerKeys,
@@ -151,7 +159,7 @@ export type SettingsKey = keyof ReturnType<typeof savedSettings>;
 const ACCOUNT_SETTINGS = [
   'autoEntryServerKeys', 'chatSoundServerOverrides', 'chatSoundChannelOverrides', 'botUserPreferences',
   'botLocalePreferences', 'botDownloadConfirmationExceptions', 'appearOffline', 'brb', 'customStatus',
-  'customStatusActive', 'onboardingCompleted',
+  'customStatusActive', 'onboardingCompleted', 'serverSoundPackMode', 'serverSoundPackPinned', 'serverSoundPackOfferMuted',
 ] as const satisfies readonly SettingsKey[];
 
 /** Payload of `settings.updated`. */
@@ -238,6 +246,8 @@ export class SettingsStore {
   public preferredScreenCodec: ScreenCodec = 'h264';
   /** The H.264 profile screens are shared in (#858): better quality by default, everywhere; AV1 ignores it (#890). */
   public screenFormat: ScreenFormat = DEFAULT_SCREEN_FORMAT;
+  /** Windows: the GPU priority of the screen capture; `default` keeps the capture library's own. */
+  public screenCaptureGpuPriority: ScreenCaptureGpuPriority = 'default';
   public customProfile: QualityProfile = { ...DEFAULT_CUSTOM_PROFILE };
   public inputMode: 'voice_activity' | 'push_to_talk' = 'voice_activity'; // #186
   public pttKey: PttKeyBinding = { code: 'KeyV', display: 'V', keyType: 'keyboard', keyCode: 47 };
@@ -342,6 +352,11 @@ export class SettingsStore {
   // Per-server / per-channel overrides of the global chat-sound mode (#153).
   // A missing entry (or 'inherit') means "use the level above".
   public chatSoundServerOverrides: Record<string, ChatSoundMode> = {};
+  // Whose sounds the app plays (server-sound-pack): Monky's own by default, or those of one chosen server.
+  public serverSoundPackMode: ServerSoundPackMode = 'off';
+  public serverSoundPackPinned: PinnedSoundPack | null = null;
+  // Servers, by id, whose offer of their sounds the person asked never to see again.
+  public serverSoundPackOfferMuted: string[] = [];
   public chatSoundChannelOverrides: Record<string, ChatSoundMode> = {};
   public onboardingCompleted: boolean = false;
   public autoEntryServerKeys: string[] = [];
@@ -422,6 +437,7 @@ export class SettingsStore {
     this.screenEncodingStrategy = 'automatic';
     this.preferredScreenCodec = 'h264';
     this.screenFormat = DEFAULT_SCREEN_FORMAT;
+    this.screenCaptureGpuPriority = 'default';
     this.screenShareReceiver = 'native';
     this.soundboardLimiterEnabled = false;
     this.soundboardLoudnessLimit = 6;
@@ -450,6 +466,8 @@ export class SettingsStore {
         // v41.5.4 saved the web's choice as browserScreenFormat.
         const screenFormat = screenFormatSchema.safeParse(parsed.screenFormat ?? parsed.browserScreenFormat);
         this.screenFormat = screenFormat.success ? screenFormat.data : DEFAULT_SCREEN_FORMAT;
+        const gpuPriority = screenCaptureGpuPrioritySchema.safeParse(parsed.screenCaptureGpuPriority);
+        this.screenCaptureGpuPriority = gpuPriority.success ? gpuPriority.data : 'default';
         this.screenEncodingStrategy = parsed.screenEncodingStrategy === 'manual' ? 'manual'
           : parsed.screenEncodingStrategy === undefined
             && (parsed.screenEncodingMode === 'software' || parsed.preferredScreenCodec === 'h264'
@@ -615,6 +633,9 @@ export class SettingsStore {
         if (typeof this.voiceAttentionEnabled !== 'boolean') {
           this.voiceAttentionEnabled = true;
         }
+        this.serverSoundPackPinned = readPinnedSoundPack(parsed.serverSoundPackPinned);
+        if (!SERVER_SOUND_PACK_MODES.includes(this.serverSoundPackMode) || !this.serverSoundPackPinned) this.serverSoundPackMode = 'off';
+        this.serverSoundPackOfferMuted = readMutedSoundPackOffers(parsed.serverSoundPackOfferMuted);
         this.chatSoundServerOverrides = this.sanitizeModeMap(parsed.chatSoundServerOverrides);
         this.chatSoundChannelOverrides = this.sanitizeModeMap(this.chatSoundChannelOverrides);
         if (typeof this.onboardingCompleted !== 'boolean') {
@@ -759,6 +780,9 @@ export class SettingsStore {
       customStatus: null,
       customStatusActive: false,
       onboardingCompleted: false,
+      serverSoundPackMode: 'off',
+      serverSoundPackPinned: null,
+      serverSoundPackOfferMuted: [],
     };
     Object.assign(this, defaults);
   }
@@ -1042,6 +1066,11 @@ export class SettingsStore {
 
   public setScreenFormat(format: ScreenFormat): void {
     this.screenFormat = screenFormatSchema.parse(format);
+    this.save();
+  }
+
+  public setScreenCaptureGpuPriority(priority: ScreenCaptureGpuPriority): void {
+    this.screenCaptureGpuPriority = screenCaptureGpuPrioritySchema.parse(priority);
     this.save();
   }
 

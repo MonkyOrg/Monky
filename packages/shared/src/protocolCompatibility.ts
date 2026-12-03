@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
+import type { UserActivity } from './models.js';
 
 // Raise the affected floor for security or wire-breaking changes; additive
 // features only raise PROTOCOL_VERSION and are negotiated independently.
@@ -52,14 +53,31 @@ import { PROTOCOL_VERSION } from './constants.js';
 // Older servers only offer a capped whole snapshot, so clients never request progressive history from them.
 export const MIN_CLIENT_PROTOCOL = 35;
 export const MIN_BOT_PROTOCOL = 24;
-export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host', 'voice-attention'] as const;
+export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host', 'voice-attention', 'voice-soft-mute', 'server-sound-pack', 'game-activity-detected'] as const;
 // identity-sessions: online sessions of one's own identity, with per-server disconnect.
 // guest-membership: temporary signed identities never remain members after their last live socket.
 // identity-bans: identity moderation and private notices before any server content is delivered.
 // identity-ban-history: bounded moderation history with preserved actors and snapshot-bound revocation.
 // voice-attention: VOICE_ATTENTION_* and the voiceAttentionOff auth flag, "Chamar a atenção" of someone in the same
 // voice channel. Only devices that negotiated it are called, and older servers drop the flag and never offer the action.
+// voice-soft-mute: ADMIN_SOFT_MUTE_USER, ADMIN_SOFT_MUTE_RESULT and VOICE_SOFT_MUTED. Someone with Mute Members (or Deafen
+// Members) turns off another person's microphone (or audio) as a personal mute (or deafen) they can undo. Only devices that negotiated it are asked, since an older
+// app would ignore the request, and clients only offer the action to servers that negotiated it.
+// server-sound-pack: ServerDetails.soundPack, SERVER_SOUND_SET/REMOVE and SERVER_SOUND_PACK_UPDATED, the app sounds a
+// server replaces for its members. Apps without it never receive the pack and keep their own sounds.
+// game-activity-detected: USER_UPDATE_ACTIVITY accepts `source: 'detected'`, games found outside Steam. It gates what a
+// server accepts, so clients only publish such a game where it is negotiated. Peers are not projected: clients that
+// only negotiated game-activity read the name and start of any source and fall back to the generic icon.
 export type ProtocolFeature = typeof PROTOCOL_FEATURES[number];
+/**
+ * Whether a server that negotiated `features` accepts this game on someone's
+ * card. Games found outside Steam need game-activity-detected; clearing (null)
+ * only needs game-activity.
+ */
+export function serverAcceptsActivity(activity: UserActivity | null, features: readonly string[]): boolean {
+  if (!features.includes('game-activity')) return false;
+  return activity?.source !== 'detected' || features.includes('game-activity-detected');
+}
 /**
  * What a bot is offered, listed rather than subtracted: a new feature is only
  * for people until someone decides a bot needs it too.

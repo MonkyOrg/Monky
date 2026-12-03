@@ -21,6 +21,7 @@ depend on your access.
 | General | Name, image and banner, event activation, limits, voice mode and server process information |
 | Security | Entry password: whether it is active, show, copy, change or remove it |
 | Voice & Video | Soundboard access, recent audio cache, direct-message relay, the AFK channel and the integrated TURN relay |
+| App Sounds | The sounds Monky plays for the members of this server |
 | Storage | Attachment limits and usage |
 | Notifications | Mentions, message editing and notices published in chat |
 | Members | Inspect members and manage access according to your permissions |
@@ -102,6 +103,25 @@ the play button provides a local-only preview without sending the clip to the
 call or creating another history entry. **Download** opens the operating
 system's safe save dialog. A toast confirms when the file is saved; cancelling
 the dialog does not show a success message.
+
+### App sounds {#app-sounds}
+
+In **App Sounds**, anyone with **Manage server** replaces the sounds Monky
+plays for the members: microphone, audio, joining and leaving a call, screen
+sharing, a new message, push-to-talk, reconnecting and attention calls. Use
+**Upload sound** on each one; the ones you leave keep Monky's default sound,
+and **Back to the default sound** undoes the change. **Play** plays the sound
+the way members will hear it.
+
+Files can be WAV, MP3, OGG or WebM, up to 1 MB and up to 5 seconds. The server
+checks the format by the file's content, not its name. Very loud sounds play
+quieter for members, and a sound that cannot be read is replaced by the
+default. Every change is recorded in the audit log.
+
+Members hear Monky's sounds until they choose the server's: when connecting,
+they get a notice to use them, and can change it in
+[Notifications and Sounds](/en/configuracoes#server-sounds). Each member's own
+custom sounds always take priority. Older apps and servers keep the usual sounds.
 
 ### Direct messages
 
@@ -456,6 +476,13 @@ with the corresponding permission.
 An **administrative restriction** applies to that identity on the server,
 including its other devices. Reconnecting, changing channels or restarting
 does not remove it: an administrator must lift the restriction.
+
+**Mute microphone** and **Deafen** turn off the microphone, or the call's
+audio, of someone in a call as if they had done it themselves: they see a
+notice saying who did it and can turn it back on whenever they want. They use
+the same **Mute members** and **Deafen members** permissions and only show for
+people in a call in a channel you can see. To stop someone from speaking or
+hearing, use **Server mute** or **Server deafen**, shown in red in the menu.
 
 Personal mute and administrative restrictions are different. The former
 does not override the latter. Red restriction icons indicate administrative

@@ -14,7 +14,7 @@ export const AUTOMATION_CANCEL = 'automation:cancel' satisfies keyof IpcEvents;
 export const AUTOMATION_CHANGED = 'automation:changed' satisfies keyof IpcEvents;
 import type { MiniappBrowserOpen, MiniappBrowserOwnerCommand, MiniappBrowserControl, MiniappBrowserState } from './miniappBrowser.js';
 import type { DiscordWebCommand, DiscordWebDrop, DiscordWebFrame } from './discordWeb.js';
-import type { ClientLogBundle, ClientLogConfig, ClientLogEntry, LogEntry } from './logging.js';
+import type { ClientLogBundle, ClientLogConfig, ClientLogEntry, ClientLogOwner, LogEntry } from './logging.js';
 import type { DevelopmentQaConfig, DevelopmentQaReport } from './developmentQa.js';
 import type { SoundDownloadFailureReason, SoundDownloadRequest, SoundDownloadResult } from './soundDownloads.js';
 import type { CommandAudioPreviewFailureReason, CommandAudioPreviewMimeType } from './botInteractions.js';
@@ -462,6 +462,34 @@ export interface ServerProbeResult {
   reachable: boolean;
   reason: 'online' | 'refused' | 'timeout' | 'unreachable';
 }
+
+/** A game the person added by hand (#675). Only the file name crosses IPC; the path stays in Main. */
+export interface CustomGameSummary {
+  id: string;
+  name: string;
+  executable: string;
+}
+
+/**
+ * A program with an open window, offered when adding a game by hand. `id` is a
+ * one-off token Main resolves back to the program, so the renderer never names
+ * a path itself.
+ */
+export interface GameCandidate {
+  id: string;
+  /** The window's title, empty when it has none. */
+  title: string;
+  /** File name of the executable. */
+  executable: string;
+  iconDataUrl?: string;
+  /** Title Monky already recognises it under, when it does. */
+  detectedName?: string;
+}
+
+export type AddCustomGameResult =
+  | { ok: true; games: CustomGameSummary[] }
+  /** expired: the list of programs was refreshed or is too old; full: the list holds its maximum. */
+  | { ok: false; reason: 'expired' | 'invalid-name' | 'full' };
 
 /**
  * Call state the renderer reports to the system shell: the tray icon and menu,
@@ -1038,6 +1066,10 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   // Presença de jogo (#675)
   'game-presence:set-enabled': { args: [enabled: boolean]; returnType: void };
   'game-presence:get-current': { args: []; returnType: UserActivity | null };
+  'game-presence:list-custom': { args: []; returnType: CustomGameSummary[] };
+  'game-presence:list-candidates': { args: []; returnType: GameCandidate[] };
+  'game-presence:add-custom': { args: [candidateId: string, name: string]; returnType: AddCustomGameResult };
+  'game-presence:remove-custom': { args: [id: string]; returnType: CustomGameSummary[] };
   /** Window source ids of the running game, for sharing it from the suggestion (#763). */
   'game-share:find-windows': { args: []; returnType: string[] };
   /** Seconds since the last keyboard or mouse input anywhere in the system, for the AFK channel. */
@@ -1190,9 +1222,9 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'client-log:write': { args: [entry: ClientLogEntry]; returnType: void };
   'client-log:get-config': { args: []; returnType: ClientLogConfig };
   'client-log:set-config': { args: [config: Partial<ClientLogConfig>]; returnType: void };
-  'client-log:export': { args: []; returnType: { success: boolean; filePath?: string; error?: string } };
+  'client-log:export': { args: [owner: ClientLogOwner]; returnType: { success: boolean; filePath?: string; error?: string } };
   /** The newest logs that fit in `maxBytes`, for sending to a channel. */
-  'client-log:bundle': { args: [maxBytes: number]; returnType: ClientLogBundle };
+  'client-log:bundle': { args: [maxBytes: number, owner: ClientLogOwner]; returnType: ClientLogBundle };
   'client-log:get-size': { args: []; returnType: number };
   'client-log:clear': { args: []; returnType: void };
 }

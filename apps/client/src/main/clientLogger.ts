@@ -13,8 +13,8 @@
 import { app, dialog } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import type { ClientLogBundle, ClientLogConfig, ClientLogEntry } from '@monky/shared';
-import { CLIENT_LOG_DEFAULTS, clientLogExportName, newestLogBytes } from '@monky/shared';
+import type { ClientLogBundle, ClientLogConfig, ClientLogEntry, ClientLogOwner, ClientLogSource } from '@monky/shared';
+import { CLIENT_LOG_DEFAULTS, clientLogExportName, clientLogHeader, newestLogBytes } from '@monky/shared';
 
 const LOGS_DIR_NAME = 'client-logs';
 const CONFIG_FILE_NAME = 'log-config.json';
@@ -45,7 +45,7 @@ export class ClientLogger {
   private writeStream: fs.WriteStream | null = null;
   private bytesWrittenThisSession = 0;
 
-  constructor() {
+  constructor(private readonly source: ClientLogSource) {
     const userDataPath = app.getPath('userData');
     this.logsDir = path.join(userDataPath, LOGS_DIR_NAME);
     this.configPath = path.join(this.logsDir, CONFIG_FILE_NAME);
@@ -228,7 +228,7 @@ export class ClientLogger {
    * Exports all logs into a single file and opens a "Save As" dialog.
    * Returns the path where the file was saved, or an error.
    */
-  public async exportLogs(): Promise<{ success: boolean; filePath?: string; error?: string }> {
+  public async exportLogs(owner: ClientLogOwner): Promise<{ success: boolean; filePath?: string; error?: string }> {
     try {
       await this.flushWrites();
       if (this.listLogFiles().length === 0) {
@@ -238,7 +238,7 @@ export class ClientLogger {
 
       const result = await dialog.showSaveDialog({
         title: 'Exportar logs do Monky',
-        defaultPath: clientLogExportName(),
+        defaultPath: clientLogExportName(owner.nickname),
         filters: [
           { name: 'Logs', extensions: ['txt'] },
           { name: 'JSON Lines', extensions: ['jsonl'] },
@@ -259,6 +259,7 @@ export class ClientLogger {
         output.once('error', reject);
         output.once('finish', resolve);
         try {
+          output.write(clientLogHeader(owner, this.source));
           for (const file of files) {
             output.write(sectionHeader(file));
             output.write(fs.readFileSync(file.path, 'utf8'));
@@ -283,15 +284,17 @@ export class ClientLogger {
   /**
    * The logs as one text of at most `maxBytes`, in the same layout as the
    * exported file. What does not fit is the oldest: whole older sessions first,
-   * then the start of the oldest session kept.
+   * then the start of the oldest session kept. The header always stays.
    */
-  public async bundleLogs(maxBytes: number): Promise<ClientLogBundle> {
+  public async bundleLogs(maxBytes: number, owner: ClientLogOwner): Promise<ClientLogBundle> {
     try {
       await this.flushWrites();
       const files = this.listLogFiles();
       if (files.length === 0) return { success: false, error: 'no-logs' };
+      const header = Buffer.from(clientLogHeader(owner, this.source), 'utf8');
+      if (header.length > maxBytes) return { success: false, error: 'failed' };
       const sections: Buffer[] = [];
-      let room = maxBytes;
+      let room = maxBytes - header.length;
       let truncated = false;
       for (const file of files.reverse()) {
         const header = Buffer.from(sectionHeader(file), 'utf8');
@@ -310,8 +313,8 @@ export class ClientLogger {
       }
       return {
         success: true,
-        fileName: clientLogExportName(),
-        content: Buffer.concat(sections).toString('utf8'),
+        fileName: clientLogExportName(owner.nickname),
+        content: Buffer.concat([header, ...sections]).toString('utf8'),
         truncated,
       };
     } catch {

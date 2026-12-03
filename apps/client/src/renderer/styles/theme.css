@@ -4346,6 +4346,13 @@
 .chat-copy-toast-title {
   font-weight: 600;
 }
+/* Several answers sit under the text, in a row that wraps on a narrow window. */
+.chat-copy-toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0 -10px;
+}
 .chat-copy-toast--notice .chat-copy-toast-label {
   color: var(--text-secondary);
   font-size: 12px;
@@ -4840,15 +4847,15 @@
   padding: 0;
   border: 0;
 }
-.send-logs-server-field { position: relative; }
-.send-logs-server-field > .initial-picture {
+.picture-select-field { position: relative; }
+.picture-select-field > .initial-picture {
   position: absolute;
   top: 50%;
   left: 10px;
   transform: translateY(-50%);
   pointer-events: none;
 }
-.send-logs-server-field:has(> .initial-picture) > select { padding-left: 44px; }
+.picture-select-field:has(> .initial-picture) > select { padding-left: 44px; }
 .send-logs-description {
   margin: 0;
   font-size: 13px;
@@ -9062,9 +9069,10 @@
   gap: 12px;
   height: 100%;
   min-height: 0;
+  transition: gap var(--motion-panel-duration) var(--motion-easing);
 }
 
-/* Focus area holds one pane, or two side by side in split focus (#253). */
+/* Focus area holds one pane, panes side by side in split focus (#253), or a grid of three or more. */
 .stage-focused-stack {
   flex: 1;
   display: flex;
@@ -9076,6 +9084,13 @@
 .stage-focused-stack--split > .stage-focused-main {
   flex: 1 1 0;
   min-width: 0;
+}
+
+/* Three or more focused tiles: FocusedStackGrid picks the columns for the area's shape. */
+.stage-focused-stack--grid {
+  display: grid;
+  grid-template-columns: repeat(var(--stage-focus-columns, 2), minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
 }
 
 .stage-focused-main {
@@ -9144,7 +9159,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  transition: background-color 0.15s;
+  opacity: 0;
+  pointer-events: none;
+  transition: background-color 0.15s, opacity var(--motion-popover-duration) var(--motion-easing);
+}
+
+/* Hints, not content: focus mode's hint and the capture mode show while the pointer or keyboard is on the card. */
+.stage-focused-main:is(:hover, :focus-within) .stage-focus-hint-badge,
+:is(.stage-card, .stage-focused-main, .stage-mini-card):is(:hover, :focus-within) .stage-capture-mode-badge {
+  opacity: 1;
 }
 
 .stage-focused-main:hover .stage-focus-hint-badge {
@@ -9158,6 +9181,24 @@
   padding: 4px 2px;
   height: 100px;
   min-height: 100px;
+  transition: height var(--motion-panel-duration) var(--motion-easing),
+    min-height var(--motion-panel-duration) var(--motion-easing),
+    padding var(--motion-panel-duration) var(--motion-easing),
+    opacity var(--motion-panel-duration) var(--motion-easing);
+}
+
+/* FocusStripAutoHide: after a few idle seconds the focused tiles take the strip's room. */
+.voice-stage-container[data-strip-idle]:not(.main-layout[data-compact] *) .stage-focused-layout {
+  gap: 0;
+}
+
+.voice-stage-container[data-strip-idle]:not(.main-layout[data-compact] *) .stage-focused-strip {
+  height: 0;
+  min-height: 0;
+  padding-block: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .stage-mini-card {
@@ -9200,6 +9241,7 @@
 .stage-mini-card .stage-badges-overlay {
   bottom: 4px;
   left: 4px;
+  max-width: calc(100% - 8px);
   padding: 2px 6px;
   font-size: 10px;
 }
@@ -9436,6 +9478,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-popover-duration) var(--motion-easing);
 }
 
 .stage-viewers {
@@ -9480,11 +9524,6 @@
 .stage-viewers-avatars img + img { margin-left: -7px; }
 .stage-viewers-more { flex-shrink: 0; font-weight: 600; }
 .stage-viewers-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stage-mini-card .stage-viewers { top: 4px; right: 4px; max-width: calc(100% - 8px); }
-.stage-mini-card .stage-viewers-summary { display: none; }
-.stage-mini-card .stage-viewers-button { gap: 4px; padding: 3px 5px; }
-.stage-mini-card .stage-viewers-button > .material-symbols-outlined { display: none; }
-.stage-mini-card .stage-viewers-avatars img { width: 20px; height: 20px; }
 
 .stage-viewers-popup {
   position: fixed;
@@ -9632,28 +9671,6 @@
   backdrop-filter: blur(4px);
 }
 
-/* "Parar de assistir" — mirrors the fullscreen button styling. */
-.stage-stopwatch-btn {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background-color: rgba(0, 0, 0, 0.55);
-  color: var(--white);
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-  backdrop-filter: blur(4px);
-}
-
-.stage-stopwatch-btn:hover {
-  background-color: rgba(0, 0, 0, 0.85);
-}
-
 /* Loading overlay shown while a camera/screen stream is buffering (#48) */
 .stage-loading-overlay {
   position: absolute;
@@ -9682,6 +9699,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
   background-color: rgba(0, 0, 0, 0.65);
   padding: 4px 10px;
   border-radius: var(--radius-sm);
@@ -9689,6 +9708,33 @@
   font-weight: 500;
   backdrop-filter: blur(4px);
   z-index: 2;
+}
+
+/* The volume, stop watching, the gear and fullscreen sit at the bottom right: the name stops before them. */
+:is(.stage-card, .stage-focused-main):has(> .stage-card-controls) > .stage-badges-overlay {
+  max-width: calc(100% - 190px);
+}
+
+.stage-badges-overlay > * {
+  flex-shrink: 0;
+}
+
+.stage-badges-overlay > .stage-badge-label {
+  display: flex;
+  flex-shrink: 1;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.stage-badge-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-badge-suffix {
+  flex-shrink: 0;
 }
 
 .stage-peer-failed-icon {
@@ -9744,8 +9790,21 @@
 
 .telemetry-overlay.position-top-right {
   top: 12px;
-  right: 48px;
+  right: 12px;
   text-align: right;
+}
+
+/* Top-right corner stacks the audience badge, then focus mode's hint, then the telemetry: none covers another. */
+:is(.stage-card, .stage-focused-main, .stage-mini-card):has(> .stage-viewers) > .telemetry-overlay.position-top-right {
+  top: 52px;
+}
+
+.stage-focused-main > .telemetry-overlay.position-top-right {
+  top: 46px;
+}
+
+.stage-focused-main:has(> .stage-viewers) > .telemetry-overlay.position-top-right {
+  top: 86px;
 }
 
 .telemetry-overlay.position-bottom-left {
@@ -9757,10 +9816,6 @@
   right: 12px;
   bottom: 48px;
   text-align: right;
-}
-
-.stage-focused-main .telemetry-overlay.position-top-right {
-  top: 48px;
 }
 
 .stage-card-controls,
@@ -9799,8 +9854,7 @@
   align-items: center;
 }
 
-.stage-volume-btn,
-.stage-quality-button {
+.stage-volume-btn {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -9815,49 +9869,75 @@
   backdrop-filter: blur(4px);
 }
 
-.stage-volume-btn:hover,
-.stage-quality-button:hover {
+.stage-volume-btn:hover {
   background-color: rgba(0, 0, 0, 0.85);
 }
 
+/* The received quality opens as a list inside the card's options, under its row:
+   one compact line per option, like a video player's quality menu. */
 .stage-quality-menu:not([hidden]) {
   display: grid;
-  gap: 4px;
+  gap: 2px;
 }
 
 .stage-quality-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  right: 0;
-  width: max-content;
-  max-width: min(320px, 80vw);
-  padding: 6px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: var(--bg-panel);
-  z-index: 10;
+  padding: 2px 0 4px;
 }
 
-.stage-quality-menu button {
-  display: grid;
-  gap: 4px;
-  padding: 8px 12px;
-  text-align: left;
-  font: inherit;
-  color: var(--text-primary);
-  border: 1px solid transparent;
+.stage-quality-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
   border-radius: var(--radius-sm);
-  background: var(--bg-secondary);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
   cursor: pointer;
 }
 
-.stage-quality-menu button[aria-pressed="true"] {
-  border-color: var(--accent-primary);
+.stage-quality-option:hover,
+.stage-quality-option:focus-visible {
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  outline: none;
 }
 
-.stage-quality-menu button:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 1px;
+.stage-quality-check {
+  flex-shrink: 0;
+  color: var(--accent-primary);
+  visibility: hidden;
+}
+
+.stage-quality-option[aria-pressed="true"] .stage-quality-check {
+  visibility: visible;
+}
+
+.stage-quality-option-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stage-quality-option-title,
+.stage-quality-option-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-quality-option[aria-pressed="true"] .stage-quality-option-title {
+  font-weight: 600;
+}
+
+.stage-quality-option-detail {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .stage-volume-popup {
@@ -10033,10 +10113,9 @@
 }
 
 .stage-fullscreen-btn,
+.stage-stopwatch-btn,
 .stage-camera-flip-btn,
-.stage-screen-rotate-btn,
-.stage-pip-btn,
-.stage-diagnostics-btn {
+.stage-card-menu-button {
   position: relative;
   bottom: auto;
   right: auto;
@@ -10062,16 +10141,119 @@
 }
 
 .stage-fullscreen-btn:hover,
+.stage-stopwatch-btn:hover,
 .stage-camera-flip-btn:hover,
-.stage-screen-rotate-btn:hover,
-.stage-pip-btn:hover,
-.stage-diagnostics-btn:hover {
+.stage-card-menu-button:hover,
+.stage-card-menu-button[aria-expanded="true"] {
   background-color: rgba(0, 0, 0, 0.85);
 }
 
-.stage-screen-rotate-btn[aria-pressed="true"] {
-  background-color: rgba(0, 0, 0, 0.85);
+.stage-card-menu-button > .material-symbols-outlined {
+  transition: transform var(--motion-popover-duration) var(--motion-easing);
+}
+
+.stage-card-menu-button[aria-expanded="true"] > .material-symbols-outlined {
+  transform: rotate(45deg);
+}
+
+/* A card's options (StageCardMenu): a popover in the top layer, placed above its gear. */
+.stage-card-menu {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  width: max-content;
+  min-width: 220px;
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.stage-card-menu:not([hidden]) {
+  display: grid;
+  gap: 2px;
+}
+
+.stage-card-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stage-card-menu-item:is(button):hover,
+.stage-card-menu-item:is(button):focus-visible {
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  outline: none;
+}
+
+.stage-card-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.stage-card-menu-item > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.stage-card-menu-item[aria-pressed="true"] > .material-symbols-outlined:first-child {
   color: var(--accent-primary);
+}
+
+.stage-card-menu-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.stage-card-menu-value {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.stage-card-menu-switch {
+  cursor: pointer;
+}
+
+.stage-card-menu-switch:hover {
+  background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+}
+
+.stage-card-menu-chevron {
+  transition: transform var(--motion-popover-duration) var(--motion-easing);
+}
+
+.stage-quality-button[aria-expanded="true"] .stage-card-menu-chevron {
+  transform: rotate(180deg);
+}
+
+.stage-card-menu .stage-quality-wrapper {
+  display: block;
 }
 
 /* Fullscreen a stage card (#68/#75): the <div> card — not the bare <video> —
@@ -13206,9 +13388,23 @@ button.member-live-badge:focus-visible {
   background: var(--slider-color);
 }
 
+.context-menu-volume-ticks {
+  display: flex;
+  justify-content: space-between;
+  /* Container padding plus half the thumb, so each tick sits under the thumb's centre. */
+  padding: 0 10px;
+  margin-top: -2px;
+}
+
+.context-menu-volume-ticks span {
+  width: 1px;
+  height: 4px;
+  background: var(--border-color);
+}
+
 .context-menu-quick-btns {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(5, 1fr);
   gap: 6px;
   margin-top: 2px;
 }

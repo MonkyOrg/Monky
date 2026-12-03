@@ -1,4 +1,6 @@
 #include <Windows.h>
+#include <winternl.h>
+#include <d3dkmthk.h>
 #include <Dbt.h>
 #include <TlHelp32.h>
 #include <bcrypt.h>
@@ -121,6 +123,7 @@ class Host {
         } else if (life_.phase == Phase::Running) {
           ObserveSource();
           Require(api().obs_output_active(output_), "Encoded output stopped without STOP", "ERR_SCREEN_CAPTURE_OUTPUT_STOPPED");
+          ReportHealth();
         }
         PumpMessages();
         FlushLogs();
@@ -207,7 +210,7 @@ class Host {
       if (host.strictEncoderWarnings_.load() && message.find("[obs-nvenc]") != std::string_view::npos &&
           (message.find("falling back") != std::string_view::npos || message.find("non_texture encoder") != std::string_view::npos))
         host.Fail("ERR_SCREEN_CAPTURE_ENCODER_REROUTE", "NVENC texture fallback is forbidden");
-      if (FatalStockLog(level, host.strictEncoderWarnings_.load()))
+      if (FatalStockLog(level, host.strictEncoderWarnings_.load()) && !BenignStockWarning(level, message))
         host.Fail(StockFailureCode(host.phase_.load(), host.nativeStage_.load()), message);
       host.AppendLog(message);
     } catch (...) { host.Fail("ERR_SCREEN_CAPTURE_LOG_CALLBACK", "Exception contained inside stock logging callback"); }
@@ -561,6 +564,57 @@ class Host {
         ",\"adapterLuid\":" + JsonString(std::to_string(luid)) +
         ",\"encoderDeviceIndependentlyObserved\":false,\"sourceFramesAvailable\":false,"
         "\"actualBackendHwnd\":null,\"hardwareQualified\":false}");
+    if (!arguments_.encoderProbe) AppendLog(SerializeGpuScheduling(ApplyGpuScheduling(device, description.AdapterLuid)));
+  }
+  // OBS asks for REALTIME (HIGH under hardware-accelerated GPU scheduling) when it creates the device.
+  // A chosen level replaces it; either way the class that really holds is read back. Never fatal.
+  GpuScheduling ApplyGpuScheduling(ID3D11Device* device, LUID luid) noexcept {
+    GpuScheduling result;
+    result.requested = arguments_.gpuPriority;
+    try {
+      ComPtr<IDXGIDevice> dxgi;
+      if (FAILED(device->QueryInterface(IID_PPV_ARGS(&dxgi)))) dxgi = nullptr;
+      if (result.requested != GpuPriority::Default) {
+        const auto priorityClass = result.requested == GpuPriority::Normal ? D3DKMT_SCHEDULINGPRIORITYCLASS_NORMAL :
+            result.requested == GpuPriority::High ? D3DKMT_SCHEDULINGPRIORITYCLASS_HIGH :
+            D3DKMT_SCHEDULINGPRIORITYCLASS_REALTIME;
+        const bool classSet = D3DKMTSetProcessSchedulingPriorityClass(GetCurrentProcess(), priorityClass) == 0;
+        const bool threadSet = dxgi && SUCCEEDED(dxgi->SetGPUThreadPriority(result.requested == GpuPriority::Normal ? 0 : 7));
+        result.result = classSet && threadSet ? GpuPriorityResult::Applied : GpuPriorityResult::Refused;
+      }
+      D3DKMT_SCHEDULINGPRIORITYCLASS current{};
+      if (D3DKMTGetProcessSchedulingPriorityClass(GetCurrentProcess(), &current) == 0)
+        result.priorityClass = static_cast<int>(current);
+      INT threadPriority = 0;
+      if (dxgi && SUCCEEDED(dxgi->GetGPUThreadPriority(&threadPriority))) result.threadPriority = threadPriority;
+      D3DKMT_OPENADAPTERFROMLUID adapter{};
+      adapter.AdapterLuid = luid;
+      if (D3DKMTOpenAdapterFromLuid(&adapter) == 0) {
+        D3DKMT_WDDM_2_7_CAPS caps{};
+        D3DKMT_QUERYADAPTERINFO query{};
+        query.hAdapter = adapter.hAdapter;
+        query.Type = KMTQAITYPE_WDDM_2_7_CAPS;
+        query.pPrivateDriverData = &caps;
+        query.PrivateDriverDataSize = sizeof(caps);
+        // Windows 10 before 2004 does not know this query, and has no hardware scheduling either.
+        if (D3DKMTQueryAdapterInfo(&query) == 0)
+          result.hags = caps.HwSchEnabled ? HagsState::Enabled : caps.HwSchSupported ? HagsState::Disabled : HagsState::Unsupported;
+        D3DKMT_CLOSEADAPTER close{};
+        close.hAdapter = adapter.hAdapter;
+        D3DKMTCloseAdapter(&close);
+      }
+    } catch (...) {
+      // A diagnostic, never a reason to stop the capture.
+    }
+    return result;
+  }
+  void ReportHealth() {
+    const auto now = GetTickCount64();
+    if (now - lastHealthReport_ < kCaptureHealthIntervalMs) return;
+    lastHealthReport_ = now;
+    Snapshot();
+    AppendLog(SerializeCaptureHealth(observation_, EncoderFrameCounters{
+        api().video_output_get_total_frames(canvasVideo_), api().video_output_get_skipped_frames(canvasVideo_)}));
   }
   abi::Property* Property(abi::Properties* properties, const char* name, abi::PropertyType type) {
     auto* value = api().obs_properties_get(properties, name);
@@ -1326,7 +1380,7 @@ class Host {
   const std::uint64_t processStarted_;
   DisplayChanges displayChanges_;
   void (*invalidateMonitorIdentity_)() = nullptr;
-  std::uint64_t lastDisplayCheck_ = 0;
+  std::uint64_t lastDisplayCheck_ = 0, lastHealthReport_ = 0;
   bool eof_ = false, obsStarted_ = false, videoStarted_ = false, comInitialized_ = false;
   bool targetBound_ = false;
   bool matchingDevice_ = false, nvencProbeVerified_ = false, sourcePlatformVerified_ = false, encoderInitialized_ = false;

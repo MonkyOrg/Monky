@@ -233,6 +233,7 @@ if (!process.versions.electron) {
           checks += 2;
         }
         await evaluate(`window.keyboardViewers.destroy(); delete window.keyboardViewers; document.body.innerHTML = ''`);
+        checks += await runStageMenuMouseSmoke(window);
       }
       console.log(`Screen stage: ${checks} checks passed, software rendering only, no media capture`);
       await finish(0);
@@ -403,6 +404,86 @@ function verifyHiddenDisplayPlacement({ app, BrowserWindow, screen }) {
     app.removeListener('browser-window-created', initial);
     for (const window of owned) if (!window.isDestroyed()) window.destroy();
   }
+}
+
+/**
+ * Real mouse input on a stage card's options and audience badge: a click on a
+ * row moves focus off the switch, which once closed the menu before the switch
+ * could change, and a pointer merely passing over the badge must not open it.
+ */
+async function runStageMenuMouseSmoke(window) {
+  window.focus();
+  window.webContents.focus();
+  const evaluate = code => window.webContents.executeJavaScript(code, true);
+  const settle = () => evaluate(`Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => null)))
+    .then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))`);
+  const click = async selector => {
+    const point = await evaluate(`(() => {
+      const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+    })()`);
+    window.webContents.sendInputEvent({ type: 'mouseMove', ...point });
+    window.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...point });
+    window.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point });
+    await settle();
+  };
+  const state = () => evaluate(`({
+    open: document.querySelector('.stage-card-menu-button').getAttribute('aria-expanded') === 'true'
+      && !document.querySelector('.stage-card-menu').hasAttribute('data-ui-closing'),
+    enabled: window.stageMenuFixture.settings.screenShareTelemetryEnabled,
+    checked: document.querySelector('.stage-telemetry-toggle').checked,
+    viewers: document.querySelector('.stage-viewers-popup').matches(':popover-open')
+      && !document.querySelector('.stage-viewers-popup').hasAttribute('data-ui-closing'),
+  })`);
+  let checks = 0;
+  const expect = async (want, message) => {
+    const got = await state();
+    for (const [key, value] of Object.entries(want)) {
+      if (got[key] !== value) throw new Error(`${message}: ${JSON.stringify(got)}`);
+    }
+    checks++;
+  };
+  await evaluate(`(async () => {
+    const { renderStageCardMenu, renderTelemetryMenuItem, StageCardMenu } = await import('/views/stage/StageCardMenu.ts');
+    const { ScreenViewersView } = await import('/views/ScreenViewersView.ts');
+    const { settingsStore } = await import('/stores/settingsStore.ts');
+    settingsStore.screenShareTelemetryEnabled = false;
+    document.body.innerHTML = '<div style="position:fixed;right:40px;bottom:40px">'
+      + renderStageCardMenu('fixture-menu', [renderTelemetryMenuItem('fixture-telemetry')]) + '</div>'
+      + '<div style="position:fixed;left:40px;top:40px;width:300px;height:80px">'
+      + '<div class="stage-viewers" data-publisher="mouse-fixture" data-share="fixture"></div></div>';
+    window.stageMenuFixture = {
+      settings: settingsStore,
+      menu: new StageCardMenu(document.querySelector('.stage-card-menu-wrapper')),
+      viewers: new ScreenViewersView(document.querySelector('.stage-viewers')),
+    };
+  })()`);
+  await settle();
+  await click('.stage-card-menu-button');
+  await expect({ open: true, enabled: false }, 'The gear opens the card options');
+  await click('.stage-card-menu-switch .toggle-switch');
+  await expect({ open: true, enabled: true, checked: true }, 'Clicking the switch turns telemetry on and keeps the menu open');
+  await click('.stage-card-menu-switch .stage-card-menu-label');
+  await expect({ open: true, enabled: false, checked: false }, 'Clicking anywhere on the row turns telemetry back off');
+  await click('.stage-viewers-button');
+  await expect({ open: false }, 'Clicking elsewhere closes the card options');
+  await evaluate(`document.querySelector('.stage-viewers-popup').matches(':popover-open') && document.querySelector('.stage-viewers-button').click()`);
+  await settle();
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: 3, y: 3 });
+  await settle();
+  const badge = await evaluate(`(() => {
+    const rect = document.querySelector('.stage-viewers-button').getBoundingClientRect();
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+  })()`);
+  window.webContents.sendInputEvent({ type: 'mouseMove', ...badge });
+  await new Promise(resolve => setTimeout(resolve, 250));
+  await settle();
+  await expect({ viewers: false }, 'A pointer passing over the audience badge does not open its list');
+  await click('.stage-viewers-button');
+  await expect({ viewers: true }, 'Clicking the audience badge opens its list');
+  await evaluate(`window.stageMenuFixture.menu.destroy(); window.stageMenuFixture.viewers.destroy();
+    window.stageMenuFixture.settings.screenShareTelemetryEnabled = false; delete window.stageMenuFixture; document.body.innerHTML = ''`);
+  return checks;
 }
 
 async function runVersionCopyKeyboardSmoke(window) {

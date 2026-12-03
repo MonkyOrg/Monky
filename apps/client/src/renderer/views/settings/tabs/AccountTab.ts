@@ -22,6 +22,7 @@ import { customStatusLabel } from '../../../utils/presenceTag';
 import type { TranslationKey } from '../../../i18n';
 import { lockedBlock } from '../../../utils/desktopOnly';
 import { mountOwnIdentitySessions, renderOwnIdentitySessions } from '../../OwnIdentitySessions';
+import { GameLibrarySettings } from '../GameLibrarySettings';
 
 const PRESENCE_OPTIONS: ReadonlyArray<{ status: PresenceStatus; icon: string; label: TranslationKey; description: TranslationKey }> = [
   { status: 'online', icon: 'circle', label: 'main.statusOnline', description: 'settings.presenceOnlineDesc' },
@@ -33,6 +34,8 @@ export class AccountTab {
   private detachEmojiPicker: (() => void) | null = null;
   private detachPresenceSync: (() => void) | null = null;
   private detachIdentitySessions: (() => void) | null = null;
+  /** Games added by hand (#675); detection only runs on Windows. */
+  private gameLibrary: GameLibrarySettings | null = null;
   /**
    * The custom status editor opens inline, under the status cards. Opening it
    * as a second modal replaced the Settings card with a smaller one, which
@@ -56,6 +59,12 @@ export class AccountTab {
         aria-expanded="false" aria-controls="settings-custom-status-editor">
         <span class="material-symbols-outlined md-18" aria-hidden="true">edit</span></button>
     </div>`;
+  }
+
+  private renderGameLibrary(): string {
+    this.gameLibrary?.destroy();
+    this.gameLibrary = new GameLibrarySettings();
+    return this.gameLibrary.renderHtml().toString();
   }
 
   private openCustomEditor(container: HTMLElement): void {
@@ -175,7 +184,8 @@ export class AccountTab {
             <div id="game-share-suggestion-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.gameShareSuggestionHint')}</div>
           </div>
           ${renderSwitch({ id: 'toggle-game-share-suggestion', labelledBy: 'game-share-suggestion-label', describedBy: 'game-share-suggestion-hint', checked: settingsStore.suggestGameShare })}
-        </div>` : ''}
+        </div>
+        ${this.renderGameLibrary()}` : ''}
       </div>`)}
 
       <div data-settings-section="connections" data-settings-label="${escapeHtml(t('settings.connectionsSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
@@ -305,6 +315,7 @@ export class AccountTab {
     const btnImportIdentity = container.querySelector<HTMLButtonElement>('#btn-import-identity-settings');
     this.detachIdentitySessions?.();
     this.detachIdentitySessions = mountOwnIdentitySessions(container);
+    this.gameLibrary?.mount(container);
 
     const btnEmojiNickname = container.querySelector<HTMLElement>('#btn-emoji-nickname');
     if (btnEmojiNickname && inputNickname) {
@@ -444,6 +455,8 @@ export class AccountTab {
   public cleanup(): void {
     this.detachIdentitySessions?.();
     this.detachIdentitySessions = null;
+    this.gameLibrary?.destroy();
+    this.gameLibrary = null;
     this.customEditor?.destroy();
     this.customEditor = null;
     this.detachEmojiPicker?.();

@@ -239,7 +239,7 @@ function build(config) {
         `/I${quote(generated)}`, `/I${quote(path.join(dependencies, 'include'))}`,
         quote(path.join(source, input)), `/Fo${quote(path.join(buildDirectory, `${name}.obj`))}`,
         `/Fe${quote(output)}`, ...(name === 'host' ? [quote(softwareObject)] : []),
-        '/link', '/INCREMENTAL:NO', 'bcrypt.lib', 'd3d11.lib', 'dxgi.lib', 'user32.lib', 'ole32.lib']);
+        '/link', '/INCREMENTAL:NO', 'bcrypt.lib', 'd3d11.lib', 'dxgi.lib', 'gdi32.lib', 'user32.lib', 'ole32.lib']);
     }
     inspect(executable);
     const contracts = JSON.parse(execute(tests, [], { env, capture: true }));

@@ -16,10 +16,12 @@ export const LIMITS = {
   MESSAGE_DELETE_UNDO_SECONDS: 60,
   MAX_MESSAGE_DELETE_UNDO_SECONDS: 86400,
   MAX_MESSAGE_LENGTH: 16000,
-  // Game titles come from Steam's own manifests (#675); the cap only guards
-  // against a tampered manifest, not against normal names.
+  // Game titles come from the stores' own install data, the executable
+  // catalogue or the person (#675); the cap guards against tampered data, not
+  // against normal names.
   MAX_ACTIVITY_NAME_LENGTH: 128,
-  // Steam caches app icons as 32x32 JPEGs, a couple of KB at most. The cap is
+  // Steam caches app icons as 32x32 JPEGs and executables carry 32x32 PNGs, a
+  // few KB at most. The cap is
   // three orders of magnitude below MAX_AVATAR_SIZE on purpose: this field is
   // never a place to put bulk data, and the server has no maxPayload of its own.
   MAX_ACTIVITY_ICON_LENGTH: 32 * 1024,
@@ -154,6 +156,10 @@ export const LIMITS = {
   MAX_BOT_AUDIO_PREVIEW_REQUESTS: 100,
   MAX_BOT_AUDIO_PREVIEW_HANDLERS: 4,
   MAX_SOUNDBOARD_FILE_SIZE: 3 * 1024 * 1024,
+  /** One sound of a server's pack (server-sound-pack): app cues are short, so 1 MB holds a few seconds even as WAV. */
+  MAX_SERVER_SOUND_SIZE: 1024 * 1024,
+  /** A pack sound longer than this is not played: the app's own default plays instead. */
+  SERVER_SOUND_MAX_DURATION_MS: 5000,
   RECENT_SOUND_CACHE_DEFAULT_LIMIT: 20,
   RECENT_SOUND_CACHE_MIN_LIMIT: 1,
   RECENT_SOUND_CACHE_MAX_LIMIT: 100,

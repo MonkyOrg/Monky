@@ -313,6 +313,10 @@ export interface PlatformApi {
   // Presença de jogo (#675)
   setGamePresenceEnabled: Invoke<'game-presence:set-enabled'>;
   getCurrentGameActivity: Invoke<'game-presence:get-current'>;
+  listCustomGames: Invoke<'game-presence:list-custom'>;
+  listGameCandidates: Invoke<'game-presence:list-candidates'>;
+  addCustomGame: Invoke<'game-presence:add-custom'>;
+  removeCustomGame: Invoke<'game-presence:remove-custom'>;
   findGameWindows: Invoke<'game-share:find-windows'>;
   /** Seconds since the last keyboard or mouse input in the whole system, for the AFK channel. */
   getSystemIdleSeconds: Invoke<'system:get-idle-seconds'>;

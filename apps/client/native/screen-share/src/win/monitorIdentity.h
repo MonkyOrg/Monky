@@ -9,6 +9,8 @@
 
 #include <windows.h>
 
+#include "activeMonitor.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -120,7 +122,7 @@ class MonitorBinding {
     DISPLAY_DEVICEW device{};
     device.cb = sizeof(device);
     if (!owner.platform_.info(handle, &info) ||
-        !owner.platform_.device(info.szDevice, 0, &device, EDD_GET_DEVICE_INTERFACE_NAME)) {
+        !monky_active_monitor_device(owner.platform_.device, info.szDevice, &device)) {
       found.failed = true;
       return FALSE;
     }

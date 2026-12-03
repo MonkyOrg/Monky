@@ -1,7 +1,9 @@
 #include <obs-module.h>
 #include <util/windows/window-helpers.h>
 #include <string.h>
+#include <limits.h>
 #include "sourceBinding.h"
+#include "../win/activeMonitor.h"
 
 static HWND selected_window;
 static DWORD selected_pid, selected_thread_id;
@@ -106,6 +108,18 @@ MODULE_EXPORT void monky_invalidate_monitor_identity(void)
 	InterlockedIncrement(&identity_generation);
 }
 
+/* The OBS module's narrow-string monitor interface, read with the rule every Monky reader shares. */
+bool monky_monitor_interface(const char *output, char *device_id, size_t size)
+{
+	wchar_t name[CCHDEVICENAME];
+	DISPLAY_DEVICEW device;
+	if (!output || !device_id || !size || size > INT_MAX ||
+	    !MultiByteToWideChar(CP_ACP, MB_ERR_INVALID_CHARS, output, -1, name, CCHDEVICENAME) ||
+	    !monky_active_monitor_device(EnumDisplayDevicesW, name, &device))
+		return false;
+	return WideCharToMultiByte(CP_ACP, 0, device.DeviceID, -1, device_id, (int)size, NULL, NULL) > 0;
+}
+
 bool monky_monitor_matches(HMONITOR monitor, const char *device_id, int method)
 {
 	if (binding_retired || !selected_monitor || monitor != selected_monitor || method != 2 || !device_id ||
@@ -119,7 +133,7 @@ bool monky_monitor_matches(HMONITOR monitor, const char *device_id, int method)
 	if (InterlockedCompareExchange(&verified_generation, 0, 0) == generation)
 		return true;
 	DISPLAY_DEVICEA device = {.cb = sizeof(device)};
-	if (!EnumDisplayDevicesA(info.szDevice, 0, &device, EDD_GET_DEVICE_INTERFACE_NAME) ||
+	if (!monky_monitor_interface(info.szDevice, device.DeviceID, sizeof(device.DeviceID)) ||
 	    strcmp(device.DeviceID, selected_monitor_id) != 0)
 		return false;
 	/* A concurrent invalidation leaves this older generation stale, so the next call verifies again. */

@@ -2328,7 +2328,7 @@ export interface BotTlsOptions {
 
 ## `ChatMessage` {#chatmessage}
 
-[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L219)
+[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L231)
 
 ```ts
 export interface ChatMessage {
@@ -2506,7 +2506,7 @@ export type CommandLocalizations = {
 
 ## `CommandOption` {#commandoption}
 
-[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L345)
+[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L357)
 
 ```ts
 export interface CommandOption {
@@ -2539,7 +2539,7 @@ export interface CommandPresentation {
 
 ## `CommandResponsePayload` {#commandresponsepayload}
 
-[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L1422)
+[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L1461)
 
 ```ts
 export interface CommandResponsePayload {
@@ -2572,7 +2572,7 @@ export type CommandValues = {
 
 ## `CommandVoiceRequirement` {#commandvoicerequirement}
 
-[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L360)
+[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L372)
 
 ```ts
 export type CommandVoiceRequirement = "joined" | "same-bot-channel";
@@ -3034,7 +3034,7 @@ export function sharedTlsDirectory(env?: NodeJS.ProcessEnv): string;
 
 ## `SlashCommand` {#slashcommand}
 
-[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L363)
+[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L375)
 
 ```ts
 export interface SlashCommand {

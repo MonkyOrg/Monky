@@ -52,17 +52,32 @@ this limit and cannot send you larger files. See
 
 ### Game activity
 
-On Windows, Monky recognizes the game open on **Steam**. That is all for now:
-games from other stores or launchers (Epic, Riot, Battle.net, EA, Ubisoft,
-GOG) and games opened outside Steam do not show up, and game activity does not
-work on macOS. Only the game's name and icon leave your computer; the process
-list and executable paths stay on it.
+On Windows, Monky recognizes the open game in four ways, in this order:
+
+1. Through **Steam**, which reports the game it launched.
+2. Through the games you added by hand, under **Added games**.
+3. Through the data **Epic**, **GOG**, **EA app**, **Ubisoft Connect**,
+   **Battle.net** and **Xbox** keep on the computer about the games they
+   installed. For Xbox, only games installed in the `XboxGames` folder.
+4. Through a list of known games, which links an executable's name to the
+   game's name.
+
+A game none of these recognizes does not show up until you add it. Game
+activity does not work on macOS. Only the game's name, icon and start time
+leave your computer; the program list, the store and the executable paths stay
+on it.
 
 - **Show the game I am playing** (off by default): people in your servers see
   the game when they click you and in the voice channel list.
 - **Suggest sharing my game** (on by default): in a voice channel, shows a
   shortcut above your controls to stream the game. Works even without showing
   the game to others.
+- **Added games**: with the game open, click **Add game**, choose its program
+  in the list of open windows and give it a name. Others see the name while the
+  program is open. The list stays on this computer only.
+
+People on an earlier version of Monky see the game by name, with the generic
+icon. On a server that was not updated yet, only Steam games show up.
 
 See [Sharing a game](/en/usando-o-app#sharing-a-game).
 
@@ -81,7 +96,8 @@ Under **Quality & sharing**, presets, codec and custom values are grouped with
 **Video telemetry**. **Voice and Video** contains devices, audio processing
 and previews. To show FPS, resolution and bitrate over camera/screen video,
 use **Quality & sharing → Video telemetry**: the switch, position and mode are saved
-and applied without restarting the stream.
+and applied without restarting the stream. Each stage video's **Options** gear also turns
+telemetry on and off, and holds **Copy diagnostics**.
 
 The copy button includes up to 20 recent video samples. Repainting the same
 stage or recreating only its local preview does not discard the stream's RTP
@@ -232,7 +248,7 @@ badge for the confirmed mode of that stream, including in thumbnails.
 Until an image confirms the mode, the badge stays hidden; selecting Game
 Capture alone does not establish that Game is in use.
 
-When watching a native screen, **Received quality** requests a real sender
+When watching a native screen, **Received quality**, in the card's **Options** gear, requests a real sender
 profile: **Source maximum** or profiles capped at **1080p/60**,
 **720p/60** and **480p/30**. All respect the publisher's configured limit;
 equivalent choices are not repeated. The 480p ceiling uses 852×480 for encoder
@@ -607,7 +623,7 @@ preview, screen reception and telemetry; profiles still include voice and camera
 **Automatic PiP** is enabled by default under **Quality & sharing**. Leaving
 the stage, minimizing Monky or hiding it to the tray opens the focused
 broadcast you are watching in a floating window. Merely switching windows or
-apps (Alt+Tab) while Monky stays open on screen does not open PiP. With two focused broadcasts,
+apps (Alt+Tab) while Monky stays open on screen does not open PiP. With several focused broadcasts,
 it uses the one focused most recently. Cameras, your own preview and
 broadcasts you have not chosen to watch never open automatically.
 A notification explains the action and where to disable it. PiP survives app
@@ -787,6 +803,25 @@ reconnection and attention calls. Selected files survive restarts, including eff
 synthesized defaults. Resetting an effect restores its original file or tone;
 **Reset all** removes every override. This does not enable chat notifications
 or PTT cues that you disabled in their respective options.
+
+### Server sounds {#server-sounds}
+
+A server can have its own app sounds
+([App sounds](/en/administrar-servidor#app-sounds)), but Monky always starts
+with its own sounds, on every server. In **Server sounds**, choose:
+
+- **Monky sounds** (default): the app's sounds, wherever you are.
+- **Sounds of a server**: the ones of the server chosen in the list, wherever
+  you are. Monky keeps the addresses of these sounds, so they keep playing
+  while that server is up, even when you are not connected to it.
+
+When you connect to a server with its own sounds, or join one of its calls, a
+notice offers **Use server sounds**. **Not now** only asks again the next time
+you open Monky; **Don't show again** applies to that server. The notice does
+not show for the server whose sounds you already use.
+
+Your own **Custom sounds** always take priority, and the list shows **From the
+server** on the sounds that come from the chosen server.
 
 ### Attention calls {#attention-calls}
 

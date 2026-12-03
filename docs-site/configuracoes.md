@@ -54,17 +54,34 @@ amigos veem esse limite e não conseguem enviar arquivos maiores. Veja
 
 ### Atividade de jogo
 
-No Windows, o Monky reconhece o jogo aberto na **Steam**. Por enquanto é só
-isso: jogos de outras lojas ou launchers (Epic, Riot, Battle.net, EA, Ubisoft,
-GOG) e jogos abertos fora da Steam não aparecem, e no macOS a atividade de jogo
-não funciona. Só o nome e o ícone do jogo saem do seu computador; a lista de
-processos e os caminhos dos executáveis ficam nele.
+No Windows, o Monky reconhece o jogo aberto de quatro jeitos, nesta ordem:
+
+1. Pela **Steam**, que informa o jogo que ela abriu.
+2. Pelos jogos que você adicionou à mão, em **Jogos adicionados**.
+3. Pelos dados que **Epic**, **GOG**, **EA app**, **Ubisoft Connect**,
+   **Battle.net** e **Xbox** guardam no computador sobre os jogos que
+   instalaram. Do Xbox, só os jogos instalados na pasta `XboxGames`.
+4. Por uma lista de jogos conhecidos, que liga o nome do executável ao nome do
+   jogo.
+
+Um jogo que nenhum desses caminhos reconhece não aparece até você adicioná-lo.
+No macOS, a atividade de jogo não funciona. Só o nome, o ícone e o início do
+jogo saem do seu computador; a lista de programas, a loja e os caminhos dos
+executáveis ficam nele.
 
 - **Mostrar o jogo que estou jogando** (desligado por padrão): quem está nos
   seus servidores vê o jogo ao clicar em você e na lista do canal de voz.
 - **Sugerir compartilhar o jogo** (ligado por padrão): em um canal de voz,
   mostra acima dos seus controles um atalho para transmitir o jogo. Funciona
   mesmo sem mostrar o jogo para os outros.
+- **Jogos adicionados**: com o jogo aberto, clique em **Adicionar jogo**,
+  escolha o programa dele na lista de janelas abertas e dê um nome. O nome
+  aparece para os outros enquanto o programa estiver aberto. A lista fica só
+  neste computador.
+
+Pessoas com uma versão anterior do Monky veem o jogo pelo nome, com o ícone
+genérico. Num servidor que ainda não foi atualizado, só os jogos da Steam
+aparecem.
 
 Veja [Compartilhar um jogo](/usando-o-app#compartilhar-um-jogo).
 
@@ -83,7 +100,8 @@ Em **Qualidade e compartilhamento**, os presets, codec e valores personalizados 
 **Telemetria de vídeo**. **Voz e Vídeo** concentra dispositivos, processamento
 de áudio e prévias. Para ver FPS, resolução e bitrate sobre câmera/tela, use
 **Qualidade e compartilhamento → Telemetria de vídeo**: o switch, a posição e o modo ficam salvos
-e são aplicados sem reiniciar a transmissão.
+e são aplicados sem reiniciar a transmissão. A engrenagem de **Opções** de cada vídeo no palco também
+liga e desliga a telemetria, e nela fica **Copiar diagnóstico**.
 
 O botão de copiar inclui até 20 amostras recentes do vídeo. Atualizar o layout
 do mesmo palco ou recriar somente a prévia local não apaga as medições RTP da
@@ -236,7 +254,7 @@ indicador **Normal** ou **Jogo** conforme o modo confirmado para aquele fluxo,
 inclusive nas miniaturas. Enquanto não houver confirmação por imagem, o
 indicador fica oculto; escolher Captura de jogo não basta para exibir Jogo.
 
-Ao assistir a uma tela nativa, **Qualidade recebida** solicita um perfil real
+Ao assistir a uma tela nativa, **Qualidade recebida**, na engrenagem de **Opções** do card, solicita um perfil real
 ao transmissor: **Máxima da fonte** ou perfis com tetos de **1080p/60**,
 **720p/60** e **480p/30**. Todos respeitam o limite de quem transmite;
 opções equivalentes não se repetem. O teto de 480p usa 852×480 para
@@ -620,7 +638,7 @@ compartilhamento, recepção de tela e telemetria; os perfis continuam incluindo
 **PiP automático** vem ativado em **Qualidade e compartilhamento**. Ao sair do
 palco, minimizar o Monky ou escondê-lo na bandeja, a transmissão que
 você está assistindo em foco abre numa janela flutuante. Só trocar de janela ou
-de aplicativo (Alt+Tab), com o Monky ainda aberto na tela, não abre o PiP. Com duas transmissões
+de aplicativo (Alt+Tab), com o Monky ainda aberto na tela, não abre o PiP. Com várias transmissões
 em foco, entra a colocada em foco mais recentemente. Câmeras, sua própria
 prévia e transmissões ainda não assistidas não são abertas automaticamente.
 Um aviso explica a ação e onde desativá-la. O PiP continua ao navegar pelo
@@ -806,6 +824,25 @@ ao reiniciar, inclusive nos efeitos cujo padrão é sintetizado.
 Restaurar um efeito recupera seu arquivo ou tom original; **Restaurar todos**
 remove todas as substituições. Isso não ativa notificações de chat nem sons
 de PTT que você tenha desligado nas respectivas opções.
+
+### Sons dos servidores {#sons-dos-servidores}
+
+Um servidor pode ter sons próprios para o app
+([Sons do app](/administrar-servidor#sons-do-app)), mas o Monky sempre começa
+com os sons dele, em qualquer servidor. Em **Sons dos servidores**, escolha:
+
+- **Sons do Monky** (padrão): os sons do app, onde quer que você esteja.
+- **Sons de um servidor**: os do servidor escolhido na lista, onde quer que
+  você esteja. O Monky guarda os endereços desses sons, então eles continuam
+  tocando enquanto o servidor estiver no ar, mesmo sem você conectado nele.
+
+Ao conectar num servidor com sons próprios, ou entrar numa chamada dele, um
+aviso oferece **Usar sons do servidor**. **Agora não** só volta a perguntar
+quando você abrir o Monky de novo; **Não mostrar novamente** vale para aquele
+servidor. O aviso não aparece para o servidor cujos sons você já usa.
+
+Os seus **Sons Personalizados** sempre têm prioridade, e a lista mostra
+**Do servidor** nos sons que vêm do servidor escolhido.
 
 ### Chamadas de atenção {#chamadas-de-atencao}
 

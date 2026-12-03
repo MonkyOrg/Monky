@@ -104,7 +104,7 @@ conectado à voz.
 A barra de busca fica no cabeçalho desse painel; os filtros e os resultados
 abrem dentro dele. Use **Ctrl+F** para buscar mensagens nesse canal de voz.
 
-Use clique direito em um participante para ajustar o volume individual dele. O ajuste vale só neste computador e para aquele dispositivo: se a mesma pessoa estiver conectada de duas máquinas, cada uma tem seu próprio volume.
+Clique em um participante na lista da sala de voz, ou use o clique direito no card dele na chamada, para ajustar o volume individual dele: há atalhos para mudo, 25%, 50%, 100% e 200%, o controle deslizante encaixa de 25% em 25% quando solto perto dessas marcas e a rolagem do mouse sobre ele ajusta de 5% em 5%. O ajuste vale só neste computador e para aquele dispositivo: se a mesma pessoa estiver conectada de duas máquinas, cada uma tem seu próprio volume.
 
 A chamada acompanha você: se trocar de servidor na coluna da esquerda, ela continua tocando, e o ícone do servidor onde ela está fica marcado. Entrar em um canal de voz de outro servidor move a chamada para lá. Veja [Vários servidores ao mesmo tempo](/entrar-em-um-servidor#varios-servidores-ao-mesmo-tempo).
 
@@ -131,6 +131,13 @@ bloqueado até você escolher uma imagem. Isso também vale para chroma key com
 substituição por imagem; nenhum vídeo sem o efeito é publicado como alternativa.
 
 Quem pode assistir vê o selo **LIVE**. Clique no card para destacar ou use tela cheia.
+No card ficam à vista o volume, **Parar de assistir** e a tela cheia; a engrenagem de **Opções**
+reúne qualidade recebida, girar tela, Picture-in-Picture e telemetria. Os cards da faixa ao lado do
+foco mostram só a imagem e o nome.
+Clicar em outro card com algo já em destaque o coloca em foco junto, sem limite de quantidade:
+três ou mais cards se dividem numa grade que acompanha o tamanho do palco. Com cards em foco,
+a faixa com os demais some depois de alguns segundos sem mexer o mouse e volta ao movê-lo,
+clicar, rolar ou usar o teclado no palco.
 Clicar no selo **LIVE** ou no ícone de compartilhamento ao lado do nome de
 alguém pergunta se você quer assistir e abre o palco já nessa transmissão; veja
 [Assistir a telas compartilhadas](/configuracoes#assistir-a-telas-compartilhadas).
@@ -181,8 +188,8 @@ definir outro, encerre a transmissão e inicie novamente.
 
 Em cliente e servidor com suporte à lista de espectadores (protocolo 30), cada
 card de transmissão mostra até dois avatares e **+N assistindo** para os demais,
-sem repetir a contagem total. Passe o
-mouse, clique ou use o teclado para abrir a lista completa; **Escape** fecha.
+sem repetir a contagem total. Os cards pequenos da faixa ao lado do foco não mostram o selo.
+Clique ou use o teclado para abrir a lista completa; só passar o mouse não a abre. **Escape** fecha.
 Todos na chamada que podem ver a transmissão podem consultar a lista, mesmo
 sem assistir. Nas transmissões privadas, o público autorizado continua sendo
 respeitado.
@@ -196,7 +203,7 @@ mostrar uma contagem desatualizada. A prévia local não conta como espectador.
 
 ### Compartilhar um jogo {#compartilhar-um-jogo}
 
-No Windows, com um jogo da Steam aberto e você em um canal de voz, o Monky
+No Windows, com um jogo reconhecido aberto e você em um canal de voz, o Monky
 mostra acima dos seus controles um atalho com o nome do jogo. **Compartilhar**
 pede uma confirmação e transmite só a janela do jogo, com o áudio dele, para
 quem está no canal; **Parar** encerra. O atalho depende de **Sugerir compartilhar o jogo**, em

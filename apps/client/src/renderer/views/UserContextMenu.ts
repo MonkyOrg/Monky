@@ -1,4 +1,4 @@
-import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload, MessageType, normalizePublicKeyHex, Permission, UserSummary, voiceRestrictionsUpdatedSchema } from '@monky/shared';
+import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload, MessageType, normalizePublicKeyHex, Permission, UserSummary, voiceRestrictionsUpdatedSchema, type SoftMuteAction } from '@monky/shared';
 import { openIdentityBanDialog } from './IdentityBanDialog';
 import { canBanIdentity } from '../utils/identityBan';
 import { escapeHtml, html, trustedHtml } from '../utils/html';
@@ -28,8 +28,16 @@ import { dmStore } from '../stores/dmStore';
 import { gameShareRequests } from '../core/GameShareRequests';
 import { canAskToWatchGame } from '../core/gameShareEligibility';
 import { voiceAttention } from '../core/VoiceAttention';
+import { voiceSoftMute } from '../core/VoiceSoftMute';
+import { softMuteOption } from '../core/voiceSoftMuteEligibility';
 import { canCallAttention as canCallAttentionOf } from '../core/voiceAttentionEligibility';
 import { confirmBlock, openDirectMessage, reportDmFailure, sendFriendRequest } from './home/friendActions';
+
+const VOLUME_PRESETS = [0, 25, 50, 100, 200] as const;
+/** Releasing the dragged slider this close to a multiple of 25% lands on it. */
+const VOLUME_SNAP_STEP = 25;
+const VOLUME_SNAP_RANGE = 3;
+const VOLUME_WHEEL_STEP = 5;
 
 export class UserContextMenu {
   private menuEl: HTMLElement | null = null;
@@ -59,6 +67,15 @@ export class UserContextMenu {
 
     const canMuteMembers = serverStore.hasPermission(Permission.MUTE_MEMBERS);
     const canDeafenMembers = serverStore.hasPermission(Permission.DEAFEN_MEMBERS);
+    const softMuteContext = {
+      isSelf,
+      isBot: !!user.isBot,
+      features: serverStore.serverDetails?.protocol?.features,
+      targetVoiceStates: participantManager.getSessionsOfUser(user.id)
+        .flatMap(participant => participant.voiceState ? [participant.voiceState] : []),
+    };
+    const softMute = softMuteOption('mute', { ...softMuteContext, permitted: canMuteMembers });
+    const softDeafen = softMuteOption('deafen', { ...softMuteContext, permitted: canDeafenMembers });
     const canKickMembers = !!targetState && serverStore.hasPermission(Permission.KICK_MEMBERS);
     const canMoveMembers = !!targetState && serverStore.hasPermission(Permission.MOVE_MEMBERS) && voiceChannels.length > 0;
     const canManageRoles = !user.isBot && serverStore.hasPermission(Permission.MANAGE_ROLES) && manageableRoles.length > 0;
@@ -173,11 +190,12 @@ export class UserContextMenu {
             style="--slider-fill: ${(currentVol / 200) * 100}%;"
           >
         </div>
+        <div class="context-menu-volume-ticks" aria-hidden="true">
+          ${Array.from({ length: 200 / VOLUME_SNAP_STEP + 1 }, () => '<span></span>').join('')}
+        </div>
 
         <div class="context-menu-quick-btns">
-          <button id="ctx-vol-0" class="btn-ctx-quick" title="${t('userMenu.muteUserTitle')}">${t('userMenu.volumeMuted')}</button>
-          <button id="ctx-vol-100" class="btn-ctx-quick" title="${t('userMenu.restoreVolume')}">100%</button>
-          <button id="ctx-vol-200" class="btn-ctx-quick" title="200%">200%</button>
+          ${VOLUME_PRESETS.map((volume) => this.renderVolumePreset(volume, currentVol)).join('')}
         </div>
       </div>
       `}
@@ -188,6 +206,8 @@ export class UserContextMenu {
         <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px;">
           ${t('userMenu.adminActions')}
         </div>
+        ${this.renderSoftMuteButton('mute', softMute)}
+        ${this.renderSoftMuteButton('deafen', softDeafen)}
         ${canMuteMembers ? `<button type="button" class="btn btn-secondary" data-action="server-mute" disabled aria-busy="true">${t('userMenu.loadingRestrictions')}</button>` : ''}
         ${canDeafenMembers ? `<button type="button" class="btn btn-secondary" data-action="server-deafen" disabled aria-busy="true">${t('userMenu.loadingRestrictions')}</button>` : ''}
         ${canKickMembers ? `<button type="button" class="btn btn-secondary" data-action="kick-voice">${t('userMenu.kickFromVoice')}</button>` : ''}
@@ -314,14 +334,16 @@ export class UserContextMenu {
     }
   }
 
-  private updateActiveQuickButton(volume: number): void {
-    if (!this.menuEl) return;
-    const btns = this.menuEl.querySelectorAll('.btn-ctx-quick');
-    btns.forEach((b) => b.classList.remove('active'));
+  private renderVolumePreset(volume: number, currentVol: number): string {
+    const label = volume === 0 ? t('userMenu.volumeMuted') : `${volume}%`;
+    const title = volume === 0 ? t('userMenu.muteUserTitle') : volume === 100 ? t('userMenu.restoreVolume') : `${volume}%`;
+    return `<button type="button" id="ctx-vol-${volume}" class="btn-ctx-quick${volume === currentVol ? ' active' : ''}" data-volume="${volume}" title="${title}">${label}</button>`;
+  }
 
-    if (volume === 0) this.menuEl.querySelector('#ctx-vol-0')?.classList.add('active');
-    else if (volume === 100) this.menuEl.querySelector('#ctx-vol-100')?.classList.add('active');
-    else if (volume === 200) this.menuEl.querySelector('#ctx-vol-200')?.classList.add('active');
+  private updateActiveQuickButton(volume: number): void {
+    this.menuEl?.querySelectorAll<HTMLElement>('.btn-ctx-quick').forEach((button) => {
+      button.classList.toggle('active', button.dataset.volume === String(volume));
+    });
   }
 
   private applyVolume(user: UserSummary, volume: number, timing: SaveTiming = 'now'): void {
@@ -389,10 +411,16 @@ export class UserContextMenu {
       if (!parsed.success || parsed.data.userId !== targetUserId) throw new Error(t('userMenu.actionFailed'));
       let restrictions = parsed.data;
       let busy = false;
+      // Applying a server mute or deafen stops the person from speaking or hearing: it reads as a danger action.
+      const setDanger = (button: HTMLButtonElement, applying: boolean) => {
+        button.classList.toggle('btn-danger', applying);
+        button.classList.toggle('btn-secondary', !applying);
+      };
       const updateLabels = () => {
         if (this.menuEl !== menu) return;
         if (mute) {
           mute.textContent = t(restrictions.serverMuted ? 'userMenu.serverUnmute' : 'userMenu.serverMute');
+          setDanger(mute, !restrictions.serverMuted);
           const blockedUnmute = targetPermissionMuted && restrictions.serverMuted;
           mute.disabled = busy || blockedUnmute;
           mute.setAttribute('aria-busy', String(busy));
@@ -400,6 +428,7 @@ export class UserContextMenu {
         }
         if (deafen) {
           deafen.textContent = t(restrictions.serverDeafened ? 'userMenu.serverUndeafen' : 'userMenu.serverDeafen');
+          setDanger(deafen, !restrictions.serverDeafened);
           deafen.disabled = busy;
           deafen.setAttribute('aria-busy', String(busy));
         }
@@ -431,6 +460,18 @@ export class UserContextMenu {
       this.close();
       reportError(errorMessage(err, t('userMenu.actionFailed')));
     }
+  }
+
+  /** "Mutar microfone" or "Ensurdecer": the person's own mute or deafen, which they can undo (voice-soft-mute). */
+  private renderSoftMuteButton(action: SoftMuteAction, option: ReturnType<typeof softMuteOption>): string {
+    if (option === 'hidden') return '';
+    const deafen = action === 'deafen';
+    const label = option === 'already'
+      ? t(deafen ? 'userMenu.softDeafenAlready' : 'userMenu.softMuteAlready')
+      : t(deafen ? 'userMenu.softDeafen' : 'userMenu.softMute');
+    const hint = option === 'already' ? label : t(deafen ? 'userMenu.softDeafenHint' : 'userMenu.softMuteHint');
+    return html`<button type="button" class="btn btn-secondary" data-action="${deafen ? 'soft-deafen' : 'soft-mute'}"
+      title="${hint}" ${option === 'already' ? trustedHtml('disabled') : null}>${label}</button>`.toString();
   }
 
   private isSelf(user: UserSummary): boolean {
@@ -565,6 +606,14 @@ export class UserContextMenu {
       void voiceAttention.call({ id: user.id, nickname: user.nickname });
     });
 
+    for (const action of ['mute', 'deafen'] as const) {
+      this.menuEl.querySelector(`[data-action="soft-${action}"]`)?.addEventListener('click', () => {
+        const client = getActiveNetworkClient();
+        this.close();
+        void voiceSoftMute.apply(client, { id: user.id, nickname: user.nickname }, action);
+      });
+    }
+
     if (user.isBot) {
       const settingsAction = botSettingsMenuItem(user.id, getActiveNetworkClient(), getActiveServerStore());
       this.menuEl.querySelector('[data-action="bot-settings"]')?.addEventListener('click', () => {
@@ -588,7 +637,25 @@ export class UserContextMenu {
     const slider = this.menuEl.querySelector('#ctx-volume-slider') as HTMLInputElement | null;
     // Every step is heard at once; the volume is saved where the slider stops.
     slider?.addEventListener('input', () => this.applyVolume(user, parseInt(slider.value, 10), 'soon'));
-    slider?.addEventListener('change', () => settingsStore.save());
+    // Only a released drag snaps: arrow keys must still reach 74% or 76%.
+    let dragged = false;
+    slider?.addEventListener('pointerdown', () => { dragged = true; });
+    slider?.addEventListener('change', () => {
+      const volume = parseInt(slider.value, 10);
+      const snapped = Math.round(volume / VOLUME_SNAP_STEP) * VOLUME_SNAP_STEP;
+      if (dragged && snapped !== volume && Math.abs(snapped - volume) <= VOLUME_SNAP_RANGE) this.applyVolume(user, snapped, 'soon');
+      dragged = false;
+      settingsStore.save();
+    });
+    slider?.addEventListener('wheel', (event) => {
+      if (event.deltaY === 0) return;
+      event.preventDefault();
+      const volume = parseInt(slider.value, 10);
+      const next = event.deltaY < 0
+        ? Math.floor(volume / VOLUME_WHEEL_STEP) * VOLUME_WHEEL_STEP + VOLUME_WHEEL_STEP
+        : Math.ceil(volume / VOLUME_WHEEL_STEP) * VOLUME_WHEEL_STEP - VOLUME_WHEEL_STEP;
+      this.applyVolume(user, next, 'soon');
+    }, { passive: false });
     const avatarButton = this.menuEl.querySelector<HTMLButtonElement>('#ctx-view-avatar');
     avatarButton?.addEventListener('click', () => {
       const url = getAvatarUrl(user.avatarUrl);
@@ -612,9 +679,9 @@ export class UserContextMenu {
       );
     });
 
-    this.menuEl.querySelector('#ctx-vol-0')?.addEventListener('click', () => this.applyVolume(user, 0));
-    this.menuEl.querySelector('#ctx-vol-100')?.addEventListener('click', () => this.applyVolume(user, 100));
-    this.menuEl.querySelector('#ctx-vol-200')?.addEventListener('click', () => this.applyVolume(user, 200));
+    this.menuEl.querySelectorAll<HTMLButtonElement>('.btn-ctx-quick[data-volume]').forEach((button) => {
+      button.addEventListener('click', () => this.applyVolume(user, Number(button.dataset.volume)));
+    });
     // Each submenu toggles on click and closes its siblings, so opening "Move"
     // never leaves "Roles" hanging open next to it (#258).
     this.menuEl.querySelectorAll<HTMLElement>('.ctx-submenu-wrap').forEach((wrap) => {

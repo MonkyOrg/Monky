@@ -130,6 +130,7 @@ async function runUserContextMenuSmoke() {
       server.updateVoiceRestrictions(payload.targetUserId, updated);
       return { userId: payload.targetUserId, ...updated };
     }
+    if (type === 'ADMIN_SOFT_MUTE_USER') return { outcome: 'applied' };
   };
   network.sendRequest = request;
   const open = async target => { menu.open(30, 30, target); await delay(); };
@@ -457,6 +458,89 @@ async function runUserContextMenuSmoke() {
     click('server-deafen');
     await delay();
     check(requests.at(-1).payload.targetUserId === remote.id, 'Other-user moderation targets the member identity');
+
+    // "Mutar microfone" (voice-soft-mute): a mute the person can undo, beside the server mute.
+    const protocol = server.serverDetails.protocol;
+    server.serverDetails.protocol = { version: 41, minimumVersion: 35, features: ['voice-soft-mute'] };
+    await open(remote);
+    check(button('soft-mute')?.textContent.trim() === language.t('userMenu.softMute') && !button('soft-mute').disabled
+      && button('soft-mute').nextElementSibling === button('soft-deafen')
+      && button('soft-deafen').textContent.trim() === language.t('userMenu.softDeafen')
+      && button('soft-deafen').nextElementSibling === button('server-mute'),
+    'A moderator can mute or deafen someone in a call, next to the server mute');
+    check(button('server-mute').classList.contains('btn-danger') === !policy(remote.id).serverMuted
+      && button('server-deafen').classList.contains('btn-danger') === !policy(remote.id).serverDeafened
+      && !button('soft-mute').classList.contains('btn-danger'), 'Applying a server mute or deafen reads as danger; lifting it and the undoable ones do not');
+    for (const action of ['mute', 'deafen']) {
+      await open(remote);
+      click('soft-' + action);
+      await delay();
+      check(requests.at(-1).type === 'ADMIN_SOFT_MUTE_USER' && requests.at(-1).payload.targetUserId === remote.id
+        && requests.at(-1).payload.action === action
+        && !document.querySelector('.user-context-menu:not([data-ui-closing])'), 'soft ' + action + ' asks for that person and closes the menu');
+    }
+    manager.updateVoiceState({ ...state(remote), isMuted: true });
+    await open(remote);
+    check(button('soft-mute')?.disabled && button('soft-mute').textContent.trim() === language.t('userMenu.softMuteAlready')
+      && !button('soft-deafen').disabled, 'A person already muted shows mute as unavailable, but can still be deafened');
+    manager.updateVoiceState(state(remote));
+    await open(user);
+    check(!button('soft-mute'), 'Nobody soft-mutes themselves');
+    server.myPermissions = 0;
+    await open(remote);
+    check(!button('soft-mute') && !button('soft-deafen'), 'Mutar microfone and Ensurdecer need their permissions');
+    server.myPermissions = 2147483647;
+    server.serverDetails.protocol = protocol;
+    await open(remote);
+    check(!button('soft-mute'), 'A server without the feature does not offer it');
+    menu.close();
+
+    // Being muted: the microphone turns off as a personal mute, with the way to turn it back on.
+    {
+      const [{ voiceSoftMute }, routing] = await Promise.all([import('/core/VoiceSoftMute.ts'), import('/core/sessionRouting.ts')]);
+      voiceSoftMute.start();
+      const callKey = voice.voiceSessionKey, callChannel = voice.currentVoiceChannelId;
+      voice.voiceSessionKey = 'menu-call';
+      voice.currentVoiceChannelId = 'room';
+      voice.setMuted(false);
+      const receive = (channelId, action = 'mute') => {
+        routing.setEventOrigin('menu-call');
+        appEvents.emit('message.VOICE_SOFT_MUTED', { fromUserId: remote.id, nickname: '<i>Mod</i>', channelId, action });
+        routing.setEventOrigin(null);
+      };
+      const restrictions = { ...server.voiceRestrictions };
+      server.updateVoiceRestrictions(user.id, { serverMuted: false, serverDeafened: false });
+      try {
+        receive('other-room');
+        check(!voice.isMuted, 'A mute about another call is ignored');
+        receive('room');
+        const toast = document.querySelector('.chat-copy-toast:not([data-ui-closing])');
+        check(voice.isMuted && !voice.serverMuted && toast?.querySelector('.chat-copy-toast-title')?.textContent
+          === language.t('softMute.title', { name: '<i>Mod</i>' }) && !toast.querySelector('i'),
+        'Being muted turns the microphone off as a personal mute and says who did it');
+        toast.querySelector('.chat-copy-toast-action').click();
+        check(!voice.isMuted, 'The person turns the microphone back on from the notice');
+        server.updateVoiceRestrictions(user.id, { serverMuted: true, serverDeafened: false });
+        receive('room');
+        check(voice.isMuted && !document.querySelector('.chat-copy-toast:not([data-ui-closing]) .chat-copy-toast-action'),
+          'Under a server mute the notice offers no way around it');
+        server.updateVoiceRestrictions(user.id, { serverMuted: false, serverDeafened: false });
+        voice.setMuted(false);
+        receive('room', 'deafen');
+        const deafenToast = document.querySelector('.chat-copy-toast:not([data-ui-closing])');
+        check(voice.isDeafened && !voice.serverDeafened && deafenToast?.querySelector('.chat-copy-toast-title')?.textContent
+          === language.t('softMute.titleDeafen', { name: '<i>Mod</i>' }), 'Being deafened turns the audio off as a personal deafen');
+        deafenToast.querySelector('.chat-copy-toast-action').click();
+        check(!voice.isDeafened, 'The person turns the audio back on from the notice');
+      } finally {
+        voiceSoftMute.dispose();
+        server.updateVoiceRestrictions(user.id, restrictions);
+        voice.setDeafened(false);
+        voice.setMuted(false);
+        voice.voiceSessionKey = callKey;
+        voice.currentVoiceChannelId = callChannel;
+      }
+    }
 
     const musicBot = {
       ...remote, id: 'menu-music-bot', clientId: 'bot-menu-music',

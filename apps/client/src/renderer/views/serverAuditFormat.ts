@@ -7,6 +7,7 @@ import { getLanguage, t, type TranslationKey } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { formatBytes } from '../utils/attachment';
 import { serverDate } from '../utils/serverTime';
+import { SOUND_LABEL_KEYS } from '../core/soundLabels';
 
 export const AUDIT_CATEGORY_ICONS: Record<ServerAuditCategory, string> = {
   channels: 'tag',
@@ -113,6 +114,7 @@ const FIELD_KEYS: Record<string, TranslationKey> = {
   nickname: 'serverAudit.field.nickname',
   password: 'serverAudit.field.password',
   icon: 'serverAudit.field.icon',
+  soundPack: 'serverAudit.field.soundPack',
   maxUsers: 'serverAudit.field.maxUsers',
   maxMessageLength: 'serverAudit.field.maxMessageLength',
   deleteUndoSeconds: 'serverAudit.field.deleteUndoSeconds',
@@ -186,6 +188,7 @@ const PERMISSION_KEYS: Record<string, TranslationKey> = {
 const VALUE_KEYS: Record<string, Record<string, TranslationKey>> = {
   type: { TEXT: 'serverAudit.channelType.TEXT', VOICE: 'serverAudit.channelType.VOICE', FORUM: 'serverAudit.channelType.FORUM' },
   repeat: { none: 'community.none', daily: 'community.daily', weekly: 'community.weekly', monthly: 'community.monthly' },
+  soundPack: SOUND_LABEL_KEYS,
 };
 
 const TIME_FIELDS = new Set(['startsAt', 'endsAt', 'expiresAt', 'closesAt']);

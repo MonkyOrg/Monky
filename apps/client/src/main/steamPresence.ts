@@ -2,7 +2,7 @@ import { execFile } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { promisify } from 'util';
-import { LIMITS, UserActivity } from '@monky/shared';
+import { LIMITS, type SteamUserActivity } from '@monky/shared';
 
 const execFileAsync = promisify(execFile);
 
@@ -28,7 +28,7 @@ const ICON_FILE = /^[0-9a-f]{40}\.jpg$/;
 export class SteamPresence {
   private timer?: NodeJS.Timeout;
   private enabled = false;
-  private current: UserActivity | null = null;
+  private current: SteamUserActivity | null = null;
   /** Titles keyed by app id: manifests only need reading once per game. */
   private readonly names = new Map<number, string>();
   /** Icons keyed by app id; `null` records "looked and there is none". */
@@ -36,13 +36,13 @@ export class SteamPresence {
   private steamPath?: string | null;
   private polling = false;
 
-  constructor(private readonly onChange: (activity: UserActivity | null) => void) {}
+  constructor(private readonly onChange: (activity: SteamUserActivity | null) => void) {}
 
   public isEnabled(): boolean {
     return this.enabled;
   }
 
-  public getCurrent(): UserActivity | null {
+  public getCurrent(): SteamUserActivity | null {
     return this.enabled ? this.current : null;
   }
 
@@ -104,7 +104,7 @@ export class SteamPresence {
     }
   }
 
-  private async buildActivity(appId: number): Promise<UserActivity | null> {
+  private async buildActivity(appId: number): Promise<SteamUserActivity | null> {
     const name = await this.resolveGameName(appId);
     if (!name) return null;
     // The same game across polls keeps its original stamp: re-reading the
@@ -231,7 +231,7 @@ export class SteamPresence {
 }
 
 /** `startedAt` is deliberately not compared: it is when *this* game began. */
-function sameActivity(a: UserActivity | null, b: UserActivity | null): boolean {
+function sameActivity(a: SteamUserActivity | null, b: SteamUserActivity | null): boolean {
   if (a === null || b === null) return a === b;
   return a.appId === b.appId && a.name === b.name;
 }

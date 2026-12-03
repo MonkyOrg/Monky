@@ -3,7 +3,6 @@ import net from 'node:net';
 import { trayVoiceStatusSchema, type ServerProbeResult } from '@monky/shared';
 import { setMainLanguage } from '../i18n';
 import { fetchLinkPreview } from '../linkPreview';
-import type { SteamPresence } from '../steamPresence';
 import type { TaskbarCallControls } from '../taskbarCallControls';
 import type { TrayManager } from '../trayManager';
 import { webUrl } from './guards';
@@ -14,7 +13,6 @@ export interface AppIpcDeps {
   /** Call buttons on the Windows taskbar thumbnail; absent on other systems. */
   taskbarCallControls?: TaskbarCallControls | null;
   setMinimizeToTray?: (enabled: boolean) => void;
-  steamPresence: Pick<SteamPresence, 'setEnabled' | 'getCurrent'>;
 }
 
 /**
@@ -59,11 +57,10 @@ function probeServer(host: unknown, port: number): Promise<ServerProbeResult> {
 
 /**
  * The app around the call: its version and language, the tray and taskbar,
- * starting with the system, links, game presence, idle time and whether a
- * server answers.
+ * starting with the system, links, idle time and whether a server answers.
  */
 export function registerAppIpc(registry: IpcRegistry, deps: AppIpcDeps): void {
-  const { trayManager, taskbarCallControls, setMinimizeToTray, steamPresence } = deps;
+  const { trayManager, taskbarCallControls, setMinimizeToTray } = deps;
   // App version (for update checks)
   registry.handle('app:get-version', 'main', () => app.getVersion());
 
@@ -112,12 +109,6 @@ export function registerAppIpc(registry: IpcRegistry, deps: AppIpcDeps): void {
     if (typeof url !== 'string') return null;
     return await fetchLinkPreview(url);
   });
-
-  // Presença de jogo (#675): só roda quando a pessoa liga nas configurações.
-  registry.handle('game-presence:set-enabled', 'main', (_event, enabled) => {
-    steamPresence.setEnabled(enabled === true);
-  });
-  registry.handle('game-presence:get-current', 'main', () => steamPresence.getCurrent());
 
   // Input anywhere in the system counts, not only in Monky's window: someone
   // playing a game in the foreground is not idle in the call.

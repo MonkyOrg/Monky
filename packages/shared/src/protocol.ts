@@ -271,6 +271,18 @@ export enum MessageType {
   VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
   /** Client -> server: this device receives attention calls, or not (voice-attention). */
   VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
+  /** Client -> server: mute someone's microphone, or deafen them, in a way they can undo themselves (voice-soft-mute). */
+  ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
+  /** Server -> moderator: the person was asked to mute or deafen, or already was (voice-soft-mute). */
+  ADMIN_SOFT_MUTE_RESULT = 'ADMIN_SOFT_MUTE_RESULT',
+  /** Server -> person: a moderator muted or deafened this device; turning it back on is up to them (voice-soft-mute). */
+  VOICE_SOFT_MUTED = 'VOICE_SOFT_MUTED',
+  /** Client -> server: put a sound in the server's pack, replacing the app's default for everyone (server-sound-pack). */
+  SERVER_SOUND_SET = 'SERVER_SOUND_SET',
+  /** Client -> server: take a sound out of the server's pack, so the app's default plays again (server-sound-pack). */
+  SERVER_SOUND_REMOVE = 'SERVER_SOUND_REMOVE',
+  /** Server -> members: the server's whole sound pack, after any change to it (server-sound-pack). */
+  SERVER_SOUND_PACK_UPDATED = 'SERVER_SOUND_PACK_UPDATED',
   SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
 
   // SFU Client <-> Server Messages (#515)
@@ -1091,6 +1103,33 @@ export interface VoiceAttentionReceivedPayload {
 /** Client -> server: whether this device receives attention calls (voice-attention). */
 export interface VoiceAttentionPreferencePayload {
   enabled: boolean;
+}
+
+/** What a moderator turns off on someone's app (voice-soft-mute): the microphone, or all the call's audio. */
+export type SoftMuteAction = 'mute' | 'deafen';
+
+/**
+ * Client -> server (voice-soft-mute): turn off the microphone of someone in a
+ * call (Mute Members), or deafen them (Deafen Members), as if they had done it
+ * themselves. Unlike ADMIN_MUTE_USER and ADMIN_DEAFEN_USER nothing is held by
+ * the server: they may turn it back on whenever they want.
+ */
+export interface AdminSoftMuteUserPayload {
+  targetUserId: string;
+  action: SoftMuteAction;
+}
+
+/** Server -> moderator (voice-soft-mute). `already` when every device of the person in a call already was. */
+export interface AdminSoftMuteResultPayload {
+  outcome: 'applied' | 'already';
+}
+
+/** Server -> person: who turned what off, and in which call (voice-soft-mute). */
+export interface VoiceSoftMutedPayload {
+  fromUserId: string;
+  nickname: string;
+  channelId: string;
+  action: SoftMuteAction;
 }
 
 export interface ChannelCreatedPayload {
