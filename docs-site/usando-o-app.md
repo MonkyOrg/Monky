@@ -188,8 +188,8 @@ definir outro, encerre a transmissão e inicie novamente.
 
 Em cliente e servidor com suporte à lista de espectadores (protocolo 30), cada
 card de transmissão mostra até dois avatares e **+N assistindo** para os demais,
-sem repetir a contagem total. Passe o
-mouse, clique ou use o teclado para abrir a lista completa; **Escape** fecha.
+sem repetir a contagem total. Os cards pequenos da faixa ao lado do foco não mostram o selo.
+Clique ou use o teclado para abrir a lista completa; só passar o mouse não a abre. **Escape** fecha.
 Todos na chamada que podem ver a transmissão podem consultar a lista, mesmo
 sem assistir. Nas transmissões privadas, o público autorizado continua sendo
 respeitado.

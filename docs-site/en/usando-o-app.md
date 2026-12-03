@@ -187,8 +187,8 @@ different one, stop the stream and start again.
 
 On clients and servers supporting viewer lists (protocol 30), each screen-share
 card shows up to two avatars and **+N watching** for the rest, without repeating
-the total count. Hover, click, or use the
-keyboard to open the complete list; **Escape** closes it. Everyone in the call
+the total count. The small cards in the strip beside the focus do not show the badge.
+Click or use the keyboard to open the complete list; merely hovering does not open it. **Escape** closes it. Everyone in the call
 who can see the stream can inspect its viewers, even without watching.
 Private streams remain restricted to their authorized audience.
 
