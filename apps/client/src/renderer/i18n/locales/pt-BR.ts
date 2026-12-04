@@ -2379,7 +2379,6 @@ export const ptBR = {
   'network.connectionTimeout': 'O servidor em {host}:{port} não respondeu. Ele pode estar fechado (ou bloqueado por um firewall) ou o computador pode estar offline. Verifique se o servidor está rodando e se a porta está liberada.',
   'network.addressError': 'Não foi possível conectar ao endereço {url}: {error}',
   'network.timeout': 'Tempo limite de conexão esgotado. Verifique o IP e a porta.',
-  'network.webUnsupportedServer': 'O servidor {host}:{port} não tem conexão segura (TLS), e a versão web só consegue entrar em servidores com conexão segura. Fale com o dono do servidor para ele ativar a conexão segura automática, ou use o app desktop do Monky.',
   'network.webSecureFailed': 'Não foi possível entrar em {host}:{port} pela versão web. Se o servidor estiver online, provavelmente ele ainda não tem a conexão segura (TLS) ativada. Fale com o dono do servidor para ele ativá-la, ou use o app desktop do Monky.',
   'network.secureRequiredTitle': 'Este servidor precisa de conexão segura',
   'network.secureRequiredDocs': 'Como ativar a conexão segura',

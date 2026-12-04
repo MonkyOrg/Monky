@@ -1,3 +1,5 @@
+import { platformSupports } from '../platform/capabilities';
+
 /** A server as saved by the user: the host keeps whatever spelling it was typed with. */
 export interface ServerAddress {
   host: string;
@@ -44,8 +46,21 @@ export function setServerTransport(server: ServerAddress, secure: boolean): void
   else secureAddresses.delete(serverAddressKey(server));
 }
 
+/**
+ * A page served over HTTPS (the web version) may only open `wss://`, except to
+ * this machine (#858), so it dials every other server over TLS.
+ */
+export function needsSecureConnection(host: string): boolean {
+  return !platformSupports('plainRemoteServers') && !isLoopbackHost(host);
+}
+
+/**
+ * Whether the server is reached over TLS. An address saved without its
+ * transport, as the desktop saves every plain one, is not known to lack TLS:
+ * on the web it is dialed over TLS, the only way the page can reach it.
+ */
 export function isSecureServer(server: ServerAddress): boolean {
-  return server.secure ?? secureAddresses.has(serverAddressKey(server));
+  return server.secure ?? (secureAddresses.has(serverAddressKey(server)) || needsSecureConnection(server.host));
 }
 
 export function sameServerAddress(a: ServerAddress, b: ServerAddress): boolean {

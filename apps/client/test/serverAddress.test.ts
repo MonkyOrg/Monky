@@ -154,6 +154,15 @@ test('a server reached over TLS derives wss and https everywhere, under the same
   assert.equal(toHttpBase(server), 'http://Proxy.Example:443');
 });
 
+test('on the web, an address without a known transport is reached over TLS, except this machine', async () => {
+  await withGlobal('window', { api: { capabilities: { plainRemoteServers: false } } }, () => {
+    assert.equal(toWsUrl({ host: '147.15.118.243', port: 3000 }), 'wss://147.15.118.243:3000');
+    assert.equal(toHttpBase({ host: '147.15.118.243', port: 3000 }), 'https://147.15.118.243:3000');
+    assert.equal(toWsUrl({ host: 'localhost', port: 3000 }), 'ws://localhost:3000');
+  });
+  assert.equal(toWsUrl({ host: '147.15.118.243', port: 3000 }), 'ws://147.15.118.243:3000', 'the desktop stays plain');
+});
+
 test('saved servers keep their transport across restarts, edits and removal', async () => {
   const storage = storageWith({
     monky_saved_servers: [
