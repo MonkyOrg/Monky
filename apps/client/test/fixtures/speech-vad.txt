@@ -1,0 +1,5 @@
+Locally synthesized test speech, not a microphone recording.
+Microsoft Maria Desktop (pt-BR), first three seconds of:
+"O teclado esta fazendo barulho, mas minha voz precisa continuar clara."
+Resampled to mono, 16 kHz, signed 16-bit PCM.
+Used to exercise quiet speech alongside deterministic fan noise in the production capture pipelines.

@@ -212,14 +212,17 @@
   background-color: var(--accent-hover);
 }
 
+/* Translucent so the button always sits one step above whatever surface holds it,
+   including cards that share --bg-card. */
 .btn-secondary {
-  background-color: var(--bg-card);
+  background-color: var(--btn-tonal-bg);
   color: var(--text-primary);
-  border: 1px solid var(--border-color);
+  /* Transparent border keeps the size it had with the old visible border. */
+  border: 1px solid transparent;
 }
 
 .btn-secondary:hover {
-  background-color: var(--bg-card-hover);
+  background-color: var(--btn-tonal-bg-hover);
 }
 
 .btn-danger {
@@ -1962,25 +1965,19 @@
   line-height: 1.4;
 }
 
-.context-menu-friend-actions {
+.context-menu-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 
-.context-menu-friend-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-}
-
-.context-menu-friend-action--danger {
-  color: var(--danger);
-}
-
-.context-menu-friend-action--danger:hover {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+.context-menu-section-label {
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
 }
 
 .identity-profile-logo {
@@ -3104,7 +3101,8 @@
   text-align: left;
 }
 
-.floating-context-menu .context-menu-trailing {
+.floating-context-menu .context-menu-trailing,
+.user-context-menu .context-menu-trailing {
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -3116,11 +3114,13 @@
   white-space: nowrap;
 }
 
-.floating-context-menu .server-dropdown-item.danger {
+.floating-context-menu .server-dropdown-item.danger,
+.user-context-menu .server-dropdown-item.danger {
   color: var(--danger);
 }
 
-.floating-context-menu .server-dropdown-item.danger:hover {
+.floating-context-menu .server-dropdown-item.danger:hover,
+.user-context-menu .server-dropdown-item.danger:not(:disabled):hover {
   background-color: var(--danger);
   color: var(--white);
 }
@@ -9829,7 +9829,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  opacity: 0.7;
+  opacity: 0;
   transition: opacity 0.15s ease;
   height: auto;
   background: transparent;
@@ -9837,18 +9837,20 @@
   padding: 0;
 }
 
+/* Hidden over the video until the pointer is on the card; keyboard focus, an open menu
+   and a volume drag keep them in sight. Touch screens show them always (responsive.css). */
 .stage-card:hover .stage-card-controls,
 .stage-focused-main:hover .stage-card-controls,
 .stage-mini-card:hover .stage-card-controls,
 .stage-card:hover .stage-controls-bar,
 .stage-focused-main:hover .stage-controls-bar,
-.stage-mini-card:hover .stage-controls-bar {
+.stage-mini-card:hover .stage-controls-bar,
+:is(.stage-card-controls, .stage-controls-bar):is(:focus-within, :has([aria-expanded="true"], .dragging)) {
   opacity: 1;
 }
 
 /* Vertical volume popup — appears on hover over the volume button */
-.stage-volume-wrapper,
-.stage-quality-wrapper {
+.stage-volume-wrapper {
   position: relative;
   display: flex;
   align-items: center;
@@ -9862,7 +9864,8 @@
   height: 32px;
   border: none;
   border-radius: var(--radius-sm);
-  background-color: rgba(0, 0, 0, 0.55);
+  background-color: var(--overlay-control-bg);
+  box-shadow: inset 0 0 0 1px var(--overlay-control-ring);
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -9870,21 +9873,21 @@
 }
 
 .stage-volume-btn:hover {
-  background-color: rgba(0, 0, 0, 0.85);
+  background-color: var(--overlay-control-bg-hover);
 }
 
-/* The received quality opens as a list inside the card's options, under its row:
-   one compact line per option, like a video player's quality menu. */
-.stage-quality-menu:not([hidden]) {
+/* A row's list of choices (the received quality, the own camera) opens inside the card's options,
+   under its row: one compact line per option, like a video player's quality menu. */
+.stage-card-submenu:not([hidden]) {
   display: grid;
   gap: 2px;
 }
 
-.stage-quality-menu {
+.stage-card-submenu {
   padding: 2px 0 4px;
 }
 
-.stage-quality-option {
+.stage-card-submenu-option {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -9902,40 +9905,40 @@
   cursor: pointer;
 }
 
-.stage-quality-option:hover,
-.stage-quality-option:focus-visible {
+.stage-card-submenu-option:hover,
+.stage-card-submenu-option:focus-visible {
   background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
   outline: none;
 }
 
-.stage-quality-check {
+.stage-card-submenu-check {
   flex-shrink: 0;
   color: var(--accent-primary);
   visibility: hidden;
 }
 
-.stage-quality-option[aria-pressed="true"] .stage-quality-check {
+.stage-card-submenu-option[aria-pressed="true"] .stage-card-submenu-check {
   visibility: visible;
 }
 
-.stage-quality-option-text {
+.stage-card-submenu-text {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
 
-.stage-quality-option-title,
-.stage-quality-option-detail {
+.stage-card-submenu-title,
+.stage-card-submenu-detail {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.stage-quality-option[aria-pressed="true"] .stage-quality-option-title {
+.stage-card-submenu-option[aria-pressed="true"] .stage-card-submenu-title {
   font-weight: 600;
 }
 
-.stage-quality-option-detail {
+.stage-card-submenu-detail {
   font-size: 11px;
   color: var(--text-muted);
 }
@@ -10127,7 +10130,8 @@
   height: 32px;
   border: none;
   border-radius: var(--radius-sm);
-  background-color: rgba(0, 0, 0, 0.55);
+  background-color: var(--overlay-control-bg);
+  box-shadow: inset 0 0 0 1px var(--overlay-control-ring);
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -10145,7 +10149,7 @@
 .stage-camera-flip-btn:hover,
 .stage-card-menu-button:hover,
 .stage-card-menu-button[aria-expanded="true"] {
-  background-color: rgba(0, 0, 0, 0.85);
+  background-color: var(--overlay-control-bg-hover);
 }
 
 .stage-card-menu-button > .material-symbols-outlined {
@@ -10248,11 +10252,11 @@
   transition: transform var(--motion-popover-duration) var(--motion-easing);
 }
 
-.stage-quality-button[aria-expanded="true"] .stage-card-menu-chevron {
+.stage-card-submenu-toggle[aria-expanded="true"] .stage-card-menu-chevron {
   transform: rotate(180deg);
 }
 
-.stage-card-menu .stage-quality-wrapper {
+.stage-card-submenu-wrapper {
   display: block;
 }
 
@@ -12229,6 +12233,85 @@ button.member-live-badge:focus-visible {
   color: var(--text-muted);
 }
 
+/* A card whose control cannot be used right now (it depends on another one being on). */
+.settings-card.is-disabled {
+  opacity: 0.5;
+}
+
+/* Identity file dialogs (IdentityDialogs.ts): export, first-launch import and restore. */
+.identity-file-dialog {
+  width: min(92vw, 520px);
+  max-width: 520px;
+}
+
+.identity-file-dialog .modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.identity-file-dialog .modal-title > .material-symbols-outlined {
+  color: var(--accent-primary);
+}
+
+.identity-file-intro {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.identity-file-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.identity-file-group .identity-file-group {
+  margin-bottom: 0;
+}
+
+.identity-file-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+
+.identity-file-profile {
+  justify-content: flex-start;
+}
+
+.identity-file-dialog .settings-card-info {
+  flex: 1;
+}
+
+.identity-file-dialog .settings-card-control .btn {
+  white-space: nowrap;
+}
+
+.identity-file-avatar {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  object-fit: cover;
+}
+
+.identity-key-label {
+  display: block;
+  margin-top: 4px;
+}
+
+.identity-key-text {
+  display: block;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
 /* Small windows: a centered card wastes the little space there is, so both the
    app and the server settings stop being a modal and take over the whole
    window. The layout inside is deliberately left untouched — same vertical tab
@@ -13125,21 +13208,20 @@ button.member-live-badge:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: ctxMenuFadeIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  /* Long admin menus scroll on short windows instead of running past the edge. */
+  max-height: calc(100vh - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-active) transparent;
   user-select: none;
   -webkit-user-select: none;
-  backdrop-filter: blur(12px);
 }
 
-@keyframes ctxMenuFadeIn {
-  from {
-    opacity: 0;
-    transform: scale(0.96) translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+/* Sections keep their size; the menu scrolls instead of squeezing them. */
+.user-context-menu > * {
+  flex-shrink: 0;
 }
 
 .context-menu-header {
@@ -13435,39 +13517,13 @@ button.member-live-badge:focus-visible {
   font-weight: 600;
 }
 
-/* Context menu submenu (#247) */
-.ctx-submenu-wrap {
-  position: relative;
-}
-
-.ctx-submenu-wrap::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 100%;
-  width: 10px;
-  height: 100%;
-  display: none;
-}
-
-.ctx-submenu-wrap.flip-left::after {
-  left: auto;
-  right: 100%;
-}
-
-.ctx-submenu-wrap:hover::after,
-.ctx-submenu-wrap.open::after {
-  display: block;
-}
-
-.ctx-submenu-trigger {
-  width: 100%;
-}
+/* Context menu submenu (#247): opened in <body> and placed by UserContextMenu,
+   so the scrolling menu never clips it. */
 .ctx-submenu {
   display: none;
-  position: absolute;
-  left: calc(100% + 2px);
+  position: fixed;
   top: 0;
+  left: 0;
   min-width: 180px;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
@@ -13482,15 +13538,6 @@ button.member-live-badge:focus-visible {
   max-height: 320px;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-.ctx-submenu-wrap:hover > .ctx-submenu,
-.ctx-submenu-wrap.open > .ctx-submenu {
-  display: flex;
-}
-
-.ctx-submenu-wrap.flip-left > .ctx-submenu {
-  left: auto;
-  right: calc(100% + 2px);
 }
 
 .ctx-submenu-item {

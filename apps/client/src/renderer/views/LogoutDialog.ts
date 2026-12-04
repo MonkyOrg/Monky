@@ -67,7 +67,7 @@ export function showLogoutDialog(): Promise<void> {
     const confirmButton = shell.card.querySelector<HTMLButtonElement>('#logout-dialog-confirm')!;
 
     shell.card.querySelector('#logout-dialog-export')?.addEventListener('click', () => {
-      void showIdentityExportDialog(connectionStore.clientId || '');
+      void showIdentityExportDialog();
     }, { signal: shell.signal });
     confirmButton.addEventListener('click', async () => {
       if (busy) return;

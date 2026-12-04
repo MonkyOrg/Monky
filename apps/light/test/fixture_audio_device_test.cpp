@@ -495,6 +495,13 @@ void CheckSpeechActivity() {
   Require(detector.Sample(0) == true && detector.Silence() == false && !detector.Silence() &&
               !detector.Sample(media::kSilentLevel),
           "Silence ends speech at once and reports only one change");
+  const std::array<int16_t, 4> quiet{1, -1, 1, -1};
+  Require(detector.Sample(media::LevelOf(quiet.data(), quiet.size())) == true &&
+              detector.Silence() == false,
+          "Even one PCM quantization step lights the indicator");
+  Require(detector.Sample(126) == true && detector.Silence() == false &&
+              !detector.Sample(media::kSilentLevel),
+          "Quiet RTP audio lights the indicator, but RFC silence does not");
 }
 
 void CheckFailures() {

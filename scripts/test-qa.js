@@ -36,6 +36,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments([]).realMedia, false);
   assert.equal(parseQaArguments(['connected', '--real-media']).realMedia, true);
   assert.equal(parseQaArguments(['connected', '--two-clients']).twoClients, true);
+  assert.equal(parseQaArguments(['connected', '--in-voice']).inVoice, true);
+  assert.equal(parseQaArguments([]).inVoice, false);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -49,12 +51,13 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['--bot=fixture', `--bot-root=${repoRoot}`],
     ['voice-receive', `--bot-root=${repoRoot}`],
     ['--smoke', '--real-media'], ['--real-media', '--smoke'],
-    ['voice', '--two-clients'], ['home', '--two-clients'],
+    ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
   assert.equal(shared.developmentQaConfigSchema.safeParse(valid).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, smoke: false, realMedia: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member' }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true }).success, true);
   for (const config of [
     { ...valid, server: { ...valid.server, host: '0.0.0.0' } },
     { ...valid, server: { ...valid.server, password: 'short' } },
@@ -69,6 +72,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, realMedia: true },
     { ...valid, role: 'administrator' },
     { ...valid, role: 'member', scenario: 'server-settings' },
+    { ...valid, scenario: 'server-settings', joinVoice: true },
   ]) assert.equal(shared.developmentQaConfigSchema.safeParse(config).success, false);
 });
 
@@ -373,8 +377,9 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
 });
 
 test('two-client QA prepares distinct real owner/member profiles and the same installed bot', { timeout: 90_000 }, async t => {
-  for (const botArgs of [[], ['--bot=fixture']]) {
-    await t.test(botArgs.length ? 'with installed bot' : 'without bot', async () => {
+  for (const botArgs of [['--in-voice'], ['--bot=fixture']]) {
+    const inVoice = botArgs.includes('--in-voice');
+    await t.test(inVoice ? 'both in voice, without bot' : 'with installed bot', async () => {
       const result = await runQa(parseQaArguments(['connected', '--two-clients', '--smoke', ...botArgs]), {
         async onReady(state) {
           assert.equal(state.clients.length, 2);
@@ -402,7 +407,10 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
           const envelope = JSON.parse(await fs.readFile(path.join(member.root, 'launch.json'), 'utf8'));
           assert.equal(envelope.config.role, 'member');
           assert.equal(envelope.ownerPid, process.pid);
-          if (botArgs.length) assert.equal(owner.ready.botPermissions.reviewedBy, owner.ready.userId);
+          assert.equal(owner.ready.voiceChannelId !== undefined, inVoice);
+          assert.equal(member.ready.voiceChannelId, owner.ready.voiceChannelId);
+          if (inVoice) assert.ok(owner.ready.muted && member.ready.muted);
+          if (botArgs.includes('--bot=fixture')) assert.equal(owner.ready.botPermissions.reviewedBy, owner.ready.userId);
         },
       });
       assert.ok(result.pids.every(pid => !alive(pid)));

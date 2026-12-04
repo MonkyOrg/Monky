@@ -694,25 +694,24 @@ export type AppIdentityStatus =
   | { state: 'unreadable'; reason: IdentityUnreadableReason };
 
 /**
- * Import result. `extras` carries the opaque servers/settings backup that may
- * have been exported alongside the identity (#472); only the renderer knows how
- * to read it.
+ * Import result. `extras` carries the opaque profile/servers/settings backup
+ * exported alongside the identity (#472); only the renderer knows how to read it.
+ * An identity file only goes in on a device without an identity, or restores the
+ * identity already in use: switching accounts means signing out first.
  */
 export interface AppIdentityImportResult extends AppIdentityResult {
-  status: 'imported';
   extras?: string;
 }
 
-/**
- * The code belongs to another identity than the one this computer uses, and
- * nothing was written (#490). Importing again with `replace` set to this
- * `publicKey` switches to it; the identity in use is kept aside, not deleted.
- */
-export interface AppIdentityReplaceRequest extends AppIdentityResult {
-  status: 'confirm-replace';
+/** What an identity file holds, read with its password and without importing anything. */
+export interface AppIdentityFileSummary extends AppIdentityResult {
+  /** The file is of the identity this device uses now, so it can restore its data. */
+  current: boolean;
+  extras?: string;
+  /** It carries the friends list, and with `history` also the conversations. */
+  friends: boolean;
+  history: boolean;
 }
-
-export type AppIdentityImportOutcome = AppIdentityImportResult | AppIdentityReplaceRequest;
 
 export interface BackupSaveResult {
   success: boolean;
@@ -723,13 +722,14 @@ export interface BackupSaveResult {
 export interface BackupOpenResult {
   success: boolean;
   contents?: string;
+  /** The chosen file's name, shown so the person knows which one is open. */
+  name?: string;
   error?: string;
 }
 
-/** Result of sealing a backup with the user's password (#472). */
+/** Result of opening a servers/settings backup exported before it joined the identity file. */
 export interface BackupCryptoResult {
   success: boolean;
-  payload?: string;
   contents?: string;
   error?: string;
 }
@@ -1100,17 +1100,15 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'identity:get-client-id': { args: []; returnType: string };
   'identity:sign-challenge': { args: [nonceHex: string, binding?: ServerChallengeBinding]; returnType: SignChallengeResult };
   'identity:export': { args: [password: string, extras?: string, dmMode?: DmExportMode]; returnType: string };
-  'identity:import': {
-    args: [exportedIdentity: string, password: string, replace?: string];
-    returnType: AppIdentityImportOutcome;
-  };
+  'identity:inspect': { args: [exportedIdentity: string, password: string]; returnType: AppIdentityFileSummary };
+  'identity:import': { args: [exportedIdentity: string, password: string]; returnType: AppIdentityImportResult };
   // Sair: apaga a identidade, amigos e DMs deste computador e reinicia o app
   'identity:logout': { args: []; returnType: { success: boolean; error?: string } };
 
-  // Backup de servidores salvos e configuracoes (#472)
+  // Arquivo da identidade e backups antigos de servidores e configurações (#472)
   'backup:save-file': { args: [contents: string, suggestedName: string]; returnType: BackupSaveResult };
   'backup:open-file': { args: []; returnType: BackupOpenResult };
-  'backup:encrypt': { args: [contents: string, password: string]; returnType: BackupCryptoResult };
+  // Só abre backups exportados antes de servidores e configurações irem no arquivo da identidade
   'backup:decrypt': { args: [payload: string, password: string]; returnType: BackupCryptoResult };
 
   // Servidor Local

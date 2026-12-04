@@ -9,10 +9,10 @@ import type { PlatformApi, PlatformCapabilities } from '../api';
 import { t } from '../../i18n';
 import { IMAGE_ACCEPT, base64ToBytes, bytesToBase64, pickFiles, readImageSelection, saveBlob, saveText } from './webFiles';
 import {
-  createWebIdentity, deleteWebIdentity, exportWebIdentity, getWebClientId, getWebIdentity, getWebIdentityStatus, importWebIdentity,
+  createWebIdentity, deleteWebIdentity, exportWebIdentity, getWebClientId, getWebIdentity, getWebIdentityStatus, importWebIdentity, inspectWebIdentity,
   signWebChallenge, createWebGuestIdentity,
 } from './webIdentity';
-import { openWebBackup, sealWebBackup } from './webSecretEnvelope';
+import { openWebBackup } from './webSecretEnvelope';
 import {
   exportWebDirectMessages, importWebDirectMessages, resetWebDirectMessages, webDirectMessages, wipeWebDirectMessages,
 } from './webDirectMessages';
@@ -289,29 +289,23 @@ export function createWebPlatformApi(): PlatformApi {
     signChallenge: signWebChallenge,
     exportIdentity: async (password, extras, dmMode) =>
       exportWebIdentity(password, extras, await exportWebDirectMessages(dmMode ?? 'none')),
-    importIdentity: async (code, password, replace) => {
-      const { outcome, dm } = await importWebIdentity(code, password, replace);
-      // Another identity opens another DM store; the friends that came with it join that one.
-      if (outcome.status === 'imported') {
-        await resetWebDirectMessages();
-        await importWebDirectMessages(dm);
-      }
-      return outcome;
+    inspectIdentity: inspectWebIdentity,
+    importIdentity: async (code, password) => {
+      const { identity, dm } = await importWebIdentity(code, password);
+      // The DM store reopens for this identity; the friends that came with it merge into it.
+      await resetWebDirectMessages();
+      await importWebDirectMessages(dm);
+      return identity;
     },
     logOut,
     dm: webDirectMessages,
     saveBackupFile: (contents, suggestedName) => {
-      saveText(contents, suggestedName || 'monky-backup.monkybackup', 'application/json');
+      saveText(contents, suggestedName || 'monky.monkybackup', 'application/json');
       return Promise.resolve({ success: true });
     },
     openBackupFile: async () => {
       const [file] = await pickFiles({ accept: '.monkybackup,.json,application/json' });
-      return file ? { success: true, contents: await file.text() } : { success: false };
-    },
-    encryptBackup: async (contents, password) => {
-      if (!contents) return { success: false, error: t('secret.backupInvalid') };
-      try { return { success: true, payload: await sealWebBackup(contents, password) }; }
-      catch (error: unknown) { return { success: false, error: error instanceof Error ? error.message : String(error) }; }
+      return file ? { success: true, contents: await file.text(), name: file.name } : { success: false };
     },
     decryptBackup: async (payload, password) => {
       if (!payload) return { success: false, error: t('secret.backupInvalid') };

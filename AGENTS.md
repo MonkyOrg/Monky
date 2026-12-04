@@ -144,6 +144,19 @@ npm run start --workspace=apps/client -- --user-data-dir="C:\Projetos\Monky-qa\p
 - O cliente de desenvolvimento mantém também o cache Chromium e o `MONKY_HOME` dos processos filhos dentro do perfil selecionado. Um **CLI de servidor iniciado separadamente** precisa do seu próprio `MONKY_HOME` e diretório de dados; não reutilize registros, bancos, portas ou credenciais de produção.
 - Cliente, servidor e bots de QA devem usar versões compatíveis do protocolo. Crie um servidor descartável da mesma branch e valide voz com dois participantes; não use um servidor real para contornar incompatibilidade de versões.
 
+### Entregar para teste já preparado
+
+Quando terminar uma alteração e o desenvolvedor for testar, **abra você mesmo a versão de teste com tudo o que o teste precisa**. Ele deve chegar e testar, sem montar servidor, convidar gente, entrar em chamada ou criar dados antes.
+
+- **Comece pelo `npm run qa`.** Ele compila a branch e abre o aplicativo real com servidor, perfis, identidades e dados descartáveis, sem tocar na instalação (veja "QA preparado" no `CONTRIBUTING.md`). Escolha o cenário pelo que a alteração toca, não pelo mais simples:
+  - **Algo entre duas pessoas** (menu de membro, amizade, mensagem direta, moderação, permissões): `connected --two-clients`, com dono e membro comum no mesmo servidor.
+  - **Algo que só existe na chamada** (expulsar ou mover alguém, volume por pessoa, chamar a atenção, voz): acrescente `--in-voice`, que deixa todos na mesma sala com o microfone mutado. Para voz com bot, use `voice`/`voice-receive`.
+  - **Compartilhamento de tela, câmera ou jogo:** os dois participantes na chamada (`--two-clients --in-voice`), com câmera e microfone falsos por padrão, e a fonte a compartilhar já aberta.
+  - **Bots, fórum, configurações do servidor, Home ou login:** o cenário correspondente (`bot-install`, `tool-consent`, `empty-forum`, `server-settings`, `home`, `login`).
+- **Se o cenário não basta, complete o launcher, não a mão.** Faltou cargo, membro, mensagem, canal ou estado? Acrescente a preparação ao `scripts/qa.js` e ao `scripts/qa/service.cjs`, com teste em `scripts/test-qa.js` e documentação nos dois `CONTRIBUTING`. O próximo teste do mesmo tipo já sai pronto.
+- **Diga o que está pronto e por onde começar.** Na mensagem de validação, informe quais janelas estão abertas (QA Host, QA Espectador), quem é quem e o primeiro passo do teste, por exemplo "na janela QA Host, clique com o botão direito em QA Espectador na sala de voz".
+- **Aguarde o `QA_READY`** antes de avisar que está pronto, e deixe o processo rodando até o desenvolvedor terminar. Fechar as janelas ou `Ctrl+C` apaga os dados descartáveis.
+
 ---
 
 ## ⚡ Checagem rápida antes de cada push
@@ -208,7 +221,7 @@ flowchart TD
 4. **Desenvolva a solução completa**, respeitando os princípios de arquitetura e qualidade de código.
 5. **Solicitar Confirmação e Validação do Desenvolvedor (Ponto de Parada Obrigatório):**
    - ⛔ **Nunca suba código nem abra PR imediatamente após concluir a edição.**
-   - Ao finalizar os ajustes, apresente o que foi implementado, os arquivos modificados e oriente o desenvolvedor a realizar os testes locais.
+   - Ao finalizar os ajustes, apresente o que foi implementado, os arquivos modificados e oriente o desenvolvedor a realizar os testes locais, com a versão de teste já aberta e preparada (veja "Entregar para teste já preparado").
    - Envie a solicitação de confirmação:
      > _"Os ajustes foram implementados com sucesso. Por favor, realize os testes locais e, se estiver tudo certo, me dê o comando para continuar o fluxo de publicação."_
    - **Aguarde a aprovação/comando explícito do desenvolvedor** antes de prosseguir para as próximas etapas (Push / PR / Merge).

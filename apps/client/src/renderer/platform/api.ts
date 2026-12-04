@@ -172,17 +172,15 @@ export interface PlatformApi {
   getClientId: Invoke<'identity:get-client-id'>;
   signChallenge: Invoke<'identity:sign-challenge'>;
   exportIdentity: Invoke<'identity:export'>;
-  /**
-   * Imports an identity code. A code of another identity than the one in use answers `confirm-replace`
-   * without writing anything; calling again with `replace` set to that public key switches to it.
-   */
+  /** Reads an identity file with its password, without importing it: whose it is and what it carries. */
+  inspectIdentity: Invoke<'identity:inspect'>;
+  /** Imports an identity file; one of another account than the one in use is refused (sign out first). */
   importIdentity: Invoke<'identity:import'>;
   /** Deletes the identity, friends and DMs from this computer, then relaunches Monky. */
   logOut: Invoke<'identity:logout'>;
   dm: DmApi;
   saveBackupFile: Invoke<'backup:save-file'>;
   openBackupFile: Invoke<'backup:open-file'>;
-  encryptBackup: Invoke<'backup:encrypt'>;
   decryptBackup: Invoke<'backup:decrypt'>;
   hostServerStart: Invoke<'server-host:start'>;
   hostServerStop: Invoke<'server-host:stop'>;

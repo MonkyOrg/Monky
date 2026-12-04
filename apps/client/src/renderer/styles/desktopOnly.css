@@ -144,7 +144,7 @@ strong > .desktop-only-badge,
 }
 
 :is(.btn-secondary[data-desktop-only], [data-desktop-only] .btn-secondary):is(:hover, :active) {
-  background-color: var(--bg-card) !important;
+  background-color: var(--btn-tonal-bg) !important;
 }
 
 :is(.btn-danger[data-desktop-only], [data-desktop-only] .btn-danger):is(:hover, :active) {

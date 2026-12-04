@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { generateKeyPairSync } from 'node:crypto';
 import {
-  SERVER_KEY_AUTH_FEATURE, authChallengeSchema, decideServerKey, memberAuthChallenge, serverAuthChallenge,
+  OWNER_CLAIM_FEATURE, SERVER_KEY_AUTH_FEATURE, authChallengeSchema, decideServerKey, memberAuthChallenge, serverAuthChallenge,
   serverPublicKeySchema,
 } from '../src/serverAuth';
 import { BOT_PROTOCOL_FEATURES, PROTOCOL_FEATURES } from '../src/protocolCompatibility';
@@ -13,6 +13,10 @@ import {
 import {
   parseServerInviteLink as parseBeforeChannelLinks, serverInviteSchema as beforeChannelLinksSchema,
 } from './fixtures/serverInvitesBeforeChannelLinks';
+import {
+  parseServerInviteLink as parseBeforeOwnerLinks, serverInviteSchema as beforeOwnerLinksSchema,
+} from './fixtures/serverInvitesBeforeOwnerLinks';
+import { authConnectSchema } from '../src/validators';
 
 const key = (digit: string) => `302a300506032b6570032100${digit.repeat(64)}`;
 const nonce = 'ab'.repeat(32);
@@ -149,4 +153,50 @@ test('the invitation extension refuses a field it announces but does not carry',
   future[future.length - 5] |= 128;
   assert.deepEqual(parseServerInviteLink(`monky://#~${future.toString('base64url')}`),
     { ok: true, invite: { v: 1, host: '203.0.113.7', port: 3000, tls: true } });
+});
+
+test('an owner link carries its claim after every other field and still opens the server in apps released before it', () => {
+  const real = () => generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }).toString('hex');
+  const ownerClaim = '0123456789abcdef0123456789abcdef';
+  const cases: ServerInvite[] = [
+    { v: 1, host: 'localhost', port: 3000 },
+    { v: 1, host: '203.0.113.7', port: 3000, name: 'Casa', password: 'senha', serverKey: real() },
+    { v: 1, host: 'monky.example.com', port: 443, name: 'Proxy', serverKey: real(), tls: true, channelId: 'a'.repeat(128), eventId: 'event-1' },
+    { v: 1, host: '10.0.0.2', port: 3001, name: 'ç'.repeat(90), password: 'x'.repeat(600), channelId: 'general', tls: true },
+  ];
+  for (const invite of cases) {
+    const claimed = { ...invite, ownerClaim };
+    for (const link of [createServerInviteLink(claimed), createServerInviteAppLink(claimed), createServerInviteLink(claimed, 'en')]) {
+      assert.deepEqual(parseServerInviteLink(link), { ok: true, invite: claimed }, link);
+      // Older apps skip the unknown bit and keep every field they know.
+      assert.deepEqual(parseBeforeOwnerLinks(link), { ok: true, invite: beforeOwnerLinksSchema.parse(invite) }, link);
+      const { channelId: _channel, ...beforeChannels } = invite;
+      assert.deepEqual(parseBeforeChannelLinks(link), { ok: true, invite: beforeChannelLinksSchema.parse(beforeChannels) }, link);
+    }
+    // And links made before owner links keep opening here.
+    assert.deepEqual(parseServerInviteLink(createServerInviteLink(invite)), { ok: true, invite });
+  }
+  for (const wrong of ['0123456789ABCDEF0123456789ABCDEF', '0123', 'g'.repeat(32), '0'.repeat(34)]) {
+    assert.throws(() => createServerInviteLink({ v: 1, host: 'localhost', port: 3000, ownerClaim: wrong }), wrong);
+  }
+});
+
+test('an owner claim the extension announces must be carried whole', () => {
+  const link = createServerInviteAppLink({ v: 1, host: '203.0.113.7', port: 3000, ownerClaim: 'ab'.repeat(16) });
+  const bytes = Buffer.from(link.slice('monky://#~'.length), 'base64url');
+  // claim (16) | flags | fields length | "M" "K" | version: a field list shorter than the claim it announces.
+  const forged = Buffer.concat([bytes.subarray(0, bytes.length - 21), bytes.subarray(bytes.length - 20)]);
+  forged[forged.length - 4] = 15;
+  assert.deepEqual(parseServerInviteLink(`monky://#~${forged.toString('base64url')}`), { ok: false, reason: 'invalid' });
+});
+
+test('AUTH_CONNECT carries an owner claim only in the invitation format, and owner-claim is offered to people only', () => {
+  const connect = { protocolVersion: 41, publicKey: 'ab'.repeat(44), nickname: 'Dono' };
+  assert.equal(authConnectSchema.parse({ ...connect, ownerClaim: 'ab'.repeat(16) }).ownerClaim, 'ab'.repeat(16));
+  assert.equal(authConnectSchema.parse(connect).ownerClaim, undefined);
+  for (const ownerClaim of ['AB'.repeat(16), 'ab'.repeat(15), 'ab'.repeat(17), 7]) {
+    assert.equal(authConnectSchema.safeParse({ ...connect, ownerClaim }).success, false, String(ownerClaim));
+  }
+  assert.ok((PROTOCOL_FEATURES as readonly string[]).includes(OWNER_CLAIM_FEATURE));
+  assert.ok(!(BOT_PROTOCOL_FEATURES as readonly string[]).includes(OWNER_CLAIM_FEATURE));
 });

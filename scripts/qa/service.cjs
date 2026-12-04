@@ -89,6 +89,30 @@ async function startServer() {
       }
       return { members: (await users.listAll()).length };
     };
+    // Custom roles held by seeded members, so role submenus and role names have something to show.
+    const seedRoles = async () => {
+      assert.equal(config.scenario, 'connected');
+      const db = server.dbConn.getDb();
+      const users = new SqliteUserRepository(db);
+      const roles = new SqliteRoleRepository(db);
+      const position = (await roles.listAll()).length;
+      const fixtures = [
+        { name: 'QA Moderador', color: '#507DBC', holder: 'QA Ana' },
+        { name: 'QA Convidado', color: '#5A9367', holder: 'QA Bruno' },
+      ];
+      for (const [index, fixture] of fixtures.entries()) {
+        if (await roles.findByName(fixture.name)) continue;
+        const id = randomUUID();
+        await roles.create({
+          id, name: fixture.name, color: fixture.color, permissions: 0,
+          position: position + index, isDefault: false, createdAt: Date.now(),
+        });
+        const holder = await users.findByNickname(fixture.holder);
+        assert.ok(holder, `Seed ${fixture.holder} before its role.`);
+        await roles.assignRole(holder.id, id);
+      }
+      return { roles: (await roles.listAll()).filter(role => !role.isDefault).length };
+    };
     const seedEmptyForum = async () => {
       assert.equal(config.scenario, 'empty-forum');
       const names = Array.from({ length: 19 }, (_, index) => `QA Usuario ${String(index + 1).padStart(2, '0')}`);
@@ -257,6 +281,7 @@ async function startServer() {
       ready: { port, name: `Monky QA ${config.scenario}`, protocol: shared.PROTOCOL_VERSION },
       snapshot: () => server.getStats(),
       seedMembers,
+      seedRoles,
       seedEmptyForum,
       seedForum,
       seedLiveForm,
@@ -402,6 +427,7 @@ process.on('message', message => {
     if (message.type === 'qa-ping') value = { alive: !!service && !stopping };
     else if (message.type === 'qa-snapshot' && service) value = await service.snapshot();
     else if (message.type === 'qa-seed-members' && service?.seedMembers) value = await service.seedMembers(message.value);
+    else if (message.type === 'qa-seed-roles' && service?.seedRoles) value = await service.seedRoles();
     else if (message.type === 'qa-seed-empty-forum' && service?.seedEmptyForum) value = await service.seedEmptyForum();
     else if (message.type === 'qa-seed-forum' && service?.seedForum) value = await service.seedForum(message.value);
     else if (message.type === 'qa-seed-live-form' && service?.seedLiveForm) value = await service.seedLiveForm(message.value);

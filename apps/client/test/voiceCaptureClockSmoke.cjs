@@ -40,6 +40,11 @@ if (!process.versions.electron) {
         name: 'voice-clock-fixture',
         configureServer(server) {
           server.middlewares.use((request, response, next) => {
+            if (request.url === '/__speech_fixture__') {
+              response.setHeader('Content-Type', 'audio/wav');
+              response.end(fs.readFileSync(path.join(__dirname, 'fixtures', 'speech-vad.wav')));
+              return;
+            }
             if (request.url !== '/__voice_clock__') return next();
             response.setHeader('Content-Type', 'text/html');
             response.end('<!doctype html><html><body></body></html>');
@@ -60,7 +65,7 @@ if (!process.versions.electron) {
     });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('console-message', ({ message }) => {
-      if (message.startsWith('[voice clock]')) console.log(message);
+      if (message.startsWith('[voice clock]') || /speech|Speech|onnx|ONNX/.test(message)) console.log(message);
     });
     timeout = setTimeout(() => { console.error('Voice capture clock smoke timed out'); void finish(1); }, 120_000);
     await window.loadURL(`http://127.0.0.1:${address.port}/__voice_clock__`);
@@ -71,6 +76,26 @@ if (!process.versions.electron) {
       true,
     );
     console.log(`Voice capture clock smoke: ${checks} checks passed`);
+    const { build } = await import('vite');
+    const offlineRoot = path.join(app.getPath('userData'), 'offline');
+    await build({
+      configFile: path.join(clientRoot, 'vite.config.ts'), root: clientRoot, logLevel: 'error',
+      build: {
+        outDir: offlineRoot, emptyOutDir: true,
+        rollupOptions: { input: path.join(__dirname, 'fixtures', 'speechOffline.html') },
+      },
+    });
+    const external = [];
+    window.webContents.session.webRequest.onBeforeRequest(
+      { urls: ['http://*/*', 'https://*/*'] },
+      (details, callback) => { external.push(details.url); callback({ cancel: true }); },
+    );
+    await window.loadFile(path.join(offlineRoot, 'test', 'fixtures', 'speechOffline.html'));
+    const probability = await window.webContents.executeJavaScript('window.speechOfflineReady', true);
+    if (!Number.isFinite(probability) || probability >= 0.5 || external.length) {
+      throw new Error(`Offline WASM inference failed: ${probability}, external requests: ${external.join(', ')}`);
+    }
+    console.log('Offline speech detection: bundled file:// model, WASM, module and silence inference passed');
     await finish(0);
   }).catch(async error => { console.error(error); await finish(1); });
 }
@@ -92,6 +117,7 @@ async function runVoiceCaptureClockSmoke() {
   settings.selectedMicrophoneId = '';
   voice.currentVoiceChannelId = 'clock-room';
   voice.isMuted = voice.isDeafened = voice.serverMuted = voice.serverDeafened = false;
+  audio.init();
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   /** Fraction of real time delivered by `track`, and by the processing context's clock, over `ms`. */
@@ -186,6 +212,141 @@ async function runVoiceCaptureClockSmoke() {
   } finally {
     window.MediaStreamTrackGenerator = Generator;
   }
+  settings.noiseSuppressionMode = 'off';
+  settings.speechDetectionEnabled = true;
+  await audio.startMicrophone();
+  const smartOutput = audio.getLocalAudioStream().getAudioTracks()[0];
+  console.log('[voice clock] smart microphone ready');
+  const smartRate = await measure(smartOutput, audio.audioContext, 2000);
+  check(smartRate.delivered > 0.95 && smartRate.delivered < 1.05,
+    'Smart detection keeps fixed, microphone-paced chunks');
+  const smartSent = await measureSent(smartOutput, 2000);
+  console.log('[voice clock] smart RTP measurement complete');
+  check(smartSent > 0.95 && smartSent < 1.05, 'WebRTC accepts all chunks from smart voice capture');
+  const { appEvents } = await import('/core/EventBus.ts');
+  const liveChain = audio.chain;
+  const originalGate = liveChain.setGate.bind(liveChain);
+  const gateCalls = [];
+  liveChain.setGate = open => { gateCalls.push(open); originalGate(open); };
+  try {
+    voice.currentVoiceChannelId = 'clock-next-room';
+    appEvents.emit('voice.channel_changed');
+    check(gateCalls.includes(false) && voice.microphoneOpen,
+      'Moving an open smart microphone to another room discards the old buffered window');
+  } finally {
+    liveChain.setGate = originalGate;
+    voice.currentVoiceChannelId = 'clock-room';
+    appEvents.emit('voice.channel_changed');
+  }
+  audio.stopMicrophone();
+  settings.speechDetectionEnabled = false;
+
+  // Real speech through both production gates, using a locally synthesized, non-personal fixture.
+  const { createMicrophoneChain } = await import('/core/voiceCapture/microphoneChain.ts');
+  for (const fallback of [false, true]) {
+    console.log(`[voice clock] quiet speech fixture: ${fallback ? 'webaudio' : 'worker'}`);
+    const context = new NativeAudioContext({ sampleRate: 48000 });
+    const decoded = await context.decodeAudioData(await (await fetch('/__speech_fixture__')).arrayBuffer());
+    const input = context.createBuffer(1, decoded.length + 96000, 48000);
+    const data = input.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = 0.003 * Math.sin(2 * Math.PI * 80 * i / 48000);
+    const speech = decoded.getChannelData(0);
+    for (let i = 0; i < speech.length; i++) data[48000 + i] += speech[i] * 0.15;
+    const source = context.createBufferSource();
+    source.buffer = input;
+    const destination = context.createMediaStreamDestination();
+    const sustain = context.createConstantSource();
+    sustain.offset.value = 0;
+    sustain.connect(destination);
+    sustain.start();
+    source.connect(destination);
+    if (fallback) delete window.MediaStreamTrackGenerator;
+    let failed = false;
+    const chain = createMicrophoneChain(destination.stream, {
+      volume: 100, gate: true, speechDetection: true, onFailure: () => { failed = true; },
+    });
+    window.MediaStreamTrackGenerator = Generator;
+    let reader;
+    try {
+      await chain.start(fallback ? 'rnnoise' : 'off');
+      console.log('[voice clock] speech fixture model ready');
+      check(chain.pipeline === (fallback ? 'webaudio' : 'worker'), 'The intended production capture path is used');
+      reader = new MediaStreamTrackProcessor({ track: chain.output.getAudioTracks()[0] }).readable.getReader();
+      await context.resume();
+      await chain.context.resume();
+      source.start();
+      let count = 0;
+      let speechEnergy = 0;
+      let leadingEnergy = 0;
+      let trailingEnergy = 0;
+      const wanted = input.length + 48000;
+      while (count < wanted) {
+        const { value, done } = await reader.read();
+        if (done) throw new Error('Speech fixture output ended early');
+        const samples = new Float32Array(value.numberOfFrames);
+        value.copyTo(samples, { planeIndex: 0, format: 'f32-planar' });
+        if (!fallback) check(samples.length === 480, 'Smart capture always emits exactly 10 ms chunks');
+        value.close();
+        for (const sample of samples) {
+          if (count < 24000) leadingEnergy += sample * sample;
+          if (count > wanted - 24000) trailingEnergy += sample * sample;
+          speechEnergy += sample * sample;
+          count++;
+        }
+      }
+      console.log(`[voice clock] speech fixture captured: energy ${speechEnergy}, leading ${leadingEnergy}, trailing ${trailingEnergy}`);
+      check(!failed, 'The real WASM model processes speech without a fallback or worker failure');
+      check(speechEnergy > 0.05, `Quiet speech survives intelligent gating (${speechEnergy})`);
+      check(leadingEnergy < 1e-8 && trailingEnergy < 1e-8, 'Non-speech fan noise is gated before and after the utterance');
+      chain.setGate(false);
+      chain.setGate(true);
+      for (let i = 0; i < 30; i++) {
+        const { value } = await reader.read();
+        const samples = new Float32Array(value.numberOfFrames);
+        value.copyTo(samples, { planeIndex: 0, format: 'f32-planar' });
+        value.close();
+        check(samples.every(sample => Math.abs(sample) < 1e-6), 'Permission reset cannot replay the buffered utterance');
+      }
+    } finally {
+      await reader?.cancel();
+      chain.destroy();
+      source.disconnect();
+      sustain.stop();
+      sustain.disconnect();
+      destination.stream.getTracks().forEach(track => track.stop());
+      await context.close();
+    }
+  }
   window.AudioContext = NativeAudioContext;
+  // A failed neural model must stop capture, not silently reopen the old level gate.
+  const { loadSpeechAssets } = await import('/audio/speechAssets.ts');
+  const assets = await loadSpeechAssets();
+  const model = assets.model;
+  settings.speechDetectionEnabled = false;
+  settings.noiseSuppressionMode = 'off';
+  await audio.startMicrophone();
+  try {
+    const cancelled = new AbortController();
+    const selection = audio.setSpeechDetection(true, cancelled.signal);
+    cancelled.abort();
+    let aborted = false;
+    try { await selection; }
+    catch (error) { aborted = error.name === 'AbortError'; }
+    check(aborted && voice.microphoneOpen && !audio.speechDetection,
+      'Closing settings during activation cancels the selection and restores the previous live microphone');
+    assets.model = new ArrayBuffer(8);
+    let rejected = false;
+    try { await audio.setSpeechDetection(true); }
+    catch { rejected = true; }
+    check(rejected && !voice.microphoneOpen && !audio.getLocalAudioStream().getAudioTracks()[0].enabled,
+      'A corrupt model rejects activation and closes transmission without a level-based fallback');
+    check(voice.currentVoiceChannelId === 'clock-room', 'Detector failure preserves the listening session');
+    assets.model = model;
+    await audio.setSpeechDetection(false);
+    check(voice.microphoneOpen, 'Explicitly disabling the failed detector restores the original level-based mode');
+  } finally {
+    assets.model = model;
+    audio.stopMicrophone();
+  }
   return checks;
 }

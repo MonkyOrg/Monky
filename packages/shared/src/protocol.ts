@@ -13,6 +13,8 @@ import type { SfuDtlsParameters, SfuMediaAppData } from './validators.js';
 export enum ProtocolErrorCode {
   IDENTITY_BANNED = 'IDENTITY_BANNED',
   GUEST_OWNER_REQUIRED = 'GUEST_OWNER_REQUIRED',
+  /** The owner link (owner-claim) is wrong, already used, or the server already has an owner. */
+  OWNER_CLAIM_INVALID = 'OWNER_CLAIM_INVALID',
   AUTH_INVALID_PASSWORD = 'AUTH_INVALID_PASSWORD',
   NICKNAME_ALREADY_EXISTS = 'NICKNAME_ALREADY_EXISTS',
   NICKNAME_INVALID = 'NICKNAME_INVALID',
@@ -478,6 +480,13 @@ export interface AuthConnectPayload {
    * directly, skipping the nonce/signature handshake.
    */
   botToken?: string;
+  /**
+   * The secret of an owner link (owner-claim): 32 lowercase hex digits. While the
+   * server has no owner and keeps this secret's hash, it makes this identity the
+   * owner, once; otherwise the sign-in is refused with OWNER_CLAIM_INVALID.
+   * Servers that predate it drop the field and admit an ordinary member.
+   */
+  ownerClaim?: string;
 }
 
 export interface AuthChallengePayload {

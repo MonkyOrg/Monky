@@ -63,6 +63,7 @@ function savedSettings(store: SettingsStore) {
     screenFormat: store.screenFormat,
     screenCaptureGpuPriority: store.screenCaptureGpuPriority,
     vadSensitivity: store.vadSensitivity,
+    speechDetectionEnabled: store.speechDetectionEnabled,
     inputVolume: store.inputVolume,
     outputVolume: store.outputVolume,
     navigationSidebarHidden: store.navigationSidebarHidden,
@@ -240,6 +241,7 @@ function restoreBotLocalePreferences(value: unknown): Record<string, BotLocale> 
 }
 
 export class SettingsStore {
+  public speechDetectionEnabled = false;
   public qualityPreset: QualityPresetType = 'NORMAL';
   public screenEncodingMode: ScreenEncodingMode = 'hardware';
   public screenEncodingStrategy: ScreenEncodingStrategy = 'automatic';
@@ -490,6 +492,7 @@ export class SettingsStore {
         this.discordWebEnabled = parsed.discordWebEnabled !== false;
         this.discordWebBackground = parsed.discordWebBackground === true;
         this.noiseSuppressionMode = restoreNoiseSuppressionMode(parsed.noiseSuppressionMode, parsed.noiseSuppressionEnabled);
+        this.speechDetectionEnabled = parsed.speechDetectionEnabled === true;
         this.lastNoiseSuppressionMode = isNoiseSuppressionMode(parsed.lastNoiseSuppressionMode) && parsed.lastNoiseSuppressionMode !== 'off'
           ? parsed.lastNoiseSuppressionMode : this.noiseSuppressionMode === 'off' ? 'rnnoise' : this.noiseSuppressionMode;
         this.advancedAudioOutputs = parsed.advancedAudioOutputs === true;

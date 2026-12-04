@@ -1,5 +1,5 @@
 import {
-  SECRET_PASSWORD_MIN_LENGTH, SecretEnvelopeError, openSecretEnvelope, sealSecretEnvelope,
+  SECRET_PASSWORD_MIN_LENGTH, SecretEnvelopeError, openSecretEnvelope,
   type SecretEnvelopeErrorCode, type SecretEnvelopeKind,
 } from '@monky/shared';
 import { t, type TranslationKey } from '../../i18n';
@@ -34,14 +34,6 @@ const MESSAGES: Record<SecretEnvelopeKind, Record<SecretEnvelopeErrorCode, Trans
 export function secretEnvelopeError(error: unknown, kind: SecretEnvelopeKind): Error {
   if (!(error instanceof SecretEnvelopeError)) return error instanceof Error ? error : new Error(String(error));
   return new Error(t(MESSAGES[kind][error.code], { min: String(SECRET_PASSWORD_MIN_LENGTH) }));
-}
-
-export async function sealWebBackup(contents: string, password: string): Promise<string> {
-  try {
-    return await sealSecretEnvelope(contents, password, 'backup');
-  } catch (error) {
-    throw secretEnvelopeError(error, 'backup');
-  }
 }
 
 export async function openWebBackup(payload: string, password: string): Promise<string> {

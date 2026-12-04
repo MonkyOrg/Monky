@@ -25,7 +25,7 @@ function errorText(error: unknown): string {
  * right after creating one, the person is urged to export a copy. The profile
  * step offers it inline; this dialog is for when that step is skipped.
  */
-export async function offerWebBackup(clientId: string): Promise<void> {
+export async function offerWebBackup(): Promise<void> {
   const exportNow = await showConfirm({
     title: t('identity.webBackupTitle'),
     message: t('identity.webBackupMessage'),
@@ -33,7 +33,7 @@ export async function offerWebBackup(clientId: string): Promise<void> {
     cancelLabel: t('identity.webBackupLater'),
     variant: 'info',
   });
-  if (exportNow) await showIdentityExportDialog(clientId);
+  if (exportNow) await showIdentityExportDialog();
 }
 
 export interface IdentityOnboardingResult {
@@ -147,7 +147,7 @@ export function showIdentityOnboarding(
                 ${t('identity.unreadableRetry')}
               </button>
               <button type="button" id="btn-onboard-import" class="btn btn-secondary identity-welcome-action">
-                <span class="material-symbols-outlined md-20" aria-hidden="true">qr_code_scanner</span>
+                <span class="material-symbols-outlined md-20" aria-hidden="true">upload_file</span>
                 ${t('identity.onboardingImport')}
               </button>
               <button type="button" id="btn-onboard-create" class="btn btn-secondary identity-welcome-action">
@@ -175,7 +175,7 @@ export function showIdentityOnboarding(
               ${t('identity.onboardingCreate')}
             </button>
             <button type="button" id="btn-onboard-import" class="btn btn-secondary identity-welcome-action">
-              <span class="material-symbols-outlined md-20" aria-hidden="true">qr_code_scanner</span>
+              <span class="material-symbols-outlined md-20" aria-hidden="true">upload_file</span>
               ${t('identity.onboardingImport')}
             </button>
             <button type="button" id="btn-onboard-guest" class="btn btn-secondary identity-welcome-guest">${t('identity.guestAction')}</button>

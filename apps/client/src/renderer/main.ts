@@ -247,11 +247,11 @@ class App {
     // reach whoever enters next.
     if (identityStatus.state === 'missing') forgetAccountData();
 
-    let webBackupClientId: string | undefined;
+    let webBackup = false;
     if (!connectionStore.hasIdentity) {
       const { identity, offerBackup } = await showIdentityOnboarding(this.appContainer, identityStatus, () => this.signalRendererReady());
       connectionStore.setIdentity(identity);
-      if (offerBackup) webBackupClientId = identity.clientId;
+      webBackup = offerBackup;
       // Monky always runs maximized once an identity exists; only the compact
       // first-launch identity card is shown in the smaller window.
       void window.api?.maximize?.().catch(() => clientLog.warn('APP', 'Could not maximize after choosing an identity'));
@@ -266,9 +266,9 @@ class App {
 
     connectionStore.loadUserProfile();
     if (!hasValidLocalProfile()) {
-      await showIdentityProfileStep(this.appContainer, { webBackupClientId });
-    } else if (webBackupClientId) {
-      void offerWebBackup(webBackupClientId);
+      await showIdentityProfileStep(this.appContainer, { webBackup });
+    } else if (webBackup) {
+      void offerWebBackup();
     }
 
     this.setupGlobalEventListeners();

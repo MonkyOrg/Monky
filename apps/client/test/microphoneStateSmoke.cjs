@@ -165,8 +165,9 @@ async function runMicrophoneStateSmoke() {
     settings.inputMode = 'push_to_talk';
     appEvents.emit('settings.updated');
     state(false, false, 'PTT starts closed');
-    check(audio.chain.gateOpen === true, 'push-to-talk leaves transmission to the key, not to voice detection');
+    check(audio.chain.gateOpen === false, 'PTT starts with its permission gate closed, discarding buffered audio');
     audio.handlePttState(true);
+    check(audio.chain.gateOpen === true, 'PTT press opens transmission without waiting for voice detection');
     state(true, true, 'PTT press opens input and output tracks');
     check(voice.isSpeaking, 'PTT speech becomes active only after the media gate opens');
     check(audio.rawMicStream.getAudioTracks().every((track) => track.enabled), 'raw input enabled');

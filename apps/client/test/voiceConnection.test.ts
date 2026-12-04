@@ -312,6 +312,43 @@ test('decoded microphone VAD stays per-peer, takes precedence over RTP and retai
   assert.equal(manager.get('talking')?.isSpeaking, false);
 });
 
+test('remote activity shows quiet transmitted sound without a published flag, but not decoder silence', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const manager = new ParticipantManager();
+  manager.reconcileVoiceChannel('room', [participant('decoded'), participant('rtp')]);
+  let level = 0;
+  const receiver = {
+    track: { readyState: 'live' } satisfies Pick<MediaStreamTrack, 'readyState'>,
+    getStats: async () => audioStats(level),
+  };
+  const monitor = new RemoteVadMonitor(() => manager, id => id === 'decoded' ? level : null);
+  t.after(() => monitor.cleanupAll());
+  for (const id of ['decoded', 'rtp']) monitor.setupRemoteReceiverVad(id, () => receiver);
+  const tick = async () => { t.mock.timers.tick(150); await Promise.resolve(); };
+  const expectSpeaking = (expected: boolean) => {
+    for (const id of ['decoded', 'rtp']) assert.equal(manager.get(id)?.isSpeaking, expected, id);
+  };
+  for (const quietSound of [0.009, 0.001, 1 / 32768, 0.000001]) {
+    level = quietSound;
+    await tick();
+    expectSpeaking(true);
+    level = 0;
+    for (let i = 0; i < 3; i++) await tick();
+    expectSpeaking(true);
+    await tick();
+    expectSpeaking(false);
+  }
+  level = 1e-10;
+  await tick();
+  expectSpeaking(false);
+  for (const id of ['decoded', 'rtp']) {
+    manager.updateVoiceState({ ...participant(id).voiceState, isMuted: true });
+  }
+  level = 0.001;
+  await tick();
+  expectSpeaking(false);
+});
+
 test('SFU health badges are visible to local users, remote users and observers, independently of signaling', () => {
   const manager = new ParticipantManager();
   for (const health of ['connecting', 'connected', 'reconnecting', 'failed', 'idle'] satisfies VoiceConnectionHealth[]) {

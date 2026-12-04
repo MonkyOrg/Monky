@@ -1310,6 +1310,38 @@ async function responsiveShellSmoke(width, height, mobile) {
     flip.click();
     await frame();
     check(flips === 1 && !document.querySelector('.stage-focused-main'), 'tapping the flip swaps the camera without focusing the tile');
+    // The own camera's gear, like a screen's: which camera, mirrored or not, its effects and a turn for this viewer.
+    const realSetEffects = videoService.setCameraEffects;
+    const effectPatches = [];
+    videoService.setCameraEffects = async patch => { effectPatches.push(patch); };
+    const cameraGear = ownCameraTile().querySelector('.stage-card-menu-button');
+    cameraGear.click();
+    const cameraMenu = ownCameraTile().querySelector('.stage-card-menu');
+    await until(() => cameraMenu.matches(':popover-open'), 'The camera gear did not open its options');
+    const deviceRow = cameraMenu.querySelector('.stage-camera-device-button');
+    await until(() => deviceRow?.querySelector('.stage-card-menu-value').textContent === t('audioDevices.systemDefault'),
+      'The camera row did not name the chosen camera');
+    deviceRow.click();
+    const deviceList = cameraMenu.querySelector('.stage-camera-device-menu');
+    await until(() => !deviceList.hidden && deviceList.querySelector('[data-camera-device=""]')?.getAttribute('aria-pressed') === 'true',
+      'The camera list did not unfold with the chosen camera checked');
+    cameraMenu.querySelector('.stage-camera-mirror-toggle').closest('.stage-card-menu-switch').querySelector('.stage-card-menu-label').click();
+    await frame();
+    check(effectPatches.length === 1 && effectPatches[0].mirror === true, 'the whole mirror row mirrors the camera');
+    check(cameraMenu.querySelector('[data-camera-effects] .stage-card-menu-label')?.textContent === t('cameraEffects.title'),
+      'the camera options lead to its effects');
+    const cameraTurn = cameraMenu.querySelector('[data-screen-rotate]');
+    const cameraTile = ownCameraTile();
+    cameraTurn.click();
+    check(cameraTile.querySelector('video').dataset.screenRotation === '90' && cameraTurn.getAttribute('aria-pressed') === 'true'
+      && cameraMenu.matches(':popover-open') && ownCameraTile() === cameraTile,
+    'turning the camera rotates its picture in place and keeps the options open: ' + JSON.stringify({
+      rotation: cameraTile.querySelector('video')?.dataset.screenRotation, pressed: cameraTurn.getAttribute('aria-pressed'),
+      open: cameraMenu.matches(':popover-open'), kept: ownCameraTile() === cameraTile, focused: !!document.querySelector('.stage-focused-main'),
+    }));
+    for (let turn = 0; turn < 3; turn++) cameraTurn.click();
+    cameraGear.click();
+    videoService.setCameraEffects = realSetEffects;
     document.querySelector('[data-compact-call-options]').click();
     await until(() => !!document.querySelector('.compact-call-sheet'), 'Call options did not open');
     check(![...document.querySelectorAll('.compact-call-sheet .material-symbols-outlined')].some(icon => icon.textContent === 'flip_camera_ios'),

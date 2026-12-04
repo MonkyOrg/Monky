@@ -169,7 +169,7 @@ instalação continuam inalterados. Nada é copiado do perfil instalado.
 
 | Cenário | O que já fica preparado | O que não é pulado |
 |---|---|---|
-| `connected` (padrão) | Identidade nova, autenticação como primeiro administrador, canais e mensagem de exemplo | A funcionalidade que será exercitada no chat |
+| `connected` (padrão) | Identidade nova, autenticação como primeiro administrador, canais, mensagem de exemplo e os cargos personalizados `QA Moderador` (QA Ana) e `QA Convidado` (QA Bruno) | A funcionalidade que será exercitada no chat |
 | `empty-forum` | Fórum e chat vazios, 20 membros incluindo você, 10 cargos incluindo os padrões e eventos habilitados | Busca sem threads e rolagem de membros/cargos na visibilidade privada |
 | `server-settings` | O mesmo, com Geral nas configurações reais aberto | Alterar/aplicar configurações |
 | `voice` | Usuário mutado, dispositivos sintéticos e segundo participante SDK por P2P real | Teste de voz; a fixture é identificada e não simula música de produção |
@@ -191,6 +191,7 @@ npm run qa -- music --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --smoke
 npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projetos\MonkyBot"
+npm run qa -- connected --two-clients --in-voice
 ```
 
 `--bot=fixture` é uma fixture SDK claramente identificada, nunca substituição do
@@ -224,6 +225,11 @@ janelas para testar `/browser`: o invocador controla o site e o outro vê a imag
 sem controle remoto. O launcher não executa o comando nem concede consentimento
 local. Fechar uma janela deixa a outra aberta para verificar a retirada do host;
 fechar ambas ou usar `Ctrl+C` encerra o servidor e o bot e apaga os dois perfis.
+
+`--in-voice` (só com `connected`) coloca cada instância na primeira sala de voz,
+com o microfone mutado, antes do **QA_READY**. Assim as ações que só existem na
+chamada (expulsar ou mover alguém, chamar a atenção, volume por pessoa) já ficam
+prontas para testar. Com `--two-clients`, dono e membro ficam na mesma chamada.
 
 Aguarde **QA_READY**, não apenas a abertura da janela. O launcher confere que a
 janela está visível no modo interativo e oculta em `--smoke`. Servidor, autenticação,
