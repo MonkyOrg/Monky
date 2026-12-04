@@ -5,6 +5,7 @@ import { createNoiseSuppressor, destroyNoiseSuppressor, type NoiseSuppressorNode
 import { captureMicrophone } from './mediaDeviceRecovery';
 import type { NoiseSuppressionMode } from '../utils/audioPreferences';
 import { isVoiceActive, speechLevel, VAD_SENSITIVITY_MAX, vadSensitivity } from '../audio/voiceActivity';
+import { SmartVoiceGate } from '../audio/SmartVoiceGate';
 
 interface MeterSubscriber {
   meter: HTMLElement;
@@ -41,6 +42,12 @@ class MicrophoneLevelMeter {
   private cloned = false;
   private ready = false;
   private starting = false;
+  private speech: SmartVoiceGate | null = null;
+  private speechEnabled = false;
+
+  private wantsSpeech(): boolean {
+    return settingsStore.speechDetectionEnabled && settingsStore.inputMode === 'voice_activity';
+  }
 
   public bind(meter: HTMLElement, error?: MeterSubscriber['error'], streamChanged?: MeterSubscriber['streamChanged']): () => void {
     const fill = meter.querySelector<HTMLElement>('.vad-meter-fill');
@@ -52,7 +59,8 @@ class MicrophoneLevelMeter {
       const refresh = () => this.restart();
       this.unbind = [
         appEvents.on('settings.updated', () => {
-          if (this.deviceId === settingsStore.selectedMicrophoneId && this.mode === settingsStore.noiseSuppressionMode) return;
+          if (this.deviceId === settingsStore.selectedMicrophoneId && this.mode === settingsStore.noiseSuppressionMode
+            && this.speechEnabled === this.wantsSpeech()) return;
           this.deviceId = settingsStore.selectedMicrophoneId;
           this.mode = settingsStore.noiseSuppressionMode;
           this.restart();
@@ -108,6 +116,8 @@ class MicrophoneLevelMeter {
     this.removeEnded?.();
     this.removeEnded = null;
     this.source?.disconnect();
+    this.speech?.destroy();
+    this.speech = null;
     this.analyser?.disconnect();
     destroyNoiseSuppressor(this.suppressor);
     this.suppressor = null;
@@ -138,6 +148,7 @@ class MicrophoneLevelMeter {
     if (!this.subscribers.size) return;
     const generation = this.generation;
     this.mode = settingsStore.noiseSuppressionMode;
+    this.speechEnabled = this.wantsSpeech();
     this.borrowed = audioProcessor.getRawMicrophoneStream();
     this.cloned = this.canClone(this.borrowed);
     this.starting = true;
@@ -179,6 +190,21 @@ class MicrophoneLevelMeter {
       }
       this.suppressor = suppressor;
       this.destination = this.context.createMediaStreamDestination();
+      if (this.speechEnabled) {
+        const speech = await SmartVoiceGate.create(this.context, () => {
+          if (generation !== this.generation) return;
+          this.release();
+          this.notify(new Error('Microphone preview speech detection failed'));
+        });
+        if (generation !== this.generation) {
+          speech.destroy();
+          return;
+        }
+        this.speech = speech;
+        this.source.connect(speech.node, 0, 1);
+        speech.node.connect(this.destination);
+        speech.setPermission(true);
+      }
       if (suppressor) {
         suppressor.onprocessorerror = () => {
           if (generation !== this.generation) return;
@@ -187,10 +213,10 @@ class MicrophoneLevelMeter {
         };
         this.source.connect(suppressor);
         suppressor.connect(this.analyser);
-        suppressor.connect(this.destination);
+        suppressor.connect(this.speech?.node ?? this.destination);
       } else {
         this.source.connect(this.analyser);
-        this.source.connect(this.destination);
+        this.source.connect(this.speech?.node ?? this.destination);
       }
       this.stream = this.destination.stream;
       // No connection to context.destination: only the opt-in loopback can play this stream.
@@ -217,14 +243,17 @@ class MicrophoneLevelMeter {
         }
         this.analyser.getByteFrequencyData(buffer);
         const level = speechLevel(buffer);
-        const active = isVoiceActive(level, settingsStore.vadSensitivity);
+        const active = this.speech ? this.speech.active : isVoiceActive(level, settingsStore.vadSensitivity);
         const threshold = `${vadSensitivity(settingsStore.vadSensitivity) / VAD_SENSITIVITY_MAX * 100}%`;
         for (const { fill, meter } of this.subscribers) {
           fill.style.width = `${Math.min(100, (level.peak / 255) * 100)}%`;
           fill.classList.toggle('active', active);
           meter.setAttribute('aria-valuenow', String(Math.round((level.peak / 255) * 100)));
           const line = meter.querySelector<HTMLElement>('.vad-meter-threshold');
-          if (line) line.style.left = threshold;
+          if (line) {
+            line.style.left = threshold;
+            line.hidden = this.speechEnabled;
+          }
         }
         this.raf = requestAnimationFrame(loop);
       };

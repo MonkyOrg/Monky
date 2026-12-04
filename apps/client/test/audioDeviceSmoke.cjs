@@ -177,6 +177,18 @@ if (require.main === module || process.argv[1] === __filename) {
         }
         await window.webContents.executeJavaScript('window.cleanupAudioDevicePreview()', true);
       }
+      if (process.argv.includes('--screenshots')) {
+        window.setContentSize(1000, 720);
+        await window.webContents.executeJavaScript(`import('/views/SettingsModal.ts').then(({ settingsModal }) => settingsModal.open('voice_video'))`, true);
+        for (const section of ['speech-detection', 'noise-suppression']) {
+          await window.webContents.executeJavaScript(`document.querySelector('[data-section-target="${section}"]').click()`, true);
+          await new Promise(resolve => setTimeout(resolve, 300));
+          const file = path.join(clientRoot, 'dist-test', `voice-settings-${section}.png`);
+          fs.writeFileSync(file, (await window.webContents.capturePage()).toPNG());
+          console.log(`Screenshot: ${file}`);
+        }
+        await window.webContents.executeJavaScript(`import('/views/SettingsModal.ts').then(({ settingsModal }) => settingsModal.close())`, true);
+      }
       await finish(0);
     }).catch(async (error) => { console.error(error); await finish(1); });
   }

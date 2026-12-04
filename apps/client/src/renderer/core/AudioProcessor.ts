@@ -283,9 +283,11 @@ export class AudioProcessor {
       }
     };
     this.chain?.destroy();
+    this.speechDetection = settingsStore.speechDetectionEnabled && settingsStore.inputMode === 'voice_activity';
     const chain: MicrophoneChain = createMicrophoneChain(rawStream, {
       volume: settingsStore.inputVolume,
       gate: this.transmitsVoice(),
+      speechDetection: this.speechDetection,
       onFailure: () => this.handleProcessingFailure(chain),
     });
     this.chain = chain;
@@ -320,6 +322,13 @@ export class AudioProcessor {
     }
 
     const unbindSettings = appEvents.on('settings.updated', (update) => {
+      if (this.chain && settingsChanged(update, 'inputMode', 'speechDetectionEnabled')) {
+        void this.setSpeechDetection(settingsStore.speechDetectionEnabled).catch(error => {
+          if (error instanceof DOMException && error.name === 'AbortError') return;
+          clientLog.error('AUDIO', 'Speech detection could not be changed', { error: String(error) });
+          if (this.chain) this.handleProcessingFailure(this.chain);
+        });
+      }
       // Only the input mode and the key reach the global hook: a volume slider or a mute must not.
       if (!settingsChanged(update, 'inputMode', 'pttKey')) return;
       this.syncPttConfig();
@@ -338,6 +347,7 @@ export class AudioProcessor {
       sessionKey = voiceStore.voiceSessionKey;
       this.resetPttState();
       this.setSpeaking(false);
+      this.chain?.setGate(false);
       this.applyTrackEnabled();
     }));
 
@@ -517,7 +527,66 @@ export class AudioProcessor {
     }
     this.publishMicrophoneState();
     // A change of input mode moves the gate even when speaking did not change.
-    this.chain?.setGate(this.transmitsVoice());
+    this.chain?.setGate(enabled && this.transmitsVoice());
+  }
+
+  private speechDetection = false;
+  private speechDetectionGeneration = 0;
+
+  public async setSpeechDetection(enabled: boolean, signal?: AbortSignal): Promise<void> {
+    const desired = enabled && settingsStore.inputMode === 'voice_activity';
+    const generation = ++this.speechDetectionGeneration;
+    const chain = this.chain;
+    const raw = this.rawMicStream;
+    const mode = settingsStore.inputMode;
+    const captureGeneration = this.captureGeneration;
+    const isCurrent = (): boolean => generation === this.speechDetectionGeneration && this.chain === chain
+      && raw === this.rawMicStream && mode === settingsStore.inputMode && captureGeneration === this.captureGeneration;
+    const ensureCurrent = () => {
+      if (signal?.aborted || !isCurrent()) {
+        throw new DOMException('Speech detection selection was cancelled', 'AbortError');
+      }
+    };
+    ensureCurrent();
+    if (!chain) {
+      if (enabled) await (await import('../audio/SmartVoiceGate')).SmartVoiceGate.validate();
+      ensureCurrent();
+      return;
+    }
+    if (this.speechDetection === desired && !this.noiseProcessorFailed) return;
+    if (this.pendingDeviceSwitch || (!this.graphReady && !this.noiseProcessorFailed)) {
+      throw new Error('Microphone capture is changing');
+    }
+    const previousReady = this.graphReady;
+    const previousFailed = this.noiseProcessorFailed;
+    this.graphReady = false;
+    this.applyTrackEnabled();
+    try {
+      await chain.setSpeechDetection(desired);
+      ensureCurrent();
+      this.speechDetection = desired;
+      this.noiseProcessorFailed = false;
+      this.graphReady = true;
+      this.applyTrackEnabled();
+    } catch (error) {
+      if (signal?.aborted && isCurrent()) {
+        try {
+          await chain.setSpeechDetection(this.speechDetection);
+          if (isCurrent()) {
+            this.graphReady = previousReady;
+            this.noiseProcessorFailed = previousFailed;
+            this.applyTrackEnabled();
+          }
+        } catch (restoreError) {
+          if (isCurrent()) this.handleProcessingFailure(chain);
+          throw restoreError;
+        }
+        throw error;
+      }
+      ensureCurrent();
+      this.handleProcessingFailure(chain);
+      throw error;
+    }
   }
 
   public async setNoiseSuppression(mode: NoiseSuppressionMode, signal?: AbortSignal): Promise<void> {
@@ -618,6 +687,12 @@ export class AudioProcessor {
         return;
       }
 
+      if (this.speechDetection) {
+        silenceCounter = 0;
+        this.setSpeaking(this.chain?.speechActive ?? false);
+        return;
+      }
+
       if (isVoiceActive(speechLevel(dataArray), settingsStore.vadSensitivity)) {
         silenceCounter = 0;
         if (!this.isSpeaking) {
@@ -635,7 +710,7 @@ export class AudioProcessor {
 
   /** Voice activity transmits only while speaking; push-to-talk opens and closes the tracks themselves. */
   private transmitsVoice(): boolean {
-    return settingsStore.inputMode !== 'voice_activity' || this.isSpeaking;
+    return settingsStore.inputMode !== 'voice_activity' || this.speechDetection || this.isSpeaking;
   }
 
   private setSpeaking(speaking: boolean): void {
@@ -645,7 +720,7 @@ export class AudioProcessor {
       this.isSpeaking = active;
       appEvents.emit('local.speaking', active);
     }
-    this.chain?.setGate(this.transmitsVoice());
+    this.chain?.setGate(this.canActivateMicrophone() && voiceStore.microphoneOpen && this.transmitsVoice());
   }
 
   public setMuted(muted: boolean): void {

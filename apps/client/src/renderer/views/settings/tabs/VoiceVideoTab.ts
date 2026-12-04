@@ -16,6 +16,9 @@ import { renderLoadingSkeleton } from '../../../utils/loadingSkeleton';
 import { reportError } from '../../../utils/feedback';
 import { lockedAttributes, lockedBadge } from '../../../utils/desktopOnly';
 import { bindMasterVolumeControls, renderMasterVolumeControl } from '../../MasterVolumeControl';
+import { audioProcessor } from '../../../core/AudioProcessor';
+import { renderSwitch } from '../../../utils/formControls';
+import { renderSettingsCard, renderSettingsSection } from '../settingsLayout';
 
 export class VoiceVideoTab {
   private unbindVadMeter: (() => void) | null = null;
@@ -91,6 +94,14 @@ export class VoiceVideoTab {
         </div>
       </div>
 
+      ${renderSettingsSection({
+        id: 'speech-detection', icon: 'record_voice_over', label: t('settings.speechDetectionSection'),
+        content: renderSettingsCard({
+          icon: 'record_voice_over', title: t('settings.speechDetection'), titleId: 'speech-detection-title',
+          description: t('settings.speechDetectionDescription'),
+          control: renderSwitch({ id: 'speech-detection', labelledBy: 'speech-detection-title', checked: settingsStore.speechDetectionEnabled }),
+        }),
+      })}
       <!-- VAD Sensitivity Container -->
       <div id="container-vad-settings" data-settings-section="sensitivity" data-settings-label="${escapeHtml(t('settings.vadLabel'))}" class="form-group" style="display: ${settingsStore.inputMode === 'voice_activity' ? 'block' : 'none'};">
         <label style="display: flex; align-items: center; gap: 6px;">
@@ -98,13 +109,13 @@ export class VoiceVideoTab {
           ${t('settings.vadLabel')}
         </label>
         <div style="display: flex; align-items: center; gap: 12px;">
-          <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" value="${settingsStore.vadSensitivity}" style="--slider-progress: ${(Math.min(160, Math.max(0, settingsStore.vadSensitivity)) / 160) * 100}%; flex: 1;">
+          <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" aria-describedby="vad-hint" value="${settingsStore.vadSensitivity}" style="--slider-progress: ${(Math.min(160, Math.max(0, settingsStore.vadSensitivity)) / 160) * 100}%; flex: 1;">
         </div>
         <div id="vad-meter" class="vad-meter" title="${t('settings.vadMeterTitle')}">
           <div id="vad-meter-fill" class="vad-meter-fill"></div>
           <div id="vad-meter-threshold" class="vad-meter-threshold"></div>
         </div>
-        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.vadHint')}</div>
+        <div id="vad-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.vadHint')}</div>
       </div>
 
       <!-- PTT Configuration Container (#186) -->
@@ -242,6 +253,41 @@ export class VoiceVideoTab {
     this.audioOutputControls.attachEvents(container);
     this.cameraEffectsControl.attachEvents(container);
     const btnRefreshDevices = container.querySelector<HTMLButtonElement>('#btn-refresh-devices');
+    const speechSwitch = container.querySelector<HTMLInputElement>('#speech-detection');
+    const refreshSpeechControls = () => {
+      if (sliderVad) sliderVad.disabled = settingsStore.speechDetectionEnabled;
+      this.updateVadThresholdLine(container, settingsStore.vadSensitivity);
+      const line = container.querySelector<HTMLElement>('#vad-meter-threshold');
+      if (line) line.hidden = settingsStore.speechDetectionEnabled;
+      const hint = container.querySelector<HTMLElement>('#vad-hint');
+      if (hint) hint.textContent = t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionSensitivityHint' : 'settings.vadHint');
+    };
+    const speechAbort = new AbortController();
+    const changeSpeech = async () => {
+      if (!speechSwitch) return;
+      const enabled = speechSwitch.checked;
+      speechSwitch.disabled = true;
+      try {
+        await audioProcessor.setSpeechDetection(enabled, speechAbort.signal);
+        if (speechAbort.signal.aborted) return;
+        settingsStore.speechDetectionEnabled = enabled;
+        settingsStore.save();
+        refreshSpeechControls();
+      } catch (error) {
+        if (!speechAbort.signal.aborted) reportError(t('settings.speechDetectionFailed'), { log: 'AUDIO', error });
+      } finally {
+        if (!speechAbort.signal.aborted) {
+          speechSwitch.checked = settingsStore.speechDetectionEnabled;
+          speechSwitch.disabled = false;
+        }
+      }
+    };
+    speechSwitch?.addEventListener('change', changeSpeech);
+    this.unbindInputMode.push(() => {
+      speechAbort.abort();
+      speechSwitch?.removeEventListener('change', changeSpeech);
+    });
+    refreshSpeechControls();
 
     // Input mode cards keep the same persisted modes without native radios.
     const containerVad = container.querySelector<HTMLElement>('#container-vad-settings');

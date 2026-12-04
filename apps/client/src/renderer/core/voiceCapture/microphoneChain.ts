@@ -5,6 +5,8 @@ import {
   createNoiseSuppressor, destroyNoiseSuppressor, loadNoiseSuppressorAssets, type NoiseSuppressorNode,
 } from '../NoiseSuppression';
 import type { NoiseSuppressionMode, WorkletNoiseSuppressionMode } from '../../utils/audioPreferences';
+import { loadSpeechAssets } from '../../audio/speechAssets';
+import { SmartVoiceGate } from '../../audio/SmartVoiceGate';
 
 declare const MediaStreamTrackProcessor: {
   new(options: { track: MediaStreamTrack }): { readable: ReadableStream<AudioData> };
@@ -31,6 +33,8 @@ export interface MicrophoneChain {
   readonly output: MediaStream;
   /** The engine processing the voice, or null for browser suppression or none. */
   readonly suppression: WorkletNoiseSuppressionMode | null;
+  readonly speechActive: boolean;
+  setSpeechDetection(enabled: boolean): Promise<void>;
   start(mode: NoiseSuppressionMode): Promise<void>;
   setInput(stream: MediaStream): void;
   prepareSuppression(mode: NoiseSuppressionMode): Promise<PreparedSuppression>;
@@ -45,6 +49,7 @@ interface ChainOptions {
   /** Whether the voice is transmitted from the start. */
   gate: boolean;
   onFailure: () => void;
+  speechDetection?: boolean;
 }
 
 function engineMode(mode: NoiseSuppressionMode): WorkletNoiseSuppressionMode | null {
@@ -98,6 +103,11 @@ class WorkerMicrophoneChain implements MicrophoneChain {
   private nextPreparation = 0;
   private gateOpen: boolean;
   private destroyed = false;
+  public speechActive = false;
+  private speechGeneration = 0;
+  private pendingSpeechPreparation: number | null = null;
+  private activityEpoch = 0;
+  private latestSpeechRequest = 0;
 
   public constructor(raw: MediaStream, private readonly options: ChainOptions) {
     if (typeof MediaStreamTrackProcessor !== 'function' || typeof MediaStreamTrackGenerator !== 'function') {
@@ -139,12 +149,46 @@ class WorkerMicrophoneChain implements MicrophoneChain {
     // The meter must not hold back transmission when the output device is slow or stuck.
     void this.context.resume().catch(() => undefined);
     (await this.prepareSuppression(mode)).commit();
+    if (this.options.speechDetection) await this.setSpeechDetection(true);
+  }
+
+  public async setSpeechDetection(enabled: boolean): Promise<void> {
+    const generation = ++this.speechGeneration;
+    if (this.pendingSpeechPreparation !== null) {
+      this.pending.get(this.pendingSpeechPreparation)?.reject(cancelled());
+      this.pending.delete(this.pendingSpeechPreparation);
+      this.pendingSpeechPreparation = null;
+    }
+    const assets = enabled ? await loadSpeechAssets() : null;
+    if (this.destroyed || generation !== this.speechGeneration) throw cancelled();
+    const id = ++this.nextPreparation;
+    this.pendingSpeechPreparation = id;
+    this.latestSpeechRequest = id;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        timeout = setTimeout(() => {
+          this.pending.delete(id);
+          const error = new Error('Speech detection configuration timed out');
+          this.crash(error);
+          reject(error);
+        }, 15000);
+        this.pending.set(id, { resolve, reject });
+        try { this.send({ type: 'speech', id, assets, epoch: ++this.activityEpoch }); }
+        catch (error) { this.pending.delete(id); reject(error); }
+      });
+    } finally {
+      clearTimeout(timeout);
+      if (this.pendingSpeechPreparation === id) this.pendingSpeechPreparation = null;
+    }
+    if (this.destroyed || generation !== this.speechGeneration) throw cancelled();
   }
 
   public setInput(stream: MediaStream): void {
     if (this.destroyed) throw cancelled();
     const { readable } = new MediaStreamTrackProcessor!({ track: audioTrack(stream) });
-    this.send({ type: 'input', readable }, [readable]);
+    this.speechActive = false;
+    this.send({ type: 'input', readable, epoch: ++this.activityEpoch }, [readable]);
   }
 
   public async prepareSuppression(mode: NoiseSuppressionMode): Promise<PreparedSuppression> {
@@ -180,7 +224,8 @@ class WorkerMicrophoneChain implements MicrophoneChain {
   public setGate(open: boolean): void {
     if (this.destroyed || this.gateOpen === open) return;
     this.gateOpen = open;
-    this.send({ type: 'gate', open });
+    this.speechActive = false;
+    this.send({ type: 'gate', open, epoch: ++this.activityEpoch });
   }
 
   public destroy(): void {
@@ -205,6 +250,9 @@ class WorkerMicrophoneChain implements MicrophoneChain {
   private receive(response: VoiceCaptureResponse): void {
     if (this.destroyed) return;
     switch (response.type) {
+      case 'speech-activity':
+        if (response.epoch === this.activityEpoch) this.speechActive = response.active;
+        return;
       case 'prepared': {
         const pending = this.pending.get(response.id);
         this.pending.delete(response.id);
@@ -218,6 +266,8 @@ class WorkerMicrophoneChain implements MicrophoneChain {
         return;
       }
       case 'failed':
+        if (response.speechRequest !== this.latestSpeechRequest) return;
+        this.rejectPending(new Error(response.message));
         console.warn('[MicrophoneChain] Voice processing failed:', response.message);
         this.options.onFailure();
     }
@@ -252,6 +302,9 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
   private node: NoiseSuppressorNode | null = null;
   private destroyed = false;
   private readonly audioUnlock = new AbortController();
+  private speech: SmartVoiceGate | null = null;
+  private speechGeneration = 0;
+  public get speechActive(): boolean { return this.speech?.active ?? false; }
 
   public constructor(raw: MediaStream, private readonly options: ChainOptions) {
     ({ context: this.context, analyser: this.analyser } = createMeter());
@@ -270,6 +323,26 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
   public async start(mode: NoiseSuppressionMode): Promise<void> {
     this.resumeWithoutWaiting();
     (await this.prepareSuppression(mode)).commit();
+    if (this.options.speechDetection) await this.setSpeechDetection(true);
+  }
+
+  public async setSpeechDetection(enabled: boolean): Promise<void> {
+    const generation = ++this.speechGeneration;
+    const next = enabled ? await SmartVoiceGate.create(this.context, this.options.onFailure) : null;
+    if (this.destroyed || generation !== this.speechGeneration) {
+      next?.destroy();
+      throw cancelled();
+    }
+    this.gain.disconnect();
+    this.source.disconnect();
+    this.speech?.destroy();
+    this.speech = next;
+    if (next) {
+      this.gain.connect(next.node, 0, 0);
+      next.node.connect(this.gate);
+      next.setPermission(this.gateOpen);
+    } else this.gain.connect(this.gate);
+    this.connectSource(this.source, this.node);
   }
 
   /**
@@ -297,6 +370,7 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
     this.connectSource(source, this.node);
     this.source.disconnect();
     this.source = source;
+    if (this.speech) this.speech.setPermission(this.gateOpen);
   }
 
   public async prepareSuppression(mode: NoiseSuppressionMode): Promise<PreparedSuppression> {
@@ -336,6 +410,7 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
   public setGate(open: boolean): void {
     if (this.destroyed || this.gateOpen === open) return;
     this.gateOpen = open;
+    this.speech?.setPermission(open);
     // A few milliseconds of ramp, so the gate never clicks.
     this.gate.gain.setTargetAtTime(open ? 1 : 0, this.context.currentTime, 0.003);
   }
@@ -344,6 +419,8 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
     if (this.destroyed) return;
     this.destroyed = true;
     this.audioUnlock.abort();
+    this.speech?.destroy();
+    this.speech = null;
     destroyNoiseSuppressor(this.node);
     this.node = null;
     for (const node of [this.source, this.analyser, this.gain, this.gate, this.destination]) {
@@ -356,6 +433,7 @@ class WebAudioMicrophoneChain implements MicrophoneChain {
   }
 
   private connectSource(source: MediaStreamAudioSourceNode, node: NoiseSuppressorNode | null): void {
+    if (this.speech) source.connect(this.speech.node, 0, 1);
     if (node) {
       source.connect(node);
       return;
