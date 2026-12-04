@@ -1,6 +1,6 @@
 import {
-  screenFormatSchema, getScreenShareProfile, nativeScreenVideoProfileSchema, compatibleScreenProfile,
-  type ScreenFormat, type NativeScreenVideoProfile,
+  screenFormatSchema, getScreenShareProfile, getScreenH264ProfileLevelId, nativeScreenVideoProfileSchema,
+  compatibleScreenProfile, type ScreenFormat, type NativeScreenVideoProfile,
 } from '@monky/shared';
 import { runsOnWebKit } from '../../../utils/browserEngine';
 
@@ -93,6 +93,19 @@ export function encoderScaleDown(captured: CapturedVideoSettings, profile: Reado
   const height = measured(captured.height);
   return width === null || height === null ? 1 : Math.max(1, Math.max(width, height) / Math.max(profile.width, profile.height),
     Math.min(width, height) / Math.min(profile.width, profile.height));
+}
+
+/**
+ * The `profile-level-id` a browser screen producer declares to the SFU: the browser's own profile, at the level a
+ * native publisher of `video` declares. Consumers inherit the producer's parameters, and the desktop's receivers
+ * refuse every keyframe above the level they negotiated. A browser lists Level 3.1 while its encoders pick their
+ * own (Chromium sends 1080p at 4.0), so such a screen loaded forever on the desktop and played in browsers, which
+ * ignore the level. A level is only a ceiling: declaring the profile's is true of every stream inside it.
+ */
+export function sfuScreenProfileLevelId(profileLevelId: string, video: Readonly<NativeScreenVideoProfile>): string {
+  const ceiling = getScreenH264ProfileLevelId(video).slice(4);
+  return /^[0-9a-f]{6}$/i.test(profileLevelId) && Number.parseInt(profileLevelId.slice(4), 16) < Number.parseInt(ceiling, 16)
+    ? profileLevelId.slice(0, 4) + ceiling : profileLevelId;
 }
 
 /** The codec entries of `RTCRtpSender.getCapabilities()` this module reads. */

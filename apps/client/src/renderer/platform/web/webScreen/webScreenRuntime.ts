@@ -5,6 +5,7 @@ import {
   type NativeScreenParticipant, type NativeScreenPresentation, type NativeScreenSignalPayload, type NativeScreenSource,
 } from '@monky/shared';
 import type { PlatformApi } from '../../api';
+import { clientLog } from '../../../core/ClientLogService';
 import { browserCapturesDisplay } from '../../capabilities';
 import { browserScreenFormats, browserSourceProfile } from './browserScreenProfile';
 import { DisplayCaptures, type DisplayCapture } from './displayCaptures';
@@ -258,7 +259,7 @@ export class WebScreenRuntime {
         call: call.config, source, format, capture, audioBitrateKbps: command.audioBitrateKbps,
         signal: signal => this.bridge.signal(call.config.callId, signal),
         rpc: (method, payload) => this.bridge.rpc(call.config.callId, call.config.channelId, method, payload),
-        onError: error => console.warn('[WebScreen] A screen viewer failed:', error),
+        onError: error => clientLog.logError('SCREEN_SHARE', 'Browser screen viewer failed', error),
       });
       call.sources.set(source.shareId, { source, capture, publisher, retirement: null });
       await publisher.setParticipants([...call.participants.keys()]);
@@ -289,7 +290,7 @@ export class WebScreenRuntime {
       for (const entry of call.sources.values()) {
         if (entry.capture !== capture) continue;
         try { await this.retireSource(call, entry); }
-        catch (error) { console.warn('[WebScreen] An ended capture did not retire cleanly:', error); }
+        catch (error) { clientLog.logError('SCREEN_SHARE', 'Ended browser capture did not retire cleanly', error); }
       }
     }
   }

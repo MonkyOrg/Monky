@@ -1,7 +1,7 @@
 import type { ScreenFormat, NativeScreenCall } from '@monky/shared';
 import { withH264LevelsWebKitReads } from '../../../core/webrtc/browserScreenCodecs';
 import { screenSenderCodecs } from './browserScreenProfile';
-import { declareConstrainedBaselineOn } from './constrainedBaseline';
+import { declareReceivableSpsOn } from './receivableSps';
 import { sentMediaBinding, withScreenStreamId, withoutVideoOrientation, type ScreenMediaBinding } from './screenSdp';
 import type { ScreenIceCandidate, ScreenMediaKind, ScreenPeerPort } from './screenP2pPublisherPeer';
 
@@ -51,7 +51,7 @@ export class BrowserScreenPeer implements ScreenPeerPort {
       throw new Error(`This browser cannot send screens in the ${options.format} format.`);
     }
     video.setCodecPreferences(codecs);
-    this.releaseTransform = declareConstrainedBaselineOn(video.sender);
+    this.releaseTransform = declareReceivableSpsOn(video.sender);
     this.transceivers.set('video', video);
     if (options.audio) {
       this.transceivers.set('audio', this.peer.addTransceiver(options.audio, {

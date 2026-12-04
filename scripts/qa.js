@@ -11,7 +11,7 @@ export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)
 export const scenarios = ['connected', 'empty-forum', 'server-settings', 'voice', 'voice-receive', 'music', 'home', 'login', 'bot-install', 'tool-consent'];
 
 export function parseQaArguments(args) {
-  const result = { scenario: 'connected', smoke: false, realMedia: false, twoClients: false, inVoice: false, bot: null, botRoot: null };
+  const result = { scenario: 'connected', smoke: false, realMedia: false, twoClients: false, inVoice: false, sfu: false, bot: null, botRoot: null };
   let selected = false;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
@@ -19,6 +19,7 @@ export function parseQaArguments(args) {
     else if (argument === '--real-media') result.realMedia = true;
     else if (argument === '--two-clients') result.twoClients = true;
     else if (argument === '--in-voice') result.inVoice = true;
+    else if (argument === '--sfu') result.sfu = true;
     else if (argument === '--bot=fixture') {
       if (result.bot) throw new Error('Choose one explicit bot source.');
       result.bot = 'sdk-fixture';
@@ -37,6 +38,8 @@ export function parseQaArguments(args) {
   if (result.smoke && result.realMedia) throw new Error('--real-media requires interactive QA; it cannot be combined with --smoke.');
   if (result.twoClients && result.scenario !== 'connected') throw new Error('--two-clients requires the connected scenario.');
   if (result.inVoice && result.scenario !== 'connected') throw new Error('--in-voice requires the connected scenario; voice scenarios already join.');
+  // The voice scenarios' SDK fixture is a P2P peer.
+  if (result.sfu && result.scenario !== 'connected') throw new Error('--sfu requires the connected scenario.');
   if (['voice', 'voice-receive'].includes(result.scenario) && !result.bot) result.bot = 'sdk-fixture';
   if (result.scenario === 'voice-receive' && result.bot !== 'sdk-fixture') throw new Error('Voice reception QA uses its explicit SDK fixture.');
   if (['bot-install', 'tool-consent'].includes(result.scenario) && !result.bot) throw new Error('Choose --bot=fixture or an explicit --bot-root for this scenario.');
@@ -79,8 +82,10 @@ export async function runQa(options, hooks = {}) {
   if (options.smoke && options.realMedia) throw new Error('Real capture devices require interactive QA.');
   if (options.twoClients && options.scenario !== 'connected') throw new Error('Two real QA clients require the connected scenario.');
   if (options.inVoice && options.scenario !== 'connected') throw new Error('Joining voice requires the connected scenario.');
+  if (options.sfu && options.scenario !== 'connected') throw new Error('The SFU voice mode requires the connected scenario.');
   if (options.bot === 'production' ? !options.botRoot : options.botRoot) throw new Error('Production QA requires its explicit bot checkout; no fixture will be substituted.');
-  const { developmentQaConfigSchema, developmentQaReportSchema, developmentQaRunName, botManifestSchema, PROTOCOL_VERSION } = require('../packages/shared/dist/index.js');
+  const { developmentQaConfigSchema, developmentQaReportSchema, developmentQaRunName, botManifestSchema, PROTOCOL_VERSION,
+    createServerInviteAppLink } = require('../packages/shared/dist/index.js');
   for (const filename of ['apps/client/dist/index.html', 'apps/client/dist-electron/main/main.js', 'apps/server/dist/server.js']) {
     await fs.access(path.join(repoRoot, ...filename.split('/'))).catch(() => { throw new Error(`Missing QA build: ${filename}. Run npm run qa (which builds first).`); });
   }
@@ -136,7 +141,7 @@ export async function runQa(options, hooks = {}) {
     }
     const serviceEnv = role => isolatedEnvironment(path.join(root, role), {
       MONKY_QA_SERVICE: JSON.stringify({
-        root, role, runId, scenario: options.scenario, smoke: options.smoke,
+        root, role, runId, scenario: options.scenario, smoke: options.smoke, sfu: options.sfu === true,
         password, botRoot: options.botRoot ?? undefined,
       }),
     });
@@ -284,6 +289,8 @@ export async function runQa(options, hooks = {}) {
       if (options.scenario === 'voice-receive' && !state.receiving) throw new Error('The SDK fixture is not receiving voice.');
     }
     result = { scenario: options.scenario, root, runId, serverUrl: `ws://127.0.0.1:${serverReady.port}`,
+      // Another participant (a web version from `npm run dev:web`, at `#` plus the link's fragment) enters this disposable server.
+      invite: createServerInviteAppLink({ v: 1, host: '127.0.0.1', port: serverReady.port, password }),
       botManifestUrl: botReady?.manifestUrl, botKind: botReady?.kind, pids: children.map(child => child.child.pid),
       prepared: (options.realMedia
         ? `${scenarioPreparation[options.scenario].replace('synthetic input', 'real input')} Real capture devices enabled explicitly; camera starts only on user action.`
@@ -291,7 +298,8 @@ export async function runQa(options, hooks = {}) {
         (options.scenario === 'connected' && !options.smoke
           ? ' Example forum opened with 200 seeded threads for lazy-loading checks.'
           : '') +
-        (options.inVoice ? ' Every QA client is in the first voice channel, microphone muted.' : ''),
+        (options.inVoice ? ' Every QA client is in the first voice channel, microphone muted.' : '') +
+        (options.sfu ? ' Voice and screens go through the server SFU.' : ''),
       mediaDevices: options.realMedia ? 'real' : 'synthetic', windowVisible, ready, stats, reports, clients };
     await hooks.onReady?.(result);
     hooks.log?.(`QA_READY ${JSON.stringify(result)}`);
@@ -323,12 +331,13 @@ export async function runQa(options, hooks = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   if (process.argv.includes('--help')) {
-    console.log('Usage: npm run qa -- [scenario] [--two-clients] [--in-voice] [--bot=fixture | --bot-root <absolute MonkyBot checkout>] [--smoke | --real-media]\n');
+    console.log('Usage: npm run qa -- [scenario] [--two-clients] [--in-voice] [--sfu] [--bot=fixture | --bot-root <absolute MonkyBot checkout>] [--smoke | --real-media]\n');
     for (const scenario of scenarios) console.log(`${scenario}: ${scenarioPreparation[scenario]}`);
     console.log('\nFresh isolated data is removed on shutdown. Ctrl+C closes owned processes. Normal npm start is unchanged.');
     console.log('--real-media explicitly enables physical camera/microphone devices for interactive evaluation. Default and smoke use synthetic capture.');
     console.log('--two-clients opens connected QA with distinct owner/member profiles on the same server. Closing one leaves the other running; closing both or Ctrl+C ends QA.');
     console.log('--in-voice puts every connected QA client in the first voice channel, microphone muted, so call-only actions are ready to test.');
+    console.log('--sfu runs the connected server in SFU voice mode, so voice and screens go through the server instead of P2P.');
   } else {
     runQa(parseQaArguments(process.argv.slice(2)), { log: console.log })
       .catch(error => { console.error(error); process.exitCode = 1; });

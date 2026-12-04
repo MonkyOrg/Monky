@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "A tela compartilhada pela versão web no Chrome ou no Edge volta a aparecer para quem assiste pelo aplicativo desktop. Antes, ela ficava carregando para sempre, embora abrisse normalmente em outro navegador.",
+  "en": "A screen shared from the web version in Chrome or Edge shows up again for people watching in the desktop app. It used to keep loading forever, even though it opened normally in another browser."
+}

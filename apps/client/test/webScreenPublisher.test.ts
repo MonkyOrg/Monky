@@ -6,7 +6,7 @@ import { screenShareIdSchema,
 } from '@monky/shared';
 import {
   browserScreenFormats, browserScreenProfile, browserSourceProfile, encoderScaleDown, h264Level31Profile, isScreenCodec,
-  screenSenderCodecs,
+  screenSenderCodecs, sfuScreenProfileLevelId,
 } from '../src/renderer/platform/web/webScreen/browserScreenProfile';
 import { sameMediaBinding, sentMediaBinding, withScreenStreamId, withoutVideoOrientation } from '../src/renderer/platform/web/webScreen/screenSdp';
 import {
@@ -363,6 +363,17 @@ test('the encoder shrinks a copy the browser did not resize to its rendition, ne
   assert.equal(encoderScaleDown({}, rendition), 1);
 });
 
+test('a browser screen on the SFU declares the level a desktop publisher of its profile would, not the browser default 3.1', () => {
+  // Chromium lists Main and Constrained Baseline at 3.1 and sends 1080p at 4.0, which the desktop refused (ERR_RTC_NEGOTIATED_SPS).
+  const fullHd = { width: 1920, height: 1080, fps: 30, maxBitrateKbps: 6000 };
+  assert.equal(sfuScreenProfileLevelId('4d001f', fullHd), '4d0033');
+  assert.equal(sfuScreenProfileLevelId('42e01f', fullHd), '42e033');
+  assert.equal(sfuScreenProfileLevelId('4d001f', { width: 3840, height: 2160, fps: 120, maxBitrateKbps: 80000 }), '4d003c');
+  // A level is a ceiling: one the browser already declares above it stays, and a malformed id is left alone.
+  assert.equal(sfuScreenProfileLevelId('4d0034', fullHd), '4d0034');
+  assert.equal(sfuScreenProfileLevelId('4d1f', fullHd), '4d1f');
+});
+
 test('a browser screen sender offers only the H.264 profile of its format and its retransmission (#858)', () => {
   const codecs = [
     { mimeType: 'video/VP8' },
@@ -636,7 +647,7 @@ test('Safari answers a desktop viewer whose renegotiation offers H.264 at Level 
   assert.match(received[0], /a=fmtp:35 level-idx=23;profile=0;tier=0\r\n/, 'only H.264 carries a profile level');
 });
 
-test('Safari declares the Constrained Baseline its VideoToolbox keyframes omit, which the desktop requires to show them', async (t: TestContext) => {
+test('every browser screen passes through the transform that declares the SPS the desktop requires to show it', async (t: TestContext) => {
   // The SPS WebKit sends on macOS and the iPhone: profile 66, constraint flags 0x00, level 5.2.
   const sps = [0, 0, 0, 1, 0x27, 0x42, 0x00, 0x34, 0xab, 0x40, 0x28, 0x02, 0xdd];
   const slice = [0, 0, 0, 1, 0x25, 0x88, 0x84];
@@ -663,16 +674,18 @@ test('Safari declares the Constrained Baseline its VideoToolbox keyframes omit, 
   const { BrowserScreenPeer } = await import('../src/renderer/platform/web/webScreen/browserScreenPeer');
   const open = (userAgent: string) => inBrowser(t, SAFARI_VIDEO_CODECS, () => {
     define('navigator', { userAgent });
+    sender.transform = null;
     new BrowserScreenPeer({
       iceServers: [], format: 'compatible', streamId: INSTANCE, video: {} as MediaStreamTrack, audio: null,
       maxBitrateBps: 2_500_000, maxFramerate: 30, scaleResolutionDownBy: 1, audioBitrateBps: 128_000,
       onCandidate: () => {}, onState: () => {},
     }).close();
   });
+  // Chromium sends a small screen below Level 3.1, which the desktop refused as it refused WebKit's Baseline.
   open('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36');
-  assert.equal(sender.transform, null, 'Chromium encoders already declare it: their frames are left alone');
+  assert.ok(sender.transform, 'Chromium screen video passes through the declaring transform');
   open('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1');
-  assert.ok(sender.transform, 'the screen video passes through the declaring transform');
+  assert.ok(sender.transform, 'WebKit screen video passes through the declaring transform');
 
   // The worker runs only its own source text.
   const { resolveObjectURL } = await import('node:buffer');
@@ -695,20 +708,24 @@ test('Safari declares the Constrained Baseline its VideoToolbox keyframes omit, 
 });
 
 test('Only a Baseline SPS that omits it is declared Constrained Baseline', async () => {
-  const { declareConstrainedBaseline } = await import('../src/renderer/platform/web/webScreen/constrainedBaseline');
-  const declared = (bytes: number[]) => { const frame = new Uint8Array(bytes); return [declareConstrainedBaseline(frame), [...frame]]; };
+  const { declareReceivableSps } = await import('../src/renderer/platform/web/webScreen/receivableSps');
+  const declared = (bytes: number[]) => { const frame = new Uint8Array(bytes); return [declareReceivableSps(frame), [...frame]]; };
   assert.deepEqual(declared([0, 0, 1, 0x67, 0x42, 0xc0, 0x1f]), [false, [0, 0, 1, 0x67, 0x42, 0xc0, 0x1f]]);
   assert.deepEqual(declared([0, 0, 1, 0x67, 0x4d, 0x00, 0x33]), [false, [0, 0, 1, 0x67, 0x4d, 0x00, 0x33]], 'Main is not Baseline');
   assert.deepEqual(declared([0, 0, 1, 0x67, 0x42, 0x0c, 0x1f]), [true, [0, 0, 1, 0x67, 0x42, 0x40, 0x1f]], 'constraint_set4/5 cleared');
   assert.deepEqual(declared([0, 0, 1, 0x65, 0x42, 0x00, 0x1f]), [false, [0, 0, 1, 0x65, 0x42, 0x00, 0x1f]], 'only an SPS');
 });
 
-test('An iPhone screen the encoder levels below 3.1 is declared at Level 3.1, the lowest the desktop receives', async () => {
-  const { declareConstrainedBaseline } = await import('../src/renderer/platform/web/webScreen/constrainedBaseline');
-  const declared = (bytes: number[]) => { const frame = new Uint8Array(bytes); return [declareConstrainedBaseline(frame), [...frame]]; };
+test('A screen the encoder levels below 3.1 is declared at Level 3.1, the lowest the desktop receives', async () => {
+  const { declareReceivableSps } = await import('../src/renderer/platform/web/webScreen/receivableSps');
+  const declared = (bytes: number[]) => { const frame = new Uint8Array(bytes); return [declareReceivableSps(frame), [...frame]]; };
   // An upright phone at 480p: 300×652 at 30 FPS fits Level 3.0, the level VideoToolbox picks for it.
   assert.deepEqual(declared([0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x1e, 0xab, 0x40]), [true, [0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x1f, 0xab, 0x40]]);
   assert.deepEqual(declared([0, 0, 1, 0x67, 0x42, 0x00, 0x16]), [true, [0, 0, 1, 0x67, 0x42, 0x40, 0x1f]], 'and its profile flag with it');
   assert.deepEqual(declared([0, 0, 1, 0x67, 0x42, 0x50, 0x0b]), [true, [0, 0, 1, 0x67, 0x42, 0x40, 0x1f]], 'Level 1b loses constraint_set3');
   assert.deepEqual(declared([0, 0, 1, 0x67, 0x42, 0xc0, 0x34]), [false, [0, 0, 1, 0x67, 0x42, 0xc0, 0x34]], 'a higher level is kept');
+  // Chromium's hardware Main SPS for a 720×406 screen, as Edge 158 sends it: Level 3.0, constraint_set5 kept.
+  assert.deepEqual(declared([0, 0, 0, 1, 0x67, 0x4d, 0x04, 0x1e, 0xe8, 0xa0]), [true, [0, 0, 0, 1, 0x67, 0x4d, 0x04, 0x1f, 0xe8, 0xa0]]);
+  assert.deepEqual(declared([0, 0, 1, 0x67, 0x4d, 0x10, 0x0b]), [true, [0, 0, 1, 0x67, 0x4d, 0x00, 0x1f]], 'Main Level 1b loses constraint_set3');
+  assert.deepEqual(declared([0, 0, 1, 0x67, 0x64, 0x00, 0x1e]), [false, [0, 0, 1, 0x67, 0x64, 0x00, 0x1e]], 'only Baseline and Main');
 });

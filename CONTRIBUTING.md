@@ -192,6 +192,7 @@ npm run qa -- connected --smoke
 npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
+npm run qa -- connected --in-voice --sfu
 ```
 
 `--bot=fixture` é uma fixture SDK claramente identificada, nunca substituição do
@@ -230,6 +231,13 @@ fechar ambas ou usar `Ctrl+C` encerra o servidor e o bot e apaga os dois perfis.
 com o microfone mutado, antes do **QA_READY**. Assim as ações que só existem na
 chamada (expulsar ou mover alguém, chamar a atenção, volume por pessoa) já ficam
 prontas para testar. Com `--two-clients`, dono e membro ficam na mesma chamada.
+
+`--sfu` (só com `connected`) sobe o servidor no modo de voz SFU: voz e telas
+passam pelo servidor, e não P2P. Use-o para o que só acontece no SFU, como a tela
+da versão web vista pelo receptor nativo do desktop. O **QA_READY** traz em `invite`
+um convite do servidor descartável: com `npm run dev:web --workspace=apps/client`
+rodando, abra o endereço da versão web seguido do fragmento do convite
+(`http://localhost:5174/#~...`) para entrar com um segundo participante.
 
 Aguarde **QA_READY**, não apenas a abertura da janela. O launcher confere que a
 janela está visível no modo interativo e oculta em `--smoke`. Servidor, autenticação,

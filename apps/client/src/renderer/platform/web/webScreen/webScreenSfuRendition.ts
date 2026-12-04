@@ -1,7 +1,7 @@
 import { Device, type types as SfuTypes } from 'mediasoup-client';
 import { MessageType, type ScreenFormat, type NativeScreenRendition } from '@monky/shared';
-import { isScreenCodec } from './browserScreenProfile';
-import { declareConstrainedBaselineOn } from './constrainedBaseline';
+import { isScreenCodec, sfuScreenProfileLevelId } from './browserScreenProfile';
+import { declareReceivableSpsOn } from './receivableSps';
 import { VIDEO_ORIENTATION_EXTENSION } from './screenSdp';
 
 export type WebScreenRpc = (method: MessageType, payload: Record<string, unknown>) => Promise<unknown>;
@@ -100,7 +100,13 @@ export class WebScreenSfuRendition {
     });
     transport.on('produce', ({ kind, rtpParameters, appData }, resolve, reject) => {
       if (this.stopping) { reject(new Error('The screen transport was retired.')); return; }
-      void rpc(MessageType.SFU_PRODUCE, { channelId, transportId: transport.id, kind, rtpParameters, appData })
+      const declared = { ...rtpParameters, codecs: rtpParameters.codecs.map(codec => {
+        const profileLevelId: unknown = codec.parameters?.['profile-level-id'];
+        return codec.mimeType.toLowerCase() === 'video/h264' && typeof profileLevelId === 'string'
+          ? { ...codec, parameters: { ...codec.parameters, 'profile-level-id': sfuScreenProfileLevelId(profileLevelId, rendition.video) } }
+          : codec;
+      }) };
+      void rpc(MessageType.SFU_PRODUCE, { channelId, transportId: transport.id, kind, rtpParameters: declared, appData })
         .then(response => {
           if (!isRecord(response) || response.channelId !== channelId || typeof response.id !== 'string' || !response.id)
             throw new Error('The screen producer was acknowledged for another channel.');
@@ -124,14 +130,14 @@ export class WebScreenSfuRendition {
       track: video, codec, stopTracks: false, encodings: [encoding],
       codecOptions: { videoGoogleStartBitrate: Math.min(5000, rendition.video.maxBitrateKbps) },
       appData: { mediaType: 'screen_video', shareId, nativeScreen: rendition },
+      // The desktop rejects a Baseline SPS WebKit leaves undeclared, or one below Level 3.1, as in P2P.
+      onRtpSender: sender => { this.releaseTransform = declareReceivableSpsOn(sender); },
     });
     this.producers.push(producer);
     this.current();
     // mediasoup's Safari handler announces the encoding to the server but never hands it to the browser's sender.
     const sender = producer.rtpSender;
     if (sender) {
-      // The desktop rejects WebKit's Baseline SPS here as in P2P; it asks for a keyframe once it consumes.
-      this.releaseTransform = declareConstrainedBaselineOn(sender);
       const parameters = sender.getParameters();
       for (const sent of parameters.encodings) Object.assign(sent, encoding);
       await sender.setParameters(parameters);

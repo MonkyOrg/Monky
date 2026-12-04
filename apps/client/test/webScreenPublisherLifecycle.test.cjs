@@ -211,14 +211,15 @@ test('a capture that turns or changes shape refits its rendition and the encoder
   assert.equal(f.applied.length, settled, 'a retired rendition stops following its capture');
 });
 
-test('on the SFU, Safari declares the Constrained Baseline its screen keyframes omit, until the rendition retires', async () => {
+test('on the SFU, the screen video passes through the declaring transform from its creation, until the rendition retires', async () => {
   const { MessageType } = shared;
   const sender = { getParameters: () => ({ encodings: [{}] }), setParameters: () => Promise.resolve() };
   const declared = [], released = [];
+  let declaredWhenCreated = null;
   const { WebScreenSfuRendition } = compile('webScreenSfuRendition.ts', request => {
     if (request === './browserScreenProfile') return { isScreenCodec: () => true };
     if (request === './screenSdp') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
-    if (request === './constrainedBaseline') return { declareConstrainedBaselineOn: value => {
+    if (request === './receivableSps') return { declareReceivableSpsOn: value => {
       declared.push(value);
       return () => released.push(value);
     } };
@@ -227,7 +228,12 @@ test('on the SFU, Safari declares the Constrained Baseline its screen keyframes 
       load() { return Promise.resolve(); }
       canProduce() { return true; }
       createSendTransport(options) {
-        return { id: options.id, on() {}, close() {}, produce: () => Promise.resolve({ id: 'video', rtpSender: sender, close() {} }) };
+        // mediasoup hands over the sender in the task that creates it; Chromium ignores a transform set later.
+        return { id: options.id, on() {}, close() {}, produce: ({ onRtpSender }) => {
+          onRtpSender?.(sender);
+          declaredWhenCreated = [...declared];
+          return Promise.resolve({ id: 'video', rtpSender: sender, close() {} });
+        } };
       }
     } };
     return {};
@@ -245,7 +251,54 @@ test('on the SFU, Safari declares the Constrained Baseline its screen keyframes 
     audioBitrateBps: 128_000, rpc, onError: error => { throw error; },
   });
   await rendition.ready;
-  assert.deepEqual(declared, [sender], 'the screen video passes through the declaring transform');
+  assert.deepEqual(declaredWhenCreated, [sender], 'the transform is set as the sender is created, before produce resolves');
+  assert.deepEqual(declared, [sender], 'the screen video passes through the declaring transform once');
   await rendition.close();
   assert.deepEqual(released, [sender]);
+});
+
+test('on the SFU, the screen producer reaches the server declaring its profile level, not the browser default 3.1', async () => {
+  const { MessageType } = shared;
+  const handlers = new Map(), produced = [];
+  const profile = compile('browserScreenProfile.ts', () => ({ runsOnWebKit: () => false }));
+  const { WebScreenSfuRendition } = compile('webScreenSfuRendition.ts', request => {
+    if (request === './browserScreenProfile') return profile;
+    if (request === './screenSdp') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
+    if (request === './receivableSps') return { declareReceivableSpsOn: () => null };
+    if (request === 'mediasoup-client') return { Device: class {
+      rtpCapabilities = { codecs: [{ kind: 'video', mimeType: 'video/H264',
+        parameters: { 'packetization-mode': 1, 'profile-level-id': '4d001f' } }] };
+      load() { return Promise.resolve(); }
+      canProduce() { return true; }
+      createSendTransport(options) {
+        return { id: options.id, on: (event, handler) => handlers.set(event, handler), close() {},
+          produce: ({ appData }) => new Promise((resolve, reject) => handlers.get('produce')({ kind: 'video', appData, rtpParameters: {
+            codecs: [{ mimeType: 'video/H264', payloadType: 102, clockRate: 90000,
+              parameters: { 'packetization-mode': 1, 'profile-level-id': '4d001f', 'level-asymmetry-allowed': 1 } },
+            { mimeType: 'video/rtx', payloadType: 103, clockRate: 90000, parameters: { apt: 102 } }],
+          } }, ({ id }) => resolve({ id, rtpSender: null, close() {} }), reject)) };
+      }
+    } };
+    return {};
+  });
+  const rpc = (method, payload) => {
+    if (method === MessageType.SFU_PRODUCE) produced.push(payload.rtpParameters);
+    return Promise.resolve({
+      [MessageType.SFU_GET_ROUTER_RTP_CAPABILITIES]: { channelId: 'room', rtpCapabilities: { codecs: [], headerExtensions: [] } },
+      [MessageType.SFU_CREATE_WEBRTC_TRANSPORT]: { channelId: 'room', direction: 'send', purpose: 'screen', screenSessionId: 'pipeline',
+        transportOptions: { id: 'transport', iceParameters: {}, iceCandidates: [], dtlsParameters: {} } },
+      [MessageType.SFU_PRODUCE]: { channelId: 'room', id: 'video' },
+      [MessageType.SFU_PRODUCER_CLOSED]: { channelId: 'room', producerId: payload.producerId },
+      [MessageType.SFU_CLOSE_WEBRTC_TRANSPORT]: { channelId: 'room', transportId: payload.transportId },
+    }[method]);
+  };
+  const rendition = new WebScreenSfuRendition({
+    channelId: 'room', shareId: 'browser', format: 'main', video: {}, audio: null, scaleResolutionDownBy: 1,
+    rendition: { pipelineId: 'pipeline', video: { width: 1920, height: 1080, fps: 30, maxBitrateKbps: 6000 } },
+    audioBitrateBps: 128_000, rpc, onError: error => { throw error; },
+  });
+  await rendition.ready;
+  assert.deepEqual(produced.map(parameters => parameters.codecs.map(codec => codec.parameters['profile-level-id'])),
+    [['4d0033', undefined]]);
+  await rendition.close();
 });
