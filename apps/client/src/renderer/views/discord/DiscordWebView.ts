@@ -54,6 +54,7 @@ const PICTURE_SIZE_SLACK = 1.5;
  */
 const REVEAL_HOLD_MS = 250;
 const REVEAL_WAIT_MS = 600;
+const PROTOTYPE_WHOLE = true;
 
 function setStyle(element: HTMLElement, property: string, value: string): void {
   if (element.style.getPropertyValue(property) !== value) element.style.setProperty(property, value);
@@ -162,7 +163,8 @@ class DiscordWebView {
 
   /** Discord's section of the rail, after Monky's servers: it opens while Discord is shown. */
   railSlotMarkup(): string {
-    if (!settingsStore.discordWebEnabled) return '';
+    // PROTÓTIPO: Discord inteiro na área principal, sem seção no rail do Monky.
+    if (PROTOTYPE_WHOLE || !settingsStore.discordWebEnabled) return '';
     return `<div class="server-rail-discord-slot" id="server-rail-discord-slot" aria-hidden="true">
       <span class="server-rail-discord-slot__divider"></span>
     </div>`;
@@ -222,7 +224,7 @@ class DiscordWebView {
     // Reopened while the last page was still folding away: its picture must not show.
     if (!this.opened && !this.opening) this.clearPicture();
     // A page known to have no server list (login) needs the main area right away.
-    this.setMode(this.split === false ? 'full' : 'rail', false);
+    this.setMode(PROTOTYPE_WHOLE || this.split === false ? 'full' : 'rail', false);
     overlay.classList.remove(CLOSING_CLASS);
     showWithMotion(overlay, 'view');
     this.startPlacement();
@@ -377,7 +379,7 @@ class DiscordWebView {
   }
 
   private setSplit(split: boolean | null): void {
-    this.split = split;
+    this.split = PROTOTYPE_WHOLE ? false : split;
     this.overlay?.classList.toggle('discord-web--split', split === true);
     // Login and other pages without a server list need the main area.
     if (split === false && this.mode === 'rail') this.setMode('full');
@@ -393,6 +395,7 @@ class DiscordWebView {
     this.overlay?.remove();
     const overlay = document.createElement('section');
     overlay.className = this.split === true ? 'discord-web discord-web--split' : 'discord-web';
+    if (PROTOTYPE_WHOLE) overlay.classList.add('discord-web--in-main');
     overlay.hidden = true;
     overlay.setAttribute('aria-label', t('discordWeb.regionLabel'));
     const pageLabel = escapeHtml(t('discordWeb.regionLabel'));
@@ -517,7 +520,8 @@ class DiscordWebView {
     const railElement = document.getElementById('server-rail');
     const rail = railElement?.getBoundingClientRect();
     // The compact layout hides Monky's rail behind other panels; the list alone goes with it.
-    overlay.classList.toggle('discord-web--rail-away', !full && !!railElement && getComputedStyle(railElement).visibility === 'hidden');
+    const railAway = !!railElement && getComputedStyle(railElement).visibility === 'hidden';
+    overlay.classList.toggle('discord-web--rail-away', !full && railAway);
     const slot = document.getElementById('server-rail-discord-slot');
     const section = slot?.getBoundingClientRect();
     const divider = slot?.querySelector('.server-rail-discord-slot__divider')?.getBoundingClientRect();
@@ -545,13 +549,18 @@ class DiscordWebView {
     setStyle(overlay, '--discord-web-footer', `${FOOTER_HEIGHT}px`);
     const wantWhole = this.split !== true
       || (this.modalLeft !== null && this.modalLeft < DISCORD_SERVER_LIST_WIDTH);
-    const wholeWidth = window.innerWidth - left - DISCORD_SERVER_LIST_WIDTH;
+    // PROTÓTIPO: a página começa onde o rail do Monky termina, na largura que ele tiver.
+    const mainLeft = PROTOTYPE_WHOLE
+      ? (railAway || !rail ? left : Math.round(rail.right))
+      : left + DISCORD_SERVER_LIST_WIDTH;
+    setStyle(overlay, '--discord-web-main-left', `${mainLeft}px`);
+    const wholeWidth = window.innerWidth - mainLeft;
     const pictureWidth = surface.pictureWidth();
     if (pictureWidth <= 0) this.drawnWhole = wantWhole;
     else if (Math.abs(pictureWidth - wholeWidth) <= PICTURE_SIZE_SLACK) this.drawnWhole = true;
     else if (Math.abs(pictureWidth - (window.innerWidth - left)) <= PICTURE_SIZE_SLACK) this.drawnWhole = false;
     overlay.classList.toggle('discord-web--whole', this.drawnWhole);
-    surface.setOrigin(main, this.drawnWhole ? left + DISCORD_SERVER_LIST_WIDTH : left, top);
+    surface.setOrigin(main, this.drawnWhole ? mainLeft : left, top);
     surface.setOrigin(panel, left, top);
     this.listRoom = full ? listBottom - railTop : 0;
     this.listEnd = listBottom - top;

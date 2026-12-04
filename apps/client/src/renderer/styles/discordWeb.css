@@ -50,7 +50,7 @@ body {
     --compact-rail-width var(--motion-panel-duration) var(--motion-easing);
 }
 
-body.discord-web-shown {
+body.discord-web-shown:not(:has(> .discord-web--in-main)) {
   --server-rail-width: 72px;
   --compact-rail-width: 72px;
 }
@@ -89,7 +89,7 @@ body.discord-web-shown .server-rail-discord-slot {
   margin-top: 0;
 }
 
-body.discord-web-shown .server-rail-list {
+body.discord-web-shown .server-rail-list:has(~ .server-rail-discord-slot) {
   flex: 0 1 auto;
   max-height: 50%;
   transition: max-height var(--motion-panel-duration) var(--motion-easing),
@@ -100,7 +100,7 @@ body.discord-web-shown .server-rail-list {
    Discord shown then takes the whole section and Monky's servers fold away,
    unreachable by Tab too once folded; hiding Discord brings them back. */
 @media (max-height: 600px) {
-  body.discord-web-shown .server-rail-list {
+  body.discord-web-shown .server-rail-list:has(~ .server-rail-discord-slot) {
     max-height: 0;
     margin-top: -8px;
     visibility: hidden;
@@ -287,6 +287,16 @@ body.discord-web-shown .server-rail-list {
 
 .discord-web--painted .discord-web__loading {
   display: none;
+}
+
+/* PROTÓTIPO: Discord inteiro na área principal; o rail do Monky fica livre. */
+.discord-web--in-main .discord-web__rail {
+  display: none;
+}
+
+.discord-web--in-main .discord-web__main,
+.discord-web--in-main .discord-web__footer {
+  left: var(--discord-web-main-left, 0px);
 }
 
 .discord-web__footer {
