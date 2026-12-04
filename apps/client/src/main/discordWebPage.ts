@@ -8,14 +8,13 @@ import {
 import { webUrl } from './ipc/guards';
 import { attachDevTools, DiscordWebFrames } from './discordWebFrames';
 import { DiscordWebFileChooser } from './discordWebFileChooser';
+import { DiscordWebDrags } from './discordWebDrags';
 import { allowDiscordNavigation } from './webContentsPolicy';
 
 /** Persistent, so the Discord login survives restarts; it never shares storage with Monky's own pages. */
 const DISCORD_PARTITION = 'persist:monky-discord';
 const DISCORD_PERMISSIONS = new Set(['media', 'notifications', 'clipboard-sanitized-write']);
 const FRAME_RATE = 60;
-/** Repaints closer together than this reach Monky's window as one patch. */
-const FLUSH_INTERVAL_MS = 16;
 
 /** A world of Monky's own in the page, which Discord's scripts can neither see nor reach. */
 const LAYERS_WORLD = 1001;
@@ -219,8 +218,7 @@ export class DiscordWebPage {
   private sharedZoom = 1;
   private image: NativeImage | null = null;
   private dirty: Rectangle | null = null;
-  private flushTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastFlush = 0;
+  private flushTimer: ReturnType<typeof setImmediate> | null = null;
   /** A picture waits for its layers, so the next one waits for it. */
   private flushing = false;
   private layers: DiscordWebLayers = NO_LAYERS;
@@ -238,6 +236,8 @@ export class DiscordWebPage {
   private frames: DiscordWebFrames | null = null;
   /** Opens the files the page asks for over Monky's window. */
   private chooser: DiscordWebFileChooser | null = null;
+  /** Carries the drags the page starts, which an offscreen page would end at once. */
+  private drags: DiscordWebDrags | null = null;
   /** Whether the page shows something on its whole screen, which Monky's window then shows alone. */
   private fullscreen = false;
 
@@ -292,11 +292,14 @@ export class DiscordWebPage {
     this.frames = frames;
     const chooser = new DiscordWebFileChooser(contents, this.owner);
     this.chooser = chooser;
+    const drags = new DiscordWebDrags(contents);
+    this.drags = drags;
     contents.debugger.on('detach', () => {
       if (this.window !== window) return;
       this.focusEmulated = false;
       frames.detached();
       chooser.detached();
+      drags.detached();
     });
     contents.once('render-process-gone', () => { if (this.window === window) this.close(); });
     window.once('closed', () => { if (this.window === window) this.close(); });
@@ -311,7 +314,10 @@ export class DiscordWebPage {
     const appeared = visible && !this.visible;
     this.size = { width, height };
     this.visible = visible;
-    if (!visible) this.seen = [];
+    if (!visible) {
+      this.seen = [];
+      this.drags?.cancel();
+    }
     this.applyLayout();
     this.applyFocus();
     // Monky's copy of the page may be stale after it was hidden: send it whole again.
@@ -327,7 +333,9 @@ export class DiscordWebPage {
     const contents = this.liveContents();
     if (!contents || !this.visible) return;
     this.chooser?.watch();
+    this.drags?.watch();
     if (command.action === 'key') {
+      if (command.keyCode === 'Escape' && command.type === 'down' && this.drags?.cancel()) return;
       contents.sendInputEvent({ type: KEY_TYPES[command.type], keyCode: command.keyCode, modifiers: command.modifiers });
       return;
     }
@@ -341,8 +349,11 @@ export class DiscordWebPage {
         deltaY: -command.deltaY * zoom, canScroll: true, modifiers: command.modifiers }));
       return;
     }
-    frames.route(command, () => contents.sendInputEvent({ type: MOUSE_TYPES[command.type], x, y, button: command.button,
-      clickCount: command.clickCount, modifiers: command.modifiers }));
+    const deliver = (): void => contents.sendInputEvent({ type: MOUSE_TYPES[command.type], x, y, button: command.button,
+      clickCount: command.clickCount, modifiers: command.modifiers });
+    // A drag the page started takes the pointer until it is dropped; drags carry the page's CSS pixels.
+    if (this.drags?.input(command, deliver)) return;
+    frames.route(command, deliver);
   }
 
   /**
@@ -479,8 +490,10 @@ export class DiscordWebPage {
 
   private scheduleFlush(): void {
     if (this.flushTimer !== null || this.flushing || !this.dirty) return;
-    const wait = Math.max(0, FLUSH_INTERVAL_MS - (Date.now() - this.lastFlush));
-    this.flushTimer = setTimeout(() => void this.flush(), wait);
+    // The page already paints at most FRAME_RATE times a second: a picture goes as soon as the
+    // paints of this turn are in. A timer here waited up to a whole extra frame on Windows,
+    // whose short timers round up to its ~15 ms tick, and held Discord near 38 frames a second.
+    this.flushTimer = setImmediate(() => void this.flush());
   }
 
   private async flush(): Promise<void> {
@@ -489,7 +502,6 @@ export class DiscordWebPage {
     this.image = null;
     this.dirty = null;
     if (!window || !image || !dirty || !this.visible) return;
-    this.lastFlush = Date.now();
     const { width, height } = image.getSize();
     const x = Math.max(0, Math.min(width, dirty.x)), y = Math.max(0, Math.min(height, dirty.y));
     const patchWidth = Math.min(width, dirty.x + dirty.width) - x, patchHeight = Math.min(height, dirty.y + dirty.height) - y;
@@ -556,13 +568,14 @@ export class DiscordWebPage {
     this.fullscreen = false;
     this.frames = null;
     this.chooser = null;
+    this.drags = null;
     this.image = null;
     this.dirty = null;
     this.layers = NO_LAYERS;
     this.seen = [];
     if (this.settleTimer !== null) clearTimeout(this.settleTimer);
     this.settleTimer = null;
-    if (this.flushTimer !== null) clearTimeout(this.flushTimer);
+    if (this.flushTimer !== null) clearImmediate(this.flushTimer);
     this.flushTimer = null;
     if (!window.isDestroyed()) window.destroy();
     this.events.closed();
