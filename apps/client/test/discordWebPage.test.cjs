@@ -313,6 +313,64 @@ test('files dropped on the page reach Discord as a drag from the system, over th
   }
 });
 
+test('a drag Discord starts, like reordering its servers, is carried over the page and dropped where the pointer lets go', async () => {
+  const handlers = {};
+  const sent = [];
+  const inputs = [];
+  const page = openPage({
+    isAttached: () => false,
+    attach: () => undefined,
+    on: listenInto(handlers),
+    sendCommand: async (method, params) => {
+      if (method === 'Input.setInterceptDrags' || method === 'Input.dispatchDragEvent') sent.push({ method, ...params });
+      return {};
+    },
+  }, { zoom: 1.25, inputs });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const mouse = (type, x, y, extra = {}) => page.input({ action: 'mouse', type, x, y, modifiers: [], ...extra });
+  const data = { items: [{ mimeType: 'application/x-guild', data: '' }], dragOperationsMask: 16 };
+  page.layout(800, 600, true);
+  mouse('move', 36, 100);
+  await settle();
+  // Electron ends at once any drag an offscreen page starts: DevTools must take it first, from before the press.
+  assert.deepEqual(sent, [{ method: 'Input.setInterceptDrags', enabled: true }]);
+  sent.length = 0;
+
+  mouse('down', 36, 100, { button: 'left', clickCount: 1, modifiers: ['leftbuttondown'] });
+  mouse('move', 36, 110, { modifiers: ['leftbuttondown'] });
+  handlers.message({}, 'Input.dragIntercepted', { data });
+  mouse('move', 36, 150, { modifiers: ['leftbuttondown', 'shift'] });
+  mouse('move', 36, 170, { modifiers: ['leftbuttondown'] });
+  mouse('move', 36, 200, { modifiers: ['leftbuttondown'] });
+  mouse('up', 36, 200, { button: 'left', clickCount: 1 });
+  assert.equal(inputs.at(-1).type, 'mouseMove', 'the release waits for the drop');
+  await settle();
+  await settle();
+  const drag = (type, y, modifiers = 0) => ({ method: 'Input.dispatchDragEvent', type, x: 36, y, modifiers, data });
+  assert.deepEqual(sent, [drag('dragEnter', 150, 8), drag('dragOver', 150, 8), drag('dragOver', 200), drag('drop', 200)],
+    'moves overtaken before they went are left out, the entering one never, in the page\'s CSS pixels whatever the zoom');
+  assert.deepEqual(inputs.map(({ type, x, y }) => [type, x, y]),
+    [['mouseMove', 45, 125], ['mouseDown', 45, 125], ['mouseMove', 45, 138], ['mouseUp', 45, 250]],
+    'while the drag goes on the page receives no move, and the release ends the press after the drop');
+
+  sent.length = 0;
+  mouse('down', 36, 100, { button: 'left', clickCount: 1, modifiers: ['leftbuttondown'] });
+  handlers.message({}, 'Input.dragIntercepted', { data });
+  mouse('move', 36, 120, { modifiers: ['leftbuttondown'] });
+  page.input({ action: 'key', type: 'down', keyCode: 'Escape', modifiers: [] });
+  mouse('move', 36, 130, { modifiers: ['leftbuttondown'] });
+  await settle();
+  assert.deepEqual(sent.map(({ type }) => type), ['dragEnter', 'dragOver', 'dragCancel'], 'Escape ends the drag without dropping it');
+  assert.ok(!inputs.some(event => event.type === 'keyDown'), 'the Escape that ended the drag does not reach Discord');
+
+  sent.length = 0;
+  mouse('up', 36, 130, { button: 'left', clickCount: 1 });
+  handlers.message({}, 'Input.dragIntercepted', { data });
+  mouse('move', 36, 140);
+  await settle();
+  assert.deepEqual(sent.map(({ type }) => type), ['dragCancel'], 'a drag reported after the release is ended, not carried');
+});
+
 test('the files Discord asks for are chosen over Monky\'s window and handed to the field that asked', async () => {
   const handlers = {};
   const sent = [];
