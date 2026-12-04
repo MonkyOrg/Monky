@@ -66,7 +66,8 @@ monky-markdown-input .md-editor-code-widget { margin: 6px 0; min-width: 0; white
 }
 .chat-link-popover .dialog-text-field { margin: 0; }
 .chat-link-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.floating-context-menu .server-dropdown-item:disabled { opacity: 0.45; cursor: default; background: transparent; }
+.floating-context-menu .server-dropdown-item:disabled,
+.user-context-menu .server-dropdown-item:disabled { opacity: 0.45; cursor: default; background: transparent; }
 .chat-undo-delete { border: 0; border-radius: var(--radius-sm); padding: 3px 7px; background: var(--bg-card); color: var(--accent-primary); cursor: pointer; font: inherit; }
 .chat-undo-delete:disabled { opacity: 0.5; cursor: wait; }
 

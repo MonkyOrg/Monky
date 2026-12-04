@@ -406,7 +406,6 @@ export const en: TranslationMap = {
   'channelPermissions.readDeniedTitle': 'Messages unavailable',
 
   // ── User context menu (UserContextMenu.ts) ───────────────────────────────
-  'userMenu.audioSettings': 'Audio settings',
   'userMenu.viewAvatar': 'View profile picture',
   'userMenu.voiceVolume': 'Voice volume',
   'userMenu.muteUserTitle': 'Mute this user',

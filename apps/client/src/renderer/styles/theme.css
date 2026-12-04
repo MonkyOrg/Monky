@@ -1965,25 +1965,19 @@
   line-height: 1.4;
 }
 
-.context-menu-friend-actions {
+.context-menu-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 
-.context-menu-friend-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-}
-
-.context-menu-friend-action--danger {
-  color: var(--danger);
-}
-
-.context-menu-friend-action--danger:hover {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+.context-menu-section-label {
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
 }
 
 .identity-profile-logo {
@@ -3107,7 +3101,8 @@
   text-align: left;
 }
 
-.floating-context-menu .context-menu-trailing {
+.floating-context-menu .context-menu-trailing,
+.user-context-menu .context-menu-trailing {
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -3119,11 +3114,13 @@
   white-space: nowrap;
 }
 
-.floating-context-menu .server-dropdown-item.danger {
+.floating-context-menu .server-dropdown-item.danger,
+.user-context-menu .server-dropdown-item.danger {
   color: var(--danger);
 }
 
-.floating-context-menu .server-dropdown-item.danger:hover {
+.floating-context-menu .server-dropdown-item.danger:hover,
+.user-context-menu .server-dropdown-item.danger:not(:disabled):hover {
   background-color: var(--danger);
   color: var(--white);
 }
@@ -13211,10 +13208,21 @@ button.member-live-badge:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  /* Long admin menus scroll on short windows instead of running past the edge. */
+  max-height: calc(100vh - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-active) transparent;
   animation: ctxMenuFadeIn 0.12s cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
   -webkit-user-select: none;
-  backdrop-filter: blur(12px);
+}
+
+/* Sections keep their size; the menu scrolls instead of squeezing them. */
+.user-context-menu > * {
+  flex-shrink: 0;
 }
 
 @keyframes ctxMenuFadeIn {
@@ -13521,39 +13529,13 @@ button.member-live-badge:focus-visible {
   font-weight: 600;
 }
 
-/* Context menu submenu (#247) */
-.ctx-submenu-wrap {
-  position: relative;
-}
-
-.ctx-submenu-wrap::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 100%;
-  width: 10px;
-  height: 100%;
-  display: none;
-}
-
-.ctx-submenu-wrap.flip-left::after {
-  left: auto;
-  right: 100%;
-}
-
-.ctx-submenu-wrap:hover::after,
-.ctx-submenu-wrap.open::after {
-  display: block;
-}
-
-.ctx-submenu-trigger {
-  width: 100%;
-}
+/* Context menu submenu (#247): opened in <body> and placed by UserContextMenu,
+   so the scrolling menu never clips it. */
 .ctx-submenu {
   display: none;
-  position: absolute;
-  left: calc(100% + 2px);
+  position: fixed;
   top: 0;
+  left: 0;
   min-width: 180px;
   background: var(--bg-panel);
   border: 1px solid var(--border-color);
@@ -13568,15 +13550,6 @@ button.member-live-badge:focus-visible {
   max-height: 320px;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-.ctx-submenu-wrap:hover > .ctx-submenu,
-.ctx-submenu-wrap.open > .ctx-submenu {
-  display: flex;
-}
-
-.ctx-submenu-wrap.flip-left > .ctx-submenu {
-  left: auto;
-  right: calc(100% + 2px);
 }
 
 .ctx-submenu-item {

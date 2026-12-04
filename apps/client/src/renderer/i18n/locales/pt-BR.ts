@@ -368,7 +368,6 @@ export const ptBR = {
   'channelPermissions.readDeniedTitle': 'Mensagens indisponíveis',
 
   // ── Menu de contexto do usuário (UserContextMenu.ts) ─────────────────────
-  'userMenu.audioSettings': 'Configurações de Áudio',
   'userMenu.viewAvatar': 'Ver foto de perfil',
   'userMenu.voiceVolume': 'Volume de Voz',
   'userMenu.muteUserTitle': 'Mutar áudio deste usuário',

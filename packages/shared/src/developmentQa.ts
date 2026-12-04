@@ -18,6 +18,8 @@ export const developmentQaConfigSchema = z.object({
   role: z.enum(['owner', 'member']).optional(),
   smoke: z.boolean(),
   realMedia: z.boolean().optional(),
+  /** Joins the first voice channel, microphone muted, before reporting ready. */
+  joinVoice: z.boolean().optional(),
   nickname: z.string().min(2).max(32),
   server: z.object({
     host: z.literal('127.0.0.1'),
@@ -32,6 +34,9 @@ export const developmentQaConfigSchema = z.object({
 }).strict().superRefine((value, context) => {
   if (value.role === 'member' && value.scenario !== 'connected') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'A QA member may only join the prepared connected scenario.' });
+  }
+  if (value.joinVoice && value.scenario !== 'connected') {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Joining voice is prepared only in the connected scenario; voice scenarios already join.' });
   }
   if (value.smoke && value.realMedia) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Real capture devices require interactive QA; smoke must remain synthetic.' });
