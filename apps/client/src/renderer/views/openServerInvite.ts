@@ -40,7 +40,7 @@ export async function openServerInvite(invite: ServerInvite): Promise<void> {
   const { session, saved } = known;
   let key: string;
   if (session?.client.getStatus() === 'CONNECTED' && showServerSession(session.key)) {
-    discordWeb.backToMonky();
+    discordWeb.hide();
     key = session.key;
   } else if (saved) {
     if (!await serverRailView.connectToSavedServer(saved)) return;
