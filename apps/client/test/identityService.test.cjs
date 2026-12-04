@@ -56,7 +56,7 @@ function launch(t, userData = fs.mkdtempSync(path.join(os.tmpdir(), 'monky-ident
   const electron = { app: { getPath: (kind) => { assert.equal(kind, 'userData'); return userData; } }, safeStorage };
   const keyrings = [];
   const service = load(mainSource('identityService.ts'), {
-    crypto, electron, fs, path, '@monky/shared': shared, './atomicFile': atomicFile, './secretEnvelope': envelope,
+    crypto, electron, fs, path, '@monky/shared': shared, './atomicFile': atomicFile, './secretEnvelope': envelope, './i18n': i18n,
     '@monky/dm': { DmKeyring: class { constructor(publicKey) { this.identityPublicKey = publicKey; keyrings.push(publicKey); } } },
     './dm/nodeDmBackend': {},
   }, { console: quiet });
@@ -112,7 +112,7 @@ test('guest keys prove the challenge but are never saved or exported and disappe
   assert.deepEqual(plain(app.relaunch().service.getIdentityStatus()), { state: 'missing' });
 });
 
-test('a guest over an unreadable identity neither deletes it on logout nor archives its temporary private key on import', async t => {
+test('a guest over an unreadable identity neither deletes it on logout nor is swapped for another account by an import', async t => {
   const app = launch(t);
   const original = writeRecord(app.file, '{ unreadable identity');
   const guest = app.service.createGuestIdentity('Guest');
@@ -123,12 +123,12 @@ test('a guest over an unreadable identity neither deletes it on logout nor archi
   const source = launch(t);
   const permanent = source.service.createIdentity();
   const code = await source.service.exportIdentity(PASSWORD);
-  const confirm = await app.service.importIdentity(code, PASSWORD);
-  assert.equal(confirm.status, 'confirm-replace');
-  const imported = await app.service.importIdentity(code, PASSWORD, permanent.publicKey);
-  assert.equal(imported.status, 'imported');
-  assert.equal(app.service.isGuestIdentity(), false);
-  assert.equal(app.service.getIdentity(false).publicKey, permanent.publicKey);
+  await assert.rejects(app.service.importIdentity(code, PASSWORD), { message: /saia da conta atual/ },
+    'Leaving guest mode (signing out) comes before entering with a permanent identity');
+  assert.equal(app.service.isGuestIdentity(), true);
+  assert.equal(app.service.getIdentity(false).publicKey, again.publicKey);
+  assert.deepEqual(fs.readFileSync(app.file), original, 'The unreadable identity stays as it was');
+  assert.notEqual(permanent.publicKey, again.publicKey);
   for (const name of identityFiles(app.userData)) {
     const bytes = fs.readFileSync(path.join(app.userData, name)).toString('utf8');
     assert.ok(!bytes.includes(guest.publicKey) && !bytes.includes(again.publicKey), 'no guest identity is backed up');
@@ -265,15 +265,14 @@ test('creating another identity is explicit and sets the unreadable file aside',
   const other = app.relaunch();
   writeRecord(other.file, '{"version":1,');
   const imported = await other.service.importIdentity(code, PASSWORD);
-  assert.equal(imported.status, 'imported', 'With no identity in use there is nothing to confirm');
-  assert.equal(imported.publicKey, created.publicKey);
+  assert.equal(imported.publicKey, created.publicKey, 'With no identity in use the file goes in');
   const kept = fs.readdirSync(other.userData).filter((name) => name.startsWith('identity.unreadable-'));
   assert.equal(kept.length, 2);
   assert.ok(kept.some((name) => fs.readFileSync(path.join(other.userData, name)).equals(damaged)));
   assert.equal(other.service.getIdentity(false).publicKey, created.publicKey);
 });
 
-test('importing another identity asks first, and the one in use is kept aside', async (t) => {
+test('another account is never imported over the one in use; its own file restores it', async (t) => {
   const app = launch(t);
   const current = app.service.getIdentity(true);
   const before = fs.readFileSync(app.file);
@@ -281,29 +280,22 @@ test('importing another identity asks first, and the one in use is kept aside', 
   const other = elsewhere.service.getIdentity(true);
   const code = await elsewhere.service.exportIdentity(PASSWORD);
 
-  const asked = await app.service.importIdentity(code, PASSWORD);
-  assert.deepEqual(plain(asked), { status: 'confirm-replace', ...other });
-  assert.deepEqual(fs.readFileSync(app.file), before, 'Nothing is written before the user confirms');
+  const summary = await app.service.inspectIdentityExport(code, PASSWORD);
+  assert.deepEqual([summary.current, summary.publicKey], [false, other.publicKey], 'Reading the file says whose it is');
+  await assert.rejects(app.service.importIdentity(code, PASSWORD), { message: /saia da conta atual/ });
+  assert.deepEqual(fs.readFileSync(app.file), before, 'Nothing is written');
   assert.equal(app.service.getIdentity(false).publicKey, current.publicKey);
-  assert.deepEqual(identityFiles(app.userData), ['identity.json']);
-  assert.equal((await app.service.importIdentity(code, PASSWORD, current.publicKey)).status, 'confirm-replace',
-    'Only a confirmation for the key in the code counts');
+  assert.deepEqual(identityFiles(app.userData), ['identity.json'], 'No copy is set aside: nothing was replaced');
 
-  const imported = await app.service.importIdentity(code, PASSWORD, asked.publicKey);
-  assert.equal(imported.status, 'imported');
-  assert.equal(app.service.getIdentity(false).publicKey, other.publicKey);
-  assert.equal(app.relaunch().service.getIdentity(false).publicKey, other.publicKey);
-  const kept = identityFiles(app.userData).filter((name) => /^identity\.replaced-\d+(-\d+)?\.json$/.test(name));
-  assert.equal(kept.length, 1, 'The identity it replaced is kept aside');
+  const own = await app.service.exportIdentity(PASSWORD);
+  assert.equal((await app.service.inspectIdentityExport(own, PASSWORD)).current, true);
+  assert.equal((await app.service.importIdentity(own, PASSWORD)).publicKey, current.publicKey, 'The own file restores the account in use');
+  assert.equal(app.relaunch().service.getIdentity(false).publicKey, current.publicKey);
   assert.deepEqual(leftovers(app.userData), []);
-  // The copy really holds the previous identity: put back in place, it opens as before.
-  const restored = launch(t);
-  fs.copyFileSync(path.join(app.userData, kept[0]), restored.file);
-  assert.equal(restored.service.getIdentity(false).publicKey, current.publicKey);
 });
 
 test('logging out removes every copy of the key, and only those', async (t) => {
-  // An unreadable identity set aside by "create", that one replaced by an import, and writes that never finished.
+  // An unreadable identity set aside by "create", a copy older versions kept when an import replaced it, and writes that never finished.
   const first = launch(t);
   first.service.getIdentity(true);
   writeRecord(first.file, '{"version":1,');
@@ -311,9 +303,7 @@ test('logging out removes every copy of the key, and only those', async (t) => {
   app.service.createIdentity();
   const elsewhere = launch(t);
   elsewhere.service.getIdentity(true);
-  const code = await elsewhere.service.exportIdentity(PASSWORD);
-  const asked = await app.service.importIdentity(code, PASSWORD);
-  await app.service.importIdentity(code, PASSWORD, asked.publicKey);
+  fs.copyFileSync(elsewhere.file, path.join(app.userData, 'identity.replaced-1700000000000.json'));
   for (const name of ['.identity.json.0123456789ab.tmp', '.identity.replaced-1700000000000.json.abcdef012345.tmp']) {
     fs.writeFileSync(path.join(app.userData, name), 'partial');
   }

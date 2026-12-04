@@ -12229,6 +12229,85 @@ button.member-live-badge:focus-visible {
   color: var(--text-muted);
 }
 
+/* A card whose control cannot be used right now (it depends on another one being on). */
+.settings-card.is-disabled {
+  opacity: 0.5;
+}
+
+/* Identity file dialogs (IdentityDialogs.ts): export, first-launch import and restore. */
+.identity-file-dialog {
+  width: min(92vw, 520px);
+  max-width: 520px;
+}
+
+.identity-file-dialog .modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.identity-file-dialog .modal-title > .material-symbols-outlined {
+  color: var(--accent-primary);
+}
+
+.identity-file-intro {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.identity-file-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.identity-file-group .identity-file-group {
+  margin-bottom: 0;
+}
+
+.identity-file-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-muted);
+}
+
+.identity-file-profile {
+  justify-content: flex-start;
+}
+
+.identity-file-dialog .settings-card-info {
+  flex: 1;
+}
+
+.identity-file-dialog .settings-card-control .btn {
+  white-space: nowrap;
+}
+
+.identity-file-avatar {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  object-fit: cover;
+}
+
+.identity-key-label {
+  display: block;
+  margin-top: 4px;
+}
+
+.identity-key-text {
+  display: block;
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  word-break: break-all;
+}
+
 /* Small windows: a centered card wastes the little space there is, so both the
    app and the server settings stop being a modal and take over the whole
    window. The layout inside is deliberately left untouched — same vertical tab

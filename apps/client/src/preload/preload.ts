@@ -133,7 +133,8 @@ const api: PlatformApi = {
   getClientId: () => invoke('identity:get-client-id'),
   signChallenge: (nonceHex, binding) => invoke('identity:sign-challenge', nonceHex, binding),
   exportIdentity: (password, extras, dmMode) => invoke('identity:export', password, extras, dmMode),
-  importIdentity: (exportedIdentity, password, replace) => invoke('identity:import', exportedIdentity, password, replace),
+  inspectIdentity: (exportedIdentity, password) => invoke('identity:inspect', exportedIdentity, password),
+  importIdentity: (exportedIdentity, password) => invoke('identity:import', exportedIdentity, password),
   logOut: () => invoke('identity:logout'),
   dm: {
     snapshot: () => invoke(DM_IPC.snapshot),
@@ -202,7 +203,6 @@ const api: PlatformApi = {
     onChanged: callback => subscribe(BOT_STORAGE_CHANGED, callback),
   },
   onServerInviteAvailable: callback => subscribe(SERVER_INVITE_AVAILABLE, callback),
-  encryptBackup: (contents, password) => invoke('backup:encrypt', contents, password),
   decryptBackup: (payload, password) => invoke('backup:decrypt', payload, password),
   hostServerStart: options => invoke('server-host:start', options),
   hostServerStop: port => invoke('server-host:stop', port),

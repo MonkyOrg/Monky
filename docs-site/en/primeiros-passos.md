@@ -12,7 +12,8 @@ your own server directly in Monky.
 
 On first launch, choose **Create new identity**. If you already use Monky on
 another computer and want to keep the same account on your servers, choose
-**Import existing identity** and use the backup exported from that device.
+**Import existing identity** and choose the identity file exported on that
+device. Your profile and whatever else the file holds come back with it.
 
 <AppScreenshot src="/screenshots/identidade-en.png" alt="Monky's first launch, offering Create new identity and Import existing identity." caption="Your identity replaces a central account. Creating another identity does not recover the previous one's roles or links." />
 
@@ -22,19 +23,21 @@ global: it is used on every connected server and can be changed later under
 
 ### Keep an identity backup
 
-Under **Settings → My Profile**, export your identity and choose a strong
-password. Keep the file somewhere safe; do not share it or its password.
-The public identity code is different from the backup that lets another
-device use your account. Without a backup, creating a new identity does not
-restore the previous one's access.
+Under **Settings → My Profile → Identity and backup**, use **Export
+identity**. The file always carries your account and your profile (name and
+picture); saved servers, friends and app settings start checked, and you can
+include the conversation history if you want. Choose a strong password and
+keep the file somewhere safe; do not share the file or the password. Without
+this file, creating a new identity does not restore the previous one's access.
 
 The password needs at least 8 characters, and Monky rejects common passwords
-such as `12345678` or `password123`: whoever gets the code can try to guess it
-with no limit on attempts. Codes exported by earlier versions (`MONKY-ID:...`)
-still open. New codes start with `MONKY-ID2:` and only open in an updated
-Monky: an earlier version of the app or of `monky create` reports them as an
-invalid identity code. Update the app and, on the server, run `monky update`
-before `monky create`.
+such as `12345678` or `password123`: whoever gets the file can try to guess it
+with no limit on attempts. Files and codes exported by earlier versions still
+open in an updated Monky.
+
+To host a server on a VPS you do not need to export your identity:
+`monky create` shows an owner link that you open in the app (see
+[Hosting on a VPS](/en/hospedar-em-vps)).
 
 ## 2. Choose how to connect
 

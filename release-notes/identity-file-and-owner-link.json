@@ -1,0 +1,5 @@
+{
+  "group": "novidades",
+  "pt-BR": "Exportar identidade agora salva um arquivo com senha que sempre leva seu perfil, sem código gigante nem QR. Restaurar backup traz de volta os dados da sua conta, e o monky create mostra um link de dono no lugar do código da identidade.",
+  "en": "Export identity now saves a password-protected file that always carries your profile, with no giant code or QR. Restore backup brings your account's data back, and monky create shows an owner link instead of asking for the identity code."
+}

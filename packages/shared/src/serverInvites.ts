@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { deflateSync, Inflate } from 'fflate';
 import { ED25519_SPKI_PUBLIC_KEY_DER_PREFIX_HEX } from './constants.js';
-import { serverPublicKeySchema } from './serverAuth.js';
+import { ownerClaimSchema, serverPublicKeySchema } from './serverAuth.js';
 
 // A dedicated page, not the docs home: link previews (WhatsApp, Discord…) never
 // receive the fragment, so the page itself must carry the invitation card.
@@ -43,8 +43,11 @@ const EXTENSION_SERVER_KEY = 2;
 const SERVER_KEY_BYTES = 32;
 /** The channel the link opens once inside the server: its length, then its id. */
 const EXTENSION_CHANNEL = 4;
+/** The 16 raw bytes of a one-time owner claim (owner-claim): the link `monky create` prints for the owner. */
+const EXTENSION_OWNER_CLAIM = 8;
+const OWNER_CLAIM_BYTES = 16;
 
-type InviteExtension = Pick<ServerInvite, 'tls' | 'serverKey' | 'channelId'>;
+type InviteExtension = Pick<ServerInvite, 'tls' | 'serverKey' | 'channelId' | 'ownerClaim'>;
 
 function inviteExtension(invite: ServerInvite): number[] | null {
   let flags = 0;
@@ -58,6 +61,10 @@ function inviteExtension(invite: ServerInvite): number[] | null {
     flags |= EXTENSION_CHANNEL;
     const channel = encoder.encode(invite.channelId);
     fields.push(channel.length, ...channel);
+  }
+  if (invite.ownerClaim !== undefined) {
+    flags |= EXTENSION_OWNER_CLAIM;
+    fields.push(...hexBytes(invite.ownerClaim));
   }
   return flags ? [...fields, flags, fields.length, ...EXTENSION_MARKER] : null;
 }
@@ -86,6 +93,12 @@ function readInviteExtension(bytes: Uint8Array): { streamEnd: number; fields: ()
         const length = fields[offset];
         if (length === undefined || offset + 1 + length > fields.length) throw new Error('Truncated invitation extension');
         extension.channelId = decoder.decode(fields.subarray(offset + 1, offset + 1 + length));
+        offset += 1 + length;
+      }
+      if (flags & EXTENSION_OWNER_CLAIM) {
+        if (offset + OWNER_CLAIM_BYTES > fields.length) throw new Error('Truncated invitation extension');
+        extension.ownerClaim = [...fields.subarray(offset, offset + OWNER_CLAIM_BYTES)]
+          .map(byte => byte.toString(16).padStart(2, '0')).join('');
       }
       return extension;
     },
@@ -135,6 +148,11 @@ export const serverInviteSchema = z.object({
   tls: z.literal(true).optional(),
   /** The server's identity (server-key-auth, #821): the only way the app accepts a key other than the one it pinned. */
   serverKey: serverPublicKeySchema.optional(),
+  /**
+   * A one-time secret that makes whoever opens the link the server's owner (owner-claim). The
+   * server keeps only its hash. Apps that predate it ignore it and enter as an ordinary member.
+   */
+  ownerClaim: ownerClaimSchema.optional(),
 }).strict();
 
 export type ServerInvite = z.infer<typeof serverInviteSchema>;

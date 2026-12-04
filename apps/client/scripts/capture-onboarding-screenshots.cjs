@@ -471,7 +471,7 @@ function terminalSpecs(language, cli, version) {
   const vpsPane = (lines) => ({ style: 'unix', title: 'ubuntu@monky-vps: ~', lines });
   const vps = (command, label) => sh('ubuntu', 'monky-vps', command, label);
 
-  const identityCode = 'MONKY-ID:eyJ2IjoxLCJzIjoiNnB0WnFQb1JkM2tYV0dhN2VjQ3pBIiwiYyI6IjhmM';
+  const ownerLink = `https://monkyorg.github.io/Monky/${pt ? '' : 'en/'}convite/#~gEtMa1z8xQjP0VwYnD4cKfR7uHs2LbA9eT6`;
   const serverName = pt ? 'Galera' : 'Crew';
   const yes = pt ? 's' : 'y';
 
@@ -559,13 +559,6 @@ function terminalSpecs(language, cli, version) {
       panes: [vpsPane([
         vps('monky create'),
         ask(cliText('create.askDataDir'), '', './data'),
-        { s: [['plain', `${cliText('create.identityCode')}: `], ['hl', identityCode]] },
-        { s: [['plain', cliText('create.identityPassword')]] },
-        {
-          note: pt
-            ? '↑ Gere o código no Monky: Configurações → Meu Perfil → Exportar identidade'
-            : '↑ Generate the code in Monky: Settings → My Profile → Export identity',
-        },
         ask(cliText('create.serverName'), serverName, cliText('create.defaultServerName')),
         ask(cliText('create.serverPort'), '', '3000'),
         { s: [['plain', cliText('create.serverPassword')]] },
@@ -582,13 +575,21 @@ function terminalSpecs(language, cli, version) {
         out(`${cliText('label.voiceMode')}: p2p`),
         out(`${cliText('label.password')}: ${cliText('create.noPassword')}`),
         out(`${cliText('create.memberLimit')}: ${cliText('create.noLimit')}`),
-        out(`${cliText('label.identity')}: ${identityCode.slice(0, 40)}...`),
+        out(`${cliText('label.owner')}: ${cliText('create.ownerByLink')}`),
         confirm(cliText('create.confirm'), true, yes),
-        out(cliText('create.ownerConfigured'), 'ok'),
         elided,
         confirm(cliText('create.startNow'), true, yes),
         elided,
         out(cliText('lifecycle.started'), 'ok'),
+        out(),
+        out(cliText('ownerLink.title'), 'bold'),
+        out(cliText('ownerLink.instructions')),
+        out(ownerLink, 'cyan'),
+        {
+          note: pt
+            ? '↑ Abra o link no computador com a sua conta do Monky: você vira o dono do servidor'
+            : '↑ Open the link on the computer with your Monky account: you become the server owner',
+        },
       ])],
     },
     'terminal-oracle-firewall': {

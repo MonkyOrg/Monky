@@ -181,40 +181,74 @@ async function runRegression(language) {
   await waitFor(() => settled, () => 'Creating the first identity did not finish the onboarding');
   check(!dialog() && calls.create === 2, 'The first identity is created without a warning');
 
-  // Importing a code of another identity (Settings) asks first; nothing is replaced until the user confirms.
-  const { showIdentityImportDialog } = await import('/views/IdentityDialogs.ts');
+  // The first screen imports a file: its name shows, the password unlocks it, and what it carries comes back.
+  const { showIdentityImportDialog, showIdentityRestoreDialog } = await import('/views/IdentityDialogs.ts');
   const other = { publicKey: 'other-public-key', clientId: 'other-client' };
   const imports = [];
-  window.api.importIdentity = async (code, password, replace) => {
-    imports.push({ code, password, replace });
-    return replace === other.publicKey ? { status: 'imported', ...other } : { status: 'confirm-replace', ...other };
+  let fileContents = 'MONKY-BACKUP2:old-servers-only';
+  window.api.openBackupFile = async () => ({ success: true, contents: fileContents, name: 'conta.monkybackup' });
+  window.api.importIdentity = async (code, password) => {
+    imports.push({ code, password });
+    return { ...other, extras: JSON.stringify({ kind: 'monky-backup', version: 1, createdAt: 1, profile: { nickname: 'Imported Name', avatar: '' } }) };
   };
   const backdrops = () => [...document.querySelectorAll('.modal-backdrop:not([data-ui-closing])')];
-  const replaceConfirm = () => backdrops().find((backdrop) => backdrop.querySelector('.dialog-message'));
   let imported;
   void showIdentityImportDialog().then((identity) => { imported = identity; });
-  const code = await waitFor(() => document.querySelector('#identity-import-code'), () => 'The import dialog did not open');
-  code.value = 'MONKY-ID2:fixture';
+  const importButton = await waitFor(() => document.querySelector('#btn-import-identity-run'), () => 'The import dialog did not open');
+  check(!document.querySelector('#identity-import-code, #btn-import-identity-scan, textarea'), 'No code to paste and no camera: the identity comes as a file');
+  importButton.click();
+  check((await waitFor(toast, () => 'Importing without a file was not explained')).textContent.includes(t('identity.chooseFileFirst')),
+    'Importing without a file asks for one');
+  await dismissToast();
+  document.querySelector('#identity-import-file').click();
+  await waitFor(() => document.querySelector('#identity-import-file-name')?.textContent === 'conta.monkybackup', () => 'The chosen file is not named');
   document.querySelector('#identity-import-password').value = 'correct horse battery';
-  const importButton = document.querySelector('#btn-import-identity-run');
   importButton.click();
-  const asked = await waitFor(replaceConfirm, () => 'Importing another identity did not ask first');
-  check(asked.querySelector('.dialog-message')?.textContent === t('identity.importReplaceMessage'), 'The confirmation explains what is lost');
-  check(asked.querySelector('[data-action="confirm"]')?.classList.contains('btn-danger'), 'Switching is marked as dangerous');
-  check(document.activeElement === asked.querySelector('[data-action="cancel"]'), 'Cancel has the focus');
-  check(imports.length === 1 && imports[0].replace === undefined, 'The first try only asks');
-  asked.querySelector('[data-action="cancel"]').click();
-  await waitFor(() => !replaceConfirm() && !importButton.disabled, () => 'Cancelling did not return to the import dialog');
-  check(imported === undefined && document.querySelector('#identity-import-code') === code, 'Cancelling keeps the dialog and imports nothing');
-  check(importButton.textContent === t('identity.importAction'), 'The import button is ready again');
-
+  check((await waitFor(toast, () => 'An old backup was not explained')).textContent.includes(t('identity.legacyBackupOnImport')),
+    'An old backup of servers only is explained, not imported as an identity');
+  check(imports.length === 0, 'Nothing reaches the main process for a file that is not an identity');
+  await dismissToast();
+  fileContents = 'MONKY-ID2:fixture';
+  document.querySelector('#identity-import-file').click();
+  await new Promise((resolve) => setTimeout(resolve, 50));
   importButton.click();
-  (await waitFor(replaceConfirm, () => 'The confirmation did not open again')).querySelector('[data-action="confirm"]').click();
-  await waitFor(() => imported, () => 'Confirming did not import the identity');
-  check(imports.length === 3 && imports[2].replace === other.publicKey, 'The confirmed import names the key it replaces with');
-  check(imports[2].code === 'MONKY-ID2:fixture' && imports[2].password === 'correct horse battery', 'The same code is imported');
+  await waitFor(() => imported, () => 'The file was not imported');
+  check(imports.length === 1 && imports[0].code === 'MONKY-ID2:fixture' && imports[0].password === 'correct horse battery', 'The chosen file is imported');
   check(imported.publicKey === other.publicKey && imported.clientId === other.clientId, 'The dialog hands over the new identity');
-  await waitFor(() => backdrops().length === 0, () => 'The dialogs did not close');
+  check(localStorage.getItem('monky_nickname') === 'Imported Name', 'The profile in the file comes back with the identity');
+  await waitFor(() => backdrops().length === 0, () => 'The import dialog did not close');
+
+  // With an account in use, a file of another account is refused with what to do instead; nothing is imported.
+  window.api.inspectIdentity = async () => ({ ...other, current: false, friends: true, history: false,
+    extras: JSON.stringify({ kind: 'monky-backup', version: 1, createdAt: 1, profile: { nickname: 'Outra Pessoa', avatar: '' } }) });
+  const restoring = showIdentityRestoreDialog();
+  await waitFor(() => document.querySelector('#identity-restore-file'), () => 'The restore dialog did not open');
+  document.querySelector('#identity-restore-file').click();
+  await waitFor(() => document.querySelector('#identity-restore-file-name')?.textContent === 'conta.monkybackup', () => 'The restore file is not named');
+  document.querySelector('#identity-restore-password').value = 'correct horse battery';
+  document.querySelector('#btn-restore-identity-open').click();
+  const refused = await waitFor(toast, () => 'Another account was not refused');
+  check(refused.textContent.includes(t('identity.restoreOtherAccountNamed', { name: 'Outra Pessoa' })), 'The refusal names the other account and says to sign out first');
+  check(imports.length === 1 && document.querySelector('#identity-restore-parts').hidden, 'Nothing is imported or offered');
+  await dismissToast();
+
+  // A file of this account lists what it can restore; friends go through the import, which merges them.
+  window.api.inspectIdentity = async () => ({ ...other, current: true, friends: true, history: true,
+    extras: JSON.stringify({ kind: 'monky-backup', version: 1, createdAt: 1, servers: { saved: [], created: [], railLayout: [] } }) });
+  document.querySelector('#btn-restore-identity-open').click();
+  await waitFor(() => !document.querySelector('#identity-restore-parts').hidden, () => 'The parts to restore were not shown');
+  const parts = [...document.querySelectorAll('#identity-restore-list [data-identity-part]')].map((card) => card.dataset.identityPart);
+  check(parts.join() === 'servers,friends', `Only what the file carries is offered: ${parts}`);
+  check(document.querySelector('#identity-restore-list').textContent.includes(t('identity.partFriendsAndHistory')), 'Friends with history say so');
+  document.querySelector('#identity-restore-servers').click();
+  document.querySelector('#btn-restore-identity-run').click();
+  check(await restoring === true, 'Restoring resolves that something changed');
+  check(imports.length === 2 && imports[1].code === 'MONKY-ID2:fixture', 'The friends are restored through the import of the same account');
+  await waitFor(() => backdrops().length === 0, () => 'The restore dialog did not close');
+  const done = await waitFor(() => document.querySelector('.chat-copy-toast:not([data-ui-closing])'), () => 'The restore was not confirmed');
+  check(done.textContent.includes(t('identity.restoreDone')), 'The restore is confirmed in the shared toast');
+  done.querySelector('.chat-copy-toast-close')?.click();
+  await waitFor(() => !document.querySelector('.chat-copy-toast:not([data-ui-closing])'), () => 'The restore toast did not close');
   const guests = [];
   window.api.createGuestIdentity = async nickname => {
     guests.push(nickname);
@@ -270,13 +304,17 @@ async function runRegression(language) {
   await web.deleteWebIdentity();
   await storage.writeRecord('identity', { damaged: true });
   const toReplace = await web.createWebGuestIdentity('New Guest');
-  const askedWeb = await web.importWebIdentity(permanentCode, 'correct horse battery');
-  check(askedWeb.outcome.status === 'confirm-replace', 'Leaving guest mode to import a permanent identity asks first');
-  const importedWeb = await web.importWebIdentity(permanentCode, 'correct horse battery', permanent.publicKey);
-  check(importedWeb.outcome.status === 'imported' && !(await web.getWebIdentity()).guest, 'A confirmed import leaves guest mode');
+  check((await web.inspectWebIdentity(permanentCode, 'correct horse battery')).current === false, 'A guest is not the account in the file');
+  let guestImportRefused = false;
+  try { await web.importWebIdentity(permanentCode, 'correct horse battery'); } catch { guestImportRefused = true; }
+  check(guestImportRefused && (await web.getWebIdentity()).publicKey === toReplace.publicKey, 'A guest signs out before entering with a permanent identity');
+  await web.deleteWebIdentity();
+  check((await storage.readRecord('identity')).damaged === true, 'The refused import left the unreadable record as it was');
+  const importedWeb = await web.importWebIdentity(permanentCode, 'correct horse battery');
+  check(importedWeb.identity.publicKey === permanent.publicKey && !(await web.getWebIdentity()).guest, 'Without an account in use the file goes in');
   for (const key of await storage.listRecordKeys()) {
     const value = await storage.readRecord(key);
-    check(value?.publicKey !== toReplace.publicKey, 'The guest key is never backed up when importing');
+    check(value?.publicKey !== toReplace.publicKey, 'The guest key is never backed up');
   }
   await web.deleteWebIdentity();
 

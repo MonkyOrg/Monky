@@ -12,7 +12,8 @@ criar o seu pelo próprio Monky.
 
 Na primeira abertura, escolha **Criar nova identidade**. Se já usa o Monky em
 outro computador e quer manter a mesma conta nos servidores, escolha
-**Importar identidade existente** e use o backup exportado naquele dispositivo.
+**Importar identidade existente** e escolha o arquivo da identidade exportado
+naquele dispositivo. O perfil e o que mais estiver no arquivo voltam junto.
 
 <AppScreenshot src="/screenshots/identidade-pt.png" alt="Primeira abertura do Monky, com as opções Criar nova identidade e Importar identidade existente." caption="A identidade substitui um cadastro central. Criar outra identidade não recupera os cargos e vínculos da anterior." />
 
@@ -22,19 +23,22 @@ alterado depois em **Configurações → Meu Perfil** sem criar uma conta nova.
 
 ### Guarde um backup da identidade
 
-Em **Configurações → Meu Perfil**, use a exportação de identidade e escolha
-uma senha forte. Guarde o arquivo em local seguro; não compartilhe o arquivo
-nem sua senha. O código público de identidade é diferente do backup que
-permite usar sua conta em outro dispositivo. Sem o backup, criar outra
-identidade não recupera os acessos da anterior.
+Em **Configurações → Meu Perfil → Identidade e backup**, use **Exportar
+identidade**. O arquivo sempre leva sua conta e seu perfil (nome e foto); os
+servidores salvos, os amigos e as configurações do app vêm marcados, e o
+histórico das conversas pode ser incluído se você quiser. Escolha uma senha
+forte e guarde o arquivo em local seguro; não compartilhe o arquivo nem a
+senha. Sem esse arquivo, criar outra identidade não recupera os acessos da
+anterior.
 
 A senha precisa ter pelo menos 8 caracteres, e o Monky recusa senhas comuns,
-como `12345678` ou `senha123`: quem conseguir o código pode tentar adivinhá-la
-sem limite de tentativas. Códigos exportados por versões anteriores
-(`MONKY-ID:...`) continuam abrindo. Os códigos novos começam com `MONKY-ID2:` e
-só abrem no Monky atualizado: uma versão anterior do app ou do `monky create`
-responde "Código de identidade inválido". Atualize o app e, no servidor, rode
-`monky update` antes do `monky create`.
+como `12345678` ou `senha123`: quem conseguir o arquivo pode tentar adivinhá-la
+sem limite de tentativas. Arquivos e códigos exportados por versões anteriores
+continuam abrindo no Monky atualizado.
+
+Para hospedar um servidor numa VPS você não precisa exportar a identidade: o
+`monky create` mostra um link de dono que você abre no app (veja
+[Hospedar em VPS](/hospedar-em-vps)).
 
 ## 2. Escolha como entrar
 

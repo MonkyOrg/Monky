@@ -32,20 +32,21 @@ it. Changing volume does not unmute or remove call restrictions.
 Change your nickname and picture here. **Language** immediately applies
 Português (Brasil) or English and saves the preference on this computer.
 
-Under **Identity**, export/import your cryptographic identity to keep being
-recognized on servers. See the precautions in
+Under **Identity and backup**, **Export identity** saves a password-protected
+`.monkybackup` file. It always carries your account and your profile (name and
+picture). Choose what else goes with it: **Saved servers** (with their
+passwords), **Friends**, **Conversation history** and **App settings**. Only
+the history starts unchecked, because it can make the file much larger.
+Microphone, camera and speakers never go, because they belong to this
+computer. See the precautions in
 [Getting started](/en/primeiros-passos#keep-an-identity-backup).
 
-**Servers and settings** exports a `.monkybackup` protected by your chosen
-password, which follows the same rule as the identity export. Select what to
-include/restore; this data can also accompany an
-identity export. Saved servers can include passwords and are not written
-in plain text in this backup. Without the chosen password, the file cannot
-be recovered. Files from earlier versions still open; new ones only open in an
-updated Monky, and an earlier version reports them as an invalid backup file.
-
-When exporting the identity, check **Friends** to bring your friend list and,
-optionally, **Conversation history** to bring your direct messages. Under
+**Restore backup** brings back, from a file of this same account, the parts you
+choose. Profile, servers and settings replace the current ones; friends and
+conversations are added to the ones you already have. A file of another account
+is refused: to sign in with another account, use **Log out** and import the file
+on the start screen. Servers and settings backups exported by earlier versions
+can also be restored here. Under
 **Direct messages**, choose the **Maximum received file size**: your friends see
 this limit and cannot send you larger files. See
 [Friends and direct messages](/en/amigos-e-mensagens-diretas).

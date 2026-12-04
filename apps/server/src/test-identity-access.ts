@@ -12,6 +12,7 @@ import { activeIdentityBan, identityBanNotice } from './domain/identityAccess';
 import { DatabaseConnection } from './infrastructure/database/DatabaseConnection';
 import { SqliteIdentityAccessRepository } from './infrastructure/database/SqliteIdentityAccessRepository';
 import { SqlJsDriver } from './infrastructure/database/SqliteWrapper';
+import { createOwnerClaim } from './infrastructure/security/OwnerClaim';
 import { challengeBytes, createFixture, identity, record, records, text } from './testFixtures/bots';
 
 type Fixture = Awaited<ReturnType<typeof createFixture>>;
@@ -417,4 +418,86 @@ test('a connection cancelled before its guest snapshot completes leaves no membe
   assert.equal(await f.roleRepo.listRolesForUser(archived.id).then(r => r.length), 0);
   assert.equal(await f.userRepo.count(), 1);
   await owner.peer.barrier();
+});
+
+/** Signs in presenting an owner link's secret (owner-claim). */
+async function claimOwner(f: Fixture, nickname: string, ownerClaim: string, keys = identity(), guest = false) {
+  const peer = await f.connect();
+  const challenge = await peer.request(MessageType.AUTH_CONNECT, {
+    protocolVersion: PROTOCOL_VERSION, protocolOffer: offer, nickname, publicKey: keys.publicKey, deviceId: randomUUID(), guest, ownerClaim,
+  });
+  if (challenge.type !== MessageType.AUTH_CHALLENGE) return { peer, keys, reply: challenge, id: '' };
+  const reply = await peer.request(MessageType.AUTH_CHALLENGE_RESPONSE, {
+    signature: sign(null, challengeBytes(challenge.payload), keys.privateKey).toString('hex'),
+  });
+  return { peer, keys, reply, id: reply.type === MessageType.AUTH_SUCCESS ? text(record(reply.payload.currentUser).id) : '' };
+}
+
+async function isAdmin(f: Fixture, userId: string): Promise<boolean> {
+  return (await f.roleRepo.listRolesForUser(userId)).some(role => role.name === 'Admin');
+}
+
+test('an owner link makes its holder the owner once; everyone else joins as a member or learns the link failed', async t => {
+  const f = await createFixture(); t.after(() => f.dispose());
+  const { claim, hash } = createOwnerClaim();
+  await f.serverRepo.setOwnerClaimHash(hash);
+  const refused = (reply: Awaited<ReturnType<typeof claimOwner>>['reply']) => {
+    assert.equal(reply.type, MessageType.AUTH_FAILED);
+    assert.equal(reply.payload.code, ProtocolErrorCode.OWNER_CLAIM_INVALID);
+  };
+
+  const early = await login(f, 'Early');
+  assert.equal(early.reply.type, MessageType.AUTH_SUCCESS, 'a member without the link still joins while it is pending');
+  assert.equal((await f.serverRepo.getServer())?.ownerUserId, null, 'but the first member no longer becomes the owner');
+  assert.equal(await isAdmin(f, early.id), false);
+
+  const members = await f.userRepo.count();
+  refused((await claimOwner(f, 'Wrong', createOwnerClaim().claim)).reply);
+  assert.equal(await f.userRepo.count(), members, 'a wrong link registers nobody');
+  const guest = await claimOwner(f, 'Guest', claim, identity(), true);
+  assert.equal(guest.reply.payload.code, ProtocolErrorCode.GUEST_OWNER_REQUIRED, 'a temporary identity can never own the server');
+  assert.equal(await f.serverRepo.getOwnerClaimHash(), hash, 'and refused attempts leave the link usable');
+
+  const owner = await claimOwner(f, 'Owner', claim);
+  assert.equal(owner.reply.type, MessageType.AUTH_SUCCESS);
+  assert.equal((await f.serverRepo.getServer())?.ownerUserId, owner.id);
+  assert.equal(await isAdmin(f, owner.id), true);
+  assert.equal(await f.serverRepo.getOwnerClaimHash(), null, 'the link is spent');
+
+  refused((await claimOwner(f, 'Second', claim)).reply);
+  refused((await claimOwner(f, 'Owner', claim, owner.keys)).reply);
+  assert.equal((await login(f, 'Owner', owner.keys)).reply.type, MessageType.AUTH_SUCCESS);
+  assert.equal((await f.serverRepo.getServer())?.ownerUserId, owner.id);
+});
+
+test('two people opening the owner link at once cannot both become the owner', async t => {
+  const f = await createFixture(); t.after(() => f.dispose());
+  const { claim, hash } = createOwnerClaim();
+  await f.serverRepo.setOwnerClaimHash(hash);
+  // Both sign-ins read the pending link before either takes it, as two truly simultaneous ones would.
+  const read = f.serverRepo.getOwnerClaimHash.bind(f.serverRepo);
+  const held: Array<() => void> = [];
+  t.mock.method(f.serverRepo, 'getOwnerClaimHash', async () => {
+    const stored = await read();
+    await new Promise<void>(resolve => {
+      held.push(resolve);
+      if (held.length === 2) held.forEach(release => release());
+    });
+    return stored;
+  });
+  const attempts = await Promise.all([claimOwner(f, 'First', claim), claimOwner(f, 'Second', claim)]);
+  const winners = attempts.filter(attempt => attempt.reply.type === MessageType.AUTH_SUCCESS);
+  assert.equal(winners.length, 1);
+  assert.equal(attempts.find(attempt => attempt !== winners[0])?.reply.payload.code, ProtocolErrorCode.OWNER_CLAIM_INVALID);
+  assert.equal((await f.serverRepo.getServer())?.ownerUserId, winners[0].id);
+});
+
+test('a server without an owner link keeps making its first member the owner, and refuses a link it never issued', async t => {
+  const f = await createFixture(); t.after(() => f.dispose());
+  const stray = await claimOwner(f, 'Stray', createOwnerClaim().claim);
+  assert.equal(stray.reply.payload.code, ProtocolErrorCode.OWNER_CLAIM_INVALID);
+  assert.equal((await f.serverRepo.getServer())?.ownerUserId, null);
+  const first = await login(f, 'First');
+  assert.equal((await f.serverRepo.getServer())?.ownerUserId, first.id);
+  assert.equal(await isAdmin(f, first.id), true);
 });

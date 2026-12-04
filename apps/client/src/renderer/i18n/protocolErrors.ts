@@ -10,6 +10,7 @@ import { t, type TranslationKey } from './index';
 const ERROR_KEYS: Record<ProtocolErrorCode, TranslationKey> = {
   [ProtocolErrorCode.IDENTITY_BANNED]: 'identity.banned',
   [ProtocolErrorCode.GUEST_OWNER_REQUIRED]: 'identity.guestOwnerRequired',
+  [ProtocolErrorCode.OWNER_CLAIM_INVALID]: 'identity.ownerClaimInvalid',
   [ProtocolErrorCode.AUTH_INVALID_PASSWORD]: 'protocolError.authInvalidPassword',
   [ProtocolErrorCode.NICKNAME_ALREADY_EXISTS]: 'protocolError.nicknameAlreadyExists',
   [ProtocolErrorCode.NICKNAME_INVALID]: 'protocolError.nicknameInvalid',

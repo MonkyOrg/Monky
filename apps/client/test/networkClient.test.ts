@@ -347,6 +347,29 @@ test('importing a permanent identity clears the temporary flag used for subseque
   assert.equal(payload.guest, undefined, 'A permanent key must not rejoin as a guest');
 });
 
+test('an owner link sends its claim only with the sign-in it is accepted for, and a refused one is explained', async context => {
+  const f = fixture(context);
+  const claim = 'ab'.repeat(16);
+  const forget = connectionStore.expectOwnerClaim({ host: 'fixture.test', port: 46332 }, claim);
+  const refused = assert.rejects(f.connect(), (error: unknown) => error instanceof ProtocolRequestError
+    && error.code === ProtocolErrorCode.OWNER_CLAIM_INVALID && error.message === t('identity.ownerClaimInvalid'));
+  f.lastSocket().open();
+  assert.equal(authPayload(f.lastSocket().sent.find(message => message.type === MessageType.AUTH_CONNECT)).ownerClaim, claim);
+  f.lastSocket().auth(MessageType.AUTH_FAILED, { code: ProtocolErrorCode.OWNER_CLAIM_INVALID, message: 'servidor' });
+  await refused;
+
+  const pending = f.connect();
+  f.lastSocket().open();
+  f.lastSocket().auth();
+  await pending;
+  forget();
+  f.lastSocket().drop();
+  context.mock.timers.tick(1000);
+  f.lastSocket().open();
+  assert.equal(authPayload(f.lastSocket().sent.find(message => message.type === MessageType.AUTH_CONNECT)).ownerClaim, undefined,
+    'Once the link was accepted, reconnections never carry the claim again');
+});
+
 test('a constructor failure during recovery does not strand the retained session', async context => {
   const f = fixture(context);
   await f.connected();

@@ -10,6 +10,7 @@ import {
 } from './cli/context';
 import { resolveTargetServer } from './cli/target';
 import { createCommand } from './cli/commands/create';
+import { ownerLinkCommand } from './cli/commands/ownerLink';
 import {
   listServersCommand,
   logsServerCommand,
@@ -57,6 +58,7 @@ ${color('USO', ANSI.bold)}
 
 ${color('SERVIDORES', ANSI.bold)}
   create                   Cria um novo servidor (interativo)
+  owner-link               Gera um novo link de dono para um servidor ainda sem dono
   list                     Lista os servidores desta máquina
   start                    Inicia um servidor já criado
   stop                     Para o servidor
@@ -90,6 +92,8 @@ ${color('OPÇÕES GLOBAIS', ANSI.bold)}
   --lang <código>          Define o idioma (en/en-US, pt-BR)
 
 ${color('OPÇÕES POR COMANDO', ANSI.bold)}
+  create  --host <endereço>  --identity <código>  (avançado: dono pelo código de identidade, sem link)
+  owner-link --host <endereço>  --password <senha>
   start   --port <n>  --fresh
   restart --fresh          Recria o processo no PM2 do zero (use após trocar a versão do Node)
   status  --watch          Modo dashboard em tempo real (Ctrl+C para sair)
@@ -114,6 +118,7 @@ ${color('USAGE', ANSI.bold)}
 
 ${color('SERVERS', ANSI.bold)}
   create                   Create a new server (interactive)
+  owner-link               Generate a new owner link for a server with no owner yet
   list                     List servers on this machine
   start                    Start an existing server
   stop                     Stop the server
@@ -147,6 +152,8 @@ ${color('GLOBAL OPTIONS', ANSI.bold)}
   --lang <code>            Set language (en/en-US, pt-BR)
 
 ${color('COMMAND OPTIONS', ANSI.bold)}
+  create  --host <address>  --identity <code>  (advanced: owner from an identity code, no link)
+  owner-link --host <address>  --password <password>
   start   --port <n>  --fresh
   restart --fresh          Recreate the PM2 process from scratch (use after changing Node version)
   status  --watch          Real-time dashboard mode (Ctrl+C to exit)
@@ -174,7 +181,7 @@ async function runDataCommand(
 }
 
 const COMMANDS = new Set([
-  'create', 'bootstrap', 'list', 'ls', 'start', 'stop', 'restart', 'logs',
+  'create', 'bootstrap', 'owner-link', 'list', 'ls', 'start', 'stop', 'restart', 'logs',
   'status', 'update', 'destroy', 'members', 'admin', 'roles', 'config', 'tls',
 ]);
 
@@ -216,6 +223,11 @@ export async function runCommand(globalArgs: GlobalArgs): Promise<void> {
   // documentation keep working after the rename to "create".
   if (section === 'create' || section === 'bootstrap') {
     await createCommand(globalArgs, [action, ...rest].filter(Boolean));
+    return;
+  }
+
+  if (section === 'owner-link') {
+    await ownerLinkCommand(globalArgs, [action, ...rest].filter(Boolean));
     return;
   }
 

@@ -73,7 +73,6 @@ export const en: CliTranslationMap = {
   'create.askMemberLimit': 'Do you want to limit the number of server members?',
   'create.memberLimit': 'Member limit',
   'create.invalidLimit': 'Enter a number greater than zero.',
-  'create.identityCode': 'Owner identity code (MONKY-ID2:...)',
   'create.identityPassword': 'Identity password: ',
   'create.serverName': 'Server name',
   'create.defaultServerName': 'Friends Server',
@@ -88,6 +87,19 @@ export const en: CliTranslationMap = {
   'create.confirm': 'Confirm?',
   'create.cancelled': 'Creation cancelled.',
   'create.startNow': 'Start the server now?',
+  'create.ownerByLink': 'by owner link, shown at the end',
+
+  // ── Owner link ─────────────────────────────────────────────────────────
+  'ownerLink.title': 'Owner link',
+  'ownerLink.instructions': 'Open this link on the computer where you use your Monky account. It makes you the owner of this server, and your private key never leaves your computer.',
+  'ownerLink.appLink': 'Direct link for the Monky app:',
+  'ownerLink.warning': 'It works only once and gives full control of the server: do not share it. Lost it before using it? Generate another with "monky owner-link"; the previous one stops working.',
+  'ownerLink.publicIpUnknown': 'Could not find out this machine\'s public IP.',
+  'ownerLink.askHost': 'Public server address (IP or domain)',
+  'ownerLink.invalidHost': 'Invalid address: "{host}". Enter only the IP or the domain, without "http://", port or path.',
+  'ownerLink.alreadyOwned': 'This server already has an owner ({owner}), and an owner link only works for a server without one. To make someone an admin, use "monky admin add".',
+  'ownerLink.askPassword': 'Server password (goes in the link): ',
+  'ownerLink.wrongPassword': 'Wrong server password.',
 
   // ── SFU preflight ──────────────────────────────────────────────────────
   'sfu.preflightTitle': 'SFU environment check:',

@@ -1,10 +1,11 @@
 import {
-  SecretEnvelopeError, deriveClientIdFromPublicKey, memberAuthChallenge, normalizePublicKeyHex, openIdentityExport,
+  SecretEnvelopeError, deriveClientIdFromPublicKey, describeDmExport, memberAuthChallenge, normalizePublicKeyHex, openIdentityExport,
   sealIdentityExport, serverAuthChallenge, serverChallengeBindingSchema,
   nicknameSchema,
-  type AppIdentityImportOutcome, type AppIdentityResult, type AppIdentityStatus, type ServerChallengeBinding,
+  type AppIdentityFileSummary, type AppIdentityImportResult, type AppIdentityResult, type AppIdentityStatus, type ServerChallengeBinding,
   type SignChallengeResult,
 } from '@monky/shared';
+import { t } from '../../i18n';
 import { base64ToBytes, bytesToBase64 } from './webFiles';
 import { secretEnvelopeError } from './webSecretEnvelope';
 import { deleteRecord, listRecordKeys, readRecord, writeRecord } from './webStorage';
@@ -116,27 +117,28 @@ async function sealIdentity(identity: LoadedWebIdentity): Promise<StoredWebIdent
   return { version: 1, publicKey: identity.publicKey, wrappingKey, iv, sealedPrivateKey };
 }
 
-/** A free `identity.<kind>-<time>` record, for a copy that must not be lost. */
-async function asideKey(kind: 'unreadable' | 'replaced'): Promise<string> {
+/** A free `identity.unreadable-<time>` record, for a copy that must not be lost. */
+async function asideKey(): Promise<string> {
   const used = new Set(await listRecordKeys());
-  const stamp = `${IDENTITY_RECORD}.${kind}-${Date.now()}`;
+  const stamp = `${IDENTITY_RECORD}.unreadable-${Date.now()}`;
   let key = stamp;
   for (let copy = 1; used.has(key); copy += 1) key = `${stamp}-${copy}`;
   return key;
 }
 
 /**
- * Writes `identity` as the identity of this browser without losing the one it
- * replaces, as the desktop does: a record that could not be read, or another
- * identity in use, is first kept aside under `identity.<kind>-<time>`.
+ * Writes `identity` as the identity of this browser, as the desktop does: a
+ * record that could not be read is first kept aside under
+ * `identity.unreadable-<time>`, and another readable identity is never replaced.
  */
 async function storeIdentity(identity: LoadedWebIdentity, current: WebIdentityState): Promise<void> {
   current = guestBase ?? current;
+  if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey) {
+    throw new Error(t('identity.importOtherAccount'));
+  }
   if (current.kind === 'unreadable') {
     const unreadable = await readRecord(IDENTITY_RECORD);
-    if (unreadable !== undefined) await writeRecord(await asideKey('unreadable'), unreadable);
-  } else if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey) {
-    await writeRecord(await asideKey('replaced'), await sealIdentity(current.identity));
+    if (unreadable !== undefined) await writeRecord(await asideKey(), unreadable);
   }
   await writeRecord(IDENTITY_RECORD, await sealIdentity(identity));
   loaded = identity;
@@ -205,37 +207,46 @@ export async function exportWebIdentity(password: string, extras?: string, dm?: 
   }
 }
 
-/**
- * Imports an exported identity. When this browser already uses another one,
- * nothing is written until the person confirms: the call answers
- * `confirm-replace`, and importing again with `replace` set to that public key
- * switches identities, keeping the previous one aside. `dm` is the friends
- * and history the code carried, for the DM store of the imported identity.
- */
-export async function importWebIdentity(
-  code: string, password: string, replace?: string,
-): Promise<{ outcome: AppIdentityImportOutcome; dm?: unknown }> {
-  let identity: LoadedWebIdentity;
-  let extras: string | undefined;
-  let dm: unknown;
+/** Opens an identity file with its password; nothing is written. */
+async function openWebExport(code: string, password: string): Promise<{ identity: LoadedWebIdentity; extras?: string; dm?: unknown }> {
   try {
     const payload = await openIdentityExport(code, password);
-    extras = payload.extras;
-    dm = payload.dm;
     try {
-      identity = await openPrivateKey(base64ToBytes(payload.privateKeyDerBase64));
+      return { identity: await openPrivateKey(base64ToBytes(payload.privateKeyDerBase64)), extras: payload.extras, dm: payload.dm };
     } catch {
       throw new SecretEnvelopeError('invalid_content');
     }
   } catch (error) {
     throw secretEnvelopeError(error, 'identity');
   }
+}
+
+/** What the file holds, so the person sees it before anything is restored. */
+export async function inspectWebIdentity(code: string, password: string): Promise<AppIdentityFileSummary> {
+  const { identity, extras, dm } = await openWebExport(code, password);
+  const current = guestIdentity ? null : await readIdentity();
+  return {
+    ...publicIdentity(identity),
+    current: current?.kind === 'ready' && current.identity.publicKey === identity.publicKey,
+    ...(extras ? { extras } : {}),
+    ...describeDmExport(dm),
+  };
+}
+
+/**
+ * Imports an identity file, as the desktop does: in a browser without a usable
+ * identity, or to restore the one in use. Another account in use (a guest one
+ * included) is never replaced. `dm` is the friends and history the file
+ * carried, for the DM store of the imported identity.
+ */
+export async function importWebIdentity(code: string, password: string): Promise<{ identity: AppIdentityImportResult; dm?: unknown }> {
+  const { identity, extras, dm } = await openWebExport(code, password);
   const current = await readIdentity();
-  if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey && replace !== identity.publicKey) {
-    return { outcome: { status: 'confirm-replace', ...publicIdentity(identity) } };
+  if (guestIdentity || (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey)) {
+    throw new Error(t('identity.importOtherAccount'));
   }
   await storeIdentity(identity, current);
-  return { outcome: { status: 'imported', ...publicIdentity(identity), extras }, dm };
+  return { identity: { ...publicIdentity(identity), extras }, dm };
 }
 
 export async function getWebIdentity(): Promise<AppIdentityResult> {

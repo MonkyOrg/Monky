@@ -178,6 +178,7 @@ inclusive depois de um `monky restart`. Por isso, os comandos que alteram
 dados exigem o servidor parado:
 
 - `monky admin add` e `monky admin remove`;
+- `monky owner-link`;
 - `monky roles create`, `assign`, `unassign` e `delete`;
 - `monky config set`, exceto as chaves `port`, `autoUpdate` e `trustedProxies`, que ficam fora do banco.
 
@@ -208,9 +209,9 @@ confere se o processo indicado ainda existe nesta máquina.
 
 ## Referência de comandos
 
-## `monky create`
+## `monky create` {#monky-create}
 
-Cria um novo servidor: prepara o banco, define o dono e salva a porta.
+Cria um novo servidor: prepara o banco, salva a porta e gera o **link de dono**.
 Substitui o antigo `monky bootstrap`, que continua funcionando como apelido.
 
 ```bash
@@ -221,41 +222,60 @@ Após a escolha inicial de idioma, quando necessária, o comando pergunta:
 
 1. **Onde guardar os dados** — sugere `./data`, mas você pode informar qualquer
    caminho. Se já houver um servidor na pasta escolhida, ele pede outra.
-2. **Código de identidade do dono** (`MONKY-ID2:...`) — exporte pelo app Monky em
-   *Configurações → Meu Perfil → Identidade*. Trate o backup e a senha como
-   credenciais: use-os somente em uma máquina de administração confiável.
-   Códigos que começam com `MONKY-ID2:` precisam de um CLI atualizado; um CLI
-   anterior a eles responde "Código de identidade inválido". Se o CLI já estava
-   instalado, rode `monky update` antes do `monky create` (ou
-   `monky update --beta`, se o app estiver no canal beta). Códigos `MONKY-ID:`,
-   exportados por versões anteriores do app, continuam aceitos.
-3. **Senha da identidade** — a que você definiu ao exportar. O código e a senha
-   são conferidos antes de qualquer dado ser gravado: uma senha errada não deixa
-   um servidor pela metade. Se o comando avisar que o código veio de uma versão
-   mais nova do Monky, atualize o CLI com `monky update` e rode de novo.
-4. **Nome do servidor**
-5. **Porta do servidor** (padrão: `3000`)
-6. **Senha do servidor** — deixe vazio para um servidor aberto.
-7. **Limite de membros** — pergunta se você quer um teto de cadastros. O padrão
+2. **Nome do servidor**
+3. **Porta do servidor** (padrão: `3000`)
+4. **Senha do servidor** — deixe vazio para um servidor aberto.
+5. **Limite de membros** — pergunta se você quer um teto de cadastros. O padrão
    é não ter limite.
-8. **Modo de voz/vídeo** — `p2p` ou `sfu`. No modo SFU, verifica portas e
+6. **Modo de voz/vídeo** — `p2p` ou `sfu`. No modo SFU, verifica portas e
    dependências e pergunta o upload disponível para estimar a capacidade.
 
-Ao final, exibe um resumo, pede confirmação e oferece iniciar o servidor.
+Ao final, exibe um resumo, pede confirmação e oferece iniciar o servidor. Por
+último, imprime o link de dono.
+
+### Link de dono
+
+O servidor nasce sem dono. O link de dono é um convite comum do Monky com o
+endereço, a porta, o nome e a senha do servidor, mais um segredo de uso único.
+Abra-o no computador em que você usa a sua conta do Monky: quem entra por ele
+vira o dono do servidor, com o cargo Admin. A sua chave privada nunca sai do
+seu computador, e nada precisa ser exportado do app.
+
+- O endereço é o IP público da máquina, descoberto automaticamente. Se a
+  descoberta falhar, o comando pergunta o IP ou o domínio; para usar um domínio
+  desde o início, passe `--host`.
+- O link funciona **uma única vez** e dá controle total do servidor: não o
+  compartilhe. O servidor guarda só o hash do segredo, nunca o segredo.
+- Enquanto ninguém usar o link, quem entrar no servidor entra como membro comum.
+- Um link errado, já usado ou de um servidor que já tem dono é recusado com o
+  aviso de que o link é inválido ou já foi usado, em vez de deixar a pessoa
+  entrar como membro comum.
+- Perdeu o link antes de usá-lo? Gere outro com
+  [`monky owner-link`](#monky-owner-link); o anterior deixa de valer.
 
 ### Opções
 
 | Opção | Descrição | Padrão |
 |---|---|---|
-| `--identity <código>` | Código de identidade do dono | perguntado |
 | `--name <nome>` | Nome do servidor | `Servidor dos Amigos` |
 | `--port <n>` | Porta do servidor, de 1024 a 65535 | `3000` |
 | `--password <senha>` | Senha do servidor (vazio = sem senha) | perguntado |
 | `--max-users <n>` | Limite de membros cadastrados (`0` = sem limite) | perguntado |
 | `--voice-mode <p2p\|sfu>` | Modo de voz e mídia (`p2p` ou `sfu`) | `p2p` |
+| `--host <endereço>` | IP ou domínio que vai no link de dono | IP público |
+| `--identity <código>` | Avançado: define o dono por um código de identidade, sem link de dono | — |
 
-A senha da identidade nunca é aceita por opção: ela é sempre digitada de forma
-oculta no terminal.
+### Dono por código de identidade (avançado)
+
+Com `--identity`, o comando não gera link de dono: ele abre o código de
+identidade (`MONKY-ID2:...`, exportado pelo app em
+*Configurações → Meu Perfil → Identidade*) e já cadastra essa identidade como
+dona. A senha da identidade é sempre digitada de forma oculta no terminal, nunca
+por opção, e o código e a senha são conferidos antes de qualquer dado ser
+gravado. Esse código contém a sua chave privada: prefira o link de dono e só use
+esta opção em uma máquina de administração confiável. Códigos `MONKY-ID2:`
+precisam de um CLI atualizado (`monky update`); códigos `MONKY-ID:`, de versões
+anteriores do app, continuam aceitos.
 
 ### Exemplos
 
@@ -266,14 +286,34 @@ monky create
 # Pasta definida por opção, o resto perguntado
 monky create --data /srv/monky-amigos
 
-# Não interativo, exceto a senha da identidade
+# Não interativo, com o link de dono apontando para um domínio
 monky create --data /srv/monky-amigos \
-  --identity "MONKY-ID2:..." \
-  --name "Servidor dos Amigos" --port 3000 --password "senhaDoServidor"
+  --name "Servidor dos Amigos" --port 3000 --password "senhaDoServidor" \
+  --max-users 0 --voice-mode p2p --host monky.exemplo.com
 ```
 
 ---
 
+## `monky owner-link` {#monky-owner-link}
+
+Gera um novo link de dono para um servidor que ainda não tem dono e invalida o
+anterior. Use quando o link do `monky create` se perdeu antes de ser aberto.
+
+```bash
+monky owner-link [--host <endereço>] [--password <senha>]
+```
+
+- Se o servidor tem senha, o comando a pede (ou lê de `--password`) e confere
+  antes de colocá-la no link: o servidor só guarda o hash da senha.
+- O endereço segue a mesma regra do `monky create`. Com a
+  [conexão segura automática](#monky-tls) ligada, o link usa o endereço do
+  certificado e abre por `wss://`.
+- Se o servidor já tem dono, o comando explica isso e termina com erro. Para dar
+  admin a outra pessoa, use [`monky admin add`](#monky-admin).
+- Como grava no banco, exige o servidor parado (veja
+  [Alterações com o servidor no ar](#alteracoes-com-o-servidor-no-ar)).
+
+---
 ## `monky list`
 
 Lista os servidores desta máquina e o estado de cada um. Também aceito como
@@ -555,7 +595,7 @@ acesso, se é o dono e a lista de cargos.
 
 ---
 
-## `monky admin`
+## `monky admin` {#monky-admin}
 
 Concede ou remove o cargo Admin.
 

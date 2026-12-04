@@ -4,17 +4,23 @@ import { clientLog } from '../core/ClientLogService';
 import { accountStorage } from './accountStorage';
 
 /**
- * Export/import of everything that is not the identity itself (#472).
+ * What travels with the identity besides the key (#472): the profile, always,
+ * and the saved servers and app settings when chosen.
  *
  * All of this lives in the renderer's storage (in memory for a guest), so the
  * backup is assembled and applied here; the main process only sees an opaque
- * string when it writes the file or ships the data inside the encrypted
- * identity envelope.
+ * string inside the encrypted identity file. Files exported before the profile
+ * had a part of its own carry it inside `settings`, and still restore it.
  */
 
-export type BackupScope = 'servers' | 'settings';
+export type BackupScope = 'profile' | 'servers' | 'settings';
 
 export const BACKUP_FILE_EXTENSION = 'monkybackup';
+
+interface ProfileBackup {
+  nickname: string;
+  avatar: string;
+}
 
 interface ServersBackup {
   saved: unknown;
@@ -24,14 +30,16 @@ interface ServersBackup {
 
 interface SettingsBackup {
   settings: unknown;
-  nickname: string;
-  avatar: string;
+  /** Only in files from before `profile`. */
+  nickname?: string;
+  avatar?: string;
 }
 
 export interface MonkyBackup {
   kind: 'monky-backup';
   version: 1;
   createdAt: number;
+  profile?: ProfileBackup;
   servers?: ServersBackup;
   settings?: SettingsBackup;
 }
@@ -61,6 +69,13 @@ export function collectBackup(scopes: BackupScope[]): MonkyBackup {
     createdAt: Date.now(),
   };
 
+  if (scopes.includes('profile')) {
+    backup.profile = {
+      nickname: accountStorage.getItem('monky_nickname') || '',
+      avatar: accountStorage.getItem('monky_avatar') || '',
+    };
+  }
+
   if (scopes.includes('servers')) {
     backup.servers = {
       saved: readJson('monky_saved_servers') ?? [],
@@ -70,11 +85,7 @@ export function collectBackup(scopes: BackupScope[]): MonkyBackup {
   }
 
   if (scopes.includes('settings')) {
-    backup.settings = {
-      settings: settingsStore.toBackup(),
-      nickname: accountStorage.getItem('monky_nickname') || '',
-      avatar: accountStorage.getItem('monky_avatar') || '',
-    };
+    backup.settings = { settings: settingsStore.toBackup() };
   }
 
   return backup;
@@ -93,16 +104,24 @@ export function parseBackup(raw: string): MonkyBackup {
   if (!candidate || candidate.kind !== 'monky-backup' || candidate.version !== 1) {
     throw new Error('invalid-backup');
   }
-  if (!candidate.servers && !candidate.settings) {
+  if (!candidate.profile && !candidate.servers && !candidate.settings) {
     throw new Error('empty-backup');
   }
 
   return candidate as MonkyBackup;
 }
 
-/** Which scopes a given backup actually carries, to drive the import checkboxes. */
+/** The profile a backup carries, in its own part or, in older files, inside the settings. */
+export function backupProfile(backup: MonkyBackup): ProfileBackup | null {
+  const nickname = backup.profile?.nickname || backup.settings?.nickname || '';
+  const avatar = backup.profile?.avatar || backup.settings?.avatar || '';
+  return nickname || avatar ? { nickname, avatar } : null;
+}
+
+/** Which scopes a given backup actually carries, to offer only those when restoring. */
 export function scopesInBackup(backup: MonkyBackup): BackupScope[] {
   const scopes: BackupScope[] = [];
+  if (backupProfile(backup)) scopes.push('profile');
   if (backup.servers) scopes.push('servers');
   if (backup.settings) scopes.push('settings');
   return scopes;
@@ -146,17 +165,21 @@ export function applyBackup(backup: MonkyBackup, scopes: BackupScope[]): BackupS
       });
     }
 
+    applied.push('settings');
+  }
+
+  const profile = scopes.includes('profile') ? backupProfile(backup) : null;
+  if (profile) {
     try {
-      if (backup.settings.nickname) accountStorage.setItem('monky_nickname', backup.settings.nickname);
-      if (backup.settings.avatar) accountStorage.setItem('monky_avatar', backup.settings.avatar);
+      if (profile.nickname) accountStorage.setItem('monky_nickname', profile.nickname);
+      if (profile.avatar) accountStorage.setItem('monky_avatar', profile.avatar);
+      applied.push('profile');
     } catch (error) {
       clientLog.warn('STORE', 'Could not restore the saved profile', {
         error: error instanceof Error ? error.message : String(error),
       });
     }
-
     connectionStore.loadUserProfile();
-    applied.push('settings');
   }
 
   return applied;

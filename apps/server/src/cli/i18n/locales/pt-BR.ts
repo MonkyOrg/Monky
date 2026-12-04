@@ -73,7 +73,6 @@ export const ptBR = {
   'create.askMemberLimit': 'Deseja limitar o número de membros do servidor?',
   'create.memberLimit': 'Limite de membros',
   'create.invalidLimit': 'Informe um número maior que zero.',
-  'create.identityCode': 'Código de identidade do dono (MONKY-ID2:...)',
   'create.identityPassword': 'Senha da identidade: ',
   'create.serverName': 'Nome do servidor',
   'create.defaultServerName': 'Servidor dos Amigos',
@@ -88,6 +87,19 @@ export const ptBR = {
   'create.confirm': 'Confirma?',
   'create.cancelled': 'Criação cancelada.',
   'create.startNow': 'Deseja iniciar o servidor agora?',
+  'create.ownerByLink': 'pelo link de dono, exibido ao final',
+
+  // ── Link de dono ───────────────────────────────────────────────────────
+  'ownerLink.title': 'Link de dono',
+  'ownerLink.instructions': 'Abra este link no computador em que você usa a sua conta do Monky. Ele faz de você o dono deste servidor, sem que a sua chave privada saia do seu computador.',
+  'ownerLink.appLink': 'Link direto para o app Monky:',
+  'ownerLink.warning': 'Ele funciona uma única vez e dá controle total do servidor: não compartilhe. Perdeu o link antes de usá-lo? Gere outro com "monky owner-link"; o anterior deixa de valer.',
+  'ownerLink.publicIpUnknown': 'Não foi possível descobrir o IP público desta máquina.',
+  'ownerLink.askHost': 'Endereço público do servidor (IP ou domínio)',
+  'ownerLink.invalidHost': 'Endereço inválido: "{host}". Informe só o IP ou o domínio, sem "http://", porta ou caminho.',
+  'ownerLink.alreadyOwned': 'Este servidor já tem dono ({owner}), e o link de dono só serve para um servidor sem dono. Para dar admin a alguém, use "monky admin add".',
+  'ownerLink.askPassword': 'Senha do servidor (vai junto no link): ',
+  'ownerLink.wrongPassword': 'Senha do servidor incorreta.',
 
   // ── Preflight do SFU ───────────────────────────────────────────────────
   'sfu.preflightTitle': 'Verificação do ambiente SFU:',

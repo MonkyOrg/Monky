@@ -84,8 +84,8 @@ async function runRegression(language) {
   const { setLanguage, t } = await import('/i18n/index.ts');
   setLanguage(language);
   const { exportPasswordHint } = await import('/views/exportPassword.ts');
-  const { showIdentityExportDialog } = await import('/views/IdentityDialogs.ts');
-  const { showBackupExportDialog, showBackupImportDialog } = await import('/views/BackupDialogs.ts');
+  const { showIdentityExportDialog, showIdentityRestoreDialog } = await import('/views/IdentityDialogs.ts');
+  const { connectionStore } = await import('/stores/connectionStore.ts');
   // The hint carries the shared policy floor (SECRET_PASSWORD_MIN_LENGTH).
   const minimum = Number(exportPasswordHint().match(/\d+/)?.[0]);
   let checks = 0;
@@ -118,22 +118,30 @@ async function runRegression(language) {
   const strong = 'correct horse battery';
   check(minimum >= 8, `The policy asks for at least 8 characters, not ${minimum}`);
   const exported = [];
-  const encrypted = [];
+  const saved = [];
   const decrypted = [];
   window.api = {
-    exportIdentity: async (password) => { exported.push(password); return 'MONKY-ID:fixture'; },
-    encryptBackup: async (_contents, password) => { encrypted.push(password); return { success: true, payload: 'MONKY-BACKUP:fixture' }; },
-    saveBackupFile: async () => ({ success: false }),
-    openBackupFile: async () => ({ success: true, contents: 'MONKY-BACKUP:fixture' }),
+    exportIdentity: async (password, extras, dmMode) => { exported.push({ password, extras: JSON.parse(extras), dmMode }); return 'MONKY-ID2:fixture'; },
+    saveBackupFile: async (contents, name) => { saved.push({ contents, name }); return { success: true }; },
+    openBackupFile: async () => ({ success: true, contents: 'MONKY-BACKUP2:fixture', name: 'old-backup.monkybackup' }),
     decryptBackup: async (_payload, password) => { decrypted.push(password); return { success: false, error: 'fixture stop' }; },
   };
+  connectionStore.saveUserProfile('Ana Lúcia');
 
-  // Identity export: the policy runs before the password reaches the main process.
-  void showIdentityExportDialog('fixture-client');
+  // Identity export: the profile always goes, the rest is chosen, and the result is a file, never a code to copy.
+  void showIdentityExportDialog();
   const password = await waitFor(() => document.querySelector('#identity-export-password'), () => 'Identity export did not open');
-  const compatibility = document.querySelector('#identity-export-compatibility');
-  check(compatibility?.textContent === t('identity.exportCompatibility') && /monky update/.test(compatibility.textContent),
-    'The dialog warns that the code needs an updated Monky and "monky update" before "monky create"');
+  const dialog = openDialog();
+  check(dialog.querySelector('[data-identity-part="profile"]')?.textContent.includes('Ana Lúcia'), 'The profile that always goes is shown with its name');
+  check(!dialog.querySelector('#identity-export-profile'), 'The profile has no switch: it always goes');
+  const part = (name) => dialog.querySelector(`#identity-export-${name}`);
+  check(part('servers').checked && part('friends').checked && part('settings').checked && !part('history').checked,
+    'Servers, friends and settings start on; the history, which can be large, starts off');
+  check(!dialog.querySelector('textarea, img[alt*="QR"], #identity-export-code'), 'No code or QR to copy: the identity leaves as a file');
+  part('friends').click();
+  check(part('history').disabled, 'Without friends the history cannot go');
+  part('friends').click();
+  check(!part('history').disabled, 'With friends back the history can go again');
   const hint = document.getElementById(password.getAttribute('aria-describedby') ?? '');
   check(hint?.textContent === exportPasswordHint(), 'The password is described by the policy hint');
   const exportButton = document.querySelector('#btn-run-export-identity');
@@ -145,48 +153,37 @@ async function runRegression(language) {
     check(alert.textContent.includes(message), `Wrong explanation for ${weak}: ${alert.textContent}`);
     check(password.getAttribute('aria-invalid') === 'true', `The field is marked for ${weak}`);
     check(document.activeElement === password, 'Focus returns to the password');
-    check(!document.querySelector('#identity-export-error.show'), 'The explanation does not land loose in the layout');
     await dismissToast();
   }
   check(exported.length === 0, 'A weak password never reaches the main process');
   password.value = strong;
   password.dispatchEvent(new Event('input', { bubbles: true }));
   check(!password.hasAttribute('aria-invalid'), 'Typing clears the invalid mark');
+  part('settings').click();
   exportButton.click();
-  await waitFor(() => document.querySelector('#identity-export-code')?.value === 'MONKY-ID:fixture', () => 'The code was not shown');
-  check(exported.length === 1 && exported[0] === strong, 'An accepted password is exported unchanged');
+  await waitFor(() => !openDialog(), () => 'Saving the file did not close the export');
+  check(exported.length === 1 && exported[0].password === strong, 'An accepted password is exported unchanged');
+  check(exported[0].extras.profile?.nickname === 'Ana Lúcia' && exported[0].extras.servers && !exported[0].extras.settings,
+    'The profile and the chosen parts go in the file; what was switched off does not');
+  check(exported[0].dmMode === 'friends', 'Friends go without the history');
+  check(saved.length === 1 && saved[0].contents === 'MONKY-ID2:fixture' && saved[0].name === 'monky-ana-lucia.monkybackup',
+    `The file is offered with the profile name: ${saved[0]?.name}`);
   check(!toast(), 'An accepted password raises no error');
-  openDialog()?.querySelector('[data-action="cancel"]')?.click();
-  await waitFor(() => !openDialog(), () => 'Identity export did not close');
 
-  // Backup export: Enter in the field goes through the same policy.
-  const exporting = showBackupExportDialog();
-  const backupPassword = await waitFor(() => document.querySelector('#backup-dialog-password'), () => 'Backup export did not open');
-  check(document.getElementById(backupPassword.getAttribute('aria-describedby') ?? '')?.textContent === exportPasswordHint(),
-    'The backup password is described by the policy hint');
-  backupPassword.value = '1234567';
-  backupPassword.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-  check((await waitFor(toast, () => 'No toast for a short backup password')).textContent.includes(tooShort), 'Short backup password explained');
-  check(backupPassword.getAttribute('aria-invalid') === 'true', 'The backup field is marked');
-  check(encrypted.length === 0, 'A weak backup password never reaches the main process');
-  await dismissToast();
-  backupPassword.value = strong;
-  backupPassword.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-  await exporting;
-  check(encrypted.length === 1 && encrypted[0] === strong, 'The accepted backup password is used');
-
-  // Backup import only unlocks an existing file, so no policy applies.
-  await waitFor(() => !openDialog(), () => 'Backup export did not close');
-  const importing = showBackupImportDialog();
-  const unlock = await waitFor(() => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) #backup-dialog-password'),
-    () => 'Backup import did not open');
-  check(!unlock.hasAttribute('aria-describedby') && !document.querySelector('#backup-dialog-password-hint'), 'No policy hint to unlock');
+  // Restoring only unlocks an existing file, so no policy applies; a file that does not open is explained in the toast.
+  const restoring = showIdentityRestoreDialog();
+  const unlock = await waitFor(() => document.querySelector('#identity-restore-password'), () => 'Restore did not open');
+  check(!unlock.hasAttribute('aria-describedby'), 'No policy hint to unlock');
+  document.querySelector('#identity-restore-file').click();
+  await waitFor(() => document.querySelector('#identity-restore-file-name')?.textContent === 'old-backup.monkybackup', () => 'The chosen file is not named');
   unlock.value = 'old';
-  openDialog()?.querySelector('[data-action="confirm"]')?.click();
+  document.querySelector('#btn-restore-identity-open').click();
   await waitFor(() => decrypted.length === 1, () => 'The unlock password was held back');
   check(decrypted[0] === 'old', 'Older, shorter passwords still unlock their files');
-  const failure = await waitFor(toast, () => 'The failed import was not reported');
-  check(failure.textContent.includes('fixture stop') && !openDialog(), 'A file that does not open is explained in the toast, not in another dialog');
-  check(await importing === null, 'A failed import resolves without applying anything');
+  const failure = await waitFor(toast, () => 'The failed restore was not reported');
+  check(failure.textContent.includes('fixture stop') && openDialog(), 'A file that does not open is explained in the toast and the dialog stays');
+  await dismissToast();
+  openDialog().querySelector('[data-action="cancel"]').click();
+  check(await restoring === false, 'Closing without restoring resolves without applying anything');
   return checks;
 }

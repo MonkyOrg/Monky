@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ED25519_SPKI_PUBLIC_KEY_DER_HEX_LENGTH, ED25519_SPKI_PUBLIC_KEY_DER_PREFIX_HEX, LIMITS, PROTOCOL_VERSION } from './constants.js';
 import { CHANNEL_PERMISSIONS, EVERYONE_ROLE_ID, LEGACY_CHANNEL_PERMISSIONS, channelPermissionTargetKey } from './permissions.js';
 import { protocolOfferSchema } from './protocolCompatibility.js';
+import { ownerClaimSchema } from './serverAuth.js';
 import type { ServerUpdateSettingsPayload } from './protocol.js';
 import { screenShareIdSchema, nativeScreenRenditionSchema } from './screenSharing.js';
 export { screenShareIdSchema } from './screenSharing.js';
@@ -391,6 +392,8 @@ export const authConnectSchema = z.object({
   // Bot token for bot authentication (#569). Mutually exclusive with the
   // challenge-response flow: when present the server skips the nonce handshake.
   botToken: z.string().min(1).max(128).optional(),
+  // The secret of an owner link (owner-claim). Servers that predate it drop the field.
+  ownerClaim: ownerClaimSchema.optional(),
 });
 
 export const authChallengeResponseSchema = z.object({
