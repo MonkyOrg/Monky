@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron';
-import { DISCORD_WEB_CLOSED, DISCORD_WEB_CURSOR, DISCORD_WEB_FRAME, DISCORD_WEB_FULLSCREEN, DISCORD_WEB_IPC, DISCORD_WEB_SPLIT,
+import { DISCORD_WEB_CLOSED, DISCORD_WEB_CURSOR, DISCORD_WEB_FRAME, DISCORD_WEB_FULLSCREEN, DISCORD_WEB_IPC,
   discordWebCommandSchema, discordWebDropSchema } from '@monky/shared';
 import type { IpcRegistry } from './registry';
 import { DiscordWebPage } from '../discordWebPage';
@@ -8,7 +8,6 @@ export function registerDiscordWebIpc(registry: IpcRegistry, owner: BrowserWindo
   const discord = new DiscordWebPage(owner, {
     frame: frame => registry.send('main', DISCORD_WEB_FRAME, frame),
     cursor: type => registry.send('main', DISCORD_WEB_CURSOR, type),
-    split: split => registry.send('main', DISCORD_WEB_SPLIT, split),
     fullscreen: fullscreen => registry.send('main', DISCORD_WEB_FULLSCREEN, fullscreen),
     closed: () => registry.send('main', DISCORD_WEB_CLOSED),
   });

@@ -141,7 +141,6 @@ export interface PlatformApi {
   onDiscordWebClosed: Subscribe<'discord-web:closed'>;
   onDiscordWebFrame: Subscribe<'discord-web:frame'>;
   onDiscordWebCursor: Subscribe<'discord-web:cursor'>;
-  onDiscordWebSplit: Subscribe<'discord-web:split'>;
   onDiscordWebFullscreen: Subscribe<'discord-web:fullscreen'>;
   /** How the documents of `createBotScreenDocument` are isolated and loaded. */
   botScreenDocuments: BotScreenDocumentHost;

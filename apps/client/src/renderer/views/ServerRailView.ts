@@ -17,13 +17,13 @@ import {
 } from '../stores/connectionStore';
 import { showConfirm, showAlert, showTextForm } from './Dialog';
 import { reportError } from '../utils/feedback';
-import { insecureServerError } from '../utils/secureServer';
+import { secureConnectionFailed } from '../utils/secureServer';
 import { showSecureServerHelp } from '../utils/secureServerHelp';
 import { checkServerOnline, fetchServerPreview } from '../utils/serverStatus';
 import { deleteOwnedServer, stopOwnedServer } from './serverRail/hostedServerActions';
 import { prepareHostedServerJoin } from '../utils/hostedServer';
 import { resolveImageUrl, toAbsoluteServerIconUrl } from '../utils/avatar';
-import { parseServerHostInput, serverAddressKey } from '../utils/serverAddress';
+import { needsSecureConnection, parseServerHostInput, serverAddressKey } from '../utils/serverAddress';
 import { initialImageState } from '../utils/imageFallback';
 import { firstInitial } from '../utils/initial';
 import { followPointerReorder, onPrimaryPress } from '../utils/pointerReorder';
@@ -208,7 +208,6 @@ export class ServerRailView {
         ${this.renderRootDropZone(layout.length)}
         ${this.renderAddServerButton(busy)}
       </div>
-      ${discordWeb.railSlotMarkup()}
     `;
     // Messages of background servers, community updates and saved-server writes
     // ask for a render far more often than the rail changes. Rebuilding the same
@@ -227,7 +226,7 @@ export class ServerRailView {
 
     railEl.querySelector('#server-rail-home')?.addEventListener('click', () => {
       // Already on Home, Monky announces no navigation, so Monky takes the screen back here.
-      discordWeb.backToMonky();
+      discordWeb.hide();
       showHome();
     });
     railEl.querySelector('#server-rail-discord')?.addEventListener('click', () => discordWeb.toggle());
@@ -1173,7 +1172,7 @@ export class ServerRailView {
     // confirmation, no reconnection.
     if (showServerSession(targetUrl)) {
       // Already on screen, Monky announces no navigation, so Monky takes the screen back here, as Home does.
-      discordWeb.backToMonky();
+      discordWeb.hide();
       return true;
     }
 
@@ -1199,9 +1198,6 @@ export class ServerRailView {
 
   private async runConnectToSavedServer(server: SavedServer, isCurrent: () => boolean): Promise<boolean> {
     assertServerBrowseAvailable(server.host, server.port);
-    // The web cannot even ask a server without TLS whether it is online (#874).
-    const insecure = insecureServerError(server.host, server.port);
-    if (insecure) throw insecure;
     const mine = findOwnedServer(server.host, server.port);
     const label = server.name || server.host;
 
@@ -1221,6 +1217,8 @@ export class ServerRailView {
       // Probe remote servers without changing the visible session or the ongoing call.
       const online = await checkServerOnline(server.host, server.port);
       if (!isCurrent()) return false;
+      // The web asks over TLS, so no answer may just mean the server has none (#874).
+      if (!online && needsSecureConnection(server.host)) throw secureConnectionFailed(server.host, server.port);
       if (!online) {
         await showAlert({
           title: t('main.serverOfflineTitle'),

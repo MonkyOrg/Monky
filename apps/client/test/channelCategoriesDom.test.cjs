@@ -388,7 +388,7 @@ if (!process.versions.electron) {
             body: body.scrollWidth - body.clientWidth, right: card.getBoundingClientRect().right,
             sync: sync.querySelector('[aria-hidden="true"]')?.textContent === 'sync' &&
               syncStyle.fontFamily === getComputedStyle(body).fontFamily &&
-              syncStyle.fontSize === '11px' && syncStyle.cursor === 'pointer' &&
+              syncStyle.fontSize === '12px' && syncStyle.cursor === 'pointer' &&
               sync.getBoundingClientRect().height >= 32 && sync.getBoundingClientRect().height <= 48 &&
               sync.getBoundingClientRect().right <= card.querySelector('.channel-sync-status').getBoundingClientRect().right,
             footer: footer.bottom <= innerHeight, icons: document.fonts.check('18px "Material Symbols Outlined"'),

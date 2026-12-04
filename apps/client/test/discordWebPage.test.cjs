@@ -2,145 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
 const { loadMain } = require('./mainModules.cjs');
 
-const { LAYERS_PROBE, settleLayers } = loadMain('discordWebPage', { packages: { electron: {} } });
-
-const tooltip = { kind: 'tooltip', x: 80, y: 120, width: 60, height: 32, radius: 4, shown: true };
-const menu = { kind: 'menu', x: 80, y: 200, width: 180, height: 240, radius: 8, shown: true };
-const layers = (popups, modal = null) => ({ popups, modal, servers: null });
-const held = popup => ({ ...popup, shown: false });
-
-test('a menu or tooltip is drawn whole only after it stays in the same place, and is known meanwhile', () => {
-  let state = settleLayers([], layers([tooltip]), 1000);
-  // Left out, it would count as no popup: Monky would keep it in its clean picture and show it twice.
-  assert.deepEqual(state.layers.popups, [held(tooltip)], 'a popup that just appeared is known but not drawn yet');
-  assert.equal(state.wait, 80);
-  state = settleLayers(state.seen, layers([tooltip]), 1050);
-  assert.deepEqual(state.layers.popups, [held(tooltip)]);
-  assert.equal(state.wait, 30, 'the next check comes when it settles');
-  state = settleLayers(state.seen, layers([tooltip]), 1080);
-  assert.deepEqual(state.layers.popups, [tooltip]);
-  assert.equal(state.wait, null);
-  // The tooltip of the next server moves it: it waits again.
-  const moved = { ...tooltip, y: 168 };
-  state = settleLayers(state.seen, layers([moved]), 1090);
-  assert.deepEqual(state.layers.popups, [held(moved)]);
-  state = settleLayers(state.seen, layers([{ ...moved, height: 48 }]), 1170);
-  assert.deepEqual(state.layers.popups, [held({ ...moved, height: 48 })], 'a popup that changed size waits again');
-});
-
-test('a fading popup is handed on without holding the next check', () => {
-  const fading = held(tooltip);
-  const state = settleLayers([], layers([fading]), 0);
-  assert.deepEqual(state.layers.popups, [fading]);
-  assert.equal(state.wait, null);
-});
-
-test('each popup settles on its own and a Discord window is never held back', () => {
-  let state = settleLayers([], layers([menu], { left: 0 }), 0);
-  assert.deepEqual(state.layers.modal, { left: 0 });
-  state = settleLayers(state.seen, layers([menu, tooltip], { left: 0 }), 100);
-  assert.deepEqual(state.layers.popups, [menu, held(tooltip)], 'a settled menu stays while a new tooltip settles');
-  assert.equal(state.wait, 80);
-  state = settleLayers(state.seen, layers([]), 120);
-  assert.deepEqual(state, { seen: [], layers: layers([]), wait: null });
-});
-
-const node = (styles, parent = null, extra = {}) => ({
-  styles, parentElement: parent, children: [], closest: () => null,
-  contains(other) { for (let at = other; at; at = at.parentElement) if (at === this) return true; return false; },
-  ...extra,
-});
-const probe = (elements, tree = null, corner = [], scrim = null) => vm.runInNewContext(LAYERS_PROBE, {
-  document: {
-    querySelectorAll: selector => elements.filter(element => selector.split(',').some(part => {
-      const [, role] = /^\s*\[role="(\w+)"\]\s*$/.exec(part) ?? [];
-      return role === element.getAttribute('role');
-    })),
-    querySelector: selector => (selector === '[data-list-id="guildsnav"]' ? tree : null),
-    elementsFromPoint: () => corner,
-    elementFromPoint: () => scrim,
-  },
-  innerHeight: 1018,
-  innerWidth: 2560,
-  getComputedStyle: element => ({ visibility: 'visible', borderTopLeftRadius: '0px', overflowY: 'visible', ...element.styles }),
-});
-
-test('the probe reports fading menus and tooltips as not shown and skips invisible ones', () => {
-  const popup = (role, styles, parent, box = { left: 10, top: 20, width: 50, height: 30 }) => node(styles, parent, {
-    getAttribute: () => role, getBoundingClientRect: () => box,
-  });
-  const elements = [
-    popup('tooltip', { opacity: '1' }, node({ opacity: '0.97' })),
-    popup('tooltip', { opacity: '1' }, node({ opacity: '0.5' })),
-    popup('tooltip', { opacity: '0' }, null),
-    popup('menu', { opacity: '1', visibility: 'hidden' }, null),
-    popup('menu', { opacity: '1' }, null, { left: 0, top: 0, width: 0, height: 0 }),
-    popup('menu', { opacity: '1', borderTopLeftRadius: '8px' }, null),
-  ];
-  assert.deepEqual(JSON.parse(JSON.stringify(probe(elements))), {
-    popups: [
-      { kind: 'tooltip', x: 10, y: 20, width: 50, height: 30, radius: 0, shown: true },
-      { kind: 'tooltip', x: 10, y: 20, width: 50, height: 30, radius: 0, shown: false },
-      { kind: 'menu', x: 10, y: 20, width: 50, height: 30, radius: 8, shown: true },
-    ],
-    modal: null,
-    servers: null,
-  });
-});
-
-test('the probe reports Discord\'s popouts, like a profile card, as menus, but not its modal windows or whole screens', () => {
-  const dialog = (box, modal = false) => node({ opacity: '1', borderTopLeftRadius: '8px' }, null, {
-    getAttribute: name => (name === 'role' ? 'dialog' : name === 'aria-modal' && modal ? 'true' : null),
-    getBoundingClientRect: () => box,
-  });
-  const card = dialog({ left: 8, top: 48, width: 300, height: 534 }, true);
-  const screen = dialog({ left: 0, top: 0, width: 2560, height: 1018 });
-  const page = { left: 0, top: 0, width: 2560, height: 1018 };
-  // The account card is marked aria-modal too, but the box it lays over the page to catch clicks is clear.
-  const trap = node({ backgroundColor: 'rgba(0, 0, 0, 0)' }, null, { getBoundingClientRect: () => page });
-  const shown = probe([card, screen], null, [], trap);
-  assert.deepEqual(JSON.parse(JSON.stringify(shown.popups)),
-    [{ kind: 'menu', x: 8, y: 48, width: 300, height: 534, radius: 8, shown: true }]);
-  assert.equal(shown.modal, null);
-  // A modal window dims the page behind its card.
-  const scrim = node({ backgroundColor: 'oklab(0 0 0 / 0.72)' }, null, { getBoundingClientRect: () => page });
-  const dimmed = probe([dialog({ left: 600, top: 200, width: 440, height: 600 }, true), screen], null, [], scrim);
-  assert.deepEqual(dimmed.popups.length, 0);
-  assert.deepEqual({ ...dimmed.modal }, { left: 600 }, 'it tells where the window starts');
-  // A modal window filling the page needs no dimming to count as one.
-  assert.deepEqual({ ...probe([dialog(page, true), dialog({ left: 600, top: 200, width: 440, height: 600 }, true)], null, [], trap).modal }, { left: 0 },
-    'one filling the page starts at its left edge, whatever lies over it');
-});
-
-test('the probe reads where Discord\'s server list is and how far it has scrolled', () => {
-  const scroller = node({ overflowY: 'scroll' }, null, {
-    clientHeight: 1252, scrollTop: 21, scrollHeight: 1273,
-    getBoundingClientRect: () => ({ left: 0, top: 32, width: 72, height: 1252 }),
-  });
-  const tree = node({}, null, { children: [node({}), scroller] });
-  assert.deepEqual(JSON.parse(JSON.stringify(probe([], tree))).servers,
-    { top: 32, height: 1252, scrollTop: 21, scrollHeight: 1273, panel: null });
-});
-
-test('the probe measures Discord\'s user panel, which grows in a call, from the box that covers the list\'s bottom', () => {
-  const box = (left, top, width, height) => () => ({ left, top, width, height, right: left + width, bottom: top + height });
-  const sidebar = node({}, null, { getBoundingClientRect: box(0, 32, 375, 986) });
-  const tree = node({}, sidebar, { getBoundingClientRect: box(0, 32, 72, 986) });
-  const scroller = node({ overflowY: 'scroll' }, tree, {
-    clientHeight: 986, scrollTop: 0, scrollHeight: 1400, getBoundingClientRect: box(0, 32, 72, 986),
-  });
-  tree.children = [scroller];
-  const panel = node({}, sidebar, { getBoundingClientRect: box(8, 858, 359, 152) });
-  const voice = node({}, panel, { getBoundingClientRect: box(8, 858, 359, 94) });
-  const tooltip = node({}, null, { closest: () => tooltip, getBoundingClientRect: box(30, 980, 80, 30) });
-  assert.equal(probe([], tree, [tooltip, voice, panel, sidebar]).servers.panel, 160);
-  // A box as tall as the page at that corner is not a panel.
-  const layer = node({}, null, { getBoundingClientRect: box(0, 0, 2560, 1018) });
-  assert.equal(probe([], tree, [layer]).servers.panel, null);
-});
 /** A debugger's on, gathering into handlers one function per event that calls every listener in turn. */
 function listenInto(handlers) {
   return (name, handler) => {
@@ -218,6 +81,31 @@ test('the page shows its text cursor only while Monky\'s keyboard is on it and i
   page.focus(true);
   assert.equal(attached, true);
   assert.deepEqual(sent.slice(4), ['Emulation.setFocusEmulationEnabled:true', 'Emulation.setFocusEmulationEnabled:true']);
+});
+
+test('each picture reaches Monky\'s window on the next turn, never behind a timer, and carries only the page\'s pixels', async t => {
+  // A short timer on Windows rounds up to its ~15 ms tick and held Discord near 38 frames a second.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const frames = [];
+  const seen = {};
+  let read = 0;
+  const page = openPage({ isAttached: () => false, attach: () => undefined, on: () => undefined, sendCommand: async () => ({}) },
+    { events: { frame: frame => frames.push(frame) }, seen, run: async () => { read += 1; } });
+  const image = { getSize: () => ({ width: 100, height: 50 }),
+    crop: rect => ({ toBitmap: () => new Uint8Array(rect.width * rect.height * 4) }) };
+  const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+  page.layout(100, 50, true);
+  seen.on.paint({}, { x: 10, y: 5, width: 20, height: 10 }, image);
+  seen.on.paint({}, { x: 0, y: 0, width: 4, height: 4 }, image);
+  await nextTurn();
+  assert.deepEqual(frames.map(({ pixels, ...rest }) => ({ ...rest, bytes: pixels.length })),
+    [{ width: 100, height: 50, x: 0, y: 0, patchWidth: 30, patchHeight: 15, bytes: 30 * 15 * 4 }],
+    'the paints of one turn go at once, as one patch');
+  assert.equal(read, 0, 'nothing is read from the page to send a picture');
+  page.layout(100, 50, false);
+  seen.on.paint({}, { x: 0, y: 0, width: 4, height: 4 }, image);
+  await nextTurn();
+  assert.equal(frames.length, 1, 'a page Monky does not show sends no picture');
 });
 
 test('a click on a frame from another site, like Discord\'s captcha, reaches that frame at its own point', async () => {
@@ -311,6 +199,64 @@ test('files dropped on the page reach Discord as a drag from the system, over th
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test('a drag Discord starts, like reordering its servers, is carried over the page and dropped where the pointer lets go', async () => {
+  const handlers = {};
+  const sent = [];
+  const inputs = [];
+  const page = openPage({
+    isAttached: () => false,
+    attach: () => undefined,
+    on: listenInto(handlers),
+    sendCommand: async (method, params) => {
+      if (method === 'Input.setInterceptDrags' || method === 'Input.dispatchDragEvent') sent.push({ method, ...params });
+      return {};
+    },
+  }, { zoom: 1.25, inputs });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const mouse = (type, x, y, extra = {}) => page.input({ action: 'mouse', type, x, y, modifiers: [], ...extra });
+  const data = { items: [{ mimeType: 'application/x-guild', data: '' }], dragOperationsMask: 16 };
+  page.layout(800, 600, true);
+  mouse('move', 36, 100);
+  await settle();
+  // Electron ends at once any drag an offscreen page starts: DevTools must take it first, from before the press.
+  assert.deepEqual(sent, [{ method: 'Input.setInterceptDrags', enabled: true }]);
+  sent.length = 0;
+
+  mouse('down', 36, 100, { button: 'left', clickCount: 1, modifiers: ['leftbuttondown'] });
+  mouse('move', 36, 110, { modifiers: ['leftbuttondown'] });
+  handlers.message({}, 'Input.dragIntercepted', { data });
+  mouse('move', 36, 150, { modifiers: ['leftbuttondown', 'shift'] });
+  mouse('move', 36, 170, { modifiers: ['leftbuttondown'] });
+  mouse('move', 36, 200, { modifiers: ['leftbuttondown'] });
+  mouse('up', 36, 200, { button: 'left', clickCount: 1 });
+  assert.equal(inputs.at(-1).type, 'mouseMove', 'the release waits for the drop');
+  await settle();
+  await settle();
+  const drag = (type, y, modifiers = 0) => ({ method: 'Input.dispatchDragEvent', type, x: 36, y, modifiers, data });
+  assert.deepEqual(sent, [drag('dragEnter', 150, 8), drag('dragOver', 150, 8), drag('dragOver', 200), drag('drop', 200)],
+    'moves overtaken before they went are left out, the entering one never, in the page\'s CSS pixels whatever the zoom');
+  assert.deepEqual(inputs.map(({ type, x, y }) => [type, x, y]),
+    [['mouseMove', 45, 125], ['mouseDown', 45, 125], ['mouseMove', 45, 138], ['mouseUp', 45, 250]],
+    'while the drag goes on the page receives no move, and the release ends the press after the drop');
+
+  sent.length = 0;
+  mouse('down', 36, 100, { button: 'left', clickCount: 1, modifiers: ['leftbuttondown'] });
+  handlers.message({}, 'Input.dragIntercepted', { data });
+  mouse('move', 36, 120, { modifiers: ['leftbuttondown'] });
+  page.input({ action: 'key', type: 'down', keyCode: 'Escape', modifiers: [] });
+  mouse('move', 36, 130, { modifiers: ['leftbuttondown'] });
+  await settle();
+  assert.deepEqual(sent.map(({ type }) => type), ['dragEnter', 'dragOver', 'dragCancel'], 'Escape ends the drag without dropping it');
+  assert.ok(!inputs.some(event => event.type === 'keyDown'), 'the Escape that ended the drag does not reach Discord');
+
+  sent.length = 0;
+  mouse('up', 36, 130, { button: 'left', clickCount: 1 });
+  handlers.message({}, 'Input.dragIntercepted', { data });
+  mouse('move', 36, 140);
+  await settle();
+  assert.deepEqual(sent.map(({ type }) => type), ['dragCancel'], 'a drag reported after the release is ended, not carried');
 });
 
 test('the files Discord asks for are chosen over Monky\'s window and handed to the field that asked', async () => {

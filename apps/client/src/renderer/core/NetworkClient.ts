@@ -32,8 +32,8 @@ import { runsOnWebKit } from '../utils/browserEngine';
 import { settingsStore } from '../stores/settingsStore';
 import { connectionStore } from '../stores/connectionStore';
 import { localHostedServerKey } from './hostedServerStart';
-import { isIpLiteralHost, isLoopbackHost, normalizeHost, toWsUrl } from '../utils/serverAddress';
-import { insecureServerError, needsSecureConnection, SecureServerRequiredError } from '../utils/secureServer';
+import { isIpLiteralHost, isLoopbackHost, needsSecureConnection, normalizeHost, toWsUrl } from '../utils/serverAddress';
+import { secureConnectionFailed } from '../utils/secureServer';
 
 function clientProtocolOffer(): ReturnType<typeof createProtocolOffer> {
   const offer = createProtocolOffer('client');
@@ -248,9 +248,7 @@ export class NetworkClient {
   private async diagnoseConnectionFailure(host: string, port: number): Promise<Error> {
     clientLog.warn('NETWORK', `Diagnosing connection failure to ${host}:${port}`);
     // On the web every other server is reached over TLS, and the page cannot probe it (#858).
-    if (needsSecureConnection(host)) {
-      return new SecureServerRequiredError(t('network.webSecureFailed', { host, port }));
-    }
+    if (needsSecureConnection(host)) return secureConnectionFailed(host, port);
     // Outside Electron (tests, a page opened without the preload) there is no probe.
     const probe = window.api?.probeServer;
     if (typeof probe !== 'function') {
@@ -428,12 +426,6 @@ export class NetworkClient {
       if (isStale()) return;
 
       try {
-        // A page served over HTTPS may only open `wss://` or this machine (#858).
-        const insecure = insecureServerError(probeHost, port);
-        if (insecure) {
-          fail(insecure);
-          return;
-        }
         this.ws = new WebSocket(this.currentServerUrl);
         if (needsWebKitIpSocketNudge(host)) new WebSocket(this.currentServerUrl).close();
       } catch (error) {
