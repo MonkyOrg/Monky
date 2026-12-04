@@ -101,9 +101,9 @@ function renderNotices(moduleIds) {
  * their licenses require. Workers are separate Rollup builds, so their modules
  * are collected by `workerPlugins` and joined with the page's before writing.
  * CSS `@import`s (the fonts) are not modules: Vite reports them as watch files.
- * @param {{ fileName?: string }} [options]
+ * @param {{ fileName?: string, additionalNotices?: string }} [options]
  */
-function thirdPartyNotices({ fileName = 'THIRD_PARTY_NOTICES.txt' } = {}) {
+function thirdPartyNotices({ fileName = 'THIRD_PARTY_NOTICES.txt', additionalNotices = '' } = {}) {
   /** @type {Set<string>} */
   const moduleIds = new Set();
   let root = process.cwd();
@@ -135,7 +135,7 @@ function thirdPartyNotices({ fileName = 'THIRD_PARTY_NOTICES.txt' } = {}) {
       /** @this {{ getModuleIds(): IterableIterator<string>, getWatchFiles(): string[], emitFile(file: { type: 'asset', fileName: string, source: string }): string }} */
       generateBundle() {
         collect(this);
-        const source = renderNotices(moduleIds);
+        const source = renderNotices(moduleIds) + additionalNotices;
         if (source) this.emitFile({ type: 'asset', fileName, source });
       },
     },

@@ -1,5 +1,8 @@
 import type { ParticipantManager } from '../ParticipantManager';
 
+/** RFC 6464 reserves -127 dBov for silence; do not mistake numerical decoder residue for sound. */
+const SILENT_AUDIO_LEVEL = 10 ** (-127 / 20);
+
 export interface AudioLevelReceiver {
   readonly track: Pick<MediaStreamTrack, 'readyState'>;
   getStats(): Promise<RTCStatsReport>;
@@ -55,7 +58,7 @@ export class RemoteVadMonitor {
         if (audioLevel !== undefined || publishedSpeaking) {
           // WebRTC RFC 6464 audioLevel ranges from 0.0 to 1.0 (linear scale).
           // Missing/zero receiver telemetry must not erase published transmission.
-          const isVoiceActive = publishedSpeaking || (audioLevel ?? 0) > 0.01;
+          const isVoiceActive = publishedSpeaking || (audioLevel ?? 0) > SILENT_AUDIO_LEVEL;
 
           if (isVoiceActive) {
             silenceCounter = 0;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { SpeechFrames, SpeechGate, SPEECH_BUFFER_MS } from '../src/renderer/audio/speechGate';
 import {
   applyTransmitGain, downmix, LinearResampler, SampleQueue, SampleTimeline, VOICE_CHUNK_SIZE, VOICE_SAMPLE_RATE,
 } from '../src/renderer/core/voiceCapture/audioFrames';
@@ -7,6 +8,81 @@ import {
 function sine(rate: number, frames: number): Float32Array {
   return Float32Array.from({ length: frames }, (_, index) => Math.sin(2 * Math.PI * 440 * index / rate));
 }
+
+test('smart gating blocks noise, looks back for speech and preserves fixed chunk sizes', () => {
+  const gate = new SpeechGate();
+  const chunks: Float32Array[] = [];
+  for (let index = 0; index < 70; index++) {
+    // The first phoneme precedes the first positive neural decision by 96 ms.
+    const frame = new Float32Array(480).fill(index >= 10 && index < 30 ? 0.04 : 0.001);
+    if (index === 19) gate.observe(0.8, 9600);
+    if (index < 19) gate.observe(0.1, (index + 1) * 480);
+    gate.process(frame);
+    assert.equal(frame.length, 480);
+    chunks.push(frame);
+  }
+  const delay = SPEECH_BUFFER_MS / 10;
+  assert.ok(chunks.slice(0, 10 + delay).every(chunk => chunk.every(sample => sample < 0.002)));
+  assert.ok(chunks[10 + delay].every(sample => sample > 0.03), 'the first phoneme is recovered from lookback');
+  assert.ok(chunks[69].every(sample => sample === 0), 'the release expires on the sample clock');
+});
+
+test('permission reset discards delayed audio and stale speech decisions', () => {
+  const gate = new SpeechGate();
+  gate.observe(1, 1536);
+  gate.process(new Float32Array(4800).fill(0.3));
+  gate.reset();
+  for (let index = 0; index < 30; index++) {
+    const input = new Float32Array(480);
+    gate.process(input);
+    assert.ok(input.every(sample => sample === 0));
+    assert.equal(gate.active, false);
+  }
+});
+
+test('neural frames preserve phase across capture chunks and render quanta', () => {
+  const input = sine(48000, 48000);
+  const whole = new SpeechFrames().push(input);
+  for (const size of [128, 480]) {
+    const frames = new SpeechFrames();
+    const chunked = [];
+    for (let index = 0; index < input.length; index += size) chunked.push(...frames.push(input.subarray(index, index + size)));
+    assert.deepEqual(chunked, whole);
+  }
+});
+
+test('disposing the smart gate closes its port and stops worklet processing', async () => {
+  interface Processor { port: MessagePort; process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean; }
+  type Constructor = new () => Processor;
+  const processors = new Map<string, Constructor>();
+  const channel = new MessageChannel();
+  const previousBase = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletProcessor');
+  const previousRegister = Object.getOwnPropertyDescriptor(globalThis, 'registerProcessor');
+  Object.defineProperty(globalThis, 'AudioWorkletProcessor', {
+    configurable: true, value: class { readonly port = channel.port1; },
+  });
+  Object.defineProperty(globalThis, 'registerProcessor', {
+    configurable: true, value: (name: string, constructor: Constructor) => processors.set(name, constructor),
+  });
+  try {
+    await import('../src/renderer/audio/speechGate.worklet');
+    const Constructor = processors.get('monky-speech-gate');
+    assert.ok(Constructor);
+    const processor = new Constructor();
+    const output = [[new Float32Array(128)]];
+    assert.equal(processor.process([], output), true);
+    processor.port.onmessage?.call(processor.port, new MessageEvent('message', { data: { type: 'dispose' } }));
+    assert.equal(processor.process([], output), false, 'a disconnected gate must not remain an active worklet');
+    assert.equal(processor.port.onmessage, null);
+  } finally {
+    channel.port1.close();
+    channel.port2.close();
+    if (previousBase) Object.defineProperty(globalThis, 'AudioWorkletProcessor', previousBase);
+    else Reflect.deleteProperty(globalThis, 'AudioWorkletProcessor');
+    if (previousRegister) Object.defineProperty(globalThis, 'registerProcessor', previousRegister);
+    else Reflect.deleteProperty(globalThis, 'registerProcessor');
+  }
+});
 
 test('downmix averages stereo planes into mono', () => {
   const mono = downmix([Float32Array.of(1, 0.5, 0), Float32Array.of(0, 0.5, 1)], 3);

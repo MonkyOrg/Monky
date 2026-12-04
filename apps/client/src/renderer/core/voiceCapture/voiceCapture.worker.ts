@@ -2,6 +2,9 @@ import {
   LinearResampler, SampleQueue, SampleTimeline, VOICE_BLOCK_SIZE, VOICE_CHUNK_SIZE, VOICE_SAMPLE_RATE, applyTransmitGain, downmix,
 } from './audioFrames';
 import type { SuppressionAssets, VoiceCaptureRequest, VoiceCaptureResponse } from './voiceCaptureProtocol';
+import { SpeechFrames, SpeechGate } from '../../audio/speechGate';
+import type { SileroSpeechDetector } from '../../audio/SileroSpeechDetector';
+import type { SpeechAssets } from '../../audio/speechAssets';
 
 declare const self: {
   addEventListener(type: 'message', listener: (event: MessageEvent<VoiceCaptureRequest>) => void): void;
@@ -85,9 +88,19 @@ class VoiceCaptureWorker {
   private readonly discarded = new Set<number>();
   private failed = false;
   private disposed = false;
-  private readonly resampler = new LinearResampler();
-  private readonly input = new SampleQueue();
-  private readonly processed = new SampleQueue();
+  private speech: SileroSpeechDetector | null = null;
+  private speechRequest = 0;
+  private speechStarting = false;
+  private speechActive = false;
+  private epoch = 0;
+  private activityEpoch = 0;
+  private handling: Promise<void> = Promise.resolve();
+  private readonly speechGate = new SpeechGate();
+  private readonly speechFrames = new SpeechFrames();
+  private raw = new SampleQueue();
+  private resampler = new LinearResampler();
+  private input = new SampleQueue();
+  private processed = new SampleQueue();
   private readonly timeline = new SampleTimeline();
   private readonly block = new Float32Array(VOICE_BLOCK_SIZE);
   private readonly result = new Float32Array(VOICE_BLOCK_SIZE);
@@ -103,6 +116,7 @@ class VoiceCaptureWorker {
         this.setInput(request.readable);
         return;
       case 'input':
+        this.activityEpoch = request.epoch;
         this.setInput(request.readable);
         return;
       case 'prepare':
@@ -117,8 +131,14 @@ class VoiceCaptureWorker {
       case 'gain':
         this.gain = request.value;
         return;
+      case 'speech':
+        this.activityEpoch = request.epoch;
+        void this.setSpeech(request.id, request.assets);
+        return;
       case 'gate':
+        this.activityEpoch = request.epoch;
         this.gate = request.open ? 1 : 0;
+        this.resetSpeech();
         return;
       case 'dispose':
         this.dispose();
@@ -126,6 +146,10 @@ class VoiceCaptureWorker {
   }
 
   private setInput(readable: ReadableStream<AudioData>): void {
+    this.input = new SampleQueue();
+    this.processed = new SampleQueue();
+    this.resampler = new LinearResampler();
+    this.resetSpeech();
     const previous = this.reader;
     const reader = readable.getReader();
     this.reader = reader;
@@ -142,7 +166,12 @@ class VoiceCaptureWorker {
           value.close();
           return;
         }
-        await this.handle(value);
+        const handle = this.handling.then(() => {
+          if (this.reader !== reader || this.disposed) value.close();
+          else return this.handle(value);
+        });
+        this.handling = handle.catch(() => undefined);
+        await handle;
       }
     } catch (error) {
       if (this.reader === reader && !this.disposed) this.fail(error);
@@ -165,7 +194,10 @@ class VoiceCaptureWorker {
     } finally {
       frame.close();
     }
-    this.input.push(this.resampler.process(samples, rate));
+    const epoch = this.epoch;
+    const normalized = this.resampler.process(samples, rate);
+    this.input.push(normalized);
+    if (this.speech) this.raw.push(normalized);
     while (this.input.take(this.block)) {
       if (this.failed) continue;
       try {
@@ -184,9 +216,79 @@ class VoiceCaptureWorker {
       if (!this.processed.take(voice)) return;
       const stamp = this.timeline.stamp(timestamp, voice.length);
       this.writeLevel(voice, stamp);
+      if (this.speech) {
+        const raw = new Float32Array(VOICE_CHUNK_SIZE);
+        if (this.raw.take(raw)) {
+          for (const frame of this.speechFrames.push(raw)) {
+            const detector: SileroSpeechDetector = this.speech;
+            const timeout = setTimeout(() => this.fail(new Error('Speech detection stopped responding')), 250);
+            let probability: number | null;
+            try {
+              probability = await detector.probability(frame.samples);
+            } catch (error) {
+              if (epoch === this.epoch && detector === this.speech) throw error;
+              probability = null;
+            } finally {
+              clearTimeout(timeout);
+            }
+            if (epoch === this.epoch && detector === this.speech && probability !== null) {
+              this.speechGate.observe(probability, frame.end);
+            }
+          }
+        }
+        if (epoch === this.epoch && this.gate !== 0) this.speechGate.process(voice);
+        else voice.fill(0);
+        this.setSpeechActivity(this.gate !== 0 && epoch === this.epoch && this.speechGate.active);
+      }
+      if (this.speechStarting || epoch !== this.epoch) voice.fill(0);
       applyTransmitGain(voice, this.gain, this.gateLevel, this.gate);
       this.gateLevel = this.gate;
       await this.output.write(audioData(voice, stamp));
+    }
+  }
+
+  private resetSpeech(): void {
+    this.epoch++;
+    if (this.speech) {
+      this.input = new SampleQueue();
+      this.processed = new SampleQueue();
+    }
+    this.speechGate.reset();
+    this.speechFrames.reset();
+    this.speech?.reset();
+    this.raw = new SampleQueue();
+    this.setSpeechActivity(false);
+  }
+
+  private setSpeechActivity(active: boolean): void {
+    if (active === this.speechActive) return;
+    this.speechActive = active;
+    self.postMessage({ type: 'speech-activity', active, epoch: this.activityEpoch });
+  }
+
+  private async setSpeech(id: number, assets: SpeechAssets | null): Promise<void> {
+    this.speechRequest = id;
+    this.speechStarting = assets !== null;
+    const previous = this.speech;
+    this.resetSpeech();
+    this.speech = null;
+    try {
+      await previous?.dispose();
+      const detector = assets ? await (await import('../../audio/SileroSpeechDetector')).SileroSpeechDetector.create(assets) : null;
+      if (this.disposed || this.speechRequest !== id) {
+        await detector?.dispose();
+        return;
+      }
+      this.speech = detector;
+      this.resetSpeech();
+      this.speechStarting = false;
+      this.failed = false;
+      self.postMessage({ type: 'prepared', id });
+    } catch (error) {
+      if (!this.disposed && this.speechRequest === id) {
+        self.postMessage({ type: 'prepare-failed', id, message: message(error) });
+        this.fail(error);
+      }
     }
   }
 
@@ -243,7 +345,8 @@ class VoiceCaptureWorker {
   private fail(error: unknown): void {
     if (this.failed) return;
     this.failed = true;
-    self.postMessage({ type: 'failed', message: message(error) });
+    this.resetSpeech();
+    self.postMessage({ type: 'failed', message: message(error), speechRequest: this.speechRequest });
   }
 
   private dispose(): void {
@@ -256,6 +359,7 @@ class VoiceCaptureWorker {
     this.level = null;
     this.engine?.destroy();
     this.engine = null;
+    this.speech?.reset();
     for (const engine of this.prepared.values()) engine?.destroy();
     this.prepared.clear();
     self.close();

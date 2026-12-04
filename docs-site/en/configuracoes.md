@@ -366,21 +366,48 @@ selected for calls without transmitting the test to other people.
 
 | Option | Use and limitations |
 | --- | --- |
-| RNNoise | Monky's default neural engine. |
-| Speex | A lightweight classic filter suited to steady noise. |
+| RNNoise | The recommended starting point and default neural engine; noise such as keyboards and breathing may still get through. |
+| Speex | A lightweight classic filter suited to steady hiss and fans; less suited to varied noise. |
 | GTCRN | An alternative speech-focused neural network; it runs internally at 16 kHz, limiting music and high-frequency fidelity. |
-| WebRTC (built-in) | Suppression integrated into the application's WebRTC audio processing. |
+| WebRTC (built-in) | Suppression integrated into WebRTC audio processing; results vary by browser and platform. |
 | Off | No noise suppression; echo cancellation and automatic gain control remain active. |
 
 All engines run locally and ship their assets with the application. Perceived
 strength depends on the microphone and environment; no engine is best in every
 situation. Built-in suppression is not stacked with RNNoise, Speex or GTCRN.
 
+Compare using the same phrase and noise, with headphones. These filters do not
+identify which voice is yours: other people, TV and music may still get through.
+Echo cancellation is separate from suppression and remains active in every
+mode. To prevent noise transmission during pauses, adjust voice sensitivity
+or use Push to Talk. The green ring also indicates quiet audio received above
+codec silence; it does not mean the filter recognized speech.
+
 Switching preserves the outgoing call track and respects mute and PTT. The
 quick suppression button turns processing off or restores the last selected
 engine. Its adjacent arrow lets you choose an engine without leaving the
 current view or open its settings directly. Failures are reported instead of
 silently switching to unfiltered audio.
+
+### Smart speech detection
+
+In **Voice and Video**, the **Smart speech detection (Silero)** switch is an
+experimental option, off by default. In voice activity mode it replaces the
+sensitivity slider with a speech detector without replacing the suppressor.
+The slider remains visible and disabled while this option is on.
+Push-to-talk keeps key-controlled transmission without this buffer.
+
+The model, license and runtime ship with the application and web build;
+audio is not sent to an external AI and no model is downloaded from a CDN.
+The **160 ms** buffer adds delay to recover word beginnings recognized a
+little later. Muting, replacing the input or changing mode discards it:
+old speech must not replay when the microphone reopens.
+
+Use **Test microphone** to compare the result; the preview stays local and
+independent of the call's mute/PTT. The detector reduces noise-triggered
+transmission, but cannot identify your voice: other people and TV can still
+trigger it, and very short or quiet speech may be missed. Failures stop
+transmission with a warning instead of silently returning to volume detection.
 
 ### Audio outputs by category
 

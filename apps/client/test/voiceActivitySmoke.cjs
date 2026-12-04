@@ -146,6 +146,20 @@ async function runElectron() {
       const value = await run(b, `window.activity.remote(${JSON.stringify(remoteId)})`);
       return { ...value, ok: value.rms > 0.01 && value.packets > 8 && value.speaking && value.ring && value.shadow !== 'none' };
     }, `Audible speech must produce the green ring in ${config.mode}`);
+    phase = 'silence before quiet transmitted sound';
+    await run(a, 'window.activity.tone(false)');
+    await until(async () => {
+      const value = await run(b, `window.activity.remote(${JSON.stringify(remoteId)})`);
+      return { ...value, ok: value.rms < 0.001 && !value.speaking && !value.ring };
+    }, 'Clear the previous activity before checking quiet audio');
+    phase = 'quiet transmitted sound';
+    await run(a, 'window.activity.transmitVolume(1)');
+    await run(a, 'window.activity.tone(true)');
+    await until(async () => {
+      const value = await run(b, `window.activity.remote(${JSON.stringify(remoteId)})`);
+      return { ...value, ok: value.rms > 0.0001 && value.rms < 0.005 && !value.publishedSpeaking
+        && value.speaking && value.ring && value.shadow !== 'none' };
+    }, 'Quiet decoded audio must light the ring without a published speech flag');
     phase = 'silence';
     await run(a, 'window.activity.tone(false)');
     await until(async () => {
@@ -153,6 +167,7 @@ async function runElectron() {
       return { ...value, ok: value.rms < 0.001 && !value.speaking && !value.ring };
     }, 'Silence clears remote activity');
     phase = 'speech resumes';
+    await run(a, 'window.activity.transmitVolume(100)');
     await run(a, 'window.activity.tone(true)');
     await until(async () => {
       const value = await run(b, `window.activity.remote(${JSON.stringify(remoteId)})`);
@@ -384,6 +399,10 @@ async function prepareRenderer(url, label, MessageType, publicKey) {
       type: MessageType.SERVER_SHUTDOWN, payload: { reasonCode },
     }),
     tone: on => { gain.gain.value = on ? 0.15 : 0; },
+    transmitVolume: value => {
+      if (!audioProcessor.chain) throw new Error('The real microphone processing chain is missing');
+      audioProcessor.chain.setVolume(value);
+    },
     leave: () => connection.leaveCurrentCall(),
     localVolume: (sessionId, value) => rtc.mediaRouter.setPeerVolume(sessionId, value),
     deafen: value => { if (voice.isDeafened !== value) controls.toggleAudioDeafen(); },
@@ -410,7 +429,8 @@ async function prepareRenderer(url, label, MessageType, publicKey) {
       const stats = receiver ? [...(await receiver.getStats()).values()].filter(r => r.type === 'inbound-rtp' && r.kind === 'audio') : [];
       const row = document.getElementById(`voice-mini-user-${sessionId}`);
       return {
-        ...snapshot(), rms, speaking: participant?.isSpeaking, ring: row?.classList.contains('speaking'),
+        ...snapshot(), rms, speaking: participant?.isSpeaking, publishedSpeaking: participant?.voiceState?.isSpeaking,
+        ring: row?.classList.contains('speaking'),
         hasPipeline: !!pipeline, hasVad: rtc.vadMonitor.remoteAudioVads.has(sessionId),
         shadow: row?.querySelector('img') ? getComputedStyle(row.querySelector('img')).boxShadow : null,
         packets: stats[0]?.packetsReceived ?? 0,

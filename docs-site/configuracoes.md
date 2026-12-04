@@ -373,10 +373,10 @@ chamada, sem transmitir o teste para outras pessoas.
 
 | Opção | Uso e limites |
 | --- | --- |
-| RNNoise | Motor neural usado por padrão no Monky. |
-| Speex | Filtro clássico de baixo custo, adequado a ruídos constantes. |
+| RNNoise | Ponto de partida recomendado e motor neural padrão; ruídos como teclado e respiração ainda podem passar. |
+| Speex | Filtro clássico de baixo custo, adequado a chiado e ventiladores constantes; menos indicado para ruídos variados. |
 | GTCRN | Rede neural alternativa focada em voz; trabalha internamente em 16 kHz, limitando a fidelidade de música e sons agudos. |
-| WebRTC (nativo) | Supressão integrada ao processamento WebRTC do aplicativo. |
+| WebRTC (nativo) | Supressão integrada ao processamento WebRTC; resultado varia por navegador e plataforma. |
 | Desativada | Sem supressão de ruído; cancelamento de eco e ganho automático continuam ativos. |
 
 Todos os motores processam localmente e seus arquivos acompanham o aplicativo.
@@ -384,11 +384,38 @@ A intensidade percebida varia com o microfone e o ambiente; nenhum motor é
 melhor em todas as situações. A supressão nativa não é aplicada por cima
 dos motores RNNoise, Speex ou GTCRN.
 
+Compare com a mesma frase e o mesmo ruído, usando fones. Esses filtros não
+identificam qual voz é a sua: outras pessoas, TV e música ainda podem passar.
+O cancelamento de eco é separado da supressão e permanece ativo em todos os
+modos. Para impedir envio de ruído nas pausas, ajuste a sensibilidade de voz
+ou use Push to Talk. A borda verde indica também áudio baixo recebido acima
+do silêncio do codec; não significa que o filtro reconheceu fala.
+
 A troca mantém a track enviada à chamada e respeita mute e PTT. O botão rápido
 de supressão desativa o processamento ou restaura o último motor escolhido.
 Use a seta ao lado desse botão para escolher o motor sem sair da tela atual
 ou abrir diretamente suas configurações.
 Uma falha é informada; o app não troca silenciosamente para áudio sem filtro.
+
+### Detecção inteligente de fala
+
+Em **Voz e Vídeo**, o switch **Detecção inteligente de fala (Silero)** é uma
+opção experimental, desativada por padrão. Na atividade de voz, substitui o
+slider de sensibilidade por um detector de fala, sem substituir o motor de
+supressão. O slider permanece visível e desativado enquanto a opção está ligada.
+No push-to-talk, a tecla continua controlando o envio, sem esse buffer.
+
+O modelo, sua licença e o runtime acompanham o aplicativo e a versão web;
+não há envio de áudio para uma IA externa nem download de modelos de um CDN.
+O buffer de **160 ms** acrescenta atraso para recuperar o início de palavras
+detectadas um pouco depois. Ele é descartado ao mutar, trocar a entrada ou o
+modo: fala antiga não deve reaparecer ao reabrir o microfone.
+
+Use **Testar microfone** para comparar o resultado; a prévia continua local e
+independente do mute/PTT da chamada. O detector reduz a abertura por ruídos,
+mas não identifica sua voz: outras pessoas e TV ainda podem ativá-lo, e fala
+muito curta ou baixa pode ser perdida. Uma falha interrompe o envio com aviso,
+sem retornar silenciosamente à detecção por volume.
 
 ### Saídas de áudio por categoria
 
