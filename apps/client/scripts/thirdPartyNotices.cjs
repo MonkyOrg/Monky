@@ -101,9 +101,11 @@ function renderNotices(moduleIds) {
  * their licenses require. Workers are separate Rollup builds, so their modules
  * are collected by `workerPlugins` and joined with the page's before writing.
  * CSS `@import`s (the fonts) are not modules: Vite reports them as watch files.
- * @param {{ fileName?: string, additionalNotices?: string }} [options]
+ * Files copied into the repository instead of installed from npm list their
+ * notice in `vendored`; it is written only when that file is in the bundle.
+ * @param {{ fileName?: string, vendored?: Array<{ file: string, notice: string }> }} [options]
  */
-function thirdPartyNotices({ fileName = 'THIRD_PARTY_NOTICES.txt', additionalNotices = '' } = {}) {
+function thirdPartyNotices({ fileName = 'THIRD_PARTY_NOTICES.txt', vendored = [] } = {}) {
   /** @type {Set<string>} */
   const moduleIds = new Set();
   let root = process.cwd();
@@ -135,7 +137,10 @@ function thirdPartyNotices({ fileName = 'THIRD_PARTY_NOTICES.txt', additionalNot
       /** @this {{ getModuleIds(): IterableIterator<string>, getWatchFiles(): string[], emitFile(file: { type: 'asset', fileName: string, source: string }): string }} */
       generateBundle() {
         collect(this);
-        const source = renderNotices(moduleIds) + additionalNotices;
+        const bundled = new Set([...moduleIds].map(id => path.resolve(id.replace(/\?.*$/, ''))));
+        const source = renderNotices(moduleIds) + vendored
+          .filter(entry => bundled.has(path.resolve(entry.file)))
+          .map(entry => `\n\n${entry.notice}`).join('');
         if (source) this.emitFile({ type: 'asset', fileName, source });
       },
     },

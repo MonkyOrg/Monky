@@ -12,9 +12,12 @@ const packageJson: { version: string } = JSON.parse(readFileSync(path.resolve(__
 const { version } = packageJson;
 
 const notices = thirdPartyNotices({
-  additionalNotices: '\n\nSilero VAD model (446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4)\n'
-    + 'https://github.com/snakers4/silero-vad\n\n'
-    + readFileSync(path.resolve(__dirname, 'src/renderer/audio/silero/LICENSE'), 'utf8'),
+  vendored: [{
+    file: path.resolve(__dirname, 'src/renderer/audio/silero/silero_vad.onnx'),
+    notice: 'Silero VAD model (446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4)\n'
+      + 'https://github.com/snakers4/silero-vad\n\n'
+      + readFileSync(path.resolve(__dirname, 'src/renderer/audio/silero/LICENSE'), 'utf8'),
+  }],
 });
 
 export default defineConfig(({ mode, command }) => {
