@@ -4,7 +4,7 @@ import type { NativeScreenPresentationController } from '@monky/screen-share/ren
 import * as nativeAudioProtocol from '@monky/shared';
 import {
   APP_RENDERER_READY, APP_SHUTDOWN_EVENT, APP_SHUTDOWN_IPC, AUDIO_PREVIEW_IPC, BOT_SCREEN_DOCUMENT_IPC, BOT_STORAGE_CHANGED,
-  MINIAPP_BROWSER_IPC, MINIAPP_BROWSER_CLOSED, DISCORD_WEB_IPC, DISCORD_WEB_CLOSED, DISCORD_WEB_FRAME, DISCORD_WEB_CURSOR, DISCORD_WEB_SPLIT,
+  MINIAPP_BROWSER_IPC, MINIAPP_BROWSER_CLOSED, DISCORD_WEB_IPC, DISCORD_WEB_CLOSED, DISCORD_WEB_FRAME, DISCORD_WEB_CURSOR,
   DISCORD_WEB_FULLSCREEN,
   BOT_STORAGE_IPC, CRASH_RECOVERY_IPC, DESKTOP_SOURCES_IPC, DEVELOPMENT_QA_IPC, DM_EVENT, DM_IPC, EDITOR_COMMAND_IPC,
   EVENT_CALENDAR_IPC, FILE_BATCH_DOWNLOAD_IPC, HOSTING_SKILL_IPC, LOCAL_EXECUTION_CHANGED, LOCAL_EXECUTION_IPC,
@@ -187,7 +187,6 @@ const api: PlatformApi = {
   onDiscordWebClosed: callback => subscribe(DISCORD_WEB_CLOSED, callback),
   onDiscordWebFrame: callback => subscribe(DISCORD_WEB_FRAME, callback),
   onDiscordWebCursor: callback => subscribe(DISCORD_WEB_CURSOR, callback),
-  onDiscordWebSplit: callback => subscribe(DISCORD_WEB_SPLIT, callback),
   onDiscordWebFullscreen: callback => subscribe(DISCORD_WEB_FULLSCREEN, callback),
   botScreenDocuments: { isolation: 'origin', loaderLoads: 0 },
   removeBotScreenDocument: url => invoke(BOT_SCREEN_DOCUMENT_IPC.remove, url),

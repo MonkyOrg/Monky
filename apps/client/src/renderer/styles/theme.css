@@ -1033,9 +1033,9 @@
   color: var(--white);
 }
 
-/* The button ends the scrolling list, which clips at its edge, and the list
-   hugs its content while Discord's section is shown: the margin keeps the
-   glow and the pulse inside the list, as the drop zone above already does. */
+/* The button ends the scrolling list, which clips at its edge: the margin
+   keeps the glow and the pulse inside the list, as the drop zone above
+   already does. */
 .server-rail-add--highlight {
   margin-bottom: 12px;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-primary) 18%, transparent), 0 0 24px color-mix(in srgb, var(--accent-primary) 45%, transparent);

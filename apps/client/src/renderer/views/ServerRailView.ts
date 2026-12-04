@@ -208,7 +208,6 @@ export class ServerRailView {
         ${this.renderRootDropZone(layout.length)}
         ${this.renderAddServerButton(busy)}
       </div>
-      ${discordWeb.railSlotMarkup()}
     `;
     // Messages of background servers, community updates and saved-server writes
     // ask for a render far more often than the rail changes. Rebuilding the same
@@ -227,7 +226,7 @@ export class ServerRailView {
 
     railEl.querySelector('#server-rail-home')?.addEventListener('click', () => {
       // Already on Home, Monky announces no navigation, so Monky takes the screen back here.
-      discordWeb.backToMonky();
+      discordWeb.hide();
       showHome();
     });
     railEl.querySelector('#server-rail-discord')?.addEventListener('click', () => discordWeb.toggle());
@@ -1173,7 +1172,7 @@ export class ServerRailView {
     // confirmation, no reconnection.
     if (showServerSession(targetUrl)) {
       // Already on screen, Monky announces no navigation, so Monky takes the screen back here, as Home does.
-      discordWeb.backToMonky();
+      discordWeb.hide();
       return true;
     }
 

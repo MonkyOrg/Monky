@@ -104,7 +104,6 @@ export const DISCORD_WEB_IPC = {
 export const DISCORD_WEB_CLOSED = 'discord-web:closed' satisfies keyof IpcEvents;
 export const DISCORD_WEB_FRAME = 'discord-web:frame' satisfies keyof IpcEvents;
 export const DISCORD_WEB_CURSOR = 'discord-web:cursor' satisfies keyof IpcEvents;
-export const DISCORD_WEB_SPLIT = 'discord-web:split' satisfies keyof IpcEvents;
 export const DISCORD_WEB_FULLSCREEN = 'discord-web:fullscreen' satisfies keyof IpcEvents;
 
 export const BOT_SCREEN_PERMISSION_POLICY_VERSION = 2;
@@ -1241,8 +1240,6 @@ export interface IpcEvents {
   'discord-web:frame': [frame: DiscordWebFrame];
   /** Electron's name for the cursor the Discord page asks for. */
   'discord-web:cursor': [cursor: string];
-  /** Whether the Discord page currently shows its server list, so Monky may split it. */
-  'discord-web:split': [split: boolean];
   /** Whether the Discord page shows something (a video) on its whole screen. */
   'discord-web:fullscreen': [fullscreen: boolean];
   'window:inactive': [];

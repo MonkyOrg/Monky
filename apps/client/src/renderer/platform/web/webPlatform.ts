@@ -502,7 +502,6 @@ export function createWebPlatformApi(): PlatformApi {
     onDiscordWebClosed: never,
     onDiscordWebFrame: never,
     onDiscordWebCursor: never,
-    onDiscordWebSplit: never,
     onDiscordWebFullscreen: never,
     removeBotScreenDocument: removeWebBotScreenDocument,
     botScreenDocuments: webBotScreenDocumentHost(),
