@@ -209,6 +209,11 @@ pede uma confirmação e transmite só a janela do jogo, com o áudio dele, para
 quem está no canal; **Parar** encerra. O atalho depende de **Sugerir compartilhar o jogo**, em
 [Meu Perfil → Atividade de jogo](/configuracoes#atividade-de-jogo).
 
+Quando o jogo troca de janela, a transmissão vai junto: no League of Legends,
+ela passa do cliente para a partida e volta ao cliente no fim, sem que você ou
+quem assiste precise fazer nada. Minimizar o jogo (alt-tab) não troca a janela.
+Uma janela escolhida no seletor de tela comum continua sendo só aquela janela.
+
 Se alguém na mesma chamada mostra o jogo que está jogando, o card dessa pessoa
 oferece **Pedir para ver a partida** enquanto ela não estiver transmitindo. Ela
 recebe o pedido com **Compartilhar** e **Agora não**, e nada é transmitido sem

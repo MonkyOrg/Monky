@@ -87,6 +87,7 @@ test('every launcher contributes its installed games, never its own tools or a s
   const match = resolveGame('D:\\games\\Riot Games\\League of Legends\\Game\\League of Legends.exe', sources);
   assert.equal(client.name, 'League of Legends');
   assert.equal(match.key, client.key, 'entering a match keeps the same game, and its start time');
+  assert.equal(match.folder, league.folder, 'sharing follows the game through its whole folder');
   assert.equal(resolveGame('D:\\games\\Riot Games\\Riot Client\\RiotClientUx.exe', sources), null);
   assert.equal(games.find(game => game.name === 'Assassin\'s Creed Origins').folder,
     path.win32.normalize('D:/Ubisoft Games/Assassin\'s Creed Origins/'));

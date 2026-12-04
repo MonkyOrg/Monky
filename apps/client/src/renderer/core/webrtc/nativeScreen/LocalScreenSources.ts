@@ -17,6 +17,9 @@ import {
 /** Why viewers see a frozen picture of a local source: its window is minimized or hidden, or a browser stopped drawing it. */
 export type NativeScreenSourceWarning = 'hidden' | 'covered';
 
+/** The window a source moves to once its own closed or hid, or null to stay where it is (#812). */
+export type SourceSuccessor = (desktopSourceId: string) => Promise<string | null>;
+
 
 export type SourceInput = Omit<NativeScreenCapture, 'source'> & {
   shareId: string; video: NativeScreenVideoProfile; audio: boolean;
@@ -68,6 +71,16 @@ export function nativeScreenProfile(profile: QualityProfile): NativeScreenVideoP
  * and audio changes that replace them, and the local preview that shows what viewers receive.
  */
 export class LocalScreenSources {
+  /** How often a hidden source asks where its game went. Static so DOM smokes can shorten it. */
+  static FOLLOW_INTERVAL_MS = 1500;
+  /** How long a source whose window closed waits for the game's next window before the share ends. */
+  static FOLLOW_CLOSED_WAIT_MS = 6000;
+
+  /** Sources that follow their game to its next window, by share id. */
+  private readonly successors = new Map<string, SourceSuccessor>();
+  /** Shares looking for their next window, so a window that hides and then closes moves the share once. */
+  private readonly following = new Set<string>();
+
   constructor(
     private readonly calls: NativeScreenCalls,
     private readonly retireStream: (stream: MediaStream) => Promise<void>,
@@ -180,7 +193,19 @@ export class LocalScreenSources {
     return entry.ready;
   }
 
+  /**
+   * Keeps a share on air when the program it captures swaps windows (#812): once its window hides or closes,
+   * `successor` names the next one and the share moves there under the same id, so viewers keep watching. Only
+   * the game share asks for this; a window the person chose stays that window.
+   */
+  public follow(shareId: string, successor: SourceSuccessor): void {
+    // A share discarded outside its call never reached remove(): its capture is gone, so is its successor.
+    for (const id of this.successors.keys()) if (!videoService.getNativeScreenCapture(id)) this.successors.delete(id);
+    this.successors.set(shareId, successor);
+  }
+
   public async remove(shareId: string): Promise<void> {
+    this.successors.delete(shareId);
     const call = this.calls.active;
     if (call) await this.removeFromCall(call, shareId);
   }
@@ -296,12 +321,79 @@ export class LocalScreenSources {
         throw error;
       }
     };
-    // Serialize only mutations of this source, never the replies they await.
+    return this.serialize(call, shareId, execute);
+  }
+
+  /** Serializes only mutations of one source, never the replies they await. */
+  private serialize(call: Call, shareId: string, execute: () => Promise<void>): Promise<void> {
     const task = (call.sourceTasks.get(shareId) ?? Promise.resolve()).then(execute, execute);
     call.sourceTasks.set(shareId, task);
     const remove = () => { if (call.sourceTasks.get(shareId) === task) call.sourceTasks.delete(shareId); };
     void task.then(remove, remove);
     return task;
+  }
+
+  /**
+   * Looks for the window a followed share moves to while its own stays hidden, and for a while once it closed;
+   * one search per share, which notices the close by itself. A share whose game shows no other window in time
+   * ends as any closed window does; one whose window comes back stays where it was.
+   */
+  private async followGame(call: Call, shareId: string): Promise<void> {
+    if (this.following.has(shareId)) return;
+    this.following.add(shareId);
+    try {
+      let deadline: number | null = null;
+      for (;;) {
+        const capture = videoService.getNativeScreenCapture(shareId);
+        const successor = this.successors.get(shareId);
+        if (!capture || !successor || this.calls.active !== call || call.stopping) return;
+        const entry = call.sources.get(shareId);
+        if (entry && (entry.removing || !entry.sourceHidden)) return;
+        if (!entry) deadline ??= Date.now() + LocalScreenSources.FOLLOW_CLOSED_WAIT_MS;
+        const next = await successor(capture.desktopSourceId).catch(() => null);
+        if (videoService.getNativeScreenCapture(shareId) !== capture || this.calls.active !== call) return;
+        if (next) {
+          await this.moveTo(call, shareId, next);
+          return;
+        }
+        if (deadline !== null && Date.now() >= deadline) {
+          emitOutsideRouting(() => appEvents.emit('native_screen.source_failed', { reason: 'source-unavailable', shareId }));
+          emitOutsideRouting(() => appEvents.emit('local.screen_ended_externally', shareId));
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, LocalScreenSources.FOLLOW_INTERVAL_MS));
+      }
+    } finally {
+      this.following.delete(shareId);
+    }
+  }
+
+  /** Captures another window under the same share: the old instance retires and viewers wait for the new one. */
+  private moveTo(call: Call, shareId: string, desktopSourceId: string): Promise<void> {
+    return this.serialize(call, shareId, async () => {
+      this.calls.current(call);
+      const capture = videoService.getNativeScreenCapture(shareId);
+      if (!capture) return;
+      try {
+        await this.removeFromCall(call, shareId);
+        this.calls.current(call);
+        if (videoService.getNativeScreenCapture(shareId) !== capture) return;
+        const moved = { ...capture, desktopSourceId };
+        const source = await this.addToCall(call, {
+          ...moved, shareId, video: capture.source.video, audio: capture.source.audio, audience: capture.source.audience,
+        });
+        this.calls.current(call);
+        if (videoService.getNativeScreenCapture(shareId) !== capture) { await this.removeFromCall(call, shareId); return; }
+        videoService.updateNativeScreenCapture({ ...moved, source });
+        try { await this.attachPreview(shareId); }
+        catch (error) { reportScreenError(error); }
+        call.context.announceSources();
+      } catch (error) {
+        if (this.calls.active === call && videoService.getNativeScreenCapture(shareId) === capture)
+          emitOutsideRouting(() => appEvents.emit('local.screen_ended_externally', shareId));
+        throw error;
+      }
+    });
   }
 
   public async applyQuality(profile: QualityProfile): Promise<number> {
@@ -341,6 +433,10 @@ export class LocalScreenSources {
       if (entry.reconfiguration) { entry.reconfiguration.retired = true; return; }
       await this.releasePreview(call, entry);
       call.sources.delete(shareId);
+      if (this.successors.has(shareId)) {
+        void this.followGame(call, shareId).catch(reportScreenError);
+        return;
+      }
       emitOutsideRouting(() => appEvents.emit('local.screen_ended_externally', shareId));
     } else if (event.type === 'preview-state') {
       entry.previewState = event.state;
@@ -364,9 +460,11 @@ export class LocalScreenSources {
       if ((entry.sourceHidden ?? false) === event.hidden) return;
       entry.sourceHidden = event.hidden;
       announceScreenChange();
+      if (event.hidden && this.successors.has(shareId)) void this.followGame(call, shareId).catch(reportScreenError);
     } else if (event.type === 'error') {
       if (event.reason === 'source-unavailable') {
-        if (entry.sourceUnavailableNotified) return;
+        // A share that follows its game says so only if no next window turns up.
+        if (entry.sourceUnavailableNotified || this.successors.has(shareId)) return;
         entry.sourceUnavailableNotified = true;
       } else {
         if (entry.failureNotified) return;
@@ -391,6 +489,7 @@ export class LocalScreenSources {
 
   /** The call retired: the previews it showed are released. */
   public async releaseAll(call: Call): Promise<void> {
+    for (const shareId of call.sources.keys()) this.successors.delete(shareId);
     await Promise.all([...call.sources.values()].map(entry => this.releasePreview(call, entry)));
   }
 }

@@ -4,7 +4,7 @@ import type { UserActivity } from '@monky/shared';
 import {
   canAskToWatchGame, gameSessionKey, shouldSuggestGameShare, type AskToWatchContext, type SuggestShareContext,
 } from '../src/renderer/core/gameShareEligibility';
-import { gameWindowIds, type ListedWindow } from '../src/main/gameWindows';
+import { gameWindowIds, nextGameWindowId, type ListedWindow } from '../src/main/gameWindows';
 
 const game: UserActivity = { source: 'steam', appId: 606150, name: 'Moonlighter', startedAt: 1 };
 
@@ -79,3 +79,36 @@ test('a game found outside Steam shares only the program that was recognised, no
     folders: [], executables: ['c:/program files/epic games/rocketleague/binaries/win64/rocketleague.exe'],
   }), ['game']);
 });
+
+test('a store game shares any program in its folder, on screen first, but never a helper beside it (#812)', () => {
+  const folder = 'D:\\games\\Riot Games\\League of Legends';
+  const windows = [
+    listed('client-minimized', `${folder}\\LeagueClientUx.exe`, { isIconic: true }),
+    listed('crash', `${folder}\\LeagueCrashHandler64.exe`),
+    listed('match', `${folder}\\Game\\League of Legends.exe`),
+  ];
+  assert.deepEqual(gameWindowIds(windows, { folders: [folder], executables: [] }), ['match', 'client-minimized']);
+});
+
+test('a live game share moves only when the game swapped windows, never on an alt-tab (#812)', () => {
+  const folder = 'D:\\games\\Riot Games\\League of Legends';
+  const target = { folders: [folder], executables: [] };
+  const client = (flags: Partial<ListedWindow['window']> = {}) =>
+    listed('client', `${folder}\\LeagueClientUx.exe`, { processCreationTime100ns: '100', ...flags });
+  const match = (flags: Partial<ListedWindow['window']> = {}) =>
+    listed('match', `${folder}\\Game\\League of Legends.exe`, { processCreationTime100ns: '200', ...flags });
+
+  assert.equal(nextGameWindowId([client(), match()], target, 'client'), null, 'the captured window is still on screen');
+  // The match opens and the client hides (a hidden window is not listed) or minimizes under it.
+  assert.equal(nextGameWindowId([match()], target, 'client'), 'match');
+  assert.equal(nextGameWindowId([client({ isIconic: true }), match()], target, 'client'), 'match');
+  // Alt-tab out of the match beside an open client: the client is older, so the share stays.
+  assert.equal(nextGameWindowId([client(), match({ isIconic: true })], target, 'match'), null);
+  // The match ends: its window is gone and the client is back.
+  assert.equal(nextGameWindowId([client()], target, 'match'), 'client');
+  assert.equal(nextGameWindowId([client({ isIconic: true })], target, 'match'), null, 'nothing of the game on screen yet');
+  assert.equal(nextGameWindowId([match({ processCreationTime100ns: null }), client({ isIconic: true })], target, 'client'), null,
+    'an unknown start time is never newer');
+  assert.equal(nextGameWindowId([listed('other', 'C:\\Apps\\Browser.exe')], target, 'match'), null, 'only the same game');
+});
+

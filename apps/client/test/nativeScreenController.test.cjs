@@ -1003,6 +1003,66 @@ test('two concurrent reconnect syncs cannot retire the source restored by the fi
   assert.equal(f.announceCount(), 1);
 });
 
+test('a followed game share moves to the next window once its own hides, under the same share id (#812)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(t), old = await f.local();
+  const asked = [];
+  let next = null;
+  f.controller.followSource(old.shareId, async current => { asked.push(current); return next; });
+  const hidden = { type: 'source-visibility', publisherSessionId: 'self', shareId: old.shareId,
+    sourceInstanceId: old.instanceId, hidden: true };
+  f.emit(hidden);
+  f.emit(hidden);
+  await settle();
+  assert.deepEqual(asked, [input.desktopSourceId], 'one search, however many hide notices arrive');
+  assert.equal(f.commands.filter(command => command.action === 'source-add').length, 1, 'a minimized game alone stays put');
+
+  next = 'window:456:0';
+  t.mock.timers.tick(1500);
+  await settle();
+  const moved = f.commands.filter(command => command.action === 'source-add').at(-1);
+  assert.equal(moved.shareId, old.shareId, 'viewers keep watching the same share');
+  assert.equal(moved.desktopSourceId, next);
+  assert.equal(f.captures.get(old.shareId).desktopSourceId, next);
+  assert.notEqual(f.captures.get(old.shareId).source.instanceId, old.instanceId);
+  assert.equal(f.events.some(([type]) => type === 'local.screen_ended_externally'), false);
+  assert.equal(f.announceCount(), 1);
+});
+
+test('a followed game share whose window closed waits for the next one, and ends only if none shows up (#812)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const f = fixture(t), old = await f.local();
+  let next = null;
+  f.controller.followSource(old.shareId, async () => next);
+  f.emit({ type: 'error', publisherSessionId: 'self', shareId: old.shareId, sourceInstanceId: old.instanceId,
+    reason: 'source-unavailable', message: 'gone' });
+  f.emit({ type: 'state', publisherSessionId: 'self', shareId: old.shareId, sourceInstanceId: old.instanceId, state: 'closed' });
+  await settle();
+  assert.equal(f.events.some(([type]) => type === 'native_screen.source_failed' || type === 'local.screen_ended_externally'), false,
+    'the match closing is not the share ending while the client may still come back');
+  t.mock.timers.tick(1500);
+  await settle();
+  next = 'window:789:0';
+  t.mock.timers.tick(1500);
+  await settle();
+  const moved = f.commands.filter(command => command.action === 'source-add').at(-1);
+  assert.equal(moved.shareId, old.shareId);
+  assert.equal(moved.desktopSourceId, next);
+  assert.equal(f.events.some(([type]) => type === 'local.screen_ended_externally'), false);
+
+  const current = f.captures.get(old.shareId).source;
+  next = null;
+  f.emit({ type: 'state', publisherSessionId: 'self', shareId: old.shareId, sourceInstanceId: current.instanceId, state: 'closed' });
+  await settle();
+  for (let elapsed = 0; elapsed < 6000; elapsed += 1500) {
+    t.mock.timers.tick(1500);
+    await settle();
+  }
+  assert.deepEqual(f.events.filter(([type]) => type === 'native_screen.source_failed' || type === 'local.screen_ended_externally'),
+    [['native_screen.source_failed', { reason: 'source-unavailable', shareId: old.shareId }],
+      ['local.screen_ended_externally', old.shareId]]);
+});
+
 test('withdrawing audio replaces the same share in place, silent, and keeps it on air', async t => {
   const f = fixture(t), old = await f.local();
   assert.equal(old.audio, true);

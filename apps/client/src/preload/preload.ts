@@ -336,6 +336,7 @@ const api: PlatformApi = {
   addCustomGame: (candidateId, name) => invoke('game-presence:add-custom', candidateId, name),
   removeCustomGame: id => invoke('game-presence:remove-custom', id),
   findGameWindows: () => invoke('game-share:find-windows'),
+  followGameWindow: currentSourceId => invoke('game-share:follow-window', currentSourceId),
   getSystemIdleSeconds: () => invoke('system:get-idle-seconds'),
   onGamePresenceChanged: callback => subscribe('game-presence:changed', callback),
   openOverlay: config => invoke('overlay:open', config),

@@ -12,7 +12,7 @@ import type { NativeWindowInfo, WindowOwner } from '@monky/screen-audio';
 import type { ClientLogger } from '../clientLogger';
 import { browserOcclusionEngine } from '../browserOcclusion';
 import { DesktopSourcePreviews } from '../desktopSourcePreviews';
-import { gameWindowIds, type GameWindowTarget } from '../gameWindows';
+import { gameWindowIds, nextGameWindowId, type GameWindowTarget } from '../gameWindows';
 import { mt } from '../i18n';
 import {
   NativeDesktopSources, nativeMonitorDesktopSources, nativeWindowIdFromSourceId, unidentifiedDesktopSource,
@@ -509,6 +509,19 @@ export function registerDesktopSourcesIpc(registry: IpcRegistry, { window, catal
     } catch (error) {
       console.warn('[GameShare] Could not list the game windows:', (error as Error).message);
       return [];
+    }
+  });
+  // Listing registers the id it answers, like find-windows, so the share can capture it (#812).
+  registry.handle('game-share:follow-window', 'main', async (_event, currentSourceId) => {
+    if (process.platform !== 'win32' || typeof currentSourceId !== 'string' || nativeWindowIdFromSourceId(currentSourceId) === null)
+      return null;
+    const target = await gameTarget();
+    if (target.folders.length === 0 && target.executables.length === 0) return null;
+    try {
+      return nextGameWindowId(catalog.nativeSources.listWindows(), target, currentSourceId);
+    } catch (error) {
+      console.warn('[GameShare] Could not look for the next game window:', (error as Error).message);
+      return null;
     }
   });
 

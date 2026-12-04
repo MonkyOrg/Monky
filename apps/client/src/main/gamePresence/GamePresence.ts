@@ -106,11 +106,17 @@ export class GamePresence {
     this.steam.setEnabled(false);
   }
 
-  /** Steam games by their install folders; any other game by the exact program that was recognised. */
+  /**
+   * The windows that are the running game: by its install folders when Steam, a
+   * store or an installer says where it lives; otherwise only the exact program
+   * that was recognised.
+   */
   public async currentGameTarget(): Promise<GameWindowTarget> {
     if (!this.enabled) return { folders: [], executables: [] };
     if (this.steam.getCurrent()) return { folders: await this.steam.currentGameFolders(), executables: [] };
-    return { folders: [], executables: this.detected ? [this.detected.game.executable] : [] };
+    const game = this.detected?.game;
+    if (!game) return { folders: [], executables: [] };
+    return game.folder ? { folders: [game.folder], executables: [] } : { folders: [], executables: [game.executable] };
   }
 
   public customGameList(): CustomGameSummary[] {

@@ -433,6 +433,7 @@ export function createWebPlatformApi(): PlatformApi {
     prepareScreenShareWindow: () => Promise.resolve(false),
     ensureScreenPermission: () => Promise.resolve(true),
     findGameWindows: () => Promise.resolve([]),
+    followGameWindow: () => Promise.resolve(null),
 
     // Soundboard and stickers: a folder (File System Access) or the browser's storage.
     ...createWebMediaLibrary(),
