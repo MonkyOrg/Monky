@@ -23,6 +23,7 @@
   --motion-sheet-duration: 320ms;
   --motion-easing: cubic-bezier(0.2, 0, 0, 1);
   --server-rail-width: 60px;
+  --compact-rail-width: 64px;
   --bg-app: #0b0e14;
   --bg-sidebar: #11151c;
   --bg-panel: #161b22;
