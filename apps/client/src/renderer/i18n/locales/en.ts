@@ -2417,7 +2417,6 @@ export const en: TranslationMap = {
   'network.connectionTimeout': 'The server at {host}:{port} did not answer. It may be closed (or blocked by a firewall), or the computer may be offline. Check that the server is running and the port is open.',
   'network.addressError': 'Could not connect to {url}: {error}',
   'network.timeout': 'Connection timed out. Check the IP and the port.',
-  'network.webUnsupportedServer': 'The server {host}:{port} has no secure connection (TLS), and the web version can only join servers with a secure connection. Ask the server owner to turn on the automatic secure connection, or use the Monky desktop app.',
   'network.webSecureFailed': 'Could not join {host}:{port} from the web version. If the server is online, it probably does not have the secure connection (TLS) turned on yet. Ask the server owner to turn it on, or use the Monky desktop app.',
   'network.secureRequiredTitle': 'This server needs a secure connection',
   'network.secureRequiredDocs': 'How to turn on the secure connection',

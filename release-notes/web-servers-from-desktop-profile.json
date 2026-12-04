@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Um perfil exportado do app desktop e importado na versão web volta a entrar nos servidores com conexão segura. Antes, a versão web recusava esses servidores sem nem tentar.",
+  "en": "A profile exported from the desktop app and imported into the web version joins servers with a secure connection again. Before, the web version refused those servers without even trying."
+}

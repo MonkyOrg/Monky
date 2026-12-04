@@ -868,15 +868,14 @@ test('only an invitation naming the new key replaces a pinned one, and the serve
   assert.deepEqual(connectionStore.serverKeyExpectation(address), { pinned: OTHER_KEY, invited: undefined });
 });
 
-test('the web version refuses a plain server on another machine without opening a socket (#858)', async context => {
+test('the web version dials a server saved without its transport over TLS, as a profile from the desktop has it', async context => {
   const f = fixture(context);
   Object.assign(f.browser.api, { capabilities: { plainRemoteServers: false } });
   const attempt = f.client.connect('192.168.0.10', 3000, identity, 'Fixture');
-  const opened = f.sockets.length;
-  f.sockets.at(-1)?.drop();
+  assert.equal(f.lastSocket().url, 'wss://192.168.0.10:3000');
+  f.lastSocket().drop();
   await assert.rejects(attempt, error => error instanceof SecureServerRequiredError
-    && error.message === t('network.webUnsupportedServer', { host: '192.168.0.10', port: 3000 }));
-  assert.equal(opened, 0);
+    && error.message === t('network.webSecureFailed', { host: '192.168.0.10', port: 3000 }));
   assert.equal(f.client.getStatus(), 'DISCONNECTED');
 });
 
