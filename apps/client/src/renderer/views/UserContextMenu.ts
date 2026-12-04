@@ -287,7 +287,9 @@ export class UserContextMenu {
     if (!this.menuEl) return;
     const margin = UserContextMenu.VIEWPORT_MARGIN_PX;
     const gap = UserContextMenu.SUBMENU_GAP_PX;
-    const menu = this.menuEl.getBoundingClientRect();
+    // The menu's layout box, not its rect: an entrance transform would shrink it and
+    // put the submenu over the menu once the motion ends.
+    const menu = { left: this.menuEl.offsetLeft, right: this.menuEl.offsetLeft + this.menuEl.offsetWidth };
     const row = wrap.getBoundingClientRect();
     submenu.style.maxHeight = `${Math.max(0, Math.min(UserContextMenu.SUBMENU_MAX_HEIGHT_PX, window.innerHeight - margin * 2))}px`;
     // offset* ignore the entrance transform, which would shrink the measured box.

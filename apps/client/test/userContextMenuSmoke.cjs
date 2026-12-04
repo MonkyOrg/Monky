@@ -727,7 +727,10 @@ async function runUserContextMenuSmoke() {
     await delay();
     const rolesWrap = button('toggle-role').closest('.ctx-submenu-wrap');
     const rolesSubmenu = rolesWrap.querySelector('.ctx-submenu');
+    // Opened while the menu still carries an entrance transform, as on a slow machine.
+    tall.style.scale = '0.96';
     rolesWrap.querySelector('.ctx-submenu-trigger').click();
+    tall.style.scale = '';
     await delay();
     const submenuBox = rolesSubmenu.getBoundingClientRect();
     const optionButton = rolesSubmenu.querySelector('[data-action="toggle-role"]');
