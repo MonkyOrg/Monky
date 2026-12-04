@@ -2134,7 +2134,7 @@ export const en: TranslationMap = {
   'settings.dmMaxFileHint': 'Your friends see this limit and cannot send you larger files.',
   'settings.gameActivitySection': 'Game activity',
   'settings.gameActivityLabel': 'Show the game I am playing',
-  'settings.gameActivityHint': 'On Windows, recognises games from Steam, Epic, GOG, EA, Ubisoft, Battle.net and Xbox, those on a list of known games and the ones you add below. People in your servers see the game when they click you and in the voice channel list.',
+  'settings.gameActivityHint': 'On Windows, recognises games from Steam, Epic, GOG, EA, Ubisoft, Battle.net, Riot and Xbox, those on a list of known games and the ones you add below. People in your servers see the game when they click you and in the voice channel list.',
   'userMenu.playingNow': 'Playing now',
   'userMenu.playingElapsed': 'Time in match',
   'settings.gameShareSuggestionLabel': 'Suggest sharing my game',

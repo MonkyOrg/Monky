@@ -25,8 +25,8 @@ const UNINSTALL_ROOTS = [
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 
 /**
- * Every game Epic, GOG, Ubisoft Connect, Battle.net and the EA app say they
- * installed, read from what each launcher keeps on this computer (#675). No
+ * Every game Epic, GOG, Ubisoft Connect, Battle.net, the EA app and the Riot
+ * Client say they installed, read from what each launcher keeps on this computer (#675). No
  * launcher is asked anything and nothing leaves the machine: a launcher that is
  * absent, or that changed its format, simply contributes nothing.
  */
@@ -41,6 +41,7 @@ export async function loadInstalledGames(env: StoreEnvironment): Promise<Install
     ...gogGames(gog),
     ...ubisoftGames(ubisoft, uninstall),
     ...publisherGames(uninstall),
+    ...riotGames(uninstall),
   ];
   const seen = new Set<string>();
   return games.filter(game => {
@@ -121,5 +122,21 @@ function publisherGames(uninstall: RegistryKey[]): InstalledGame[] {
     const name = key.values.DisplayName;
     if (!launchers || !name || launchers.has(name.trim().toLowerCase())) return null;
     return installedGame(name, key.values.InstallLocation);
+  }));
+}
+
+/**
+ * The Riot Client registers each game as `Riot Game <product>.<patchline>`
+ * (`Riot Game league_of_legends.live`), with the whole install as its folder:
+ * League of Legends' client and its match both live there, so the person shows
+ * as playing from the lobby on. The Riot Client registers itself the same way,
+ * as `Riot_Client`; Vanguard and the repair tool use other key names.
+ */
+function riotGames(uninstall: RegistryKey[]): InstalledGame[] {
+  return compact(uninstall.map(key => {
+    const product = /^Riot Game (.+)$/.exec(key.name)?.[1];
+    if (!product || product.toLowerCase().startsWith('riot_client')) return null;
+    if (!key.values.Publisher?.trim().toLowerCase().startsWith('riot games')) return null;
+    return installedGame(key.values.DisplayName, key.values.InstallLocation);
   }));
 }

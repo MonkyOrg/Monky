@@ -61,6 +61,10 @@ test('every launcher contributes its installed games, never its own tools or a s
       key(`${uninstall}\\{EA}`, { DisplayName: 'EA SPORTS FC 26', Publisher: 'Electronic Arts', InstallLocation: 'C:\\Program Files\\EA Games\\EA SPORTS FC 26\\' }),
       key(`${uninstall}\\{EAapp}`, { DisplayName: 'EA app', Publisher: 'Electronic Arts', InstallLocation: 'C:\\Program Files\\Electronic Arts\\EA Desktop' }),
       key(`${uninstall}\\Editor`, { DisplayName: 'Some Editor', Publisher: 'Someone', InstallLocation: 'C:\\Program Files\\Editor' }),
+      key(`${uninstall}\\Riot Game league_of_legends.live`, { DisplayName: 'League of Legends', Publisher: 'Riot Games, Inc', InstallLocation: 'D:/games/Riot Games/League of Legends' }),
+      key(`${uninstall}\\Riot Game Riot_Client.`, { DisplayName: 'Riot Client ', Publisher: 'Riot Games, Inc', InstallLocation: 'D:/games/Riot Games/Riot Client' }),
+      key(`${uninstall}\\Riot Vanguard`, { DisplayName: 'Riot Vanguard', Publisher: 'Riot Games, Inc.', InstallLocation: 'C:\\Program Files\\Riot Vanguard' }),
+      key(`${uninstall}\\Riot Game fake.live`, { DisplayName: 'Not Riot', Publisher: 'Someone', InstallLocation: 'D:\\Fake' }),
     ],
     'HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games': [
       key('HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games\\1', { gameName: 'The Witcher', path: 'D:\\GOG Games\\The Witcher' }),
@@ -73,8 +77,17 @@ test('every launcher contributes its installed games, never its own tools or a s
   };
   const games = await loadInstalledGames({ programData, readRegistryTree: async root => trees[root] ?? [] });
   assert.deepEqual(games.map(game => game.name).sort(), [
-    'Assassin\'s Creed Origins', 'Diablo IV', 'EA SPORTS FC 26', 'Rocket League®', 'The Witcher',
+    'Assassin\'s Creed Origins', 'Diablo IV', 'EA SPORTS FC 26', 'League of Legends', 'Rocket League®', 'The Witcher',
   ]);
+  // The client (lobby) and the match share the install folder, so both are the same game.
+  const league = games.find(game => game.name === 'League of Legends');
+  assert.equal(league.folder, path.win32.normalize('D:/games/Riot Games/League of Legends'));
+  const sources = { custom: { match: () => null }, installed: games, marked: () => null, catalog: { match: () => null } };
+  const client = resolveGame('D:\\games\\Riot Games\\League of Legends\\LeagueClientUx.exe', sources);
+  const match = resolveGame('D:\\games\\Riot Games\\League of Legends\\Game\\League of Legends.exe', sources);
+  assert.equal(client.name, 'League of Legends');
+  assert.equal(match.key, client.key, 'entering a match keeps the same game, and its start time');
+  assert.equal(resolveGame('D:\\games\\Riot Games\\Riot Client\\RiotClientUx.exe', sources), null);
   assert.equal(games.find(game => game.name === 'Assassin\'s Creed Origins').folder,
     path.win32.normalize('D:/Ubisoft Games/Assassin\'s Creed Origins/'));
 });
