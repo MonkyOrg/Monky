@@ -1454,6 +1454,7 @@
   border-radius: var(--radius-full);
   padding: 8px 12px;
   margin-bottom: 18px;
+  font-size: 13px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
 }
 
@@ -1554,6 +1555,7 @@
 .friends-empty-state p {
   margin: 0;
   max-width: 460px;
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -12209,7 +12211,9 @@ button.member-live-badge:focus-visible {
   gap: 6px;
 }
 
-.settings-group .btn {
+.settings-group .btn,
+.settings-content-body .btn:where(:not(.btn-icon)),
+.camera-effects .btn {
   gap: 4px;
   padding: 6px 12px;
   font-size: 12px;
@@ -14015,6 +14019,7 @@ button:hover .role-option-check:not(.checked) {
   padding: 12px;
   border-top: 1px solid var(--border-color);
   vertical-align: middle;
+  font-size: 12px;
 }
 
 .settings-data-table tbody tr {

@@ -187,6 +187,11 @@ body {
 }
 
 /* Typography & Inputs */
+/* The browser's "smaller" gives off-scale sizes (13.33 px, 11.67 px); a hint is always 11 px. */
+small {
+  font-size: 11px;
+}
+
 input, textarea, button, select {
   font-family: inherit;
   font-size: 14px;

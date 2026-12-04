@@ -19,16 +19,16 @@ interface ReachedDevice {
 
 export function renderOwnIdentitySessions(): string {
   if (!connectionStore.hasIdentity || connectionStore.guest) return '';
-  return String(html`<section class="form-group identity-sessions" data-settings-section="identity-sessions"
+  return String(html`<section class="settings-group identity-sessions" data-settings-section="identity-sessions"
     data-settings-label="${t('identity.sessionsTitle')}" aria-labelledby="identity-sessions-title">
     <div class="identity-sessions-header">
-      <h3 id="identity-sessions-title" tabindex="-1"><span class="material-symbols-outlined md-18" aria-hidden="true">devices</span>${t('identity.sessionsTitle')}</h3>
+      <h3 id="identity-sessions-title" class="settings-group-title" tabindex="-1"><span class="material-symbols-outlined md-16" aria-hidden="true">devices</span>${t('identity.sessionsTitle')}</h3>
       <button type="button" class="btn btn-secondary" data-refresh>
         <span class="material-symbols-outlined md-16" aria-hidden="true">refresh</span>${t('common.refresh')}
       </button>
     </div>
-    <p class="identity-sessions-description">${t('identity.sessionsScope')}</p>
-    <p class="identity-sessions-coverage" data-session-coverage role="status">${t('common.loading')}</p>
+    <p class="settings-group-desc">${t('identity.sessionsScope')}</p>
+    <p class="settings-group-desc" data-session-coverage role="status">${t('common.loading')}</p>
     <div class="identity-sessions-list" data-identity-sessions aria-busy="true">${trustedHtml(renderLoadingIndicator(t('common.loading')))}</div>
   </section>`);
 }
@@ -71,18 +71,20 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
   const refreshButton = section.querySelector<HTMLButtonElement>('[data-refresh]')!;
   const render = () => preserveViewState(list, () => {
     const content = consulted === 0
-      ? String(html`<p class="identity-sessions-empty">${t('identity.sessionsUnreachable')}</p>`)
-      : devices.map(device => html`<article class="identity-session-card" data-device="${device.id}">
-      <span class="identity-session-icon material-symbols-outlined" aria-hidden="true">devices</span>
-      <div class="identity-session-details">
-        <div class="identity-session-heading"><strong>${t('identity.deviceLabel', { id: device.id.slice(0, 8) })}</strong>
+      ? String(html`<p class="settings-group-empty">${t('identity.sessionsUnreachable')}</p>`)
+      : devices.map(device => html`<article class="settings-card settings-card-item identity-session-card" data-device="${device.id}">
+      <div class="settings-card-info">
+        <span class="settings-card-title"><span class="material-symbols-outlined md-16" aria-hidden="true">devices</span>
+          <span>${t('identity.deviceLabel', { id: device.id.slice(0, 8) })}</span>
           ${device.current ? html`<span class="identity-session-current">${t('identity.thisDevice')}</span>` : ''}
-        </div>
+        </span>
         ${device.connections.map(({ server, session }) => html`<p class="identity-session-connection"><span>${server.serverStore.serverDetails?.name ?? server.host}</span>
           <span>${t('identity.connectedSince', { time: new Date(session.connectedAt).toLocaleString(getLanguage()) })}</span></p>`)}
       </div>
-      <button type="button" class="btn btn-danger" data-disconnect-device="${device.id}"
-        aria-expanded="false" aria-controls="identity-device-confirm-${device.id}">${t('identity.disconnectDevice')}</button>
+      <div class="settings-card-control">
+        <button type="button" class="btn btn-danger" data-disconnect-device="${device.id}"
+          aria-expanded="false" aria-controls="identity-device-confirm-${device.id}">${t('identity.disconnectDevice')}</button>
+      </div>
       <div class="identity-session-confirmation" id="identity-device-confirm-${device.id}" data-device-confirmation hidden
         role="group" aria-label="${t('identity.disconnectDevice')}">
         <p>${t('identity.disconnectScope', { count: device.connections.length })}</p>
@@ -91,7 +93,7 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
           <button type="button" class="btn btn-danger" data-confirm-disconnect>${t('identity.disconnectDevice')}</button>
         </div>
       </div>
-    </article>`).join('') || html`<p class="identity-sessions-empty">${t('identity.noSessions')}</p>`.toString();
+    </article>`).join('') || html`<p class="settings-group-empty">${t('identity.noSessions')}</p>`.toString();
     if (renderedContent !== content) {
       list.querySelectorAll<HTMLElement>('[data-device-confirmation]').forEach(cancelVisibilityMotion);
       list.innerHTML = content;

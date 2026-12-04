@@ -119,7 +119,7 @@ export class AboutTab {
         <p style="font-size: 12px; color: var(--text-secondary);">Copyright (c) 2026 Monky Contributors</p>
         <p style="font-size: 12px; color: var(--text-secondary);">${t('settings.licenseDescription')}</p>
         <details>
-          <summary style="cursor: pointer;">GNU GPL-3.0-or-later</summary>
+          <summary style="cursor: pointer; font-size: 12px; color: var(--text-secondary);">GNU GPL-3.0-or-later</summary>
           <pre tabindex="0" aria-label="${escapeHtml(t('settings.licenseSection'))}" style="max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 11px;">${escapeHtml(licenseText)}</pre>
         </details>
         <button id="btn-source-code" class="btn btn-secondary" style="font-size: 12px; margin-top: 8px;">${t('settings.sourceCode')}</button>

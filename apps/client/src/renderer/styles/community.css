@@ -19,7 +19,7 @@
 .community-banner h3 { margin: 4px 0; overflow-wrap: anywhere; }
 .community-banner p { margin: 4px 0; color: var(--text-secondary); font-size: 12px; }
 .community-dismiss { position: absolute; right: 4px; top: 4px; border: 0; border-radius: 50%; background: var(--bg-card); color: var(--text-primary); width: 28px; height: 28px; cursor: pointer; }
-.community-navigation { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; }
+.community-navigation { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; font-size: 11px; color: var(--text-muted); }
 .community-modal { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 [data-community-modal][hidden] { display: none; }
 .community-modal label { display: block; margin: 8px 0; }
