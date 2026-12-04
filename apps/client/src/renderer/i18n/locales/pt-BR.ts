@@ -1702,6 +1702,8 @@ export const ptBR = {
   'stage.cameraOff': 'Desligar Câmera',
   'stage.switchCamera': 'Alternar entre câmera frontal e traseira',
   'stage.rotateScreen': 'Girar tela',
+  'stage.rotateCamera': 'Girar imagem',
+  'stage.cameraDevice': 'Câmera',
   'stage.stopScreenShare': 'Parar Compartilhamento de Tela',
   'stage.stopScreen': 'Parar Tela',
   'stage.leaveChannel': 'Desconectar do canal',

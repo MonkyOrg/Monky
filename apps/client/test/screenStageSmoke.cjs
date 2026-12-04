@@ -734,7 +734,7 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       const qualityValue = card(remote.sessionId, remoteSource.shareId).querySelector('.stage-card-menu-value');
       check(qualityValue.textContent === language.t('stage.screenQualityTitle', { height: 480, fps: 30 })
         && qualityChoice.getAttribute('aria-pressed') === 'true'
-        && getComputedStyle(qualityChoice.querySelector('.stage-quality-option-detail')).whiteSpace === 'nowrap',
+        && getComputedStyle(qualityChoice.querySelector('.stage-card-submenu-detail')).whiteSpace === 'nowrap',
       `The quality row names the chosen option, each on one compact line: ${qualityValue.textContent}`);
       modes.set(modeKey(remote.sessionId, remoteSource.shareId), 'normal');
       appEvents.emit('native_screen.updated');

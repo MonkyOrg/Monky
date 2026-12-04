@@ -1,7 +1,7 @@
 import { getScreenShareQualities, screenShareQualitySchema, type NativeScreenSource } from '@monky/shared';
-import { escapeHtml, html, htmlElement, trustedHtml } from '../utils/html';
+import { escapeHtml, html, htmlElement, type SafeHtml } from '../utils/html';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
-import { animateEnter, cancelSurfaceMotion, removeWithMotion } from '../utils/surfaceMotion';
+import { animateEnter, removeWithMotion } from '../utils/surfaceMotion';
 import { appEvents } from '../core/EventBus';
 import { sessionManager } from '../core/SessionManager';
 import {
@@ -49,7 +49,8 @@ import { bindScreenRotate, renderScreenRotateButton, syncScreenRotations } from 
 import { bindFocusedVideoFrame, syncFocusedVideoFrames } from './stage/FocusedVideoFrame';
 import { announceCompactFocus } from './stage/compactFocusHint';
 import { bindWatchControls, renderStopWatchingButton, renderWatchOverlay } from './stage/StageWatchControls';
-import { renderStageCardMenu, renderTelemetryMenuItem, StageCardMenu, stageMenuItem } from './stage/StageCardMenu';
+import { closeStageSubmenuOf, renderStageCardMenu, renderStageSubmenu, renderTelemetryMenuItem, StageCardMenu, stageMenuItem, stageSubmenuChoice } from './stage/StageCardMenu';
+import { bindOwnCameraOptions, renderOwnCameraMenuItems } from './stage/StageCameraOptions';
 import { showErrorToast } from './CopyToast';
 import { reportError } from '../utils/feedback';
 import { toggleFullscreen } from '../utils/fullscreen';
@@ -108,6 +109,7 @@ export class VoiceStageView {
   private readonly focusGrid = new FocusedStackGrid();
   /** Hides the strip beside the focused tiles while nobody touches the stage. */
   private stripAutoHide: FocusStripAutoHide | null = null;
+  private ownCameraOptions: ReturnType<typeof bindOwnCameraOptions> | null = null;
   private suppressCardClickUntil = 0;
   private unbindPing: (() => void) | null = null;
   private readonly telemetry: StageTelemetryMonitor;
@@ -956,7 +958,7 @@ export class VoiceStageView {
       overlay.textContent = '';
     }
     for (const button of normalized.querySelectorAll('.stage-diagnostics-btn')) button.removeAttribute('hidden');
-    for (const toggle of normalized.querySelectorAll('.stage-telemetry-toggle')) toggle.removeAttribute('checked');
+    for (const toggle of normalized.querySelectorAll('.stage-card-menu-switch input')) toggle.removeAttribute('checked');
     for (const thumbnail of normalized.querySelectorAll('.stage-native-thumbnail')) thumbnail.removeAttribute('data-live');
     for (const choice of normalized.querySelectorAll('[data-screen-quality]')) choice.removeAttribute('aria-pressed');
     for (const value of normalized.querySelectorAll('.stage-card-menu-value')) value.textContent = '';
@@ -987,8 +989,8 @@ export class VoiceStageView {
         ?.getAttribute('aria-pressed');
       if (pressed && choice.getAttribute('aria-pressed') !== pressed) choice.setAttribute('aria-pressed', pressed);
     }
-    const value = card.querySelector('.stage-card-menu-value');
-    const freshValue = fresh.querySelector('.stage-card-menu-value')?.textContent;
+    const value = card.querySelector('.stage-quality-button .stage-card-menu-value');
+    const freshValue = fresh.querySelector('.stage-quality-button .stage-card-menu-value')?.textContent;
     if (value && freshValue !== undefined && freshValue !== null && value.textContent !== freshValue) value.textContent = freshValue;
   }
 
@@ -1066,41 +1068,19 @@ export class VoiceStageView {
       (tileKey, watching, apply, afterRender) => this.setFocusedTiles(
         watching ? [tileKey] : this.focusedTileKeys.filter(key => key !== tileKey), { beforeRender: apply, afterRender }));
 
-    const menus: HTMLElement[] = [];
-    card.querySelectorAll<HTMLButtonElement>('.stage-quality-button').forEach(button => {
-      const menu = button.parentElement?.querySelector<HTMLElement>('.stage-quality-menu');
-      if (!menu) return;
-      menus.push(menu);
-      button.addEventListener('click', event => {
+    card.querySelectorAll<HTMLButtonElement>('.stage-quality-menu [data-screen-quality]').forEach(choice => {
+      choice.addEventListener('click', event => {
         event.stopPropagation();
-        const open = button.getAttribute('aria-expanded') !== 'true';
-        setSurfaceVisible(menu, open, 'popover');
-        button.setAttribute('aria-expanded', String(open));
-        if (open) menu.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
-      });
-      menu.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          setSurfaceVisible(menu, false, 'popover');
-          button.setAttribute('aria-expanded', 'false');
-          button.focus();
-        }
-      });
-      menu.querySelectorAll<HTMLButtonElement>('[data-screen-quality]').forEach(choice => {
-        choice.addEventListener('click', event => {
-          event.stopPropagation();
-          const sessionId = menu.dataset.sessionId, shareId = menu.dataset.shareId;
-          const quality = screenShareQualitySchema.parse(choice.dataset.screenQuality);
-          if (!sessionId || !shareId || !this.isWatchingScreen(sessionId, shareId)) return;
-          voiceStore.setScreenQuality(sessionId, shareId, quality);
-          for (const option of menu.querySelectorAll('[data-screen-quality]'))
-            option.setAttribute('aria-pressed', String(option === choice));
-          const value = button.querySelector('.stage-card-menu-value');
-          if (value) value.textContent = choice.dataset.qualityTitle ?? '';
-          setSurfaceVisible(menu, false, 'popover');
-          button.setAttribute('aria-expanded', 'false');
-          button.focus();
-        });
+        const menu = choice.closest<HTMLElement>('.stage-quality-menu');
+        const sessionId = menu?.dataset.sessionId, shareId = menu?.dataset.shareId;
+        const quality = screenShareQualitySchema.parse(choice.dataset.screenQuality);
+        if (!menu || !sessionId || !shareId || !this.isWatchingScreen(sessionId, shareId)) return;
+        voiceStore.setScreenQuality(sessionId, shareId, quality);
+        for (const option of menu.querySelectorAll('[data-screen-quality]'))
+          option.setAttribute('aria-pressed', String(option === choice));
+        const value = menu.parentElement?.querySelector('.stage-quality-button .stage-card-menu-value');
+        if (value) value.textContent = choice.dataset.qualityTitle ?? '';
+        closeStageSubmenuOf(choice);
       });
     });
 
@@ -1141,7 +1121,6 @@ export class VoiceStageView {
       sync: () => syncVolume(),
       dispose: () => {
         unbindWatching();
-        menus.forEach(cancelSurfaceMotion);
         viewers.forEach(view => view.destroy());
         cardMenus.forEach(menu => menu.destroy());
         // A discarded copy button must not keep copying, even if something still holds it.
@@ -1174,6 +1153,7 @@ export class VoiceStageView {
     this.telemetry.applyOverlays();
     this.telemetry.sync();
     syncScreenRotations(this.container);
+    this.ownCameraOptions?.sync();
     this.syncBotScreenLayout();
     this.refreshNativeScreenState();
     this.watchPendingLoadingOverlays();
@@ -1198,7 +1178,7 @@ export class VoiceStageView {
       : (tile.kind === 'screen' ? remoteScreenStream(tile) : tile.p.remoteStream)) ?? null;
   }
 
-  private renderScreenQuality(source: NativeScreenSource, sessionId: string): string {
+  private renderScreenQuality(source: NativeScreenSource, sessionId: string): SafeHtml {
     const selected = voiceStore.getScreenQuality(sessionId, source.shareId);
     const qualities = getScreenShareQualities(source.video, source.codec);
     // Like a video player's quality menu: a short name per option, the current one beside the row's label.
@@ -1206,30 +1186,18 @@ export class VoiceStageView {
       ? t('stage.screenQualitySource')
       : t('stage.screenQualityTitle', { height: profile.height, fps: profile.fps });
     const current = qualities.find(option => option.quality === selected) ?? qualities[0];
-    return html`<div class="stage-quality-wrapper">
-      <button type="button" class="stage-card-menu-item stage-quality-button" aria-expanded="false" title="${t('stage.screenQuality')}">
-        <span class="material-symbols-outlined md-18" aria-hidden="true">tune</span>
-        <span class="stage-card-menu-label">${t('stage.screenQuality')}</span>
-        <span class="stage-card-menu-value">${current ? title(current) : ''}</span>
-        <span class="material-symbols-outlined md-18 stage-card-menu-chevron" aria-hidden="true">expand_more</span>
-      </button>
-      <div class="stage-quality-menu" hidden role="group" aria-label="${t('stage.screenQuality')}"
-        data-session-id="${sessionId}" data-share-id="${source.shareId}">
-        ${qualities.map(option => html`
-          <button type="button" class="stage-quality-option" data-screen-quality="${option.quality}"
-            data-quality-title="${title(option)}" aria-pressed="${selected === option.quality}">
-            <span class="material-symbols-outlined md-18 stage-quality-check" aria-hidden="true">check</span>
-            <span class="stage-quality-option-text">
-              <span class="stage-quality-option-title">${title(option)}</span>
-              <span class="stage-quality-option-detail">${option.quality === 'source'
-                ? t('stage.screenQualityOption', {
-                  width: option.profile.width, height: option.profile.height, fps: option.profile.fps, bitrate: option.profile.maxBitrateKbps,
-                })
-                : t('stage.screenQualityBitrate', { bitrate: option.profile.maxBitrateKbps })}</span>
-            </span>
-          </button>`)}
-      </div>
-    </div>`.toString();
+    return renderStageSubmenu({
+      icon: 'tune', label: t('stage.screenQuality'), value: current ? title(current) : '',
+      toggleClass: 'stage-quality-button', listClass: 'stage-quality-menu',
+      listAttributes: html`data-session-id="${sessionId}" data-share-id="${source.shareId}"`,
+      choices: qualities.map(option => stageSubmenuChoice(
+        html`data-screen-quality="${option.quality}" data-quality-title="${title(option)}"`, selected === option.quality, title(option),
+        option.quality === 'source'
+          ? t('stage.screenQualityOption', {
+            width: option.profile.width, height: option.profile.height, fps: option.profile.fps, bitrate: option.profile.maxBitrateKbps,
+          })
+          : t('stage.screenQualityBitrate', { bitrate: option.profile.maxBitrateKbps }))),
+    });
   }
 
   /** The black standby layer covers the local preview until it shows live frames of a visible window. */
@@ -1598,8 +1566,9 @@ export class VoiceStageView {
             ${isRemoteScreen ? html`<span data-volume-slot hidden></span>` : ''}
             ${isRemoteVideo ? renderStopWatchingButton(sidOf(p), tile.shareId) : ''}
             ${renderStageCardMenu(`stage-card-menu-${tileDomId(tile)}`, [
-              ...(remoteNative && hasVideo ? [trustedHtml(this.renderScreenQuality(remoteNative, sidOf(p)))] : []),
-              ...(hasVideo && isScreenTile ? [renderScreenRotateButton(tile.key)] : []),
+              ...(remoteNative && hasVideo ? [this.renderScreenQuality(remoteNative, sidOf(p))] : []),
+              ...(hasVideo && isLocal && tile.kind === 'camera' ? renderOwnCameraMenuItems(tileDomId(tile)) : []),
+              ...(hasVideo ? [renderScreenRotateButton(tile.key)] : []),
               ...(isRemoteScreen && this.isPictureInPictureAvailable() && hasVideo
                 ? [stageMenuItem('picture_in_picture_alt', t('stage.pictureInPicture'), html`data-pip-target="${videoId}"`, { className: 'stage-pip-btn' })]
                 : []),
@@ -1785,6 +1754,12 @@ export class VoiceStageView {
     this.unbindEvents.push(bindStageControlsMotion(this.container));
     this.unbindEvents.push(bindCameraFlip(this.container));
     this.unbindEvents.push(bindScreenRotate(this.container));
+    const ownCameraOptions = bindOwnCameraOptions(this.container);
+    this.ownCameraOptions = ownCameraOptions;
+    this.unbindEvents.push(() => {
+      ownCameraOptions.dispose();
+      if (this.ownCameraOptions === ownCameraOptions) this.ownCameraOptions = null;
+    });
     this.unbindEvents.push(bindFocusedVideoFrame(this.container));
     const stage = this.container.querySelector<HTMLElement>('.voice-stage-container');
     if (stage) {
