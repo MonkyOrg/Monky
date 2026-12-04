@@ -90,6 +90,7 @@ export class ConnectionStore {
   private readonly unsavedServerKeys = new Map<string, string>();
   /** Keys brought by invitations being accepted, by address key. */
   private readonly invitedServerKeys = new Map<string, string>();
+  private readonly ownerClaims = new Map<string, string>();
   public savedAvatarBase64: string = '';
 
   constructor() {
@@ -285,6 +286,22 @@ export class ConnectionStore {
     return () => {
       if (this.invitedServerKeys.get(key) === serverKey) this.invitedServerKeys.delete(key);
     };
+  }
+
+  /**
+   * Accepting an owner link (`monky create`, owner-claim): the sign-in at this
+   * address carries its one-time claim, until it ends. The claim is never saved.
+   */
+  public expectOwnerClaim(address: ServerAddress, ownerClaim: string): () => void {
+    const key = serverAddressKey(address);
+    this.ownerClaims.set(key, ownerClaim);
+    return () => {
+      if (this.ownerClaims.get(key) === ownerClaim) this.ownerClaims.delete(key);
+    };
+  }
+
+  public ownerClaimFor(address: ServerAddress): string | undefined {
+    return this.ownerClaims.get(serverAddressKey(address));
   }
 
   /**

@@ -346,13 +346,12 @@ async function runRegression(language) {
     getReleaseNotes: async () => ({ ok: true, body: '' }),
     getReleaseHistory: async () => ({ ok: true, releases: [] }),
     openExternal: async () => ({ success: false }),
-    exportIdentity: async () => 'MONKY-ID:fixture',
+    exportIdentity: async () => 'MONKY-ID2:fixture',
   };
-  const { showBackupExportDialog } = await import('/views/BackupDialogs.ts');
-  await contract('Backup', () => showBackupExportDialog());
-  const { showIdentityExportDialog, showIdentityImportDialog } = await import('/views/IdentityDialogs.ts');
-  await contract('Identity export', () => showIdentityExportDialog('fixture-client'));
+  const { showIdentityExportDialog, showIdentityImportDialog, showIdentityRestoreDialog } = await import('/views/IdentityDialogs.ts');
+  await contract('Identity export', () => showIdentityExportDialog());
   check(await contract('Identity import', () => showIdentityImportDialog()) === null, 'Escape cancels the import');
+  check(await contract('Identity restore', () => showIdentityRestoreDialog()) === false, 'Escape cancels the restore');
   const { showLogoutDialog } = await import('/views/LogoutDialog.ts');
   await contract('Logout', () => showLogoutDialog());
   const { showUpdateCompatibility } = await import('/views/UpdateCompatibilityDialog.ts');
@@ -374,7 +373,7 @@ async function runRegression(language) {
   changelogModal.close();
   await settled();
 
-  // Importing an identity from Settings: the notice is read above them, and only then do they reopen (#490).
+  // Restoring a backup from Settings opens as a step of them, never as a second modal over them.
   const { SettingsModal } = await import('/views/SettingsModal.ts');
   const { topModal } = await import('/utils/surfaceMotion.ts');
   const settings = new SettingsModal();
@@ -389,25 +388,18 @@ async function runRegression(language) {
   settings.voiceVideoTab.deactivate = () => {};
   settings.voiceVideoTab.activateCameraPreview = () => {};
   settings.aboutTab.loadAppVersion = async () => {};
-  window.api.importIdentity = async () => ({ status: 'imported', publicKey: 'imported-key', clientId: 'imported-client' });
   await settings.open();
   const before = document.querySelector('.modal-backdrop--settings');
-  before.querySelector('#btn-import-identity-settings').click();
-  (await until(() => document.querySelector('[data-modal-step] #btn-import-identity-run'),
-    'The identity import did not open as a step of Settings')).click();
-  const notice = await until(() => [...document.querySelectorAll(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card')]
-    .find(dialogCard => dialogCard.textContent.includes(t('identity.importSuccess'))), 'The import notice did not appear');
+  before.querySelector('#btn-restore-identity').click();
+  const restoreStep = await until(() => document.querySelector('[data-modal-step] #btn-restore-identity-open'),
+    'The restore did not open as a step of Settings');
   await settled();
-  check(topModal() === notice.closest('.modal-backdrop') && !notice.hidden && !notice.closest('[inert]')
-    && before.isConnected && document.querySelectorAll('.modal-backdrop--settings').length === 1,
-  'The import notice is read above the settings, which wait for it before reopening');
-  notice.querySelector('[data-action="confirm"]').click();
-  const reopened = await until(() => {
-    const current = document.querySelector('.modal-backdrop--settings:not([data-ui-closing])');
-    return current !== before && current;
-  }, 'The settings did not reopen after the notice');
+  check(topModal() === before && document.querySelectorAll('.modal-backdrop:not([data-ui-closing])').length === 1,
+    'Restoring stays inside the settings, without a second modal');
+  restoreStep.closest('[data-modal-step]').querySelector('[data-action="cancel"]').click();
+  await until(() => !document.querySelector('#btn-restore-identity-open'), 'The restore step did not close');
   await settled();
-  check(topModal() === reopened && !before.isConnected, 'The settings reopen once the notice is read');
+  check(before.isConnected && topModal() === before, 'Closing the restore returns to the settings');
   settings.close();
   await settled();
 

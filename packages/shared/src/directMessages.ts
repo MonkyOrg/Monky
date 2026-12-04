@@ -282,6 +282,12 @@ export interface DmAttachmentData {
 /** What the identity export carries about friends/DMs. */
 export type DmExportMode = 'none' | 'friends' | 'history';
 
+/** Whether the friends/DMs data an identity file carries has the friends list, and the conversations. */
+export function describeDmExport(data: unknown): { friends: boolean; history: boolean } {
+  if (typeof data !== 'object' || data === null) return { friends: false, history: false };
+  return { friends: Array.isArray(Reflect.get(data, 'peers')), history: Array.isArray(Reflect.get(data, 'conversations')) };
+}
+
 /** Renderer -> Main channels of friends and DMs; `IpcInvokeChannels` (ipc.ts) includes them. */
 export interface DmInvokeChannels {
   'dm:snapshot': { args: []; returnType: DmResult<DmSnapshot> };

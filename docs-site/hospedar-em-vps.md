@@ -26,9 +26,13 @@ monky create
 monky status
 ```
 
-O `monky create` pergunta onde guardar os dados, pede o código de identidade do
-dono e oferece iniciar o servidor ao final. Numa VPS, prefira um caminho fora do
-seu diretório pessoal, como `/srv/monky`.
+O `monky create` pergunta onde guardar os dados, oferece iniciar o servidor e,
+por último, imprime o [link de dono](/cli#monky-create). Abra esse link no
+computador em que você usa a sua conta do Monky: ele faz de você o dono do
+servidor, funciona uma única vez e não deve ser compartilhado. Nada da sua
+identidade precisa ser copiado para a VPS. Se o link se perder antes de ser
+usado, gere outro com [`monky owner-link`](/cli#monky-owner-link). Numa VPS,
+prefira um caminho fora do seu diretório pessoal, como `/srv/monky`.
 
 O servidor roda como processo gerenciado pelo PM2. **Voltar após um reboot
 depende de configurar o serviço de inicialização**, não apenas de aparecer

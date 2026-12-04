@@ -68,6 +68,19 @@ export interface IServerIdentityRepository {
   createIdentityKey(privateKeyHex: string, createdAt: number): Promise<string>;
 }
 
+/** The pending owner link (owner-claim): only the SHA-256 of its secret is ever stored. */
+export interface IServerOwnerClaimRepository {
+  getOwnerClaimHash(): Promise<string | null>;
+  /** Replaces the pending claim, so every older owner link stops working. */
+  setOwnerClaimHash(hash: string): Promise<void>;
+  /**
+   * Makes `userId` the owner and clears the claim in one statement, only while
+   * `hash` is still the pending claim and nobody owns the server. False when
+   * another sign-in got there first.
+   */
+  consumeOwnerClaim(hash: string, userId: string): Promise<boolean>;
+}
+
 export interface ServerAuditQuery {
   before?: number;
   after?: number;

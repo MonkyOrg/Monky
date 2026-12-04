@@ -2,11 +2,12 @@ import { app, dialog, type BrowserWindow } from 'electron';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
-  createGuestIdentity, createIdentity, deleteIdentity, exportIdentity, getClientId, getIdentity, getIdentityStatus, importIdentity, isGuestIdentity, signChallenge,
+  createGuestIdentity, createIdentity, deleteIdentity, exportIdentity, getClientId, getIdentity, getIdentityStatus, importIdentity,
+  inspectIdentityExport, isGuestIdentity, signChallenge,
 } from '../identityService';
 import { exportDirectMessages, importDirectMessages, resetDirectMessages, wipeDirectMessages } from '../dm/dmIpc';
 import { serverChallengeBindingSchema } from '@monky/shared';
-import { openBackup, sealBackup } from '../secretEnvelope';
+import { openBackup } from '../secretEnvelope';
 import { mt } from '../i18n';
 import type { IpcRegistry } from './registry';
 
@@ -39,11 +40,11 @@ export function registerIdentityIpc(registry: IpcRegistry, { window, sanitizeFil
       typeof extras === 'string' ? extras : undefined,
       exportDirectMessages(dmMode === 'friends' || dmMode === 'history' ? dmMode : 'none'),
     ));
-  registry.handle('identity:import', 'main', async (_event, exportedIdentity, password, replace) => {
-    const outcome = await importIdentity(exportedIdentity, password, typeof replace === 'string' ? replace : undefined);
-    // Waiting for the user to confirm another identity: friends and DMs stay as they are.
-    if (outcome.status !== 'imported') return outcome;
-    const { dm, ...imported } = outcome;
+  registry.handle('identity:inspect', 'main', async (_event, exportedIdentity, password) =>
+    inspectIdentityExport(exportedIdentity, password));
+  registry.handle('identity:import', 'main', async (_event, exportedIdentity, password) => {
+    const { dm, ...imported } = await importIdentity(exportedIdentity, password);
+    // Friends and history are merged into the store of the imported identity, never replacing what it has.
     resetDirectMessages();
     importDirectMessages(dm);
     return imported;
@@ -76,23 +77,11 @@ export function registerIdentityIpc(registry: IpcRegistry, { window, sanitizeFil
     return { success: true };
   });
 
-  // Backup of saved servers and app settings (#472). The renderer owns the
-  // content (it all lives in localStorage); the main process only picks the
-  // path, seals the file with the user's password and touches the disk.
+  // The identity file goes to disk and back through here; the renderer owns
+  // its contents (profile, servers and settings live in localStorage).
   //
-  // The backup carries the passwords of saved servers, so it gets the very same
-  // protection as the identity export instead of landing on disk as plain JSON.
-  registry.handle('backup:encrypt', 'main', async (_event, contents, password) => {
-    if (typeof contents !== 'string' || !contents) {
-      return { success: false, error: 'Conteúdo de backup inválido.' };
-    }
-    try {
-      return { success: true, payload: await sealBackup(contents, password) };
-    } catch (error) {
-      return failure(error);
-    }
-  });
-
+  // Servers and settings used to be exported in a file of their own (#472);
+  // those files still open, so a backup made before keeps restoring.
   registry.handle('backup:decrypt', 'main', async (_event, payload, password) => {
     if (typeof payload !== 'string' || !payload) {
       return { success: false, error: 'Arquivo de backup inválido.' };
@@ -109,7 +98,7 @@ export function registerIdentityIpc(registry: IpcRegistry, { window, sanitizeFil
       return { success: false, error: 'Conteúdo de backup inválido.' };
     }
     try {
-      const safeName = sanitizeFileName(suggestedName || 'monky-backup.monkybackup');
+      const safeName = sanitizeFileName(suggestedName || 'monky.monkybackup');
       const result = await dialog.showSaveDialog(window, {
         title: mt('dialog.saveBackup'),
         defaultPath: path.join(app.getPath('documents'), safeName),
@@ -131,7 +120,7 @@ export function registerIdentityIpc(registry: IpcRegistry, { window, sanitizeFil
         properties: ['openFile'],
       });
       if (result.canceled || result.filePaths.length === 0) return { success: false };
-      return { success: true, contents: await readFile(result.filePaths[0], 'utf8') };
+      return { success: true, contents: await readFile(result.filePaths[0], 'utf8'), name: path.basename(result.filePaths[0]) };
     } catch (error) {
       return failure(error);
     }

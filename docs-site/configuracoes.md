@@ -33,21 +33,21 @@ restrições da chamada.
 Altere seu nickname e foto nesta aba. **Idioma** aplica Português (Brasil)
 ou English imediatamente e salva a preferência neste computador.
 
-Em **Identidade**, exporte ou importe sua identidade criptográfica para continuar
-sendo reconhecido nos servidores. Veja os cuidados em
+Em **Identidade e backup**, **Exportar identidade** salva um arquivo
+`.monkybackup` protegido por senha. Ele sempre leva sua conta e seu perfil
+(nome e foto). Escolha o que mais vai junto: **Servidores salvos** (com as
+senhas deles), **Amigos**, **Histórico das conversas** e **Configurações do
+app**. Só o histórico começa desmarcado, porque pode deixar o arquivo bem
+maior. Microfone, câmera e alto-falante nunca vão, porque são deste
+computador. Veja os cuidados em
 [Primeiros passos](/primeiros-passos#guarde-um-backup-da-identidade).
 
-**Servidores e configurações** exporta um `.monkybackup` protegido pela senha
-que você escolher, com a mesma regra de senha da exportação da identidade.
-Selecione o que deseja incluir/restaurar; esses dados
-também podem acompanhar a exportação da identidade. A lista de servidores
-pode conter senhas e não é gravada em texto aberto nesse backup.
-Sem a senha escolhida, não há recuperação do arquivo. Arquivos de versões
-anteriores continuam abrindo; os novos só abrem no Monky atualizado, e uma
-versão anterior responde "Arquivo de backup inválido".
-
-Ao exportar a identidade, marque **Amigos** para levar sua lista de amizades e,
-opcionalmente, **Histórico das conversas** para levar as mensagens diretas.
+**Restaurar backup** traz de volta, de um arquivo desta mesma conta, as partes
+que você escolher. Perfil, servidores e configurações substituem os atuais;
+amigos e conversas são somados aos que você já tem. Um arquivo de outra conta
+é recusado: para entrar com outra conta, use **Sair** e importe o arquivo na
+tela inicial. Backups de servidores e configurações exportados por versões
+anteriores também podem ser restaurados aqui.
 Em **Mensagens diretas**, escolha o **Tamanho máximo de arquivo recebido**: seus
 amigos veem esse limite e não conseguem enviar arquivos maiores. Veja
 [Amigos e mensagens diretas](/amigos-e-mensagens-diretas).

@@ -13,7 +13,7 @@ import { showIdentityExportDialog } from './IdentityDialogs';
 
 export interface IdentityProfileStepOptions {
   /** A new identity that lives only in this browser: the step offers to save a copy of it. */
-  webBackupClientId?: string;
+  webBackup?: boolean;
 }
 
 export function hasValidLocalProfile(): boolean {
@@ -23,7 +23,7 @@ export function hasValidLocalProfile(): boolean {
 export function showIdentityProfileStep(container: HTMLElement, options: IdentityProfileStepOptions = {}): Promise<void> {
   return new Promise((resolve) => {
     const listeners = new AbortController();
-    const backupClientId = options.webBackupClientId;
+    const webBackup = options.webBackup === true;
     let avatar = connectionStore.savedAvatarBase64 || '';
     let avatarPicked = false;
     let detachEmoji: (() => void) | null = null;
@@ -58,7 +58,7 @@ export function showIdentityProfileStep(container: HTMLElement, options: Identit
               <span class="material-symbols-outlined md-18" aria-hidden="true">check</span>
               ${t('identity.profileContinue')}
             </button>
-            ${backupClientId ? `
+            ${webBackup ? `
               <div class="identity-backup-strip" role="note">
                 <span class="material-symbols-outlined md-18" aria-hidden="true">info</span>
                 <span class="identity-backup-strip-text">${t('identity.webBackupStrip')}</span>
@@ -80,9 +80,9 @@ export function showIdentityProfileStep(container: HTMLElement, options: Identit
         const preview = container.querySelector<HTMLImageElement>('#identity-profile-avatar-preview');
         if (preview) preview.src = cropped;
       });
-      if (backupClientId) {
+      if (webBackup) {
         container.querySelector<HTMLButtonElement>('#identity-profile-backup')?.addEventListener('click', () => {
-          void showIdentityExportDialog(backupClientId);
+          void showIdentityExportDialog();
         }, { signal: listeners.signal });
       }
       const form = container.querySelector<HTMLFormElement>('#identity-profile-form');

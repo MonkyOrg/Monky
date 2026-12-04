@@ -6,7 +6,7 @@ import { partialUpdate } from './partialUpdate';
 import { indexMessageMentions } from './messageSearchMentions';
 import { ChannelType, LIMITS, REACTION_LIMITS, botCommandContextSchema, botMessageLocalizationsSchema } from '@monky/shared';
 import { AttachmentRecord, BotRecord, ChannelRecord, MentionRecord, MessageRecord, NewServerRecord, RoleRecord, ServerRecord, UserRecord, UserRoleRecord } from '../../domain/entities';
-import { IAttachmentRepository, IBotRepository, IChannelRepository, IMentionRepository, IMessageRepository, IRoleRepository, IServerIdentityRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
+import { IAttachmentRepository, IBotRepository, IChannelRepository, IMentionRepository, IMessageRepository, IRoleRepository, IServerIdentityRepository, IServerOwnerClaimRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
 import { SERVER_SETTING_DEFAULTS } from '../../domain/serverSettings';
 
 /**
@@ -112,7 +112,7 @@ const BOT_COLUMNS: { readonly [K in keyof BotRecord]?: string } = {
   keyProofRequired: 'key_proof_required',
 };
 
-export class SqliteServerRepository implements IServerRepository, IServerIdentityRepository {
+export class SqliteServerRepository implements IServerRepository, IServerIdentityRepository, IServerOwnerClaimRepository {
   constructor(private db: IDatabaseDriver) {}
 
   async getLifecycleSettings(): Promise<Pick<ServerRecord, 'name' | 'turnEnabled' | 'voiceMode'> | null> {
@@ -206,6 +206,21 @@ export class SqliteServerRepository implements IServerRepository, IServerIdentit
     const stored = await this.getIdentityKey();
     if (!stored) throw new Error('The server identity was not stored.');
     return stored;
+  }
+
+  async getOwnerClaimHash(): Promise<string | null> {
+    const row: unknown = this.db.prepare('SELECT owner_claim_hash AS hash FROM server_meta LIMIT 1').get();
+    return row && typeof row === 'object' && 'hash' in row && typeof row.hash === 'string' ? row.hash : null;
+  }
+
+  async setOwnerClaimHash(hash: string): Promise<void> {
+    this.db.prepare('UPDATE server_meta SET owner_claim_hash = ? WHERE id = (SELECT id FROM server_meta LIMIT 1)').run(hash);
+  }
+
+  async consumeOwnerClaim(hash: string, userId: string): Promise<boolean> {
+    return this.db.prepare(
+      'UPDATE server_meta SET owner_user_id = ?, owner_claim_hash = NULL WHERE owner_claim_hash = ? AND owner_user_id IS NULL'
+    ).run(userId, hash).changes > 0;
   }
 }
 

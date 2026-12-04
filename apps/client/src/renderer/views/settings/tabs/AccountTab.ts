@@ -6,8 +6,9 @@ import { settingsStore } from '../../../stores/settingsStore';
 import { connectionStore } from '../../../stores/connectionStore';
 import { getLanguage, setLanguage, SUPPORTED_LANGUAGES, t, SupportedLanguage } from '../../../i18n';
 import { pickAndCropImage } from '../../ImageCropModal';
-import { showIdentityExportDialog, showIdentityImportDialog } from '../../IdentityDialogs';
-import { showBackupExportDialog, showBackupImportDialog } from '../../BackupDialogs';
+import { showIdentityExportDialog, showIdentityRestoreDialog } from '../../IdentityDialogs';
+import { html } from '../../../utils/html';
+import { renderSettingsCard, renderSettingsSection } from '../settingsLayout';
 import { showAlert } from '../../Dialog';
 import { attachInputEmojiPicker } from '../../../utils/inputEmojiPicker';
 import { nicknameError } from '../../../utils/nickname';
@@ -65,6 +66,39 @@ export class AccountTab {
     this.gameLibrary?.destroy();
     this.gameLibrary = new GameLibrarySettings();
     return this.gameLibrary.renderHtml().toString();
+  }
+
+  /** The account and the one file that carries it: exporting it, and restoring this same account from it. */
+  private renderIdentitySection(): string {
+    const ready = connectionStore.hasIdentity && !connectionStore.guest;
+    return renderSettingsSection({
+      id: 'identity',
+      label: t('identity.sectionTitle'),
+      icon: 'manage_accounts',
+      description: connectionStore.guest ? t('identity.guestHint') : ready ? t('identity.sectionReady') : t('identity.sectionMissing'),
+      content: html`
+        ${renderSettingsCard({
+          icon: 'fingerprint',
+          title: t('identity.clientIdLabel'),
+          description: html`<span class="identity-key-text">${connectionStore.clientId || '—'}</span>
+            <span class="identity-key-label">${t('identity.publicKeyLabel')}</span>
+            <span class="identity-key-text">${connectionStore.publicKey || '—'}</span>`,
+        })}
+        ${renderSettingsCard({
+          icon: 'download',
+          title: t('identity.exportTitle'),
+          description: t('identity.exportCardHint'),
+          control: html`<button type="button" id="btn-export-identity" class="btn btn-secondary"${ready ? null : html` disabled`}>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">download</span>${t('identity.exportAction')}</button>`,
+        })}
+        ${renderSettingsCard({
+          icon: 'settings_backup_restore',
+          title: t('identity.restoreTitle'),
+          description: t('identity.restoreCardHint'),
+          control: html`<button type="button" id="btn-restore-identity" class="btn btn-secondary">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">settings_backup_restore</span>${t('identity.restoreAction')}</button>`,
+        })}`,
+    }).toString();
   }
 
   private openCustomEditor(container: HTMLElement): void {
@@ -239,59 +273,8 @@ export class AccountTab {
         </small>
       </div>
 
-      <div data-settings-section="identity" data-settings-label="${escapeHtml(t('identity.sectionTitle'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">manage_accounts</span>
-          ${t('identity.sectionTitle')}
-        </label>
-        <div style="padding: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-bottom: 10px;">
-            ${connectionStore.guest ? t('identity.guestHint') : connectionStore.hasIdentity ? t('identity.sectionReady') : t('identity.sectionMissing')}
-          </div>
-          <div style="display: grid; gap: 6px; margin-bottom: 12px;">
-            <div style="font-size: 11px; color: var(--text-muted);">
-              ${t('identity.clientIdLabel')}
-              <div style="font-family: var(--font-mono); color: var(--text-primary); word-break: break-all;">${escapeHtml(connectionStore.clientId || '—')}</div>
-            </div>
-            <div style="font-size: 11px; color: var(--text-muted);">
-              ${t('identity.publicKeyLabel')}
-              <div style="font-family: var(--font-mono); color: var(--text-primary); word-break: break-all;">${escapeHtml(connectionStore.publicKey || '—')}</div>
-            </div>
-          </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" id="btn-export-identity" class="btn btn-secondary" ${connectionStore.hasIdentity && !connectionStore.guest ? '' : 'disabled'}>
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">qr_code_2</span>
-              ${t('identity.exportAction')}
-            </button>
-            <button type="button" id="btn-import-identity-settings" class="btn btn-secondary">
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">qr_code_scanner</span>
-              ${t('identity.importAction')}
-            </button>
-          </div>
-        </div>
-      </div>
+      ${this.renderIdentitySection()}
       ${renderOwnIdentitySessions()}
-      <div data-settings-section="backup" data-settings-label="${escapeHtml(t('backup.sectionTitle'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">backup</span>
-          ${t('backup.sectionTitle')}
-        </label>
-        <div style="padding: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-bottom: 10px;">
-            ${t('backup.sectionIntro')}
-          </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" id="btn-export-backup" class="btn btn-secondary">
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">download</span>
-              ${t('backup.exportAction')}
-            </button>
-            <button type="button" id="btn-import-backup" class="btn btn-secondary">
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">upload</span>
-              ${t('backup.importAction')}
-            </button>
-          </div>
-        </div>
-      </div>
     `;
   }
 
@@ -312,7 +295,7 @@ export class AccountTab {
     const selectLanguage = container.querySelector<HTMLSelectElement>('#select-language');
     const avatarWrapper = container.querySelector<HTMLElement>('#settings-avatar-wrapper');
     const btnExportIdentity = container.querySelector<HTMLButtonElement>('#btn-export-identity');
-    const btnImportIdentity = container.querySelector<HTMLButtonElement>('#btn-import-identity-settings');
+    const btnRestoreIdentity = container.querySelector<HTMLButtonElement>('#btn-restore-identity');
     this.detachIdentitySessions?.();
     this.detachIdentitySessions = mountOwnIdentitySessions(container);
     this.gameLibrary?.mount(container);
@@ -415,40 +398,12 @@ export class AccountTab {
     });
 
     btnExportIdentity?.addEventListener('click', async () => {
-      await showIdentityExportDialog(connectionStore.clientId || '');
+      await showIdentityExportDialog();
     });
 
-    btnImportIdentity?.addEventListener('click', async () => {
-      const imported = await showIdentityImportDialog();
-      if (imported) {
-        this.detachIdentitySessions?.();
-        this.detachIdentitySessions = null;
-        container.querySelector('[data-settings-section="identity-sessions"]')?.remove();
-        connectionStore.setIdentity(imported);
-        connectionStore.loadUserProfile();
-        // Connections already open stay signed in as before; when they reconnect, they sign in as this identity.
-        for (const session of sessionManager.getAll()) session.client.adoptIdentity(imported);
-        // The imported identity brings its own friends and conversations.
-        void dmStore.reload();
-        const restored = imported.restoredScopes ?? [];
-        const message = imported.extrasFailed
-          ? `${t('identity.importSuccess')} ${t('backup.extrasRestoreFailed')}`
-          : restored.length > 0
-            ? `${t('identity.importSuccess')} ${t('backup.extrasRestored')}`
-            : t('identity.importSuccess');
-        // The settings reopen only after the notice is read: reopening first would put it behind them.
-        await showAlert({ title: t('identity.importTitle'), message });
-        callbacks.onReloadModal();
-      }
-    });
-
-    container.querySelector<HTMLButtonElement>('#btn-export-backup')?.addEventListener('click', async (event) => {
-      await showBackupExportDialog(event.currentTarget as HTMLElement);
-    });
-
-    container.querySelector<HTMLButtonElement>('#btn-import-backup')?.addEventListener('click', async (event) => {
-      const applied = await showBackupImportDialog(event.currentTarget as HTMLElement);
-      if (applied && applied.length > 0) callbacks.onReloadModal();
+    btnRestoreIdentity?.addEventListener('click', async () => {
+      // The settings reopen with what was restored: saved servers, profile and preferences.
+      if (await showIdentityRestoreDialog()) callbacks.onReloadModal();
     });
   }
 

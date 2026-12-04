@@ -13,7 +13,7 @@ const RENDERER_ONLY_PACKAGES = [
   '@codemirror/commands', '@codemirror/lang-markdown', '@codemirror/language', '@codemirror/state',
   '@codemirror/view', '@lezer/markdown', '@sapphi-red/web-noise-suppressor', '@tensorflow/tfjs-backend-cpu',
   '@tensorflow/tfjs-backend-webgl', '@tensorflow/tfjs-converter', '@tensorflow/tfjs-core', 'highlight.js',
-  'jsqr', 'material-symbols', 'mediasoup-client', 'qrcode',
+  'material-symbols', 'mediasoup-client',
 ];
 
 /**

@@ -491,6 +491,8 @@ export class NetworkClient {
             voiceAttentionOff: !settingsStore.voiceAttentionEnabled || undefined,
             customStatus: (!settingsStore.appearOffline && !settingsStore.brb && settingsStore.customStatusActive
               && settingsStore.customStatus) || undefined,
+            // Only while an owner link is being accepted at this address (owner-claim).
+            ownerClaim: this.dialled ? connectionStore.ownerClaimFor(this.dialled) : undefined,
           },
           authRequestId
         );
@@ -724,7 +726,8 @@ export class NetworkClient {
         // The code tells whether trying again could ever help; servers that send none refuse the identity.
         const failure = authFailed.code === ProtocolErrorCode.IDENTITY_BANNED ? identityBanMessage(authFailed.ban)
           : authFailed.code === ProtocolErrorCode.GUEST_OWNER_REQUIRED ? t('identity.guestOwnerRequired')
-            : authFailed.message || t('network.genericConnectError');
+            : authFailed.code === ProtocolErrorCode.OWNER_CLAIM_INVALID ? t('identity.ownerClaimInvalid')
+              : authFailed.message || t('network.genericConnectError');
         if (authFailed.code === ProtocolErrorCode.IDENTITY_BANNED) this.emitScoped('network.server_shutdown', { reason: failure });
         this.pendingAuth.reject(new ProtocolRequestError(failure,
           authFailed.code ?? ProtocolErrorCode.UNAUTHORIZED));

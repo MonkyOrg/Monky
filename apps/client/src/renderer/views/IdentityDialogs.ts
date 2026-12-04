@@ -1,401 +1,509 @@
-import jsQR from 'jsqr';
-import QRCode from 'qrcode';
-import { IDENTITY_EXPORT_PREFIX, isSecretEnvelope, type AppIdentityImportResult, type DmExportMode } from '@monky/shared';
-import { escapeHtml } from '../utils/html';
+import { isSecretEnvelope, type AppIdentityFileSummary, type AppIdentityResult, type DmExportMode } from '@monky/shared';
+import { html, trustedHtml, type SafeHtml } from '../utils/html';
 import { t } from '../i18n';
 import { openModal } from '../utils/modalShell';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
-import { showInlineStream } from '../utils/inlineVideo';
-import { showWithMotion } from '../utils/surfaceMotion';
-import { copyText, errorMessage, reportError } from '../utils/feedback';
-import { applyBackup, BACKUP_FILE_EXTENSION, BackupScope, collectBackup, parseBackup, scopesInBackup } from '../utils/backup';
-import { isButtonLoading, setButtonLoading, withButtonLoading } from '../utils/buttonLoading';
-import { showConfirm } from './Dialog';
-import { acceptExportPassword, exportPasswordHint } from './exportPassword';
+import { errorMessage, reportError } from '../utils/feedback';
+import { renderSwitch } from '../utils/formControls';
+import { getAvatarUrl } from '../utils/avatar';
+import {
+  applyBackup, backupProfile, BACKUP_FILE_EXTENSION, collectBackup, parseBackup, scopesInBackup,
+  type BackupScope, type MonkyBackup,
+} from '../utils/backup';
+import { setButtonLoading, withButtonLoading } from '../utils/buttonLoading';
 import { lockedBlock } from '../utils/desktopOnly';
+import { renderSettingsCard } from './settings/settingsLayout';
+import { acceptExportPassword, exportPasswordHint } from './exportPassword';
+import { showSuccessToast } from './CopyToast';
 import { connectionStore } from '../stores/connectionStore';
-import { sessionManager } from '../core/SessionManager';
+import { dmStore } from '../stores/dmStore';
+import { applyProfileEverywhere, recordProfileChange } from '../core/profileSync';
 
-export interface IdentityInfo {
-  publicKey: string;
-  clientId: string;
-  /** Scopes restored from the backup that travelled with the identity (#472). */
-  restoredScopes?: BackupScope[];
-  /** The identity came in but its attached backup could not be read. */
-  extrasFailed?: boolean;
+/**
+ * The identity file (#472, #490): the one way an account leaves this device.
+ * It always carries the key and the profile, and optionally the saved servers,
+ * friends, conversations and app settings, sealed with a password.
+ *
+ * Importing it is for a device without an account (the first screen). With an
+ * account in use, the same file only restores that account's data: entering
+ * with another account means signing out first, so it is never a silent swap.
+ */
+
+type OptionalPart = 'servers' | 'friends' | 'history' | 'settings';
+
+interface PartCard {
+  part: OptionalPart;
+  icon: string;
+  title: string;
+  description: string;
 }
 
-/** One "include in the code" switch; its label names the switch. */
-function includeRow(id: string, label: string, options: { checked?: boolean; hint?: string } = {}): string {
-  const control = `<label class="toggle-switch">
-      <input type="checkbox" role="switch" id="${id}"${options.hint ? ` aria-describedby="${id}-hint"` : ''}${options.checked ? ' checked' : ''}>
-      <span class="toggle-slider"></span>
-    </label>`;
-  const name = `<label style="font-size: 13px; cursor: pointer;" for="${id}">${escapeHtml(label)}</label>`;
-  return options.hint
-    ? `<div id="${id}-row" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-left: 16px;">
-        <div style="display: grid; gap: 2px;">${name}<span id="${id}-hint" style="font-size: 11px; color: var(--text-muted);">${escapeHtml(options.hint)}</span></div>
-        ${control}
-      </div>`
-    : `<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">${name}${control}</div>`;
+function optionalParts(): PartCard[] {
+  return [
+    { part: 'servers', icon: 'dns', title: t('identity.partServers'), description: t('identity.partServersHint') },
+    { part: 'friends', icon: 'group', title: t('identity.partFriends'), description: t('identity.partFriendsHint') },
+    { part: 'history', icon: 'forum', title: t('identity.partHistory'), description: t('identity.partHistoryHint') },
+    { part: 'settings', icon: 'tune', title: t('identity.partSettings'), description: t('identity.partSettingsHint') },
+  ];
 }
 
-export async function showIdentityExportDialog(currentClientId: string): Promise<void> {
+/** One part of the file, with its switch at the right. */
+function partCard(card: PartCard, idPrefix: string, checked: boolean): SafeHtml {
+  const titleId = `${idPrefix}-${card.part}-title`;
+  return renderSettingsCard({
+    icon: card.icon,
+    title: card.title,
+    titleId,
+    description: card.description,
+    control: renderSwitch({ id: `${idPrefix}-${card.part}`, checked, labelledBy: titleId }),
+    attributes: html`data-identity-part="${card.part}"`,
+  });
+}
+
+/** The profile that always goes: picture, name and what it stands for. */
+function profileCard(nickname: string, avatar: string): SafeHtml {
+  return html`<div class="settings-card settings-card-item identity-file-profile" data-identity-part="profile">
+    <img class="identity-file-avatar" src="${getAvatarUrl(avatar || null)}" alt="" data-fallback="avatar">
+    <div class="settings-card-info">
+      <span class="settings-card-title">${nickname || t('identity.profileUnnamed')}</span>
+      <div class="settings-card-desc">${t('identity.partProfileHint')}</div>
+    </div>
+  </div>`;
+}
+
+function fileName(nickname: string): string {
+  const slug = nickname.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+  return `monky-${slug || t('identity.fileNameFallback')}.${BACKUP_FILE_EXTENSION}`;
+}
+
+/** Marks the card of a part whose switch cannot be used now (history without friends). */
+function syncDependentPart(card: HTMLElement | null, input: HTMLInputElement, enabled: boolean): void {
+  input.disabled = !enabled;
+  card?.classList.toggle('is-disabled', !enabled);
+}
+
+export async function showIdentityExportDialog(): Promise<void> {
+  const nickname = connectionStore.savedNickname;
+  const avatar = connectionStore.savedAvatarBase64 || '';
+  const defaults: Record<OptionalPart, boolean> = { servers: true, friends: true, history: false, settings: true };
+  const parts = optionalParts();
+  const dmParts = parts.filter(card => card.part === 'friends' || card.part === 'history');
   const shell = openModal({
-    card: `
-    <div class="modal-card dialog-card" style="max-width: 520px; width: min(92vw, 520px);">
+    card: html`
+    <div class="modal-card dialog-card identity-file-dialog" aria-labelledby="identity-export-title">
       <div class="modal-header">
-        <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
-          <span class="material-symbols-outlined" style="color: var(--accent-primary);" aria-hidden="true">qr_code_2</span>
-          <span>${escapeHtml(t('identity.exportTitle'))}</span>
+        <div class="modal-title" id="identity-export-title">
+          <span class="material-symbols-outlined" aria-hidden="true">download</span>
+          <span>${t('identity.exportTitle')}</span>
         </div>
-        <button type="button" class="modal-close-btn" data-action="cancel" data-modal-close aria-label="${escapeHtml(t('common.close'))}">&times;</button>
+        <button type="button" class="modal-close-btn" data-action="cancel" data-modal-close aria-label="${t('common.close')}">&times;</button>
       </div>
-      <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-bottom: 12px;">
-        ${escapeHtml(t('identity.exportIntro'))}
+      <p class="identity-file-intro">${t('identity.exportIntro')}</p>
+      <div class="identity-file-group">
+        <div class="identity-file-group-title">${t('identity.alwaysIncluded')}</div>
+        ${profileCard(nickname, avatar)}
       </div>
-      <p class="dialog-option-hint" id="identity-export-compatibility" style="margin: 0 0 12px;">${escapeHtml(t('identity.exportCompatibility'))}</p>
-      <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px;">
-        ${escapeHtml(t('identity.clientIdLabel'))} <span style="font-family: var(--font-mono); color: var(--text-primary);">${escapeHtml(currentClientId)}</span>
+      <div class="identity-file-group">
+        <div class="identity-file-group-title">${t('identity.optionalParts')}</div>
+        ${partCard(parts[0], 'identity-export', defaults.servers)}
+        ${trustedHtml(lockedBlock('directMessages', 'directMessages',
+          `<div class="identity-file-group">${dmParts.map(card => partCard(card, 'identity-export', defaults[card.part])).join('')}</div>`))}
+        ${partCard(parts[3], 'identity-export', defaults.settings)}
       </div>
       <div class="form-group">
-        <label for="identity-export-password">${escapeHtml(t('identity.passwordLabel'))}</label>
-        <input id="identity-export-password" type="password" placeholder="${escapeHtml(t('identity.passwordPlaceholder'))}" aria-describedby="identity-export-password-hint">
-        <p class="dialog-option-hint" id="identity-export-password-hint">${escapeHtml(exportPasswordHint())}</p>
+        <label for="identity-export-password">${t('identity.passwordLabel')}</label>
+        <input id="identity-export-password" type="password" placeholder="${t('identity.passwordPlaceholder')}" aria-describedby="identity-export-password-hint" autocomplete="new-password">
+        <p class="dialog-option-hint" id="identity-export-password-hint">${exportPasswordHint()}</p>
       </div>
-      <div style="display: grid; gap: 10px; margin-bottom: 14px;">
-        <div style="font-size: 11px; color: var(--text-muted);">${escapeHtml(t('backup.includeLabel'))}</div>
-        ${includeRow('identity-export-include-servers', t('backup.scopeServers'))}
-        ${includeRow('identity-export-include-settings', t('backup.scopeSettings'))}
-        ${lockedBlock('directMessages', 'directMessages', `<div style="display: grid; gap: 10px;">
-          ${includeRow('identity-export-include-friends', t('backup.scopeFriends'), { checked: true })}
-          ${includeRow('identity-export-include-history', t('backup.scopeDmHistory'), { hint: t('backup.scopeDmHistoryHint') })}
-        </div>`)}
-      </div>
-      <div style="display: flex; gap: 8px; margin-bottom: 14px;">
-        <button type="button" id="btn-run-export-identity" class="btn btn-primary" style="flex: 1;">${escapeHtml(t('identity.exportAction'))}</button>
-        <button type="button" id="btn-copy-export-identity" class="btn btn-secondary" hidden>${escapeHtml(t('identity.copyCode'))}</button>
-        <button type="button" id="btn-file-export-identity" class="btn btn-secondary" hidden>${escapeHtml(t('backup.saveToFile'))}</button>
-      </div>
-      <div id="identity-export-result" hidden>
-        <div id="identity-export-qr-wrap" style="display: flex; justify-content: center; margin-bottom: 12px;">
-          <img id="identity-export-qr" alt="${escapeHtml(t('identity.qrAlt'))}" style="width: 220px; height: 220px; border-radius: var(--radius-lg); background: var(--white); padding: 8px;">
-        </div>
-        <div id="identity-export-qr-warning" hidden style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px;">
-          ${escapeHtml(t('backup.qrTooLarge'))}
-        </div>
-        <div class="form-group" style="margin-bottom: 0;">
-          <label for="identity-export-code">${escapeHtml(t('identity.codeLabel'))}</label>
-          <textarea id="identity-export-code" readonly style="min-height: 120px; resize: vertical; font-size: 11px; font-family: var(--font-mono);"></textarea>
-        </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-action="cancel" data-modal-close>${t('common.cancel')}</button>
+        <button type="button" id="btn-run-export-identity" class="btn btn-primary">
+          <span class="material-symbols-outlined md-18" aria-hidden="true">download</span>${t('identity.saveFile')}
+        </button>
       </div>
     </div>
-  `,
+  `.toString(),
     initialFocus: '#identity-export-password',
   });
   const card = shell.card;
   const options = { signal: shell.signal };
-
-  const passwordInput = card.querySelector('#identity-export-password') as HTMLInputElement;
-  const exportButton = card.querySelector('#btn-run-export-identity') as HTMLButtonElement;
-  const copyButton = card.querySelector('#btn-copy-export-identity') as HTMLButtonElement;
-  const fileButton = card.querySelector('#btn-file-export-identity') as HTMLButtonElement;
-  const includeServers = card.querySelector('#identity-export-include-servers') as HTMLInputElement;
-  const includeSettings = card.querySelector('#identity-export-include-settings') as HTMLInputElement;
-  const includeFriends = card.querySelector('#identity-export-include-friends') as HTMLInputElement;
-  const includeHistory = card.querySelector('#identity-export-include-history') as HTMLInputElement;
-  const historyRow = card.querySelector('#identity-export-include-history-row') as HTMLElement;
+  const passwordInput = card.querySelector<HTMLInputElement>('#identity-export-password')!;
+  const exportButton = card.querySelector<HTMLButtonElement>('#btn-run-export-identity')!;
+  const input = (part: OptionalPart) => card.querySelector<HTMLInputElement>(`#identity-export-${part}`)!;
   // History travels with the friends list; without friends it has no owner.
-  const syncHistoryRow = () => {
-    includeHistory.disabled = !includeFriends.checked;
-    historyRow.style.opacity = includeFriends.checked ? '1' : '0.5';
-  };
-  includeFriends.addEventListener('change', syncHistoryRow, options);
-  syncHistoryRow();
-  const resultWrapper = card.querySelector('#identity-export-result') as HTMLElement;
-  const qrImage = card.querySelector('#identity-export-qr') as HTMLImageElement;
-  const qrWrap = card.querySelector('#identity-export-qr-wrap') as HTMLElement;
-  const qrWarning = card.querySelector('#identity-export-qr-warning') as HTMLElement;
-  const codeTextarea = card.querySelector('#identity-export-code') as HTMLTextAreaElement;
-
+  const syncHistory = () => syncDependentPart(card.querySelector('[data-identity-part="history"]'), input('history'), input('friends').checked);
+  input('friends').addEventListener('change', syncHistory, options);
+  syncHistory();
   passwordInput.addEventListener('input', () => passwordInput.removeAttribute('aria-invalid'), options);
+  passwordInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    exportButton.click();
+  }, options);
+
+  let running = false;
   exportButton.addEventListener('click', async () => {
-    if (!acceptExportPassword(passwordInput)) return;
-    exportButton.disabled = true;
-    exportButton.textContent = t('identity.exporting');
-
+    if (running || !acceptExportPassword(passwordInput)) return;
+    running = true;
+    setButtonLoading(exportButton, true);
     try {
-      const scopes: BackupScope[] = [];
-      if (includeServers.checked) scopes.push('servers');
-      if (includeSettings.checked) scopes.push('settings');
-      const extras = scopes.length > 0 ? JSON.stringify(collectBackup(scopes)) : undefined;
-
-      const dmMode: DmExportMode = !includeFriends.checked ? 'none' : includeHistory.checked ? 'history' : 'friends';
-      const exported = await window.api.exportIdentity(passwordInput.value, extras, dmMode);
+      const scopes: BackupScope[] = ['profile'];
+      if (input('servers').checked) scopes.push('servers');
+      if (input('settings').checked) scopes.push('settings');
+      const friends = input('friends').checked && !input('friends').disabled;
+      const dmMode: DmExportMode = !friends ? 'none' : input('history').checked ? 'history' : 'friends';
+      const exported = await window.api.exportIdentity(passwordInput.value, JSON.stringify(collectBackup(scopes)), dmMode);
       if (shell.closed) return;
-      codeTextarea.value = exported;
-
-      // A QR code tops out at a couple of kilobytes, and servers plus settings
-      // blow past that easily. When it does not fit we drop the QR instead of
-      // failing the whole export: the text code and the file still work.
-      let fitsQr = true;
-      try {
-        qrImage.src = await QRCode.toDataURL(exported, { margin: 1, width: 220 });
-      } catch {
-        qrImage.removeAttribute('src');
-        fitsQr = false;
+      const saved = await window.api.saveBackupFile(exported, fileName(nickname));
+      if (shell.closed) return;
+      if (saved.success) {
+        showSuccessToast(t('identity.exportSaved'));
+        shell.close('button');
+      } else if (saved.error) {
+        reportError(saved.error, { log: 'IDENTITY' });
       }
-      if (shell.closed) return;
-      qrWrap.hidden = !fitsQr;
-      qrWarning.hidden = fitsQr;
-      for (const button of [copyButton, fileButton]) if (button.hidden) showWithMotion(button, 'notice');
-      setSurfaceVisible(resultWrapper, true);
     } catch (error: unknown) {
       if (!shell.closed) reportError(errorMessage(error, t('identity.exportError')), { log: 'IDENTITY', error });
     } finally {
-      exportButton.disabled = false;
-      exportButton.textContent = t('identity.exportAction');
-    }
-  }, options);
-
-  copyButton.addEventListener('click', async () => {
-    if (await copyText(codeTextarea.value, { copied: t('identity.copied'), failed: t('identity.copyFailed') })) return;
-    // Copying by hand stays one keystroke away.
-    codeTextarea.focus();
-    codeTextarea.select();
-  }, options);
-
-  fileButton.addEventListener('click', async () => {
-    try {
-      const result = await withButtonLoading(fileButton, () =>
-        window.api.saveBackupFile(codeTextarea.value, `monky-identidade.${BACKUP_FILE_EXTENSION}`));
-      if (result && !result.success && result.error && !shell.closed) reportError(result.error);
-    } catch (error: unknown) {
-      if (!shell.closed) reportError(errorMessage(error, t('identity.exportError')), { log: 'IDENTITY', error });
+      running = false;
+      setButtonLoading(exportButton, false);
     }
   }, options);
 }
 
-export async function showIdentityImportDialog(): Promise<IdentityInfo | null> {
+/** The file chooser and the password of the import and restore dialogs. */
+function fileFields(idPrefix: string): SafeHtml {
+  return html`
+    ${renderSettingsCard({
+      icon: 'description',
+      title: t('identity.fileLabel'),
+      titleId: `${idPrefix}-file-title`,
+      description: html`<span id="${idPrefix}-file-name">${t('identity.noFileChosen')}</span>`,
+      control: html`<button type="button" class="btn btn-secondary" id="${idPrefix}-file" aria-describedby="${idPrefix}-file-name">
+        <span class="material-symbols-outlined md-16" aria-hidden="true">folder_open</span>${t('identity.chooseFile')}</button>`,
+    })}
+    <div class="form-group">
+      <label for="${idPrefix}-password">${t('identity.passwordLabel')}</label>
+      <input id="${idPrefix}-password" type="password" placeholder="${t('identity.passwordUnlockPlaceholder')}" autocomplete="current-password">
+    </div>`;
+}
+
+interface ChosenFile {
+  contents: string;
+}
+
+/**
+ * Wires the file button: the chosen file's name shows in the card, and the
+ * password is next. Reports a file that cannot be read in the shared toast.
+ */
+function bindFileChooser(card: HTMLElement, idPrefix: string, signal: AbortSignal, onChosen: () => void): () => ChosenFile | null {
+  let chosen: ChosenFile | null = null;
+  const button = card.querySelector<HTMLButtonElement>(`#${idPrefix}-file`)!;
+  const name = card.querySelector<HTMLElement>(`#${idPrefix}-file-name`)!;
+  const password = card.querySelector<HTMLInputElement>(`#${idPrefix}-password`)!;
+  button.addEventListener('click', async () => {
+    try {
+      const result = await withButtonLoading(button, () => window.api.openBackupFile());
+      if (!result || signal.aborted) return;
+      if (!result.success) {
+        if (result.error) reportError(result.error, { log: 'IDENTITY' });
+        return;
+      }
+      chosen = { contents: (result.contents || '').trim() };
+      name.textContent = result.name || t('identity.fileChosen');
+      onChosen();
+      password.focus();
+    } catch (error: unknown) {
+      if (!signal.aborted) reportError(errorMessage(error, t('identity.importError')), { log: 'IDENTITY', error });
+    }
+  }, { signal });
+  return () => chosen;
+}
+
+/** Explains a file that is not an identity: a backup of servers and settings from before, or anything else. */
+function notAnIdentity(contents: string): string {
+  return isSecretEnvelope(contents, 'backup') ? t('identity.legacyBackupOnImport') : t('identity.notAnIdentityFile');
+}
+
+/**
+ * First screen: enters with the identity file saved on another device. The
+ * profile, servers and settings it carries are restored with it.
+ */
+export async function showIdentityImportDialog(): Promise<AppIdentityResult | null> {
   return await new Promise((resolve) => {
-    let stream: MediaStream | null = null;
-    let scanFrame: number | null = null;
-    // Every start and stop gets a new generation: a camera that only answers after the scan
-    // was stopped or the dialog closed is switched off at once instead of staying on unseen.
-    let scanGeneration = 0;
-    let imported: IdentityInfo | null = null;
+    let imported: AppIdentityResult | null = null;
     const shell = openModal({
-      card: `
-      <div class="modal-card dialog-card" style="max-width: 560px; width: min(94vw, 560px);">
+      card: html`
+      <div class="modal-card dialog-card identity-file-dialog" aria-labelledby="identity-import-title">
         <div class="modal-header">
-          <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
-            <span class="material-symbols-outlined" style="color: var(--accent-primary);" aria-hidden="true">manage_accounts</span>
-            <span>${escapeHtml(t('identity.importTitle'))}</span>
+          <div class="modal-title" id="identity-import-title">
+            <span class="material-symbols-outlined" aria-hidden="true">upload_file</span>
+            <span>${t('identity.importTitle')}</span>
           </div>
-          <button type="button" class="modal-close-btn" data-action="cancel" data-modal-close aria-label="${escapeHtml(t('common.close'))}">&times;</button>
+          <button type="button" class="modal-close-btn" data-action="cancel" data-modal-close aria-label="${t('common.close')}">&times;</button>
         </div>
-        <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-bottom: 12px;">
-          ${escapeHtml(t('identity.importIntro'))}
-        </div>
-        <div class="form-group">
-          <label for="identity-import-code">${escapeHtml(t('identity.codeLabel'))}</label>
-          <textarea id="identity-import-code" placeholder="${escapeHtml(IDENTITY_EXPORT_PREFIX)}..." style="min-height: 110px; resize: vertical; font-size: 11px; font-family: var(--font-mono);"></textarea>
-        </div>
-        <div class="form-group">
-          <label for="identity-import-password">${escapeHtml(t('identity.passwordLabel'))}</label>
-          <input id="identity-import-password" type="password" placeholder="${escapeHtml(t('identity.passwordPlaceholder'))}">
-        </div>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
-          <button type="button" id="btn-import-identity-run" class="btn btn-primary">${escapeHtml(t('identity.importAction'))}</button>
-          <button type="button" id="btn-import-identity-scan" class="btn btn-secondary">${escapeHtml(t('identity.scanQr'))}</button>
-          <button type="button" id="btn-import-identity-file" class="btn btn-secondary">${escapeHtml(t('backup.loadFromFile'))}</button>
-        </div>
-        <div id="identity-import-scan-wrap" hidden style="border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px; background: var(--bg-card);">
-          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">${escapeHtml(t('identity.scanHint'))}</div>
-          <video id="identity-import-video" autoplay playsinline muted style="width: 100%; max-height: 260px; border-radius: var(--radius-md); background: var(--black);"></video>
+        <p class="identity-file-intro">${t('identity.importIntro')}</p>
+        ${fileFields('identity-import')}
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-action="cancel" data-modal-close>${t('common.cancel')}</button>
+          <button type="button" id="btn-import-identity-run" class="btn btn-primary">${t('identity.importAction')}</button>
         </div>
       </div>
-    `,
-      initialFocus: '#identity-import-code',
-      // The camera goes off before the dialog starts to leave.
-      onClose: () => {
-        stopScan();
-        resolve(imported);
-      },
+    `.toString(),
+      initialFocus: '#identity-import-file',
+      onClose: () => resolve(imported),
     });
     const card = shell.card;
-    const options = { signal: shell.signal };
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d', { willReadFrequently: true });
+    const importButton = card.querySelector<HTMLButtonElement>('#btn-import-identity-run')!;
+    const passwordInput = card.querySelector<HTMLInputElement>('#identity-import-password')!;
+    const chosen = bindFileChooser(card, 'identity-import', shell.signal, () => {});
+    let running = false;
 
-    const codeInput = card.querySelector('#identity-import-code') as HTMLTextAreaElement;
-    const passwordInput = card.querySelector('#identity-import-password') as HTMLInputElement;
-    const importButton = card.querySelector('#btn-import-identity-run') as HTMLButtonElement;
-    const scanButton = card.querySelector('#btn-import-identity-scan') as HTMLButtonElement;
-    const fileButton = card.querySelector('#btn-import-identity-file') as HTMLButtonElement;
-    const scanWrap = card.querySelector('#identity-import-scan-wrap') as HTMLElement;
-    const video = card.querySelector('#identity-import-video') as HTMLVideoElement;
-
-    let dismissError: (() => void) | null = null;
-    const showError = (message: string, error?: unknown) => {
-      if (!shell.closed) dismissError = reportError(message, { log: 'IDENTITY', error: error ?? message });
-    };
-    const clearError = () => {
-      dismissError?.();
-      dismissError = null;
-    };
-
-    function stopScan(): void {
-      scanGeneration++;
-      setButtonLoading(scanButton, false);
-      if (scanFrame !== null) {
-        cancelAnimationFrame(scanFrame);
-        scanFrame = null;
-      }
-      if (stream) {
-        stream.getTracks().forEach((track) => track.stop());
-        stream = null;
-      }
-      video.srcObject = null;
-      setSurfaceVisible(scanWrap, false);
-      scanButton.textContent = t('identity.scanQr');
-    }
-
-    const settle = (identity: IdentityInfo | null) => {
-      imported = identity;
-      shell.close('button');
-    };
-
-    const scanLoop = () => {
-      if (!stream || !context || video.readyState < HTMLMediaElement.HAVE_ENOUGH_DATA) {
-        scanFrame = requestAnimationFrame(scanLoop);
+    const run = async () => {
+      if (running) return;
+      const file = chosen();
+      if (!file) {
+        reportError(t('identity.chooseFileFirst'), { field: card.querySelector<HTMLElement>('#identity-import-file'), focus: true });
         return;
       }
-
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-      const result = jsQR(imageData.data, imageData.width, imageData.height);
-      // Codes from before #490 (MONKY-ID:) still import, so the scanner accepts both formats.
-      if (result?.data && isSecretEnvelope(result.data, 'identity')) {
-        codeInput.value = result.data;
-        stopScan();
-        clearError();
-      } else {
-        scanFrame = requestAnimationFrame(scanLoop);
+      if (!passwordInput.value) {
+        reportError(t('backup.passwordRequired'), { field: passwordInput, focus: true });
+        return;
       }
-    };
-
-    const startScan = async () => {
-      clearError();
-      const generation = ++scanGeneration;
-      // The camera takes a few seconds to answer; a second click must not open another one.
-      setButtonLoading(scanButton, true);
-      try {
-        const camera = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-          audio: false,
-        });
-        if (generation !== scanGeneration) {
-          camera.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        stream = camera;
-        void showInlineStream(video, camera).catch((error: unknown) => {
-          if (generation === scanGeneration) showError(errorMessage(error, t('identity.cameraError')), error);
-        });
-        setSurfaceVisible(scanWrap, true);
-        scanButton.textContent = t('identity.stopScan');
-        scanFrame = requestAnimationFrame(scanLoop);
-      } catch (error: unknown) {
-        if (generation === scanGeneration) showError(errorMessage(error, t('identity.cameraError')), error);
-      } finally {
-        if (generation === scanGeneration) setButtonLoading(scanButton, false);
+      if (!isSecretEnvelope(file.contents, 'identity')) {
+        reportError(notAnIdentity(file.contents), { log: 'IDENTITY' });
+        return;
       }
-    };
-
-    /**
-     * Imports the code. A code of another identity than the one this computer
-     * uses only goes in after the user confirms switching (#490); the main
-     * process keeps the current identity aside when it does.
-     */
-    const importCode = async (): Promise<AppIdentityImportResult | null> => {
-      const code = codeInput.value;
-      const password = passwordInput.value;
-      const outcome = await window.api.importIdentity(code, password);
-      if (outcome.status === 'imported') return outcome;
-      if (shell.closed) return null;
-      const confirmed = await showConfirm({
-        title: t('identity.importReplaceTitle'),
-        message: t('identity.importReplaceMessage'),
-        confirmLabel: t('identity.importAction'),
-        variant: 'danger',
-        focusCancel: true,
-      });
-      if (!confirmed || shell.closed) return null;
-      const replaced = await window.api.importIdentity(code, password, outcome.publicKey);
-      if (replaced.status !== 'imported') throw new Error(t('identity.importError'));
-      return replaced;
-    };
-
-    importButton.addEventListener('click', async () => {
-      clearError();
-      importButton.disabled = true;
-      importButton.textContent = t('identity.importing');
+      running = true;
+      setButtonLoading(importButton, true);
       try {
-        const identity = await importCode();
-        if (!identity) return;
-        // A guest leaves here, before the attached backup is applied: it belongs
-        // to the imported identity's storage, not to the guest's memory.
-        if (connectionStore.guest) {
-          await sessionManager.removeAll();
-          connectionStore.setIdentity(identity);
-        }
-        let restoredScopes: BackupScope[] | undefined;
-        let extrasFailed = false;
+        const identity = await window.api.importIdentity(file.contents, passwordInput.value);
         if (identity.extras) {
-          // A corrupt or foreign extras blob must not cost the user the
-          // identity that was already imported successfully.
+          // A corrupt or foreign extras blob must not cost the identity that was already imported.
           try {
             const backup = parseBackup(identity.extras);
-            restoredScopes = applyBackup(backup, scopesInBackup(backup));
-          } catch {
-            extrasFailed = true;
+            applyBackup(backup, scopesInBackup(backup));
+          } catch (error: unknown) {
+            reportError(t('identity.extrasRestoreFailed'), { log: 'IDENTITY', error });
           }
         }
-        settle({ publicKey: identity.publicKey, clientId: identity.clientId, restoredScopes, extrasFailed });
+        imported = { publicKey: identity.publicKey, clientId: identity.clientId };
+        shell.close('button');
       } catch (error: unknown) {
-        showError(errorMessage(error, t('identity.importError')), error);
+        if (!shell.closed) reportError(errorMessage(error, t('identity.importError')), { log: 'IDENTITY', error });
       } finally {
-        importButton.disabled = false;
-        importButton.textContent = t('identity.importAction');
+        running = false;
+        setButtonLoading(importButton, false);
       }
-    }, options);
+    };
+    importButton.addEventListener('click', () => { void run(); }, { signal: shell.signal });
+    passwordInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      void run();
+    }, { signal: shell.signal });
+  });
+}
 
-    scanButton.addEventListener('click', async () => {
-      if (stream) {
-        stopScan();
+/** What a file can restore on the account in use. */
+interface Restorable {
+  backup: MonkyBackup | null;
+  scopes: BackupScope[];
+  /** The friends (and conversations) of an identity file, merged through the identity import. */
+  friends: { code: string; password: string; history: boolean } | null;
+}
+
+/** The other account's name, when the file says it, for the refusal. */
+function otherAccountMessage(summary: AppIdentityFileSummary): string {
+  let name = '';
+  try {
+    name = summary.extras ? backupProfile(parseBackup(summary.extras))?.nickname ?? '' : '';
+  } catch {
+    // Nameless: the message still says what to do.
+  }
+  return name ? t('identity.restoreOtherAccountNamed', { name }) : t('identity.importOtherAccount');
+}
+
+/**
+ * With an account in use: restores, from a file of that same account, the
+ * parts the person picks. A file of another account is refused with what to
+ * do instead (sign out, then import it on the first screen). Backups of
+ * servers and settings exported before they joined the identity file still open.
+ * Resolves whether anything was restored.
+ */
+export async function showIdentityRestoreDialog(): Promise<boolean> {
+  return await new Promise((resolve) => {
+    let restored = false;
+    let restorable: Restorable | null = null;
+    const shell = openModal({
+      card: html`
+      <div class="modal-card dialog-card identity-file-dialog" aria-labelledby="identity-restore-title">
+        <div class="modal-header">
+          <div class="modal-title" id="identity-restore-title">
+            <span class="material-symbols-outlined" aria-hidden="true">settings_backup_restore</span>
+            <span>${t('identity.restoreTitle')}</span>
+          </div>
+          <button type="button" class="modal-close-btn" data-action="cancel" data-modal-close aria-label="${t('common.close')}">&times;</button>
+        </div>
+        <p class="identity-file-intro">${t('identity.restoreIntro')}</p>
+        ${fileFields('identity-restore')}
+        <div id="identity-restore-parts" class="identity-file-group" hidden>
+          <div class="identity-file-group-title">${t('identity.restoreWhat')}</div>
+          <div id="identity-restore-list" class="identity-file-group"></div>
+          <p class="dialog-option-hint">${t('identity.restoreReplaces')}</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-action="cancel" data-modal-close>${t('common.cancel')}</button>
+          <button type="button" id="btn-restore-identity-open" class="btn btn-primary">${t('identity.openFile')}</button>
+          <button type="button" id="btn-restore-identity-run" class="btn btn-primary" hidden>${t('identity.restoreAction')}</button>
+        </div>
+      </div>
+    `.toString(),
+      initialFocus: '#identity-restore-file',
+      onClose: () => resolve(restored),
+    });
+    const card = shell.card;
+    const signal = shell.signal;
+    const passwordInput = card.querySelector<HTMLInputElement>('#identity-restore-password')!;
+    const openButton = card.querySelector<HTMLButtonElement>('#btn-restore-identity-open')!;
+    const restoreButton = card.querySelector<HTMLButtonElement>('#btn-restore-identity-run')!;
+    const partsPanel = card.querySelector<HTMLElement>('#identity-restore-parts')!;
+    const list = card.querySelector<HTMLElement>('#identity-restore-list')!;
+    // Another file or password starts over: what was listed belongs to the previous one.
+    const reset = () => {
+      restorable = null;
+      setSurfaceVisible(partsPanel, false);
+      openButton.hidden = false;
+      restoreButton.hidden = true;
+    };
+    const chosen = bindFileChooser(card, 'identity-restore', signal, reset);
+    passwordInput.addEventListener('input', reset, { signal });
+    let running = false;
+
+    const showParts = (found: Restorable) => {
+      const cards: SafeHtml[] = [];
+      const backupProfileValue = found.backup ? backupProfile(found.backup) : null;
+      if (found.scopes.includes('profile') && backupProfileValue) {
+        cards.push(renderSettingsCard({
+          icon: 'account_circle', title: t('identity.partProfile'), titleId: 'identity-restore-profile-title',
+          description: backupProfileValue.nickname || t('identity.partProfileHint'),
+          control: renderSwitch({ id: 'identity-restore-profile', checked: true, labelledBy: 'identity-restore-profile-title' }),
+        }));
+      }
+      for (const part of optionalParts()) {
+        if (part.part === 'history') continue;
+        const available = part.part === 'friends' ? found.friends !== null : found.scopes.includes(part.part);
+        if (!available) continue;
+        const title = part.part === 'friends' && found.friends?.history ? t('identity.partFriendsAndHistory') : part.title;
+        cards.push(partCard({ ...part, title }, 'identity-restore', true));
+      }
+      list.innerHTML = cards.map(item => item.toString()).join('');
+      setSurfaceVisible(partsPanel, true);
+      openButton.hidden = true;
+      restoreButton.hidden = false;
+      restoreButton.focus();
+    };
+
+    const open = async () => {
+      if (running) return;
+      const file = chosen();
+      if (!file) {
+        reportError(t('identity.chooseFileFirst'), { field: card.querySelector<HTMLElement>('#identity-restore-file'), focus: true });
         return;
       }
-      if (isButtonLoading(scanButton)) return;
-      await startScan();
-    }, options);
-
-    fileButton.addEventListener('click', async () => {
-      clearError();
+      if (!passwordInput.value) {
+        reportError(t('backup.passwordRequired'), { field: passwordInput, focus: true });
+        return;
+      }
+      running = true;
+      setButtonLoading(openButton, true);
       try {
-        const result = await withButtonLoading(fileButton, () => window.api.openBackupFile());
-        if (!result || shell.closed) return;
-        if (!result.success) {
-          if (result.error) showError(result.error);
+        let found: Restorable;
+        if (isSecretEnvelope(file.contents, 'backup')) {
+          const opened = await window.api.decryptBackup(file.contents, passwordInput.value);
+          if (!opened.success || !opened.contents) throw new Error(opened.error || t('backup.invalidFile'));
+          const backup = parseBackup(opened.contents);
+          found = { backup, scopes: scopesInBackup(backup), friends: null };
+        } else if (isSecretEnvelope(file.contents, 'identity')) {
+          const summary = await window.api.inspectIdentity(file.contents, passwordInput.value);
+          if (!summary.current) {
+            reportError(otherAccountMessage(summary), { log: 'IDENTITY' });
+            return;
+          }
+          let backup: MonkyBackup | null = null;
+          try {
+            backup = summary.extras ? parseBackup(summary.extras) : null;
+          } catch {
+            // The friends may still restore; the unreadable part is simply not offered.
+          }
+          found = {
+            backup,
+            scopes: backup ? scopesInBackup(backup) : [],
+            friends: summary.friends ? { code: file.contents, password: passwordInput.value, history: summary.history } : null,
+          };
+        } else {
+          reportError(t('identity.notAnIdentityFile'), { log: 'IDENTITY' });
           return;
         }
-        codeInput.value = (result.contents || '').trim();
-        passwordInput.focus();
+        if (shell.closed) return;
+        if (found.scopes.length === 0 && !found.friends) {
+          reportError(t('backup.nothingToImport'), { log: 'IDENTITY' });
+          return;
+        }
+        restorable = found;
+        showParts(found);
       } catch (error: unknown) {
-        showError(errorMessage(error, t('identity.importError')), error);
+        if (!shell.closed) reportError(errorMessage(error, t('identity.importError')), { log: 'IDENTITY', error });
+      } finally {
+        running = false;
+        setButtonLoading(openButton, false);
       }
-    }, options);
+    };
+
+    const restore = async () => {
+      const found = restorable;
+      if (running || !found) return;
+      const picked = (id: string) => card.querySelector<HTMLInputElement>(`#identity-restore-${id}`)?.checked === true;
+      const scopes = found.scopes.filter(scope => picked(scope));
+      const friends = found.friends && picked('friends') ? found.friends : null;
+      if (scopes.length === 0 && !friends) {
+        reportError(t('backup.pickAtLeastOne'), { focus: true, field: list.querySelector<HTMLElement>('input') });
+        return;
+      }
+      running = true;
+      setButtonLoading(restoreButton, true);
+      try {
+        if (friends) {
+          await window.api.importIdentity(friends.code, friends.password);
+          void dmStore.reload();
+        }
+        if (found.backup && scopes.length > 0) {
+          const applied = applyBackup(found.backup, scopes);
+          const profile = applied.includes('profile') ? backupProfile(found.backup) : null;
+          if (profile) {
+            // Restoring is an explicit choice, so the restored profile wins on the servers and the other devices too.
+            applyProfileEverywhere({ nickname: profile.nickname || undefined, avatar: profile.avatar || undefined });
+            void recordProfileChange({ nickname: !!profile.nickname, avatar: !!profile.avatar });
+          }
+        }
+        restored = true;
+        showSuccessToast(t('identity.restoreDone'));
+        shell.close('button');
+      } catch (error: unknown) {
+        if (!shell.closed) reportError(errorMessage(error, t('identity.importError')), { log: 'IDENTITY', error });
+      } finally {
+        running = false;
+        setButtonLoading(restoreButton, false);
+      }
+    };
+
+    openButton.addEventListener('click', () => { void open(); }, { signal });
+    restoreButton.addEventListener('click', () => { void restore(); }, { signal });
+    passwordInput.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      void (restorable ? restore() : open());
+    }, { signal });
   });
 }
