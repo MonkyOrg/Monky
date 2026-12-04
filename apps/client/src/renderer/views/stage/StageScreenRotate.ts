@@ -1,8 +1,9 @@
 import { t } from '../../i18n';
 import { html, type SafeHtml } from '../../utils/html';
 import { stageMenuItem } from './StageCardMenu';
+import { stageTileKey } from './stageTiles';
 
-/** Clockwise turn applied only on this viewer; the published capture stays as the phone sent it. */
+/** Clockwise turn of a screen or camera applied only on this viewer; what is sent stays as it was captured. */
 export type ScreenRotation = 0 | 90 | 180 | 270;
 
 const ROTATE_SELECTOR = '[data-screen-rotate]';
@@ -133,7 +134,7 @@ export function applyScreenRotation(video: HTMLVideoElement, degrees: ScreenRota
  */
 export function syncScreenRotations(root: HTMLElement): void {
   const live = new Set<string>();
-  for (const video of root.querySelectorAll<HTMLVideoElement>('video.screen-share[data-video-tile-key]')) {
+  for (const video of root.querySelectorAll<HTMLVideoElement>('video.stage-video-element[data-video-tile-key]')) {
     const key = video.dataset.videoTileKey;
     if (!key) continue;
     live.add(key);
@@ -148,9 +149,9 @@ export function syncScreenRotations(root: HTMLElement): void {
   }
 }
 
-/** One row per screen tile's options: each tap turns the picture 90° for this viewer only. */
+/** One row per video tile's options: each tap turns the picture 90° for this viewer only. */
 export function renderScreenRotateButton(tileKey: string): SafeHtml {
-  return stageMenuItem('rotate_right', t('stage.rotateScreen'),
+  return stageMenuItem('rotate_right', t(stageTileKey.isScreen(tileKey) ? 'stage.rotateScreen' : 'stage.rotateCamera'),
     html`data-screen-rotate="${tileKey}" data-haptic="impact" aria-pressed="false"`, { stayOpen: true });
 }
 
@@ -166,14 +167,14 @@ export function bindScreenRotate(root: HTMLElement): () => void {
     event.stopPropagation();
     const degrees = cycleScreenRotation(tileKey);
     button.setAttribute('aria-pressed', String(degrees !== 0));
-    for (const video of root.querySelectorAll<HTMLVideoElement>(`video.screen-share[data-video-tile-key="${CSS.escape(tileKey)}"]`)) {
+    for (const video of root.querySelectorAll<HTMLVideoElement>(`video.stage-video-element[data-video-tile-key="${CSS.escape(tileKey)}"]`)) {
       applyScreenRotation(video, degrees);
       video.dispatchEvent(new CustomEvent('monky:screen-rotation', { bubbles: true }));
     }
   }, { signal: controller.signal });
   return () => {
     controller.abort();
-    for (const video of root.querySelectorAll<HTMLVideoElement>('video.screen-share[data-video-tile-key]')) {
+    for (const video of root.querySelectorAll<HTMLVideoElement>('video.stage-video-element[data-video-tile-key]')) {
       stopWatchingHost(video);
     }
   };

@@ -9847,8 +9847,7 @@
 }
 
 /* Vertical volume popup — appears on hover over the volume button */
-.stage-volume-wrapper,
-.stage-quality-wrapper {
+.stage-volume-wrapper {
   position: relative;
   display: flex;
   align-items: center;
@@ -9873,18 +9872,18 @@
   background-color: rgba(0, 0, 0, 0.85);
 }
 
-/* The received quality opens as a list inside the card's options, under its row:
-   one compact line per option, like a video player's quality menu. */
-.stage-quality-menu:not([hidden]) {
+/* A row's list of choices (the received quality, the own camera) opens inside the card's options,
+   under its row: one compact line per option, like a video player's quality menu. */
+.stage-card-submenu:not([hidden]) {
   display: grid;
   gap: 2px;
 }
 
-.stage-quality-menu {
+.stage-card-submenu {
   padding: 2px 0 4px;
 }
 
-.stage-quality-option {
+.stage-card-submenu-option {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -9902,40 +9901,40 @@
   cursor: pointer;
 }
 
-.stage-quality-option:hover,
-.stage-quality-option:focus-visible {
+.stage-card-submenu-option:hover,
+.stage-card-submenu-option:focus-visible {
   background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
   outline: none;
 }
 
-.stage-quality-check {
+.stage-card-submenu-check {
   flex-shrink: 0;
   color: var(--accent-primary);
   visibility: hidden;
 }
 
-.stage-quality-option[aria-pressed="true"] .stage-quality-check {
+.stage-card-submenu-option[aria-pressed="true"] .stage-card-submenu-check {
   visibility: visible;
 }
 
-.stage-quality-option-text {
+.stage-card-submenu-text {
   display: grid;
   gap: 2px;
   min-width: 0;
 }
 
-.stage-quality-option-title,
-.stage-quality-option-detail {
+.stage-card-submenu-title,
+.stage-card-submenu-detail {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.stage-quality-option[aria-pressed="true"] .stage-quality-option-title {
+.stage-card-submenu-option[aria-pressed="true"] .stage-card-submenu-title {
   font-weight: 600;
 }
 
-.stage-quality-option-detail {
+.stage-card-submenu-detail {
   font-size: 11px;
   color: var(--text-muted);
 }
@@ -10248,11 +10247,11 @@
   transition: transform var(--motion-popover-duration) var(--motion-easing);
 }
 
-.stage-quality-button[aria-expanded="true"] .stage-card-menu-chevron {
+.stage-card-submenu-toggle[aria-expanded="true"] .stage-card-menu-chevron {
   transform: rotate(180deg);
 }
 
-.stage-card-menu .stage-quality-wrapper {
+.stage-card-submenu-wrapper {
   display: block;
 }
 

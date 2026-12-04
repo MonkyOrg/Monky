@@ -1741,6 +1741,8 @@ export const en: TranslationMap = {
   'stage.cameraOff': 'Turn camera off',
   'stage.switchCamera': 'Switch between front and rear camera',
   'stage.rotateScreen': 'Rotate screen',
+  'stage.rotateCamera': 'Rotate picture',
+  'stage.cameraDevice': 'Camera',
   'stage.stopScreenShare': 'Stop screen sharing',
   'stage.stopScreen': 'Stop screen',
   'stage.leaveChannel': 'Disconnect from channel',
