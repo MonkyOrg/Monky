@@ -42,6 +42,8 @@ const PANEL_PROBE_RISE = 24;
 const POPUP_SELECTOR = '[role="menu"], [role="tooltip"], [role="dialog"]';
 /** DevTools' drag operation that copies what is dropped. */
 const DRAG_COPY = 1;
+/** PROTÓTIPO: o Discord fica inteiro na área principal e não precisa mais ser lido a cada quadro. */
+const PROTOTYPE_WHOLE = true;
 
 /** Only a file that exists, named by its full path, is handed to Discord; never a folder. */
 function isDroppableFile(path: string): boolean {
@@ -511,7 +513,7 @@ export class DiscordWebPage {
     this.flushing = true;
     try {
       // The picture travels with the menus and tooltips it shows, so Monky never draws one where it does not belong.
-      const layers = await this.readLayers(window);
+      const layers = PROTOTYPE_WHOLE ? NO_LAYERS : await this.readLayers(window);
       if (this.window !== window || !this.visible) return;
       const settled = settleLayers(this.seen, layers, Date.now());
       this.seen = settled.seen;
