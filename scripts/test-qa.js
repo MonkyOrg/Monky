@@ -38,6 +38,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments(['connected', '--two-clients']).twoClients, true);
   assert.equal(parseQaArguments(['connected', '--in-voice']).inVoice, true);
   assert.equal(parseQaArguments([]).inVoice, false);
+  assert.equal(parseQaArguments(['connected', '--sfu']).sfu, true);
+  assert.equal(parseQaArguments([]).sfu, false);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -52,6 +54,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice-receive', `--bot-root=${repoRoot}`],
     ['--smoke', '--real-media'], ['--real-media', '--smoke'],
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
+    ['voice', '--sfu'], ['home', '--sfu'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
   assert.equal(shared.developmentQaConfigSchema.safeParse(valid).success, true);
@@ -438,6 +441,20 @@ test('empty forum QA has no threads or messages and exactly 20 members and 10 ro
       assert.equal(state.stats.channels, 3);
       assert.equal(state.ready.commandCount, undefined);
       assert.ok(state.prepared.includes('10 roles'));
+    },
+  });
+  assert.ok(result.pids.every(pid => !alive(pid)));
+  await assert.rejects(fs.access(result.root), /ENOENT/);
+});
+
+test('SFU QA runs voice through the server and invites another participant into its disposable server', { timeout: 60_000 }, async () => {
+  const result = await runQa(parseQaArguments(['connected', '--sfu', '--smoke']), {
+    onReady(state) {
+      assert.equal(typeof state.stats.sfuMediaPort, 'number');
+      const invite = shared.parseServerInviteLink(state.invite);
+      assert.equal(invite.ok, true);
+      assert.deepEqual([invite.invite.host, `ws://127.0.0.1:${invite.invite.port}`], ['127.0.0.1', state.serverUrl]);
+      assert.ok(invite.invite.password);
     },
   });
   assert.ok(result.pids.every(pid => !alive(pid)));

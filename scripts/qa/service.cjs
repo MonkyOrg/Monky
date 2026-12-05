@@ -34,7 +34,7 @@ async function startServer() {
   const server = await MonkyServer.create({
     port, dataDir: process.cwd(), password: config.password, serverName: `Monky QA ${config.scenario}`,
     maxUsers: config.scenario === 'connected' ? 150 : undefined,
-    voiceMode: 'p2p', initialTextChannel: 'qa-chat', initialVoiceChannel: 'QA Voice',
+    voiceMode: config.sfu ? 'sfu' : 'p2p', initialTextChannel: 'qa-chat', initialVoiceChannel: 'QA Voice',
   });
   try {
     // Same instance-scoped network seam as the existing real-server E2E actor:
