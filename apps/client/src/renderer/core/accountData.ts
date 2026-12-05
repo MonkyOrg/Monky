@@ -3,9 +3,10 @@ import { connectionStore } from '../stores/connectionStore';
 import { settingsStore } from '../stores/settingsStore';
 import { RECENT_EMOJIS_KEY } from '../emoji/recentEmojis';
 import { COMMAND_USAGE_STORAGE_KEY } from '../utils/commandCatalog';
+import { UPDATE_CALL_STORAGE_KEY } from './updateCallNote';
 
-/** Personal activity kept outside the stores: recent emojis, command usage, per-server UI state. */
-const ACCOUNT_STORAGE_KEYS = [RECENT_EMOJIS_KEY, COMMAND_USAGE_STORAGE_KEY];
+/** Personal activity kept outside the stores: recent emojis, command usage, per-server UI state, the call an update interrupted. */
+const ACCOUNT_STORAGE_KEYS = [RECENT_EMOJIS_KEY, COMMAND_USAGE_STORAGE_KEY, UPDATE_CALL_STORAGE_KEY];
 const ACCOUNT_STORAGE_PREFIXES = ['monky.categories.collapsed.', '["monky-hidden-activity"'];
 
 function clearAccountStorage(): void {

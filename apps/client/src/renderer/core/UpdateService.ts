@@ -7,6 +7,7 @@ import { changelogModal } from '../views/ChangelogModal';
 import { showUpdateCompatibility } from '../views/UpdateCompatibilityDialog';
 import { showErrorToast } from '../views/CopyToast';
 import { appEvents } from './EventBus';
+import { forgetCallForUpdate, rememberCallForUpdate } from './updateCallNote';
 
 const DISMISSED_KEY = 'monky_dismissed_update';
 const CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
@@ -138,6 +139,8 @@ class UpdateService {
     const u2 = window.api.onUpdateDownloaded((info) => {
       if (!this.activeDownload || this.activeDownload.cancelled) return;
       this.installing = true;
+      // The app closes on its own from here: the next launch returns to this call.
+      rememberCallForUpdate();
       if (info.manual) {
         // macOS: the .dmg is open and the app closes on its own so Finder can
         // replace the bundle (#377). Nothing left to click, same as Windows.
@@ -153,6 +156,7 @@ class UpdateService {
     const u3 = window.api.onUpdateError(() => {
       if ((!this.activeDownload && !this.installing) || this.activeDownload?.cancelled) return;
       this.installing = false;
+      forgetCallForUpdate();
       this.setText(t('update.downloadFailed'));
       this.setActions([
         {
@@ -277,6 +281,7 @@ class UpdateService {
     if (this.activeCheck) await this.cancelCheck();
     const request = { id: crypto.randomUUID(), cancelled: false };
     this.activeDownload = request;
+    let downloaded = false;
     try {
       for (;;) {
         this.setText(t('update.checkingLocalBots'));
@@ -308,6 +313,7 @@ class UpdateService {
       const result = await window.api.downloadUpdate(version, request.id);
       if (result.cancelled || request.cancelled) { this.dismiss(false); return; }
       if (!result.ok) throw new Error(result.error || t('update.downloadFailed'));
+      downloaded = true;
     } catch (error) {
       if (request.cancelled) return;
       console.warn('[UpdateService] Update failed', error);
@@ -323,7 +329,9 @@ class UpdateService {
       ]);
     } finally {
       this.startingDownload = false;
-      if (this.activeDownload === request) this.activeDownload = null;
+      // A finished download stays the active one: its "downloaded" and install
+      // error events can arrive after this answer, and must not be dropped.
+      if (this.activeDownload === request && !downloaded) this.activeDownload = null;
     }
   }
 

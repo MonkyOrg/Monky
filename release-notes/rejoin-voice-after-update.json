@@ -1,0 +1,5 @@
+{
+  "group": "novidades",
+  "pt-BR": "Se o Monky atualizar durante uma chamada, ele volta sozinho para a mesma sala de voz ao reabrir, com o microfone e o som como estavam. Um servidor hospedado no seu Monky é ligado de novo. Câmera e tela continuam esperando você.",
+  "en": "If Monky updates during a call, it returns to the same voice room on its own when it reopens, with your microphone and sound as they were. A server hosted by your Monky is started again. Camera and screen sharing still wait for you."
+}

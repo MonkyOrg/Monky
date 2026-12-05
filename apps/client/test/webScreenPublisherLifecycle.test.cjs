@@ -141,7 +141,7 @@ test('an upright iPhone watched at a lower quality keeps the quality long side t
   await p2p.watch();
   // Inside 388x480 as drawn the screen shrank to 220x480 on the desktop.
   assert.equal(p2p.peers[0].scaleResolutionDownBy, 1206 / 388);
-  assert.deepEqual(plain(p2p.applied.at(-1)), { width: { max: 388 }, height: { max: 852 }, frameRate: { max: 30 } });
+  assert.deepEqual(plain(p2p.applied.at(-1)), { width: { ideal: 388, max: 388 }, height: { ideal: 852, max: 852 }, frameRate: { max: 30 } });
   await p2p.publisher.close('source-unavailable', false);
 
   const sfu = scaledFixture('sfu', { width: 1206, height: 2622 }, undefined, options);
@@ -192,12 +192,12 @@ test('a capture that turns or changes shape refits its rendition and the encoder
   t.mock.timers.enable({ apis: ['setInterval'] });
   const f = scaledFixture('p2p', { width: 1206, height: 2622 });
   await f.watch();
-  assert.deepEqual(plain(f.applied.at(-1)), { width: { max: 328 }, height: { max: 720 }, frameRate: { max: 30 } });
+  assert.deepEqual(plain(f.applied.at(-1)), { width: { ideal: 328, max: 328 }, height: { ideal: 720, max: 720 }, frameRate: { max: 30 } });
   // Turned sideways, the copy is held in the same rendition turned with it, never cropped to an upright frame.
   f.capture.size = { width: 2622, height: 1206 };
   t.mock.timers.tick(1000);
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(plain(f.applied.at(-1)), { width: { max: 720 }, height: { max: 328 }, frameRate: { max: 30 } });
+  assert.deepEqual(plain(f.applied.at(-1)), { width: { ideal: 720, max: 720 }, height: { ideal: 328, max: 328 }, frameRate: { max: 30 } });
   assert.deepEqual(plain(f.rescaled), [], 'the same pixels turned need no other scale');
   // A copy Safari keeps whole in a new shape is shrunk again by the encoder.
   f.capture.size = { width: 2000, height: 2000 };

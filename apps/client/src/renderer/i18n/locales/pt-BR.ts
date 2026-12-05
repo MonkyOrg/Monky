@@ -2600,6 +2600,11 @@ export const ptBR = {
   'update.downloadFailed': 'Falha ao baixar a atualização.',
   'update.downloadManually': 'Baixar manualmente',
 
+  // ── Volta à chamada depois da atualização (updateCallResume.ts) ──────────
+  'updateCall.rejoined': 'Você voltou para {channel} depois da atualização.',
+  'updateCall.channelGone': 'A sala de voz em que você estava antes da atualização não existe mais.',
+  'updateCall.failed': 'Não foi possível voltar para a chamada depois da atualização: {reason}',
+
   // ── Changelog no cliente (ChangelogModal.ts) (#547) ──────────────────────
   'changelog.title': 'Novidades',
   'changelog.titleVersion': 'Novidades — {version}',

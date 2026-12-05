@@ -130,6 +130,34 @@ function delay(ms: number): Promise<void> {
 // user's heads-up right before that hand-off (#498, #543).
 const SPLASH_LINGER_MS = 2500;
 
+/**
+ * TEST-ONLY: `MONKY_SIM_UPDATE=relaunch` plays a finished download in a
+ * development build: the renderer is told the update is ready, the installing
+ * splash shows, and the app quits and opens again as `quitAndInstall` would,
+ * minus the installer. It lets what the app does around an update (returning
+ * to the call, the post-update banner) be checked locally.
+ */
+function simulateDownloadedUpdate(): CheckResult {
+  installing = true;
+  updateLog('SIM(relaunch): update downloaded');
+  notify('updater:progress', 100);
+  notify('updater:downloaded', { manual: false });
+  setTimeout(() => {
+    beginUpdateInstall(app.getVersion(), reportingWindow())
+      .then(() => delay(SPLASH_LINGER_MS))
+      .then(() => {
+        updateLog('SIM(relaunch): relaunching');
+        app.relaunch();
+        app.quit();
+      })
+      .catch((e) => {
+        installing = false;
+        notify('updater:error', msg(e));
+      });
+  }, 1500);
+  return { ok: true };
+}
+
 // ── Update detection via GitHub API (reliable on all platforms) ──────────────
 
 interface MacAsset {
@@ -508,6 +536,7 @@ export function registerUpdaterIpc(registry: IpcRegistry, { window, getInventory
       return { ok: false, error: mt('error.updaterUnavailable') };
     }
     if (!app.isPackaged) {
+      if (process.env.MONKY_SIM_UPDATE === 'relaunch') return simulateDownloadedUpdate();
       return { ok: false, error: mt('error.updaterDevMode') };
     }
     checking?.controller.abort();

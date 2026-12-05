@@ -2638,6 +2638,11 @@ export const en: TranslationMap = {
   'update.downloadFailed': 'Could not download the update.',
   'update.downloadManually': 'Download manually',
 
+  // ── Back to the call after an update (updateCallResume.ts) ───────────────
+  'updateCall.rejoined': 'You are back in {channel} after the update.',
+  'updateCall.channelGone': 'The voice room you were in before the update no longer exists.',
+  'updateCall.failed': 'Could not return to the call after the update: {reason}',
+
   // ── In-app changelog (ChangelogModal.ts) (#547) ──────────────────────────
   'changelog.title': "What's new",
   'changelog.titleVersion': "What's new — {version}",

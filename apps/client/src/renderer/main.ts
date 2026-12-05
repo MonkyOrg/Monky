@@ -60,6 +60,7 @@ import { installDesktopOnlyGate } from './utils/desktopOnly';
 import { installHaptics } from './utils/haptics';
 import { bindCameraPublication } from './core/CameraPublication';
 import { AutoEntryService } from './core/AutoEntryService';
+import { resumeCallAfterUpdate } from './core/updateCallResume';
 import { runFatalBootstrap } from './utils/fatalBootstrap';
 import { prepareDevelopmentQaProfile, startDevelopmentQa } from './core/DevelopmentQa';
 import { bindServerStateEvents, hydrateServerSession } from './core/serverStateEvents';
@@ -330,6 +331,10 @@ class App {
           addServerModal.openGuide(() => { if (!this.disposed) void this.autoEntryService.start(); });
           return;
         }
+        // Before automatic entry, so the interrupted call's server is the one on screen.
+        void resumeCallAfterUpdate({
+          enterVoiceChannel: (sessionKey, channelId) => this.mainView.enterVoiceChannelOf(sessionKey, channelId),
+        });
         void this.autoEntryService.start();
       });
     }
