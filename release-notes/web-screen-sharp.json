@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "A tela compartilhada pela versão web chega nítida: o navegador encolhia a imagem para 720×406 antes de enviar, mesmo com a qualidade de 1280×720, e ela aparecia borrada para quem assistia.",
+  "en": "A screen shared from the web version now arrives sharp: the browser shrank the picture to 720×406 before sending it, even at 1280×720 quality, so it looked blurred to viewers."
+}

@@ -9,6 +9,7 @@ import {
   screenSenderCodecs, sfuScreenProfileLevelId,
 } from '../src/renderer/platform/web/webScreen/browserScreenProfile';
 import { sameMediaBinding, sentMediaBinding, withScreenStreamId, withoutVideoOrientation } from '../src/renderer/platform/web/webScreen/screenSdp';
+import { renditionConstraints } from '../src/renderer/platform/web/webScreen/renditionGeometry';
 import {
   SCREEN_P2P_LIMITS, ScreenP2pPublisherPeer,
   type ScreenIceCandidate, type ScreenMediaKind, type ScreenPeerPort,
@@ -219,6 +220,15 @@ test('an upright phone fills the chosen quality long side to long side, as a sid
     { width: 852, height: 390, fps: 30, maxBitrateKbps: 1500 });
   assert.deepEqual({ ...browserScreenProfile(requested, { width: 1920, height: 1080, frameRate: 30 }) },
     { width: 852, height: 478, fps: 30, maxBitrateKbps: 1500 });
+});
+
+test('a rendition asks the browser for its size as ideal, since Chromium shrinks a copy given only maxima to 720×406', () => {
+  const profile = { width: 1280, height: 720, fps: 30, maxBitrateKbps: 2500 };
+  assert.deepEqual(renditionConstraints({ width: 1280, height: 720 }, profile),
+    { width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { max: 30 } });
+  // A phone held upright asks for the same pixels, turned.
+  assert.deepEqual(renditionConstraints({ width: 720, height: 1280 }, profile),
+    { width: { ideal: 720, max: 720 }, height: { ideal: 1280, max: 1280 }, frameRate: { max: 30 } });
 });
 
 /**

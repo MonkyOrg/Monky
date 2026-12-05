@@ -19,6 +19,10 @@ export function renditionFrame(
 /**
  * The size limits that hold a capture inside its rendition in the orientation it has now. A rendition is a
  * size, not a landscape or upright frame: a phone turned sideways keeps the same pixels, rotated.
+ *
+ * The size is asked as ideal as well as maximum. Given only maxima, Chromium resizes a copy of a screen
+ * capture to a default far below them: a 1280×720 rendition of a 1280×720 capture went out at 720×406, and
+ * every viewer saw it blurred. The ideal never enlarges the capture nor changes its shape.
  */
 export function renditionConstraints(
   captured: CapturedVideoSettings, profile: Readonly<NativeScreenVideoProfile>,
@@ -26,8 +30,10 @@ export function renditionConstraints(
   const long = Math.max(profile.width, profile.height);
   const short = Math.min(profile.width, profile.height);
   const upright = (captured.height ?? 0) > (captured.width ?? 0);
+  const width = upright ? short : long;
+  const height = upright ? long : short;
   return {
-    width: { max: upright ? short : long }, height: { max: upright ? long : short }, frameRate: { max: profile.fps },
+    width: { ideal: width, max: width }, height: { ideal: height, max: height }, frameRate: { max: profile.fps },
   };
 }
 
