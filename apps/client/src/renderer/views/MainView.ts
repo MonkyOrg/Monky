@@ -1040,6 +1040,13 @@ export class MainView {
     return true;
   }
 
+  /** Joins a room of a connected server, showing its stage when that server is the one on screen. */
+  public async enterVoiceChannelOf(sessionKey: string, channelId: string): Promise<boolean> {
+    if (sessionManager.getActiveKey() === sessionKey && !sessionManager.isHome()) await this.enterVoiceChannel(channelId);
+    else await joinCallOnSession(sessionKey, channelId);
+    return voiceStore.voiceSessionKey === sessionKey && voiceStore.currentVoiceChannelId === channelId;
+  }
+
   public async rejoinVoiceChannel(channelId: string, moveId?: string): Promise<void> {
     const sessionKey = voiceStore.voiceSessionKey;
     const session = sessionKey ? sessionManager.get(sessionKey) : undefined;
