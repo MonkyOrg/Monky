@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Na versão web, os títulos das opções da janela de compartilhar tela (formato do vídeo e áudio do navegador) agora usam o mesmo tamanho de fonte do restante do app, e o título do formato do vídeo não fica mais colado nos cards.",
+  "en": "On the web version, the option titles in the share screen window (video format and browser audio) now use the same font size as the rest of the app, and the video format title no longer sits right on top of its cards."
+}

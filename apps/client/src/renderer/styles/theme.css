@@ -12808,11 +12808,17 @@ button.member-live-badge:focus-visible {
   outline-offset: -2px;
 }
 
-#share-aspect-label,
-#share-private-label {
+.share-aspect-option > div:first-child > :first-child {
   color: var(--text-secondary);
   font-size: 14px;
+}
+
+.share-aspect-option > div:first-child > label:first-child {
   cursor: pointer;
+}
+
+#share-format-cards {
+  margin-top: 8px;
 }
 
 .share-source-tabs .tab-button {

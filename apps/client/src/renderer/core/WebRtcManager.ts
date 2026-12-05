@@ -3,6 +3,7 @@ import {
   MessageType,
   nativeScreenFailureReason,
   QUALITY_PRESETS,
+  DEFAULT_QUALITY_PRESET,
   QualityPresetType,
   QualityProfile,
   screenViewersResultSchema,
@@ -744,7 +745,7 @@ export class WebRtcManager {
 
   private getQualityProfile(): QualityProfile {
     return { ...(this.currentPreset === 'CUSTOM' ? settingsStore.customProfile
-      : QUALITY_PRESETS[this.currentPreset] || QUALITY_PRESETS.NORMAL) };
+      : QUALITY_PRESETS[this.currentPreset] || QUALITY_PRESETS[DEFAULT_QUALITY_PRESET]) };
   }
 
   private async applyBitrateConstraints(): Promise<void> {
