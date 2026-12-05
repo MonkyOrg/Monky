@@ -235,7 +235,7 @@ export const QUALITY_PRESETS: Record<Exclude<QualityPresetType, 'CUSTOM'>, Quali
     screenBitrateKbps: 700,
   },
   NORMAL: {
-    name: 'Padrão',
+    name: 'Equilibrado',
     audioBitrateKbps: 32,
     cameraWidth: 854,
     cameraHeight: 480,
@@ -313,11 +313,26 @@ export function isMotionQualityPreset(preset: QualityPresetType): boolean {
   return preset !== 'CUSTOM' && (QUALITY_PRESETS[preset]?.screenFps ?? 0) >= 60;
 }
 
-/** Saved settings from before 1440p/4K: the old ULTRA id was the 1080p60 tier now called Fluido (GAMING). */
-export function restoreQualityPreset(value: unknown): QualityPresetType {
+/** The profile everyone starts on, on the desktop and on the web: Nítido, 1080p at 30 FPS. */
+export const DEFAULT_QUALITY_PRESET = 'HIGH' satisfies QualityPresetType;
+
+/**
+ * Revision of the saved preset, stored next to it. Revision 1 moved the default from 720p (NORMAL, then
+ * called Padrão) to Nítido: a preset saved before it cannot tell a chosen 720p from an untouched default,
+ * so it moves to Nítido once, and a 720p chosen afterwards stays.
+ */
+export const QUALITY_PRESET_REVISION = 1;
+
+/**
+ * A saved preset as it reads today. The old ULTRA id was the 1080p60 tier now called Fluido (GAMING),
+ * and anything unreadable is the default.
+ */
+export function restoreQualityPreset(value: unknown, revision: unknown): QualityPresetType {
   if (value === 'ULTRA') return 'GAMING';
+  const savedRevision = typeof revision === 'number' && Number.isInteger(revision) ? revision : 0;
+  if (value === 'NORMAL' && savedRevision < 1) return DEFAULT_QUALITY_PRESET;
   if (value === 'CUSTOM' || isNamedQualityPreset(value)) return value;
-  return 'NORMAL';
+  return DEFAULT_QUALITY_PRESET;
 }
 
 function isNamedQualityPreset(value: unknown): value is Exclude<QualityPresetType, 'CUSTOM'> {

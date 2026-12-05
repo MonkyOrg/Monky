@@ -15,6 +15,7 @@ import {
   LIMITS,
   QUALITY_PRESETS,
   isMotionQualityPreset,
+  QUALITY_PRESET_REVISION,
   restoreQualityPreset,
   type QualityPresetType,
   PROTOCOL_VERSION,
@@ -99,10 +100,10 @@ console.log('✔ Validações de Mensagem passaram');
 
 // Test Quality Presets
 assert.equal(QUALITY_PRESETS.ECONOMIC.audioBitrateKbps, 24, 'Preset Leve de áudio');
-assert.equal(QUALITY_PRESETS.NORMAL.audioBitrateKbps, 32, 'Preset Padrão de áudio');
+assert.equal(QUALITY_PRESETS.NORMAL.audioBitrateKbps, 32, 'Preset Equilibrado de áudio');
 assert.equal(QUALITY_PRESETS.HIGH.audioBitrateKbps, 48, 'Preset Nítido de áudio');
 assert.deepEqual(Object.values(QUALITY_PRESETS).map(profile => profile.name),
-  ['Leve', 'Padrão', 'Nítido', 'Fluido', 'Ultra', 'Cinema', 'Extremo']);
+  ['Leve', 'Equilibrado', 'Nítido', 'Fluido', 'Ultra', 'Cinema', 'Extremo']);
 const presetLadder = Object.values(QUALITY_PRESETS);
 for (const [index, profile] of presetLadder.entries()) {
   assert.ok(profile.screenFps >= 30 && profile.cameraFps >= 30, `${profile.name} não fica abaixo de 30 FPS`);
@@ -115,10 +116,15 @@ for (const [index, profile] of presetLadder.entries()) {
 }
 assert.deepEqual([QUALITY_PRESETS.UHD120.screenWidth, QUALITY_PRESETS.UHD120.screenHeight, QUALITY_PRESETS.UHD120.screenFps],
   [3840, 2160, 120]);
-assert.equal(restoreQualityPreset('ULTRA'), 'GAMING', 'O antigo ULTRA era o degrau 1080p60, hoje Fluido');
-assert.equal(restoreQualityPreset('UHD120'), 'UHD120');
-assert.equal(restoreQualityPreset('CUSTOM'), 'CUSTOM');
-for (const invalid of [undefined, null, 'toString', 'unknown', 3]) assert.equal(restoreQualityPreset(invalid), 'NORMAL');
+assert.equal(restoreQualityPreset('ULTRA', QUALITY_PRESET_REVISION), 'GAMING', 'O antigo ULTRA era o degrau 1080p60, hoje Fluido');
+assert.equal(restoreQualityPreset('UHD120', QUALITY_PRESET_REVISION), 'UHD120');
+assert.equal(restoreQualityPreset('CUSTOM', QUALITY_PRESET_REVISION), 'CUSTOM');
+for (const invalid of [undefined, null, 'toString', 'unknown', 3])
+  assert.equal(restoreQualityPreset(invalid, QUALITY_PRESET_REVISION), 'HIGH', 'Sem perfil legível, começa no Nítido');
+for (const before of [undefined, null, 0, '1', 0.5])
+  assert.equal(restoreQualityPreset('NORMAL', before), 'HIGH', `O antigo padrão 720p salvo antes da revisão (${String(before)}) passa ao Nítido`);
+assert.equal(restoreQualityPreset('NORMAL', QUALITY_PRESET_REVISION), 'NORMAL', 'O Equilibrado escolhido depois da revisão fica');
+assert.equal(restoreQualityPreset('ECONOMIC', undefined), 'ECONOMIC', 'Só o antigo padrão migra');
 const steady: QualityPresetType[] = ['ECONOMIC', 'NORMAL', 'HIGH', 'CUSTOM'];
 const motion: QualityPresetType[] = ['GAMING', 'QHD', 'UHD', 'UHD120'];
 assert.deepEqual(steady.filter(isMotionQualityPreset), []);

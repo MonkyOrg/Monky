@@ -2,6 +2,8 @@ import {
   QualityPresetType,
   QualityProfile,
   DEFAULT_CUSTOM_PROFILE,
+  DEFAULT_QUALITY_PRESET,
+  QUALITY_PRESET_REVISION,
   restoreQualityPreset,
   PttKeyBinding,
   OverlayMode,
@@ -57,6 +59,7 @@ const SAVE_DELAY_MS = 300;
 function savedSettings(store: SettingsStore) {
   return {
     qualityPreset: store.qualityPreset,
+    qualityPresetRevision: store.qualityPresetRevision,
     screenEncodingMode: store.screenEncodingMode,
     screenEncodingStrategy: store.screenEncodingStrategy,
     preferredScreenCodec: store.preferredScreenCodec,
@@ -242,7 +245,9 @@ function restoreBotLocalePreferences(value: unknown): Record<string, BotLocale> 
 
 export class SettingsStore {
   public speechDetectionEnabled = false;
-  public qualityPreset: QualityPresetType = 'NORMAL';
+  public qualityPreset: QualityPresetType = DEFAULT_QUALITY_PRESET;
+  /** Saved next to the preset; always the current one once read (see `restoreQualityPreset`). */
+  public qualityPresetRevision = QUALITY_PRESET_REVISION;
   public screenEncodingMode: ScreenEncodingMode = 'hardware';
   public screenEncodingStrategy: ScreenEncodingStrategy = 'automatic';
   public preferredScreenCodec: ScreenCodec = 'h264';
@@ -462,7 +467,8 @@ export class SettingsStore {
         // older version or brought by an imported backup, and those must not replace
         // the store's own state or methods, such as what `save()` compares against.
         Object.assign(this, settingsIn(savedSettings(this), parsed));
-        this.qualityPreset = restoreQualityPreset(parsed.qualityPreset);
+        this.qualityPreset = restoreQualityPreset(parsed.qualityPreset, parsed.qualityPresetRevision);
+        this.qualityPresetRevision = QUALITY_PRESET_REVISION;
         this.screenEncodingMode = parsed.screenEncodingMode === 'software' ? 'software' : 'hardware';
         this.preferredScreenCodec = parsed.preferredScreenCodec === 'av1' ? 'av1' : 'h264';
         // v41.5.4 saved the web's choice as browserScreenFormat.

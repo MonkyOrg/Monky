@@ -7,6 +7,7 @@ import {
   VoiceConnectionHealth,
   VoiceRosterParticipant,
   QualityPresetType,
+  DEFAULT_QUALITY_PRESET,
   QualityProfile,
   SfuConnectWebRtcTransportPayload,
   SfuConsumePayload,
@@ -78,7 +79,7 @@ export class SfuClientEngine {
   private pendingCameraProducer: object | null = null;
   private pendingMicProducer: object | null = null;
   // The manager resolves the profile; both transports use mediaEncodingPolicy.
-  private qualityPreset: QualityPresetType = 'NORMAL';
+  private qualityPreset: QualityPresetType = DEFAULT_QUALITY_PRESET;
   private qualityProfile: QualityProfile | null = null;
   private consumers: Map<string, mediasoupTypes.Consumer> = new Map();
   private pendingConsumers = new Map<string, object>();

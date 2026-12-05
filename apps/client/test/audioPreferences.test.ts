@@ -8,7 +8,7 @@ import {
 import { SettingsStore, settingsStore } from '../src/renderer/stores/settingsStore';
 import { reconcileSavedMediaDevices, type ListedMediaDevice, type SavedMediaDevices } from '../src/renderer/utils/savedMediaDevices';
 import { captureMicrophone } from '../src/renderer/core/mediaDeviceRecovery';
-import { DEFAULT_CUSTOM_PROFILE } from '@monky/shared';
+import { DEFAULT_CUSTOM_PROFILE, QUALITY_PRESET_REVISION } from '@monky/shared';
 import { customVideoFpsLimit, normalizeCustomQualityProfile } from '../src/renderer/utils/qualityProfileLimits';
 
 test('screen encoding defaults to Automatic independently of camera and persists exact Manual software', () => {
@@ -119,7 +119,7 @@ test('saved quality presets survive the 1440p/4K ladder: the old 1080p60 Ultra b
   withSettingsStorage(storage => {
     for (const [saved, expected] of [
       ['ULTRA', 'GAMING'], ['GAMING', 'GAMING'], ['UHD120', 'UHD120'], ['QHD', 'QHD'], ['CUSTOM', 'CUSTOM'],
-      ['ECONOMIC', 'ECONOMIC'], [undefined, 'NORMAL'], ['constructor', 'NORMAL'], [42, 'NORMAL'],
+      ['ECONOMIC', 'ECONOMIC'], [undefined, 'HIGH'], ['constructor', 'HIGH'], [42, 'HIGH'],
     ] as const) {
       storage.setItem('monky_settings', JSON.stringify({ qualityPreset: saved }));
       const store = new SettingsStore();
@@ -127,6 +127,30 @@ test('saved quality presets survive the 1440p/4K ladder: the old 1080p60 Ultra b
       store.save();
       assert.equal(JSON.parse(storage.getItem('monky_settings')!).qualityPreset, expected);
     }
+  });
+});
+
+test('Sharp is the starting profile, the old 720p default moves to it once, and a Balanced chosen afterwards stays', () => {
+  withSettingsStorage(storage => {
+    assert.equal(new SettingsStore().qualityPreset, 'HIGH', 'Nothing saved: Sharp');
+
+    storage.setItem('monky_settings', JSON.stringify({ qualityPreset: 'NORMAL' }));
+    const migrated = new SettingsStore();
+    assert.equal(migrated.qualityPreset, 'HIGH', 'The old default, saved without a revision, moves to Sharp');
+    migrated.save();
+    const written = JSON.parse(storage.getItem('monky_settings')!);
+    assert.equal(written.qualityPreset, 'HIGH');
+    assert.equal(written.qualityPresetRevision, QUALITY_PRESET_REVISION);
+
+    migrated.qualityPreset = 'NORMAL';
+    migrated.save();
+    assert.equal(new SettingsStore().qualityPreset, 'NORMAL', 'Balanced chosen after the move is kept');
+
+    storage.setItem('monky_settings', JSON.stringify({ qualityPreset: 'NORMAL', qualityPresetRevision: 99 }));
+    const future = new SettingsStore();
+    future.save();
+    assert.equal(JSON.parse(storage.getItem('monky_settings')!).qualityPresetRevision, QUALITY_PRESET_REVISION,
+      'The store always writes the revision it read with');
   });
 });
 

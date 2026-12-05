@@ -15,6 +15,8 @@ export {
   QUALITY_PRESETS,
   DEFAULT_CUSTOM_PROFILE,
   isMotionQualityPreset,
+  DEFAULT_QUALITY_PRESET,
+  QUALITY_PRESET_REVISION,
   restoreQualityPreset,
   EVERYONE_MENTION_TOKENS,
 } from './constants.js';
