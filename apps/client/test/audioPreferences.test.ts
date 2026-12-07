@@ -7,7 +7,7 @@ import {
 } from '../src/renderer/utils/audioPreferences';
 import { SettingsStore, settingsStore } from '../src/renderer/stores/settingsStore';
 import { reconcileSavedMediaDevices, type ListedMediaDevice, type SavedMediaDevices } from '../src/renderer/utils/savedMediaDevices';
-import { captureMicrophone } from '../src/renderer/core/mediaDeviceRecovery';
+import { captureMicrophone, systemDefaultInput } from '../src/renderer/core/mediaDeviceRecovery';
 import { DEFAULT_CUSTOM_PROFILE, QUALITY_PRESET_REVISION } from '@monky/shared';
 import { customVideoFpsLimit, normalizeCustomQualityProfile } from '../src/renderer/utils/qualityProfileLimits';
 
@@ -447,4 +447,31 @@ test('opening the saved microphone follows it to its new ID and saves it, instea
   settingsStore.mediaDeviceLabels = { 'gone-mic': 'Microfone (USB Audio)' };
   await assert.rejects(captureMicrophone('gone-mic', 'rnnoise'), { name: 'OverconstrainedError' });
   assert.equal(settingsStore.selectedMicrophoneId, 'gone-mic', 'A missing device stays chosen for when it returns');
+});
+
+test('the system default microphone changes when the system moves it, not when a device merely connects', () => {
+  const input = (deviceId: string, label: string, groupId = deviceId) => ({ kind: 'audioinput' as const, deviceId, label, groupId });
+  // Desktop Chromium names the device its default entry stands for, and shares its group.
+  const desktop = (current: string, extra: ReturnType<typeof input>[] = []) => [
+    input('default', `Default - ${current}`, current), input('communications', `Communications - ${current}`, current),
+    input('Headset', 'Headset'), input('Webcam', 'Webcam'), ...extra,
+  ];
+  const onHeadset = systemDefaultInput(desktop('Headset'));
+  assert.ok(onHeadset);
+  assert.equal(systemDefaultInput(desktop('Headset', [input('Usb', 'Usb')])), onHeadset,
+    'A device connected without becoming the default changes nothing');
+  assert.notEqual(systemDefaultInput(desktop('Webcam')), onHeadset, 'The system moving its default is a change');
+  assert.notEqual(systemDefaultInput([input('default', 'Default - Headset', 'unrelated'), input('Headset', 'Headset', 'own'),
+    input('Usb', 'Usb')]), systemDefaultInput([input('default', 'Default - Usb', 'unrelated'), input('Headset', 'Headset', 'own'),
+    input('Usb', 'Usb')]), 'A default named after its device is followed even when the groups differ');
+
+  // Android (and Firefox, Safari) name no device: the system picks one among the connected inputs as the microphone opens.
+  const android = [input('default', 'Default'), input('speakerphone', 'Speakerphone')];
+  assert.notEqual(systemDefaultInput([...android, input('bluetooth', 'Bluetooth headset')]), systemDefaultInput(android),
+    'A headset connected on Android can become the default');
+  assert.equal(systemDefaultInput([...android].reverse()), systemDefaultInput(android), 'The listing order does not matter');
+
+  assert.equal(systemDefaultInput([{ kind: 'audioinput', deviceId: '', label: '', groupId: '' }]), null,
+    'Without media permission the browser hides the devices, so nothing can be told');
+  assert.equal(systemDefaultInput([input('speaker', 'Speaker')].map(device => ({ ...device, kind: 'audiooutput' as const }))), null);
 });

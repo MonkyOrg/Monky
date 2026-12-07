@@ -348,6 +348,57 @@ async function runMicrophoneStateSmoke() {
       await until(() => recoveries.length === 3, 'connecting a microphone recovers the call');
       check(recoveries[2] === 'restored' && disconnections.length === 1, 'on the chosen device, announced as restored');
       state(true, false, 'the reconnected microphone is live again');
+
+      // On the system default, the call follows the system when it moves its default, not every device connected.
+      settings.selectedMicrophoneId = '';
+      let systemDefault = 'Headset';
+      const desktopInputs = new Set(['Headset']);
+      navigator.mediaDevices.enumerateDevices = async () => [
+        { kind: 'audioinput', deviceId: 'default', label: `Default - ${systemDefault}`, groupId: systemDefault },
+        ...[...desktopInputs].map((label) => ({ kind: 'audioinput', deviceId: label, label, groupId: label })),
+      ];
+      await audio.startMicrophone();
+      let opened = requested.length;
+      const reopened = () => requested.length - opened;
+      desktopInputs.add('Webcam');
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+      await delay(100);
+      check(reopened() === 0, 'connecting a device that does not become the default keeps the call on its microphone');
+      systemDefault = 'Webcam';
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+      await until(() => reopened() === 1, 'the call reopens the system default when the system moves it');
+      check(requested.at(-1) === '' && settings.selectedMicrophoneId === '' && recoveries.length === 3,
+        'the default is reopened without choosing a device or announcing a loss');
+      state(true, false, 'the microphone on the new default is live');
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+      await delay(100);
+      check(reopened() === 1, 'the same default is not reopened again');
+
+      // Android names no device in its default: it picks one among those connected when the microphone opens.
+      const androidInputs = new Set(['Speakerphone']);
+      navigator.mediaDevices.enumerateDevices = async () => [
+        { kind: 'audioinput', deviceId: 'default', label: 'Default', groupId: 'default' },
+        ...[...androidInputs].map((label) => ({ kind: 'audioinput', deviceId: label, label, groupId: label })),
+      ];
+      audio.stopMicrophone();
+      await audio.startMicrophone();
+      opened = requested.length;
+      androidInputs.add('Bluetooth headset');
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+      await until(() => reopened() === 1, 'a headset connected on Android moves the call to the default it now picks');
+      state(true, false, 'the microphone reopened on Android is live');
+
+      settings.selectedMicrophoneId = 'usb-headset';
+      navigator.mediaDevices.enumerateDevices = async () => [{ kind: 'audioinput', deviceId: 'usb-headset', label: 'usb-headset', groupId: '' }];
+      audio.stopMicrophone();
+      await audio.startMicrophone();
+      opened = requested.length;
+      connectedInputs.add('laptop-microphone');
+      navigator.mediaDevices.enumerateDevices = async () => [...connectedInputs]
+        .map((deviceId) => ({ kind: 'audioinput', deviceId, label: deviceId, groupId: '' }));
+      navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+      await delay(100);
+      check(reopened() === 0, 'a call on a chosen microphone ignores the system default');
     } finally {
       navigator.mediaDevices.getUserMedia = capture;
       navigator.mediaDevices.enumerateDevices = enumerate;
