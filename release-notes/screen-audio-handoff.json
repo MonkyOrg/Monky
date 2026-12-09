@@ -1,0 +1,5 @@
+{
+  "group": "novidades",
+  "pt-BR": "Compartilhando uma tela com som, o som passa adiante quando você para essa tela: vai para a próxima tela compartilhada (com uma pergunta que dá para dispensar) ou, se só restarem aplicativos, você escolhe quais levam o som. Dá para mudar isso em Configurações > Qualidade e compartilhamento. No palco, a tela ou o aplicativo que leva o som mostra \"Com som\" ao lado do nome. Além disso, ao adicionar uma fonte enquanto uma tela já leva o som, o botão de som já vem desligado.",
+  "en": "When you share a screen with sound and stop that screen, the sound now moves on: it goes to the next shared screen (with a question you can turn off) or, if only applications are left, you choose which ones carry the sound. You can change this in Settings > Quality & sharing. On the stage, the screen or application carrying the sound shows \"With audio\" beside its name. Also, adding a source while a screen already carries the sound now starts with the sound switch off."
+}

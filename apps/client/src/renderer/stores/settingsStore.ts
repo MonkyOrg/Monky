@@ -49,6 +49,9 @@ export type ChatSoundMode = 'inherit' | 'all' | 'mentions' | 'none';
 export type ResolvedChatSoundMode = 'all' | 'mentions' | 'none';
 export type ScreenShareReceiver = 'native' | 'chromium';
 
+/** When a whole screen carrying the sound stops: ask, always hand the sound to what stays on air, or let it end. */
+export const SCREEN_AUDIO_HANDOFFS = ['ask', 'always', 'never'] as const;
+export type ScreenAudioHandoff = typeof SCREEN_AUDIO_HANDOFFS[number];
 const CHAT_SOUND_MODES: ChatSoundMode[] = ['inherit', 'all', 'mentions', 'none'];
 const MAX_BOT_PREFERENCE_SCOPES = 256;
 const STORAGE_KEY = 'monky_settings';
@@ -109,6 +112,7 @@ function savedSettings(store: SettingsStore) {
     screenShareAutoPictureInPicture: store.screenShareAutoPictureInPicture,
     screenShareTelemetryPosition: store.screenShareTelemetryPosition,
     screenShareTelemetryMode: store.screenShareTelemetryMode,
+    screenAudioHandoff: store.screenAudioHandoff,
     customProfile: store.customProfile,
     customSounds: store.customSounds,
     soundboardShortcuts: store.soundboardShortcuts,
@@ -324,6 +328,8 @@ export class SettingsStore {
   public screenShareAutoPictureInPicture: boolean = true;
   public screenShareTelemetryPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' = 'top-right';
   public screenShareTelemetryMode: 'simple' | 'complete' = 'simple';
+  /** What happens to the sound of a whole screen that stops while other shares stay on air. */
+  public screenAudioHandoff: ScreenAudioHandoff = 'ask';
   public customSounds: Partial<Record<string, string>> = {}; // key → file path
   public soundboardShortcuts: Record<string, { accelerator: string; display: string }> = {};
   public soundboardViewMode: 'grid' | 'list' = 'grid'; // view mode in soundboard modal (#326)
@@ -562,6 +568,9 @@ export class SettingsStore {
         }
         if (!['simple', 'complete'].includes(this.screenShareTelemetryMode)) {
           this.screenShareTelemetryMode = 'simple';
+        }
+        if (!SCREEN_AUDIO_HANDOFFS.includes(this.screenAudioHandoff)) {
+          this.screenAudioHandoff = 'ask';
         }
         if (!this.customProfile || typeof this.customProfile !== 'object' || !this.customProfile.audioBitrateKbps) {
           this.customProfile = { ...DEFAULT_CUSTOM_PROFILE };

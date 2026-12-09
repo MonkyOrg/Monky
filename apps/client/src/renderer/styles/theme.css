@@ -9739,6 +9739,21 @@
   flex-shrink: 0;
 }
 
+.stage-screen-audio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 4px;
+  border-radius: var(--radius-full);
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+  white-space: nowrap;
+}
+
+.stage-mini-card .stage-screen-audio-badge {
+  padding: 1px 3px;
+}
+
 .stage-peer-failed-icon {
   color: var(--danger);
   animation: peer-failed-pulse 2s ease-in-out infinite;
@@ -12286,6 +12301,25 @@ button.member-live-badge:focus-visible {
 
 .identity-file-profile {
   justify-content: flex-start;
+}
+
+.audio-handoff-dialog .modal-title > .material-symbols-outlined {
+  color: var(--accent-primary);
+}
+
+.audio-handoff-intro {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.audio-handoff-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .identity-file-dialog .settings-card-info {

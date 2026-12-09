@@ -1923,17 +1923,37 @@ test('without a process snapshot, distinct applications still share audio and on
   await assert.rejects(f.addSource('same-app'), /screenShare\.appAudioAlreadyShared/);
 });
 
-test('a same-share replacement may give up its audio, never acquire it, and then frees its application', async t => {
+test('a same-share replacement may give up its audio and take it back only where nothing else holds it', async t => {
   const f = fixture(t);
   await f.join();
   const audible = (await f.addSource()).source;
   const silent = (await f.addSource(audible.shareId, { replacesSourceInstanceId: audible.instanceId, audio: false })).source;
   assert.equal(silent.audio, false);
   assert.notEqual(silent.instanceId, audible.instanceId);
-  await assert.rejects(f.addSource(audible.shareId, { replacesSourceInstanceId: silent.instanceId }),
-    /Quality replacement must name/);
   assert.equal((await f.addSource('same-app-again')).source.audio, true, 'Withdrawn audio no longer reserves the application');
-  assert.equal((await f.command({ action: 'stats' })).publishers.length, 2);
+  await assert.rejects(f.addSource(audible.shareId, { replacesSourceInstanceId: silent.instanceId }),
+    /screenShare\.appAudioAlreadyShared/, 'Taking the audio back respects the application another share holds');
+  await f.command({ action: 'source-remove', shareId: 'same-app-again' });
+  const restored = (await f.addSource(audible.shareId, { replacesSourceInstanceId: silent.instanceId })).source;
+  assert.equal(restored.audio, true);
+  assert.equal(restored.shareId, audible.shareId);
+  assert.equal((await f.command({ action: 'stats' })).publishers.length, 1);
+  assert.equal(f.captures.length, 0);
+});
+
+test('a silent screen takes over the system sound once the screen that carried it stops', async t => {
+  const f = fixture(t);
+  await f.join();
+  const monitor = { captureKind: 'monitor', desktopSourceId: monitorId };
+  await f.addSource('first-screen', monitor);
+  const second = (await f.addSource('second-screen', { ...monitor, audio: false })).source;
+  await assert.rejects(f.addSource(second.shareId, { ...monitor, replacesSourceInstanceId: second.instanceId }),
+    /Whole-system screen audio/, 'The system sound has one owner at a time');
+  await f.command({ action: 'source-remove', shareId: 'first-screen' });
+  const audible = (await f.addSource(second.shareId, { ...monitor, replacesSourceInstanceId: second.instanceId })).source;
+  assert.equal(audible.audio, true);
+  assert.notEqual(audible.instanceId, second.instanceId);
+  assert.equal((await f.command({ action: 'stats' })).publishers.length, 1);
   assert.equal(f.captures.length, 0);
 });
 

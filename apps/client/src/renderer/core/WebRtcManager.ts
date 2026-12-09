@@ -311,6 +311,12 @@ export class WebRtcManager {
     voiceStore.removeScreenAudioShare(shareId);
   }
 
+  /** Gives a local share on air the sound of a screen that stopped, without taking it off the air. */
+  public async grantScreenAudio(shareId: string): Promise<void> {
+    await this.nativeScreens.grantAudio(shareId);
+    if (videoService.getNativeScreenCapture(shareId)?.source.audio) voiceStore.addScreenAudioShare(shareId);
+  }
+
   // Resolves with the active native shares now using the profile, or null after a reported failure.
   public setQualityPreset(preset: QualityPresetType): Promise<number | null> {
     this.assertScreenSharingSettings(preset === 'CUSTOM' ? settingsStore.customProfile : QUALITY_PRESETS[preset]);

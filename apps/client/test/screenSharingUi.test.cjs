@@ -960,7 +960,7 @@ test('replacing an audible game with a monitor keeps audio requested instead of 
 const toastText = f => f.document.querySelector('.chat-copy-toast-label')?.textContent;
 
 for (const language of ['pt-BR', 'en']) {
-  test(`a whole screen's sound leaves no room for other sound, explained in a toast (${language})`, async t => {
+  test(`beside a whole screen's sound a new share starts silent, and sound turned on is explained in a toast (${language})`, async t => {
     const f = fixture(language);
     t.after(() => f.close());
     const previous = f.createStream(MONITOR_SOURCE_ID);
@@ -969,7 +969,10 @@ for (const language of ['pt-BR', 'en']) {
     await f.picker.open();
     control(f, 'share-tab-window').click();
     f.document.querySelector('.source-item').click();
-    assert.equal(control(f, 'chk-share-audio').checked, true);
+    const audio = control(f, 'chk-share-audio');
+    assert.equal(audio.checked, false, 'It can only be added silent, so it starts that way');
+    assert.equal(audio.disabled, false, 'The sound can still be turned on, to switch the screen');
+    audio.checked = true; change(audio);
     const add = control(f, 'btn-share-add');
     assert.equal(add.disabled, false, 'A disabled button gave no feedback at all on click');
     assert.equal(add.getAttribute('title'), null, 'The reason no longer hides in a hover tooltip');
@@ -983,7 +986,6 @@ for (const language of ['pt-BR', 'en']) {
     assert.equal(f.document.activeElement, control(f, 'chk-share-audio'));
     assert.notEqual(f.picker.modalEl, null, 'The picker stays open so audio can be turned off');
     assert.deepEqual(f.voiceStore.screenShareIds, [previous.id]);
-    const audio = control(f, 'chk-share-audio');
     audio.checked = false; change(audio);
     add.click();
     await flush();
@@ -1103,11 +1105,87 @@ for (const language of ['pt-BR', 'en']) {
     await f.picker.open();
     control(f, 'share-tab-window').click();
     f.document.querySelector('.source-item').click();
+    const audio = control(f, 'chk-share-audio');
+    assert.equal(audio.checked, false, 'Beside the whole computer\'s sound a new share starts silent');
+    audio.checked = true; change(audio);
     control(f, 'btn-share-add').click();
     await flush();
     assert.equal(nativeStarts(f).length, 0);
     assert.equal(f.confirms.length, 0, 'Nothing to take over: the existing sound is already the whole mix');
     assert.equal(toastText(f), f.i18n.t('screenShare.audioTakenMacToast'));
+  });
+
+  /** A live share with a name, carrying sound when asked. */
+  const liveShare = (f, desktopSourceId, label, audio = false) => {
+    const stream = f.createStream(desktopSourceId);
+    f.voiceStore.addScreenShare(stream.id);
+    if (audio) {
+      f.voiceStore.addScreenAudioShare(stream.id);
+      f.captures.get(stream.id).source.audio = true;
+    }
+    f.labels.set(stream.id, label);
+    return stream.id;
+  };
+  const grants = f => f.traces.filter(value => value[0] === 'grant-audio');
+
+  test(`a stopped screen hands its sound to the next screen as Settings say (${language})`, async t => {
+    const f = fixture(language);
+    t.after(() => f.close());
+    const { stopShareHandingOffAudio } = f.load('views/screenShare/audioHandoff');
+    const app = liveShare(f, 'window:303:0', 'Spotify');
+    const sound = liveShare(f, MONITOR_SOURCE_ID, 'Screen 1', true);
+    const next = liveShare(f, 'native-monitor:2', 'Screen 2');
+    const later = liveShare(f, 'native-monitor:3', 'Screen 3');
+    f.controls.confirm = { confirmed: true, checked: true };
+    await stopShareHandingOffAudio(sound);
+    await flush();
+    const question = f.confirms.at(-1);
+    assert.equal(question.message, f.i18n.t('screenShare.audioHandoffScreenMessage', { screen: 'Screen 2' }));
+    assert.equal(question.checkboxLabel, f.i18n.t('screenShare.audioHandoffDontAsk'));
+    assert.deepEqual(grants(f), [['grant-audio', next]], 'The oldest screen left takes it, before any application');
+    assert.deepEqual(f.voiceStore.screenAudioShareIds, [next]);
+    assert.equal(f.settingsStore.screenAudioHandoff, 'always', '"Don\'t ask again" keeps the answer in Settings');
+    await stopShareHandingOffAudio(next);
+    await flush();
+    assert.equal(f.confirms.length, 1, 'Always passes the sound without asking');
+    assert.deepEqual(f.voiceStore.screenAudioShareIds, [later]);
+    f.settingsStore.screenAudioHandoff = 'never';
+    await stopShareHandingOffAudio(later);
+    await flush();
+    assert.equal(f.confirms.length + grants(f).length, 3, 'Never lets the sound end with the screen');
+    assert.equal(f.document.querySelector('.audio-handoff-dialog'), null, 'Not even the applications are offered');
+    assert.deepEqual(f.voiceStore.screenShareIds, [app]);
+    assert.deepEqual(f.voiceStore.screenAudioShareIds, []);
+  });
+
+  test(`without another screen the applications chosen take the sound; an application's own ends with it (${language})`, async t => {
+    const f = fixture(language);
+    t.after(() => f.close());
+    const { stopShareHandingOffAudio } = f.load('views/screenShare/audioHandoff');
+    const sound = liveShare(f, MONITOR_SOURCE_ID, 'Screen 1', true);
+    const spotify = liveShare(f, 'window:303:0', 'Spotify');
+    const doom = liveShare(f, 'window:404:0', 'Doom');
+    await stopShareHandingOffAudio(sound);
+    await flush();
+    const dialog = f.document.querySelector('.audio-handoff-dialog');
+    assert.ok(dialog, 'The applications on air are offered');
+    assert.equal(f.confirms.length, 0);
+    const switches = dialog.querySelectorAll('[data-audio-handoff-app]');
+    assert.deepEqual(switches.map(input => input.dataset.audioHandoffApp), [spotify, doom]);
+    assert.ok(switches.every(input => !input.checked), 'The person marks them');
+    const confirm = dialog.querySelector('[data-action="confirm"]');
+    assert.equal(confirm.disabled, true, 'Nothing to pass the sound to yet');
+    switches[1].checked = true; change(switches[1]);
+    assert.equal(confirm.disabled, false);
+    confirm.click();
+    await flush();
+    assert.equal(f.document.querySelector('.audio-handoff-dialog'), null);
+    assert.deepEqual(grants(f), [['grant-audio', doom]], 'Only the marked application takes the sound');
+    assert.deepEqual(f.voiceStore.screenAudioShareIds, [doom]);
+    await stopShareHandingOffAudio(doom);
+    await flush();
+    assert.equal(f.document.querySelector('.audio-handoff-dialog'), null, 'An application\'s sound is its own');
+    assert.deepEqual(grants(f).length + f.confirms.length, 1);
   });
 }
 
@@ -1286,6 +1364,7 @@ for (const language of ['pt-BR', 'en']) {
     const initial = f.createStream('window:303:0');
     f.voiceStore.addScreenShare(initial.id);
     f.voiceStore.addScreenAudioShare(initial.id);
+    let previousKind = 'window';
     for (const kind of ['monitor', 'game', 'monitor', 'window', 'monitor']) {
       const oldId = f.voiceStore.screenAudioShareIds[0], before = f.traces.length;
       await f.picker.open();
@@ -1293,7 +1372,10 @@ for (const language of ['pt-BR', 'en']) {
         control(f, 'share-tab-screen').click();
         f.document.querySelector('.source-item').click();
       } else chooseWindowMethod(f, kind);
-      assert.equal(control(f, 'chk-share-audio').checked, true);
+      const audio = control(f, 'chk-share-audio');
+      assert.equal(audio.checked, previousKind !== 'monitor', 'Beside a whole screen\'s sound the switch starts off');
+      if (!audio.checked) { audio.checked = true; change(audio); }
+      previousKind = kind;
       assert.equal(control(f, 'share-audio-text').textContent,
         f.i18n.t(kind === 'monitor' ? 'screenShare.shareAudio' : 'screenShare.shareAppAudio'));
       await f.picker.startSharing('replace');

@@ -364,11 +364,10 @@ class NativeScreenSharingService {
     this.diagnostics.log('source-admission', diagnostic);
     const previous = call.sources.get(command.shareId);
     const replacement = command.replacesSourceInstanceId === undefined ? undefined : previous;
+    // A replacement may give up its audio (#253) or take over a stopped screen's; the audio scopes below decide.
     if (command.replacesSourceInstanceId !== undefined && (!replacement
       || replacement.source.instanceId !== command.replacesSourceInstanceId
       || replacement.desktopSourceId !== command.desktopSourceId
-      // A replacement may give up its audio (#253), never acquire it.
-      || (command.audio && !replacement.source.audio)
       || command.replacesAudioShareIds !== undefined))
       throw new Error('Quality replacement must name the exact existing source instance and selected capture.');
     if ((previous && !replacement) || call.sourceSelections.has(command.shareId)

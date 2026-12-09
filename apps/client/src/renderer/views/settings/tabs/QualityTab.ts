@@ -4,7 +4,7 @@ import {
 } from '@monky/shared';
 import { renderChoiceCards, renderSwitch, selectChoiceCard, type ChoiceCard } from '../../../utils/formControls';
 import { screenFormatChoice } from '../../screenShare/screenFormatChoices';
-import { settingsStore } from '../../../stores/settingsStore';
+import { SCREEN_AUDIO_HANDOFFS, settingsStore, type ScreenAudioHandoff } from '../../../stores/settingsStore';
 import { webRtcManager } from '../../../core/WebRtcManager';
 import { t, type TranslationKey } from '../../../i18n';
 import { escapeHtml, html } from '../../../utils/html';
@@ -54,6 +54,17 @@ const GPU_PRIORITY_CHOICES = {
 function gpuPriorityChoice(priority: ScreenCaptureGpuPriority): ChoiceCard<ScreenCaptureGpuPriority> {
   const [icon, title, description] = GPU_PRIORITY_CHOICES[priority];
   return { value: priority, icon, title: t(title), description: t(description) };
+}
+
+const AUDIO_HANDOFF_CHOICES = {
+  ask: ['help', 'settings.screenAudioHandoffAsk', 'settings.screenAudioHandoffAskDescription'],
+  always: ['swap_horiz', 'settings.screenAudioHandoffAlways', 'settings.screenAudioHandoffAlwaysDescription'],
+  never: ['volume_off', 'settings.screenAudioHandoffNever', 'settings.screenAudioHandoffNeverDescription'],
+} as const satisfies Readonly<Record<ScreenAudioHandoff, readonly [string, TranslationKey, TranslationKey]>>;
+
+function audioHandoffChoice(handoff: ScreenAudioHandoff): ChoiceCard<ScreenAudioHandoff> {
+  const [icon, title, description] = AUDIO_HANDOFF_CHOICES[handoff];
+  return { value: handoff, icon, title: t(title), description: t(description) };
 }
 
 export class QualityTab {
@@ -257,6 +268,8 @@ export class QualityTab {
         })}
       </div>
 
+      ${this.renderAudioHandoff()}
+
       <div data-settings-section="video-telemetry" data-settings-label="${escapeHtml(t('settings.telemetrySection'))}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <div class="settings-group-title" style="margin-bottom: 10px;">
           <span class="material-symbols-outlined md-16" aria-hidden="true">monitoring</span>${t('settings.telemetrySection')}
@@ -286,6 +299,18 @@ export class QualityTab {
         </div>
       </div>
     `;
+  }
+
+  /** Where the sound of a whole screen goes when it stops beside other shares; the web's captures cannot gain sound. */
+  private renderAudioHandoff(): string {
+    const title = t('settings.screenAudioHandoff');
+    return lockedBlock('nativeScreenAudio', 'screenAudio', `<div class="form-group" data-settings-section="screen-audio-handoff"
+        data-settings-label="${escapeHtml(title)}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
+        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_up</span>${escapeHtml(title)}</label>
+        ${renderChoiceCards({ id: 'screen-audio-handoff-choice', label: title, attribute: 'data-screen-audio-handoff',
+          selected: settingsStore.screenAudioHandoff, choices: SCREEN_AUDIO_HANDOFFS.map(audioHandoffChoice) })}
+        <p class="audio-device-status">${escapeHtml(t('settings.screenAudioHandoffDescription'))}</p>
+      </div>`);
   }
 
   /**
@@ -484,6 +509,15 @@ export class QualityTab {
       if (!priority.success || card?.hasAttribute('disabled')) return;
       settingsStore.setScreenCaptureGpuPriority(priority.data);
       selectChoiceCard(gpuPriorities, 'data-screen-gpu-priority', priority.data);
+    }, options);
+    const audioHandoffs = container.querySelector<HTMLElement>('#screen-audio-handoff-choice');
+    audioHandoffs?.addEventListener('click', event => {
+      const card = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-screen-audio-handoff]') : null;
+      const handoff = SCREEN_AUDIO_HANDOFFS.find(value => value === card?.dataset.screenAudioHandoff);
+      if (!handoff) return;
+      settingsStore.screenAudioHandoff = handoff;
+      settingsStore.save();
+      selectChoiceCard(audioHandoffs, 'data-screen-audio-handoff', handoff);
     }, options);
     // A browser offers only the formats it encodes (Firefox and Safari have no H.264 Main); the desktop has both.
     if (platformSupports('browserScreenPicker')) void webRtcManager.getNativeScreenCapabilities().then(capabilities => {

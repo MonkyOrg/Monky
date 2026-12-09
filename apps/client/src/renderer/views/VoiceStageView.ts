@@ -1522,6 +1522,13 @@ export class VoiceStageView {
     const label = html`<span class="stage-badge-label" title="${participantManager.displayName(p)}${isScreenTile ? ` · ${screenLabel}` : ''}"><span
       class="stage-badge-name">${participantManager.displayName(p)}</span>${isScreenTile
       ? html`<span class="stage-badge-suffix">· ${screenLabel}</span>` : null}</span>`;
+    // Which screen or application carries the sound, now that it can move between them.
+    const carriesAudio = isScreenTile && (isLocal
+      ? !voiceStore.permissionMuted && voiceStore.screenAudioShareIds.includes(tile.shareId!)
+      : remoteNative?.audio === true);
+    const audioBadge = carriesAudio ? html`<span class="stage-screen-audio-badge" title="${t('stage.screenAudioBadgeTitle')}"${
+      isMini ? html` role="img" aria-label="${t('screenShare.withAudio')}"` : null}><span class="material-symbols-outlined md-14"
+      aria-hidden="true">volume_up</span>${isMini ? null : html`<span>${t('screenShare.withAudio')}</span>`}</span>` : '';
 
     return `
       ${isVideoTile ? `
@@ -1599,6 +1606,7 @@ export class VoiceStageView {
         <div class="stage-viewers" data-publisher="${escapeHtml(sidOf(p))}" data-share="${escapeHtml(tile.shareId!)}"></div>` : ''}
       <div class="stage-badges-overlay">
         ${label}
+        ${audioBadge}
         ${renderPresenceTag(p.user)}
         ${isPeerFailed ? `<span class="material-symbols-outlined md-14 stage-peer-failed-icon" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}">link_off</span>` : ''}
         ${isConnecting ? `<span class="material-symbols-outlined md-14 stage-peer-connecting-icon" title="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}">sync</span>` : ''}
@@ -1863,6 +1871,7 @@ export class VoiceStageView {
       this.renderParticipants();
     });
 
+    let screenAudioKey = voiceStore.screenAudioShareIds.join();
     const u2 = appEvents.on('voice.state_updated', () => {
       this.updateControlsUI();
       this.updateSpeakingClasses();
@@ -1870,6 +1879,12 @@ export class VoiceStageView {
       this.telemetry.sync();
       this.refreshLocalCameraVideo();
       this.focusStartedScreens();
+      // The sound moving to another of my shares changes which card is marked; cards and videos are kept.
+      const audioKey = voiceStore.screenAudioShareIds.join();
+      if (audioKey !== screenAudioKey) {
+        screenAudioKey = audioKey;
+        this.renderParticipants();
+      }
     });
 
     const u3 = appEvents.on('participants.speaking_changed', (data: { sessionId: string; speaking: boolean }) => {

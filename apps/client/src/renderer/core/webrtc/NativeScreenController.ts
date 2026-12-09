@@ -111,7 +111,12 @@ export class NativeScreenController {
 
   /** Keeps the share on air but stops capturing its audio, which a whole screen is taking over (#253). */
   public withdrawAudio(shareId: string): Promise<void> {
-    return this.sources.withdrawAudio(shareId);
+    return this.sources.setAudio(shareId, false);
+  }
+
+  /** Keeps the share on air and starts capturing its audio, the sound of a screen that stopped. */
+  public grantAudio(shareId: string): Promise<void> {
+    return this.sources.setAudio(shareId, true);
   }
 
   public settingsIssue(profile: QualityProfile, codec: ScreenCodecPreference): 'profile' | 'codec' | null {
