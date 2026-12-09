@@ -913,6 +913,7 @@ export const en: TranslationMap = {
   'soundboard.playingAudio': 'Playing audio...',
   'soundboard.stopPlayback': 'Stop sound playback',
   'soundboard.playbackProgress': 'Playback progress',
+  'soundboard.nothingPlaying': 'No sound playing',
   'soundboard.rename': 'Rename audio',
   'soundboard.moreActions': 'More options: {name}',
   'soundboard.delete': 'Delete audio',
