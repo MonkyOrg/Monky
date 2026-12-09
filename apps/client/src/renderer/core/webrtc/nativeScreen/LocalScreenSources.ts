@@ -213,8 +213,8 @@ export class LocalScreenSources {
       if (!capture) return;
       const video = selected?.video ?? capture.source.video;
       const audioBitrateKbps = selected?.audioBitrateKbps ?? capture.audioBitrateKbps;
-      // A source may give up its audio in place (#253), never acquire it.
-      const audio = capture.source.audio && selected?.audio !== false;
+      // A source gives up its audio in place (#253), or takes over the sound of a screen that stopped.
+      const audio = selected?.audio ?? capture.source.audio;
       const previous = call.sources.get(shareId);
       const encoding = encodingSettings(), encodingKey = JSON.stringify(encoding);
       // A codec, encoder or format change also replaces the source on air: Main prepares a new encoder for it.
@@ -316,13 +316,16 @@ export class LocalScreenSources {
     return captures.length;
   }
 
-  /** Keeps the share on air but stops capturing its audio, which a whole screen is taking over (#253). */
-  public async withdrawAudio(shareId: string): Promise<void> {
+  /**
+   * Keeps the share on air and only starts or stops capturing its audio: a whole screen taking the sound over
+   * withdraws it (#253), and the sound of a screen that stopped moves to another share.
+   */
+  public async setAudio(shareId: string, audio: boolean): Promise<void> {
     const capture = videoService.getNativeScreenCapture(shareId);
-    if (!capture?.source.audio) return;
+    if (!capture || capture.source.audio === audio) return;
     const call = await this.calls.ensure();
     await this.refresh(call, shareId,
-      { video: capture.source.video, audioBitrateKbps: capture.audioBitrateKbps, audio: false });
+      { video: capture.source.video, audioBitrateKbps: capture.audioBitrateKbps, audio });
     announceScreenChange();
   }
 

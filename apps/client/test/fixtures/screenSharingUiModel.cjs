@@ -321,6 +321,7 @@ function fixture(language = 'en') {
     preferredScreenCodec: 'h264', screenEncodingMode: 'hardware', screenEncodingStrategy: 'automatic',
     screenSharePreviewPauseWhenUnfocused: true,
     screenShareTelemetryEnabled: false, screenShareTelemetryPosition: 'top-right', screenShareTelemetryMode: 'simple',
+    screenAudioHandoff: 'ask',
     save() { saves++; appEvents.emit('settings.updated'); },
   };
   const voiceStore = {
@@ -366,6 +367,12 @@ function fixture(language = 'en') {
     async withdrawScreenAudio(shareId) {
       traces.push(['withdraw-audio', shareId]);
       voiceStore.removeScreenAudioShare(shareId);
+    },
+    async grantScreenAudio(shareId) {
+      traces.push(['grant-audio', shareId]);
+      if (controls.grantError) throw controls.grantError;
+      captures.get(shareId).source.audio = true;
+      voiceStore.addScreenAudioShare(shareId);
     },
     assertScreenSharingSettings(profile, codec) {
       traces.push(['assert-settings', profile, codec]);
@@ -493,7 +500,7 @@ function fixture(language = 'en') {
     'core/EventBus': { appEvents },
     'core/VideoService': { videoService },
     'core/WebRtcManager': { webRtcManager },
-    'stores/settingsStore': { settingsStore },
+    'stores/settingsStore': { settingsStore, SCREEN_AUDIO_HANDOFFS: ['ask', 'always', 'never'] },
     'stores/voiceStore': { voiceStore },
     'core/screenShareControls': {
       captureScreenShareCall: () => ({ isCurrent: () => controls.current, serverStore }),
@@ -522,6 +529,10 @@ function fixture(language = 'en') {
     'views/Dialog': {
       showAlert: async value => alerts.push(value),
       showConfirm: async value => {
+        confirms.push(value);
+        return typeof controls.confirm === 'function' ? controls.confirm(value) : controls.confirm;
+      },
+      showConfirmWithOption: async value => {
         confirms.push(value);
         return typeof controls.confirm === 'function' ? controls.confirm(value) : controls.confirm;
       },
@@ -572,7 +583,8 @@ function fixture(language = 'en') {
   const allowed = new Set([
     'views/ScreenSharePickerModal', 'views/GameCaptureGuideModal', 'views/CopyToast', 'views/settings/tabs/QualityTab', 'views/settings/qualityOptions',
     'views/ScreenEncodingControls', 'core/screenEncoding', 'core/screenShareStart', 'views/screenShare/captureRules',
-    'views/screenShare/extraScreens', 'views/screenShare/screenFormatChoices', 'utils/formControls',
+    'views/screenShare/extraScreens', 'views/screenShare/screenFormatChoices', 'views/screenShare/liveScreens',
+    'views/screenShare/audioHandoff', 'utils/formControls',
     'views/ResourceAudiencePicker',
     'utils/feedback', 'utils/screenShareFailure', 'core/ClientLogService',
     'views/settings/SettingsSectionNavigation', 'views/settings/CompactSettingsNavigation', 'views/settings/settingsLayout', 'utils/viewport',

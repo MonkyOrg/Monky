@@ -4,7 +4,8 @@ import { t } from '../i18n';
 import { applyAudioDevice } from './applyAudioDevice';
 import { audioProcessor } from './AudioProcessor';
 import { routeAudioOutputs } from './audioOutputRouting';
-import { refreshSavedMediaDevices } from './mediaDeviceRecovery';
+import { currentDefaultInput, defaultInputAtCapture, refreshSavedMediaDevices } from './mediaDeviceRecovery';
+import { clientLog } from './ClientLogService';
 import { appEvents } from './EventBus';
 import {
   AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, resolveAudioOutput,
@@ -159,6 +160,7 @@ async function recoverMicrophone(): Promise<void> {
   const sessionKey = voiceStore.voiceSessionKey;
   if (!audioProcessor.hasLostMicrophone()) {
     await returnToChosenMicrophone(channelId, sessionKey);
+    await followSystemDefault(channelId, sessionKey);
     return;
   }
   const preferred = settingsStore.selectedMicrophoneId;
@@ -211,9 +213,35 @@ async function returnToChosenMicrophone(channelId: string, sessionKey: string | 
   fallbackCall = null;
   appEvents.emit('voice.microphone_recovered', { outcome: 'returned' });
 }
+
 /**
- * Follows the call's microphone when it ends under the call, and retries at each
- * device change while none could be opened. Only the main window binds it.
+ * A device change while the call captures the system default: when the system now
+ * has another default, the call reopens the default there. Browsers keep a capture
+ * on the device it opened, and Android only picks its default when the microphone
+ * opens, so without this the call stays on the old one. A device that is connected
+ * without becoming the default leaves the call alone.
+ */
+async function followSystemDefault(channelId: string, sessionKey: string | null): Promise<void> {
+  const stream = audioProcessor.getRawMicrophoneStream();
+  const opened = defaultInputAtCapture(stream);
+  if (!opened) return;
+  const current = await currentDefaultInput();
+  if (!current || current === opened) return;
+  if (selecting || !isCurrentCall(channelId, sessionKey) || audioProcessor.getRawMicrophoneStream() !== stream) return;
+  clientLog.info('AUDIO', 'The system default microphone changed: reopening it');
+  try {
+    await (applyLiveDevice ?? applyAudioDevice)('input', '');
+  } catch (error) {
+    // The call keeps the microphone it had; the next device change tries again.
+    if (!(error instanceof DOMException && error.name === 'AbortError')) {
+      clientLog.warn('AUDIO', 'Could not follow the system default microphone', { error: String(error) });
+    }
+  }
+}
+/**
+ * Follows the call's microphone when it ends under the call, retries at each
+ * device change while none could be opened, and moves a call on the system
+ * default to the new default when it changes. Only the main window binds it.
  */
 export function bindMicrophoneRecovery(): () => void {
   const devices = new AbortController();

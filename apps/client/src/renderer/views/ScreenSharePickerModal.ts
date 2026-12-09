@@ -23,10 +23,11 @@ import { GameCaptureGuideModal } from './GameCaptureGuideModal';
 import { ResourceAudiencePicker, type AudienceTexts } from './ResourceAudiencePicker';
 import { nextIndex } from '../utils/rovingFocus';
 import { confirmExtraScreen } from './screenShare/extraScreens';
+import { liveScreens } from './screenShare/liveScreens';
 import {
-  SOURCE_TABS, canCaptureNatively, captureKindOf, captureUnavailableMessage, hasUnownedAudio, isMacPlatform, planAudio,
-  sourceMatchesTab, supportsCaptureKind, supportsTab, windowCaptureMethods,
-  type AudioBlock, type CaptureContext, type LiveScreens, type SourceTab, type WindowCaptureMethod,
+  SOURCE_TABS, canCaptureNatively, captureKindOf, captureUnavailableMessage, carriesSystemAudio, hasUnownedAudio, isMacPlatform,
+  planAudio, sourceMatchesTab, supportsCaptureKind, supportsTab, windowCaptureMethods,
+  type AudioBlock, type CaptureContext, type SourceTab, type WindowCaptureMethod,
 } from './screenShare/captureRules';
 
 type SourceLoadState =
@@ -41,15 +42,6 @@ const SCREEN_AUDIENCE_TEXTS: AudienceTexts = {
   empty: 'screenShare.privateEmpty', selected: 'screenShare.privateSelected', roles: 'screenShare.privateRoles',
   members: 'screenShare.privateUsers', more: 'screenShare.privateMore',
 };
-
-/** The live shares as the audio rules read them. */
-function liveScreens(): LiveScreens {
-  return {
-    shareIds: voiceStore.screenShareIds,
-    audioShareIds: voiceStore.screenAudioShareIds,
-    capture: shareId => videoService.getNativeScreenCapture(shareId),
-  };
-}
 
 export class ScreenSharePickerModal {
   private shell: ModalShell | null = null;
@@ -280,7 +272,8 @@ export class ScreenSharePickerModal {
     this.audience = this.createAudience(retained
       ? { visibility: 'private', userIds: [...retained.userIds], roleIds: [...retained.roleIds] } : PUBLIC_AUDIENCE);
     const audioAlreadyCaptured = hasUnownedAudio(liveScreens());
-    const shareAudio = !audioAlreadyCaptured;
+    // Beside a whole screen's sound a new share can only go on air silent, so it starts that way.
+    const shareAudio = !audioAlreadyCaptured && !carriesSystemAudio(liveScreens(), isMacPlatform());
     this.shareAudioByTab = { screen: shareAudio, window: shareAudio };
     const methods = windowCaptureMethods(isMacPlatform());
 

@@ -43,6 +43,44 @@ function recordUpdates(): { updates: SettingsUpdate[]; off: () => void } {
 
 const stored = (): Record<string, unknown> => JSON.parse(storage.getItem('monky_settings') ?? '{}');
 
+test('game activity and sharing suggestions start enabled without saved choices', async () => {
+  const { SettingsStore } = await loaded;
+  const previous = storage.getItem('monky_settings');
+  try {
+    for (const raw of [null, '{}', '{"shareGameActivity":null,"suggestGameShare":"false"}']) {
+      if (raw === null) storage.removeItem('monky_settings');
+      else storage.setItem('monky_settings', raw);
+      const settings = new SettingsStore();
+      settings.save();
+      assert.equal(stored().shareGameActivity, true);
+      assert.equal(stored().suggestGameShare, true);
+    }
+  } finally {
+    if (previous === null) storage.removeItem('monky_settings');
+    else storage.setItem('monky_settings', previous);
+  }
+});
+
+test('game activity and sharing suggestions can be disabled independently and stay disabled after restart', async () => {
+  const { SettingsStore } = await loaded;
+  const previous = storage.getItem('monky_settings');
+  try {
+    for (const [shareGameActivity, suggestGameShare] of [[false, true], [true, false], [false, false]]) {
+      storage.removeItem('monky_settings');
+      const settings = new SettingsStore();
+      settings.shareGameActivity = shareGameActivity;
+      settings.suggestGameShare = suggestGameShare;
+      settings.save();
+      const restarted = new SettingsStore();
+      assert.equal(restarted.shareGameActivity, shareGameActivity);
+      assert.equal(restarted.suggestGameShare, suggestGameShare);
+    }
+  } finally {
+    if (previous === null) storage.removeItem('monky_settings');
+    else storage.setItem('monky_settings', previous);
+  }
+});
+
 test('a save announces only the settings that changed, and an unchanged one writes nothing', async () => {
   const { settingsStore } = await loaded;
   const { updates, off } = recordUpdates();

@@ -84,6 +84,35 @@ export function hasUnownedAudio(live: LiveScreens): boolean {
   return live.audioShareIds.some(shareId => !live.shareIds.includes(shareId));
 }
 
+/**
+ * Whether a live share carries the whole system's sound, which no other share may carry beside it (#253): the
+ * picker then offers a new share silent, since it can only be added that way.
+ */
+export function carriesSystemAudio(live: LiveScreens, isMac: boolean): boolean {
+  return live.audioShareIds.some(shareId => live.shareIds.includes(shareId)
+    && isSystemAudio(live.capture(shareId)?.captureKind, isMac));
+}
+
+/** Where the sound of a screen that stops may go: the next screen on air, or the applications the person picks. */
+export type AudioHandoff =
+  | { readonly kind: 'screen'; readonly shareId: string }
+  | { readonly kind: 'apps'; readonly shareIds: readonly string[] };
+
+/**
+ * Read before `stoppedShareId` stops. Only a whole screen's sound moves: an application's sound is its own and
+ * ends with it. The oldest screen still on air takes it; without one, the applications on air may.
+ */
+export function planAudioHandoff(stoppedShareId: string, live: LiveScreens): AudioHandoff | null {
+  if (!live.audioShareIds.includes(stoppedShareId) || live.capture(stoppedShareId)?.captureKind !== 'monitor'
+    || hasUnownedAudio(live)) return null;
+  const others = live.shareIds.filter(shareId => shareId !== stoppedShareId);
+  if (others.some(shareId => live.audioShareIds.includes(shareId))) return null;
+  const silent = others.filter(shareId => live.capture(shareId) !== null);
+  const screen = silent.find(shareId => live.capture(shareId)?.captureKind === 'monitor');
+  if (screen !== undefined) return { kind: 'screen', shareId: screen };
+  return silent.length ? { kind: 'apps', shareIds: silent } : null;
+}
+
 /** The live shares a new share replaces: none when added, the chosen one, or all of them. */
 function replacedShares(request: { readonly mode: 'add' | 'replace'; readonly targetShareId?: string }, live: LiveScreens): string[] {
   return request.mode === 'add' ? []

@@ -11,13 +11,14 @@ export class ScreenShareUserError extends Error {
 }
 
 /** What the person was doing when the failure happened. */
-export type ScreenShareFailureAction = 'start' | 'stop' | 'game-start' | 'game-stop';
+export type ScreenShareFailureAction = 'start' | 'stop' | 'game-start' | 'game-stop' | 'audio-handoff';
 
 const ACTIONS: Readonly<Record<ScreenShareFailureAction, TranslationKey>> = {
   start: 'screenShare.startFailed',
   stop: 'screenShare.stopFailed',
   'game-start': 'gameShare.failed',
   'game-stop': 'gameShare.stopFailed',
+  'audio-handoff': 'screenShare.audioHandoffFailed',
 };
 
 const CATEGORIES: Readonly<Record<ScreenShareFailureCategory, TranslationKey>> = {

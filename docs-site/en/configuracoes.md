@@ -68,11 +68,13 @@ activity does not work on macOS. Only the game's name, icon and start time
 leave your computer; the program list, the store and the executable paths stay
 on it.
 
-- **Show the game I am playing** (off by default): people in your servers see
+- **Show the game I am playing** (on by default): people in your servers see
   the game when they click you and in the voice channel list.
 - **Suggest sharing my game** (on by default): in a voice channel, shows a
   shortcut above your controls to stream the game. Works even without showing
   the game to others.
+- Both options can be turned off separately. Saved choices are kept when
+  updating Monky.
 - **Added games**: with the game open, click **Add game**, choose its program
   in the list of open windows and give it a name. Others see the name while the
   program is open. The list stays on this computer only.
@@ -758,16 +760,27 @@ capture the same sound twice. On Windows, an application's sound includes the
 programs it started, so the same applies to related applications, like a
 launcher and the game it opened. A whole screen's sound is the entire computer's
 and includes every application's: while a screen shares sound, no other share
-can carry sound. In these cases the share does not start; a notice explains why
-and highlights the audio switch, which must be turned off to continue. On
-macOS, any share's sound is the entire computer's, so only one share at a time
-carries sound.
+can carry sound. The picker then opens with the audio switch off, so a new
+source is added silent; if you turn it on anyway, the share does not start, and
+a notice explains why and highlights the audio switch. On macOS, any share's
+sound is the entire computer's, so only one share at a time carries sound.
 
 On Windows, if applications already share sound and you share a screen with
 sound, through **Add screen** or **Switch Source**, Monky asks which sound to
 use. **Use screen sound** moves the sound to the screen, and the windows keep
 broadcasting without sound. **Keep app sound**, or closing the question, shares
 the screen without sound.
+
+When you stop the whole screen that carries the sound while other shares stay
+on air, the sound can move on. If another screen is shared, the oldest one
+takes it: Monky asks first, and **Don't ask again** keeps your answer. If only
+applications are left, a list shows them so you can mark which ones carry
+their own sound (on macOS, a single one). Stopping an application never moves
+its sound. Choose **Ask**, **Always pass** or **Never pass** in **Settings →
+Quality & sharing → When the screen carrying the sound stops**; with **Always
+pass**, the list of applications still shows when no screen is left. On the
+stage, the screen or application carrying the sound shows **With audio** beside
+its name, for you and for whoever watches.
 
 Choosing the Game Capture card does not start capture or test the application:
 you must confirm with **Share**, **Switch Source** or **Add screen**. Only

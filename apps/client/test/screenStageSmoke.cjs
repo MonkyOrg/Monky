@@ -648,6 +648,18 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
         check(remoteCard.querySelector('.stage-badges-overlay').textContent.includes('mic_off') === muted,
           'Remote mute indicators must update without replacing the video');
       }
+      for (const audio of [true, false]) {
+        const state = participants.get(remote.sessionId).voiceState;
+        participants.updateVoiceState({ ...state, nativeScreenShares: state.nativeScreenShares
+          .map(source => source.shareId === remoteSource.shareId ? { ...source, audio } : source) });
+        appEvents.emit('participants.updated');
+        stage.renderParticipants();
+        const badge = remoteCard.querySelector('.stage-screen-audio-badge');
+        check(card(remote.sessionId, remoteSource.shareId) === remoteCard && video(remote.sessionId, remoteSource.shareId) === remoteVideo
+          && !!badge === audio && (!audio || (badge.textContent.includes(language.t('screenShare.withAudio'))
+            && badge.title === language.t('stage.screenAudioBadgeTitle'))),
+        'The screen carrying the sound is marked on its card, in place, without replacing the video');
+      }
       const keepsFullscreen = () => card(remote.sessionId, remoteSource.shareId) === remoteCard && remoteCard.isConnected
         && document.fullscreenElement === remoteCard && video(remote.sessionId, remoteSource.shareId) === remoteVideo
         && remoteVideo.srcObject === remoteStream;
@@ -932,6 +944,15 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       appEvents.emit('native_screen.updated');
       appEvents.emit('participants.updated');
       check(focused().join() === focusKey(b.id), 'Duplicate starts and roster/native updates must not rearm a consumed intent');
+      const ownCards = [card(local.sessionId, a.id), card(local.sessionId, b.id)];
+      for (const [owner, other] of [[a, b], [b, a]]) {
+        voice.removeScreenAudioShare(other.id);
+        voice.addScreenAudioShare(owner.id);
+        const marked = [a, b].filter(share => card(local.sessionId, share.id)?.querySelector('.stage-screen-audio-badge'));
+        check(marked.length === 1 && marked[0] === owner && card(local.sessionId, a.id) === ownCards[0]
+          && card(local.sessionId, b.id) === ownCards[1], 'Only my share carrying the sound is marked, and moving it keeps both cards');
+      }
+      voice.removeScreenAudioShare(b.id);
       const cancelled = start();
       stop(cancelled);
       voice.addScreenShare(cancelled.id);

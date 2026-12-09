@@ -6,6 +6,7 @@ import { t } from '../i18n';
 import { voiceStore } from '../stores/voiceStore';
 import { nextIndex } from '../utils/rovingFocus';
 import { animateEnter, ownSurface, positionAnchoredSurface, removeWithMotion } from '../utils/surfaceMotion';
+import { stopShareHandingOffAudio } from './screenShare/audioHandoff';
 
 export type ScreenSharePurpose = 'stop' | 'switch';
 export type ScreenShareSelection = { readonly all: true } | { readonly shareId: string };
@@ -240,5 +241,5 @@ export function chooseSharesToStop(anchor: HTMLElement): Promise<ScreenShareSele
 }
 
 export function stopChosenShares(selection: ScreenShareSelection): Promise<void> {
-  return stopLocalScreenShares('shareId' in selection ? { shareIds: [selection.shareId] } : {});
+  return 'shareId' in selection ? stopShareHandingOffAudio(selection.shareId) : stopLocalScreenShares();
 }

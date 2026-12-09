@@ -106,9 +106,9 @@ export class VoiceVideoTab {
       <div id="container-vad-settings" data-settings-section="sensitivity" data-settings-label="${escapeHtml(t('settings.vadLabel'))}" class="form-group" style="display: ${settingsStore.inputMode === 'voice_activity' ? 'block' : 'none'};">
         <label style="display: flex; align-items: center; gap: 6px;">
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">tune</span>
-          ${t('settings.vadLabel')}
+          <span id="vad-label-text">${t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionMeterLabel' : 'settings.vadLabel')}</span>
         </label>
-        <div style="display: flex; align-items: center; gap: 12px;">
+        <div id="vad-slider-row" style="display: ${settingsStore.speechDetectionEnabled ? 'none' : 'flex'}; align-items: center; gap: 12px;">
           <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" aria-describedby="vad-hint" value="${settingsStore.vadSensitivity}" style="--slider-progress: ${(Math.min(160, Math.max(0, settingsStore.vadSensitivity)) / 160) * 100}%; flex: 1;">
         </div>
         <div id="vad-meter" class="vad-meter" title="${t('settings.vadMeterTitle')}">
@@ -255,7 +255,10 @@ export class VoiceVideoTab {
     const btnRefreshDevices = container.querySelector<HTMLButtonElement>('#btn-refresh-devices');
     const speechSwitch = container.querySelector<HTMLInputElement>('#speech-detection');
     const refreshSpeechControls = () => {
-      if (sliderVad) sliderVad.disabled = settingsStore.speechDetectionEnabled;
+      const sliderRow = container.querySelector<HTMLElement>('#vad-slider-row');
+      if (sliderRow) setSurfaceVisible(sliderRow, !settingsStore.speechDetectionEnabled, 'panel', 'flex');
+      const label = container.querySelector<HTMLElement>('#vad-label-text');
+      if (label) label.textContent = t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionMeterLabel' : 'settings.vadLabel');
       this.updateVadThresholdLine(container, settingsStore.vadSensitivity);
       const line = container.querySelector<HTMLElement>('#vad-meter-threshold');
       if (line) line.hidden = settingsStore.speechDetectionEnabled;

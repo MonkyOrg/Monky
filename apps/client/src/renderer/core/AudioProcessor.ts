@@ -6,7 +6,7 @@ import { clientLog } from './ClientLogService';
 import { createNoiseSuppressor, destroyNoiseSuppressor, type NoiseSuppressorNode } from './NoiseSuppression';
 import { createMicrophoneChain, type MicrophoneChain, type PreparedSuppression } from './voiceCapture/microphoneChain';
 import { microphoneConstraints, type NoiseSuppressionMode } from '../utils/audioPreferences';
-import { captureMicrophone } from './mediaDeviceRecovery';
+import { captureDefaultMicrophone, captureMicrophone } from './mediaDeviceRecovery';
 import { isVoiceActive, speechLevel } from '../audio/voiceActivity';
 
 /** Who reported the push-to-talk key held: the focused window, or the global hook that sees it anywhere. */
@@ -96,9 +96,7 @@ export class AudioProcessor {
           constraint,
         });
         console.warn('[AudioProcessor] Could not open specific mic, falling back to default mic:', err);
-        rawStream = await navigator.mediaDevices.getUserMedia({
-          audio: microphoneConstraints('', settingsStore.noiseSuppressionMode), video: false,
-        });
+        rawStream = await captureDefaultMicrophone(settingsStore.noiseSuppressionMode);
         // Said once per missing choice, so the call does not silently use another microphone.
         if (generation === this.captureGeneration && this.announcedFallback !== targetDeviceId) {
           this.announcedFallback = targetDeviceId;
@@ -261,9 +259,9 @@ export class AudioProcessor {
       const cancel = () => reject(new DOMException('Microphone capture was cancelled', 'AbortError'));
       if (signal.aborted) { cancel(); return; }
       signal.addEventListener('abort', cancel, { once: true });
-      void navigator.mediaDevices.getUserMedia({
-        audio: microphoneConstraints(deviceId, settingsStore.noiseSuppressionMode), video: false,
-      }).then((stream) => {
+      const mode = settingsStore.noiseSuppressionMode;
+      void (deviceId ? navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(deviceId, mode), video: false })
+        : captureDefaultMicrophone(mode)).then((stream) => {
         signal.removeEventListener('abort', cancel);
         if (signal.aborted) stream.getTracks().forEach((track) => track.stop());
         else resolve(stream);

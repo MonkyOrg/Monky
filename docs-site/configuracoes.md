@@ -69,11 +69,13 @@ No macOS, a atividade de jogo não funciona. Só o nome, o ícone e o início do
 jogo saem do seu computador; a lista de programas, a loja e os caminhos dos
 executáveis ficam nele.
 
-- **Mostrar o jogo que estou jogando** (desligado por padrão): quem está nos
+- **Mostrar o jogo que estou jogando** (ligado por padrão): quem está nos
   seus servidores vê o jogo ao clicar em você e na lista do canal de voz.
 - **Sugerir compartilhar o jogo** (ligado por padrão): em um canal de voz,
   mostra acima dos seus controles um atalho para transmitir o jogo. Funciona
   mesmo sem mostrar o jogo para os outros.
+- As duas opções podem ser desligadas separadamente. Escolhas já salvas são
+  mantidas ao atualizar o Monky.
 - **Jogos adicionados**: com o jogo aberto, clique em **Adicionar jogo**,
   escolha o programa dele na lista de janelas abertas e dê um nome. O nome
   aparece para os outros enquanto o programa estiver aberto. A lista fica só
@@ -775,9 +777,10 @@ duas vezes. No Windows, o som de um aplicativo inclui o dos programas que ele
 abriu, então o mesmo vale para aplicativos ligados entre si, como um launcher e
 o jogo que ele abriu. Já o som de uma tela inteira é o de todo o computador e inclui o
 dos aplicativos: enquanto uma tela compartilha som, nenhum outro
-compartilhamento pode levar som. Nesses casos, o compartilhamento não começa;
-um aviso explica o motivo e destaca o switch de áudio, que precisa ser
-desligado para continuar. No macOS, o som de qualquer compartilhamento é o do
+compartilhamento pode levar som. Por isso, o seletor abre com o switch de áudio
+desligado, e a nova fonte entra sem som; se você ligá-lo mesmo assim, o
+compartilhamento não começa, e um aviso explica o motivo e destaca o switch de
+áudio. No macOS, o som de qualquer compartilhamento é o do
 computador inteiro, então só um compartilhamento por vez leva som.
 
 No Windows, se aplicativos já estão com som e você compartilha uma tela com
@@ -785,6 +788,18 @@ som, por **Adicionar tela** ou **Trocar Fonte**, o Monky pergunta qual som usar.
 **Usar o som da tela** passa o som para a tela, e as janelas continuam
 transmitindo sem som. **Manter o som dos aplicativos**, ou fechar a pergunta,
 compartilha a tela sem som.
+
+Ao parar a tela inteira que leva o som enquanto outros compartilhamentos
+continuam no ar, o som pode passar adiante. Se houver outra tela compartilhada,
+a mais antiga recebe o som: o Monky pergunta antes, e **Não perguntar
+novamente** guarda a sua resposta. Se só restarem aplicativos, uma lista mostra
+cada um para você marcar quais passam a levar o próprio som (no macOS, só um).
+Parar um aplicativo nunca passa o som dele adiante. Escolha **Perguntar**,
+**Passar sempre** ou **Nunca passar** em **Configurações → Qualidade e
+compartilhamento → Quando a tela que leva o som parar**; com **Passar sempre**,
+a lista de aplicativos continua aparecendo quando não sobra nenhuma tela. No
+palco, a tela ou o aplicativo que leva o som mostra **Com som** ao lado do nome,
+para você e para quem assiste.
 
 Escolher o card de Captura de jogo não inicia a captura nem testa o aplicativo:
 é preciso confirmar em **Compartilhar**, **Trocar Fonte** ou **Adicionar tela**.

@@ -1022,6 +1022,24 @@ test('withdrawing audio replaces the same share in place, silent, and keeps it o
   assert.equal(f.commands.filter(command => command.action === 'source-add').at(-1).audio, false, 'Later quality changes keep it silent');
 });
 
+test('granting audio replaces a silent share in place, audible, and keeps it on air', async t => {
+  const f = fixture(t), old = await f.local();
+  await f.controller.withdrawAudio(old.shareId);
+  const silent = f.captures.get(old.shareId).source;
+  await f.controller.grantAudio(old.shareId);
+  const replacement = f.commands.filter(command => command.action === 'source-add').at(-1);
+  assert.equal(replacement.shareId, old.shareId);
+  assert.equal(replacement.replacesSourceInstanceId, silent.instanceId);
+  assert.equal(replacement.audio, true);
+  assert.deepEqual(replacement.video, silent.video, 'Only the audio changes');
+  assert.equal(f.captures.get(old.shareId).source.audio, true);
+  assert.equal(f.commands.some(command => command.action === 'source-remove'), false, 'The share never leaves the call');
+  await f.controller.grantAudio(old.shareId);
+  assert.equal(f.commands.filter(command => command.action === 'source-add').length, 3, 'An audible share has nothing to take');
+  await f.controller.applyQuality(profile());
+  assert.equal(f.commands.filter(command => command.action === 'source-add').at(-1).audio, true, 'Later quality changes keep its sound');
+});
+
 test('roster sync and late old Closed cannot restore or terminate a profile replacement', async t => {
   const f = fixture(t), gate = deferred(), old = await f.local();
   f.hook(async command => { if (command.action === 'source-add') await gate.promise; });

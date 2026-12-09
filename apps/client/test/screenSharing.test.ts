@@ -7,7 +7,8 @@ import {
 import { applyMediaEncodingPolicy, getMediaEncodingPolicy } from '../src/renderer/core/webrtc/mediaEncodingPolicy';
 import { updateRtpSenderParameters } from '../src/renderer/core/webrtc/rtpSenderParameters';
 import {
-  canCaptureNatively, captureUnavailableMessage, planAudio, sourceMatchesTab, supportsCaptureKind, supportsTab,
+  canCaptureNatively, captureUnavailableMessage, carriesSystemAudio, planAudio, planAudioHandoff, sourceMatchesTab,
+  supportsCaptureKind, supportsTab,
   type CaptureContext, type LiveScreens,
 } from '../src/renderer/views/screenShare/captureRules';
 import { setLanguage, t } from '../src/renderer/i18n';
@@ -174,6 +175,40 @@ test('a whole screen\'s sound leaves no room for other sound; applications each 
   { kind: 'blocked', reason: 'app' }, 'The launcher of a game already sharing its sound');
   assert.deepEqual(planAudio(add('window', appWindow('b')), live({ pending: { kind: 'window', source: 'x', audio: true, settingUp: true } }), false),
     { kind: 'blocked', reason: 'system' }, 'Sound held by a share still being set up blocks everything');
+});
+
+test('a new share starts silent only beside a whole screen\'s sound, which it could not join', () => {
+  assert.equal(carriesSystemAudio(live({}), false), false);
+  assert.equal(carriesSystemAudio(live({ screen: { kind: 'monitor', source: monitor.id, audio: true } }), false), true);
+  assert.equal(carriesSystemAudio(live({ screen: { kind: 'monitor', source: monitor.id } }), false), false, 'A silent screen');
+  const app = live({ app: { kind: 'window', source: appWindow('a').id, audio: true } });
+  assert.equal(carriesSystemAudio(app, false), false, 'Another application may still share its own sound');
+  assert.equal(carriesSystemAudio(app, true), true, 'On macOS a window\'s sound is the whole computer\'s');
+});
+
+test('a stopped screen hands its sound to the oldest screen on air, else to the applications; an application\'s ends with it', () => {
+  const screens = live({
+    app: { kind: 'window', source: appWindow('a').id },
+    sound: { kind: 'monitor', source: monitor.id, audio: true },
+    first: { kind: 'monitor', source: 'native-monitor:2' },
+    second: { kind: 'monitor', source: 'native-monitor:3' },
+  });
+  assert.deepEqual(planAudioHandoff('sound', screens), { kind: 'screen', shareId: 'first' });
+  assert.equal(planAudioHandoff('first', screens), null, 'A silent screen has no sound to hand over');
+  const apps = live({
+    sound: { kind: 'monitor', source: monitor.id, audio: true },
+    app: { kind: 'window', source: appWindow('a').id },
+    game: { kind: 'game', source: appWindow('g').id },
+  });
+  assert.deepEqual(planAudioHandoff('sound', apps), { kind: 'apps', shareIds: ['app', 'game'] });
+  assert.equal(planAudioHandoff('sound', live({ sound: { kind: 'monitor', source: monitor.id, audio: true } })), null, 'Nothing left');
+  assert.equal(planAudioHandoff('app', live({
+    app: { kind: 'window', source: appWindow('a').id, audio: true }, screen: { kind: 'monitor', source: monitor.id },
+  })), null, 'An application\'s sound is its own');
+  assert.equal(planAudioHandoff('sound', live({
+    sound: { kind: 'monitor', source: monitor.id, audio: true }, screen: { kind: 'monitor', source: 'native-monitor:2' },
+    pending: { kind: 'window', source: 'x', audio: true, settingUp: true },
+  })), null, 'Sound held by a share still being set up is not taken from it');
 });
 
 test('native capture is explained by its first missing condition, in the app\'s language', () => {
