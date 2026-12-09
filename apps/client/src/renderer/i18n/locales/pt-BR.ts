@@ -1900,6 +1900,7 @@ export const ptBR = {
   'settings.speechDetection': 'Detecção inteligente de fala (Silero)',
   'settings.speechDetectionSection': 'Detecção de fala',
   'settings.speechDetectionSensitivityHint': 'A detecção inteligente de fala controla a ativação. Desative-a na seção Detecção de fala para voltar ao ajuste por volume.',
+  'settings.speechDetectionMeterLabel': 'Fala detectada (Silero)',
   'settings.speechDetectionDescription': 'Opção experimental e local: distingue fala de ruído antes de transmitir, sem substituir a supressão escolhida nem enviar áudio para uma IA externa. Usa um buffer de 160 ms para proteger o início das palavras. Na atividade de voz, substitui o slider de sensibilidade; no push-to-talk, não altera o envio. Não distingue sua voz de outras pessoas ou da TV e pode perder falas muito curtas ou baixas.',
   'settings.speechDetectionFailed': 'Não foi possível ativar a detecção de fala. Verifique o processamento de áudio ou desative esta opção para retomar.',
   'settings.inputVolume': 'Volume de entrada',
