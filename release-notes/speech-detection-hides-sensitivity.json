@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Com a detecção inteligente de fala (Silero) ligada, a barra de Sensibilidade de Voz some, pois é o Silero quem decide quando o microfone abre. O medidor continua e mostra a fala que o Silero deixa passar.",
+  "en": "With smart speech detection (Silero) on, the Voice Sensitivity slider is hidden, since Silero decides when the microphone opens. The meter stays and shows the speech Silero lets through."
+}

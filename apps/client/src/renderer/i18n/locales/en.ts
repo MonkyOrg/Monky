@@ -1937,6 +1937,7 @@ export const en: TranslationMap = {
   'settings.speechDetection': 'Smart speech detection (Silero)',
   'settings.speechDetectionSection': 'Speech detection',
   'settings.speechDetectionSensitivityHint': 'Smart speech detection controls activation. Disable it in Speech detection to return to volume-based adjustment.',
+  'settings.speechDetectionMeterLabel': 'Detected speech (Silero)',
   'settings.speechDetectionDescription': 'Experimental, local option: distinguishes speech from noise before transmitting, without replacing your chosen suppressor or sending audio to an external AI. A 160 ms buffer protects word beginnings. In voice activity mode it replaces the sensitivity slider; push-to-talk transmission is unchanged. It cannot distinguish your voice from other people or TV and may miss very short or quiet speech.',
   'settings.speechDetectionFailed': 'Speech detection could not be enabled. Check audio processing or disable this option to resume.',
   'settings.inputVolume': 'Input volume',
