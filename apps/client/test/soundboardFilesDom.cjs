@@ -475,6 +475,11 @@ async function runDom(fixture) {
   const baselineListeners = () => [...appEvents.listeners.entries()].reduce((sum, [key, value]) =>
     sum + (key.startsWith('soundboard.') ? value.size : 0), 0);
   // Real media progression; both views must bind the same element and stop controller.
+  await document.fonts.ready;
+  await Promise.allSettled(root().getAnimations({ subtree: true })
+    .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+    .map(animation => animation.finished));
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const searchTop = () => root().querySelector('#sb-search-input').getBoundingClientRect().top - root().getBoundingClientRect().top;
   const searchTopBeforePlayback = searchTop();
   check(getComputedStyle(root().querySelector('.sb-now-playing-idle')).opacity === '1'
@@ -482,7 +487,9 @@ async function runDom(fixture) {
   'The idle player strip says nothing is playing');
   await soundboardService.playSound(name('tone.wav').filePath);
   await until(() => root().querySelector('#sb-modal-players .sb-notice-bar') && soundboardService.getActivePlaybacks().length === 1, 'Modal progress did not appear');
-  check(Math.abs(searchTop() - searchTopBeforePlayback) < 1, 'Starting a sound does not push the search and the library down');
+  const searchTopAfterPlayback = searchTop();
+  check(Math.abs(searchTopAfterPlayback - searchTopBeforePlayback) < 1,
+    `Starting a sound does not push the search and the library down: ${JSON.stringify({ before: searchTopBeforePlayback, after: searchTopAfterPlayback })}`);
   const stripBox = root().querySelector('.sb-now-playing').getBoundingClientRect();
   const playerBox = root().querySelector('#sb-modal-players .sb-notice-bar').getBoundingClientRect();
   check(playerBox.top >= stripBox.top && playerBox.bottom <= stripBox.bottom && playerBox.width >= stripBox.width - 40,

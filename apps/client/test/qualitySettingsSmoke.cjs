@@ -828,12 +828,12 @@ async function runQualitySettingsSmoke() {
           audio: pickerRoot.querySelector('#chk-share-audio').checked, aspect: aspect.checked,
           preset: settingsStore.qualityPreset, profile: settingsStore.customProfile,
         });
-        guideTrigger.focus();
+        await settleMotion(pickerBackdrop, `${locale}/picker before game capture guide`);
+        guideTrigger.focus({ preventScroll: true });
         guideTrigger.click();
         const guide = document.querySelector('#game-capture-guide');
         const guideBackdrop = guide.closest('[data-modal-step]');
-        await settled(() => guideBackdrop.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'),
-          `${locale}/game capture guide entrance`);
+        await settleMotion(guideBackdrop, `${locale}/game capture guide entrance`);
         const guideSearch = guide.querySelector('#game-capture-guide-search');
         const guideClose = guide.querySelector('#game-capture-guide-close');
         const guideFirst = guide.querySelector('[data-modal-close]');
