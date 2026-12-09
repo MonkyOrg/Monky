@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Tocar um som no Soundboard não empurra mais a busca e a lista para baixo. O player agora tem um espaço fixo abaixo da barra da pasta, que mostra \"Nenhum som tocando\" quando nada está tocando.",
+  "en": "Playing a sound in the Soundboard no longer pushes the search and the list down. The player now has a fixed spot below the folder bar, which shows \"No sound playing\" when nothing is playing."
+}

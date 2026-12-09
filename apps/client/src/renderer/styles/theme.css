@@ -13846,17 +13846,68 @@ button:hover .role-option-check:not(.checked) {
 /* Custom Sliders */
 .sb-modal-body { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
 
+/* A fixed strip the size of one player, always present ("nothing playing" when
+   idle), so starting a sound never pushes the search and the sounds down.
+   Simultaneous players drop below the first one, floating over the search. */
+.sb-now-playing {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  height: 62px;
+  padding: 10px 20px;
+}
+
+.sb-now-playing-idle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 8px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  color: var(--text-muted);
+  transition: opacity var(--motion-notice-duration) var(--motion-easing);
+}
+
+.sb-now-playing:has(.sb-notice-bar:not(.is-leaving)) .sb-now-playing-idle { opacity: 0; }
+
 .sb-modal-players {
+  position: absolute;
+  top: 10px;
+  left: 20px;
+  right: 20px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 0 20px;
-  max-height: 160px;
+  max-height: 186px;
   overflow-y: auto;
-  flex-shrink: 0;
+  pointer-events: none;
 }
 
-.sb-modal-players:not(:empty) { padding-top: 10px; padding-bottom: 10px; }
+.sb-modal-players .sb-notice-bar {
+  flex-shrink: 0;
+  height: 42px;
+  margin-bottom: 0;
+  pointer-events: auto;
+  background-color: color-mix(in srgb, var(--accent-primary) 14%, var(--bg-card));
+  /* Opacity only: a moving bar would overflow the scrollable stack and flash its scrollbar. */
+  animation-name: sbModalPlayerIn;
+}
+
+.sb-modal-players .sb-notice-bar.is-leaving { animation-name: sbModalPlayerOut; }
+.sb-modal-players .sb-notice-bar:not(:first-child) { box-shadow: 0 6px 20px color-mix(in srgb, var(--black) 45%, transparent); }
+
+@keyframes sbModalPlayerIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sbModalPlayerOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 .sb-modal-notice {
   display: flex;
   align-items: center;

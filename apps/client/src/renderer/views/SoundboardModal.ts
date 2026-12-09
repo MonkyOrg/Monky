@@ -114,7 +114,13 @@ export class SoundboardModal {
         </div>
 
         ${renderSoundboardSettings()}
-        <div id="sb-modal-players" class="sb-modal-players" aria-label="${t('soundboard.playbackProgress')}"></div>
+        <div class="sb-now-playing">
+          <div class="sb-now-playing-idle">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">music_note</span>
+            <span>${t('soundboard.nothingPlaying')}</span>
+          </div>
+          <div id="sb-modal-players" class="sb-modal-players" aria-label="${t('soundboard.playbackProgress')}"></div>
+        </div>
         <p id="sb-file-status" class="sb-file-status" role="status" hidden></p>
 
         <!-- Search Bar & View Mode Switcher (#288, #326) -->

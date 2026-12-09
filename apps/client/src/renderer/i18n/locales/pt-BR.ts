@@ -875,6 +875,7 @@ export const ptBR = {
   'soundboard.playingAudio': 'Tocando áudio...',
   'soundboard.stopPlayback': 'Parar reprodução de som',
   'soundboard.playbackProgress': 'Progresso da reprodução',
+  'soundboard.nothingPlaying': 'Nenhum som tocando',
   'soundboard.rename': 'Renomear áudio',
   'soundboard.moreActions': 'Mais opções: {name}',
   'soundboard.delete': 'Apagar áudio',
