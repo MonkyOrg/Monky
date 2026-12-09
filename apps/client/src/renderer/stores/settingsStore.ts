@@ -347,9 +347,8 @@ export class SettingsStore {
   public customStatus: CustomStatus | null = null;
   // Whether the saved custom status is the current choice. Never with brb or appearOffline.
   public customStatusActive: boolean = false;
-  // Share the game being played with the channel (#675). Off by default: this
-  // reads what is running on the machine, so it is never opt-out.
-  public shareGameActivity: boolean = false;
+  // Share the game being played with the channel (#675); users can turn it off.
+  public shareGameActivity: boolean = true;
   // Suggest sharing the game being played while in a call (#763), as Discord
   // does. On by default: the detection it needs stays on this machine.
   public suggestGameShare: boolean = true;
@@ -634,7 +633,7 @@ export class SettingsStore {
           this.customStatusActive = false;
         }
         if (typeof this.shareGameActivity !== 'boolean') {
-          this.shareGameActivity = false;
+          this.shareGameActivity = true;
         }
         if (typeof this.suggestGameShare !== 'boolean') {
           this.suggestGameShare = true;

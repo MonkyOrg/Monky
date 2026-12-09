@@ -68,11 +68,13 @@ activity does not work on macOS. Only the game's name, icon and start time
 leave your computer; the program list, the store and the executable paths stay
 on it.
 
-- **Show the game I am playing** (off by default): people in your servers see
+- **Show the game I am playing** (on by default): people in your servers see
   the game when they click you and in the voice channel list.
 - **Suggest sharing my game** (on by default): in a voice channel, shows a
   shortcut above your controls to stream the game. Works even without showing
   the game to others.
+- Both options can be turned off separately. Saved choices are kept when
+  updating Monky.
 - **Added games**: with the game open, click **Add game**, choose its program
   in the list of open windows and give it a name. Others see the name while the
   program is open. The list stays on this computer only.

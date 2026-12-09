@@ -69,11 +69,13 @@ No macOS, a atividade de jogo não funciona. Só o nome, o ícone e o início do
 jogo saem do seu computador; a lista de programas, a loja e os caminhos dos
 executáveis ficam nele.
 
-- **Mostrar o jogo que estou jogando** (desligado por padrão): quem está nos
+- **Mostrar o jogo que estou jogando** (ligado por padrão): quem está nos
   seus servidores vê o jogo ao clicar em você e na lista do canal de voz.
 - **Sugerir compartilhar o jogo** (ligado por padrão): em um canal de voz,
   mostra acima dos seus controles um atalho para transmitir o jogo. Funciona
   mesmo sem mostrar o jogo para os outros.
+- As duas opções podem ser desligadas separadamente. Escolhas já salvas são
+  mantidas ao atualizar o Monky.
 - **Jogos adicionados**: com o jogo aberto, clique em **Adicionar jogo**,
   escolha o programa dele na lista de janelas abertas e dê um nome. O nome
   aparece para os outros enquanto o programa estiver aberto. A lista fica só
