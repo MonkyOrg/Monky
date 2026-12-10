@@ -1448,54 +1448,10 @@ async function* runRegression(language, sharedModule) {
   otherBotClient.dispose();
   modal.open('notifications');
   await flush();
+  check(!field('#select-server-chat-sound') && !!field('#input-delete-undo'),
+    'The server settings hold only server rules: the personal message sound lives in the server menus');
   const { settingsStore } = await import('/stores/settingsStore.ts');
-  const originalSetter = settingsStore.setServerChatSoundOverride;
-  const localWrites = [];
-  settingsStore.setServerChatSoundOverride = (id, mode) => new Promise((resolve, reject) => {
-    localWrites.push({
-      resolve: () => Promise.resolve(originalSetter.call(settingsStore, id, mode)).then(resolve, reject), reject,
-    });
-  });
-  change('#select-server-chat-sound', 'mentions');
-  await flush();
-  check(locked() && localWrites.length === 1, 'Local preferences also wait for their persistence promise');
-  localWrites.shift().reject(new Error('Storage unavailable'));
-  await flush();
-  check(!locked() && field('#select-server-chat-sound').value === 'inherit', 'Failed local persistence reflects the last stored choice and unlocks');
-  change('#select-server-chat-sound', 'mentions');
-  await flush();
-  await localWrites.shift().resolve();
-  await flush();
-  check(field('#select-server-chat-sound').value === 'mentions' && !locked(), 'Local preferences can be corrected after a rejected write');
-  settingsStore.setServerChatSoundOverride = originalSetter;
-  await originalSetter.call(settingsStore, 'server-a', 'all');
-  check(field('#select-server-chat-sound').value === 'all', 'The existing settings.updated persistence event refreshes the choice without an extra synthetic event');
-  const previousSettings = localStorage.getItem('monky_settings');
-  const previousOverrides = settingsStore.chatSoundServerOverrides;
-  const storageWrite = Storage.prototype.setItem;
-  Storage.prototype.setItem = function (key, value) {
-    if (key === 'monky_settings') throw new DOMException('Synthetic quota exceeded', 'QuotaExceededError');
-    return storageWrite.call(this, key, value);
-  };
-  try {
-    change('#select-server-chat-sound', 'none');
-    check(locked(), 'A real store write is guarded from enqueue through its rejection');
-    await flush();
-    check(!locked() && field('#select-server-chat-sound').value === 'all', 'An actual quota failure unlocks the modal and restores the persisted control');
-    check(settingsStore.chatSoundServerOverrides === previousOverrides &&
-      localStorage.getItem('monky_settings') === previousSettings, 'Failed actual persistence leaves the previous map and stored bytes intact');
-    check(failed('Synthetic quota exceeded') && field('#select-server-chat-sound').getAttribute('aria-invalid') === 'true',
-      'An actual quota failure is explicit rather than reported as saved');
-    check(modal.close() === true, 'A rejected preference write cannot permanently trap dismissal');
-  } finally {
-    Storage.prototype.setItem = storageWrite;
-  }
-  modal.open('notifications');
-  change('#select-server-chat-sound', 'none');
-  await flush();
-  check(!locked() && settingsStore.getServerChatSoundOverride('server-a') === 'none' &&
-    field('#select-server-chat-sound').value === 'none', 'A real persistence retry succeeds after storage becomes writable');
-  check(!document.querySelector('.server-settings-modal-card').textContent.includes('Synthetic quota exceeded'), 'A successful retry clears the rejected operation error');
+  settingsStore.setServerChatSoundOverride('server-a', 'none');
   const peer = document.createElement('iframe');
   peer.src = 'about:blank';
   document.body.appendChild(peer);
@@ -1524,17 +1480,16 @@ async function* runRegression(language, sharedModule) {
     const external = JSON.parse(localStorage.getItem('monky_settings'));
     external.chatSoundServerOverrides['server-a'] = 'mentions';
     await waitForStorage(() => peerWindow.localStorage.setItem('monky_settings', JSON.stringify(external)));
-    check(refreshes === 1 && field('#select-server-chat-sound').value === 'mentions' &&
-      settingsStore.getServerChatSoundOverride('server-a') === 'mentions', 'An actual external-window localStorage update rehydrates and refreshes the open modal');
+    check(refreshes === 1 && settingsStore.getServerChatSoundOverride('server-a') === 'mentions', 'An actual external-window localStorage update rehydrates the local preference');
     await waitForStorage(() => peerWindow.localStorage.setItem('unrelated-test-setting', 'ignored'));
     check(refreshes === 1, 'Unrelated storage keys do not reload settings');
     await waitForStorage(() => peerWindow.sessionStorage.setItem('monky_settings', '{}'));
     check(refreshes === 1 && settingsStore.getServerChatSoundOverride('server-a') === 'mentions', 'Session storage cannot overwrite the local preference');
     await waitForStorage(() => peerWindow.localStorage.removeItem('monky_settings'));
-    check(refreshes === 2 && field('#select-server-chat-sound').value === 'inherit', 'Removing the settings in another window restores inherited server sound');
+    check(refreshes === 2 && settingsStore.getServerChatSoundOverride('server-a') === 'inherit', 'Removing the settings in another window restores inherited server sound');
     await waitForStorage(() => peerWindow.localStorage.setItem('monky_settings', JSON.stringify(external)));
     await waitForStorage(() => peerWindow.localStorage.clear());
-    check(refreshes === 4 && field('#select-server-chat-sound').value === 'inherit' && !locked(), 'A real external clear also refreshes without a feedback loop or pending lock');
+    check(refreshes === 4 && settingsStore.getServerChatSoundOverride('server-a') === 'inherit' && !locked(), 'A real external clear also refreshes without a feedback loop or pending lock');
   } finally {
     offSettings();
     peer.remove();

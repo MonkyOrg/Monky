@@ -297,6 +297,33 @@ async function settingsSidebarSmoke() {
   leftClick();
   check(!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'clicking the same member again closes the menu');
 
+  phase = 'server menu: own notifications';
+  const serverToggle = document.querySelector('#server-dropdown-toggle');
+  const serverMenuOpen = () => { const menu = document.querySelector('#server-dropdown-menu'); return !!menu && !menu.hidden && !menu.hasAttribute('data-ui-closing'); };
+  const choicesOpen = () => !!document.querySelector('.floating-context-menu:not([data-ui-closing])');
+  serverToggle.click();
+  const notificationsItem = document.querySelector('#btn-server-notifications');
+  check(!!notificationsItem && !notificationsItem.hidden, 'the server menu offers the person their own notifications for the server');
+  notificationsItem.dispatchEvent(new PointerEvent('pointerenter'));
+  check(choicesOpen() && serverMenuOpen() && notificationsItem.getAttribute('aria-expanded') === 'true',
+    'the notification choices open beside the server menu, which stays open');
+  const choices = document.querySelector('.floating-context-menu:not([data-ui-closing])');
+  check(choices.getBoundingClientRect().left >= document.querySelector('#server-dropdown-menu').getBoundingClientRect().right,
+    'the choices sit to the side of the server menu, not over it');
+  serverToggle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  serverToggle.click();
+  check(!choicesOpen() && !serverMenuOpen(), 'clicking the server name again closes both menus instead of stacking them');
+  serverToggle.click();
+  notificationsItem.click();
+  const mentionsLabel = (await import('/i18n/index.ts')).t('chatSound.mentions');
+  const mentionsOnly = [...document.querySelectorAll('.floating-context-menu:not([data-ui-closing]) [role="menuitemradio"]')]
+    .find(option => option.textContent.includes(mentionsLabel));
+  check(!!mentionsOnly && mentionsOnly.getAttribute('aria-checked') === 'false', 'the choices show which one is current');
+  mentionsOnly.click();
+  check(settingsStore.getServerChatSoundOverride('server-5601') === 'mentions' && !choicesOpen() && !serverMenuOpen(),
+    'choosing saves the choice for that server and closes both menus');
+  settingsStore.setServerChatSoundOverride('server-5601', 'inherit');
+
   phase = 'voice room: left click and fine volume';
   const biaMiniRow = document.querySelector('.voice-participant-mini[data-session-id="bia:device"]');
   await until(() => !document.querySelector('.user-context-menu'), 'the previous menu did not close');

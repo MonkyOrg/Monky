@@ -799,8 +799,8 @@ export const ptBR = {
   'serverSettings.memberLimitHint': 'O servidor tem {count} membro(s) hoje. Remover um membro libera uma vaga.',
   'serverSettings.memberLimitInvalid': 'Informe um limite de membros maior que zero.',
   'serverSettings.notificationsSection': 'Notificações de Mensagem',
-  'serverSettings.chatSoundLabel': 'Som de mensagens neste servidor',
-  'serverSettings.chatSoundHint': 'Preferência salva apenas no seu dispositivo. Cada canal pode sobrescrever isto pelo menu do canal.',
+  'serverSettings.chatRulesSection': 'Mensagens',
+  'serverSettings.chatRulesSectionDesc': 'Regras do chat que valem para todos os membros deste servidor.',
   'serverSettings.photoDialogTitle': 'Foto do Servidor',
   'serverSettings.photoDialogPrompt': 'Escolha uma opção para a foto do servidor:',
 

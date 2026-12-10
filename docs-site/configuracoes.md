@@ -900,7 +900,9 @@ o aviso de que você desativou as chamadas. A escolha vale por dispositivo.
 
 Clique com o botão direito em um servidor na barra lateral para **Silenciar
 servidor** ou escolher, em **Notificações do servidor**, entre seguir a
-configuração geral, todas as mensagens, apenas menções ou silenciar. A escolha
+configuração geral, todas as mensagens, apenas menções ou silenciar. A mesma
+escolha fica no menu do nome do servidor, acima dos canais, em **Notificações do
+servidor**, para qualquer membro. A escolha
 vale só para aquele servidor, fica salva neste dispositivo e cada canal ainda
 pode sobrescrevê-la pelo próprio menu. Servidores silenciados mostram um sino
 cortado; menções continuam destacadas em vermelho.

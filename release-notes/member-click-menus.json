@@ -1,5 +1,5 @@
 {
   "group": "novidades",
-  "pt-BR": "Clicar em alguém na lista de membros ou no nome de quem escreveu no chat abre o menu da pessoa, que agora tem Expulsar membro; clicar na foto abre a imagem. No servidor, os sons foram para a aba Notificações e Sons.",
-  "en": "Clicking someone in the member list or the name of whoever wrote in chat opens their menu, which now has Kick member; clicking the picture opens the image. In server settings, sounds moved to the Notifications and Sounds tab."
+  "pt-BR": "Clicar em alguém na lista de membros ou no nome de quem escreveu no chat abre o menu da pessoa, que agora tem Expulsar membro; clicar na foto abre a imagem. O menu do servidor ganhou Notificações do servidor, e os sons do servidor foram para a aba Notificações e Sons.",
+  "en": "Clicking someone in the member list or the name of whoever wrote in chat opens their menu, which now has Kick member; clicking the picture opens the image. The server menu now has Server notifications, and server sounds moved to the Notifications and Sounds tab."
 }

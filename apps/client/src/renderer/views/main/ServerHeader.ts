@@ -11,6 +11,8 @@ import { nextIndex } from '../../utils/rovingFocus';
 import { hideWithMotion, positionAnchoredSurface, showWithMotion } from '../../utils/surfaceMotion';
 import { inviteModal } from '../InviteModal';
 import { recentSoundsModal } from '../RecentSoundsModal';
+import { ContextMenu } from '../ContextMenu';
+import { serverNotificationChoices } from '../serverNotifications';
 import { showErrorToast } from '../CopyToast';
 import { showAlert } from '../Dialog';
 import logoUrl from '../../assets/Logo.png';
@@ -22,6 +24,9 @@ import { t } from '../../i18n';
  * button; each action shows only to whoever may use it.
  */
 export class ServerHeader {
+  /** The person's own notifications for the server, a submenu beside the server menu. */
+  private readonly notifications = new ContextMenu();
+
   constructor(private readonly root: HTMLElement) {}
 
   public markup(server: ServerDetails): SafeHtml {
@@ -42,6 +47,11 @@ export class ServerHeader {
           ${item('btn-server-monitor', 'monitoring', t('serverMonitor.title'))}
           ${item('btn-server-audit', 'policy', t('serverAudit.title'))}
           ${item('btn-recent-sounds', 'history', t('recentSounds.title'))}
+          <button id="btn-server-notifications" class="server-dropdown-item" aria-haspopup="menu" aria-expanded="false" hidden>
+            <span class="material-symbols-outlined md-18">notifications</span>
+            <span>${t('serverRail.notifications')}</span>
+            <span class="material-symbols-outlined md-18 context-menu-trailing" aria-hidden="true">chevron_right</span>
+          </button>
           ${item('btn-invite-friends', 'person_add', t('invite.title'), t('main.inviteTitle'))}
         </div>
       </div>`;
@@ -67,6 +77,7 @@ export class ServerHeader {
     show('btn-server-audit', !!session && canOpenServerAudit(session.serverStore, connected));
     show('btn-recent-sounds', !!store.serverDetails?.recentSoundCacheEnabled
       && !!store.serverDetails.protocol?.features.includes('recent-sounds'));
+    show('btn-server-notifications', !!store.serverDetails?.id);
     show('btn-invite-friends', true);
   }
 
@@ -79,11 +90,53 @@ export class ServerHeader {
   }
 
   public close(): void {
+    this.notifications.close();
     const menu = this.root.querySelector<HTMLElement>('#server-dropdown-menu');
     const toggle = this.root.querySelector<HTMLElement>('#server-dropdown-toggle');
     if (menu && !menu.hidden) hideWithMotion(menu, 'popover');
     toggle?.classList.remove('open');
     toggle?.setAttribute('aria-expanded', 'false');
+  }
+
+  /**
+   * "Notificações do servidor" opens its choices beside the menu, like the app's
+   * other submenus: on hover, on click and with →. ← or Esc closes only the
+   * choices; picking one closes both menus.
+   */
+  private bindNotifications(signal: AbortSignal): void {
+    const trigger = this.root.querySelector<HTMLButtonElement>('#btn-server-notifications');
+    const menu = this.root.querySelector<HTMLElement>('#server-dropdown-menu');
+    if (!trigger || !menu) return;
+    const open = () => {
+      const serverId = sessionManager.getActive()?.serverStore.serverDetails?.id;
+      if (!serverId || this.notifications.isOpenFor(trigger)) return;
+      const items = serverNotificationChoices(serverId).map(choice => ({
+        ...choice, onClick: () => { this.close(); choice.onClick(); },
+      }));
+      this.notifications.open(menu.getBoundingClientRect().right + 2, trigger.getBoundingClientRect().top - 6, items, trigger);
+    };
+    trigger.addEventListener('pointerenter', open, { signal });
+    trigger.addEventListener('click', open, { signal });
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      open();
+    }, { signal });
+    // Moving to another action of the menu closes the choices, as in the other submenus.
+    menu.addEventListener('pointerover', (event) => {
+      const item = event.target instanceof Element ? event.target.closest<HTMLElement>('.server-dropdown-item') : null;
+      if (!item || item === trigger || !this.notifications.isOpen()) return;
+      this.notifications.close();
+      // The choices held the focus; it stays in the menu so the arrows keep working.
+      item.focus({ preventScroll: true });
+    }, { signal });
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowLeft' || !this.notifications.isOpenFor(trigger)
+        || !(event.target instanceof Node) || menu.contains(event.target)) return;
+      event.preventDefault();
+      this.notifications.close();
+      trigger.focus({ preventScroll: true });
+    }, { signal });
   }
 
   /** The menu's button, keyboard, actions and anchoring; returns their cleanup. */
@@ -120,6 +173,7 @@ export class ServerHeader {
       });
     });
     action('btn-recent-sounds', button => withButtonLoading(button, () => recentSoundsModal.open()));
+    this.bindNotifications(signal);
     this.refresh();
 
     const position = () => {
@@ -181,12 +235,16 @@ export class ServerHeader {
         if (next !== null) list[next].focus();
       }
     }, { signal });
-    document.addEventListener('click', (event: MouseEvent) => {
-      const current = menu();
-      if (!current || current.hidden || current.hasAttribute('data-ui-closing')) return;
-      const target = event.target instanceof Node ? event.target : null;
-      if (!current.contains(target) && !toggle?.contains(target)) this.close();
-    }, { signal });
+    // A click, or a right click that opens another menu, anywhere else closes this one:
+    // two menus never stay open together.
+    for (const type of ['click', 'contextmenu'] as const) {
+      document.addEventListener(type, (event: MouseEvent) => {
+        const current = menu();
+        if (!current || current.hidden || current.hasAttribute('data-ui-closing')) return;
+        const target = event.target instanceof Node ? event.target : null;
+        if (!current.contains(target) && !toggle?.contains(target)) this.close();
+      }, { signal });
+    }
 
     const unbind = [
       // Monitor and audit depend on the session on screen and its connection;

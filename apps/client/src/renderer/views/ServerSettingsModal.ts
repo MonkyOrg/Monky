@@ -7,7 +7,6 @@ import { getActiveNetworkClient, RequestTimeoutError } from '../core/NetworkClie
 import { appEvents } from '../core/EventBus';
 import { currentEventOrigin, isForegroundEvent } from '../core/sessionRouting';
 import { getActiveServerStore } from '../stores/serverStore';
-import { settingsStore } from '../stores/settingsStore';
 import { t, type TranslationKey } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
@@ -110,9 +109,9 @@ export class ServerSettingsModal {
       { id: 'security', icon: 'lock', label: 'serverSettings.tabSecurity', permission: Permission.MANAGE_SERVER, html: this.securityTab.renderHtml() },
       { id: 'voice_video', icon: 'music_note', label: 'serverSettings.tabVoiceVideo', permission: Permission.MANAGE_SERVER, html: new ServerVoiceVideoTab().renderHtml() },
       { id: 'storage', icon: 'cloud', label: 'serverSettings.tabStorage', permission: Permission.MANAGE_SERVER, html: this.storageTab.renderHtml() },
-      // Like the app's own settings, notifications and sounds share one tab; the sound pack is the server's to change.
-      { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications', permission: undefined, html: `${new ServerNotificationsTab().renderHtml()}
-        <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">${this.soundsTab.renderHtml()}</fieldset>` },
+      // Like the app's own settings, notifications and sounds share one tab.
+      { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications', permission: undefined,
+        html: `${new ServerNotificationsTab().renderHtml()}${this.soundsTab.renderHtml()}` },
       { id: 'members', icon: 'group', label: 'serverSettings.tabMembers', permission: undefined, html: this.membersTab.renderHtml() },
       { id: 'roles', icon: 'admin_panel_settings', label: 'serverSettings.tabRoles', permission: undefined, html: this.rolesTab.renderHtml() },
       { id: 'bots', icon: 'smart_toy', label: 'serverSettings.tabBots', permission: Permission.MANAGE_BOTS, html: this.botsTab.renderHtml() },
@@ -268,18 +267,6 @@ export class ServerSettingsModal {
       () => String(details()?.showRoleBadgesToEveryone !== false), (value) => ({ showRoleBadgesToEveryone: value === 'true' }));
     this.bindSetting('#checkbox-turn-enabled', 'turn', 'serverSettings.turnEnabled',
       () => String(Boolean(details()?.turnEnabled)), (value) => ({ turnEnabled: value === 'true' }));
-
-    this.bindField('#select-server-chat-sound', 'chatSound',
-      () => settingsStore.getServerChatSoundOverride(details()?.id), (value) => {
-        void context.operations.run('chatSound', t('serverSettings.chatSoundLabel'), undefined, async () => {
-          if (value !== 'inherit' && value !== 'all' && value !== 'mentions' && value !== 'none') {
-            throw new Error(t('serverSettings.invalidValue'));
-          }
-          const id = details()?.id;
-          if (!id) throw new Error(t('serverSettings.sessionChanged'));
-          await settingsStore.setServerChatSoundOverride(id, value);
-        });
-      });
 
     const inputName = root.querySelector<HTMLInputElement>('#input-server-name');
     const emojiButton = root.querySelector<HTMLButtonElement>('#btn-emoji-server-name');

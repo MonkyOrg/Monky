@@ -38,19 +38,11 @@ import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { animateEnter } from '../utils/surfaceMotion';
 import { markSessionRead } from '../core/readState';
 import { dmStore } from '../stores/dmStore';
-import type { ChatSoundMode } from '../stores/settingsStore';
 import type { HostServerStatus } from '@monky/shared';
-import { showErrorToast } from './CopyToast';
 import { discordWeb } from './discord/DiscordWebView';
+import { serverNotificationChoices, setServerNotifications } from './serverNotifications';
 
 type RailUnread = 'mention' | 'unread' | null;
-
-const NOTIFICATION_MODES: ReadonlyArray<{ mode: ChatSoundMode; label: 'chatSound.inheritGeneral' | 'chatSound.all' | 'chatSound.mentions' | 'chatSound.none' }> = [
-  { mode: 'inherit', label: 'chatSound.inheritGeneral' },
-  { mode: 'all', label: 'chatSound.all' },
-  { mode: 'mentions', label: 'chatSound.mentions' },
-  { mode: 'none', label: 'chatSound.none' },
-];
 
 type DraggedRailItem =
   | { type: 'server'; host: string; port: number }
@@ -103,7 +95,10 @@ export class ServerRailView {
 
   constructor() {
     appEvents.on('community.updated', () => this.render());
-    appEvents.on('settings.updated', update => { if (settingsChanged(update, 'discordWebEnabled')) this.render(); });
+    // A server's notifications can change from its header menu too; the rail shows it muted.
+    appEvents.on('settings.updated', update => {
+      if (settingsChanged(update, 'discordWebEnabled') || settingsChanged(update, 'chatSoundServerOverrides')) this.render();
+    });
   }
 
   private bindHostedStatus(): void {
@@ -154,16 +149,6 @@ export class ServerRailView {
 
   private folderServers(folder: RailFolderNode): SavedServer[] {
     return folder.children.flatMap((child) => connectionStore.findSavedServer(child) ?? []);
-  }
-
-  private setServerNotifications(serverId: string, mode: ChatSoundMode): void {
-    try {
-      settingsStore.setServerChatSoundOverride(serverId, mode);
-    } catch (error) {
-      console.warn('[ServerRailView] Could not save server notifications', error);
-      showErrorToast(t('serverRail.notificationsSaveFailed'));
-    }
-    this.render();
   }
 
   public setHomeBadge(count: number): void {
@@ -762,16 +747,12 @@ export class ServerRailView {
         {
           label: t(mode === 'none' ? 'serverRail.unmute' : 'serverRail.mute'),
           icon: mode === 'none' ? 'notifications_active' : 'notifications_off',
-          onClick: () => this.setServerNotifications(serverId, mode === 'none' ? 'inherit' : 'none'),
+          onClick: () => setServerNotifications(serverId, mode === 'none' ? 'inherit' : 'none'),
         },
         {
           label: t('serverRail.notifications'),
           icon: 'notifications',
-          submenu: NOTIFICATION_MODES.map((option) => ({
-            label: t(option.label),
-            checked: option.mode === mode,
-            onClick: () => this.setServerNotifications(serverId, option.mode),
-          })),
+          submenu: serverNotificationChoices(serverId),
         },
       );
     }

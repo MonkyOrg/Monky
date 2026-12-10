@@ -3104,7 +3104,8 @@
 }
 
 .floating-context-menu .context-menu-trailing,
-.user-context-menu .context-menu-trailing {
+.user-context-menu .context-menu-trailing,
+.server-dropdown-menu .context-menu-trailing {
   margin-left: auto;
   flex-shrink: 0;
 }

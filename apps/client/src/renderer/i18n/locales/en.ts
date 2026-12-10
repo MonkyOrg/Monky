@@ -837,8 +837,8 @@ export const en: TranslationMap = {
   'serverSettings.memberLimitHint': 'This server has {count} member(s) today. Removing a member frees a slot.',
   'serverSettings.memberLimitInvalid': 'Enter a member limit greater than zero.',
   'serverSettings.notificationsSection': 'Message Notifications',
-  'serverSettings.chatSoundLabel': 'Message sound on this server',
-  'serverSettings.chatSoundHint': 'Saved on this device only. Each channel can override this from the channel menu.',
+  'serverSettings.chatRulesSection': 'Messages',
+  'serverSettings.chatRulesSectionDesc': 'Chat rules that apply to every member of this server.',
   'serverSettings.photoDialogTitle': 'Server Picture',
   'serverSettings.photoDialogPrompt': 'Choose an option for the server picture:',
 
