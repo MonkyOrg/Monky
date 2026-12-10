@@ -83,9 +83,9 @@ function eventImages(feed: CommunityFeed, event: ServerEventPublic): string[] {
 function eventActions(feed: CommunityFeed, event: ServerEventPublic) {
   const canStart = canManageEvent(feed.server, event) && event.status === 'scheduled';
   return html`
-    <button class="btn btn-secondary event-more" type="button" data-event-action="menu" aria-label="${t('common.moreOptions')}"><span class="material-symbols-outlined md-18">more_horiz</span></button>
+    <button class="btn btn-secondary event-more" type="button" data-event-action="menu" aria-label="${t('common.moreOptions')}"><span class="material-symbols-outlined md-18" aria-hidden="true">more_horiz</span></button>
     ${event.status === 'scheduled' ? html`<button class="btn ${event.interested ? 'btn-success' : 'btn-secondary'}" type="button" data-event-action="interest" aria-pressed="${event.interested}" title="${t(event.interested ? 'community.notInterested' : 'community.interested')}">${t('community.interested')}</button>` : ''}
-    ${event.status === 'active' ? html`<button class="btn btn-secondary" type="button" data-event-action="copyLink"><span class="material-symbols-outlined md-18">link</span>${t('community.copyLinkShort')}</button>` : ''}
+    ${event.status === 'active' ? html`<button class="btn btn-secondary" type="button" data-event-action="copyLink"><span class="material-symbols-outlined md-18" aria-hidden="true">link</span>${t('community.copyLinkShort')}</button>` : ''}
     ${event.status === 'active' && event.location.kind !== 'external' ? html`<button class="btn btn-success" type="button" data-event-action="join">${t(event.location.kind === 'voice' ? 'community.join' : 'community.openChannel')}</button>` : ''}
     ${canStart ? html`<button class="btn btn-primary" type="button" data-event-action="start">${t('community.start')}</button>` : ''}`;
 }
@@ -229,7 +229,7 @@ export function openEvents(ctx: CommunityContext): void {
     const heading = String(html`<span class="material-symbols-outlined md-24" aria-hidden="true">event</span>${t(count === 1 ? 'community.oneEvent' : 'community.eventCount', { count })}`);
     const items = [
       ...count ? list.map((event) => ({ key: `event:${event.id}`, html: eventCard(feed, event, true) })) : past.loading ? [] : [{ key: 'empty', html: `<div class="community-empty">
-        <span class="material-symbols-outlined">event</span><h2>${t('community.emptyEvents')}</h2><p>${t('community.emptyHint')}</p></div>` }],
+        <span class="material-symbols-outlined" aria-hidden="true">event</span><h2>${t('community.emptyEvents')}</h2><p>${t('community.emptyHint')}</p></div>` }],
       ...history && (past.loading || past.more || past.failed) ? [{ key: 'history-page', html: String(html`
         <div class="event-history-page" data-event-history-page aria-busy="${past.loading}">
           ${past.loading ? trustedHtml(renderLoadingSkeleton('cards', 3)) : ''}
@@ -321,10 +321,10 @@ export function openEvent(ctx: CommunityContext, initial: ServerEventPublic, fre
         ${!loading && (failed || cursor) ? html`<button type="button" class="btn btn-secondary" data-interested-more>${t(failed ? 'community.retry' : 'community.loadMore')}</button>` : ''}
       </section>`;
     const facts = html`<div class="community-event-details-meta">
-      <p><span class="material-symbols-outlined md-18">dns</span>${feed.server.serverDetails?.name ?? ''}</p>
-      <p><span class="material-symbols-outlined md-18">${locationIcon(event.location.kind)}</span>${renderServerEventLocation(event.location.kind, locationName(feed, event))}</p>
-      <p><span class="material-symbols-outlined md-18">group</span>${t('community.interestedCount', { count: event.interestedCount })}</p>
-      ${creator ? html`<p><span class="material-symbols-outlined md-18">person</span>${t('community.createdBy', { name: creator })}</p>` : ''}</div>`;
+      <p><span class="material-symbols-outlined md-18" aria-hidden="true">dns</span>${feed.server.serverDetails?.name ?? ''}</p>
+      <p><span class="material-symbols-outlined md-18" aria-hidden="true">${locationIcon(event.location.kind)}</span>${renderServerEventLocation(event.location.kind, locationName(feed, event))}</p>
+      <p><span class="material-symbols-outlined md-18" aria-hidden="true">group</span>${t('community.interestedCount', { count: event.interestedCount })}</p>
+      ${creator ? html`<p><span class="material-symbols-outlined md-18" aria-hidden="true">person</span>${t('community.createdBy', { name: creator })}</p>` : ''}</div>`;
     modal.content.innerHTML = renderServerEventCard(event, locationName(feed, event), eventImages(feed, event), {
       actions: eventActions(feed, event),
       detail: { tabs, facts, panel: { id: `${tabsId}-details-panel`, labelledBy: `${tabsId}-details`, hidden: tab !== 'details' } },

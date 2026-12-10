@@ -31,6 +31,8 @@ import { dmStore } from './stores/dmStore';
 import { initProfileSync } from './core/profileSync';
 import { forgetAccountData } from './core/accountData';
 import { bindDmNotifications } from './core/dmNotifications';
+import { bindAccessibility } from './core/accessibility';
+import { bindKeyboardNavigation } from './core/keyboardNavigation';
 import { serverStore } from './stores/serverStore';
 import { settingsStore } from './stores/settingsStore';
 import { voiceStore } from './stores/voiceStore';
@@ -221,6 +223,9 @@ class App {
 
   private async init(): Promise<void> {
     initI18n();
+    // For the app's whole life, from the first screen: size, motion, contrast and keyboard movement.
+    bindAccessibility();
+    bindKeyboardNavigation();
 
     // Startup reads that do not depend on each other run together (R-SHELL-14).
     // Prepared QA creates its identity first, so the status is read again after it.

@@ -190,6 +190,34 @@ async function runUserContextMenuSmoke() {
     click('self-mute');
     check(sent.length === 1 && sent[0].payload.isMuted === voice.isMuted, 'In-call manual action sends voice state');
 
+    // Opened from a row with the keyboard (Shift+F10): the focus goes into the
+    // menu, Tab goes round inside it, and Escape gives it back to the row.
+    menu.close();
+    const row = document.createElement('div');
+    row.tabIndex = 0;
+    document.body.appendChild(row);
+    row.focus();
+    menu.open(30, 30, remote, row);
+    await delay();
+    const controls = () => [...document.querySelectorAll('.user-context-menu:not([data-ui-closing]) :is(button:not(:disabled), input:not(:disabled))')]
+      .filter(control => control.getClientRects().length > 0);
+    const press = (key, init = {}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    check(controls().length > 2 && document.activeElement === controls()[0], 'A menu opened from a row takes the focus');
+    press('Tab', { shiftKey: true });
+    check(document.activeElement === controls().at(-1), 'Shift+Tab on its first control goes round to the last');
+    press('Tab');
+    check(document.activeElement === controls()[0], 'Tab on its last control goes round to the first');
+    press('ArrowDown');
+    check(document.activeElement === controls()[0] && controls()[0].type === 'range', 'The volume slider keeps the arrows for the volume');
+    controls()[1].focus();
+    press('ArrowDown');
+    check(document.activeElement === controls()[2], 'The down arrow steps to the next control');
+    press('Escape');
+    await delay();
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])') && document.activeElement === row,
+      'Escape closes the menu and gives the focus back to its row');
+    row.remove();
+
     // "Pedir para ver a partida" (#763): only for someone else, playing, in the
     // same call, not on screen yet, on a server that negotiated the feature.
     const asks = [];

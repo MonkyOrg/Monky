@@ -65,28 +65,28 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
             <div class="chat-create-wrap">
             <button id="btn-attach" type="button" class="chat-attach-btn" title="${attachLabel}"
               aria-label="${attachLabel}"${channel ? ' aria-expanded="false" aria-controls="chat-create-menu"' : ''}>
-              <span class="material-symbols-outlined md-22">add</span>
+              <span class="material-symbols-outlined md-22" aria-hidden="true">add</span>
             </button>
             ${channel ? `<div id="chat-create-menu" class="chat-create-menu" role="menu" hidden>
               <button type="button" role="menuitem" data-chat-create="attachment">
-                <span class="material-symbols-outlined md-20">attach_file</span><span>${t('chat.attachFile')}</span>
+                <span class="material-symbols-outlined md-20" aria-hidden="true">attach_file</span><span>${t('chat.attachFile')}</span>
               </button>
               <button type="button" role="menuitem" data-chat-create="poll">
-                <span class="material-symbols-outlined md-20">poll</span><span>${t('poll.create')}</span>
+                <span class="material-symbols-outlined md-20" aria-hidden="true">poll</span><span>${t('poll.create')}</span>
               </button>
               <button type="button" role="menuitem" data-chat-create="format" class="chat-create-format">
-                <span class="material-symbols-outlined md-20">format_size</span><span>${t('chat.formatting')}</span>
+                <span class="material-symbols-outlined md-20" aria-hidden="true">format_size</span><span>${t('chat.formatting')}</span>
               </button>
             </div>` : ''}</div>
             <input id="chat-file-input" type="file" multiple style="display: none;">
             <button id="btn-emoji" type="button" class="chat-attach-btn" title="${t(channel ? 'chat.emojiPickerTitle' : 'chat.emojiAction')}"
               aria-label="${t(channel ? 'chat.emojiPickerTitle' : 'chat.emojiAction')}" aria-haspopup="dialog">
-              <span class="material-symbols-outlined md-22">mood</span>
+              <span class="material-symbols-outlined md-22" aria-hidden="true">mood</span>
             </button>
             <button id="btn-format" type="button" class="chat-attach-btn" title="${t('chat.formatting')}" aria-label="${t('chat.formatting')}" aria-expanded="false" aria-controls="chat-format-toolbar">
-              <span class="material-symbols-outlined md-22">format_size</span>
+              <span class="material-symbols-outlined md-22" aria-hidden="true">format_size</span>
             </button>
-            <monky-markdown-input id="chat-message-input" class="chat-input-field" placeholder="${escapeHtml(placeholder)}"
+            <monky-markdown-input id="chat-message-input" class="chat-input-field" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(placeholder)}"
               compact-placeholder="${escapeHtml(t('chat.compactInputPlaceholder'))}" ${maxLength > 0 ? `maxlength="${maxLength}"` : ''}></monky-markdown-input>
             <span id="chat-char-counter" class="chat-char-count">0/${maxLength > 0 ? maxLength : '∞'}</span>
             <button type="button" id="btn-send-message" class="btn btn-primary chat-send-btn">

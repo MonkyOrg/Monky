@@ -1,0 +1,44 @@
+/* Accessibility tab (views/settings/tabs/AccessibilityTab.ts): choices and the keyboard's shortcuts. */
+.a11y-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.a11y-choice-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.a11y-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.a11y-shortcut-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.a11y-shortcut-or {
+  margin: 0 2px;
+}
+
+.a11y-shortcut-keys kbd {
+  font-family: var(--font-main);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+  padding: 1px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+}

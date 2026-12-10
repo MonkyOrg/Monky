@@ -10,8 +10,10 @@ import { getAvatarUrl } from '../../utils/avatar';
 import { customStatusDotStyle, renderPresenceTag, visibleCustomStatus } from '../../utils/presenceTag';
 import { LivePulseClock } from '../../utils/livePulse';
 import { renderRoleTags } from '../../utils/roleTags';
-import { renderAudioMuteIndicators } from '../AudioStateIcon';
+import { renderAudioMuteIndicators, audioMuteLabels } from '../AudioStateIcon';
 import { userContextMenu } from '../UserContextMenu';
+import { bindRovingList, menuPointFor } from '../../utils/rovingFocus';
+import { spokenList } from '../../utils/a11y';
 import { t } from '../../i18n';
 import { openMemberMiniapp, renderMiniappMemberIndicators } from '../MiniappMemberIndicator';
 
@@ -31,6 +33,8 @@ export class MemberList {
   private readonly livePulse = new LivePulseClock();
   /** Delegated listeners of the list, bound once per list element. */
   private delegated: { list: HTMLElement; controller: AbortController } | null = null;
+  /** Gives Tab to one member after each render (bindRovingList). */
+  private syncRovingRows: () => void = () => {};
 
   constructor(private readonly host: MemberListHost) {}
 
@@ -46,6 +50,24 @@ export class MemberList {
     const controller = new AbortController();
     this.delegated = { list, controller };
     this.bindMemberListEvents(list, controller.signal);
+    const menuFromKey = (row: HTMLElement, toggle: boolean) => {
+      const member = this.memberOf(row);
+      if (!member) return;
+      const { x, y } = menuPointFor(row);
+      if (toggle) userContextMenu.toggle(x, y, member, row);
+      else userContextMenu.open(x, y, member, row);
+    };
+    this.syncRovingRows = bindRovingList(list, '.member-item[data-user-id]', {
+      signal: controller.signal,
+      onActivate: (row) => menuFromKey(row, true),
+      onMenu: (row) => menuFromKey(row, false),
+    });
+  }
+
+  private memberOf(row: HTMLElement): UserSummary | undefined {
+    const userId = row.dataset.userId;
+    if (!userId) return undefined;
+    return serverStore.knownMembers.get(userId) ?? serverStore.serverDetails?.members.find((u) => u.id === userId);
   }
 
   /** The member list, reconciled by member like the channel tree (R-SHELL-11). */
@@ -112,13 +134,25 @@ export class MemberList {
         .getUserRoles(m.id)
         .filter((r) => !r.isDefault && (canSeeAllBadges || myRoleIds.includes(r.id)));
       const watchLabel = t('main.watchLiveAria', { name: m.nickname });
+      const muteState = { ...voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted };
+      const showMicrophone = inVoice || isServerMuted || isPermissionMuted;
+      const label = spokenList([
+        isLocal ? t('a11y.you', { name: m.nickname }) : m.nickname,
+        m.id === serverStore.ownerId && t('roles.ownerBadge'),
+        m.isBot && 'Bot',
+        statusText,
+        ...audioMuteLabels(muteState, { showMicrophone }),
+        isLive && t('main.sharingScreen'),
+        !effectiveOffline && voiceState?.isCameraOn && t('main.cameraOn'),
+      ]);
 
       return {
         key: `member:${m.id}`,
         html: html`
-        <div class="member-item ${effectiveOffline ? 'member-offline' : ''} ${isReconnecting ? 'reconnecting' : ''}" data-user-id="${m.id}" title="${m.nickname} (${t(isLocal ? 'common.you' : 'main.memberOptionsHint')})">
+        <div class="member-item ${effectiveOffline ? 'member-offline' : ''} ${isReconnecting ? 'reconnecting' : ''}" data-user-id="${m.id}" title="${m.nickname} (${t(isLocal ? 'common.you' : 'main.memberOptionsHint')})"
+          role="listitem" tabindex="-1" aria-label="${label}">
           <div class="member-avatar-wrapper">
-            <img class="member-avatar-img" src="${avatar}" data-fallback="avatar">
+            <img class="member-avatar-img" src="${avatar}" alt="" data-fallback="avatar">
             <span class="status-indicator ${statusClass}"${customStatus && statusClass === 'custom' ? html` style="${customStatusDotStyle(customStatus)}"` : ''} role="img" aria-label="${statusText}"></span>
           </div>
           <div class="member-info">
@@ -128,14 +162,14 @@ export class MemberList {
               ${isLocal ? html`<span class="member-badge-you">${t('common.you')}</span>` : ''}
               ${m.id === serverStore.ownerId ? html`<span class="member-badge-you">${t('roles.ownerBadge')}</span>` : ''}
               ${m.isBot ? html`<span class="member-badge-bot" title="Bot">BOT</span>` : ''}
-              ${isReconnecting ? html`<span class="member-reconnecting-badge" title="${t('main.reconnectingTitle')}"><span class="material-symbols-outlined md-14 spin">sync</span></span>` : ''}
+              ${isReconnecting ? html`<span class="member-reconnecting-badge" title="${t('main.reconnectingTitle')}"><span class="material-symbols-outlined md-14 spin" aria-hidden="true">sync</span></span>` : ''}
               ${isLive ? (isLocal || !vm
                 ? html`<span class="member-live-badge"${livePulseStyle} title="${t('main.sharingScreen')}">LIVE</span>`
                 : html`<button type="button" class="member-live-badge"${livePulseStyle} data-watch-live="${vm.user.sessionId || vm.user.id}"
                     title="${watchLabel}" aria-label="${watchLabel}">LIVE</button>`) : ''}
-              ${(!effectiveOffline && voiceState?.isCameraOn) ? html`<span class="material-symbols-outlined md-14 member-cam-icon" title="${t('main.cameraOn')}">videocam</span>` : ''}
+              ${(!effectiveOffline && voiceState?.isCameraOn) ? html`<span class="material-symbols-outlined md-14 member-cam-icon" title="${t('main.cameraOn')}" role="img" aria-label="${t('main.cameraOn')}">videocam</span>` : ''}
               ${!effectiveOffline && voiceState ? trustedHtml(renderMiniappMemberIndicators(m.id, voiceState.channelId)) : ''}
-              ${trustedHtml(renderAudioMuteIndicators({ ...voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted }, { showMicrophone: inVoice || isServerMuted || isPermissionMuted }))}
+              ${trustedHtml(renderAudioMuteIndicators(muteState, { showMicrophone }))}
             </div>
             ${trustedHtml(renderRoleTags(userRoles, SIDEBAR_ROLE_TAGS))}
             <span class="member-subtext"${customStatus?.text ? html` title="${customStatus.text}"` : ''}>${statusText}</span>
@@ -160,6 +194,7 @@ export class MemberList {
         itemKeys: ['data-user-id'],
         fallback: () => listEl,
       });
+      this.syncRovingRows();
       this.livePulse.retain(liveMembers);
     }
   }
@@ -167,17 +202,14 @@ export class MemberList {
   private bindMemberListEvents(list: HTMLElement, signal: AbortSignal): void {
     const memberAt = (target: EventTarget | null) => {
       const item = target instanceof Element ? target.closest<HTMLElement>('.member-item[data-user-id]') : null;
-      const userId = item?.dataset.userId;
-      const member = userId
-        ? serverStore.knownMembers.get(userId) ?? serverStore.serverDetails?.members.find((u) => u.id === userId)
-        : undefined;
+      const member = item ? this.memberOf(item) : undefined;
       return item && member ? { item, member } : null;
     };
     list.addEventListener('contextmenu', (event) => {
       const target = memberAt(event.target);
       if (!target) return;
       event.preventDefault();
-      userContextMenu.open(event.clientX, event.clientY, target.member);
+      userContextMenu.open(event.clientX, event.clientY, target.member, target.item);
     }, { signal });
     list.addEventListener('click', (event) => {
       const miniapp = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-member-miniapp]') : null;

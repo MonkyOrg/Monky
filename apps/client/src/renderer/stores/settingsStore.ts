@@ -27,6 +27,7 @@ import {
   type AudioOutputCategory, type AudioOutputDevices, type NoiseSuppressionMode,
 } from '../utils/audioPreferences';
 import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
+import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '../utils/accessibilityPreferences';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
@@ -121,6 +122,7 @@ function savedSettings(store: SettingsStore) {
     chatMessageSoundEnabled: store.chatMessageSoundEnabled,
     chatMessageSoundMentionsOnly: store.chatMessageSoundMentionsOnly,
     hapticsEnabled: store.hapticsEnabled,
+    accessibility: store.accessibility,
     updateBetaChannel: store.updateBetaChannel,
     minimizeToTrayOnClose: store.minimizeToTrayOnClose,
     askShutdownOnLastLeave: store.askShutdownOnLastLeave,
@@ -337,6 +339,8 @@ export class SettingsStore {
   public chatMessageSoundEnabled: boolean = true; // play a cue when a chat message arrives (#152)
   public chatMessageSoundMentionsOnly: boolean = false; // only play the cue when you are mentioned (#153)
   public hapticsEnabled: boolean = true; // controls reply to the touch on phones (utils/haptics)
+  /** Interface size, motion, contrast and what screen readers are told (Accessibility tab). */
+  public accessibility: AccessibilityPreferences = { ...DEFAULT_ACCESSIBILITY };
   public updateBetaChannel: boolean = false; // opt into receiving beta (pre-release) updates
   public minimizeToTrayOnClose: boolean = true; // minimize to tray when closing window (#256)
   // Ask whether to shut the local server down when its owner is the last one
@@ -460,6 +464,7 @@ export class SettingsStore {
     this.mediaDeviceLabels = {};
     this.overlayHideStagePreviews = false;
     this.overlayHideInactiveParticipants = false;
+    this.accessibility = { ...DEFAULT_ACCESSIBILITY };
     if (typeof localStorage === 'undefined') return;
     try {
       const raw = this.settingsText();
@@ -509,6 +514,7 @@ export class SettingsStore {
         this.advancedAudioOutputs = parsed.advancedAudioOutputs === true;
         this.audioOutputDevices = restoreAudioOutputDevices(parsed.audioOutputDevices);
         this.mediaDeviceLabels = restoreMediaDeviceLabels(parsed.mediaDeviceLabels);
+        this.accessibility = restoreAccessibility(parsed.accessibility);
         if (typeof this.soundboardFolderPath !== 'string') {
           this.soundboardFolderPath = '';
         }
@@ -1097,6 +1103,12 @@ export class SettingsStore {
       console.warn('[SettingsStore] Custom quality values adjusted to supported limits.');
       this.customProfile = normalized;
     }
+  }
+
+  /** Changes some Accessibility settings and saves them; values out of range fall back to their defaults. */
+  public setAccessibility(change: Partial<AccessibilityPreferences>): void {
+    this.accessibility = restoreAccessibility({ ...this.accessibility, ...change });
+    this.save();
   }
 
   /**

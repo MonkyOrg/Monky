@@ -103,7 +103,7 @@ const api: PlatformApi = {
     browserScreenPicker: false, screenEncoderChoice: true,
     localExecution: true, botScreens: true, directMessages: true, mediaFolders: true, mediaFolderPicker: true, botSoundDownloads: true, folderDownloads: true,
     durableIdentity: true, plainRemoteServers: true,
-    miniappBrowser: true, discordWeb: true,
+    miniappBrowser: true, discordWeb: true, interfaceZoom: true,
   },
   nativeScreenCommand: command => {
     if (command?.action === 'watch') prepareNativeAudio();
@@ -287,9 +287,12 @@ const api: PlatformApi = {
   maximize: () => invoke('window:maximize'),
   toggleMaximize: () => invoke('window:toggle-maximize'),
   setWindowInServer: inServer => invoke('window:set-in-server', inServer),
+  setWindowZoom: factor => invoke('window:set-zoom', factor),
   fitHomeWindowToContent: contentHeight => invoke('window:fit-home-content', contentHeight),
   close: () => invoke('window:close'),
   getAppVersion: () => invoke('app:get-version'),
+  getScreenReaderActive: () => invoke('app:screen-reader-active'),
+  onScreenReaderChanged: callback => subscribe('app:screen-reader-changed', callback),
   signalRendererReady: () => {
     send(APP_RENDERER_READY);
     void invoke(CRASH_RECOVERY_IPC.ready).catch((error: unknown) => {

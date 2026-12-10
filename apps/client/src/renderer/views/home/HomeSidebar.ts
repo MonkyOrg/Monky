@@ -48,7 +48,7 @@ export class HomeSidebar {
         </button>
         <section class="home-dm-section" aria-labelledby="home-dm-heading">
           <div class="home-section-heading" id="home-dm-heading">${t('home.directMessages')}</div>
-          <div id="home-dm-list" class="home-dm-list" role="list">
+          <div id="home-dm-list" class="home-dm-list"${this.conversations.length ? ' role="list"' : ''}>
             ${this.conversations.length ? this.conversations.map((conversation) => this.renderItem(conversation)).join('') : this.loading
               ? renderLoadingSkeleton('lines', 3) : `
               <div class="home-dm-empty" role="status">

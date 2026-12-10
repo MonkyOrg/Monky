@@ -116,15 +116,15 @@ export class ChatView implements ChatContext {
       <div class="chat-container">
         <div id="chat-drop-overlay" class="chat-drop-overlay">
           <div class="drop-inner">
-            <span class="material-symbols-outlined" style="font-size: 48px;">upload_file</span>
+            <span class="material-symbols-outlined" style="font-size: 48px;" aria-hidden="true">upload_file</span>
             <div class="drop-title">${t('chat.dropTitle')}</div>
             <div class="drop-sub">${t('chat.dropSubtitle')}</div>
           </div>
         </div>
         <div class="content-header">
           <div class="channel-title-container">
-            ${channel?.forumId ? `<button type="button" class="btn btn-secondary" id="chat-forum-back" aria-label="${t('forum.back')}" title="${t('forum.back')}"><span class="material-symbols-outlined md-20">close</span></button>` : ''}
-            <span class="material-symbols-outlined md-18" style="color: var(--text-muted);">${isVoiceChannel ? 'volume_up' : 'tag'}</span>
+            ${channel?.forumId ? `<button type="button" class="btn btn-secondary" id="chat-forum-back" aria-label="${t('forum.back')}" title="${t('forum.back')}"><span class="material-symbols-outlined md-20" aria-hidden="true">close</span></button>` : ''}
+            <span class="material-symbols-outlined md-18" style="color: var(--text-muted);" aria-hidden="true">${isVoiceChannel ? 'volume_up' : 'tag'}</span>
             <span class="channel-title">${escapeHtml(channelName)}</span>
           </div>
           <div class="header-status-badge">${t(isVoiceChannel ? 'chat.voiceChannelBadge' : 'chat.textChannelBadge')}</div>

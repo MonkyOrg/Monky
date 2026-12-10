@@ -49,12 +49,12 @@ export class VoiceVideoTab {
       <!-- Audio Inputs -->
       <div class="form-group">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">mic</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">mic</span>
           ${t('settings.microphone')}
         </label>
         <div class="microphone-select-row">
           <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
-          <div class="voice-video-device-control" data-device-control hidden><select id="select-mic">
+          <div class="voice-video-device-control" data-device-control hidden><select id="select-mic" aria-label="${escapeHtml(t('settings.microphone'))}">
             <option value="">${t('settings.loadingMics')}</option>
           </select></div>
           <button id="btn-microphone-test" type="button" class="btn btn-secondary microphone-test-button" aria-pressed="false" aria-describedby="microphone-test-hint microphone-test-unavailable microphone-test-status"${microphoneTestAvailable() ? '' : ' disabled'}>
@@ -74,7 +74,7 @@ export class VoiceVideoTab {
       <!-- Input Mode Selector (#186); push-to-talk needs the desktop (#858) -->
       <div data-settings-section="input-mode" data-settings-label="${escapeHtml(t('settings.inputMode'))}" class="form-group" style="margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">keyboard_voice</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard_voice</span>
           ${t('settings.inputMode')}
         </label>
         <div class="input-mode-cards" role="group" aria-label="${t('settings.inputMode')}">
@@ -100,7 +100,7 @@ export class VoiceVideoTab {
       <!-- VAD Sensitivity Container -->
       <div id="container-vad-settings" data-settings-section="sensitivity" data-settings-label="${escapeHtml(t('settings.vadLabel'))}" class="form-group" style="display: ${settingsStore.inputMode === 'voice_activity' ? 'block' : 'none'};">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">tune</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">tune</span>
           <span id="vad-label-text">${t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionMeterLabel' : 'settings.vadLabel')}</span>
         </label>
         <div class="vad-level-slider">
@@ -120,7 +120,7 @@ export class VoiceVideoTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-weight: 600;">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">keyboard</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard</span>
                 ${t('settings.pttShortcut')}
               </label>
               <div id="ptt-key-desc" style="font-size: 11px; color: var(--text-muted);">
@@ -142,7 +142,7 @@ export class VoiceVideoTab {
         <div class="form-group" style="margin-bottom: 10px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
             <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 0;">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">timer</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">timer</span>
               ${t('settings.pttReleaseDelay')}
             </label>
             <span id="ptt-delay-value" style="font-size: 11px; font-weight: 700; color: var(--accent-primary);">
@@ -160,7 +160,7 @@ export class VoiceVideoTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-ptt-sound">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">volume_up</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_up</span>
                 ${t('settings.pttSoundCue')}
               </label>
               <div style="font-size: 11px; color: var(--text-muted);">
@@ -180,11 +180,11 @@ export class VoiceVideoTab {
       <!-- Audio Outputs -->
       <div class="form-group" id="group-speaker" data-settings-section="output-device" data-settings-label="${escapeHtml(t('audioOutputs.general'))}">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">headphones</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">headphones</span>
           ${t('audioOutputs.general')}
         </label>
         <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
-        <div class="voice-video-device-control" data-device-control hidden><select id="select-speaker">
+        <div class="voice-video-device-control" data-device-control hidden><select id="select-speaker" aria-label="${escapeHtml(t('audioOutputs.general'))}">
           <option value="">${t('settings.loadingOutputs')}</option>
         </select></div>
         <div id="speaker-device-status" class="audio-device-status" role="status"></div>
@@ -195,11 +195,11 @@ export class VoiceVideoTab {
       <!-- Camera Inputs -->
       <div class="form-group" id="group-camera" data-settings-section="camera" data-settings-label="${escapeHtml(t('settings.camera'))}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">videocam</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">videocam</span>
           ${t('settings.camera')}
         </label>
         <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
-        <div class="voice-video-device-control" data-device-control hidden><select id="select-cam">
+        <div class="voice-video-device-control" data-device-control hidden><select id="select-cam" aria-label="${escapeHtml(t('settings.camera'))}">
           <option value="">${t('settings.loadingCameras')}</option>
         </select></div>
         <div id="camera-device-status" class="audio-device-status" role="status"></div>

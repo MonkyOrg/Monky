@@ -182,7 +182,7 @@ export class CallNotices {
     if (isSelfSharing && this.host.contentView() !== 'stage') {
       parts.push(`
         <div class="screenshare-notice screenshare-notice--self">
-          <span class="material-symbols-outlined md-16 screenshare-notice-icon">screen_share</span>
+          <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">screen_share</span>
           <span class="screenshare-notice-text">${t('main.screenShareSelfNotice')}</span>
           <button id="screenshare-self-stop-btn" class="screenshare-notice-btn screenshare-notice-btn--danger"
             aria-haspopup="${selfShareCount > 1 ? 'menu' : 'false'}">${t('screenShare.stopSharing')}</button>
@@ -193,7 +193,7 @@ export class CallNotices {
     if (watchedScreens.length > 0 && !floating && this.host.contentView() !== 'stage') {
       parts.push(`
         <div class="screenshare-notice screenshare-notice--self screenshare-notice--stacked">
-          <span class="material-symbols-outlined md-16 screenshare-notice-icon">visibility</span>
+          <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">visibility</span>
           <span class="screenshare-notice-text">${t('main.screenShareWatchingNotice')}</span>
           <div class="screenshare-notice-actions">
             <button type="button" id="screenshare-viewer-stage-btn" class="screenshare-notice-btn">${t('main.screenShareBackToStage')}</button>
@@ -221,7 +221,7 @@ export class CallNotices {
       const single = sharers.length === 1;
       parts.push(`
         <div class="screenshare-notice">
-          <span class="material-symbols-outlined md-16 screenshare-notice-icon">screen_share</span>
+          <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">screen_share</span>
           <span class="screenshare-notice-text" title="${label}">${label}</span>
           <button id="screenshare-notice-btn" class="screenshare-notice-btn">${single ? t('main.screenShareWatch') : t('main.screenShareGoToStage')}</button>
         </div>
@@ -385,7 +385,7 @@ export class CallNotices {
 
     slot.innerHTML = `
       <div class="screenshare-notice screenshare-notice--self">
-        <span class="material-symbols-outlined md-16 screenshare-notice-icon">picture_in_picture_alt</span>
+        <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">picture_in_picture_alt</span>
         <span class="screenshare-notice-text">${t('overlay.overlayActive')}</span>
         <button id="overlay-notice-stop-btn" class="screenshare-notice-btn screenshare-notice-btn--danger">${t('overlay.stopOverlayBtn')}</button>
       </div>

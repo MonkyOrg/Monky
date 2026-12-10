@@ -4,7 +4,7 @@ import { html, type SafeHtml } from '../../utils/html';
 
 /** The lock badge of an activity only some members can see. */
 export function privateBadge(): SafeHtml {
-  return html`<span class="community-private-badge"><span class="material-symbols-outlined md-16">lock</span>${t('audience.privateBadge')}</span>`;
+  return html`<span class="community-private-badge"><span class="material-symbols-outlined md-16" aria-hidden="true">lock</span>${t('audience.privateBadge')}</span>`;
 }
 
 /** The icon of where an event takes place: a voice channel, a text channel or somewhere else. */
@@ -40,10 +40,10 @@ export function renderLiveItemCard(card: LiveItemCard): SafeHtml {
       <p>${card.summary}</p>
     </div>
     <footer class="community-event-footer">
-      <span class="community-event-location"><span class="material-symbols-outlined md-16">tag</span>${card.channel}</span>
+      <span class="community-event-location"><span class="material-symbols-outlined md-16" aria-hidden="true">tag</span>${card.channel}</span>
       <div class="community-actions">
         ${card.menu ? html`<button type="button" class="btn btn-secondary event-more" data-live-action-menu="${card.menu}"
-          aria-haspopup="menu" aria-label="${t('common.moreOptions')}"><span class="material-symbols-outlined md-18">more_horiz</span></button>` : ''}
+          aria-haspopup="menu" aria-label="${t('common.moreOptions')}"><span class="material-symbols-outlined md-18" aria-hidden="true">more_horiz</span></button>` : ''}
         <button type="button" class="btn btn-primary" ${card.open}="${card.id}">${t('community.open')}</button>
       </div>
     </footer>

@@ -12,6 +12,7 @@ import { networkClient, type ConnectionStatus } from './NetworkClient';
 import { isForegroundEvent } from './sessionRouting';
 import { soundEffects } from './SoundEffects';
 import { chatMessageNotice, mentionsMember } from './chatNotificationPolicy';
+import { announceChatMessage } from './screenReaderAnnouncements';
 import { chatStore } from '../stores/chatStore';
 import { serverStore } from '../stores/serverStore';
 import { settingsStore } from '../stores/settingsStore';
@@ -52,6 +53,7 @@ export function bindChatEvents(host: ChatEventsHost): () => void {
         viewing: foreground && host.isViewingTextChannel(message.channelId),
       });
       if (notice.sound) soundEffects.play('chat_message');
+      announceChatMessage(message, { viewing: foreground && host.isViewingTextChannel(message.channelId) && document.hasFocus(), isMention });
       if (notice.unread) chatStore.markUnread(message.channelId);
       if (notice.mention === 'read') networkClient.send(MessageType.CHAT_MENTIONS_READ, { channelId: message.channelId });
       else if (notice.mention === 'badge') chatStore.markMention(message.channelId);

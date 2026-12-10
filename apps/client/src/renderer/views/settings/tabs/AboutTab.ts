@@ -29,7 +29,7 @@ export class AboutTab {
       <!-- Updates -->
       <div class="form-group" style="margin-bottom: 16px;">
         <label data-settings-section="updates" data-settings-label="${escapeHtml(t('settings.updatesSection'))}" style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">system_update</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">system_update</span>
           ${t('settings.updatesSection')}
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
@@ -40,20 +40,20 @@ export class AboutTab {
             <div id="settings-update-status" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;"></div>
           </div>
           <button id="btn-check-updates" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;"${lockedAttributes('autoUpdate', 'appUpdates')}>
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">refresh</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">refresh</span>
             ${t('settings.checkUpdates')}${lockedBadge('autoUpdate')}
           </button>
         </div>
         <div style="margin-top: 8px;">
           <button id="btn-view-changelog" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px; color: var(--accent-primary);">new_releases</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px; color: var(--accent-primary);" aria-hidden="true">new_releases</span>
             ${t('settings.viewChangelog')}
           </button>
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('autoUpdate', 'appUpdates')}>
           <div>
             <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-update-beta">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">science</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">science</span>
               ${t('settings.betaChannel')}${lockedBadge('autoUpdate')}
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -65,7 +65,7 @@ export class AboutTab {
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('autoStart', 'autoStart')}>
           <div>
             <label data-settings-section="auto-start" data-settings-label="${escapeHtml(t('settings.autoStart'))}" style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-auto-start">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">power_settings_new</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">power_settings_new</span>
               ${t('settings.autoStart')}${lockedBadge('autoStart')}
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -79,7 +79,7 @@ export class AboutTab {
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('tray', 'tray')}>
           <div>
             <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-minimize-to-tray">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">dock_to_bottom</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">dock_to_bottom</span>
               ${t('settings.minimizeToTray')}${lockedBadge('tray')}
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -91,7 +91,7 @@ export class AboutTab {
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('hostServer', 'hostServer')}>
           <div>
             <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-ask-shutdown">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">dns</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">dns</span>
               ${t('settings.askShutdownOnLastLeave')}${lockedBadge('hostServer')}
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -103,7 +103,7 @@ export class AboutTab {
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('hostServer', 'hostServer')}>
           <div>
             <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-warn-hosted-reach">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">vpn_lock</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">vpn_lock</span>
               ${t('settings.warnHostedServerReach')}${lockedBadge('hostServer')}
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -128,7 +128,7 @@ export class AboutTab {
       <!-- Community -->
       <div data-settings-section="community" data-settings-label="${escapeHtml(t('settings.communitySection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">forum</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">forum</span>
           ${t('settings.communitySection')}
         </label>
         <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 11px;">
@@ -136,19 +136,19 @@ export class AboutTab {
         </small>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button id="btn-support-project" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--warning); border-color: color-mix(in srgb, var(--warning) 40%, transparent); background: color-mix(in srgb, var(--warning) 8%, transparent);">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px; color: var(--warning);">coffee</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px; color: var(--warning);" aria-hidden="true">coffee</span>
             ${t('settings.supportProject')}
           </button>
           <button id="btn-suggest-idea" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">lightbulb</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">lightbulb</span>
             ${t('settings.suggestIdea')}
           </button>
           <button id="btn-vote-ideas" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">how_to_vote</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">how_to_vote</span>
             ${t('settings.voteIdeas')}
           </button>
           <button id="btn-report-bug" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">bug_report</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">bug_report</span>
             ${t('settings.reportBug')}
           </button>
         </div>

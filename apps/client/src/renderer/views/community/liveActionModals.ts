@@ -106,7 +106,7 @@ export function openActions(ctx: CommunityContext): void {
         channel: channel(form.channelId), private: form.audience.visibility === 'private',
       })) })),
     ] : [{ key: 'empty', html: `<div class="community-empty live-action-empty">
-      <span class="material-symbols-outlined">bolt</span>
+      <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
       <h2>${t('community.emptyActions')}</h2>
       <p>${t('community.emptyActionsHint')}</p>
     </div>` }];
@@ -189,10 +189,10 @@ function openCreateLiveAction(ctx: CommunityContext): void {
     </select></label>
     <div class="live-action-type-grid">
       ${canPoll ? html`<button type="button" class="live-action-type-card" data-live-action-type="poll">
-        <span class="material-symbols-outlined">poll</span><strong>${t('liveAction.poll')}</strong>
+        <span class="material-symbols-outlined" aria-hidden="true">poll</span><strong>${t('liveAction.poll')}</strong>
         <small>${t('liveAction.pollHint')}</small></button>` : ''}
       ${canForm ? html`<button type="button" class="live-action-type-card" data-live-action-type="form">
-        <span class="material-symbols-outlined">dynamic_form</span><strong>${t('liveAction.form')}</strong>
+        <span class="material-symbols-outlined" aria-hidden="true">dynamic_form</span><strong>${t('liveAction.form')}</strong>
         <small>${t('liveAction.formHint')}</small></button>` : ''}
     </div>`);
   if (channels.length === 0) modal.fail(t('liveAction.noChannels'));

@@ -1,3 +1,4 @@
+import { onReducedMotionChange, prefersReducedMotion } from '../utils/motionPreference';
 const glyphSelector = ':scope > .audio-state-icon, :scope > .material-symbols-outlined';
 
 /** Observe only the footer controls, including changes made by native shortcuts. */
@@ -23,7 +24,6 @@ function bindControlGlyphMotion(
   controls: HTMLButtonElement[],
   dynamic?: { root: HTMLElement; selector: string },
 ): () => void {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const motions = new Map<HTMLButtonElement, { animations: Animation[]; decoration?: HTMLElement }>();
   const unbind = new Map<HTMLButtonElement, () => void>();
   const signature = (button: HTMLButtonElement) => [
@@ -50,7 +50,7 @@ function bindControlGlyphMotion(
     cancel(button);
     const glyph = button.querySelector<HTMLElement>(glyphSelector);
     // A locked control (#858) suggests no action: no hover or press motion.
-    if (reducedMotion.matches || button.disabled || button.hidden || button.style.display === 'none'
+    if (prefersReducedMotion() || button.disabled || button.hidden || button.style.display === 'none'
       || !button.isConnected || !glyph || button.hasAttribute('data-desktop-only')) return;
     const motion: { animations: Animation[]; decoration?: HTMLElement } = { animations: [] };
     motions.set(button, motion);
@@ -140,13 +140,12 @@ function bindControlGlyphMotion(
     if (!dynamic) observer.observe(button, observation);
   }
   if (dynamic) observer.observe(dynamic.root, observation);
-  const stopMotion = () => {
-    if (reducedMotion.matches) controls.forEach(cancel);
-  };
-  reducedMotion.addEventListener('change', stopMotion);
+  const offReducedMotion = onReducedMotionChange(reduced => {
+    if (reduced) controls.forEach(cancel);
+  });
   return () => {
     observer.disconnect();
-    reducedMotion.removeEventListener('change', stopMotion);
+    offReducedMotion();
     unbind.forEach((off) => off());
     unbind.clear();
     controls.forEach(cancel);

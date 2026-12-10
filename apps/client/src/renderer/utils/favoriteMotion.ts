@@ -1,3 +1,4 @@
+import { onReducedMotionChange, prefersReducedMotion } from './motionPreference';
 interface MotionRect {
   left: number;
   top: number;
@@ -52,9 +53,9 @@ export class FavoriteListMotion {
   private generation = 0;
 
   public update(root: HTMLElement, selector: string, change: () => void, kind: FavoriteMotionKind | false = 'reorder'): void {
-    const reduced = kind ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const animate = !!kind && !prefersReducedMotion();
     const continuing = this.root === root && this.animations.size > 0;
-    const before = reduced && !reduced.matches ? this.measure(root, selector) : [];
+    const before = animate ? this.measure(root, selector) : [];
     if (before.length && this.root === root) {
       for (const ghost of this.ghosts) {
         before.push({
@@ -66,7 +67,7 @@ export class FavoriteListMotion {
     // Read the current visual positions before cancelling an interrupted FLIP.
     this.cancel();
     change();
-    if (!reduced || reduced.matches || !root.isConnected || !before.length) return;
+    if (!animate || !root.isConnected || !before.length) return;
 
     const after = this.measure(root, selector);
     const previous = new Map<string | null, MotionItem[]>();
@@ -99,7 +100,7 @@ export class FavoriteListMotion {
     for (const entries of previous.values()) {
       for (const item of entries) this.leave(item, intersect(item.clip, bounds), root);
     }
-    if (this.animations.size) this.watch(root, targets, reduced);
+    if (this.animations.size) this.watch(root, targets);
     else this.cancel();
   }
 
@@ -223,7 +224,7 @@ export class FavoriteListMotion {
     });
   }
 
-  private watch(root: HTMLElement, targets: Set<HTMLElement>, reduced: MediaQueryList): void {
+  private watch(root: HTMLElement, targets: Set<HTMLElement>): void {
     const generation = this.generation;
     const bounds = root.getBoundingClientRect();
     const geometry = new Map(Array.from(targets, element => [element, {
@@ -239,7 +240,7 @@ export class FavoriteListMotion {
     const stopIfChanged = () => {
       if (generation !== this.generation) return;
       const rect = root.getBoundingClientRect();
-      if (!root.isConnected || !root.checkVisibility({ checkVisibilityCSS: true }) || reduced.matches
+      if (!root.isConnected || !root.checkVisibility({ checkVisibilityCSS: true }) || prefersReducedMotion()
         || Math.abs(rect.left - bounds.left) > 0.5 || Math.abs(rect.top - bounds.top) > 0.5
         || Math.abs(rect.width - bounds.width) > 0.5 || Math.abs(rect.height - bounds.height) > 0.5
         || Array.from(geometry).some(([element, old]) => !root.contains(element)
@@ -258,13 +259,13 @@ export class FavoriteListMotion {
     targets.forEach(element => resize.observe(element));
     document.addEventListener('scroll', stopIfChanged, true);
     window.addEventListener('resize', stopIfChanged);
-    reduced.addEventListener('change', stopIfChanged);
+    const offReducedMotion = onReducedMotionChange(stopIfChanged);
     this.unwatch = () => {
       mutations.disconnect();
       resize.disconnect();
       document.removeEventListener('scroll', stopIfChanged, true);
       window.removeEventListener('resize', stopIfChanged);
-      reduced.removeEventListener('change', stopIfChanged);
+      offReducedMotion();
     };
   }
 }

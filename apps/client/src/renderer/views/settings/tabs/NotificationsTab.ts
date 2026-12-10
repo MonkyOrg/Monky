@@ -30,7 +30,7 @@ export class NotificationsTab {
       <!-- Chat Notifications -->
       <div data-settings-section="chat-notifications" data-settings-label="${escapeHtml(t('settings.chatNotifications'))}" class="form-group" style="margin-bottom: 16px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">chat</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">chat</span>
           ${t('settings.chatNotifications')}
         </label>
         <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
@@ -40,7 +40,7 @@ export class NotificationsTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-chat-sound">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">notifications_active</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">notifications_active</span>
                 ${t('settings.chatSoundEnabled')}
               </label>
               <div style="font-size: 11px; color: var(--text-muted);">
@@ -54,7 +54,7 @@ export class NotificationsTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-chat-sound-mentions">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">alternate_email</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">alternate_email</span>
                 ${t('settings.chatSoundMentionsOnly')}
               </label>
               <div style="font-size: 11px; color: var(--text-muted);">
@@ -72,7 +72,7 @@ export class NotificationsTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-voice-attention">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">notifications_active</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">notifications_active</span>
                 ${t('settings.voiceAttentionEnabled')}
               </label>
               <div style="font-size: 11px; color: var(--text-muted);">
@@ -91,7 +91,7 @@ export class NotificationsTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-haptics">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">vibration</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">vibration</span>
                 ${t('settings.haptics')}
               </label>
               <div style="font-size: 11px; color: var(--text-muted);">
@@ -109,14 +109,14 @@ export class NotificationsTab {
       <!-- Custom Sounds -->
       <div data-settings-section="custom-sounds" data-settings-label="${escapeHtml(t('settings.customSounds'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">music_note</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">music_note</span>
           ${t('settings.customSounds')}
         </label>
         <div id="custom-sounds-list" style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;">
           ${this.getCustomSoundsHtml()}
         </div>
         <button id="btn-reset-all-sounds" class="btn btn-secondary" style="margin-top: 8px; font-size: 11px; padding: 4px 10px;">
-          <span class="material-symbols-outlined md-14" style="margin-right: 4px;">restart_alt</span>
+          <span class="material-symbols-outlined md-14" style="margin-right: 4px;" aria-hidden="true">restart_alt</span>
           ${t('settings.resetAllSounds')}
         </button>
       </div>
@@ -129,7 +129,7 @@ export class NotificationsTab {
     return `
       <div data-settings-section="server-sound-pack" data-settings-label="${escapeHtml(t('settings.serverSoundPack'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">graphic_eq</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">graphic_eq</span>
           ${escapeHtml(t('settings.serverSoundPack'))}
         </label>
         <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px; margin-bottom: 8px;">
@@ -202,13 +202,13 @@ export class NotificationsTab {
           ${isCustom ? `<span style="font-size: 10px; color: var(--accent-primary);">${t('settings.customBadge')}</span>` : ''}
           <span data-server-sound-badge="${key}" style="font-size: 10px; color: var(--text-muted);" ${isCustom || !serverSoundPack.soundUrl(key) ? 'hidden' : ''}>${t('settings.serverSoundBadge')}</span>
           <button class="btn-sound-preview btn btn-secondary" data-sound-key="${key}" style="font-size: 10px; padding: 2px 8px;" title="${t('settings.playSound')}">
-            <span class="material-symbols-outlined md-14">play_arrow</span>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">play_arrow</span>
           </button>
           <button class="btn-sound-change btn btn-secondary" data-sound-key="${key}" style="font-size: 10px; padding: 2px 8px;" title="${t('settings.changeSound')}">
-            <span class="material-symbols-outlined md-14">folder_open</span>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">folder_open</span>
           </button>
           ${isCustom ? `<button class="btn-sound-reset btn btn-secondary" data-sound-key="${key}" style="font-size: 10px; padding: 2px 8px;" title="${t('settings.resetSound')}">
-            <span class="material-symbols-outlined md-14">restart_alt</span>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">restart_alt</span>
           </button>` : ''}
         </div>`;
     }).join('');

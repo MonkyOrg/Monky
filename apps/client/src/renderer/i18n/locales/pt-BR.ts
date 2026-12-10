@@ -11,6 +11,7 @@ import { botStoragePtBR } from './botStorage';
 import { messageSearchPtBR } from '../messageSearch';
 import { browserHomePtBR } from './browserHome';
 import { discordWebPtBR } from './discordWeb';
+import { accessibilityPtBR } from './accessibility';
 import { automationPtBR } from './automation';
 
 export const ptBR = {
@@ -80,6 +81,7 @@ export const ptBR = {
   'desktopOnly.feature.miniappBrowser': 'Navegador pessoal de miniapps',
   ...browserHomePtBR,
   ...discordWebPtBR,
+  ...accessibilityPtBR,
   'browser.opened': 'O navegador está embutido aqui. O site continua sendo transmitido enquanto esta view está oculta.',
   'browser.broadcasting': 'Transmitindo este site para a sala. Todos veem o que você digitar ou abrir. Só você controla.',
   'browser.broadcastStarting': 'Iniciando a transmissão do site. A navegação será habilitada após a confirmação da publicação.',

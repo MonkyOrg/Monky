@@ -93,14 +93,14 @@ export class LinkPreviewService {
     const isEmbed = Boolean(preview.embedType && preview.embedUrl);
     const faviconHtml = preview.favicon
       ? `<img class="chat-link-preview-favicon" src="${escapeHtml(preview.favicon)}" alt="" loading="lazy">`
-      : `<span class="material-symbols-outlined md-16">${isEmbed ? 'play_circle' : 'public'}</span>`;
+      : `<span class="material-symbols-outlined md-16" aria-hidden="true">${isEmbed ? 'play_circle' : 'public'}</span>`;
     const thumbHtml = preview.image
       ? `
         <div class="chat-link-preview-media">
           <img class="chat-link-preview-thumb" src="${escapeHtml(preview.image)}" alt="" loading="lazy">
           ${isEmbed ? `
             <div class="chat-link-preview-play-overlay">
-              <span class="material-symbols-outlined">play_circle</span>
+              <span class="material-symbols-outlined" aria-hidden="true">play_circle</span>
             </div>
           ` : ''}
         </div>
@@ -238,7 +238,7 @@ export class LinkPreviewService {
       const iconWrap = favicon.parentElement;
       if (!iconWrap) return;
       iconWrap.classList.add('chat-link-preview-site-icon--fallback');
-      iconWrap.innerHTML = '<span class="material-symbols-outlined md-16">public</span>';
+      iconWrap.innerHTML = '<span class="material-symbols-outlined md-16" aria-hidden="true">public</span>';
     });
 
     const thumb = slot.querySelector<HTMLImageElement>('.chat-link-preview-thumb');

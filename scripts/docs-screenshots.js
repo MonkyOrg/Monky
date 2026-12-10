@@ -83,8 +83,8 @@ async function freePort() {
 
 async function makeRunDirectory() {
   const runId = randomUUID();
-  // The client only accepts a QA configuration from `<scenario>-<runId>` inside .qa/runs.
-  const root = path.join(repoRoot, '.qa', 'runs', `server-settings-${runId}`);
+  // The client only accepts a QA configuration from the directory named after its run inside .qa/runs.
+  const root = path.join(repoRoot, '.qa', 'runs', shared.developmentQaRunName(runId));
   for (const role of ['server', 'bot', 'client']) {
     for (const child of [['AppData', 'Roaming'], ['AppData', 'Local'], ['config'], ['cache'], ['data'], ['scratch'], ['cli']]) {
       await fs.mkdir(path.join(root, role, ...child), { recursive: true });
@@ -239,10 +239,10 @@ async function prepareScene(run, language, scene) {
 
   // Marina is the owner now; the throwaway channel with the QA readiness message goes away.
   await page.escape();
-  const ws = context.server.wsServer;
-  await ws.channelService.deleteChannel(context.channels.qa.id);
-  ws.releaseDeletedChannel(context.channels.qa.id);
-  await ws.reconcileChannelVisibility();
+  await sendAsOwner(context, app.ready.userId, MessageType.CHANNEL_DELETE, { channelId: context.channels.qa.id });
+  if ((await context.server.wsServer.channelService.listChannels()).some(channel => channel.id === context.channels.qa.id)) {
+    throw new Error('Could not delete the QA readiness channel.');
+  }
   await saveServerThroughJoinForm(page, context.port, password);
   await page.click(`[data-channel-id="${context.channels.text.id}"][data-channel-type="TEXT"]`);
 
@@ -266,15 +266,25 @@ async function prepareScene(run, language, scene) {
 }
 
 /**
+ * Handles a message as if Marina's client had sent it: through the server's
+ * router, on her own connection, with the same checks and broadcasts. The
+ * answer goes to her client like any other.
+ */
+async function sendAsOwner(context, userId, type, payload) {
+  const ws = context.server.wsServer;
+  const [session] = ws.getSessionsOfUser(userId);
+  if (!session) throw new Error('Marina is not connected to the screenshot server.');
+  await ws.handleMessage(session, { type, payload });
+  return session;
+}
+
+/**
  * The avatar picker is a native file dialog, out of reach of DevTools. This is
- * the server half of the same update the client sends after that dialog.
+ * the same update the client sends after that dialog.
  */
 async function setOwnerAvatar(context, userId, avatar) {
-  const ws = context.server.wsServer;
-  const result = await ws.userService.updateAvatar(userId, avatar);
-  if (!result.success) throw new Error(`Could not set Marina's avatar: ${result.errorMessage}`);
-  ws.applyUserUpdate(result.updatedUser);
-  ws.broadcastUserUpdate(result.updatedUser);
+  const session = await sendAsOwner(context, userId, MessageType.USER_UPDATE_AVATAR, { avatarBase64: avatar, mimeType: 'image/png' });
+  if (!session.user?.avatarUrl) throw new Error("Could not set Marina's avatar.");
 }
 
 /** Next Saturday at the given local hour, in the client's time zone. */

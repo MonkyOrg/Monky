@@ -32,7 +32,7 @@ export class ServerHeader {
   public markup(server: ServerDetails): SafeHtml {
     const item = (id: string, icon: string, label: string, title = label) => html`
       <button id="${id}" class="server-dropdown-item" title="${title}" hidden>
-        <span class="material-symbols-outlined md-18">${icon}</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">${icon}</span>
         <span>${label}</span>
       </button>`;
     return html`
@@ -40,7 +40,7 @@ export class ServerHeader {
         <button id="server-dropdown-toggle" class="server-dropdown-toggle" title="${t('main.serverOptions')}">
           <img id="server-header-icon" src="${server.iconUrl ? getAvatarUrl(server.iconUrl) : logoUrl}" alt="${t('serverSettings.iconAlt')}" style="width: 22px; height: 22px; object-fit: cover; border-radius: var(--radius-sm); flex-shrink: 0;">
           <span id="server-name-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700;">${server.name}</span>
-          <span class="material-symbols-outlined md-18 server-dropdown-caret">expand_more</span>
+          <span class="material-symbols-outlined md-18 server-dropdown-caret" aria-hidden="true">expand_more</span>
         </button>
         <div id="server-dropdown-menu" class="server-dropdown-menu" role="menu" aria-labelledby="server-dropdown-toggle" hidden>
           ${item('btn-server-settings', 'settings', t('serverSettings.title'), t('main.serverSettingsTitle'))}
@@ -48,7 +48,7 @@ export class ServerHeader {
           ${item('btn-server-audit', 'policy', t('serverAudit.title'))}
           ${item('btn-recent-sounds', 'history', t('recentSounds.title'))}
           <button id="btn-server-notifications" class="server-dropdown-item" aria-haspopup="menu" aria-expanded="false" hidden>
-            <span class="material-symbols-outlined md-18">notifications</span>
+            <span class="material-symbols-outlined md-18" aria-hidden="true">notifications</span>
             <span>${t('serverRail.notifications')}</span>
             <span class="material-symbols-outlined md-18 context-menu-trailing" aria-hidden="true">chevron_right</span>
           </button>

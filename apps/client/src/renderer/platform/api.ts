@@ -87,6 +87,8 @@ export interface PlatformCapabilities {
   miniappBrowser: boolean;
   /** The official Discord web app, drawn inside Monky's rail and main area. */
   discordWeb: boolean;
+  /** The app's own interface size (Accessibility); a browser tab has its own zoom instead. */
+  interfaceZoom: boolean;
   /** Friends and direct messages. */
   directMessages: boolean;
   /** Soundboard sounds and stickers. */
@@ -269,9 +271,12 @@ export interface PlatformApi {
   maximize: Invoke<'window:maximize'>;
   toggleMaximize: Invoke<'window:toggle-maximize'>;
   setWindowInServer: Invoke<'window:set-in-server'>;
+  setWindowZoom: Invoke<'window:set-zoom'>;
   fitHomeWindowToContent: Invoke<'window:fit-home-content'>;
   close: Invoke<'window:close'>;
   getAppVersion: Invoke<'app:get-version'>;
+  getScreenReaderActive: Invoke<'app:screen-reader-active'>;
+  onScreenReaderChanged: Subscribe<'app:screen-reader-changed'>;
   /** Reveals the window and tells the crash recovery that the renderer started. */
   signalRendererReady: () => void;
   reportFatalBootstrap: Invoke<'crash-recovery:bootstrap-failed'>;

@@ -97,7 +97,7 @@ export function renderCodeBlock(tag: string, code: string, interactive = true): 
     `<div class="md-code-header">` +
     `<span class="md-code-lang"><span class="material-symbols-outlined md-16" aria-hidden="true">code</span>${escapeHtml(label)}</span>` +
     (interactive ? `<button type="button" class="md-code-copy" title="${copyLabel}">` +
-    `<span class="material-symbols-outlined md-14">content_copy</span>` +
+    `<span class="material-symbols-outlined md-14" aria-hidden="true">content_copy</span>` +
     `<span class="md-code-copy-label">${copyLabel}</span>` +
     `</button>` : '') +
     `</div>` +

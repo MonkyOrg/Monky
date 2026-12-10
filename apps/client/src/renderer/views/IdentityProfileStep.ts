@@ -49,7 +49,7 @@ export function showIdentityProfileStep(container: HTMLElement, options: Identit
                   value="${escapeHtml(connectionStore.savedNickname)}"
                   placeholder="${t('connection.nicknamePlaceholder')}" autocomplete="nickname">
                 <button type="button" id="identity-profile-emoji" class="btn-input-emoji" title="${t('chat.emojiPickerTitle')}">
-                  <span class="material-symbols-outlined md-18">mood</span>
+                  <span class="material-symbols-outlined md-18" aria-hidden="true">mood</span>
                 </button>
               </div>
               <small>${t('identity.profileNicknameHint', { min: LIMITS.MIN_NICKNAME_LENGTH, max: LIMITS.MAX_NICKNAME_LENGTH })}</small>

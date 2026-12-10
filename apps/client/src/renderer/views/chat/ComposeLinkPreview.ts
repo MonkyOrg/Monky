@@ -62,7 +62,7 @@ export class ComposeLinkPreview {
         <div class="compose-link-preview-card compose-link-preview-card--invite">
           ${renderComposeServerInvite(invite)}
           <button type="button" class="compose-link-preview-dismiss" title="${t('common.close')}" aria-label="${t('common.close')}">
-            <span class="material-symbols-outlined md-16">close</span>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">close</span>
           </button>
         </div>
       `;
@@ -82,7 +82,7 @@ export class ComposeLinkPreview {
           </div>
           ${imgHtml}
           <button type="button" class="compose-link-preview-dismiss" title="${t('common.close')}">
-            <span class="material-symbols-outlined md-16">close</span>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">close</span>
           </button>
         </div>
       `;

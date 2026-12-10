@@ -2475,6 +2475,12 @@
 }
 
 .category-add-btn {
+  /* The 14px glyph keeps its look; the target around it reaches 24px (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -10659,6 +10665,30 @@
 /* Custom status (custom-status): the dot, emoji and tag in the person's own colour. */
 .status-indicator.custom {
   background-color: var(--status-color, var(--success));
+}
+
+/*
+ * "Status shapes" (Accessibility): each state also has its own shape, so it is
+ * told without telling colors apart. Online stays a filled circle, in a call is
+ * a square, away or reconnecting a diamond, and offline an empty ring.
+ */
+:root[data-status-shapes] .status-indicator.voice {
+  border-radius: var(--radius-sm);
+}
+
+:root[data-status-shapes] .status-indicator:is(.brb, .reconnecting) {
+  border-radius: var(--radius-sm);
+  transform: rotate(45deg) scale(0.9);
+}
+
+:root[data-status-shapes] .status-indicator.offline,
+:root[data-status-shapes] :is(.server-status-dot, .server-rail-status-dot):is([data-status='offline'], [data-status='checking']) {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--text-dim);
+}
+
+:root[data-status-shapes] :is(.server-status-dot, .server-rail-status-dot)[data-status='offline'] {
+  box-shadow: inset 0 0 0 2px var(--danger);
 }
 
 .presence-menu-icon--custom { font-variation-settings: 'FILL' 1; }

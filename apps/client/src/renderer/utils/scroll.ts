@@ -1,5 +1,7 @@
+import { prefersReducedMotion } from './motionPreference';
+
 export function automaticScrollBehavior(): ScrollBehavior {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  return prefersReducedMotion() ? 'instant' : 'smooth';
 }
 
 export function smoothScrollIntoView(

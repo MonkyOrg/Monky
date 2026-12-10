@@ -40,9 +40,9 @@ export function renderNumberControl(control: NumberControl): SafeHtml {
       min="${control.min}" max="${control.max}" value="${control.value}" aria-label="${control.label}"
       placeholder="${control.placeholder ?? ''}" ${control.disabled ? 'disabled' : ''}>
     <button type="button" data-number-step="-1" aria-label="${t('poll.decrement', { field: control.label })}">
-      <span class="material-symbols-outlined md-16">remove</span></button>
+      <span class="material-symbols-outlined md-16" aria-hidden="true">remove</span></button>
     <button type="button" data-number-step="1" aria-label="${t('poll.increment', { field: control.label })}">
-      <span class="material-symbols-outlined md-16">add</span></button>
+      <span class="material-symbols-outlined md-16" aria-hidden="true">add</span></button>
   </div>`;
 }
 

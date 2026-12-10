@@ -438,7 +438,7 @@ export class BotSettingsModal {
       <div class="settings-content-header">
         <div><h2 class="modal-title" id="bot-settings-title">${t(this.selectedBotId ? 'botSettings.title' : 'botSettings.listTitle')}</h2>
           <div class="bot-settings-server">${escapeHtml(this.session.server.serverDetails?.name ?? '')}</div></div>
-        <button type="button" class="settings-back-btn" data-settings-close data-modal-close aria-label="${t('common.close')}"><span class="material-symbols-outlined">close</span><span class="esc-hint">ESC</span></button>
+        <button type="button" class="settings-back-btn" data-settings-close data-modal-close aria-label="${t('common.close')}"><span class="material-symbols-outlined" aria-hidden="true">close</span><span class="esc-hint">ESC</span></button>
       </div>
       <div class="settings-content-body bot-settings-body" aria-busy="${this.loading}">
       <div class="settings-tab-panel" id="tab-panel-${snapshot ? this.scope : 'catalog'}"

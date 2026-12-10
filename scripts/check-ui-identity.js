@@ -16,7 +16,11 @@ import { fileURLToPath } from 'node:url';
  * - tokens: every `var(--name)` must be declared somewhere;
  * - font-size, font-weight, font-family and border-radius: only the values below;
  * - modals: a dialog opened from inside a modal becomes a step of it
- *   (modalShell.ts); only the short confirmations below may stack over it.
+ *   (modalShell.ts); only the short confirmations below may stack over it;
+ * - icons: a Material Symbols glyph is written as a word ("close", "mic_off"),
+ *   which a screen reader would read aloud. Each one is hidden from it
+ *   (`aria-hidden="true"`, the control carries the name) or names itself
+ *   (`role="img"` with an `aria-label`).
  *
  * `node scripts/check-ui-identity.js` fails listing each violation.
  */
@@ -40,6 +44,8 @@ const COLOR_PROPERTY = /^(color|background(-color|-image)?|border(-(top|right|bo
 const NAMED_COLORS = /\b(white|black|red|green|blue|gray|grey|yellow|orange|purple|pink|silver|gold|cyan|magenta)\b/i;
 const NEUTRAL = /^(rgba?\(\s*(0\s*,\s*0\s*,\s*0|255\s*,\s*255\s*,\s*255)\s*,\s*[\d.]+%?\s*\)|rgba?\(\s*(0 0 0|255 255 255)\s*\/\s*[\d.]+%?\s*\)|#(000|fff)[0-9a-f]|#(000000|ffffff)[0-9a-f]{2})$/i;
 const LITERAL_COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\([^)]*\)/g;
+/** The opening tag of a Material Symbols glyph in a template, up to its `>` (template expressions included). */
+const ICON_TAG = /<(?:span|i)\b(?:[^>$]|\$\{[^}]*\})*?class="(?:[^"$]|\$\{[^}]*\})*\bmaterial-symbols-outlined\b(?:[^>$]|\$\{[^}]*\})*>/g;
 
 function walk(dir, files = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -152,6 +158,16 @@ export function checkIdentity({ renderer = RENDERER } = {}) {
           violations.push({ file: relative, line: index + 1, rule: 'modal', message: 'modal empilhado sobre outro: abra-o como etapa do modal atual (sem stack: true)' });
         }
       });
+    }
+    if (!isCss) {
+      const source = stripComments(text);
+      for (const match of source.matchAll(ICON_TAG)) {
+        if (/\baria-hidden=|\brole="img"/.test(match[0])) continue;
+        violations.push({
+          file: relative, line: source.slice(0, match.index).split('\n').length, rule: 'icon',
+          message: 'ícone lido em voz alta pelo leitor de tela: use aria-hidden="true" (ou role="img" com aria-label)',
+        });
+      }
     }
     for (const { line, property, value } of declarations(text, isCss)) {
       const insideTokens = tokensFile && line <= rootEndLine;

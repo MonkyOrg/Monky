@@ -16,7 +16,7 @@ export class StickersTab {
     return `
       <div data-settings-section="sticker-folder" data-settings-label="${escapeHtml(t('settings.stickerFolder'))}" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
         <span style="font-size: 13px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">mood</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">mood</span>
           ${t('settings.stickersSection')}
         </span>
       </div>
@@ -26,10 +26,10 @@ export class StickersTab {
         <div style="display: flex; gap: 8px; align-items: center;">
           <input id="input-stickers-path" type="text" readonly value="${escapeHtml(mediaFolderLabel(settingsStore.stickersFolderPath || ''))}" placeholder="${t('settings.noFolderPlaceholder')}" style="flex: 1; font-size: 12px; cursor: pointer;">
           <button type="button" id="btn-refresh-stickers" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;" title="${t('emojiPicker.refresh')}">
-            <span class="material-symbols-outlined md-14">refresh</span>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">refresh</span>
           </button>
           <button type="button" id="btn-select-stickers-folder" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;">
-            <span class="material-symbols-outlined md-14" style="margin-right: 4px;">${source.icon}</span>
+            <span class="material-symbols-outlined md-14" style="margin-right: 4px;" aria-hidden="true">${source.icon}</span>
             ${source.label}
           </button>
         </div>

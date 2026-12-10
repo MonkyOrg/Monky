@@ -120,14 +120,14 @@ export function attachTutorialStep(content: HTMLElement, definition: TutorialDef
     copyButton.className = 'tutorial-cmd-copy';
     copyButton.title = t('tutorial.copyCommand');
     copyButton.setAttribute('aria-label', t('tutorial.copyCommand'));
-    copyButton.innerHTML = '<span class="material-symbols-outlined" style="font-size: 14px;">content_copy</span>';
+    copyButton.innerHTML = '<span class="material-symbols-outlined" style="font-size: 14px;" aria-hidden="true">content_copy</span>';
     copyButton.addEventListener('click', () => {
       navigator.clipboard.writeText(command).then(() => {
         copyButton.classList.add('copied');
-        copyButton.innerHTML = '<span class="material-symbols-outlined" style="font-size: 14px;">check</span>';
+        copyButton.innerHTML = '<span class="material-symbols-outlined" style="font-size: 14px;" aria-hidden="true">check</span>';
         setTimeout(() => {
           copyButton.classList.remove('copied');
-          copyButton.innerHTML = '<span class="material-symbols-outlined" style="font-size: 14px;">content_copy</span>';
+          copyButton.innerHTML = '<span class="material-symbols-outlined" style="font-size: 14px;" aria-hidden="true">content_copy</span>';
         }, 2000);
       }).catch(() => undefined);
     });

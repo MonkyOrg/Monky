@@ -45,13 +45,21 @@ export class ContextMenu {
   private submenuTrigger: HTMLButtonElement | null = null;
   private unbindGlobalListeners: Array<() => void> = [];
   private returnFocus: HTMLElement | null = null;
+  private anchorExpands = true;
   private submenuId = 0;
 
-  public open(x: number, y: number, items: ContextMenuEntry[], anchor?: HTMLElement): void {
+  /**
+   * `anchor` gets focus back when the menu closes from the keyboard. It is
+   * marked expanded while the menu is open unless `expands` is false, for an
+   * anchor whose aria-expanded already tells something else (a category's
+   * collapse button).
+   */
+  public open(x: number, y: number, items: ContextMenuEntry[], anchor?: HTMLElement, { expands = true }: { expands?: boolean } = {}): void {
     this.close();
     if (!items.length) return;
     this.returnFocus = anchor ?? null;
-    anchor?.setAttribute('aria-expanded', 'true');
+    this.anchorExpands = expands;
+    if (expands) anchor?.setAttribute('aria-expanded', 'true');
 
     const menu = this.createMenu(items);
     document.body.appendChild(menu);
@@ -267,7 +275,7 @@ export class ContextMenu {
 
   public close(): void {
     this.closeSubmenu();
-    this.returnFocus?.setAttribute('aria-expanded', 'false');
+    if (this.anchorExpands) this.returnFocus?.setAttribute('aria-expanded', 'false');
     this.returnFocus = null;
     this.unbindGlobalListeners.forEach((u) => u());
     this.unbindGlobalListeners = [];

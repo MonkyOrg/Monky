@@ -20,7 +20,7 @@ export class LogsTab {
       <!-- Logging Toggle -->
       <div data-settings-section="logging" data-settings-label="${escapeHtml(t('settings.logsSection'))}" class="form-group" style="margin-bottom: 16px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">description</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">description</span>
           ${t('settings.logsSection')}
         </label>
         <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 11px;">
@@ -30,7 +30,7 @@ export class LogsTab {
         <div class="settings-card">
           <div class="settings-card-info">
             <label class="settings-card-title" style="cursor: pointer;" for="checkbox-logs-enabled">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">toggle_on</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">toggle_on</span>
               ${t('settings.logsEnabled')}
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -43,8 +43,8 @@ export class LogsTab {
 
       <!-- Size Limit -->
       <div data-settings-section="log-size" data-settings-label="${escapeHtml(t('settings.logsSizeLimit'))}" class="form-group" style="margin-bottom: 16px; border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">storage</span>
+        <label for="select-logs-max-size" style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600;">
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">storage</span>
           ${t('settings.logsSizeLimit')}
         </label>
         <div style="display: flex; align-items: center; gap: 12px;">
@@ -62,20 +62,20 @@ export class LogsTab {
       <!-- Actions -->
       <div data-settings-section="log-actions" data-settings-label="${escapeHtml(t('settings.logsActions'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">build</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">build</span>
           ${t('settings.logsActions')}
         </label>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button id="btn-export-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">download</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">download</span>
             ${t('settings.logsExport')}
           </button>
           <button id="btn-send-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">send</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">send</span>
             ${t('settings.logsSendToChannel')}
           </button>
           <button id="btn-clear-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 40%, transparent);">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">delete</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">delete</span>
             ${t('settings.logsClear')}
           </button>
         </div>

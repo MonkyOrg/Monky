@@ -46,7 +46,7 @@ export class ServerRolesTab {
         <div class="settings-switch-row" data-settings-section="role-badges" data-settings-label="${escapeHtml(t('roles.badgeVisibility'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
           <div>
             <label for="checkbox-show-role-badges" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
-              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">visibility</span>
+              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">visibility</span>
               <span>${t('roles.badgeVisibility')}</span>
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -136,7 +136,7 @@ export class ServerRolesTab {
     const roles = serverStore.getVisibleRoles().sort((a, b) => b.position - a.position);
     const members = serverStore.getAllMembersInDisplayOrder().filter(member => !member.isBot);
     const everyone = `<tr class="role-everyone-row" data-role-id="${EVERYONE_ROLE_ID}">
-      <td><div class="role-everyone-name"><span class="material-symbols-outlined md-18">groups</span>
+      <td><div class="role-everyone-name"><span class="material-symbols-outlined md-18" aria-hidden="true">groups</span>
         <span>${t('roles.everyone')}</span></div></td>
       <td>${t('roles.everyoneSummary')}</td><td>—</td>
       <td style="text-align: right;"><button type="button" class="role-actions-trigger" data-role-menu="${EVERYONE_ROLE_ID}"
@@ -145,7 +145,7 @@ export class ServerRolesTab {
     return everyone + roles.map((role) => html`
       <tr class="role-table-row" data-role-id="${role.id}" draggable="true">
         <td><div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-          <span class="material-symbols-outlined md-16" title="${t('roles.dragReorderHint')}" style="color: var(--text-muted); cursor: grab;">drag_indicator</span>
+          <span class="material-symbols-outlined md-16" title="${t('roles.dragReorderHint')}" style="color: var(--text-muted); cursor: grab;" role="img" aria-label="${t('roles.dragReorderHint')}">drag_indicator</span>
           <span style="width: 12px; height: 12px; border-radius: 50%; background: ${isHexColor(role.color) ? role.color : 'var(--text-muted)'}; flex-shrink: 0;"></span>
           <span style="font-size: 13px; font-weight: 600;">${role.name}</span>
           ${role.isDefault ? html`<span class="member-badge-you">${t('roles.autoBadge')}</span>` : ''}

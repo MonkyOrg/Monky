@@ -5,6 +5,7 @@ import { botStorageEn } from './botStorage';
 import { messageSearchEn } from '../messageSearch';
 import { browserHomeEn } from './browserHome';
 import { discordWebEn } from './discordWeb';
+import { accessibilityEn } from './accessibility';
 import { automationEn } from './automation';
 
 /**
@@ -78,6 +79,7 @@ export const en: TranslationMap = {
   'desktopOnly.feature.miniappBrowser': 'Personal miniapp browser',
   ...browserHomeEn,
   ...discordWebEn,
+  ...accessibilityEn,
   'browser.opened': 'The browser is embedded here. Its site stays on air while this view is hidden.',
   'browser.broadcasting': 'Broadcasting this site to the room. Everyone can see anything you type or open. Only you control it.',
   'browser.broadcastStarting': 'Starting the site broadcast. Navigation is disabled until publication is confirmed.',

@@ -71,24 +71,24 @@ export class LightboxModal {
         </div>
         <div class="lightbox-actions">
           <button type="button" class="lightbox-btn lightbox-copy" title="${t('chat.copyImage')}" aria-label="${t('chat.copyImage')}">
-            <span class="material-symbols-outlined">content_copy</span>
+            <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
           </button>
           <button type="button" class="lightbox-btn lightbox-download" title="${t('common.download')}">
-            <span class="material-symbols-outlined">download</span>
+            <span class="material-symbols-outlined" aria-hidden="true">download</span>
           </button>
           <button type="button" class="lightbox-btn lightbox-close" title="${t('common.close')}">
-            <span class="material-symbols-outlined">close</span>
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
           </button>
         </div>
       </div>
       <button type="button" class="lightbox-nav lightbox-nav--prev" title="${t('common.previous')}">
-        <span class="material-symbols-outlined md-28">chevron_left</span>
+        <span class="material-symbols-outlined md-28" aria-hidden="true">chevron_left</span>
       </button>
       <div class="lightbox-stage">
         <div class="lightbox-media-frame"></div>
       </div>
       <button type="button" class="lightbox-nav lightbox-nav--next" title="${t('common.next')}">
-        <span class="material-symbols-outlined md-28">chevron_right</span>
+        <span class="material-symbols-outlined md-28" aria-hidden="true">chevron_right</span>
       </button>
     `;
 

@@ -64,6 +64,10 @@ export function registerAppIpc(registry: IpcRegistry, deps: AppIpcDeps): void {
   // App version (for update checks)
   registry.handle('app:get-version', 'main', () => app.getVersion());
 
+  // Accessibility tab: says whether its announcements can be heard right now.
+  registry.handle('app:screen-reader-active', 'main', () => app.isAccessibilitySupportEnabled());
+  app.on('accessibility-support-changed', (_event, active) => registry.send('main', 'app:screen-reader-changed', active));
+
   // Active UI language (#16): keeps native dialogs in the same language the
   // renderer is showing.
   registry.handle('app:set-language', 'main', (_event, language) => {

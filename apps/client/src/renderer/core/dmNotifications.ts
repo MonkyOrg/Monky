@@ -4,6 +4,7 @@ import { showInfoToast } from '../views/CopyToast';
 import { serverRailView } from '../views/ServerRailView';
 import { DmIncomingBurst } from './dmIncomingBurst';
 import { soundEffects } from './SoundEffects';
+import { announceDirectMessage } from './screenReaderAnnouncements';
 
 /**
  * Sound, toast and Home badge for direct messages (#743). Nothing fires for
@@ -32,8 +33,9 @@ export function bindDmNotifications(): () => void {
 
   const unsubscribers = [
     dmStore.bus.on('changed', syncBadge),
-    dmStore.bus.on('incoming', ({ peer }) => {
+    dmStore.bus.on('incoming', ({ peer, message }) => {
       if (!reading(peer)) incoming.add(peer);
+      else announceDirectMessage(nickname(peer), message.content, message.attachments.length);
     }),
     dmStore.bus.on('friend-request', ({ peer, nickname: name }) => {
       soundEffects.play('chat_message');

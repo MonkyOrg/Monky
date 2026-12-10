@@ -58,3 +58,12 @@ test('only the short confirmations may stack over another modal', () => {
     'views/Other.ts': 'openModal({ stack: true, card });',
   }), ['modal']);
 });
+
+test('an icon glyph is hidden from screen readers or names itself', () => {
+  assert.deepEqual(rules({
+    'views/a.ts': 'const a = `<button><span class="material-symbols-outlined md-16">close</span></button>`;\n'
+      + 'const b = `<span class="material-symbols-outlined ${size}" aria-hidden="true">mic</span>`;\n'
+      + "const c = `<span class=\"material-symbols-outlined\" title=\"${t('x')}\" role=\"img\" aria-label=\"${t('x')}\">lock</span>`;\n"
+      + 'const d = `<span class="icon ${on ? \'a\' : \'b\'} material-symbols-outlined" data-x="${id}">add</span>`;',
+  }), ['icon', 'icon']);
+});

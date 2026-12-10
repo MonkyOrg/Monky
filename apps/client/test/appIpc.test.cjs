@@ -9,6 +9,7 @@ const quiet = { console: { ...console, warn: () => {} } };
 
 function fixture() {
   const sockets = [], opened = [];
+  const app = Object.assign(new EventEmitter(), { accessibility: false });
   class Socket extends EventEmitter {
     constructor() { super(); sockets.push(this); }
     setTimeout() {}
@@ -23,7 +24,8 @@ function fixture() {
     globals: quiet,
     packages: {
       electron: {
-        app: { getVersion: () => '9.9.9', getLoginItemSettings: () => ({ openAtLogin: false }), setLoginItemSettings() {} },
+        app: Object.assign(app, { getVersion: () => '9.9.9', getLoginItemSettings: () => ({ openAtLogin: false }), setLoginItemSettings() {},
+          isAccessibilitySupportEnabled: () => app.accessibility }),
         powerMonitor: { getSystemIdleTime: () => 7 },
         shell: { openExternal: async url => { opened.push(url); } },
       },
@@ -33,12 +35,13 @@ function fixture() {
   });
   const { IpcRegistry } = loadMain('ipc/registry', { globals: quiet });
   const ipc = fakeIpcMain();
-  const contents = { mainFrame: {}, isDestroyed: () => false };
+  const sent = [];
+  const contents = { mainFrame: {}, isDestroyed: () => false, send: (...message) => sent.push(message) };
   const registry = new IpcRegistry(ipc, { main: () => contents, overlay: () => null });
   registerAppIpc(registry, {});
   const event = { sender: contents, senderFrame: contents.mainFrame };
   const call = (channel, ...args) => ipc.handlers.get(channel)(event, ...args);
-  return { call, sockets, opened, registry, ipc };
+  return { call, sockets, opened, registry, ipc, app, sent };
 }
 
 test('the reachability probe never falls back to this computer when the host is not a name', async () => {
@@ -64,4 +67,13 @@ test('only plain web links reach the system browser', async () => {
   assert.deepEqual(f.opened, ['https://monky.app/docs']);
   f.registry.dispose();
   assert.equal(f.ipc.handlers.size, 0);
+});
+
+test('the Accessibility tab learns whether a screen reader is reading the app, and when that changes', async () => {
+  const f = fixture();
+  assert.equal(await f.call('app:screen-reader-active'), false);
+  f.app.accessibility = true;
+  assert.equal(await f.call('app:screen-reader-active'), true);
+  f.app.emit('accessibility-support-changed', {}, true);
+  assert.deepEqual(f.sent.at(-1), ['app:screen-reader-changed', true]);
 });

@@ -111,7 +111,7 @@ export function openNativeLiveFormWizard(
         new Set(field.choices.map(choice => choice.trim().toLocaleLowerCase())).size === field.choices.length)));
 
   const detailsStep = () => `<section class="native-poll-step" data-live-form-step="0">
-    <div class="native-poll-step-heading"><span class="material-symbols-outlined">description</span>
+    <div class="native-poll-step-heading"><span class="material-symbols-outlined" aria-hidden="true">description</span>
       <div><h2 tabindex="-1">${t('liveForm.step.details')}</h2><p>${t('liveForm.detailsHint')}</p></div></div>
     <label>${t('liveForm.title')} <span class="required-indicator">*</span>
       <input class="input-field" data-live-form-title maxlength="100" value="${escapeHtml(title)}"
@@ -141,7 +141,7 @@ export function openNativeLiveFormWizard(
     <header><strong>${t('liveForm.fieldNumber', { number: index + 1 })}</strong>
       <button type="button" class="btn bot-field-icon native-live-form-remove-button" data-live-form-remove-field="${escapeHtml(field.id)}"
         aria-label="${escapeHtml(t('liveForm.removeField'))}" ${fields.length <= 1 ? 'disabled' : ''}>
-        <span class="material-symbols-outlined md-18">delete</span></button></header>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">delete</span></button></header>
     <div class="native-live-form-field-grid">
       <label>${t('liveForm.fieldLabel')}<input class="input-field" data-live-form-field-label maxlength="100"
         value="${escapeHtml(field.label)}" placeholder="${escapeHtml(t('liveForm.fieldLabelPlaceholder'))}"></label>
@@ -163,7 +163,7 @@ export function openNativeLiveFormWizard(
           <button class="btn bot-field-icon native-live-form-remove-button" type="button" data-live-form-remove-choice="${choiceIndex}"
             aria-label="${escapeHtml(t('poll.removeOption', { number: choiceIndex + 1 }))}"
             ${field.choices.length <= 2 ? 'disabled' : ''}>
-            <span class="material-symbols-outlined md-18">delete</span>
+            <span class="material-symbols-outlined md-18" aria-hidden="true">delete</span>
           </button>
         </div>`).join('')}
       <button class="native-live-form-add-choice" type="button" data-live-form-add-choice
@@ -181,24 +181,24 @@ export function openNativeLiveFormWizard(
   </article>`;
 
   const fieldsStep = () => `<section class="native-poll-step" data-live-form-step="1">
-    <div class="native-poll-step-heading"><span class="material-symbols-outlined">format_list_bulleted</span>
+    <div class="native-poll-step-heading"><span class="material-symbols-outlined" aria-hidden="true">format_list_bulleted</span>
       <div><h2 tabindex="-1">${t('liveForm.step.fields')}</h2><p>${t('liveForm.fieldsHint')}</p></div></div>
     <div class="native-live-form-fields">${fields.map(fieldCard).join('')}</div>
     <button type="button" class="btn btn-secondary native-live-form-add-field" data-live-form-add-field
       ${fields.length >= LIMITS.MAX_BOT_FORM_FIELDS ? 'disabled' : ''}>
-      <span class="material-symbols-outlined md-18">add</span>${t('liveForm.addField')}</button>
+      <span class="material-symbols-outlined md-18" aria-hidden="true">add</span>${t('liveForm.addField')}</button>
   </section>`;
 
   const previewStep = () => {
     const form = payload().form;
     return `<section class="native-poll-step native-live-form-preview" data-live-form-step="2">
-      <div class="native-poll-step-heading"><span class="material-symbols-outlined">preview</span>
+      <div class="native-poll-step-heading"><span class="material-symbols-outlined" aria-hidden="true">preview</span>
         <div><h2 tabindex="-1">${t('liveForm.step.preview')}</h2><p>${t('liveForm.previewHint')}</p></div></div>
       <div class="native-live-form-preview-card">
         <h3>${escapeHtml(form.title)}</h3>
         ${form.description ? `<p>${escapeHtml(form.description)}</p>` : ''}
         ${form.anonymous ? `<p class="native-live-form-anonymous-notice">
-          <span class="material-symbols-outlined md-18">visibility_off</span>${t('liveForm.anonymousNotice')}</p>` : ''}
+          <span class="material-symbols-outlined md-18" aria-hidden="true">visibility_off</span>${t('liveForm.anonymousNotice')}</p>` : ''}
         ${renderBotFields(form.fields, initialBotInputValues(form.fields), {
           prefix: 'native-live-form-preview',
           disabled: true,

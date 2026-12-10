@@ -128,7 +128,7 @@ export class ServerSettingsModal {
           <div class="settings-content-header">
             <div id="server-settings-tab-title" class="settings-tab-title"></div>
             <button type="button" id="modal-close" class="settings-back-btn" data-modal-close title="${t('common.done')} (ESC)" aria-label="${escapeHtml(t('common.done'))}">
-              <span class="material-symbols-outlined md-18">close</span><span class="esc-hint">ESC</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">close</span><span class="esc-hint">ESC</span>
             </button>
           </div>
           <form id="form-server-settings" novalidate style="display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0;">
@@ -140,7 +140,7 @@ export class ServerSettingsModal {
             </div>
             <div id="turn-install-progress" class="turn-install-progress" hidden>
               <div class="turn-install-progress-head">
-                <span class="material-symbols-outlined md-16">download</span>
+                <span class="material-symbols-outlined md-16" aria-hidden="true">download</span>
                 <span id="turn-install-stage">${t('serverSettings.turnInstallTitle')}</span>
                 <span id="turn-install-percent" class="turn-install-percent">0%</span>
               </div>

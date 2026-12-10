@@ -40,6 +40,7 @@ const FEATURE_NAMES = {
   directMessages: 'desktopOnly.feature.directMessages',
   miniappBrowser: 'desktopOnly.feature.miniappBrowser',
   discordWeb: 'desktopOnly.feature.discordWeb',
+  interfaceZoom: 'desktopOnly.feature.interfaceZoom',
 } as const satisfies Readonly<Record<string, TranslationKey>>;
 
 export type DesktopFeature = keyof typeof FEATURE_NAMES;
@@ -57,6 +58,8 @@ const FEATURE_REASONS: Partial<Readonly<Record<DesktopFeature, () => Translation
   // A browser without the encoder has a sibling that shares; a device whose browser cannot capture may have none
   // (Android Chrome has no getDisplayMedia — platform limit, not a Monky defect).
   screenShare: () => browserCapturesDisplay() ? 'desktopOnly.reason.screenShare' : 'screenShare.deviceUnavailable',
+  // The browser zooms the page itself.
+  interfaceZoom: () => 'desktopOnly.reason.interfaceZoom',
 };
 
 /** The tooltip of a locked `feature`: why it is locked, or just where it works. */
