@@ -116,7 +116,7 @@ export class MemberList {
       return {
         key: `member:${m.id}`,
         html: html`
-        <div class="member-item ${effectiveOffline ? 'member-offline' : ''} ${isReconnecting ? 'reconnecting' : ''}" data-user-id="${m.id}" title="${m.nickname} (${t(isLocal ? 'common.you' : 'main.rightClickVolume')})">
+        <div class="member-item ${effectiveOffline ? 'member-offline' : ''} ${isReconnecting ? 'reconnecting' : ''}" data-user-id="${m.id}" title="${m.nickname} (${t(isLocal ? 'common.you' : 'main.memberOptionsHint')})">
           <div class="member-avatar-wrapper">
             <img class="member-avatar-img" src="${avatar}" data-fallback="avatar">
             <span class="status-indicator ${statusClass}"${customStatus && statusClass === 'custom' ? html` style="${customStatusDotStyle(customStatus)}"` : ''} role="img" aria-label="${statusText}"></span>
@@ -165,14 +165,19 @@ export class MemberList {
   }
 
   private bindMemberListEvents(list: HTMLElement, signal: AbortSignal): void {
+    const memberAt = (target: EventTarget | null) => {
+      const item = target instanceof Element ? target.closest<HTMLElement>('.member-item[data-user-id]') : null;
+      const userId = item?.dataset.userId;
+      const member = userId
+        ? serverStore.knownMembers.get(userId) ?? serverStore.serverDetails?.members.find((u) => u.id === userId)
+        : undefined;
+      return item && member ? { item, member } : null;
+    };
     list.addEventListener('contextmenu', (event) => {
-      const item = event.target instanceof Element ? event.target.closest<HTMLElement>('.member-item[data-user-id]') : null;
-      if (!item) return;
+      const target = memberAt(event.target);
+      if (!target) return;
       event.preventDefault();
-      const userId = item.dataset.userId;
-      if (!userId) return;
-      const member = serverStore.knownMembers.get(userId) ?? serverStore.serverDetails?.members.find((u) => u.id === userId);
-      if (member) userContextMenu.open(event.clientX, event.clientY, member);
+      userContextMenu.open(event.clientX, event.clientY, target.member);
     }, { signal });
     list.addEventListener('click', (event) => {
       const miniapp = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-member-miniapp]') : null;
@@ -182,8 +187,13 @@ export class MemberList {
         return;
       }
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-watch-live]') : null;
-      if (!button) return;
-      event.stopPropagation();
-      if (button.dataset.watchLive) void this.host.watchLive(button.dataset.watchLive);
+      if (button) {
+        event.stopPropagation();
+        if (button.dataset.watchLive) void this.host.watchLive(button.dataset.watchLive);
+        return;
+      }
+      // A left click opens the same menu as the right one.
+      const target = memberAt(event.target);
+      if (target) userContextMenu.toggle(event.clientX, event.clientY, target.member, target.item);
     }, { signal });
   }}

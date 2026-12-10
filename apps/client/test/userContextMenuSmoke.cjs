@@ -773,6 +773,12 @@ async function runUserContextMenuSmoke() {
       check(!memberAction(language.t('userMenu.promoteToAdmin')) && !!memberAction(language.t('userMenu.rolesSubmenu')),
         'The Members tab follows the same owner-only administrator rule as the member menu');
       memberAction(language.t('userMenu.rolesSubmenu')).click();
+      const roleOption = [...document.querySelectorAll('.floating-context-submenu:not([data-ui-closing]) button')]
+        .find(action => action.textContent.includes('Custom'));
+      check(memberAction(language.t('userMenu.rolesSubmenu'))?.querySelector('.material-symbols-outlined')?.textContent === 'admin_panel_settings'
+        && !!roleOption?.querySelector('.role-option-dot') && roleOption.getAttribute('role') === 'menuitemcheckbox'
+        && roleOption.getAttribute('aria-checked') === 'false',
+        'The Members tab roles look like the member menu: same icon, colour dot and check');
       memberAction('Custom').click();
       check(JSON.stringify(assignments.at(-1)) === JSON.stringify([remote.id, 'custom-role', true]),
         'A non-owner role manager can still assign an ordinary role in the Members tab');
@@ -782,6 +788,62 @@ async function runUserContextMenuSmoke() {
       server.ownerId = user.id;
     }
 
+    // Removing someone from the server is in their menu too, even outside a call.
+    manager.removeVoiceState(remote.sessionId);
+    await open(remote);
+    check(!!button('kick-member') && !button('kick-voice') && button('kick-member').classList.contains('danger'),
+      'The member menu offers removal from the server without a live call');
+    await open(user);
+    check(!button('kick-member'), 'Nobody is offered to remove themselves');
+    await open({ ...remote, id: 'bot-profile', isBot: true });
+    check(!button('kick-member'), 'Bots are not removed as members');
+    server.ownerId = remote.id;
+    await open(remote);
+    check(!button('kick-member'), 'The owner is never offered for removal');
+    server.ownerId = user.id;
+    server.myPermissions = 0;
+    await open(remote);
+    check(!button('kick-member'), 'Removal needs the kick permission');
+    server.myPermissions = 2147483647;
+    await open(remote);
+    const kicksBefore = requests.filter(entry => entry.type === 'MEMBER_KICK').length;
+    click('kick-member');
+    await delay();
+    const kickDialog = document.querySelector('.dialog-card:not([data-ui-closing])');
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])')
+      && kickDialog?.textContent.includes(language.t('roles.confirmKickMember', { name: remote.nickname }))
+      && requests.filter(entry => entry.type === 'MEMBER_KICK').length === kicksBefore,
+      'Removing a member from the menu asks first, like the Members tab');
+    kickDialog.querySelector('[data-action="confirm"]').click();
+    await delay();
+    check(requests.at(-1).type === 'MEMBER_KICK' && requests.at(-1).payload.targetUserId === remote.id,
+      'Confirming removes the member from the server');
+    await open(remote);
+    click('kick-member');
+    await delay();
+    appEvents.emit('session.changed');
+    await delay();
+    const closingDialog = document.querySelector('.dialog-card');
+    check(!closingDialog || !!closingDialog.closest('[data-ui-closing]'),
+      'Switching servers drops a pending removal question');
+    check(requests.filter(entry => entry.type === 'MEMBER_KICK').length === kicksBefore + 1,
+      'A dropped removal question sends nothing');
+    manager.updateVoiceState(state(remote));
+
+    // A left click opens the same menu, and clicking the same place again closes it.
+    const anchor = document.createElement('div');
+    document.body.appendChild(anchor);
+    menu.toggle(30, 30, remote, anchor);
+    await delay();
+    check(!!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'A left click opens the member menu');
+    anchor.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    menu.toggle(30, 30, remote, anchor);
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'Clicking the same member again closes the menu');
+    menu.toggle(30, 30, remote, anchor);
+    await delay();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'Clicking elsewhere still closes a left-click menu');
+    anchor.remove();
     for (const event of ['network.disconnected', 'voice.channel_changed', 'session.changed']) {
       await open(user);
       appEvents.emit(event);

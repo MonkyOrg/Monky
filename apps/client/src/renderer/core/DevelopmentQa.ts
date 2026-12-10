@@ -128,6 +128,12 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       const seed = '**QA preparado / Prepared QA**\nPerfil, servidor e dados isolados / Isolated profile, server and data.';
       session.client.send(MessageType.CHAT_SEND, { channelId: text.id, content: seed });
       await until(() => session.chatStore.getMessages(text.id).some((message) => message.content === seed), 'authenticated seeded message acknowledgement', owner.signal);
+    } else {
+      // A message of someone else in the owner's chat, to act on that person from it.
+      const greeting = 'Oi! Sou o membro comum / Hi! I am the ordinary member.';
+      session.client.send(MessageType.CHAT_SEND, { channelId: text.id, content: greeting });
+      await until(() => session.chatStore.getMessages(text.id).some((message) => message.content === greeting
+        && message.userId === auth.currentUser.id), 'authenticated member message acknowledgement', owner.signal);
     }
 
     if (config.scenario === 'connected' && !config.smoke && !isMember) {

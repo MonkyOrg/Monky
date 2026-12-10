@@ -109,9 +109,10 @@ export class ServerSettingsModal {
       { id: 'general', icon: 'tune', label: 'serverSettings.tabGeneral', permission: undefined, html: this.generalTab.renderHtml(this.communitySettings) },
       { id: 'security', icon: 'lock', label: 'serverSettings.tabSecurity', permission: Permission.MANAGE_SERVER, html: this.securityTab.renderHtml() },
       { id: 'voice_video', icon: 'music_note', label: 'serverSettings.tabVoiceVideo', permission: Permission.MANAGE_SERVER, html: new ServerVoiceVideoTab().renderHtml() },
-      { id: 'sounds', icon: 'graphic_eq', label: 'serverSettings.tabSounds', permission: Permission.MANAGE_SERVER, html: this.soundsTab.renderHtml() },
       { id: 'storage', icon: 'cloud', label: 'serverSettings.tabStorage', permission: Permission.MANAGE_SERVER, html: this.storageTab.renderHtml() },
-      { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications', permission: undefined, html: new ServerNotificationsTab().renderHtml() },
+      // Like the app's own settings, notifications and sounds share one tab; the sound pack is the server's to change.
+      { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications', permission: undefined, html: `${new ServerNotificationsTab().renderHtml()}
+        <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">${this.soundsTab.renderHtml()}</fieldset>` },
       { id: 'members', icon: 'group', label: 'serverSettings.tabMembers', permission: undefined, html: this.membersTab.renderHtml() },
       { id: 'roles', icon: 'admin_panel_settings', label: 'serverSettings.tabRoles', permission: undefined, html: this.rolesTab.renderHtml() },
       { id: 'bots', icon: 'smart_toy', label: 'serverSettings.tabBots', permission: Permission.MANAGE_BOTS, html: this.botsTab.renderHtml() },

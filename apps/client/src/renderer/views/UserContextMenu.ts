@@ -3,7 +3,7 @@ import { openIdentityBanDialog } from './IdentityBanDialog';
 import { canBanIdentity } from '../utils/identityBan';
 import { escapeHtml, html, trustedHtml, type SafeHtml } from '../utils/html';
 import { activityIconSrc } from '../utils/activityIcon';
-import { avatarFileExtension, getAvatarUrl } from '../utils/avatar';
+import { getAvatarUrl } from '../utils/avatar';
 import { renderRoleOption } from '../utils/roleOption';
 import { settingsStore, type SaveTiming } from '../stores/settingsStore';
 import { getActiveServerStore, serverStore } from '../stores/serverStore';
@@ -16,8 +16,8 @@ import { participantManager, ParticipantViewModel } from '../core/ParticipantMan
 import { getActiveNetworkClient, networkClient } from '../core/NetworkClient';
 import { errorMessage, reportError } from '../utils/feedback';
 import { showErrorToast, showSuccessToast } from './CopyToast';
-import { canManageAdmins, changeMemberRole, memberRoleChangedMessage } from './memberActions';
-import { downloadLightboxFile, lightboxModal } from './LightboxModal';
+import { canManageAdmins, changeMemberRole, isKickProtected, kickMember, memberRoleChangedMessage } from './memberActions';
+import { openAvatarViewer } from './avatarViewer';
 import { warnIfMoveBlocked } from '../utils/channelAccess';
 import { afkChannelIdOf } from '../utils/voiceRooms';
 import { t } from '../i18n';
@@ -41,6 +41,8 @@ const VOLUME_WHEEL_STEP = 5;
 
 export class UserContextMenu {
   private menuEl: HTMLElement | null = null;
+  /** What a left click opened the menu from: clicking it again closes the menu instead of reopening it. */
+  private anchor: Element | null = null;
   private unbindGlobalListeners: Array<() => void> = [];
   /** Each submenu row and its list; an open list lives in <body>, outside the scrolling menu. */
   private submenus = new Map<HTMLElement, HTMLElement>();
@@ -51,8 +53,9 @@ export class UserContextMenu {
   /** Lets the pointer cross the gap between a row and its submenu. */
   private static readonly SUBMENU_CLOSE_DELAY_MS = 150;
 
-  public open(x: number, y: number, user: UserSummary): void {
+  public open(x: number, y: number, user: UserSummary, anchor?: Element): void {
     this.close();
+    this.anchor = anchor ?? null;
 
     const isSelf = this.isSelf(user);
     const currentVol = isSelf ? 100 : settingsStore.getUserVolume(this.resolveVolumeTarget(user), user.clientId);
@@ -83,6 +86,8 @@ export class UserContextMenu {
     const softMute = softMuteOption('mute', { ...softMuteContext, permitted: canMuteMembers });
     const softDeafen = softMuteOption('deafen', { ...softMuteContext, permitted: canDeafenMembers });
     const canKickMembers = !!targetState && serverStore.hasPermission(Permission.KICK_MEMBERS);
+    // Removing someone from the server, unlike the voice kick, needs no live call.
+    const canKickMember = !user.isBot && serverStore.hasPermission(Permission.KICK_MEMBERS) && !isKickProtected(serverStore, user.id);
     const canMoveMembers = !!targetState && serverStore.hasPermission(Permission.MOVE_MEMBERS) && voiceChannels.length > 0;
     const canManageRoles = !user.isBot && serverStore.hasPermission(Permission.MANAGE_ROLES) && manageableRoles.length > 0;
     // Promoting/demoting admins is also available straight from the member list (#273).
@@ -90,7 +95,7 @@ export class UserContextMenu {
     const isTargetAdmin = !!adminRole && roleIds.has(adminRole.id);
     const canManageAdmin = !user.isBot && user.id !== serverStore.ownerId && canManageAdmins(serverStore);
     const canBan = canBanIdentity(serverStore, user.id);
-    const showAdminSection = canBan || canMuteMembers || canDeafenMembers || canKickMembers || canMoveMembers || canManageRoles || canManageAdmin;
+    const showAdminSection = canBan || canKickMember || canMuteMembers || canDeafenMembers || canKickMembers || canMoveMembers || canManageRoles || canManageAdmin;
 
     // Jogo em andamento (#675) e o pedido para ver a partida (#763).
     const targetActivity = user.activity ?? null;
@@ -246,6 +251,7 @@ export class UserContextMenu {
           label: isTargetAdmin ? t('userMenu.removeAdmin') : t('userMenu.promoteToAdmin'),
         }) : ''}
         ${canKickMembers ? renderMenuRow({ action: 'kick-voice', icon: 'logout', label: t('userMenu.kickFromVoice'), danger: true }) : ''}
+        ${canKickMember ? renderMenuRow({ action: 'kick-member', icon: 'person_remove', label: t('userMenu.kickMember'), danger: true }) : ''}
         ${canBan ? renderMenuRow({ action: 'ban-identity', icon: 'gavel', label: t('identity.banAction'), danger: true }) : ''}
       </div>
       ` : ''}
@@ -392,6 +398,22 @@ export class UserContextMenu {
       }
       return false;
     }
+  }
+
+  /**
+   * Same confirmation and rules as the Members tab. The question is dropped if
+   * the server on screen changes, so the answer never reaches another server.
+   */
+  private kickMember(user: UserSummary): void {
+    const client = getActiveNetworkClient();
+    const store = getActiveServerStore();
+    const controller = new AbortController();
+    const unbind = appEvents.on('session.changed', () => controller.abort());
+    void kickMember((...message) => client.sendRequest(...message), store, user.id, controller.signal)
+      .catch((err: unknown) => {
+        if (getActiveNetworkClient() === client) reportError(errorMessage(err, t('userMenu.actionFailed')));
+      })
+      .finally(unbind);
   }
 
   private async runAdminAction(action: () => Promise<unknown>): Promise<void> {
@@ -608,6 +630,10 @@ export class UserContextMenu {
       this.close();
       openIdentityBanDialog(user.id);
     });
+    this.menuEl.querySelector('[data-action="kick-member"]')?.addEventListener('click', () => {
+      this.close();
+      this.kickMember(user);
+    });
 
     this.menuEl.querySelector('[data-action="ask-to-watch-game"]')?.addEventListener('click', () => {
       this.close();
@@ -671,25 +697,9 @@ export class UserContextMenu {
     }, { passive: false });
     const avatarButton = this.menuEl.querySelector<HTMLButtonElement>('#ctx-view-avatar');
     avatarButton?.addEventListener('click', () => {
-      const url = getAvatarUrl(user.avatarUrl);
       // O menu some ao abrir a foto: deixá-lo por cima do lightbox só atrapalha.
       this.close();
-      lightboxModal.open(
-        [{
-          kind: 'image',
-          url,
-          fileName: `${user.nickname}.${avatarFileExtension(user.avatarUrl)}`,
-          // O nome já aparece na legenda pelo nome do arquivo; repetir aqui só
-          // duplicaria a informação na barra do visualizador.
-          senderName: '',
-          timestamp: '',
-          // `source` só é lido no ramo de vídeo, para herdar o tempo e o volume
-          // do player embutido; uma imagem não tem o que herdar.
-          source: document.body,
-        }],
-        0,
-        downloadLightboxFile
-      );
+      if (user.avatarUrl) openAvatarViewer(user.avatarUrl, user.nickname);
     });
 
     this.menuEl.querySelectorAll<HTMLButtonElement>('.btn-ctx-quick[data-volume]').forEach((button) => {
@@ -781,7 +791,10 @@ export class UserContextMenu {
     });
 
     const handleOutsideClick = (e: MouseEvent | PointerEvent) => {
-      if (this.menuEl && e.target instanceof Node && !ownsSurface(this.menuEl, e.target)) this.close();
+      if (!this.menuEl || !(e.target instanceof Node) || ownsSurface(this.menuEl, e.target)) return;
+      // The anchor's own click toggles the menu; closing here would reopen it right after.
+      if (e.type === 'pointerdown' && this.anchor?.contains(e.target)) return;
+      this.close();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.close(); }
@@ -817,7 +830,14 @@ export class UserContextMenu {
     this.unbindGlobalListeners.push(() => window.clearInterval(timer));
   }
 
+  /** A left click opens the menu from `anchor`, or closes it when it is already open from there. */
+  public toggle(x: number, y: number, user: UserSummary, anchor: Element): void {
+    if (this.menuEl !== null && this.anchor === anchor) this.close();
+    else this.open(x, y, user, anchor);
+  }
+
   public close(): void {
+    this.anchor = null;
     this.unbindGlobalListeners.forEach((u) => u());
     this.unbindGlobalListeners = [];
     window.clearTimeout(this.submenuCloseTimer);

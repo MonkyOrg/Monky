@@ -285,6 +285,18 @@ async function settingsSidebarSmoke() {
   check(JSON.parse(localStorage.getItem('monky_settings')).userVolumes['ana:device'] === 89, 'the volume is saved where the slider stopped');
   (await import('/views/UserContextMenu.ts')).userContextMenu.close();
 
+  phase = 'member list: left click';
+  await until(() => !document.querySelector('.user-context-menu'), 'the previous menu did not close');
+  const anaMember = () => document.querySelector('#members-list-items .member-item[data-user-id="ana"]');
+  const leftClick = () => anaMember().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, clientX: 900, clientY: 300 }));
+  leftClick();
+  await until(() => !!document.querySelector('.user-context-menu:not([data-ui-closing]) #ctx-volume-slider'),
+    'a left click on someone in the member list did not open the same menu as the right click');
+  await tick(20);
+  anaMember().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  leftClick();
+  check(!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'clicking the same member again closes the menu');
+
   phase = 'voice room: left click and fine volume';
   const biaMiniRow = document.querySelector('.voice-participant-mini[data-session-id="bia:device"]');
   await until(() => !document.querySelector('.user-context-menu'), 'the previous menu did not close');

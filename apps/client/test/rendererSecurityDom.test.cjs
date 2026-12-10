@@ -246,7 +246,7 @@ async function runRendererSecurity() {
     memberAction(language.t('userMenu.rolesSubmenu')).click();
     const submenu = document.querySelector('.floating-context-submenu:not([data-ui-closing])');
     inert(submenu, 'Member role submenu');
-    check(submenu.querySelector('button > span:not([aria-hidden])')?.textContent === hostileRole.name,
+    check(submenu.querySelector('button .role-option-name')?.textContent === hostileRole.name,
       'The member role submenu renders hostile role names as text');
     memberAction(hostileRole.name).click();
     check(assignments.at(-1)?.[0] === HOSTILE && assignments.at(-1)?.[1] === HOSTILE && assignments.at(-1)?.[2] === false,

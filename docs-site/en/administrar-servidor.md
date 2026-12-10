@@ -21,9 +21,8 @@ depend on your access.
 | General | Name, image and banner, event activation, limits, voice mode and server process information |
 | Security | Entry password: whether it is active, show, copy, change or remove it |
 | Voice & Video | Soundboard access, recent audio cache, direct-message relay, the AFK channel and the integrated TURN relay |
-| App Sounds | The sounds Monky plays for the members of this server |
 | Storage | Attachment limits and usage |
-| Notifications | Mentions, message editing and notices published in chat |
+| Notifications and Sounds | Mentions, message editing, notices published in chat and the sounds Monky plays for the members of this server |
 | Members | Inspect members and manage access according to your permissions |
 | Roles | Organize permissions, hierarchy and membership |
 | Bots | Link bots, review capabilities and unlink registrations |
@@ -106,7 +105,7 @@ the dialog does not show a success message.
 
 ### App sounds {#app-sounds}
 
-In **App Sounds**, anyone with **Manage server** replaces the sounds Monky
+In **Notifications and Sounds → Server sounds**, anyone with **Manage server** replaces the sounds Monky
 plays for the members: microphone, audio, joining and leaving a call, screen
 sharing, a new message, push-to-talk, reconnecting and attention calls. Use
 **Upload sound** on each one; the ones you leave keep Monky's default sound,
@@ -468,9 +467,13 @@ dedicated capability review instead.
 
 ## Voice moderation
 
-A member's right-click menu shows actions you are allowed to perform.
+A member's menu shows actions you are allowed to perform. It opens with a
+right-click or a click on the member in the member list, and on the name of
+whoever wrote a chat message; clicking a message's picture opens the image.
 Kicking from voice or moving to another channel requires an active voice
-connection. Restricting microphone/audio can also be done outside a call,
+connection. **Kick member** removes the person from the server, even outside a
+call, with the **Kick from voice** permission; they can join again, as it is
+not a ban. Restricting microphone/audio can also be done outside a call,
 with the corresponding permission.
 
 An **administrative restriction** applies to that identity on the server,

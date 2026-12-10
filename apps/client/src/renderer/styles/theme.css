@@ -4580,6 +4580,16 @@
   -webkit-user-select: text;
 }
 
+/* A channel author opens their menu; any author's picture opens in the image viewer. */
+.chat-message-row[data-user-id] .chat-author-name,
+.chat-messages-feed .chat-message-row .chat-author-avatar {
+  cursor: pointer;
+}
+
+.chat-message-row[data-user-id] .chat-author-name:hover {
+  text-decoration: underline;
+}
+
 .chat-timestamp {
   font-size: 11px;
   color: var(--text-muted);
@@ -10530,7 +10540,7 @@
   gap: 10px;
   padding: 6px 10px;
   border-radius: var(--radius-md);
-  cursor: default;
+  cursor: pointer;
   transition: background-color 0.12s ease;
 }
 

@@ -220,7 +220,8 @@ Para testar a admissão do bot na chamada, use `connected --bot-root=...`, não
 `connected --two-clients` abre duas instâncias reais: **QA Host**, dono do servidor,
 e **QA Espectador**, membro comum. Elas usam perfis e identidades distintos no mesmo
 servidor descartável; a segunda não ganha permissões administrativas, não repete os
-dados de exemplo e não reinstala o bot. Com `--bot-root`, ambas recebem o catálogo
+dados de exemplo e não reinstala o bot, e publica uma mensagem no canal de texto
+para o dono ter a mensagem de outra pessoa sobre a qual agir. Com `--bot-root`, ambas recebem o catálogo
 real já instalado pelo dono. Entre manualmente na mesma sala de voz nas duas
 janelas para testar `/browser`: o invocador controla o site e o outro vê a imagem,
 sem controle remoto. O launcher não executa o comando nem concede consentimento

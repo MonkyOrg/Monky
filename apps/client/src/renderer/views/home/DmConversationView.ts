@@ -28,6 +28,7 @@ import { showErrorToast } from '../CopyToast';
 import { showConfirm } from '../Dialog';
 import { EmojiPicker } from '../EmojiPicker';
 import { lightboxModal } from '../LightboxModal';
+import { openAvatarViewer } from '../avatarViewer';
 import { bindCodeBlockCopyButtons, MessageCopy, messageClipboardContent } from '../MessageCopy';
 import { bindMessageLinks, mountServerInviteCards } from '../ServerInviteCard';
 import type { MarkdownInput } from '../MarkdownInput';
@@ -870,6 +871,13 @@ export class DmConversationView {
     }
     if (target.closest('[data-dm-unblock]')) {
       void this.report(dmStore.unblock(this.peer));
+      return;
+    }
+    // As in server channels, the author's picture opens in the image viewer.
+    const message = messageId ? this.message(messageId) : undefined;
+    if (target.closest('.chat-author-avatar') && message) {
+      const author = this.authorInfo(message.author);
+      if (author.avatar) openAvatarViewer(author.avatar, author.name);
       return;
     }
     const jump = target.closest<HTMLButtonElement>('[data-reply-target]');

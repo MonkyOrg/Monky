@@ -107,6 +107,10 @@ if (!process.versions.electron) {
         && state.dividers === 1 && state.unknown === 0,
       'the feed drops the rows the store let go of, with the divider of a day left empty');
       await check(await evaluate('window.fixture.firstRowMenu()') >= 2, 'the oldest row left keeps its message actions');
+      const author = await evaluate('window.fixture.authorClicks()');
+      await check(author.nameOpens && author.nameCloses, `a click on the author's name opens their menu and a second one closes it (${JSON.stringify(author)})`);
+      await check(author.bareAvatarOpensMenu && author.avatarOpensViewer,
+        `a click on the author's picture opens it in the viewer, or the menu when there is none (${JSON.stringify(author)})`);
 
       // Someone reading further up keeps the same messages in view while rows above leave.
       const before = await evaluate('window.fixture.readMiddle()');
@@ -592,6 +596,44 @@ async function setupFixture() {
       const items = document.querySelectorAll('.floating-context-menu [role^="menuitem"]').length;
       contextMenu.close();
       return items;
+    },
+    // A click on the author's name opens their menu, and on their picture the image viewer.
+    authorClicks: async () => {
+      await frames();
+      const [{ userContextMenu }, { lightboxModal }] = await Promise.all([
+        import('/views/UserContextMenu.ts'), import('/views/LightboxModal.ts'),
+      ]);
+      const menuOpen = () => !!document.querySelector('.user-context-menu:not([data-ui-closing])');
+      const listening = () => new Promise(resolve => setTimeout(resolve, 20));
+      const row = rows().at(-1);
+      const press = element => {
+        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        element.click();
+      };
+      const name = row.querySelector('.chat-author-name');
+      // The member menu asks the server for the voice restrictions it shows.
+      const request = session.client.sendRequest;
+      session.client.sendRequest = (type, payload) => type === 'ADMIN_GET_VOICE_RESTRICTIONS'
+        ? Promise.resolve({ userId: payload.targetUserId, serverMuted: false, serverDeafened: false }) : request(type, payload);
+      press(name);
+      await listening();
+      const nameOpens = menuOpen() && document.querySelector('.user-context-menu .context-menu-nickname')?.textContent === 'Lucas';
+      press(name);
+      const nameCloses = !menuOpen();
+      press(row.querySelector('.chat-author-avatar'));
+      await listening();
+      const bareAvatarOpensMenu = menuOpen() && !document.querySelector('.attachment-lightbox');
+      userContextMenu.close();
+      const stored = session.chatStore.getMessages('busy').find(entry => entry.id === row.dataset.messageId);
+      stored.userAvatarUrl = '/avatars/lucas.png';
+      press(row.querySelector('.chat-author-avatar'));
+      await frames();
+      const avatarOpensViewer = !!document.querySelector('.attachment-lightbox') && !menuOpen();
+      lightboxModal.close();
+      delete stored.userAvatarUrl;
+      await frames();
+      session.client.sendRequest = request;
+      return { nameOpens, nameCloses, bareAvatarOpensMenu, avatarOpensViewer };
     },
     readMiddle: async () => {
       await frames();
