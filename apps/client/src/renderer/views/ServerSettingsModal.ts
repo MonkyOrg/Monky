@@ -7,7 +7,6 @@ import { getActiveNetworkClient, RequestTimeoutError } from '../core/NetworkClie
 import { appEvents } from '../core/EventBus';
 import { currentEventOrigin, isForegroundEvent } from '../core/sessionRouting';
 import { getActiveServerStore } from '../stores/serverStore';
-import { settingsStore } from '../stores/settingsStore';
 import { t, type TranslationKey } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
@@ -109,9 +108,10 @@ export class ServerSettingsModal {
       { id: 'general', icon: 'tune', label: 'serverSettings.tabGeneral', permission: undefined, html: this.generalTab.renderHtml(this.communitySettings) },
       { id: 'security', icon: 'lock', label: 'serverSettings.tabSecurity', permission: Permission.MANAGE_SERVER, html: this.securityTab.renderHtml() },
       { id: 'voice_video', icon: 'music_note', label: 'serverSettings.tabVoiceVideo', permission: Permission.MANAGE_SERVER, html: new ServerVoiceVideoTab().renderHtml() },
-      { id: 'sounds', icon: 'graphic_eq', label: 'serverSettings.tabSounds', permission: Permission.MANAGE_SERVER, html: this.soundsTab.renderHtml() },
       { id: 'storage', icon: 'cloud', label: 'serverSettings.tabStorage', permission: Permission.MANAGE_SERVER, html: this.storageTab.renderHtml() },
-      { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications', permission: undefined, html: new ServerNotificationsTab().renderHtml() },
+      // Like the app's own settings, notifications and sounds share one tab.
+      { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications', permission: undefined,
+        html: `${new ServerNotificationsTab().renderHtml()}${this.soundsTab.renderHtml()}` },
       { id: 'members', icon: 'group', label: 'serverSettings.tabMembers', permission: undefined, html: this.membersTab.renderHtml() },
       { id: 'roles', icon: 'admin_panel_settings', label: 'serverSettings.tabRoles', permission: undefined, html: this.rolesTab.renderHtml() },
       { id: 'bots', icon: 'smart_toy', label: 'serverSettings.tabBots', permission: Permission.MANAGE_BOTS, html: this.botsTab.renderHtml() },
@@ -128,7 +128,7 @@ export class ServerSettingsModal {
           <div class="settings-content-header">
             <div id="server-settings-tab-title" class="settings-tab-title"></div>
             <button type="button" id="modal-close" class="settings-back-btn" data-modal-close title="${t('common.done')} (ESC)" aria-label="${escapeHtml(t('common.done'))}">
-              <span class="material-symbols-outlined md-18">close</span><span class="esc-hint">ESC</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">close</span><span class="esc-hint">ESC</span>
             </button>
           </div>
           <form id="form-server-settings" novalidate style="display: flex; flex-direction: column; flex: 1; min-height: 0; margin: 0;">
@@ -140,7 +140,7 @@ export class ServerSettingsModal {
             </div>
             <div id="turn-install-progress" class="turn-install-progress" hidden>
               <div class="turn-install-progress-head">
-                <span class="material-symbols-outlined md-16">download</span>
+                <span class="material-symbols-outlined md-16" aria-hidden="true">download</span>
                 <span id="turn-install-stage">${t('serverSettings.turnInstallTitle')}</span>
                 <span id="turn-install-percent" class="turn-install-percent">0%</span>
               </div>
@@ -267,18 +267,6 @@ export class ServerSettingsModal {
       () => String(details()?.showRoleBadgesToEveryone !== false), (value) => ({ showRoleBadgesToEveryone: value === 'true' }));
     this.bindSetting('#checkbox-turn-enabled', 'turn', 'serverSettings.turnEnabled',
       () => String(Boolean(details()?.turnEnabled)), (value) => ({ turnEnabled: value === 'true' }));
-
-    this.bindField('#select-server-chat-sound', 'chatSound',
-      () => settingsStore.getServerChatSoundOverride(details()?.id), (value) => {
-        void context.operations.run('chatSound', t('serverSettings.chatSoundLabel'), undefined, async () => {
-          if (value !== 'inherit' && value !== 'all' && value !== 'mentions' && value !== 'none') {
-            throw new Error(t('serverSettings.invalidValue'));
-          }
-          const id = details()?.id;
-          if (!id) throw new Error(t('serverSettings.sessionChanged'));
-          await settingsStore.setServerChatSoundOverride(id, value);
-        });
-      });
 
     const inputName = root.querySelector<HTMLInputElement>('#input-server-name');
     const emojiButton = root.querySelector<HTMLButtonElement>('#btn-emoji-server-name');

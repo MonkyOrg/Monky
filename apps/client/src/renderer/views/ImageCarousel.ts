@@ -30,9 +30,9 @@ function renderCarousel(
     <div class="image-carousel-track"${selectedIndex > 0 ? ` style="transform:translateX(${-100 * selectedIndex}%)"` : ''}>${images}</div>
     ${editorControls}
     ${urls.length > 1 ? `<button type="button" class="image-carousel-arrow image-carousel-arrow--previous"
-      data-carousel-move="-1" aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined">chevron_left</span></button>
+      data-carousel-move="-1" aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
       <button type="button" class="image-carousel-arrow image-carousel-arrow--next"
-      data-carousel-move="1" aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined">chevron_right</span></button>
+      data-carousel-move="1" aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
       <div class="image-carousel-dots" role="group" aria-label="${escapeHtml(label)}">${urls.map((_, index) =>
         `<button type="button" class="image-carousel-dot${index === selectedIndex ? ' is-active' : ''}" data-carousel-index="${index}"
           aria-label="${escapeHtml(t('community.imagePosition', { current: index + 1, total: urls.length }))}"
@@ -58,7 +58,7 @@ export function renderImageDropzone(disabled = false, presentation?: BotCarousel
   const presentationClass = imageCarouselPresentationClass(presentation);
   return `<button type="button" class="image-carousel-dropzone ${presentationClass}" data-carousel-dropzone data-carousel-edit="add"
     ${disabled ? 'disabled' : ''}>
-    <span class="material-symbols-outlined">add_photo_alternate</span>
+    <span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span>
     <strong>${escapeHtml(t('community.imageDropTitle'))}</strong>
     <span>${escapeHtml(t('community.imageDropHint'))}</span>
   </button>`;
@@ -86,20 +86,20 @@ export function renderImageCarouselEditor(
   const controls = `<div class="image-carousel-editor-toolbar">
     <button type="button" class="image-carousel-editor-add" data-carousel-edit="add"
       ${options.disabled || options.addDisabled ? 'disabled' : ''}>
-      <span class="material-symbols-outlined md-18">add_photo_alternate</span>${escapeHtml(options.addLabel)}</button>
+      <span class="material-symbols-outlined md-18" aria-hidden="true">add_photo_alternate</span>${escapeHtml(options.addLabel)}</button>
     <div class="image-carousel-editor-actions">
       ${options.adjustLabel ? `<button type="button" data-carousel-edit="adjust"
         aria-label="${escapeHtml(options.adjustLabel)}" ${disabled}>
-        <span class="material-symbols-outlined md-18">crop_free</span></button>` : ''}
+        <span class="material-symbols-outlined md-18" aria-hidden="true">crop_free</span></button>` : ''}
       <button type="button" data-carousel-edit="back" data-carousel-edit-disabled="${!!options.disabled}"
         aria-label="${escapeHtml(options.moveBackLabel)}" ${options.disabled || !options.initialIndex ? 'disabled' : ''}>
-        <span class="material-symbols-outlined md-18">arrow_back</span></button>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">arrow_back</span></button>
       <button type="button" data-carousel-edit="forward" data-carousel-edit-disabled="${!!options.disabled}"
         aria-label="${escapeHtml(options.moveForwardLabel)}"
         ${options.disabled || (options.initialIndex ?? 0) >= urls.length - 1 ? 'disabled' : ''}>
-        <span class="material-symbols-outlined md-18">arrow_forward</span></button>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">arrow_forward</span></button>
       <button type="button" data-carousel-edit="remove" aria-label="${escapeHtml(options.removeLabel)}" ${disabled}>
-        <span class="material-symbols-outlined md-18">delete</span></button>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">delete</span></button>
     </div>
   </div>`;
   return renderCarousel(

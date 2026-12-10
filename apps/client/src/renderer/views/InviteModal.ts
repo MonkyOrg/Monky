@@ -162,7 +162,7 @@ export class InviteModal {
 
         <!-- Dynamic Context Tip Box -->
         <div id="invite-tip-box" style="background: color-mix(in srgb, var(--accent-primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent-primary) 30%, transparent); border-radius: var(--radius-md); padding: 10px 12px; font-size: 11px; color: var(--text-secondary); line-height: 1.4; display: flex; gap: 8px; align-items: flex-start;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary); flex-shrink: 0; margin-top: 1px;">info</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary); flex-shrink: 0; margin-top: 1px;" aria-hidden="true">info</span>
           <div id="invite-tip-text">
             ${t('invite.tip')}
           </div>
@@ -170,7 +170,7 @@ export class InviteModal {
 
         <div class="modal-footer">
           <button type="button" id="btn-copy-invite" class="btn btn-primary" disabled style="width: 100%; font-size: 13px; padding: 10px 16px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <span class="material-symbols-outlined md-18">content_copy</span>
+            <span class="material-symbols-outlined md-18" aria-hidden="true">content_copy</span>
             <span>${t('invite.copyButton')}</span>
           </button>
         </div>

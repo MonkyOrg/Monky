@@ -1,5 +1,5 @@
 import { LIMITS, MessageType, Permission } from '@monky/shared';
-import type { ChatMessage } from '@monky/shared';
+import type { ChatMessage, UserSummary } from '@monky/shared';
 import { linkPreviewService } from '../../core/LinkPreviewService';
 import { getActiveNetworkClient, networkClient } from '../../core/NetworkClient';
 import { participantManager } from '../../core/ParticipantManager';
@@ -21,6 +21,7 @@ import { bindCodeBlockCopyButtons } from '../MessageCopy';
 import { animatePollBars, capturePollBars, capturePollFocus, restorePollFocus } from '../nativePoll';
 import { bindMessageLinks, mountServerInviteCards } from '../ServerInviteCard';
 import { userContextMenu } from '../UserContextMenu';
+import { openAvatarViewer } from '../avatarViewer';
 import {
   dayKey,
   dayOf,
@@ -507,29 +508,9 @@ export class ChatFeedController {
       const userId = row.getAttribute('data-user-id');
       if (!userId) return;
 
-      const targetUser =
-        participantManager.getByUserId(userId)?.user ||
-        serverStore.serverDetails?.members.find((m) => m.id === userId) ||
-        serverStore.knownMembers.get(userId);
-      if (mouseEvent.target instanceof Element && mouseEvent.target.closest('.chat-author-name, .chat-author-avatar')) {
-        if (targetUser) {
-          mouseEvent.preventDefault();
-          contextMenu.close();
-          userContextMenu.open(mouseEvent.clientX, mouseEvent.clientY, targetUser);
-          return;
-        }
-        const channelId = this.ctx.channelId;
-        const message = channelId
-          ? chatStore.getMessages(channelId).find((entry) => entry.id === row.dataset.messageId)
-          : undefined;
-        if (message?.isBot && message.userId === userId) {
-          mouseEvent.preventDefault();
-          userContextMenu.close();
-          contextMenu.open(mouseEvent.clientX, mouseEvent.clientY,
-            [botSettingsMenuItem(userId, getActiveNetworkClient(), getActiveServerStore())]);
-          return;
-        }
-      }
+      const targetUser = this.authorOf(userId);
+      if (mouseEvent.target instanceof Element && mouseEvent.target.closest('.chat-author-name, .chat-author-avatar')
+        && this.openAuthorMenu(row, mouseEvent)) return;
 
       // Editing/deleting acts on this specific message, so it takes
       // precedence over the per-person menu (#504).
@@ -546,6 +527,57 @@ export class ChatFeedController {
         userContextMenu.open(mouseEvent.clientX, mouseEvent.clientY, targetUser);
       }
     });
+    row.addEventListener('click', (mouseEvent: MouseEvent) => {
+      const author = mouseEvent.target instanceof Element
+        ? mouseEvent.target.closest<HTMLElement>('.chat-author-name, .chat-author-avatar') : null;
+      // Dragging across the name to copy it is not a click on the person.
+      if (!author || !row.contains(author) || !window.getSelection()?.isCollapsed) return;
+      const message = this.messageOf(row);
+      // The picture opens in the viewer; without one there is nothing to view, so it acts like the name.
+      if (author.classList.contains('chat-author-avatar') && message?.userAvatarUrl) {
+        userContextMenu.close();
+        openAvatarViewer(message.userAvatarUrl, message.userNickname);
+        return;
+      }
+      this.openAuthorMenu(row, mouseEvent, author);
+    });
+  }
+
+  private authorOf(userId: string): UserSummary | undefined {
+    return participantManager.getByUserId(userId)?.user ||
+      serverStore.serverDetails?.members.find((m) => m.id === userId) ||
+      serverStore.knownMembers.get(userId);
+  }
+
+  private messageOf(row: HTMLElement): ChatMessage | undefined {
+    const channelId = this.ctx.channelId;
+    return channelId ? chatStore.getMessages(channelId).find((entry) => entry.id === row.dataset.messageId) : undefined;
+  }
+
+  /**
+   * The menu of the person who wrote the message: theirs, or a bot's settings.
+   * A left click passes its `anchor` so clicking it again closes the menu.
+   */
+  private openAuthorMenu(row: HTMLElement, mouseEvent: MouseEvent, anchor?: Element): boolean {
+    const userId = row.dataset.userId;
+    if (!userId) return false;
+    const targetUser = this.authorOf(userId);
+    if (targetUser) {
+      mouseEvent.preventDefault();
+      contextMenu.close();
+      if (anchor) userContextMenu.toggle(mouseEvent.clientX, mouseEvent.clientY, targetUser, anchor);
+      else userContextMenu.open(mouseEvent.clientX, mouseEvent.clientY, targetUser);
+      return true;
+    }
+    const message = this.messageOf(row);
+    if (message?.isBot && message.userId === userId) {
+      mouseEvent.preventDefault();
+      userContextMenu.close();
+      contextMenu.open(mouseEvent.clientX, mouseEvent.clientY,
+        [botSettingsMenuItem(userId, getActiveNetworkClient(), getActiveServerStore())]);
+      return true;
+    }
+    return false;
   }
 
   private bindReactionButtons(row: HTMLElement): void {

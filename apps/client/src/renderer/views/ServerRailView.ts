@@ -38,19 +38,11 @@ import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { animateEnter } from '../utils/surfaceMotion';
 import { markSessionRead } from '../core/readState';
 import { dmStore } from '../stores/dmStore';
-import type { ChatSoundMode } from '../stores/settingsStore';
 import type { HostServerStatus } from '@monky/shared';
-import { showErrorToast } from './CopyToast';
 import { discordWeb } from './discord/DiscordWebView';
+import { serverNotificationChoices, setServerNotifications } from './serverNotifications';
 
 type RailUnread = 'mention' | 'unread' | null;
-
-const NOTIFICATION_MODES: ReadonlyArray<{ mode: ChatSoundMode; label: 'chatSound.inheritGeneral' | 'chatSound.all' | 'chatSound.mentions' | 'chatSound.none' }> = [
-  { mode: 'inherit', label: 'chatSound.inheritGeneral' },
-  { mode: 'all', label: 'chatSound.all' },
-  { mode: 'mentions', label: 'chatSound.mentions' },
-  { mode: 'none', label: 'chatSound.none' },
-];
 
 type DraggedRailItem =
   | { type: 'server'; host: string; port: number }
@@ -103,7 +95,10 @@ export class ServerRailView {
 
   constructor() {
     appEvents.on('community.updated', () => this.render());
-    appEvents.on('settings.updated', update => { if (settingsChanged(update, 'discordWebEnabled')) this.render(); });
+    // A server's notifications can change from its header menu too; the rail shows it muted.
+    appEvents.on('settings.updated', update => {
+      if (settingsChanged(update, 'discordWebEnabled') || settingsChanged(update, 'chatSoundServerOverrides')) this.render();
+    });
   }
 
   private bindHostedStatus(): void {
@@ -156,16 +151,6 @@ export class ServerRailView {
     return folder.children.flatMap((child) => connectionStore.findSavedServer(child) ?? []);
   }
 
-  private setServerNotifications(serverId: string, mode: ChatSoundMode): void {
-    try {
-      settingsStore.setServerChatSoundOverride(serverId, mode);
-    } catch (error) {
-      console.warn('[ServerRailView] Could not save server notifications', error);
-      showErrorToast(t('serverRail.notificationsSaveFailed'));
-    }
-    this.render();
-  }
-
   public setHomeBadge(count: number): void {
     const next = Math.max(0, Math.min(99, Math.trunc(count)));
     if (this.homeBadgeCount === next) return;
@@ -198,7 +183,7 @@ export class ServerRailView {
 
     const markup = `
       <button class="server-rail-home" id="server-rail-home" title="${t('main.homeTitle')}" aria-current="${sessionManager.isHome() ? 'page' : 'false'}" ${busy ? 'disabled' : ''}>
-        <span class="material-symbols-outlined md-22">home</span>
+        <span class="material-symbols-outlined md-22" aria-hidden="true">home</span>
         ${this.homeBadgeCount > 0 ? `<span class="server-rail-home-badge">${this.homeBadgeCount}</span>` : ''}
       </button>
       ${discordWeb.railButtonMarkup()}
@@ -467,7 +452,7 @@ export class ServerRailView {
         ? t('main.serverHostingCall', { name: label })
         : label;
     const badge = hasCall
-      ? `<span class="server-rail-badge" data-kind="call" title="${escapeHtml(t('main.callHereTooltip'))}"><span class="material-symbols-outlined md-14">${callIcon}</span></span>`
+      ? `<span class="server-rail-badge" data-kind="call" title="${escapeHtml(t('main.callHereTooltip'))}"><span class="material-symbols-outlined md-14" aria-hidden="true">${callIcon}</span></span>`
       : hasMention
         ? `<span class="server-rail-badge" data-kind="mention" title="${escapeHtml(t('main.mentionHereTooltip'))}"></span>`
         : hasUnread
@@ -762,16 +747,12 @@ export class ServerRailView {
         {
           label: t(mode === 'none' ? 'serverRail.unmute' : 'serverRail.mute'),
           icon: mode === 'none' ? 'notifications_active' : 'notifications_off',
-          onClick: () => this.setServerNotifications(serverId, mode === 'none' ? 'inherit' : 'none'),
+          onClick: () => setServerNotifications(serverId, mode === 'none' ? 'inherit' : 'none'),
         },
         {
           label: t('serverRail.notifications'),
           icon: 'notifications',
-          submenu: NOTIFICATION_MODES.map((option) => ({
-            label: t(option.label),
-            checked: option.mode === mode,
-            onClick: () => this.setServerNotifications(serverId, option.mode),
-          })),
+          submenu: serverNotificationChoices(serverId),
         },
       );
     }

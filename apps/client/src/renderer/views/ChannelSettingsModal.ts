@@ -85,15 +85,15 @@ export class ChannelSettingsModal {
       <nav class="settings-sidebar" aria-label="${t('channelPermissions.navigation')}">
         <div class="channel-settings-name">${escapeHtml(target.value.name)}</div>
         <button type="button" class="settings-tab-btn active" data-channel-tab="general" aria-current="page">
-          <span class="material-symbols-outlined md-18">tune</span>${t('roles.generalTab')}</button>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">tune</span>${t('roles.generalTab')}</button>
         <button type="button" class="settings-tab-btn" data-channel-tab="permissions">
-          <span class="material-symbols-outlined md-18">lock</span>${t('roles.permissionsTab')}</button>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">lock</span>${t('roles.permissionsTab')}</button>
       </nav>
       <div class="settings-main-container">
         <header class="settings-content-header">
           <h2 id="channel-settings-title">${t(target.kind === 'channel' ? 'channelModal.editTitle' : 'categories.edit')}</h2>
           <button type="button" class="settings-back-btn" data-channel-close data-modal-close aria-label="${t('common.close')}">
-            <span class="material-symbols-outlined md-18">close</span><span class="esc-hint">ESC</span></button>
+            <span class="material-symbols-outlined md-18" aria-hidden="true">close</span><span class="esc-hint">ESC</span></button>
         </header>
         <form id="form-edit-channel" class="channel-settings-form">
           <div class="settings-content-body">
@@ -102,7 +102,7 @@ export class ChannelSettingsModal {
                 <div class="input-with-emoji-container">
                   <input id="input-channel-name" required minlength="2" maxlength="50" value="${escapeHtml(target.value.name)}">
                   <button type="button" id="btn-emoji-channel-name" class="btn-input-emoji" aria-label="${t('chat.emojiPickerTitle')}">
-                    <span class="material-symbols-outlined md-18">mood</span></button>
+                    <span class="material-symbols-outlined md-18" aria-hidden="true">mood</span></button>
                 </div></div>
               ${showsUserLimit ? renderChannelUserLimitField(target.value.maxParticipants ?? LIMITS.VOICE_USER_LIMIT_NONE) : ''}
               ${target.kind === 'channel' ? renderChannelCategorySelect(target.value.categoryId ?? null) +

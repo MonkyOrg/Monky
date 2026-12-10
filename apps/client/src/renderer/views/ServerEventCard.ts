@@ -55,14 +55,14 @@ export function renderServerEventCard(event: EventCard, location: string, images
     ${detail?.tabs}
     <div class="community-event-content"${detail ? html` id="${detail.panel.id}" role="tabpanel"
       aria-labelledby="${detail.panel.labelledBy}"${detail.panel.hidden ? html` hidden` : ''}` : ''}>
-      <div class="community-event-meta"><span class="community-event-status"><span class="material-symbols-outlined md-18">event</span>${when}</span>
+      <div class="community-event-meta"><span class="community-event-status"><span class="material-symbols-outlined md-18" aria-hidden="true">event</span>${when}</span>
         ${event.audience.visibility === 'private' ? privateBadge() : ''}
-        ${detail ? '' : html`<span class="community-interest-count" aria-label="${t('community.interestedCount', { count: event.interestedCount })}"><span class="material-symbols-outlined md-16">group</span>${event.interestedCount}</span>`}</div>
+        ${detail ? '' : html`<span class="community-interest-count" aria-label="${t('community.interestedCount', { count: event.interestedCount })}"><span class="material-symbols-outlined md-16" aria-hidden="true">group</span>${event.interestedCount}</span>`}</div>
       <h3>${openable ? html`<button class="community-event-title" type="button" data-event-action="detail">${event.title}</button>` : event.title}</h3>
       ${detail?.facts}
       <p>${event.description}</p>
     </div>
-    <footer class="community-event-footer">${detail ? '' : html`<span class="community-event-location"><span class="material-symbols-outlined md-18">${locationIcon(event.location.kind)}</span>${renderServerEventLocation(event.location.kind, location)}</span>`}
+    <footer class="community-event-footer">${detail ? '' : html`<span class="community-event-location"><span class="material-symbols-outlined md-18" aria-hidden="true">${locationIcon(event.location.kind)}</span>${renderServerEventLocation(event.location.kind, location)}</span>`}
       ${options.actions ? html`<div class="community-actions">${options.actions}</div>` : ''}
     </footer></article>`);
 }

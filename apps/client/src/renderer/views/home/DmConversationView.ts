@@ -28,6 +28,7 @@ import { showErrorToast } from '../CopyToast';
 import { showConfirm } from '../Dialog';
 import { EmojiPicker } from '../EmojiPicker';
 import { lightboxModal } from '../LightboxModal';
+import { openAvatarViewer } from '../avatarViewer';
 import { bindCodeBlockCopyButtons, MessageCopy, messageClipboardContent } from '../MessageCopy';
 import { bindMessageLinks, mountServerInviteCards } from '../ServerInviteCard';
 import type { MarkdownInput } from '../MarkdownInput';
@@ -275,7 +276,7 @@ export class DmConversationView {
       <div class="chat-container dm-conversation" data-dm-peer="${escapeHtml(this.peer)}">
         <div class="chat-drop-overlay">
           <div class="drop-inner">
-            <span class="material-symbols-outlined" style="font-size: 48px;">upload_file</span>
+            <span class="material-symbols-outlined" style="font-size: 48px;" aria-hidden="true">upload_file</span>
             <div class="drop-title">${t('chat.dropTitle')}</div>
             <div class="drop-sub">${t('chat.dropSubtitle')}</div>
           </div>
@@ -624,10 +625,10 @@ export class DmConversationView {
           <img class="chat-attachment-image" ${src ? `src="${src}"` : ''} data-dm-image="${escapeHtml(key)}" alt="${escapeHtml(attachment.name)}" title="${escapeHtml(attachment.name)}">
           <div class="chat-inline-media-actions">
             <button type="button" class="chat-attachment-action" data-dm-open-media title="${escapeHtml(t('chat.openMediaViewer'))}" aria-label="${escapeHtml(t('chat.openMediaViewer'))}">
-              <span class="material-symbols-outlined md-18">open_in_full</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">open_in_full</span>
             </button>
             <button type="button" class="chat-attachment-action" data-dm-save title="${escapeHtml(t('common.download'))}" aria-label="${escapeHtml(t('common.download'))}">
-              <span class="material-symbols-outlined md-18">download</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">download</span>
             </button>
           </div>
         </div>
@@ -646,9 +647,9 @@ export class DmConversationView {
           ${attachment.state === 'downloading' ? `<span class="dm-attachment-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width: ${percent}%"></span></span>` : ''}
         </span>
         ${available ? `<button type="button" class="chat-attachment-action" data-dm-save title="${escapeHtml(t('common.download'))}" aria-label="${escapeHtml(t('common.download'))} ${escapeHtml(attachment.name)}">
-          <span class="material-symbols-outlined md-20">download</span></button>` : ''}
+          <span class="material-symbols-outlined md-20" aria-hidden="true">download</span></button>` : ''}
         ${canRetry ? `<button type="button" class="chat-attachment-action" data-dm-retry title="${escapeHtml(t('common.retry'))}" aria-label="${escapeHtml(t('common.retry'))}">
-          <span class="material-symbols-outlined md-20">refresh</span></button>` : ''}
+          <span class="material-symbols-outlined md-20" aria-hidden="true">refresh</span></button>` : ''}
       </div>
     `;
   }
@@ -870,6 +871,13 @@ export class DmConversationView {
     }
     if (target.closest('[data-dm-unblock]')) {
       void this.report(dmStore.unblock(this.peer));
+      return;
+    }
+    // As in server channels, the author's picture opens in the image viewer.
+    const message = messageId ? this.message(messageId) : undefined;
+    if (target.closest('.chat-author-avatar') && message) {
+      const author = this.authorInfo(message.author);
+      if (author.avatar) openAvatarViewer(author.avatar, author.name);
       return;
     }
     const jump = target.closest<HTMLButtonElement>('[data-reply-target]');

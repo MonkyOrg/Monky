@@ -79,11 +79,11 @@ const SCREEN_VOLUME: StageVolumeTexts = { volume: 'stage.screenAudioVolume', mut
 function modeBadge(): string {
   return webRtcManager.isSfuMode()
     ? `<div class="header-status-badge sfu-mode-badge" style="background-color: color-mix(in srgb, var(--accent-primary) 15%, transparent); color: var(--accent-primary); display: flex; align-items: center; gap: 6px;" title="${t('stage.sfuModeTooltip')}">
-       <span class="material-symbols-outlined md-14">hub</span>
+       <span class="material-symbols-outlined md-14" aria-hidden="true">hub</span>
        <span>${t('stage.connectedSfu')}</span>
      </div>`
     : `<div class="header-status-badge p2p-mode-badge" style="background-color: color-mix(in srgb, var(--success) 15%, transparent); color: var(--success); display: flex; align-items: center; gap: 6px;" title="${t('stage.p2pModeTooltip')}">
-       <span class="material-symbols-outlined md-14">wifi_tethering</span>
+       <span class="material-symbols-outlined md-14" aria-hidden="true">wifi_tethering</span>
        <span>${t('stage.connectedMesh')}</span>
      </div>`;
 }
@@ -323,7 +323,7 @@ export class VoiceStageView {
       this.releaseBotScreens();
       this.container.innerHTML = `
         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); gap: 12px;">
-          <span class="material-symbols-outlined md-36" style="color: var(--text-dim); font-size: 48px;">volume_up</span>
+          <span class="material-symbols-outlined md-36" style="color: var(--text-dim); font-size: 48px;" aria-hidden="true">volume_up</span>
           <div style="font-size: 16px; font-weight: 600; color: var(--text-secondary);">${t('stage.noChannelTitle')}</div>
           <div style="font-size: 13px;">${t('stage.noChannelSubtitle')}</div>
         </div>
@@ -343,7 +343,7 @@ export class VoiceStageView {
       <div class="voice-stage-container">
         <div class="content-header">
           <div class="channel-title-container">
-            <span class="material-symbols-outlined" style="color: var(--success); font-size: 20px;">volume_up</span>
+            <span class="material-symbols-outlined" style="color: var(--success); font-size: 20px;" aria-hidden="true">volume_up</span>
             <span class="channel-title">${escapeHtml(channelName)}</span>
           </div>
 
@@ -355,7 +355,7 @@ export class VoiceStageView {
             <button id="stage-btn-chat" class="btn btn-icon stage-chat-toggle ${this.chatOpen ? 'active' : ''}"
               aria-pressed="${this.chatOpen}" aria-label="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}"
               title="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}">
-              <span class="material-symbols-outlined">chat_bubble</span>
+              <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
             </button>
             ${joinedHere ? `
             <!-- Ping / Latency Badge -->
@@ -390,24 +390,24 @@ export class VoiceStageView {
             ${renderAudioStateIcon('headphones', false, 24)}
           </button>
           <button id="stage-btn-camera" data-haptic="impact" class="btn btn-icon ${voiceStore.isCameraOn ? 'broadcasting-pulse active' : ''}" title="${voiceStore.isCameraOn ? t('stage.cameraOff') : t('stage.cameraOn')}">
-            <span class="material-symbols-outlined">${voiceStore.isCameraOn ? 'videocam_off' : 'videocam'}</span>
+            <span class="material-symbols-outlined" aria-hidden="true">${voiceStore.isCameraOn ? 'videocam_off' : 'videocam'}</span>
           </button>
           <button id="stage-btn-screen" data-haptic="impact" class="btn btn-icon ${voiceStore.isScreenSharing ? 'broadcasting-pulse active' : ''}" title="${voiceStore.isScreenSharing ? t('stage.stopScreenShare') : t('main.shareScreen')}"${lockedAttributes('screenShare', 'screenShare')}>
-            <span class="material-symbols-outlined">${voiceStore.isScreenSharing ? 'stop_screen_share' : 'screen_share'}</span>
-            <span class="material-symbols-outlined screen-audio-badge" style="font-size: 12px; position: absolute; bottom: 2px; right: 2px; color: var(--success);" hidden>volume_up</span>
+            <span class="material-symbols-outlined" aria-hidden="true">${voiceStore.isScreenSharing ? 'stop_screen_share' : 'screen_share'}</span>
+            <span class="material-symbols-outlined screen-audio-badge" style="font-size: 12px; position: absolute; bottom: 2px; right: 2px; color: var(--success);" hidden aria-hidden="true">volume_up</span>
           </button>
           <button id="stage-btn-overlay" class="btn btn-icon ${overlayBridgeService.isActive() ? 'broadcasting-pulse active' : ''}" title="${t('overlay.openOverlay')}"${lockedAttributes('overlay', 'overlay')}>
-            <span class="material-symbols-outlined">picture_in_picture_alt</span>
+            <span class="material-symbols-outlined" aria-hidden="true">picture_in_picture_alt</span>
           </button>
           <button id="stage-btn-soundboard" class="btn btn-icon" title="${t('main.openSoundboard')}"${lockedAttributes('mediaFolders', 'mediaLibrary')}>
-            <span class="material-symbols-outlined">music_note</span>
+            <span class="material-symbols-outlined" aria-hidden="true">music_note</span>
           </button>
           <button id="stage-btn-stop-share" data-haptic="impact" class="btn btn-danger" style="margin-left: 12px; padding: 0 16px; height: 38px;" title="${t('stage.stopScreenShare')}"${voiceStore.isScreenSharing ? '' : ' hidden'}>
-            <span class="material-symbols-outlined md-18" style="margin-right: 4px;">stop_screen_share</span>
+            <span class="material-symbols-outlined md-18" style="margin-right: 4px;" aria-hidden="true">stop_screen_share</span>
             <span>${t('screenShare.stopSharing')}</span>
           </button>
           <button id="stage-btn-leave" data-haptic="heavy" class="btn btn-danger" style="margin-left: 12px; padding: 0 16px; height: 38px;" title="${t('stage.leaveChannel')}">
-            <span class="material-symbols-outlined md-18" style="margin-right: 4px;">call_end</span>
+            <span class="material-symbols-outlined md-18" style="margin-right: 4px;" aria-hidden="true">call_end</span>
             <span>${t('stage.leaveVoice')}</span>
           </button>
         </div>
@@ -532,7 +532,7 @@ export class VoiceStageView {
                 </span>
               </div>
               <button id="btn-stage-quick-stop" class="btn btn-secondary" style="font-size: 11px; padding: 4px 12px; height: 26px; border-color: color-mix(in srgb, var(--danger) 50%, transparent); color: var(--danger-text);">
-                <span class="material-symbols-outlined md-14" style="margin-right: 4px;">stop_circle</span>
+                <span class="material-symbols-outlined md-14" style="margin-right: 4px;" aria-hidden="true">stop_circle</span>
                 ${voiceStore.isScreenSharing ? t('stage.stopScreen') : t('stage.cameraOff')}
               </button>
             </div>
@@ -921,7 +921,7 @@ export class VoiceStageView {
       return `
         <div class="stage-focused-main ${speaking}" ${this.tileAttributes(tile)}>
           ${tile.kind === 'miniapp' ? '' : `<div class="stage-focus-hint-badge">
-            <span class="material-symbols-outlined md-14">zoom_in</span>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">zoom_in</span>
             <span>${tTouch('stage.focusMode')}</span>
           </div>`}
           ${this.renderCardContent(tile, true)}
@@ -1588,13 +1588,13 @@ export class VoiceStageView {
             ])}
             ${hasVideo && isLocal && tile.kind === 'camera' ? renderCameraFlipButton() : ''}
             ${hasVideo ? html`<button class="stage-fullscreen-btn" data-fullscreen-target="${videoId}" title="${t('stage.fullscreen')}" aria-label="${t('stage.fullscreen')}">
-              <span class="material-symbols-outlined md-18">fullscreen</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">fullscreen</span>
             </button>` : ''}
           </div>
         `}
       ` : html`
         <div class="stage-avatar-wrapper">
-          <img class="stage-avatar-img" src="${avatarSrc}" data-fallback="avatar">
+          <img class="stage-avatar-img" src="${avatarSrc}" alt="" data-fallback="avatar">
           ${!isMini ? html`
             <div class="stage-participant-name">${participantManager.displayName(p)} ${isLocal ? `(${t('common.you')})` : ''}</div>
           ` : ''}
@@ -1608,12 +1608,12 @@ export class VoiceStageView {
         ${label}
         ${audioBadge}
         ${renderPresenceTag(p.user)}
-        ${isPeerFailed ? `<span class="material-symbols-outlined md-14 stage-peer-failed-icon" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}">link_off</span>` : ''}
-        ${isConnecting ? `<span class="material-symbols-outlined md-14 stage-peer-connecting-icon" title="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}">sync</span>` : ''}
-        ${isRelayed ? `<span class="material-symbols-outlined md-14" style="color: var(--warning);" title="${t('stage.peerRelayed')}">swap_horiz</span>` : ''}
+        ${isPeerFailed ? `<span class="material-symbols-outlined md-14 stage-peer-failed-icon" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}" role="img" aria-label="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}">link_off</span>` : ''}
+        ${isConnecting ? `<span class="material-symbols-outlined md-14 stage-peer-connecting-icon" title="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}" role="img" aria-label="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}">sync</span>` : ''}
+        ${isRelayed ? `<span class="material-symbols-outlined md-14" style="color: var(--warning);" title="${t('stage.peerRelayed')}" role="img" aria-label="${t('stage.peerRelayed')}">swap_horiz</span>` : ''}
         ${renderAudioMuteIndicators({ ...p.voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted })}
-        ${isCamOn ? '<span class="material-symbols-outlined md-14" style="color: var(--accent-primary);">videocam</span>' : ''}
-        ${isScreenOn ? '<span class="material-symbols-outlined md-14" style="color: var(--success);">screen_share</span>' : ''}
+        ${isCamOn ? '<span class="material-symbols-outlined md-14" style="color: var(--accent-primary);" aria-hidden="true">videocam</span>' : ''}
+        ${isScreenOn ? '<span class="material-symbols-outlined md-14" style="color: var(--success);" aria-hidden="true">screen_share</span>' : ''}
       </div>
       ${(!isLocal && p.isReconnecting) ? `
         <div class="stage-reconnecting-overlay">

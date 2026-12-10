@@ -46,6 +46,13 @@
   --border-color: #262c36;
   --border-focus: #5865f2;
 
+  /* High contrast (Accessibility): every text tone reaches 4.5:1 on the lightest surface, borders 3:1. */
+  --contrast-text-primary: #ffffff;
+  --contrast-text-secondary: #c9d1d9;
+  --contrast-text-muted: #adb5bf;
+  --contrast-text-dim: #8b949e;
+  --contrast-border: #6e7681;
+
   --success: #23a55a;
   --success-glow: rgba(35, 165, 90, 0.4);
   --danger: #f23f43;
@@ -118,6 +125,69 @@
     --motion-notice-duration: 0ms;
     --motion-step-duration: 0ms;
     --motion-sheet-duration: 0ms;
+  }
+}
+
+/*
+ * Accessibility settings. core/accessibility.ts marks <html> with them, so
+ * every screen follows. data-reduce-motion is set whenever motion is reduced,
+ * by the system or by "Always reduce": the motion tokens drop to zero and
+ * looping or decorative animations (pulses, spinners) play once and stop.
+ * Transitions are left to the tokens: some screens wait for theirs to end.
+ */
+:root[data-reduce-motion] {
+  --motion-modal-duration: 0ms;
+  --motion-popover-duration: 0ms;
+  --motion-panel-duration: 0ms;
+  --motion-view-duration: 0ms;
+  --motion-notice-duration: 0ms;
+  --motion-step-duration: 0ms;
+  --motion-sheet-duration: 0ms;
+}
+
+:root[data-reduce-motion] *,
+:root[data-reduce-motion] *::before,
+:root[data-reduce-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-high-contrast] {
+  --text-primary: var(--contrast-text-primary);
+  --text-secondary: var(--contrast-text-secondary);
+  --text-muted: var(--contrast-text-muted);
+  --text-dim: var(--contrast-text-dim);
+  --border-color: var(--contrast-border);
+}
+
+/* Badges written in the accent color over its own tint. */
+:root[data-high-contrast] :is(.member-badge-you, .native-poll-live) {
+  color: var(--text-primary);
+}
+
+:root[data-underline-links] a[href] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* Animated images on hover (utils/stillImages.ts): the moving image waits behind its still frame. */
+.still-image-source {
+  display: none !important;
+}
+
+/* Windows High Contrast: the system paints the colors, the app keeps its focus ring and its edges. */
+@media (forced-colors: active) {
+  button:focus-visible, select:focus-visible, a[href]:focus-visible, [tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid CanvasText;
+  }
+
+  .modal-card, .floating-context-menu, .user-context-menu, .monky-tooltip {
+    border: 1px solid CanvasText;
+  }
+
+  .status-indicator, .server-status-dot, .server-rail-status-dot, .channel-unread-dot {
+    forced-color-adjust: none;
   }
 }
 
@@ -219,4 +289,30 @@ input[type="range"] {
 
 input:focus, textarea:focus, select:focus {
   border-color: var(--border-focus);
+}
+
+/*
+ * Keyboard focus is always visible. The reset above removes the browser ring
+ * from every control, so this puts the app's ring back for keyboard focus only
+ * (a mouse click never shows it). Text fields keep their focused border instead.
+ * A component may restyle its ring with a more specific rule, never drop it.
+ */
+button:focus-visible, select:focus-visible, a[href]:focus-visible, summary:focus-visible,
+input[type="range"]:focus-visible, input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+/* Read by screen readers, never drawn: announcements and names only a screen shows by other means. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }

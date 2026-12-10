@@ -56,7 +56,7 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
   if (m.isSystem) {
     return `
       <div class="system-message-row">
-        <span class="material-symbols-outlined md-14" style="color: var(--accent-primary);">info</span>
+        <span class="material-symbols-outlined md-14" style="color: var(--accent-primary);" aria-hidden="true">info</span>
         <span>${escapeHtml(m.content)}</span>
         <span style="font-size: 10px; color: var(--text-muted); margin-left: auto;">${time}</span>
       </div>
@@ -206,12 +206,12 @@ function renderStickers(stickers: AttachmentMeta[]): string {
         <div class="chat-sticker-wrap">
           <img class="chat-sticker" src="${getAttachmentUrl(a.url)}" alt="${a.originalName}" title="${a.originalName}" loading="lazy">
           <button type="button" class="chat-sticker-save" data-sticker-url="${a.url}" data-sticker-name="${a.originalName}" title="${t('chat.saveSticker')}" aria-label="${t('chat.saveSticker')}"${trustedHtml(lockedAttributes('mediaFolders', 'mediaLibrary'))}>
-            <span class="material-symbols-outlined md-14">bookmark_add</span>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">bookmark_add</span>
           </button>
         </div>
       ` : html`
         <div class="chat-sticker chat-sticker--evicted" title="${t('chat.attachmentEvicted')}">
-          <span class="material-symbols-outlined md-24">hide_source</span>
+          <span class="material-symbols-outlined md-24" aria-hidden="true">hide_source</span>
         </div>
       `);
   return html`<div class="chat-stickers">${items}</div>`.toString();
@@ -233,9 +233,9 @@ export function renderAttachments(attachments?: AttachmentMeta[], message?: Chat
           ${renderAttachment(attachment, message)}
         </div>`).join('')}</div>
       <button type="button" class="image-carousel-arrow image-carousel-arrow--previous" data-carousel-move="-1"
-        aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined">chevron_left</span></button>
+        aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
       <button type="button" class="image-carousel-arrow image-carousel-arrow--next" data-carousel-move="1"
-        aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined">chevron_right</span></button>
+        aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
       <div class="image-carousel-dots" role="group" aria-label="${escapeHtml(t('community.images'))}">
         ${media.map((_, index) => `<button type="button" class="image-carousel-dot${index === 0 ? ' is-active' : ''}"
           data-carousel-index="${index}" aria-label="${escapeHtml(t('community.imagePosition', {
@@ -252,7 +252,7 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
   if (!a.url) {
     return html`
       <div class="attachment-evicted" title="${a.originalName}">
-        <span class="material-symbols-outlined md-18">hide_source</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">hide_source</span>
         <span>${t('chat.attachmentEvicted')}</span>
       </div>
     `.toString();
@@ -273,14 +273,14 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
         title="${t('chat.copyImage')}"
         aria-label="${t('chat.copyImage')}"
       >
-        <span class="material-symbols-outlined md-18">content_copy</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">content_copy</span>
       </button>` : ''}
       <button
         type="button"
         class="chat-attachment-action chat-attachment-lightbox-trigger"
         title="${t('chat.openMediaViewer')}"
       >
-        <span class="material-symbols-outlined md-18">open_in_full</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">open_in_full</span>
       </button>
       <button
         type="button"
@@ -289,7 +289,7 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
         data-file-name="${name}"
         title="${t('common.download')}"
       >
-        <span class="material-symbols-outlined md-18">download</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">download</span>
       </button>
     </div>
   `;
@@ -359,12 +359,12 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
       data-file-name="${name}"
       title="${t('common.download')} ${name}"
     >
-      <span class="material-symbols-outlined md-24 af-icon">${fileIconName(a.kind, a.mimeType, a.originalName)}</span>
+      <span class="material-symbols-outlined md-24 af-icon" aria-hidden="true">${fileIconName(a.kind, a.mimeType, a.originalName)}</span>
       <span class="af-meta">
         <span class="af-name">${name}</span>
         <span class="af-size">${formatBytes(a.sizeBytes)}</span>
       </span>
-      <span class="material-symbols-outlined md-20 af-dl">download</span>
+      <span class="material-symbols-outlined md-20 af-dl" aria-hidden="true">download</span>
     </button>
   `.toString();
 }

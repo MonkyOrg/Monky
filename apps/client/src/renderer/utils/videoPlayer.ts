@@ -38,7 +38,7 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
       bigPlay.type = 'button';
       bigPlay.className = 'chat-video-big-play';
       bigPlay.title = t('common.play');
-      bigPlay.innerHTML = '<span class="material-symbols-outlined md-36">play_arrow</span>';
+      bigPlay.innerHTML = '<span class="material-symbols-outlined md-36" aria-hidden="true">play_arrow</span>';
     }
 
     const controls = document.createElement('div');
@@ -61,7 +61,7 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
       </div>`;
     const volumeButton = `
       <button type="button" class="chat-video-control-btn stage-volume-btn" data-action="mute" title="${t('common.mute')}">
-        <span class="material-symbols-outlined md-20">volume_up</span>
+        <span class="material-symbols-outlined md-20" aria-hidden="true">volume_up</span>
       </button>`;
     controls.innerHTML = `
       <div class="chat-video-progress-shell">
@@ -80,14 +80,14 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
       </div>
       <div class="chat-video-controls-row">
         <button type="button" class="chat-video-control-btn" data-action="play" title="${t('common.play')}">
-          <span class="material-symbols-outlined md-20">play_arrow</span>
+          <span class="material-symbols-outlined md-20" aria-hidden="true">play_arrow</span>
         </button>
         <div class="stage-volume-wrapper chat-video-volume-wrapper">
           ${isVideo ? volumePopup + volumeButton : volumeButton + volumePopup}
         </div>
         <div class="chat-video-time">00:00 / --:--</div>
         ${isVideo ? `<button type="button" class="chat-video-control-btn" data-action="fullscreen" title="${t('common.fullscreen')}">
-          <span class="material-symbols-outlined md-20">fullscreen</span>
+          <span class="material-symbols-outlined md-20" aria-hidden="true">fullscreen</span>
         </button>` : ''}
       </div>
     `;

@@ -222,7 +222,8 @@ To test the bot's voice admission, use `connected --bot-root=...`, not
 `connected --two-clients` opens two real instances: **QA Host**, the server owner,
 and **QA Espectador**, an ordinary member. They use distinct profiles and identities
 on the same disposable server; the second does not gain administrative permissions,
-repeat the sample data or reinstall the bot. With `--bot-root`, both receive the
+repeat the sample data or reinstall the bot, and posts one message in the text
+channel so the owner has someone else's message to act on. With `--bot-root`, both receive the
 real catalog already installed by the owner. Manually join the same voice room in
 both windows to test `/browser`: the caller controls the site and the other sees
 its image, without remote control. The launcher neither runs the command nor grants

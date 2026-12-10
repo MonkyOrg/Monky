@@ -72,11 +72,16 @@ export async function createNoiseSuppressor(context: AudioContext, mode: NoiseSu
   const [wasmBinary] = await Promise.all([binary, module]);
   if (context.state === 'closed') throw new DOMException('Audio processing was cancelled', 'AbortError');
   const options = { maxChannels: 1, wasmBinary };
-  switch (mode) {
-    case 'rnnoise': return new RnnoiseWorkletNode(context, options);
-    case 'speex': return new SpeexWorkletNode(context, options);
-    case 'gtcrn': return new GtcrnWorkletNode(context, options);
-  }
+  const node = mode === 'rnnoise' ? new RnnoiseWorkletNode(context, options)
+    : mode === 'speex' ? new SpeexWorkletNode(context, options)
+      : new GtcrnWorkletNode(context, options);
+  // Chromium delivers even a mono microphone as two channels, and the engine only
+  // writes the first: the second would leave silent. Downmixed here, the output is
+  // mono and plays on both sides.
+  node.channelCount = 1;
+  node.channelCountMode = 'explicit';
+  node.channelInterpretation = 'speakers';
+  return node;
 }
 
 export function destroyNoiseSuppressor(node: NoiseSuppressorNode | null): void {

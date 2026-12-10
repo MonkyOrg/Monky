@@ -28,7 +28,7 @@ function renderItem(item: RecentSoundEntry): string {
   return `<article class="recent-sound-item" data-recent-sound="${item.id}">
     <button type="button" class="recent-sound-preview" data-preview-recent="${item.id}"
       title="${escapeHtml(t('recentSounds.preview'))}" aria-label="${escapeHtml(t('recentSounds.previewNamed', { name: item.soundName }))}">
-      <span class="material-symbols-outlined">play_arrow</span>
+      <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
     </button>
     <div class="recent-sound-copy">
       <strong>${escapeHtml(item.soundName)}</strong>
@@ -37,7 +37,7 @@ function renderItem(item: RecentSoundEntry): string {
     </div>
     <button type="button" class="btn btn-secondary recent-sound-download" data-download-recent="${item.id}"
       title="${escapeHtml(t('recentSounds.download'))}" aria-label="${escapeHtml(t('recentSounds.downloadNamed', { name: item.soundName }))}">
-      <span class="material-symbols-outlined md-18">download</span>
+      <span class="material-symbols-outlined md-18" aria-hidden="true">download</span>
     </button>
   </article>`;
 }
@@ -82,13 +82,13 @@ export class RecentSoundsModal {
       snapshot = result;
       if (!result.enabled) {
         modal.content.innerHTML = `<div class="recent-sounds-empty">
-          <span class="material-symbols-outlined">history_toggle_off</span>
+          <span class="material-symbols-outlined" aria-hidden="true">history_toggle_off</span>
           <p>${escapeHtml(t('recentSounds.disabled'))}</p>
         </div>`;
         return;
       }
       const overview = `<div class="recent-sounds-overview">
-        <span class="material-symbols-outlined">history</span>
+        <span class="material-symbols-outlined" aria-hidden="true">history</span>
         <div>
           <strong>${escapeHtml(t('recentSounds.aboutTitle'))}</strong>
           <p>${escapeHtml(t('recentSounds.about'))}</p>
@@ -104,7 +104,7 @@ export class RecentSoundsModal {
       modal.content.innerHTML = overview + (result.items.length
         ? `<div class="recent-sounds-list">${result.items.map(renderItem).join('')}</div>`
         : `<div class="recent-sounds-empty recent-sounds-empty-compact">
-            <span class="material-symbols-outlined">music_off</span>
+            <span class="material-symbols-outlined" aria-hidden="true">music_off</span>
             <p>${escapeHtml(t('recentSounds.empty'))}</p>
           </div>`);
       modal.content.querySelectorAll<HTMLButtonElement>('[data-download-recent]').forEach((button) => {

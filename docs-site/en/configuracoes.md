@@ -878,7 +878,8 @@ to call is told you turned the calls off. The choice applies per device.
 
 Right-click a server in the sidebar to **Mute server** or, under **Server
 notifications**, choose between following the general setting, all messages,
-mentions only or muted. The choice applies only to that server, is saved on
+mentions only or muted. The same choice is in the server-name menu above the
+channels, under **Server notifications**, for every member. The choice applies only to that server, is saved on
 this device, and each channel can still override it from its own menu. Muted
 servers show a crossed-out bell; mentions are still highlighted in red.
 

@@ -91,7 +91,7 @@ export class OverlayConfigModal {
             <!-- Switch de Foco no Orador Ativo (quando cameras-only) -->
             <div id="overlay-focus-speaker-row" style="margin-top: 10px; display: ${this.currentMode === 'cameras-only' && !this.currentMinimalistMode ? 'flex' : 'none'}; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px 14px;">
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">record_voice_over</span>
+                <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">record_voice_over</span>
                 <div>
                   <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${t('overlay.focusActiveSpeakerTitle')}</div>
                   <div style="font-size: 11px; color: var(--text-muted);">${t('overlay.focusActiveSpeakerDesc')}</div>
@@ -121,7 +121,7 @@ export class OverlayConfigModal {
           <!-- 2. Switch Ocultar-me -->
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px 14px;">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="material-symbols-outlined md-18" style="color: var(--text-secondary);">visibility_off</span>
+              <span class="material-symbols-outlined md-18" style="color: var(--text-secondary);" aria-hidden="true">visibility_off</span>
               <div>
                 <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${t('overlay.hideSelfTitle')}</div>
                 <div style="font-size: 11px; color: var(--text-muted);">${t('overlay.hideSelfDesc')}</div>
@@ -165,7 +165,7 @@ export class OverlayConfigModal {
           <!-- 3. Switch Modo Minimalista -->
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px 14px;">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="material-symbols-outlined md-18" style="color: var(--warning);">view_compact</span>
+              <span class="material-symbols-outlined md-18" style="color: var(--warning);" aria-hidden="true">view_compact</span>
               <div>
                 <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${t('overlay.minimalistModeTitle')}</div>
                 <div style="font-size: 11px; color: var(--text-muted);">${t('overlay.minimalistModeDesc')}</div>
@@ -180,7 +180,7 @@ export class OverlayConfigModal {
           <!-- 4. Switch Ativar ao Sair do Palco -->
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px 14px;">
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="material-symbols-outlined md-18" style="color: var(--success);">smart_toy</span>
+              <span class="material-symbols-outlined md-18" style="color: var(--success);" aria-hidden="true">smart_toy</span>
               <div>
                 <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${t('overlay.autoOpenOnLeaveStageTitle')}</div>
                 <div style="font-size: 11px; color: var(--text-muted);">${t('overlay.autoOpenOnLeaveStageDesc')}</div>
@@ -220,7 +220,7 @@ export class OverlayConfigModal {
                 ${t('overlay.sectionPosition')}
               </label>
               <button type="button" id="btn-overlay-reset-size" class="btn btn-secondary btn-sm" style="display: ${overlaySizeChanged ? 'inline-flex' : 'none'}; align-items: center; gap: 4px; padding: 3px 8px; font-size: 11px; height: 26px;">
-                <span class="material-symbols-outlined md-14">restart_alt</span>
+                <span class="material-symbols-outlined md-14" aria-hidden="true">restart_alt</span>
                 <span>${t('overlay.resetSizeBtn')}</span>
               </button>
             </div>
@@ -312,14 +312,14 @@ export class OverlayConfigModal {
       <div>
         ${isActive ? `
           <button type="button" id="btn-overlay-modal-close-window" class="btn btn-danger" style="display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; height: 38px; flex-shrink: 0; white-space: nowrap;">
-            <span class="material-symbols-outlined md-16">close</span>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">close</span>
             <span>${t('overlay.stopOverlayBtn')}</span>
           </button>
         ` : ''}
       </div>
       <div style="display: flex; align-items: center; gap: 8px;">
         <button type="button" id="btn-overlay-modal-apply" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 6px; padding: 0 20px; height: 38px; font-weight: 600; flex-shrink: 0; white-space: nowrap;">
-          <span class="material-symbols-outlined md-16">${isActive ? 'check' : 'rocket_launch'}</span>
+          <span class="material-symbols-outlined md-16" aria-hidden="true">${isActive ? 'check' : 'rocket_launch'}</span>
           <span>${isActive ? t('common.done') : t('overlay.startOverlayBtn')}</span>
         </button>
       </div>

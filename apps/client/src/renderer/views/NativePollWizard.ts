@@ -199,7 +199,7 @@ export function openNativePollWizard(
     : '<span class="material-symbols-outlined md-18" aria-hidden="true">mood</span>';
 
   const contentStep = () => `<section class="native-poll-step" data-poll-step="0">
-    <div class="native-poll-step-heading"><span class="material-symbols-outlined">edit_note</span>
+    <div class="native-poll-step-heading"><span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
       <div><h2 tabindex="-1">${t('poll.step.content')}</h2><p>${t('poll.contentHint')}</p></div></div>
     ${edit ? `<p class="native-poll-edit-notice" role="note"><span class="material-symbols-outlined md-18" aria-hidden="true">info</span>
       <span>${t('poll.editRules')}</span></p>` : ''}
@@ -220,10 +220,10 @@ export function openNativePollWizard(
           value="${escapeHtml(option.label)}" placeholder="${escapeHtml(t('poll.optionPlaceholder'))}">
         <button type="button" class="native-poll-option-remove" data-remove-poll-option="${index}"
           aria-label="${escapeHtml(t('poll.removeOption'))}" ${options.length <= 2 ? 'disabled' : ''}>
-          <span class="material-symbols-outlined md-18">delete</span></button>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">delete</span></button>
       </div>${edit ? warning(`option-${index}`) : ''}`).join('')}
       <button type="button" class="btn btn-secondary native-poll-add-option" data-add-poll-option
-        ${options.length >= 10 ? 'disabled' : ''}><span class="material-symbols-outlined md-18">add</span>${t('poll.addOption')}</button>
+        ${options.length >= 10 ? 'disabled' : ''}><span class="material-symbols-outlined md-18" aria-hidden="true">add</span>${t('poll.addOption')}</button>
     </fieldset>
     <div class="native-poll-switch-list">
       <div class="bot-permission-row native-poll-multiple-row">
@@ -261,7 +261,7 @@ export function openNativePollWizard(
   const formatDeadline = (value: number) =>
     new Intl.DateTimeFormat(getLanguage(), { dateStyle: 'short', timeStyle: 'short' }).format(value);
   const appearanceStep = () => `<section class="native-poll-step" data-poll-step="1">
-    <div class="native-poll-step-heading"><span class="material-symbols-outlined">imagesmode</span>
+    <div class="native-poll-step-heading"><span class="material-symbols-outlined" aria-hidden="true">imagesmode</span>
       <div><h2 tabindex="-1">${t('poll.step.appearance')}</h2><p>${t('poll.appearanceHint')}</p></div></div>
     ${imageEditor()}
     <div class="native-poll-settings-grid">
@@ -324,7 +324,7 @@ export function openNativePollWizard(
   const previewStep = () => {
     const losses = editLosses();
     return `<section class="native-poll-step native-poll-preview-step" data-poll-step="2">
-    <div class="native-poll-step-heading"><span class="material-symbols-outlined">preview</span>
+    <div class="native-poll-step-heading"><span class="material-symbols-outlined" aria-hidden="true">preview</span>
       <div><h2 tabindex="-1">${t('poll.step.preview')}</h2><p>${t('poll.previewHint')}</p></div></div>
     ${edit ? `<div class="native-poll-edit-summary${losses.length ? ' native-poll-edit-summary--loss' : ''}" role="status">
       <span class="material-symbols-outlined md-18" aria-hidden="true">${losses.length ? 'warning' : 'check_circle'}</span>

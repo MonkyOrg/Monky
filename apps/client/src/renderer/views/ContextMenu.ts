@@ -1,5 +1,6 @@
 import { appEvents } from '../core/EventBus';
 import { isForegroundEvent } from '../core/sessionRouting';
+import type { SafeHtml } from '../utils/html';
 import { nextIndex } from '../utils/rovingFocus';
 import { animateEnter, ownSurface, removeWithMotion, topModal } from '../utils/surfaceMotion';
 import { viewportBounds } from '../utils/viewport';
@@ -11,8 +12,12 @@ export interface ContextMenuItem {
   iconClass?: string;
   /** Paints the icon, e.g. a custom status dot in the person's colour. */
   iconColor?: string;
+  /** Drawn in place of the icon and label, e.g. a role option; the label still names the item. */
+  content?: SafeHtml;
   /** Marks the current choice of a single-choice menu (menuitemradio). */
   checked?: boolean;
+  /** Marks an item of a multiple-choice menu as on (menuitemcheckbox). */
+  toggled?: boolean;
   danger?: boolean;
   shortcut?: string;
   disabled?: boolean;
@@ -40,13 +45,21 @@ export class ContextMenu {
   private submenuTrigger: HTMLButtonElement | null = null;
   private unbindGlobalListeners: Array<() => void> = [];
   private returnFocus: HTMLElement | null = null;
+  private anchorExpands = true;
   private submenuId = 0;
 
-  public open(x: number, y: number, items: ContextMenuEntry[], anchor?: HTMLElement): void {
+  /**
+   * `anchor` gets focus back when the menu closes from the keyboard. It is
+   * marked expanded while the menu is open unless `expands` is false, for an
+   * anchor whose aria-expanded already tells something else (a category's
+   * collapse button).
+   */
+  public open(x: number, y: number, items: ContextMenuEntry[], anchor?: HTMLElement, { expands = true }: { expands?: boolean } = {}): void {
     this.close();
     if (!items.length) return;
     this.returnFocus = anchor ?? null;
-    anchor?.setAttribute('aria-expanded', 'true');
+    this.anchorExpands = expands;
+    if (expands) anchor?.setAttribute('aria-expanded', 'true');
 
     const menu = this.createMenu(items);
     document.body.appendChild(menu);
@@ -75,6 +88,18 @@ export class ContextMenu {
       if (checked !== undefined) {
         btn.setAttribute('role', 'menuitemradio');
         btn.setAttribute('aria-checked', String(checked));
+      }
+      const toggled = 'toggled' in item ? item.toggled : undefined;
+      if (toggled !== undefined) {
+        btn.setAttribute('role', 'menuitemcheckbox');
+        btn.setAttribute('aria-checked', String(toggled));
+      }
+      if ('content' in item && item.content) {
+        btn.setAttribute('aria-label', item.label);
+        btn.innerHTML = item.content.toString();
+        this.bindItem(menu, btn, item);
+        menu.appendChild(btn);
+        continue;
       }
       if (item.icon) {
         const icon = document.createElement('span');
@@ -114,24 +139,28 @@ export class ContextMenu {
         mark.textContent = 'check';
         btn.appendChild(mark);
       }
-      btn.addEventListener('pointerenter', () => {
-        if (menu === this.menuEl && btn !== this.submenuTrigger) this.closeSubmenu();
-      });
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if ('submenu' in item && (!item.onClick ||
-            (e.target instanceof Element && e.target.closest('.context-menu-trailing')))) {
-          this.openSubmenu(btn, item.submenu, true);
-          return;
-        }
-        const anchor = this.returnFocus;
-        this.close();
-        if (e.detail === 0 && anchor?.isConnected) anchor.focus({ preventScroll: true });
-        item.onClick?.();
-      });
+      this.bindItem(menu, btn, item);
       menu.appendChild(btn);
     }
     return menu;
+  }
+
+  private bindItem(menu: HTMLElement, btn: HTMLButtonElement, item: ContextMenuEntry): void {
+    btn.addEventListener('pointerenter', () => {
+      if (menu === this.menuEl && btn !== this.submenuTrigger) this.closeSubmenu();
+    });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if ('submenu' in item && (!item.onClick ||
+          (e.target instanceof Element && e.target.closest('.context-menu-trailing')))) {
+        this.openSubmenu(btn, item.submenu, true);
+        return;
+      }
+      const anchor = this.returnFocus;
+      this.close();
+      if (e.detail === 0 && anchor?.isConnected) anchor.focus({ preventScroll: true });
+      item.onClick?.();
+    });
   }
 
   private openSubmenu(trigger: HTMLButtonElement, items: ContextMenuItem[], focus: boolean): void {
@@ -246,7 +275,7 @@ export class ContextMenu {
 
   public close(): void {
     this.closeSubmenu();
-    this.returnFocus?.setAttribute('aria-expanded', 'false');
+    if (this.anchorExpands) this.returnFocus?.setAttribute('aria-expanded', 'false');
     this.returnFocus = null;
     this.unbindGlobalListeners.forEach((u) => u());
     this.unbindGlobalListeners = [];

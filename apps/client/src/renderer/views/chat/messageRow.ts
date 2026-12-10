@@ -98,7 +98,7 @@ export function renderEditedBadge(editedAt: string): SafeHtml {
 /** The placeholder a deleted message leaves, so nothing reshuffles under the reader (#504). */
 export function renderDeletedNotice(extra?: SafeHtml): SafeHtml {
   return html`<div class="chat-message-deleted-text">
-    <span class="material-symbols-outlined md-14">block</span>
+    <span class="material-symbols-outlined md-14" aria-hidden="true">block</span>
     <span>${t('chat.messageDeleted')}</span>${extra}
   </div>`;
 }

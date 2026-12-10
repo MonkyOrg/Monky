@@ -5,6 +5,7 @@ import { botStorageEn } from './botStorage';
 import { messageSearchEn } from '../messageSearch';
 import { browserHomeEn } from './browserHome';
 import { discordWebEn } from './discordWeb';
+import { accessibilityEn } from './accessibility';
 import { automationEn } from './automation';
 
 /**
@@ -78,6 +79,7 @@ export const en: TranslationMap = {
   'desktopOnly.feature.miniappBrowser': 'Personal miniapp browser',
   ...browserHomeEn,
   ...discordWebEn,
+  ...accessibilityEn,
   'browser.opened': 'The browser is embedded here. Its site stays on air while this view is hidden.',
   'browser.broadcasting': 'Broadcasting this site to the room. Everyone can see anything you type or open. Only you control it.',
   'browser.broadcastStarting': 'Starting the site broadcast. Navigation is disabled until publication is confirmed.',
@@ -732,8 +734,7 @@ export const en: TranslationMap = {
   'serverSettings.tabSecurity': 'Security',
   'serverSettings.tabVoiceVideo': 'Voice & Video',
   'serverSettings.tabStorage': 'Storage',
-  'serverSettings.tabSounds': 'App Sounds',
-  'serverSettings.tabNotifications': 'Notifications',
+  'serverSettings.tabNotifications': 'Notifications and Sounds',
   'serverSettings.tabMembers': 'Members',
   'serverSettings.tabRoles': 'Roles',
   'serverSettings.tabBots': 'Bots',
@@ -838,8 +839,8 @@ export const en: TranslationMap = {
   'serverSettings.memberLimitHint': 'This server has {count} member(s) today. Removing a member frees a slot.',
   'serverSettings.memberLimitInvalid': 'Enter a member limit greater than zero.',
   'serverSettings.notificationsSection': 'Message Notifications',
-  'serverSettings.chatSoundLabel': 'Message sound on this server',
-  'serverSettings.chatSoundHint': 'Saved on this device only. Each channel can override this from the channel menu.',
+  'serverSettings.chatRulesSection': 'Messages',
+  'serverSettings.chatRulesSectionDesc': 'Chat rules that apply to every member of this server.',
   'serverSettings.photoDialogTitle': 'Server Picture',
   'serverSettings.photoDialogPrompt': 'Choose an option for the server picture:',
 
@@ -1695,7 +1696,7 @@ export const en: TranslationMap = {
   'folderSettings.customColor': 'custom',
   'folderSettings.swatch': 'Color {color}',
   'folderSettings.done': 'Done',
-  'main.rightClickVolume': 'Right-click to adjust volume',
+  'main.memberOptionsHint': 'Click for options and volume',
   'main.clickVolumeShort': 'Click to adjust volume',
   'main.micMuted': 'Microphone muted',
   'main.audioMuted': 'Audio muted',
@@ -1946,7 +1947,8 @@ export const en: TranslationMap = {
   'settings.vadMeterTitle': 'Your microphone level',
   'settings.microphoneTestStart': 'Test microphone',
   'settings.microphoneTestStop': 'Stop test',
-  'settings.microphoneTestHint': 'Use headphones to avoid feedback. The test plays your microphone locally, at reduced volume, without changing mute. An unmuted call continues transmitting normally.',
+  'settings.microphoneTestHint': 'Use headphones to avoid feedback. The test plays your microphone locally, at reduced volume, without changing mute.',
+  'settings.microphoneTestInCall': 'Unavailable during a call: the call\'s echo cancellation would take the playback for echo and cut your voice for the others. Leave the call to test.',
   'settings.microphoneTestStarting': 'Preparing the microphone test…',
   'settings.microphoneTestPlaying': 'Test running. You are hearing your microphone locally.',
   'settings.microphoneTestDeviceChanged': 'Test stopped because the audio devices changed. Click to start again.',
@@ -1954,7 +1956,7 @@ export const en: TranslationMap = {
   'settings.microphoneTestDisconnected': 'Test stopped because the connection state changed. Click to start again.',
   'settings.microphoneTestDisconnectedTouch': 'Test stopped because the connection state changed. Tap to start again.',
   'settings.microphoneTestFailed': 'Could not play the microphone test. Check your microphone and audio output, then try again.',
-  'settings.vadHint': 'Speak to watch the level. Set the slider (the line) just above where the level sits in silence. Lower values pick up whispers; higher ones ignore background noise.',
+  'settings.vadHint': 'Speak to watch the level. Drag the marker just past where the level sits in silence: the bar lights up when the microphone opens. Lower values pick up whispers; higher ones ignore background noise.',
   'settings.speechDetection': 'Smart speech detection (Silero)',
   'settings.speechDetectionSection': 'Speech detection',
   'settings.speechDetectionSensitivityHint': 'Smart speech detection controls activation. Disable it in Speech detection to return to volume-based adjustment.',

@@ -31,9 +31,14 @@ import { getAvatarUrl } from '../../utils/avatar';
 import { peerFailureTooltip } from '../../utils/peerFailureHint';
 import { isParticipantSpeaking, participantConnectionIndicators } from '../../utils/voiceConnection';
 import { renderPresenceTag } from '../../utils/presenceTag';
-import { renderAudioMuteIndicators } from '../AudioStateIcon';
+import { renderAudioMuteIndicators, audioMuteLabels } from '../AudioStateIcon';
 import { openMemberMiniapp, renderMiniappMemberIndicators } from '../MiniappMemberIndicator';
-import { t } from '../../i18n';
+import { bindRovingList, menuPointFor } from '../../utils/rovingFocus';
+import { spokenList } from '../../utils/a11y';
+import { t, tCount } from '../../i18n';
+
+/** The rows of the tree the arrows move between: category headers, rooms and the people in them. */
+const TREE_ROWS = '.category-collapse-btn, .channel-item[data-channel-id], .voice-participant-mini[data-session-id]';
 
 /** A loose channel or a category, the two kinds of entries at the sidebar root. */
 type ChannelTreeTarget = { kind: 'channel' | 'category'; id: string };
@@ -80,6 +85,8 @@ export class ChannelSidebar {
   private joiningVoiceChannelId: string | null = null;
   private textChannelDragHoverTimer: number | null = null;
   private textChannelDragHoverId: string | null = null;
+  /** Gives Tab to one row of the tree after each render (bindRovingList). */
+  private syncRovingRows: () => void = () => {};
 
   constructor(private readonly host: ChannelSidebarHost) {}
 
@@ -116,6 +123,23 @@ export class ChannelSidebar {
     const controller = new AbortController();
     this.delegated = { list, controller };
     this.bindChannelListEvents(list, controller.signal);
+    this.syncRovingRows = bindRovingList(list, TREE_ROWS, {
+      signal: controller.signal,
+      onActivate: row => {
+        if (row instanceof HTMLButtonElement) row.click();
+        else if (row.matches('.voice-participant-mini')) this.openParticipantMenuFor(row);
+        else void this.selectChannelItem(row);
+      },
+      onMenu: row => {
+        const { x, y } = menuPointFor(row);
+        if (row.matches('.voice-participant-mini')) this.openParticipantMenuFor(row);
+        else if (row.dataset.channelId) this.openChannelMenu(row.dataset.channelId, x, y, row);
+        else {
+          const categoryId = row.closest<HTMLElement>('.channel-category')?.dataset.categoryId;
+          if (categoryId) this.openCategoryMenu(categoryId, x, y, row);
+        }
+      },
+    });
   }
 
   private isFileDrag(event: DragEvent): boolean {
@@ -224,13 +248,13 @@ export class ChannelSidebar {
         html: html`<section class="channel-category${group.id ? '' : ' channel-category--uncategorized'}${group.channels.length ? '' : ' channel-category--empty'}" data-category-id="${group.id}">
           ${group.id ? html`<div class="category-title${canManageChannels ? ' category-reorder-handle' : ''}" data-category-dropzone="${group.id}">
             <button class="category-collapse-btn" data-collapse-category="${group.id}" aria-expanded="true">
-              <span class="material-symbols-outlined md-16">expand_more</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">expand_more</span>
               <span>${group.name}</span>
             </button>
-            ${canManageChannels ? html`<button class="category-add-btn" data-add-category="${group.id}" title="${t('categories.addChannel')}">
-              <span class="material-symbols-outlined md-14">add</span></button>` : ''}
+            ${canManageChannels ? html`<button class="category-add-btn" data-add-category="${group.id}" title="${t('categories.addChannel')}" aria-label="${t('categories.addChannel')}" tabindex="-1">
+              <span class="material-symbols-outlined md-14" aria-hidden="true">add</span></button>` : ''}
           </div>` : canManageChannels && !treeOrder ? html`<div class="category-uncategorized-dropzone" data-category-dropzone="">
-            <span class="material-symbols-outlined md-16">drive_file_move</span>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">drive_file_move</span>
             <span>${group.name}</span>
           </div>` : ''}
           <div class="category-channels" data-category-channels="${group.id}"></div>
@@ -248,22 +272,32 @@ export class ChannelSidebar {
     this.applyCategoryCollapse(categoryList);
     this.updateSpeaking();
     this.markDraggedTreeEntry(categoryList);
+    this.syncRovingRows();
   }
 
   private textChannelRow(channel: ChannelSummary, active: boolean, canManage: boolean): KeyedItem {
-    const badge = chatStore.hasMention(channel.id)
+    const mention = chatStore.hasMention(channel.id);
+    const unread = !mention && chatStore.hasUnread(channel.id);
+    const badge = mention
       ? html`<span class="channel-mention-badge" title="${t('main.mentionBadge')}">@</span>`
-      : chatStore.hasUnread(channel.id) ? html`<span class="channel-unread-dot" title="${t('main.unreadBadge')}"></span>` : '';
+      : unread ? html`<span class="channel-unread-dot" title="${t('main.unreadBadge')}"></span>` : '';
+    const label = spokenList([
+      t(channel.type === 'FORUM' ? 'a11y.forumChannel' : 'a11y.textChannel', { name: channel.name }),
+      channel.isPrivate && t('a11y.privateChannel'),
+      mention && t('main.mentionBadge'),
+      unread && t('main.unreadBadge'),
+    ]);
     return {
       key: channel.id,
       // A row is dragged to reorder it; it has no title of its own to lose to the hint.
       html: html`
-        <div class="channel-item${canManage ? ' channel-reorder-handle' : ''} ${active ? 'active' : ''}" data-channel-id="${channel.id}" data-channel-type="${channel.type}"${canManage ? html` title="${t('main.channelReorderHint')}"` : ''}>
+        <div class="channel-item${canManage ? ' channel-reorder-handle' : ''} ${active ? 'active' : ''}" data-channel-id="${channel.id}" data-channel-type="${channel.type}"${canManage ? html` title="${t('main.channelReorderHint')}"` : ''}
+          role="link" tabindex="-1" aria-label="${label}"${active ? trustedHtml(' aria-current="page"') : ''}>
           ${trustedHtml(renderChannelIcon(channel.type === 'FORUM' ? 'FORUM' : 'TEXT', { isPrivate: channel.isPrivate, color: 'var(--text-muted)' }))}
           <span class="channel-name">${channel.name}</span>
           ${badge}
-          <button class="channel-menu-btn" data-menu-channel="${channel.id}" title="${t('common.moreOptions')}">
-            <span class="material-symbols-outlined md-16">more_vert</span>
+          <button class="channel-menu-btn" data-menu-channel="${channel.id}" title="${t('common.moreOptions')}" aria-label="${t('common.moreOptions')}" tabindex="-1">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">more_vert</span>
           </button>
         </div>`,
     };
@@ -281,13 +315,22 @@ export class ChannelSidebar {
     const hasMention = chatStore.hasMention(channel.id);
     const hasUnread = chatStore.hasUnread(channel.id);
     const joining = this.joiningVoiceChannelId === channel.id;
+    const label = spokenList([
+      t('a11y.voiceChannel', { name: channel.name }),
+      channel.isPrivate && t('a11y.privateChannel'),
+      inVoice.length > 0 && tCount('a11y.peopleInRoom', inVoice.length),
+      isActive && t('a11y.youAreHere'),
+      showRestrictedIcon && t('main.voiceChannelRestricted'),
+      hasMention ? t('main.mentionBadge') : hasUnread && t('main.unreadBadge'),
+    ]);
     const header: KeyedItem = {
       key: 'header',
       html: html`
-        <div class="channel-item${room.canManage ? ' channel-reorder-handle' : ''} ${isViewing ? 'active' : ''} ${isRestricted ? 'restricted' : ''}${joining ? ' joining' : ''}" data-channel-id="${channel.id}" data-channel-type="VOICE"${room.afk ? trustedHtml(' data-afk-channel') : ''}${room.canManage ? html` title="${t('main.channelReorderHint')}"` : ''}>
+        <div class="channel-item${room.canManage ? ' channel-reorder-handle' : ''} ${isViewing ? 'active' : ''} ${isRestricted ? 'restricted' : ''}${joining ? ' joining' : ''}" data-channel-id="${channel.id}" data-channel-type="VOICE"${room.afk ? trustedHtml(' data-afk-channel') : ''}${room.canManage ? html` title="${t('main.channelReorderHint')}"` : ''}
+          role="link" tabindex="-1" aria-label="${label}"${isViewing ? trustedHtml(' aria-current="page"') : ''}${joining ? trustedHtml(' aria-busy="true"') : ''}>
           ${trustedHtml(renderChannelIcon('VOICE', { isPrivate: channel.isPrivate, afk: room.afk, color: isActive ? 'var(--success)' : 'var(--text-muted)', loading: joining }))}
           <span class="channel-name">${channel.name}</span>
-          ${showRestrictedIcon ? html`<span class="material-symbols-outlined md-16 channel-restricted-icon" title="${t('main.voiceChannelRestricted')}">lock</span>` : ''}
+          ${showRestrictedIcon ? html`<span class="material-symbols-outlined md-16 channel-restricted-icon" title="${t('main.voiceChannelRestricted')}" role="img" aria-label="${t('main.voiceChannelRestricted')}">lock</span>` : ''}
           <span class="voice-channel-trailing">
             ${room.userLimit !== null ? trustedHtml(renderVoiceUserLimitBadge(inVoice.length, room.userLimit)) : ''}
             <span class="voice-channel-actions">
@@ -295,8 +338,8 @@ export class ChannelSidebar {
                 data-voice-chat-channel="${channel.id}" title="${t('voiceChat.open')}" aria-label="${t('voiceChat.open')}">
                 <span class="material-symbols-outlined md-16" aria-hidden="true">chat_bubble</span>
               </button>` : ''}
-              <button class="channel-menu-btn" data-menu-channel="${channel.id}" title="${t('common.moreOptions')}">
-                <span class="material-symbols-outlined md-16">more_vert</span>
+              <button class="channel-menu-btn" data-menu-channel="${channel.id}" title="${t('common.moreOptions')}" aria-label="${t('common.moreOptions')}" tabindex="-1">
+                <span class="material-symbols-outlined md-16" aria-hidden="true">more_vert</span>
               </button>
             </span>
           </span>
@@ -306,7 +349,7 @@ export class ChannelSidebar {
     if (inVoice.length) {
       parts.push({
         key: 'participants',
-        html: '<div class="voice-participants-sublist"></div>',
+        html: html`<div class="voice-participants-sublist" role="list" aria-label="${t('a11y.peopleInChannel', { name: channel.name })}"></div>`,
         list: { items: inVoice.map((participant) => this.voiceParticipantRow(participant, room.canMove)) },
       });
     }
@@ -334,16 +377,24 @@ export class ChannelSidebar {
     const activity = p.user.activity;
     const activityIcon = activity ? activityIconSrc(activity.iconBase64) : null;
     const watchLabel = t('main.watchLiveAria', { name: displayName });
+    const label = spokenList([
+      isLocal ? t('a11y.you', { name: displayName }) : displayName,
+      ...audioMuteLabels({ ...p.voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted }),
+      p.voiceState?.isScreenSharing && t('main.sharingScreen'),
+      p.voiceState?.isCameraOn && t('main.cameraOn'),
+      activity && t('main.playingGame', { game: activity.name }),
+    ]);
     return {
       key: sessionId,
       html: html`
-        <div id="voice-mini-user-${sessionId}" class="voice-participant-mini" data-session-id="${sessionId}"${canMove ? trustedHtml(' draggable="true"') : ''} title="${displayName} (${t(isLocal ? 'common.you' : 'main.clickVolumeShort')})">
-          <img class="voice-mini-avatar" src="${avatar}" data-fallback="avatar">
+        <div id="voice-mini-user-${sessionId}" class="voice-participant-mini" data-session-id="${sessionId}"${canMove ? trustedHtml(' draggable="true"') : ''} title="${displayName} (${t(isLocal ? 'common.you' : 'main.clickVolumeShort')})"
+          role="listitem" tabindex="-1" aria-label="${label}">
+          <img class="voice-mini-avatar" src="${avatar}" alt="" data-fallback="avatar">
           <span class="voice-mini-name">${displayName}</span>
           ${trustedHtml(renderPresenceTag(p.user))}
-          ${isPeerFailed ? html`<span class="material-symbols-outlined md-14 voice-mini-icon peer-failed" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('main.peerConnectionFailed')}">link_off</span>` : ''}
-          ${isConnecting ? html`<span class="material-symbols-outlined md-14 voice-mini-icon peer-connecting" title="${t(isSfu ? 'main.sfuConnecting' : 'main.peerConnecting')}">sync</span>` : ''}
-          ${isRelayed ? html`<span class="material-symbols-outlined md-14 voice-mini-icon relayed" title="${t('main.peerRelayed')}">swap_horiz</span>` : ''}
+          ${isPeerFailed ? html`<span class="material-symbols-outlined md-14 voice-mini-icon peer-failed" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('main.peerConnectionFailed')}" role="img" aria-label="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('main.peerConnectionFailed')}">link_off</span>` : ''}
+          ${isConnecting ? html`<span class="material-symbols-outlined md-14 voice-mini-icon peer-connecting" title="${t(isSfu ? 'main.sfuConnecting' : 'main.peerConnecting')}" role="img" aria-label="${t(isSfu ? 'main.sfuConnecting' : 'main.peerConnecting')}">sync</span>` : ''}
+          ${isRelayed ? html`<span class="material-symbols-outlined md-14 voice-mini-icon relayed" title="${t('main.peerRelayed')}" role="img" aria-label="${t('main.peerRelayed')}">swap_horiz</span>` : ''}
           ${trustedHtml(renderAudioMuteIndicators({ ...p.voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted }))}
           ${p.voiceState?.isScreenSharing ? (isLocal
             ? html`<span class="voice-mini-icon live voice-mini-share" title="${t('main.sharingScreen')}">
@@ -355,11 +406,11 @@ export class ChannelSidebar {
                 <span class="material-symbols-outlined md-14" aria-hidden="true">screen_share</span>
                 <span class="voice-mini-live-text" aria-hidden="true">${t('main.liveBadge')}</span>
               </button>`) : ''}
-          ${p.voiceState?.isCameraOn ? html`<span class="material-symbols-outlined md-14 voice-mini-icon" title="${t('main.cameraOn')}">videocam</span>` : ''}
+          ${p.voiceState?.isCameraOn ? html`<span class="material-symbols-outlined md-14 voice-mini-icon" title="${t('main.cameraOn')}" role="img" aria-label="${t('main.cameraOn')}">videocam</span>` : ''}
           ${p.voiceState ? trustedHtml(renderMiniappMemberIndicators(p.user.id, p.voiceState.channelId)) : ''}
           ${activity ? (activityIcon
             ? html`<img class="voice-mini-art" src="${activityIcon}" alt="" title="${t('main.playingGame', { game: activity.name })}">`
-            : html`<span class="material-symbols-outlined md-18 voice-mini-icon" title="${t('main.playingGame', { game: activity.name })}">sports_esports</span>`) : ''}
+            : html`<span class="material-symbols-outlined md-18 voice-mini-icon" title="${t('main.playingGame', { game: activity.name })}" role="img" aria-label="${t('main.playingGame', { game: activity.name })}">sports_esports</span>`) : ''}
         </div>`,
     };
   }
@@ -369,7 +420,7 @@ export class ChannelSidebar {
       key: `gap:${beforeCategoryId}`,
       html: html`<div class="channel-tree-gap${beforeCategoryId ? '' : ' channel-tree-end-dropzone'}" data-root-gap="${beforeCategoryId}" aria-hidden="true">
             <span class="channel-tree-gap-label">
-              <span class="material-symbols-outlined md-16">drive_file_move</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">drive_file_move</span>
               <span>${t('categories.uncategorized')}</span>
             </span>
           </div>`,
@@ -404,8 +455,16 @@ export class ChannelSidebar {
     if (!participant) return false;
     event.preventDefault();
     const user = participantManager.get(participant.dataset.sessionId ?? '')?.user;
-    if (user) userContextMenu.open(event.clientX, event.clientY, user);
+    if (user) userContextMenu.open(event.clientX, event.clientY, user, participant);
     return true;
+  }
+
+  /** The same menu from the keyboard, under the person's row. */
+  private openParticipantMenuFor(row: HTMLElement): void {
+    const user = participantManager.get(row.dataset.sessionId ?? '')?.user;
+    if (!user) return;
+    const { x, y } = menuPointFor(row);
+    userContextMenu.open(x, y, user, row);
   }
 
   private bindChannelListEvents(list: HTMLElement, signal: AbortSignal): void {
@@ -447,7 +506,7 @@ export class ChannelSidebar {
       if (menu) {
         event.stopPropagation();
         const rect = menu.getBoundingClientRect();
-        if (menu.dataset.menuChannel) this.openChannelMenu(menu.dataset.menuChannel, rect.left, rect.bottom + 4);
+        if (menu.dataset.menuChannel) this.openChannelMenu(menu.dataset.menuChannel, rect.left, rect.bottom + 4, menu);
         return;
       }
       // A left click on someone in a voice room opens the same menu as the right click.
@@ -866,7 +925,7 @@ export class ChannelSidebar {
    * Mark as read is offered to everyone; arranging the category stays with
    * whoever can manage channels.
    */
-  private openCategoryMenu(categoryId: string, x: number, y: number): void {
+  private openCategoryMenu(categoryId: string, x: number, y: number, anchor?: HTMLElement): void {
     const categories = serverStore.serverDetails?.categories ?? [];
     const category = categories.find((item) => item.id === categoryId);
     if (!category) return;
@@ -879,7 +938,7 @@ export class ChannelSidebar {
       onClick: () => this.markChannelsRead(inCategory),
     };
     if (!serverStore.hasPermission(Permission.MANAGE_CHANNELS)) {
-      contextMenu.open(x, y, [markRead]);
+      contextMenu.open(x, y, [markRead], anchor, { expands: false });
       return;
     }
     // A category steps past its root neighbour, loose channels included when
@@ -903,7 +962,7 @@ export class ChannelSidebar {
             .then((confirmed) => { if (confirmed) this.requestCategoryChange(MessageType.CATEGORY_DELETE, { categoryId }); });
         },
       },
-    ]);
+    ], anchor, { expands: false });
   }
 
   private requestCategoryChange(...message: ClientMessageArgs): void {
@@ -912,8 +971,8 @@ export class ChannelSidebar {
     });
   }
 
-  /** Opens the per-channel options menu at the given screen coordinates (#151). */
-  public openChannelMenu(channelId: string, x: number, y: number): void {
+  /** Opens the per-channel options menu at the given screen coordinates (#151); `anchor` gets focus back. */
+  public openChannelMenu(channelId: string, x: number, y: number, anchor?: HTMLElement): void {
     const channel = serverStore.serverDetails?.channels.find((c) => c.id === channelId);
     const items: ContextMenuEntry[] = [];
 
@@ -1007,7 +1066,7 @@ export class ChannelSidebar {
       });
     }
 
-    contextMenu.open(x, y, items);
+    contextMenu.open(x, y, items, anchor);
   }
 
   /** Submenu to pick the per-channel chat-sound mode, overriding server/global (#153). */

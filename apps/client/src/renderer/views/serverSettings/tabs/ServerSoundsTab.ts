@@ -36,7 +36,7 @@ export class ServerSoundsTab {
     const supported = details.protocol?.features.includes('server-sound-pack') === true;
     const labels = getSoundLabels();
     const content = supported
-      ? html`<div class="settings-group-list">${SOUND_EFFECT_TYPES.map((key) => {
+      ? html`<fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}"><div class="settings-group-list">${SOUND_EFFECT_TYPES.map((key) => {
         const custom = Boolean(details.soundPack?.[key]);
         return renderSettingsCard({
           item: true, icon: 'music_note', title: labels[key],
@@ -44,7 +44,7 @@ export class ServerSoundsTab {
           control: html`${soundButton('play', key, labels[key])}${soundButton('upload', key, labels[key])}${soundButton('remove', key, labels[key], !custom)}`,
           attributes: html`data-server-sound="${key}"`,
         });
-      })}</div>`
+      })}</div></fieldset>`
       : html`<p class="settings-group-empty">${t('serverSounds.unsupported')}</p>`;
     return renderSettingsSection({
       id: 'server-sound-pack', label: t('serverSounds.section'), icon: 'graphic_eq',

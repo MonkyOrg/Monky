@@ -1048,6 +1048,8 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'window:toggle-maximize': { args: []; returnType: void };
   'window:set-in-server': { args: [inServer: boolean]; returnType: void };
   'window:fit-home-content': { args: [contentHeight: number]; returnType: void };
+  /** Interface size chosen in Accessibility: the window's zoom factor, 0.5 to 3. */
+  'window:set-zoom': { args: [factor: number]; returnType: void };
   'window:close': { args: []; returnType: void };
 
   // Sobreposição de Tela (Overlay) (#169)
@@ -1077,6 +1079,11 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   // Sistema / App
   'app:set-language': { args: [language: string]; returnType: void };
   'app:get-version': { args: []; returnType: string };
+  /**
+   * Whether a screen reader or another assistive tool is reading the app now
+   * (Chromium's accessibility is on). Null where it cannot be known: the web.
+   */
+  'app:screen-reader-active': { args: []; returnType: boolean | null };
   'app:open-external': { args: [url: string]; returnType: { success: boolean } };
   'app:get-auto-start': { args: []; returnType: boolean };
   'app:set-auto-start': { args: [enabled: boolean]; returnType: void };
@@ -1244,6 +1251,8 @@ export interface IpcEvents {
   'discord-web:fullscreen': [fullscreen: boolean];
   'window:inactive': [];
   'window:active': [];
+  /** A screen reader started or stopped reading the app. */
+  'app:screen-reader-changed': [active: boolean];
   'native-screen:event': [event: NativeScreenEvent];
   'server-invite:available': [];
   // Pedido de despedida antes do processo morrer: o renderer sai das chamadas e

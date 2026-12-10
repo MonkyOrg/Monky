@@ -194,11 +194,11 @@ export class EmojiPicker {
     const tabsHtml = this.options.emojiOnly ? '' : `
       <div class="emoji-picker-tabs">
         <button type="button" class="emoji-picker-tab" data-picker-tab="emojis">
-          <span class="material-symbols-outlined md-16">mood</span>
+          <span class="material-symbols-outlined md-16" aria-hidden="true">mood</span>
           ${t('emojiPicker.tabEmojis')}
         </button>
         <button type="button" class="emoji-picker-tab" data-picker-tab="stickers">
-          <span class="material-symbols-outlined md-16">gesture</span>
+          <span class="material-symbols-outlined md-16" aria-hidden="true">gesture</span>
           ${t('emojiPicker.tabStickers')}
         </button>
       </div>
@@ -213,7 +213,7 @@ export class EmojiPicker {
       </div>
       ${tabsHtml}
       <div class="emoji-picker-search">
-        <span class="material-symbols-outlined md-16">search</span>
+        <span class="material-symbols-outlined md-16" aria-hidden="true">search</span>
         <input type="text" class="emoji-picker-search-input" spellcheck="false">
       </div>
       <div class="emoji-picker-body"></div>
@@ -609,7 +609,7 @@ export class EmojiPicker {
         ${tCount('emojiPicker.stickersFound', all.length)}
       </span>
       <button type="button" class="btn btn-secondary emoji-picker-refresh-btn" title="${t('emojiPicker.refresh')}" aria-label="${t('emojiPicker.refresh')}">
-        <span class="material-symbols-outlined md-14">refresh</span>
+        <span class="material-symbols-outlined md-14" aria-hidden="true">refresh</span>
       </button>
       ${this.renderFolderButton(t('emojiPicker.changeFolder'))}
     `;
@@ -650,7 +650,7 @@ export class EmojiPicker {
       // the grid was indistinguishable from the feature not working at all.
       return `
         <button type="button" class="emoji-picker-item emoji-picker-sticker emoji-picker-sticker--too-large" disabled title="${escapeHtml(t('emojiPicker.stickerTooLarge', { name: sticker.name }))}">
-          <span class="material-symbols-outlined md-18">warning</span>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">warning</span>
         </button>
       `;
     }
@@ -665,7 +665,7 @@ export class EmojiPicker {
     const source = mediaSourceButton('stickers', label);
     return `
       <button type="button" class="btn btn-secondary emoji-picker-folder-btn">
-        <span class="material-symbols-outlined md-14">${source.icon}</span>
+        <span class="material-symbols-outlined md-14" aria-hidden="true">${source.icon}</span>
         ${source.label}
       </button>
     `;
@@ -698,7 +698,7 @@ export class EmojiPicker {
   private renderEmptyState(icon: string, title: string, description: string): string {
     return `
       <div class="emoji-picker-empty">
-        <span class="material-symbols-outlined md-32">${icon}</span>
+        <span class="material-symbols-outlined md-32" aria-hidden="true">${icon}</span>
         <div class="emoji-picker-empty-title">${title}</div>
         ${description ? `<div class="emoji-picker-empty-desc">${description}</div>` : ''}
       </div>

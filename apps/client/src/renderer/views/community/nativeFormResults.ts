@@ -110,12 +110,12 @@ export function openNativeFormResults(ctx: CommunityContext, form: NativeLiveFor
     `<div class="native-live-form-results-navigation">
       <button type="button" class="btn btn-secondary" data-native-form-${kind}-previous
         aria-label="${escapeHtml(t('common.previous'))}" ${index <= 0 ? 'disabled' : ''}>
-        <span class="material-symbols-outlined">chevron_left</span></button>
+        <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
       <span class="native-live-form-results-position">${t(kind === 'question'
         ? 'liveForm.questionPosition' : 'liveForm.responsePosition', { current: index + 1, total })}</span>
       <button type="button" class="btn btn-secondary" data-native-form-${kind}-next
         aria-label="${escapeHtml(t('common.next'))}" ${index >= total - 1 ? 'disabled' : ''}>
-        <span class="material-symbols-outlined">chevron_right</span></button>
+        <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
     </div>`;
   const responseLabel = (index: number): string => {
     const entry = responses[index];
@@ -139,7 +139,7 @@ export function openNativeFormResults(ctx: CommunityContext, form: NativeLiveFor
           <button type="button" data-native-form-answer-group="${groupIndex}">
             <span>${escapeHtml(group.label)}</span>
             <strong>${group.responseIndices.length}</strong>
-            <span class="material-symbols-outlined md-18">${duplicate ? 'expand_more' : 'arrow_forward'}</span>
+            <span class="material-symbols-outlined md-18" aria-hidden="true">${duplicate ? 'expand_more' : 'arrow_forward'}</span>
           </button>
           ${duplicate && expandedAnswerGroup === groupIndex ? `<label>${t('liveForm.chooseResponse')}
             <select class="input-field" data-native-form-answer-target>
@@ -153,11 +153,11 @@ export function openNativeFormResults(ctx: CommunityContext, form: NativeLiveFor
       ${pages > 1 ? `<footer class="native-form-question-pagination">
         <button type="button" class="btn btn-secondary" data-native-form-question-page-previous
           aria-label="${escapeHtml(t('common.previous'))}" ${questionPage === 0 ? 'disabled' : ''}>
-          <span class="material-symbols-outlined">chevron_left</span></button>
+          <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
         <span>${t('liveForm.pagePosition', { current: questionPage + 1, total: pages })}</span>
         <button type="button" class="btn btn-secondary" data-native-form-question-page-next
           aria-label="${escapeHtml(t('common.next'))}" ${questionPage >= pages - 1 ? 'disabled' : ''}>
-          <span class="material-symbols-outlined">chevron_right</span></button>
+          <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
       </footer>` : ''}
     </section>`;
   };
@@ -170,7 +170,7 @@ export function openNativeFormResults(ctx: CommunityContext, form: NativeLiveFor
         <div><strong>${escapeHtml(entry.user.nickname)}</strong>
           <small>${'updatedAt' in entry.response ? dateFormatter.format(entry.response.updatedAt) : ''}</small></div>
       </div>` : `<div class="native-live-form-results-person native-live-form-results-person--anonymous">
-        <span class="material-symbols-outlined">visibility_off</span>
+        <span class="material-symbols-outlined" aria-hidden="true">visibility_off</span>
         <div><strong>${escapeHtml(responseLabel(responseIndex))}</strong>
           <small>${t('liveForm.anonymousNotice')}</small></div>
       </div>`}
@@ -192,7 +192,7 @@ export function openNativeFormResults(ctx: CommunityContext, form: NativeLiveFor
       return;
     }
     if (!responses.length) {
-      modal.content.innerHTML = `<div class="community-empty"><span class="material-symbols-outlined">inbox</span>
+      modal.content.innerHTML = `<div class="community-empty"><span class="material-symbols-outlined" aria-hidden="true">inbox</span>
         <h2>${t('liveForm.noResponses')}</h2><p>${t('liveForm.noResponsesHint')}</p></div>`;
       return;
     }
@@ -213,7 +213,7 @@ export function openNativeFormResults(ctx: CommunityContext, form: NativeLiveFor
         <strong>${t('liveForm.responsesCount', { count: responses.length })}</strong>
         <button type="button" class="btn btn-secondary" data-native-form-export
           ${exporting ? 'disabled data-loading="1" aria-busy="true"' : ''}>
-          <span class="material-symbols-outlined md-18">download</span>${t('liveForm.exportCsv')}</button>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">download</span>${t('liveForm.exportCsv')}</button>
       </header>
       ${tabs()}
       <section class="native-form-results-panel">${body}</section>`;

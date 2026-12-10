@@ -60,6 +60,21 @@ test('connecting keeps a compact desktop window instead of forcing the desktop s
   assert.equal(resizes.length, 1, 'Returning Home does not change the chosen size');
 });
 
+test('the interface size only reaches the window within its bounds', () => {
+  const zooms = [];
+  const window = {
+    isDestroyed: () => false, isMinimized: () => false, isVisible: () => true, on() {},
+    webContents: { isDestroyed: () => false, send() {}, mainFrame: {}, setZoomFactor: factor => zooms.push(factor) },
+  };
+  const handler = registerWindow(window, { authorize() {} }).get('window:set-zoom');
+  const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
+  handler(event, 1.5);
+  for (const invalid of [0.2, 4, Number.NaN, '2', null]) {
+    assert.throws(() => handler(event, invalid), /Invalid interface zoom/, String(invalid));
+  }
+  assert.deepEqual(zooms, [1.5]);
+});
+
 test('screen PiP popups are authorized only for the main frame, and automatic ones only while Monky is away', async () => {
   const requestId = '0bb2238a-3560-4dc1-bb1c-72b6978aa96a';
   let focused = true, minimized = false, visible = true, destroyed = false;
@@ -71,7 +86,7 @@ test('screen PiP popups are authorized only for the main frame, and automatic on
   };
   const handlers = registerWindow(mainWindow, { authorize: (id, aspectRatio) => grants.push([id, aspectRatio]) });
   assert.deepEqual([...handlers.keys()], ['screen-pip:open', 'screen-pip:return', 'window:minimize',
-    'window:toggle-maximize', 'window:maximize', 'window:close', 'window:set-in-server', 'window:fit-home-content']);
+    'window:toggle-maximize', 'window:maximize', 'window:close', 'window:set-zoom', 'window:set-in-server', 'window:fit-home-content']);
   const handler = handlers.get('screen-pip:open');
   const event = { sender: mainWindow.webContents, senderFrame: mainWindow.webContents.mainFrame };
   assert.equal(events.has('blur'), false, 'Losing focus is never a reason for automatic PiP');

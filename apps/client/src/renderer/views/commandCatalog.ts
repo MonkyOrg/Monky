@@ -85,7 +85,7 @@ export function renderCommandCatalog(
         data-command-group="${escapeHtml(group.id)}"
         title="${escapeHtml(group.kind === 'frequent' ? t('botChat.frequent') : group.botName ?? '')}"
         aria-label="${escapeHtml(group.kind === 'frequent' ? t('botChat.frequent') : group.botName ?? '')}">
-        ${group.kind === 'frequent' ? '<span class="material-symbols-outlined md-22">history</span>' :
+        ${group.kind === 'frequent' ? '<span class="material-symbols-outlined md-22" aria-hidden="true">history</span>' :
           `<img src="${escapeHtml(getAvatarUrl(group.botAvatarUrl))}" alt="" data-fallback="avatar">`}
       </button>`).join('')}
     </nav>

@@ -2475,6 +2475,12 @@
 }
 
 .category-add-btn {
+  /* The 14px glyph keeps its look; the target around it reaches 24px (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -3104,7 +3110,8 @@
 }
 
 .floating-context-menu .context-menu-trailing,
-.user-context-menu .context-menu-trailing {
+.user-context-menu .context-menu-trailing,
+.server-dropdown-menu .context-menu-trailing {
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -4578,6 +4585,16 @@
   color: var(--text-primary);
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* A channel author opens their menu; any author's picture opens in the image viewer. */
+.chat-message-row[data-user-id] .chat-author-name,
+.chat-messages-feed .chat-message-row .chat-author-avatar {
+  cursor: pointer;
+}
+
+.chat-message-row[data-user-id] .chat-author-name:hover {
+  text-decoration: underline;
 }
 
 .chat-timestamp {
@@ -10530,7 +10547,7 @@
   gap: 10px;
   padding: 6px 10px;
   border-radius: var(--radius-md);
-  cursor: default;
+  cursor: pointer;
   transition: background-color 0.12s ease;
 }
 
@@ -10648,6 +10665,30 @@
 /* Custom status (custom-status): the dot, emoji and tag in the person's own colour. */
 .status-indicator.custom {
   background-color: var(--status-color, var(--success));
+}
+
+/*
+ * "Status shapes" (Accessibility): each state also has its own shape, so it is
+ * told without telling colors apart. Online stays a filled circle, in a call is
+ * a square, away or reconnecting a diamond, and offline an empty ring.
+ */
+:root[data-status-shapes] .status-indicator.voice {
+  border-radius: var(--radius-sm);
+}
+
+:root[data-status-shapes] .status-indicator:is(.brb, .reconnecting) {
+  border-radius: var(--radius-sm);
+  transform: rotate(45deg) scale(0.9);
+}
+
+:root[data-status-shapes] .status-indicator.offline,
+:root[data-status-shapes] :is(.server-status-dot, .server-rail-status-dot):is([data-status='offline'], [data-status='checking']) {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--text-dim);
+}
+
+:root[data-status-shapes] :is(.server-status-dot, .server-rail-status-dot)[data-status='offline'] {
+  box-shadow: inset 0 0 0 2px var(--danger);
 }
 
 .presence-menu-icon--custom { font-variation-settings: 'FILL' 1; }
@@ -11745,35 +11786,69 @@ button.member-live-badge:focus-visible {
   background: var(--success);
   transition: width 0.05s linear;
 }
-.vad-meter-threshold {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  background: var(--text-primary);
-  transform: translateX(-1px);
-  border-radius: var(--radius-sm);
-}
 
-.microphone-test-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 12px;
+/* The sensitivity slider rides on the level meter: its handle is the threshold. */
+.vad-level-slider {
+  position: relative;
+  margin-top: 8px;
 }
-
-.microphone-test-row .vad-meter {
-  flex: 1;
-  min-width: 80px;
+.vad-level-slider .vad-meter {
   height: 24px;
   margin: 0;
+}
+/* Below the threshold the mic stays closed: the level shows dimmed until it opens. */
+.vad-level-slider .vad-meter-fill {
+  background: color-mix(in srgb, var(--success) 40%, transparent);
+}
+.vad-level-slider .vad-meter-fill.active {
+  background: var(--success);
+}
+.vad-level-slider .sb-slider {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  background: transparent !important;
+}
+.vad-level-slider .sb-slider::-webkit-slider-runnable-track {
+  height: 100%;
+}
+.vad-level-slider .sb-slider::-webkit-slider-thumb {
+  width: 8px;
+  height: 32px;
+  margin-top: -4px;
+  border-radius: var(--radius-sm);
+}
+.vad-level-slider .sb-slider::-moz-range-track,
+.vad-level-slider .sb-slider::-moz-range-progress {
+  height: 100%;
+  background: transparent !important;
+}
+.vad-level-slider .sb-slider::-moz-range-thumb {
+  width: 4px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+.vad-level-slider .sb-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.microphone-select-row {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.microphone-select-row > [data-device-loading],
+.microphone-select-row > .voice-video-device-control {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .microphone-test-button {
   flex-shrink: 0;
-  min-width: 160px;
-  min-height: 38px;
+  min-width: 140px;
   padding: 8px 14px;
   border-radius: var(--radius-md);
 }

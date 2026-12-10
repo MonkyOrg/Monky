@@ -125,7 +125,7 @@ export class MentionDropup {
         if (candidate.kind === 'everyone') {
           return html`
             <div class="mention-item ${active}" data-mention-index="${i}">
-              <span class="material-symbols-outlined md-18 mention-everyone-icon">campaign</span>
+              <span class="material-symbols-outlined md-18 mention-everyone-icon" aria-hidden="true">campaign</span>
               <span class="mention-nick">@${candidate.token}</span>
               <span class="mention-everyone-hint">${t('chat.everyoneMentionHint')}</span>
             </div>
@@ -135,7 +135,7 @@ export class MentionDropup {
         const online = u.status !== 'DISCONNECTED';
         return html`
           <div class="mention-item ${active}" data-mention-index="${i}">
-            <img class="mention-avatar" src="${getAvatarUrl(u.avatarUrl)}" data-fallback="avatar">
+            <img class="mention-avatar" src="${getAvatarUrl(u.avatarUrl)}" alt="" data-fallback="avatar">
             <span class="mention-nick">${u.nickname}</span>
             <span class="mention-status-dot ${online ? 'online' : 'offline'}"></span>
           </div>

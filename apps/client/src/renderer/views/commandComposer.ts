@@ -111,7 +111,7 @@ ${escapeHtml(text)}</textarea>`;
     ${control}
     ${!field.required ? `<button type="button" class="bot-remove-argument" data-remove-parameter="${name}"
       aria-label="${escapeHtml(t('botChat.removeParameter', { name: label }))}" title="${escapeHtml(t('botChat.removeParameter', { name: label }))}"
-      ${disabled ? 'disabled' : ''}><span class="material-symbols-outlined md-14">close</span></button>` : ''}
+      ${disabled ? 'disabled' : ''}><span class="material-symbols-outlined md-14" aria-hidden="true">close</span></button>` : ''}
   </div>`;
 }
 
@@ -142,9 +142,9 @@ export function renderCompactCommand(
     <div class="bot-command-hint">
       <strong data-parameter-hint-name>${escapeHtml(fields[0] ? commandParameterLabel(draft.command, fields[0].name) : `/${presentation.displayName}`)}</strong>
       <span data-parameter-hint-description>${escapeHtml(hint)}</span>
-      <span class="bot-private-cue" title="${t('botChat.private')}"><span class="material-symbols-outlined md-14">lock</span><span>${t('botChat.private')}</span></span>
+      <span class="bot-private-cue" title="${t('botChat.private')}"><span class="material-symbols-outlined md-14" aria-hidden="true">lock</span><span>${t('botChat.private')}</span></span>
       <button type="button" class="bot-command-close" data-bot-action="cancel-command" title="${t('botChat.cancelCommand')}"
-        aria-label="${t('botChat.cancelCommand')}" ${draft.pending ? 'disabled' : ''}><span class="material-symbols-outlined md-18">close</span></button>
+        aria-label="${t('botChat.cancelCommand')}" ${draft.pending ? 'disabled' : ''}><span class="material-symbols-outlined md-18" aria-hidden="true">close</span></button>
     </div>
     <div class="bot-inline-command">
       <img class="bot-command-avatar" src="${escapeHtml(getAvatarUrl(draft.command.botAvatarUrl))}" alt=""
@@ -158,7 +158,7 @@ export function renderCompactCommand(
       <button type="submit" class="btn btn-primary bot-command-run" ${disabled || !available || !canExecute || voiceError ? 'disabled' : ''}
         ${draft.pending || preparing ? 'data-loading="1" aria-busy="true"' : ''}
         title="${escapeHtml(blockedReason ?? actionLabel)}" aria-label="${escapeHtml(actionLabel)}">
-        <span class="material-symbols-outlined md-18">send</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">send</span>
       </button>
     </div>
     ${preparing ? `<p class="bot-status bot-command-preparation" role="status">${renderLoadingIndicator(t('localExecution.preparing'))}</p>` : ''}

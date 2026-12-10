@@ -21,9 +21,8 @@ disponíveis dependem do seu acesso.
 | Geral | Nome, imagem e banner, habilitação de eventos, limites, modo de voz e informações do processo servidor |
 | Segurança | Senha de entrada: se está ativa, mostrar, copiar, alterar ou remover |
 | Recursos de Voz e Vídeo | Permissão de Soundboard, cache de áudios recentes, relay de mensagens diretas, canal AFK e relay TURN integrado |
-| Sons do App | Sons que o Monky toca para os membros deste servidor |
 | Armazenamento | Limites e uso de anexos |
-| Notificações | Menções, edição de mensagens e avisos publicados no chat |
+| Notificações e Sons | Menções, edição de mensagens, avisos publicados no chat e os sons que o Monky toca para os membros deste servidor |
 | Membros | Consultar membros e administrar acessos conforme suas permissões |
 | Cargos | Organizar permissões, hierarquia e membros de cada cargo |
 | Bots | Vincular, revisar capacidades e desvincular bots |
@@ -111,7 +110,7 @@ salvo; cancelar o diálogo não mostra confirmação.
 
 ### Sons do app {#sons-do-app}
 
-Em **Sons do App**, quem tem **Gerenciar servidor** troca os sons que o Monky
+Em **Notificações e Sons → Sons do servidor**, quem tem **Gerenciar servidor** troca os sons que o Monky
 toca para os membros: microfone, áudio, entrada e saída da chamada,
 compartilhamento de tela, mensagem nova, push-to-talk, reconexão e chamada de
 atenção. Use **Enviar som** em cada um; os que você não trocar continuam com o
@@ -481,9 +480,13 @@ Para eles, use a revisão própria de capacidades.
 
 ## Moderação de voz
 
-O menu de botão direito de um membro apresenta as ações que você pode usar.
+O menu de um membro apresenta as ações que você pode usar. Ele abre com o
+botão direito ou com um clique no membro, na lista de membros, e no nome de
+quem escreveu uma mensagem no chat; clicar na foto da mensagem abre a imagem.
 Expulsar da voz ou mover para outro canal exige uma conexão em chamada.
-Restringir microfone/áudio pode ser feito também fora da chamada, com a
+**Expulsar membro** remove a pessoa do servidor, mesmo fora da chamada, com a
+permissão **Expulsar da voz**; ela pode entrar de novo, pois não é um
+banimento. Restringir microfone/áudio pode ser feito também fora da chamada, com a
 permissão correspondente.
 
 Um **bloqueio administrativo** vale para a identidade naquele servidor,

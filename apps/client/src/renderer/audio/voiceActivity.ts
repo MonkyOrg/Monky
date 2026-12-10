@@ -34,12 +34,19 @@ export function vadSensitivity(value: number): number {
 }
 
 /**
- * Whether a level is speech at this sensitivity: calibrated to filter background
- * hiss while activating reliably when talking.
+ * A level on the slider's own scale: the highest sensitivity at which it still
+ * counts as speech. The meters draw this, so the level passes the slider's handle
+ * exactly when the microphone opens. Calibrated to filter background hiss while
+ * activating reliably when talking: an average above 0.8× the sensitivity (at least
+ * 16) with a peak above 1.8× (at least 42), or an average above 1.4× that target.
  */
-export function isVoiceActive({ average, peak }: SpeechLevel, sensitivity: number): boolean {
-  const threshold = vadSensitivity(sensitivity);
-  const targetAverage = Math.max(16, threshold * 0.8);
-  const targetPeak = Math.max(42, threshold * 1.8);
-  return (average > targetAverage && peak > targetPeak) || average > targetAverage * 1.4;
+export function voiceActivityLevel({ average, peak }: SpeechLevel): number {
+  const withPeak = average > 16 && peak > 42 ? Math.min(average / 0.8, peak / 1.8) : 0;
+  const loud = average > 16 * 1.4 ? average / (0.8 * 1.4) : 0;
+  return Math.max(withPeak, loud);
+}
+
+/** Whether a level is speech at this sensitivity. */
+export function isVoiceActive(level: SpeechLevel, sensitivity: number): boolean {
+  return vadSensitivity(sensitivity) < voiceActivityLevel(level);
 }

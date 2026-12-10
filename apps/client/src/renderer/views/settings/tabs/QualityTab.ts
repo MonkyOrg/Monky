@@ -230,11 +230,11 @@ export class QualityTab {
       <!-- Quality Preset -->
       <div class="form-group">
         <label data-settings-section="quality-preset" data-settings-label="${escapeHtml(t('settings.qualitySection'))}" style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">speed</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">speed</span>
           ${t('settings.qualitySection')}
-          <span class="material-symbols-outlined md-16" style="color: var(--text-muted); cursor: help;" title="${t('settings.qualityHelp')}">help</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--text-muted); cursor: help;" title="${t('settings.qualityHelp')}" role="img" aria-label="${t('settings.qualityHelp')}">help</span>
         </label>
-        <select id="select-preset">
+        <select id="select-preset" aria-label="${escapeHtml(t('settings.qualitySection'))}">
           ${QUALITY_PRESET_OPTIONS.map(([value, label]) =>
             `<option value="${value}" ${preset === value ? 'selected' : ''}>${t(label)}</option>`).join('')}
         </select>
@@ -245,7 +245,7 @@ export class QualityTab {
           ${t('settings.qualityFootnote')}
         </small>
         <small style="display: block; margin-top: 4px; color: var(--accent-primary); font-size: 11px;">
-          <span class="material-symbols-outlined" style="font-size: 14px; vertical-align: middle;">bolt</span>
+          <span class="material-symbols-outlined" style="font-size: 14px; vertical-align: middle;" aria-hidden="true">bolt</span>
           ${t('settings.qualityInstantApply')}
         </small>
       </div>
@@ -341,27 +341,27 @@ export class QualityTab {
         <div style="font-size: 12px;">
           <div class="quality-custom-block" data-settings-section="custom-audio" data-settings-label="${escapeHtml(t('settings.audio'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);">mic</span>
+              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">mic</span>
               <strong style="color: var(--text-secondary);">${t('settings.audio')}</strong>
             </div>
             ${this.renderNumberChoice('audioBitrateKbps', t('settings.bitrate'), AUDIO_BITRATE_OPTIONS, p.audioBitrateKbps, 'kbps', 'audio')}
           </div>
           <div class="quality-custom-block" data-settings-section="custom-camera" data-settings-label="${escapeHtml(t('settings.cameraShort'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);">videocam</span>
+              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">videocam</span>
               <strong style="color: var(--text-secondary);">${t('settings.cameraShort')}</strong>
             </div>
             ${this.renderMediaFields('camera', p.cameraWidth, p.cameraHeight, p.cameraFps, p.cameraBitrateKbps)}
           </div>
           <div class="quality-custom-block" data-settings-section="custom-screen" data-settings-label="${escapeHtml(t('settings.screen'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);">screen_share</span>
+              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">screen_share</span>
               <strong style="color: var(--text-secondary);">${t('settings.screen')}</strong>
             </div>
             ${this.renderMediaFields('screen', p.screenWidth, p.screenHeight, p.screenFps, p.screenBitrateKbps)}
           </div>
           <div style="display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 11px;">
-            <span class="material-symbols-outlined" style="font-size: 16px;">speed</span>
+            <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">speed</span>
             ${t('settings.maxBandwidth', { value: totalMbps })}
           </div>
         </div>
@@ -373,7 +373,7 @@ export class QualityTab {
 
     const row = (icon: string, label: string, value: string) => `
       <div style="display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.04);">
-        <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary); flex-shrink: 0;">${icon}</span>
+        <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary); flex-shrink: 0;" aria-hidden="true">${icon}</span>
         <span style="color: var(--text-secondary); min-width: 70px;">${label}</span>
         <span style="color: var(--text-primary); font-weight: 500;">${value}</span>
       </div>`;

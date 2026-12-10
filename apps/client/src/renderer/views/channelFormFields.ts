@@ -80,7 +80,7 @@ export function renderChannelPrivacyFields(selection: ChannelPrivacySelection, c
       <div class="channel-privacy-row">
         <div class="channel-privacy-info">
           <span class="channel-privacy-title">
-            <span class="material-symbols-outlined md-16">lock</span>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">lock</span>
             ${t(category ? 'categories.private' : 'channelModal.privateLabel')}
           </span>
           <span class="channel-privacy-desc">${t(category ? 'categories.privateHint' : 'channelModal.privateHint')}</span>
@@ -142,12 +142,12 @@ export function renderChannelTypeFields(defaultType: ChannelType): string {
   ) => `
     <label class="channel-type-option">
       <input type="radio" name="channel-type" value="${value}" ${defaultType === value ? 'checked' : ''}>
-      <span class="material-symbols-outlined md-20 channel-type-icon" style="color: ${iconColor};">${icon}</span>
+      <span class="material-symbols-outlined md-20 channel-type-icon" style="color: ${iconColor};" aria-hidden="true">${icon}</span>
       <span class="channel-type-text">
         <span class="channel-type-title">${title}</span>
         <span class="channel-type-desc">${description}</span>
       </span>
-      <span class="material-symbols-outlined md-18 channel-type-check">check_circle</span>
+      <span class="material-symbols-outlined md-18 channel-type-check" aria-hidden="true">check_circle</span>
     </label>`;
 
   return `

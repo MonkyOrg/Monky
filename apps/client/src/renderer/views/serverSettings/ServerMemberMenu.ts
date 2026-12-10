@@ -1,9 +1,10 @@
-import { MessageType, Permission } from '@monky/shared';
+import { Permission } from '@monky/shared';
 import { t } from '../../i18n';
 import { ContextMenu, type ContextMenuEntry } from '../ContextMenu';
-import { showConfirm } from '../Dialog';
-import { canManageAdmins } from '../memberActions';
+import { canManageAdmins, kickMember } from '../memberActions';
 import { canBanIdentity } from '../../utils/identityBan';
+import { trustedHtml } from '../../utils/html';
+import { renderRoleOption } from '../../utils/roleOption';
 import { openIdentityBanDialog } from '../IdentityBanDialog';
 import type { ServerSettingsContext } from './ServerSettingsContext';
 
@@ -34,7 +35,7 @@ export class ServerMemberMenu {
     }
     if (canBanIdentity(store, userId)) {
       items.push({
-        label: t('identity.banAction'), icon: 'block', danger: true,
+        label: t('identity.banAction'), icon: 'gavel', danger: true,
         onClick: () => { if (context.isCurrent()) openIdentityBanDialog(userId); },
       });
     }
@@ -53,9 +54,9 @@ export class ServerMemberMenu {
         .sort((a, b) => b.position - a.position);
       if (roles.length) {
         items.push({
-          label: t('userMenu.rolesSubmenu'), icon: 'label',
+          label: t('userMenu.rolesSubmenu'), icon: 'admin_panel_settings',
           submenu: roles.map(role => ({
-            label: role.name, icon: roleIds.has(role.id) ? 'check' : 'label', iconColor: role.color ?? undefined,
+            label: role.name, content: trustedHtml(renderRoleOption(role, roleIds.has(role.id))), toggled: roleIds.has(role.id),
             disabled: protectedMember || operations.isPending(`assignment:${userId}:${role.id}`),
             onClick: () => assignRole(userId, role.id, !roleIds.has(role.id)),
           })),
@@ -71,26 +72,8 @@ export class ServerMemberMenu {
     const confirmation = { userId, controller: new AbortController() };
     this.confirmation = confirmation;
     void context.operations.run(`kick:${userId}`, t('userMenu.kickMember'), Permission.KICK_MEMBERS, async () => {
-      const member = context.store.getAllMembersInDisplayOrder().find(entry => entry.id === userId);
-      if (!member) throw new Error(t('roles.memberUnavailable'));
-      if (userId === context.store.ownerId || userId === context.store.currentUser?.id) {
-        throw new Error(t('protocolError.permissionDenied'));
-      }
-      const confirmed = await showConfirm({
-        title: t('userMenu.kickMember'),
-        message: t('roles.confirmKickMember', { name: member.nickname }),
-        confirmLabel: t('userMenu.kickMember'), variant: 'danger', focusCancel: true,
-        signal: confirmation.controller.signal,
-      });
-      if (!confirmed) return;
-      context.assertAllowed(Permission.KICK_MEMBERS);
-      if (!context.store.getAllMembersInDisplayOrder().some(entry => entry.id === userId)) {
-        throw new Error(t('roles.memberUnavailable'));
-      }
-      if (userId === context.store.ownerId || userId === context.store.currentUser?.id) {
-        throw new Error(t('protocolError.permissionDenied'));
-      }
-      await context.request<unknown>([MessageType.MEMBER_KICK, { targetUserId: userId }], Permission.KICK_MEMBERS);
+      await kickMember((...message) => context.request<unknown>(message, Permission.KICK_MEMBERS),
+        context.store, userId, confirmation.controller.signal);
     }).finally(() => {
       if (this.confirmation === confirmation) this.confirmation = null;
     });

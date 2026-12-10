@@ -11,6 +11,7 @@ const WEB: PlatformCapabilities = {
   autoUpdate: false, gamePresence: false, nativeScreenAudio: false, screenShare: true, browserScreenPicker: true,
   screenEncoderChoice: false, localExecution: false, botScreens: true, miniappBrowser: false, discordWeb: false, directMessages: true, mediaFolders: true,
   mediaFolderPicker: false, botSoundDownloads: false, folderDownloads: false, durableIdentity: false, plainRemoteServers: false,
+  interfaceZoom: false,
 };
 
 const ALL = Object.keys(WEB).filter((key): key is keyof PlatformCapabilities => Object.hasOwn(WEB, key));

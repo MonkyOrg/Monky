@@ -161,17 +161,17 @@ export class AccountTab {
         <button type="button" id="settings-avatar-wrapper" class="settings-avatar-wrapper" title="${t('settings.avatarTitle')}">
           <img id="settings-avatar-preview" class="settings-avatar-img" src="${connectionStore.savedAvatarBase64 ? getAvatarUrl(connectionStore.savedAvatarBase64) : getAvatarUrl(serverStore.currentUser?.avatarUrl)}" alt="Avatar" data-fallback="avatar">
           <div class="settings-avatar-overlay">
-            <span class="material-symbols-outlined md-20">photo_camera</span>
+            <span class="material-symbols-outlined md-20" aria-hidden="true">photo_camera</span>
           </div>
         </button>
         <div style="flex: 1;">
           <div class="form-group" style="margin-bottom: 0;">
-            <label>${t('connection.nicknameLabel')}</label>
+            <label for="settings-nickname-input">${t('connection.nicknameLabel')}</label>
             <div style="display: flex; gap: 8px; margin-top: 6px;">
               <div class="input-with-emoji-container" style="flex: 1;">
                 <input id="settings-nickname-input" type="text" value="${escapeHtml(connectionStore.savedNickname || serverStore.currentUser?.nickname || '')}" style="width: 100%; padding-right: 36px;" maxlength="32">
                 <button type="button" id="btn-emoji-nickname" class="btn-input-emoji" title="${t('chat.emojiPickerTitle')}">
-                  <span class="material-symbols-outlined md-18">mood</span>
+                  <span class="material-symbols-outlined md-18" aria-hidden="true">mood</span>
                 </button>
               </div>
               <button id="btn-save-nickname" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">${t('common.save')}</button>
@@ -183,7 +183,7 @@ export class AccountTab {
       <!-- Status: online, "Volto já" or invisible (#561, user-brb) -->
       <div data-settings-section="visibility" data-settings-label="${escapeHtml(t('settings.appearOfflineSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label id="settings-presence-label" style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">radio_button_checked</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">radio_button_checked</span>
           ${t('settings.appearOfflineSection')}
         </label>
         <div class="input-mode-cards presence-cards" role="group" aria-labelledby="settings-presence-label">
@@ -201,7 +201,7 @@ export class AccountTab {
       <!-- Game activity (#675); detecting games needs the desktop (#858) -->
       ${lockedBlock('gamePresence', 'gamePresence', `<div data-settings-section="game-activity" data-settings-label="${escapeHtml(t('settings.gameActivitySection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">sports_esports</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">sports_esports</span>
           ${t('settings.gameActivitySection')}
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
@@ -224,7 +224,7 @@ export class AccountTab {
 
       <div data-settings-section="connections" data-settings-label="${escapeHtml(t('settings.connectionsSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">hub</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">hub</span>
           ${t('settings.connectionsSection')}
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
@@ -239,7 +239,7 @@ export class AccountTab {
       ${dmStore.available ? `
       <div data-settings-section="direct-messages" data-settings-label="${escapeHtml(t('settings.dmSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;" for="select-dm-max-file">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">forum</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">forum</span>
           ${t('settings.dmSection')}
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
@@ -259,7 +259,7 @@ export class AccountTab {
       <!-- Language (#16) -->
       <div data-settings-section="language" data-settings-label="${escapeHtml(t('settings.languageSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;" for="select-language">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">language</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">language</span>
           ${t('settings.languageSection')}
         </label>
         <select id="select-language">

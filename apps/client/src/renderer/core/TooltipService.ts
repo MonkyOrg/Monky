@@ -11,6 +11,24 @@ interface SuppressedTitle {
   value: string | null;
   descriptor: PropertyDescriptor | undefined;
   observer: MutationObserver;
+  /** The title was the element's only name: while it is blanked, aria-label carries it. */
+  namesElement: boolean;
+}
+
+/** Whether nothing but its title names `element`: no aria name and no text a screen reader would read. */
+function namedOnlyByTitle(element: Element): boolean {
+  if (element.hasAttribute('aria-label') || element.hasAttribute('aria-labelledby')) return false;
+  const spoken = [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE
+    ? !!node.textContent?.trim()
+    : node instanceof Element && node.getAttribute('aria-hidden') !== 'true' && (!!node.textContent?.trim() || node.matches('img[alt]:not([alt=""])')));
+  return !spoken;
+}
+
+/** Keeps the name a blanked title gave, so a screen reader still says what the focused control is. */
+function syncTitleName(element: Element, state: SuppressedTitle): void {
+  if (!state.namesElement) return;
+  if (state.value) element.setAttribute('aria-label', state.value);
+  else element.removeAttribute('aria-label');
 }
 
 /**
@@ -103,6 +121,7 @@ export function initTooltips(doc: Document = document): () => void {
   function blankNativeTitle(element: Element, state: SuppressedTitle): void {
     state.observer.disconnect();
     element.setAttribute('title', '');
+    syncTitleName(element, state);
     state.observer.observe(element, { attributes: true, attributeFilter: ['title'] });
   }
 
@@ -111,6 +130,7 @@ export function initTooltips(doc: Document = document): () => void {
     const state: SuppressedTitle = {
       value: element.getAttribute('title'),
       descriptor: Object.getOwnPropertyDescriptor(element, 'title'),
+      namesElement: namedOnlyByTitle(element),
       observer: new MutationObserver(() => {
         state.value = element.getAttribute('title');
         blankNativeTitle(element, state);
@@ -145,6 +165,7 @@ export function initTooltips(doc: Document = document): () => void {
     readPending(element, state);
     state.observer.disconnect();
     if (element instanceof HTMLElement && !state.descriptor) Reflect.deleteProperty(element, 'title');
+    if (state.namesElement) element.removeAttribute('aria-label');
     if (state.value === null) element.removeAttribute('title');
     else element.setAttribute('title', state.value);
     suppressed.delete(element);

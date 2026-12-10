@@ -61,6 +61,12 @@ export function registerWindowIpc(registry: IpcRegistry, { window, pipWindows }:
   registry.handle('window:close', 'main', () => {
     window.close();
   });
+  registry.handle('window:set-zoom', 'main', (_event, factor) => {
+    if (typeof factor !== 'number' || !Number.isFinite(factor) || factor < 0.5 || factor > 3) {
+      throw new Error('Invalid interface zoom.');
+    }
+    window.webContents.setZoomFactor(factor);
+  });
 
   // Connecting must not expand a compact window: the renderer adapts its panels.
   registry.handle('window:set-in-server', 'main', (_event, inServer) => {

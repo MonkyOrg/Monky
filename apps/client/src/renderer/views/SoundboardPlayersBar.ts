@@ -164,7 +164,7 @@ export class SoundboardPlayersBar {
     const duration = playback.audio.duration || 0;
     const percent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
     return `
-      <span class="material-symbols-outlined md-16 sb-notice-icon">volume_up</span>
+      <span class="material-symbols-outlined md-16 sb-notice-icon" aria-hidden="true">volume_up</span>
       <div class="sb-notice-body">
         <span class="sb-notice-text" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
         <div class="sb-notice-progress-row">
@@ -175,7 +175,7 @@ export class SoundboardPlayersBar {
         </div>
       </div>
       <button type="button" class="sb-notice-stop-btn" title="${t('soundboard.stopPlayback')}" aria-label="${t('soundboard.stopPlayback')}">
-        <span class="material-symbols-outlined md-16">stop</span>
+        <span class="material-symbols-outlined md-16" aria-hidden="true">stop</span>
       </button>
     `;
   }

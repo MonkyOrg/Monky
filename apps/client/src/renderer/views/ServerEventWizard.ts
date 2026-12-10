@@ -83,9 +83,9 @@ export function openServerEventWizard(feed: CommunityFeed, existing?: ServerEven
     <h2 tabindex="-1">${t('community.locationTitle')}</h2><p class="event-wizard-hint">${t('community.locationHint')}</p>
     <div class="community-location-cards">${(['channel', 'external'] as const).map(kind => `
       <button class="event-location-option" type="button" data-location="${kind}" aria-pressed="${locationChosen && (kind === 'channel' ? draft.location.kind !== 'external' : draft.location.kind === 'external')}">
-        <span class="material-symbols-outlined md-22">${kind === 'channel' ? 'forum' : 'location_on'}</span>
+        <span class="material-symbols-outlined md-22" aria-hidden="true">${kind === 'channel' ? 'forum' : 'location_on'}</span>
         <span><strong>${t(`community.${kind}`)}</strong><small>${t(kind === 'channel' ? 'community.channelHint' : 'community.externalHint')}</small></span>
-        <span class="material-symbols-outlined md-18 event-location-selected">check_circle</span>
+        <span class="material-symbols-outlined md-18 event-location-selected" aria-hidden="true">check_circle</span>
       </button>`).join('')}</div>
     ${!locationChosen ? '' : draft.location.kind !== 'external' ? `<div class="event-channel-types" role="group" aria-label="${escapeHtml(t('community.channelType'))}">
       ${(['voice', 'text'] as const).map(kind => `<button type="button" class="event-channel-type" data-channel-type="${kind}" aria-pressed="${draft.location.kind === kind}">

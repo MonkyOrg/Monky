@@ -231,3 +231,28 @@ test('the screen format is saved, keeps the web\'s earlier key, and an unknown o
   assert.equal(settingsStore.screenFormat, 'main', 'a format this version does not offer is not used');
   settingsStore.setScreenFormat('main');
 });
+
+test('accessibility choices survive a restart, and damaged ones fall back one by one', async () => {
+  const { settingsStore } = await loaded;
+  const { updates, off } = recordUpdates();
+  try {
+    settingsStore.setAccessibility({ uiScale: 150, motion: 'reduce', announceCalls: false });
+    assert.deepEqual(updates.at(-1)?.keys, ['accessibility']);
+    settingsStore.load();
+    assert.equal(settingsStore.accessibility.uiScale, 150);
+    assert.equal(settingsStore.accessibility.motion, 'reduce');
+    assert.equal(settingsStore.accessibility.announceCalls, false);
+    // A size not offered, an unknown mode and a non-boolean switch each return to their default only.
+    storage.setItem('monky_settings', JSON.stringify({
+      ...stored(), accessibility: { uiScale: 137, motion: 'fast', contrast: 'high', underlineLinks: 'yes' },
+    }));
+    settingsStore.load();
+    assert.deepEqual(settingsStore.accessibility, {
+      uiScale: 100, motion: 'system', contrast: 'high', animatedImages: 'play',
+      underlineLinks: false, statusShapes: false, announceMessages: true, announceCalls: true,
+    });
+  } finally {
+    off();
+    settingsStore.setAccessibility({ uiScale: 100, motion: 'system', contrast: 'standard', announceCalls: true });
+  }
+});

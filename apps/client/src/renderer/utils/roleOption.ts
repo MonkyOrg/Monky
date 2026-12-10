@@ -14,7 +14,7 @@ export function renderRoleOption(role: Role, assigned: boolean): string {
       <span class="role-option-dot"${isHexColor(role.color) ? html` style="--role-color: ${role.color};"` : ''}></span>
       <span class="role-option-name">${role.name}</span>
       <span class="role-option-check${assigned ? ' checked' : ''}">
-        <span class="material-symbols-outlined">check</span>
+        <span class="material-symbols-outlined" aria-hidden="true">check</span>
       </span>
     </span>
   `.toString();

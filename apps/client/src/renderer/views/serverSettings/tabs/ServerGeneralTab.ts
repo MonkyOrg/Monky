@@ -47,16 +47,16 @@ export class ServerGeneralTab {
         <button type="button" id="server-icon-wrapper" class="settings-avatar-wrapper" style="border-radius: var(--radius-lg); width: 64px; height: 64px; padding: 0; border: 0; flex-shrink: 0;" title="${t('serverSettings.iconTitle')}">
           ${html`<img id="server-icon-preview" class="settings-avatar-img" style="border-radius: var(--radius-lg); width: 64px; height: 64px; object-fit: cover;" src="${iconSrc}" alt="${t('serverSettings.iconAlt')}">`}
           <div class="settings-avatar-overlay" style="border-radius: var(--radius-lg);">
-            <span class="material-symbols-outlined md-20">photo_camera</span>
+            <span class="material-symbols-outlined md-20" aria-hidden="true">photo_camera</span>
           </div>
         </button>
         <div style="flex: 1; min-width: 0;">
           <div class="form-group" style="margin-bottom: 0;">
-            <label style="margin-bottom: 4px;">${t('serverSettings.nameLabel')}</label>
+            <label for="input-server-name" style="margin-bottom: 4px;">${t('serverSettings.nameLabel')}</label>
             <div class="input-with-emoji-container">
               <input id="input-server-name" type="text" value="${escapeHtml(s.name)}" required minlength="2" maxlength="50" style="padding-right: 36px;">
               <button type="button" id="btn-emoji-server-name" class="btn-input-emoji" title="${t('chat.emojiPickerTitle')}">
-                <span class="material-symbols-outlined md-18">sentiment_satisfied</span>
+                <span class="material-symbols-outlined md-18" aria-hidden="true">sentiment_satisfied</span>
               </button>
             </div>
           </div>
@@ -89,7 +89,7 @@ export class ServerGeneralTab {
         </div>
 
         <div id="max-users-group" class="form-group" style="margin-top: 12px; margin-bottom: 0;" ${hasLimit ? '' : 'hidden'}>
-          <label style="margin-bottom: 4px;">${t('serverSettings.memberLimitValueLabel')}</label>
+          <label for="input-max-users" style="margin-bottom: 4px;">${t('serverSettings.memberLimitValueLabel')}</label>
           ${html`<input id="input-max-users" type="number" min="1" step="1" value="${limitValue}">`}
           <div id="server-settings-member-limit-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
             ${t('serverSettings.memberLimitHint', { count: memberCount })}
@@ -99,7 +99,7 @@ export class ServerGeneralTab {
 
       <div data-settings-section="voice-mode" data-settings-label="${escapeHtml(t('serverSettings.voiceModeLabel'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
         <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">hub</span>
+          <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">hub</span>
           <span>${t('serverSettings.voiceModeLabel')}</span>
         </div>
         <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 12px;">
@@ -115,7 +115,7 @@ export class ServerGeneralTab {
 
       <div data-settings-section="server-info" data-settings-label="${escapeHtml(t('serverSettings.generalInfo'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
         <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">info</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">info</span>
           <span>${t('serverSettings.generalInfo')}</span>
         </div>
         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; font-size: 12px; color: var(--text-secondary);">

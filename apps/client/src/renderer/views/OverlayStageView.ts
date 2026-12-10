@@ -287,17 +287,17 @@ export class OverlayStageView {
       <div class="overlay-stage-root">
         <div class="overlay-stage-topbar">
           <div class="overlay-drag-handle">
-            <span class="material-symbols-outlined md-14" style="color: var(--text-muted); margin-right: 4px;">drag_indicator</span>
+            <span class="material-symbols-outlined md-14" style="color: var(--text-muted); margin-right: 4px;" aria-hidden="true">drag_indicator</span>
             <span class="overlay-channel-title" style="font-size: 11px; font-weight: 600; color: var(--text-muted);">Monky Overlay</span>
           </div>
           <div class="overlay-topbar-actions">
             <button id="btn-overlay-close" class="overlay-action-btn close" title="${t('overlay.closeOverlayBtn')}">
-              <span class="material-symbols-outlined md-14">close</span>
+              <span class="material-symbols-outlined md-14" aria-hidden="true">close</span>
             </button>
           </div>
         </div>
         <div class="overlay-empty-state">
-          <span class="material-symbols-outlined md-20" style="color: var(--text-muted); opacity: 0.6;">group</span>
+          <span class="material-symbols-outlined md-20" style="color: var(--text-muted); opacity: 0.6;" aria-hidden="true">group</span>
           <span>${this.currentState?.config.hideInactiveParticipants
             ? t('overlay.noActiveVideo') : isAlone ? t('overlay.aloneInChannel') : t('overlay.waitingChannel')}</span>
         </div>
@@ -315,12 +315,12 @@ export class OverlayStageView {
         <div class="overlay-stage-root">
           <div class="overlay-stage-topbar">
             <div class="overlay-drag-handle">
-              <span class="material-symbols-outlined md-14" style="color: var(--text-muted); margin-right: 4px;">drag_indicator</span>
+              <span class="material-symbols-outlined md-14" style="color: var(--text-muted); margin-right: 4px;" aria-hidden="true">drag_indicator</span>
               <span class="overlay-channel-title" style="font-size: 11px; font-weight: 600; color: var(--text-muted);"></span>
             </div>
             <div class="overlay-topbar-actions">
               <button id="btn-overlay-close" class="overlay-action-btn close" title="${t('overlay.closeOverlayBtn')}">
-                <span class="material-symbols-outlined md-14">close</span>
+                <span class="material-symbols-outlined md-14" aria-hidden="true">close</span>
               </button>
             </div>
           </div>
@@ -511,8 +511,8 @@ export class OverlayStageView {
   private getMiniIconsHtml(p: OverlayParticipantState): string {
     return `
       ${renderAudioMuteIndicators(p)}
-      ${p.screenShareIds.length > 0 ? '<span class="material-symbols-outlined md-14" style="color: var(--success);">screen_share</span>' : ''}
-      ${p.isCameraOn ? '<span class="material-symbols-outlined md-14" style="color: var(--accent-primary);">videocam</span>' : ''}
+      ${p.screenShareIds.length > 0 ? '<span class="material-symbols-outlined md-14" style="color: var(--success);" aria-hidden="true">screen_share</span>' : ''}
+      ${p.isCameraOn ? '<span class="material-symbols-outlined md-14" style="color: var(--accent-primary);" aria-hidden="true">videocam</span>' : ''}
     `;
   }
 
@@ -523,7 +523,7 @@ export class OverlayStageView {
     const label = mode ? escapeHtml(t(mode === 'game' ? 'screenShare.gameCapture' : 'screenShare.windowCapture')) : '';
     return `
       ${renderAudioMuteIndicators(tile.p, { size: 12 })}
-      ${tile.kind === 'camera' ? '<span class="material-symbols-outlined md-12" style="color: var(--accent-primary);">videocam</span>' : ''}
+      ${tile.kind === 'camera' ? '<span class="material-symbols-outlined md-12" style="color: var(--accent-primary);" aria-hidden="true">videocam</span>' : ''}
       ${tile.kind === 'screen' ? `<span class="material-symbols-outlined md-12" style="color: var(--success);"
         ${mode ? `data-capture-mode="${mode}" role="img" aria-label="${label}" title="${label}"` : 'aria-hidden="true"'}
         >${mode === 'game' ? 'sports_esports' : 'screen_share'}</span>` : ''}

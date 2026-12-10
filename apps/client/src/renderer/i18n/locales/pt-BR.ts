@@ -11,6 +11,7 @@ import { botStoragePtBR } from './botStorage';
 import { messageSearchPtBR } from '../messageSearch';
 import { browserHomePtBR } from './browserHome';
 import { discordWebPtBR } from './discordWeb';
+import { accessibilityPtBR } from './accessibility';
 import { automationPtBR } from './automation';
 
 export const ptBR = {
@@ -80,6 +81,7 @@ export const ptBR = {
   'desktopOnly.feature.miniappBrowser': 'Navegador pessoal de miniapps',
   ...browserHomePtBR,
   ...discordWebPtBR,
+  ...accessibilityPtBR,
   'browser.opened': 'O navegador está embutido aqui. O site continua sendo transmitido enquanto esta view está oculta.',
   'browser.broadcasting': 'Transmitindo este site para a sala. Todos veem o que você digitar ou abrir. Só você controla.',
   'browser.broadcastStarting': 'Iniciando a transmissão do site. A navegação será habilitada após a confirmação da publicação.',
@@ -694,8 +696,7 @@ export const ptBR = {
   'serverSettings.tabSecurity': 'Segurança',
   'serverSettings.tabVoiceVideo': 'Recursos de Voz e Vídeo',
   'serverSettings.tabStorage': 'Armazenamento',
-  'serverSettings.tabSounds': 'Sons do App',
-  'serverSettings.tabNotifications': 'Notificações',
+  'serverSettings.tabNotifications': 'Notificações e Sons',
   'serverSettings.tabMembers': 'Membros',
   'serverSettings.tabRoles': 'Cargos',
   'serverSettings.tabBots': 'Bots',
@@ -800,8 +801,8 @@ export const ptBR = {
   'serverSettings.memberLimitHint': 'O servidor tem {count} membro(s) hoje. Remover um membro libera uma vaga.',
   'serverSettings.memberLimitInvalid': 'Informe um limite de membros maior que zero.',
   'serverSettings.notificationsSection': 'Notificações de Mensagem',
-  'serverSettings.chatSoundLabel': 'Som de mensagens neste servidor',
-  'serverSettings.chatSoundHint': 'Preferência salva apenas no seu dispositivo. Cada canal pode sobrescrever isto pelo menu do canal.',
+  'serverSettings.chatRulesSection': 'Mensagens',
+  'serverSettings.chatRulesSectionDesc': 'Regras do chat que valem para todos os membros deste servidor.',
   'serverSettings.photoDialogTitle': 'Foto do Servidor',
   'serverSettings.photoDialogPrompt': 'Escolha uma opção para a foto do servidor:',
 
@@ -1657,7 +1658,7 @@ export const ptBR = {
   'folderSettings.customColor': 'personalizada',
   'folderSettings.swatch': 'Cor {color}',
   'folderSettings.done': 'Pronto',
-  'main.rightClickVolume': 'Botão direito para ajustar volume',
+  'main.memberOptionsHint': 'Clique para ver as opções e ajustar o volume',
   'main.clickVolumeShort': 'Clique para ajustar o volume',
   'main.micMuted': 'Microfone mutado',
   'main.audioMuted': 'Áudio mutado',
@@ -1908,7 +1909,8 @@ export const ptBR = {
   'settings.vadMeterTitle': 'Nível do seu microfone',
   'settings.microphoneTestStart': 'Teste do microfone',
   'settings.microphoneTestStop': 'Parar teste',
-  'settings.microphoneTestHint': 'Use fones de ouvido para evitar eco. O teste reproduz seu microfone localmente, em volume reduzido, sem alterar o mute. Uma chamada desmutada continua transmitindo normalmente.',
+  'settings.microphoneTestHint': 'Use fones de ouvido para evitar eco. O teste reproduz seu microfone localmente, em volume reduzido, sem alterar o mute.',
+  'settings.microphoneTestInCall': 'Indisponível durante uma chamada: o cancelamento de eco da chamada confundiria o retorno com eco e cortaria sua voz para os outros. Saia da chamada para testar.',
   'settings.microphoneTestStarting': 'Preparando o teste do microfone…',
   'settings.microphoneTestPlaying': 'Teste em andamento. Você está ouvindo seu microfone localmente.',
   'settings.microphoneTestDeviceChanged': 'Teste interrompido porque os dispositivos de áudio mudaram. Clique para iniciar novamente.',
@@ -1916,7 +1918,7 @@ export const ptBR = {
   'settings.microphoneTestDisconnected': 'Teste interrompido porque o estado da conexão mudou. Clique para iniciar novamente.',
   'settings.microphoneTestDisconnectedTouch': 'Teste interrompido porque o estado da conexão mudou. Toque para iniciar novamente.',
   'settings.microphoneTestFailed': 'Não foi possível reproduzir o teste do microfone. Verifique o microfone e a saída de áudio e tente novamente.',
-  'settings.vadHint': 'Fale para ver o nível. Ajuste o slider (linha) logo acima de onde o nível fica em silêncio. Valores menores ativam com sussurros; maiores evitam ruídos de fundo.',
+  'settings.vadHint': 'Fale para ver o nível. Arraste o marcador para logo depois de onde o nível fica em silêncio: a barra acende quando o microfone abre. Valores menores ativam com sussurros; maiores evitam ruídos de fundo.',
   'settings.speechDetection': 'Detecção inteligente de fala (Silero)',
   'settings.speechDetectionSection': 'Detecção de fala',
   'settings.speechDetectionSensitivityHint': 'A detecção inteligente de fala controla a ativação. Desative-a na seção Detecção de fala para voltar ao ajuste por volume.',

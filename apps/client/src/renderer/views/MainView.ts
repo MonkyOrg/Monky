@@ -182,41 +182,41 @@ export class MainView {
     const markup = String(html`
       <div class="main-layout${settingsStore.navigationSidebarHidden ? ' main-layout--navigation-hidden' : ''}${settingsStore.membersSidebarHidden ? ' main-layout--members-hidden' : ''}">
         <!-- Server Rail: saved servers + home (#29) -->
-        <div class="server-rail" id="server-rail"></div>
+        <nav class="server-rail" id="server-rail" aria-label="${t('a11y.regionServers')}" data-region></nav>
 
         <!-- Left Sidebar: Channels & User Controls -->
         <div class="channels-sidebar">
           <div class="channels-resizer" id="channels-resizer" title="${t('main.resizeHandle')}" aria-label="${t('main.resizeHandle')}"></div>
           ${this.header.markup(server)}
 
-          <div class="channels-list-container" tabindex="0">
+          <nav class="channels-list-container" tabindex="-1" aria-label="${t('a11y.regionChannels')}" data-region>
             <div id="server-community" hidden></div>
             <div id="channel-categories-list"></div>
-          </div>
+          </nav>
 
           ${this.footer.markup({ nickname: user.nickname, avatarUrl: user.avatarUrl, server: server.name })}
           ${this.sidebarEdgeTab('navigation')}
         </div>
 
         <!-- Center: Chat Feed or Voice Stage -->
-        <div class="main-center-column">
+        <main class="main-center-column" aria-label="${server.name}" data-region>
           ${this.sidebarToggleButton('navigation')}
           ${this.sidebarToggleButton('members')}
           ${this.sidebarEdgeTab('navigation', true)}
           ${this.sidebarEdgeTab('members', true)}
           <div id="server-tools" class="server-tools" ${this.activeContentView === 'stage' ? 'hidden' : ''}></div>
           <div id="main-center-stage" class="main-content-area"></div>
-        </div>
+        </main>
 
         <!-- Right Sidebar: Connected Members -->
-        <aside id="voice-channel-chat-panel" class="voice-channel-chat-panel" aria-label="${t('chat.voiceChannelBadge')}" hidden></aside>
-        <div class="members-sidebar">
+        <aside id="voice-channel-chat-panel" class="voice-channel-chat-panel" aria-label="${t('chat.voiceChannelBadge')}" data-region hidden></aside>
+        <aside class="members-sidebar" aria-labelledby="members-count-label" data-region>
           <div class="members-header">
             <span id="members-count-label">${t('main.membersCount', { count: 0 })}</span>
           </div>
-          <div id="members-list-items" class="members-list"></div>
+          <div id="members-list-items" class="members-list" role="list" aria-labelledby="members-count-label"></div>
           ${this.sidebarEdgeTab('members')}
-        </div>
+        </aside>
       </div>
     `);
     const preserved = preserve && replaceAroundLiveChild(this.container, markup, '.main-layout', '#main-center-stage');
@@ -294,12 +294,12 @@ export class MainView {
 
     this.container.innerHTML = String(html`
       <div class="main-layout main-layout--home">
-        <div class="server-rail" id="server-rail"></div>
-        <aside class="home-sidebar-shell" aria-label="${t('home.sidebarLabel')}">
+        <nav class="server-rail" id="server-rail" aria-label="${t('a11y.regionServers')}" data-region></nav>
+        <aside class="home-sidebar-shell" aria-label="${t('home.sidebarLabel')}" data-region>
           <div id="home-sidebar-root" class="home-sidebar-root"></div>
           ${this.footer.markup({ nickname: connectionStore.savedNickname.trim() || t('home.defaultNickname'), avatarUrl: ownAvatarSource() })}
         </aside>
-        <main class="main-center-column home-center-column">
+        <main class="main-center-column home-center-column" data-region>
           <div id="server-tools" class="server-tools" hidden></div>
           <div id="main-center-stage" class="main-content-area home-main-content"></div>
         </main>

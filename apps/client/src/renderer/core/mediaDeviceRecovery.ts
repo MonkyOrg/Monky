@@ -1,6 +1,6 @@
 import { settingsStore } from '../stores/settingsStore';
 import { clientLog } from './ClientLogService';
-import { AUDIO_OUTPUT_CATEGORIES, microphoneConstraints, type NoiseSuppressionMode } from '../utils/audioPreferences';
+import { AUDIO_OUTPUT_CATEGORIES, microphoneConstraints, type CaptureOptions, type NoiseSuppressionMode } from '../utils/audioPreferences';
 import { reconcileSavedMediaDevices, type ListedMediaDevice, type SavedMediaDevices } from '../utils/savedMediaDevices';
 
 /** Old ID to new ID of every saved device found again under another ID. */
@@ -121,9 +121,9 @@ export async function currentDefaultInput(): Promise<string | null> {
  * listed as the capture starts: a default that changes right after is still seen
  * as a change. Before media permission the list is hidden, so it is read again.
  */
-export async function captureDefaultMicrophone(mode: NoiseSuppressionMode): Promise<MediaStream> {
+export async function captureDefaultMicrophone(mode: NoiseSuppressionMode, options: CaptureOptions = {}): Promise<MediaStream> {
   const listed = listMediaDevices();
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints('', mode), video: false });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints('', mode, options), video: false });
   const opened = systemDefaultInput(await listed) ?? await currentDefaultInput();
   if (opened) defaultsAtCapture.set(stream, opened);
   return stream;
@@ -134,10 +134,10 @@ export async function captureDefaultMicrophone(mode: NoiseSuppressionMode): Prom
  * microphone is not found under its ID, it is looked up by its name, saved
  * under the new ID and opened; any other failure is the caller's to handle.
  */
-export async function captureMicrophone(deviceId: string, mode: NoiseSuppressionMode): Promise<MediaStream> {
-  if (!deviceId) return captureDefaultMicrophone(mode);
+export async function captureMicrophone(deviceId: string, mode: NoiseSuppressionMode, options: CaptureOptions = {}): Promise<MediaStream> {
+  if (!deviceId) return captureDefaultMicrophone(mode, options);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(deviceId, mode), video: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(deviceId, mode, options), video: false });
     // Choices saved before names were recorded learn theirs once the device opens.
     if (deviceId === settingsStore.selectedMicrophoneId && !Object.hasOwn(settingsStore.mediaDeviceLabels, deviceId)) {
       void refreshSavedMediaDevices();
@@ -148,7 +148,7 @@ export async function captureMicrophone(deviceId: string, mode: NoiseSuppression
     await refreshSavedMediaDevices();
     const moved = settingsStore.selectedMicrophoneId;
     if (moved === deviceId) throw error;
-    return navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(moved, mode), video: false });
+    return navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(moved, mode, options), video: false });
   }
 }
 

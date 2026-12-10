@@ -31,11 +31,11 @@ export class ServerStorageTab {
 
         <div style="display: flex; gap: 12px;">
           <div class="form-group" style="margin-bottom: 0; flex: 1;">
-            <label style="margin-bottom: 4px; font-size: 12px;">${t('serverSettings.limitPerFile')}</label>
+            <label for="input-attach-file-mb" style="margin-bottom: 4px; font-size: 12px;">${t('serverSettings.limitPerFile')}</label>
             <input id="input-attach-file-mb" type="number" min="1" step="1" value="${fileMb}">
           </div>
           <div class="form-group" style="margin-bottom: 0; flex: 1;">
-            <label style="margin-bottom: 4px; font-size: 12px;">${t('serverSettings.limitTotal')}</label>
+            <label for="input-attach-total-mb" style="margin-bottom: 4px; font-size: 12px;">${t('serverSettings.limitTotal')}</label>
             <input id="input-attach-total-mb" type="number" min="1" step="1" value="${totalMb}">
           </div>
         </div>

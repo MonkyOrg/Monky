@@ -390,7 +390,7 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
           assert.ok(state.pids.every(alive));
           assert.equal(state.stats.onlineUsers, 2);
           assert.equal(state.stats.members, 102);
-          assert.equal(state.stats.messages, 1);
+          assert.equal(state.stats.messages, 2, 'the owner seed and the member greeting');
           const [owner, member] = state.clients;
           assert.equal(owner.root, state.root);
           assert.notEqual(member.runId, owner.runId);

@@ -138,7 +138,7 @@ export class ServerCommunityView {
       ${item ? `<button class="community-dismiss" type="button" data-community="dismiss" aria-label="${escapeHtml(t('community.closeBanner'))}">×</button>
         <div class="community-banner-body"><small class="community-live-label"><span class="community-live-dot"></span>${t(item.event ? 'community.active' : 'community.liveActions')}</small>
           <h3>${escapeHtml(title ?? '')}</h3>
-          ${item.event ? `<p class="community-banner-location"><span class="material-symbols-outlined md-16">${locationIcon(item.event.location.kind)}</span>${escapeHtml(locationName(this.feed, item.event))}</p>
+          ${item.event ? `<p class="community-banner-location"><span class="material-symbols-outlined md-16" aria-hidden="true">${locationIcon(item.event.location.kind)}</span>${escapeHtml(locationName(this.feed, item.event))}</p>
             <small class="community-banner-interested">${t('community.interestedCount', { count: item.event.interestedCount })}</small>` : ''}
           <button class="btn btn-secondary" type="button" data-community="open">${t('community.open')}</button></div>` : ''}
       ${items.length > 1 ? `<nav class="community-navigation">
@@ -147,8 +147,8 @@ export class ServerCommunityView {
         <button class="btn btn-secondary" type="button" data-community="next" aria-label="${escapeHtml(t('community.next'))}">›</button>
       </nav>` : ''}</section>` : ''}
       ${showToolbar ? `<div class="community-toolbar">
-        ${snapshot.settings.eventsEnabled ? `<button class="community-sidebar-link" type="button" data-community="events"><span class="material-symbols-outlined md-20">event</span>${hasActiveEvent ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${eventLabel}</button>` : ''}
-        ${liveActionCount || canCreate ? `<button class="community-sidebar-link" type="button" data-community="actions"><span class="material-symbols-outlined md-20">bolt</span>${liveActionCount ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${liveActionCount === 0 ? t('community.liveActions') : t(liveActionCount === 1 ? 'community.oneLiveAction' : 'community.liveActionCount', { count: liveActionCount })}</button>` : ''}
+        ${snapshot.settings.eventsEnabled ? `<button class="community-sidebar-link" type="button" data-community="events"><span class="material-symbols-outlined md-20" aria-hidden="true">event</span>${hasActiveEvent ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${eventLabel}</button>` : ''}
+        ${liveActionCount || canCreate ? `<button class="community-sidebar-link" type="button" data-community="actions"><span class="material-symbols-outlined md-20" aria-hidden="true">bolt</span>${liveActionCount ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${liveActionCount === 0 ? t('community.liveActions') : t(liveActionCount === 1 ? 'community.oneLiveAction' : 'community.liveActionCount', { count: liveActionCount })}</button>` : ''}
       </div>` : ''}`);
   }
 

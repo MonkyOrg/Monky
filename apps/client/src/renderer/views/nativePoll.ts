@@ -99,7 +99,7 @@ export function renderNativePoll(
     <header class="native-poll-header">
       <span class="material-symbols-outlined md-20" aria-hidden="true">poll</span>
       <h3>${escapeHtml(poll.question)}</h3>
-      ${poll.audience.visibility === 'private' ? `<span class="community-private-badge"><span class="material-symbols-outlined md-16">lock</span>${t('audience.privateBadge')}</span>` : ''}
+      ${poll.audience.visibility === 'private' ? `<span class="community-private-badge"><span class="material-symbols-outlined md-16" aria-hidden="true">lock</span>${t('audience.privateBadge')}</span>` : ''}
       ${poll.anonymousVotes ? `<span class="community-private-badge native-poll-anonymous"><span class="material-symbols-outlined md-16" aria-hidden="true">visibility_off</span>${t('poll.anonymousBadge')}</span>` : ''}
       ${poll.liveAction ? `<span class="native-poll-live">${t('poll.liveAction')}</span>` : ''}
     </header>

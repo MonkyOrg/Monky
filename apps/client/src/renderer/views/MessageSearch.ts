@@ -107,6 +107,8 @@ export class MessageSearch {
     this.launch.className = 'message-search-launch';
     this.launch.placeholder = text('messageSearch.placeholder');
     this.launch.setAttribute('aria-label', text('messageSearch.title'));
+    // It opens the results below: a combobox is the role that may tell it is open.
+    this.launch.setAttribute('role', 'combobox');
     this.launch.setAttribute('aria-expanded', 'false');
     this.bar.hidden = !options.canRead();
     this.closeButton.type = 'button';
