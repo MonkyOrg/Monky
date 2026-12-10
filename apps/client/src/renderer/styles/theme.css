@@ -11745,35 +11745,69 @@ button.member-live-badge:focus-visible {
   background: var(--success);
   transition: width 0.05s linear;
 }
-.vad-meter-threshold {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  background: var(--text-primary);
-  transform: translateX(-1px);
-  border-radius: var(--radius-sm);
-}
 
-.microphone-test-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 12px;
+/* The sensitivity slider rides on the level meter: its handle is the threshold. */
+.vad-level-slider {
+  position: relative;
+  margin-top: 8px;
 }
-
-.microphone-test-row .vad-meter {
-  flex: 1;
-  min-width: 80px;
+.vad-level-slider .vad-meter {
   height: 24px;
   margin: 0;
+}
+/* Below the threshold the mic stays closed: the level shows dimmed until it opens. */
+.vad-level-slider .vad-meter-fill {
+  background: color-mix(in srgb, var(--success) 40%, transparent);
+}
+.vad-level-slider .vad-meter-fill.active {
+  background: var(--success);
+}
+.vad-level-slider .sb-slider {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  background: transparent !important;
+}
+.vad-level-slider .sb-slider::-webkit-slider-runnable-track {
+  height: 100%;
+}
+.vad-level-slider .sb-slider::-webkit-slider-thumb {
+  width: 8px;
+  height: 32px;
+  margin-top: -4px;
+  border-radius: var(--radius-sm);
+}
+.vad-level-slider .sb-slider::-moz-range-track,
+.vad-level-slider .sb-slider::-moz-range-progress {
+  height: 100%;
+  background: transparent !important;
+}
+.vad-level-slider .sb-slider::-moz-range-thumb {
+  width: 4px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+.vad-level-slider .sb-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.microphone-select-row {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.microphone-select-row > [data-device-loading],
+.microphone-select-row > .voice-video-device-control {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .microphone-test-button {
   flex-shrink: 0;
-  min-width: 160px;
-  min-height: 38px;
+  min-width: 140px;
   padding: 8px 14px;
   border-radius: var(--radius-md);
 }

@@ -104,6 +104,40 @@ async function runMicrophoneTestSmoke() {
   const offSpeaking = appEvents.on('local.speaking', (speaking) => { if (speaking) speakingEvents++; });
   const sourceContext = new original.AudioContext();
   const source = sourceContext.createMediaStreamDestination();
+  // A pulsing tone, so noise suppression lets something through and both sides can be compared.
+  const tone = sourceContext.createOscillator();
+  const pulse = sourceContext.createOscillator();
+  const pulseDepth = sourceContext.createGain();
+  const envelope = sourceContext.createGain();
+  tone.type = 'sawtooth';
+  tone.frequency.value = 220;
+  pulse.type = 'square';
+  pulse.frequency.value = 4;
+  pulseDepth.gain.value = 0.25;
+  envelope.gain.value = 0.25;
+  pulse.connect(pulseDepth).connect(envelope.gain);
+  tone.connect(envelope).connect(source);
+  tone.start();
+  pulse.start();
+  /** Peak of each side of a stream over a few hundred milliseconds. */
+  const sideLevels = async (stream) => {
+    const input = sourceContext.createMediaStreamSource(stream);
+    const splitter = sourceContext.createChannelSplitter(2);
+    const sides = [sourceContext.createAnalyser(), sourceContext.createAnalyser()];
+    input.connect(splitter);
+    sides.forEach((analyser, side) => splitter.connect(analyser, side));
+    const peaks = [0, 0];
+    const samples = new Float32Array(sides[0].fftSize);
+    for (let read = 0; read < 12; read++) {
+      await wait();
+      sides.forEach((analyser, side) => {
+        analyser.getFloatTimeDomainData(samples);
+        for (const value of samples) peaks[side] = Math.max(peaks[side], Math.abs(value));
+      });
+    }
+    input.disconnect();
+    return peaks;
+  };
   const captures = [];
   const contexts = [];
   const plays = [];
@@ -187,15 +221,16 @@ async function runMicrophoneTestSmoke() {
   tab.attachEvents(container);
   await tab.refreshDevices(container);
   const button = container.querySelector('#btn-microphone-test');
-  const meter = container.querySelector('#microphone-test-meter');
   const status = container.querySelector('#microphone-test-status');
   const stopped = (message) => {
-    check(button.getAttribute('aria-pressed') === 'false' && meter.getAttribute('aria-valuenow') === '0'
-      && meter.querySelector('.vad-meter-fill').style.width === '0%', message);
+    check(button.getAttribute('aria-pressed') === 'false' && button.textContent.trim() === t('settings.microphoneTestStart'), message);
   };
   try {
     check(button.textContent.trim() === t('settings.microphoneTestStart') && button.type === 'button', 'localized opt-in test button');
-    check(button.getAttribute('aria-pressed') === 'false' && meter.getAttribute('aria-valuenow') === '0', 'test initially stopped');
+    check(button.getAttribute('aria-pressed') === 'false', 'test initially stopped');
+    check(button.closest('.microphone-select-row')?.querySelector('#select-mic') && !container.querySelector('#microphone-test-meter'),
+      'the test sits beside the microphone it tests, followed on the settings level meter instead of a bar of its own');
+    check(!button.disabled && container.querySelector('#microphone-test-unavailable').hidden, 'test available outside a call');
     check(container.querySelector('#microphone-test-hint').textContent === t('settings.microphoneTestHint'), 'visible localized headphones/feedback warning');
     await wait();
     check(captures.length === 0 && plays.length === 0, 'render and event binding never capture or play');
@@ -211,15 +246,21 @@ async function runMicrophoneTestSmoke() {
         speaking: voice.isSpeaking, speakingEvents, contexts: contexts.map(context => context.state),
       }));
     check(captures[0].requestedConstraints.audio.deviceId.exact === 'mic-test', 'preview captures the selected input');
+    check(captures[0].requestedConstraints.audio.echoCancellation === true, 'the passive meter measures the input as the call sends it');
     button.click();
-    await wait();
-    check(captures.length === 1 && contexts.length === 1, 'microphone test shares the passive meter capture/graph');
-    check(plays.length === 1 && plays[0].srcObject === contexts[0].previewOutput && plays[0].srcObject !== captures[0],
+    await waitFor(() => status.textContent === t('settings.microphoneTestPlaying'), 'explicit click starts the loopback');
+    check(captures.length === 2 && captures[1].requestedConstraints.audio.echoCancellation === false
+      && captures[0].getAudioTracks()[0].readyState === 'ended' && contexts.length === 2,
+    'the loopback reopens the shared preview without echo cancellation, which would cut the voice it plays back');
+    check(plays.length === 1 && plays[0].srcObject === contexts[1].previewOutput && plays[0].srcObject !== captures[1],
       'explicit click plays the processed preview, not the unfiltered raw microphone');
+    const [left, right] = await sideLevels(plays[0].srcObject);
+    check(left > 0 && Math.abs(left - right) <= left * 0.01,
+      'the loopback plays the microphone on both sides, not only the one noise suppression processed: ' + JSON.stringify({ left, right }));
     check(sinks[0].id === 'speaker-test' && sinks[0].audio === plays[0], 'selected output routed before playback');
     check(plays[0].volume === 0.25 && !plays[0].autoplay, 'test has reduced volume and no autoplay');
     check(button.getAttribute('aria-pressed') === 'true' && status.textContent === t('settings.microphoneTestPlaying'), 'playing state is visible');
-    check(Number(meter.getAttribute('aria-valuenow')) > 0, 'test level bar updates while running');
+    check(Number(container.querySelector('#vad-meter').getAttribute('aria-valuenow')) > 0, 'the settings level meter follows the test');
     const preview = container.cloneNode(true);
     for (const select of container.querySelectorAll('select')) {
       for (const option of preview.querySelector(`#${select.id}`).options) {
@@ -228,11 +269,12 @@ async function runMicrophoneTestSmoke() {
     }
     window.microphoneTestPreviewMarkup = preview.outerHTML;
     button.click();
-    await wait();
+    await waitFor(() => captures.length === 3 && Number(container.querySelector('#vad-meter').getAttribute('aria-valuenow')) > 0,
+      'passive VAD still works after stopping test');
     stopped('stop resets test button and level bar');
     check(plays[0].srcObject === null, 'stop detaches playback stream');
-    check(captures[0].getAudioTracks()[0].readyState === 'live', 'stopping test does not stop passive VAD capture');
-    check(Number(container.querySelector('#vad-meter').getAttribute('aria-valuenow')) > 0, 'passive VAD still works after stopping test');
+    check(captures[2].requestedConstraints.audio.echoCancellation === true && captures[2].getAudioTracks()[0].readyState === 'live'
+      && captures[1].getAudioTracks()[0].readyState === 'ended', 'stopping the test returns the passive meter to the echo-cancelled input');
     button.click();
     await wait();
     tab.deactivate();
@@ -245,7 +287,7 @@ async function runMicrophoneTestSmoke() {
     check(button.getAttribute('aria-pressed') === 'true' && plays.at(-1).srcObject, 'returning to voice tab keeps explicit test button usable');
     tab.cleanup();
     await wait();
-    check(captures[0].getAudioTracks()[0].readyState === 'ended' && contexts[0].state === 'closed', 'tab cleanup releases shared preview');
+    check(captures.at(-1).getAudioTracks()[0].readyState === 'ended' && contexts.at(-1).state === 'closed', 'tab cleanup releases shared preview');
     check(frames.size === 0, 'tab cleanup cancels shared animation loop');
 
     tab.attachEvents(container);
@@ -383,43 +425,50 @@ async function runMicrophoneTestSmoke() {
     voice.pttPressed = false;
     raw = source.stream.clone();
     raw.getAudioTracks()[0].enabled = false;
+    appEvents.emit('voice.channel_changed', 'voice-test');
+    const unavailable = container.querySelector('#microphone-test-unavailable');
+    await waitFor(() => button.disabled && !unavailable.hidden, 'in a call the test stays visible, disabled');
+    check(unavailable.textContent === t('settings.microphoneTestInCall'), 'the disabled test explains why in place');
     const capturesBeforeCall = captures.length;
+    const playsBeforeCall = plays.length;
     button.click();
     await wait();
+    check(captures.length === capturesBeforeCall && plays.length === playsBeforeCall && button.getAttribute('aria-pressed') === 'false',
+      'a call never starts the loopback, whose playback the call\'s echo canceller would cut from the voice');
+    tab.startVadMeter(container);
+    await waitFor(() => Number(container.querySelector('#vad-meter').getAttribute('aria-valuenow')) > 0, 'the meter measures during a call');
     const callPreview = contexts.at(-1);
     const clone = () => callPreview.previewStream?.getAudioTracks()[0];
-    check(captures.length === capturesBeforeCall && clone() && clone() !== raw.getAudioTracks()[0] && clone().enabled
-      && plays.at(-1).srcObject === callPreview.previewOutput, 'muted call tests a clone of the call microphone without reopening it');
-    check(!raw.getAudioTracks()[0].enabled && voice.isMuted && voice.isDeafened && voice.serverMuted && voice.serverDeafened
-      && !voice.pttPressed && settings.inputMode === 'push_to_talk', 'test preserves personal/admin/deafen/PTT state');
-    button.click();
-    check(raw.getAudioTracks()[0].readyState === 'live' && !raw.getAudioTracks()[0].enabled, 'stopping independent test preserves muted call track');
-    raw.getAudioTracks()[0].enabled = true;
-    button.click();
-    await wait();
-    check(captures.length === capturesBeforeCall && plays.at(-1).srcObject === contexts.at(-1).previewOutput,
-      'enabled call microphone is tested through the same clone, without capture duplication');
-    const oldPlayback = plays.at(-1);
-    const testedContext = contexts.at(-1);
+    check(captures.length === capturesBeforeCall && clone() && clone() !== raw.getAudioTracks()[0] && clone().enabled,
+      'muted call meters a clone of the call microphone without reopening it');
     // Push-to-talk presses and releases, and muting, change only the call's gate.
     for (const enabled of [false, true, false, true, false]) {
       raw.getAudioTracks()[0].enabled = enabled;
       appEvents.emit('voice.microphone_updated');
       await wait();
     }
-    check(plays.at(-1) === oldPlayback && oldPlayback.srcObject === testedContext.previewOutput && contexts.at(-1) === testedContext
-      && testedContext.state === 'running' && captures.length === capturesBeforeCall,
-    'pressing and releasing push-to-talk restarts neither the meter nor the loopback');
-    check(status.textContent === t('settings.microphoneTestPlaying') && Number(meter.getAttribute('aria-valuenow')) > 0,
-      'the test keeps playing and measuring while the call gate closes');
-    check(!raw.getAudioTracks()[0].enabled && voice.serverMuted, 'the test never unmutes the call');
-    appEvents.emit('voice.channel_changed', null);
-    await wait();
-    stopped('call connection change stops local test');
-    check(status.textContent === t('settings.microphoneTestDisconnected'), 'connection stop is explained');
+    check(contexts.at(-1) === callPreview && callPreview.state === 'running' && captures.length === capturesBeforeCall,
+      'pressing and releasing push-to-talk does not restart the meter');
+    check(!raw.getAudioTracks()[0].enabled && voice.isMuted && voice.isDeafened && voice.serverMuted && voice.serverDeafened
+      && !voice.pttPressed && settings.inputMode === 'push_to_talk', 'the meter preserves personal/admin/deafen/PTT state');
+    tab.stopVadMeter();
+    check(raw.getAudioTracks()[0].readyState === 'live', 'releasing the meter keeps the call microphone');
     raw.getTracks().forEach((track) => track.stop());
     raw = null;
     voice.currentVoiceChannelId = null;
+    appEvents.emit('voice.channel_changed', null);
+    await waitFor(() => !button.disabled && unavailable.hidden, 'leaving the call makes the test available again');
+
+    button.click();
+    await waitFor(() => status.textContent === t('settings.microphoneTestPlaying'), 'test runs before joining a call');
+    voice.currentVoiceChannelId = 'voice-test';
+    appEvents.emit('voice.channel_changed', 'voice-test');
+    await wait();
+    stopped('joining a call stops the local test');
+    check(button.disabled && status.textContent === '', 'joining a call is explained by the unavailable note alone');
+    voice.currentVoiceChannelId = null;
+    appEvents.emit('voice.channel_changed', null);
+    await waitFor(() => !button.disabled, 'test available again after the call');
 
     button.click();
     await waitFor(() => status.textContent === t('settings.microphoneTestPlaying'), 'playback is ready before runtime error');

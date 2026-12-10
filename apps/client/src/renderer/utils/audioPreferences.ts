@@ -12,16 +12,24 @@ export function restoreNoiseSuppressionMode(mode: unknown, legacyEnabled: unknow
   return legacyEnabled === false ? 'browser' : 'rnnoise';
 }
 
+export interface CaptureOptions {
+  /**
+   * Off only for a capture that is played back to the person: the echo canceller
+   * takes that playback as echo and cuts the voice it is made of.
+   */
+  echoCancellation?: boolean;
+}
+
 /**
  * How every microphone is opened, so the settings preview hears the input the
  * call sends. Only the browser mode asks Chromium to suppress noise; the other
  * engines process the capture afterwards.
  */
-export function microphoneConstraints(deviceId: string, mode: NoiseSuppressionMode): MediaTrackConstraints {
+export function microphoneConstraints(deviceId: string, mode: NoiseSuppressionMode, options: CaptureOptions = {}): MediaTrackConstraints {
   return {
     deviceId: deviceId ? { exact: deviceId } : undefined,
     channelCount: 1,
-    echoCancellation: true,
+    echoCancellation: options.echoCancellation ?? true,
     noiseSuppression: mode === 'browser',
     autoGainControl: true,
   };

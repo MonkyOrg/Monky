@@ -6,7 +6,7 @@ import { bindPttIndicators, renderPttIndicator } from '../../PttIndicator';
 import { bindMicrophoneLevelMeter } from '../../../core/MicrophoneLevelMeter';
 import { audioDeviceError, populateAudioDeviceSelect, selectAudioDevice, selectedAudioDevice } from '../../../core/AudioDeviceService';
 import { recoverSavedMediaDevices } from '../../../core/mediaDeviceRecovery';
-import { MicrophoneTest } from '../../../core/MicrophoneTest';
+import { MicrophoneTest, microphoneTestAvailable } from '../../../core/MicrophoneTest';
 import { NoiseSuppressionControl } from '../NoiseSuppressionControl';
 import { AudioOutputControls } from '../AudioOutputControls';
 import { CameraEffectsControl } from '../CameraEffectsControl';
@@ -52,23 +52,18 @@ export class VoiceVideoTab {
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">mic</span>
           ${t('settings.microphone')}
         </label>
-        <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
-        <div class="voice-video-device-control" data-device-control hidden><select id="select-mic">
-          <option value="">${t('settings.loadingMics')}</option>
-        </select></div>
-        <div id="mic-device-status" class="audio-device-status" role="status"></div>
-      </div>
-
-      <div class="form-group">
-        <div class="microphone-test-row">
-          <button id="btn-microphone-test" type="button" class="btn btn-secondary microphone-test-button" aria-pressed="false" aria-controls="microphone-test-meter" aria-describedby="microphone-test-hint microphone-test-status">
+        <div class="microphone-select-row">
+          <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
+          <div class="voice-video-device-control" data-device-control hidden><select id="select-mic">
+            <option value="">${t('settings.loadingMics')}</option>
+          </select></div>
+          <button id="btn-microphone-test" type="button" class="btn btn-secondary microphone-test-button" aria-pressed="false" aria-describedby="microphone-test-hint microphone-test-unavailable microphone-test-status"${microphoneTestAvailable() ? '' : ' disabled'}>
             ${t('settings.microphoneTestStart')}
           </button>
-          <div id="microphone-test-meter" class="vad-meter microphone-test-meter" role="meter" aria-label="${t('settings.vadMeterTitle')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-            <div class="vad-meter-fill"></div>
-          </div>
         </div>
+        <div id="mic-device-status" class="audio-device-status" role="status"></div>
         <div id="microphone-test-hint" class="audio-device-status">${t('settings.microphoneTestHint')}</div>
+        <div id="microphone-test-unavailable" class="audio-device-status"${microphoneTestAvailable() ? ' hidden' : ''}>${t('settings.microphoneTestInCall')}</div>
         <div id="microphone-test-status" class="audio-device-status" role="status"></div>
       </div>
 
@@ -108,12 +103,11 @@ export class VoiceVideoTab {
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">tune</span>
           <span id="vad-label-text">${t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionMeterLabel' : 'settings.vadLabel')}</span>
         </label>
-        <div id="vad-slider-row" style="display: ${settingsStore.speechDetectionEnabled ? 'none' : 'flex'}; align-items: center; gap: 12px;">
-          <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" aria-describedby="vad-hint" value="${settingsStore.vadSensitivity}" style="--slider-progress: ${(Math.min(160, Math.max(0, settingsStore.vadSensitivity)) / 160) * 100}%; flex: 1;">
-        </div>
-        <div id="vad-meter" class="vad-meter" title="${t('settings.vadMeterTitle')}">
-          <div id="vad-meter-fill" class="vad-meter-fill"></div>
-          <div id="vad-meter-threshold" class="vad-meter-threshold"></div>
+        <div class="vad-level-slider">
+          <div id="vad-meter" class="vad-meter" title="${t('settings.vadMeterTitle')}">
+            <div id="vad-meter-fill" class="vad-meter-fill"></div>
+          </div>
+          <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" aria-label="${escapeHtml(t('settings.vadLabel'))}" aria-describedby="vad-hint" value="${settingsStore.vadSensitivity}"${settingsStore.speechDetectionEnabled ? ' hidden' : ''}>
         </div>
         <div id="vad-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.vadHint')}</div>
       </div>
@@ -219,10 +213,10 @@ export class VoiceVideoTab {
     this.unbindInputMode.forEach((off) => off());
     this.unbindInputMode = [bindPttIndicators(container), bindMasterVolumeControls(container)];
     const testButton = container.querySelector<HTMLButtonElement>('#btn-microphone-test');
-    const testMeter = container.querySelector<HTMLElement>('#microphone-test-meter');
     const testStatus = container.querySelector<HTMLElement>('#microphone-test-status');
-    if (testButton && testMeter) {
-      const microphoneTest = new MicrophoneTest(testMeter, (state) => {
+    const testUnavailable = container.querySelector<HTMLElement>('#microphone-test-unavailable');
+    if (testButton) {
+      const microphoneTest = new MicrophoneTest(testButton, (state) => {
         const active = state.status === 'starting' || state.status === 'playing';
         testButton.textContent = t(active ? 'settings.microphoneTestStop' : 'settings.microphoneTestStart');
         testButton.setAttribute('aria-pressed', String(active));
@@ -233,12 +227,19 @@ export class VoiceVideoTab {
         } else if (state.status === 'starting') testStatus.textContent = t('settings.microphoneTestStarting');
         else if (state.status === 'playing') testStatus.textContent = t('settings.microphoneTestPlaying');
         else if (state.reason === 'device-changed') testStatus.textContent = tTouch('settings.microphoneTestDeviceChanged');
-        else if (state.reason === 'disconnected') testStatus.textContent = tTouch('settings.microphoneTestDisconnected');
+        // Joining a call is explained by the unavailable note, not by an invitation to start again.
+        else if (state.reason === 'disconnected' && microphoneTestAvailable()) testStatus.textContent = tTouch('settings.microphoneTestDisconnected');
         else testStatus.textContent = '';
       });
       this.microphoneTest = microphoneTest;
       const toggleTest = () => microphoneTest.toggle();
       testButton.addEventListener('click', toggleTest);
+      const refreshAvailability = () => {
+        const available = microphoneTestAvailable();
+        testButton.disabled = !available;
+        if (testUnavailable) setSurfaceVisible(testUnavailable, !available, 'notice');
+      };
+      this.unbindInputMode.push(appEvents.on('voice.channel_changed', refreshAvailability));
       this.unbindInputMode.push(() => {
         testButton.removeEventListener('click', toggleTest);
         microphoneTest.destroy();
@@ -255,13 +256,9 @@ export class VoiceVideoTab {
     const btnRefreshDevices = container.querySelector<HTMLButtonElement>('#btn-refresh-devices');
     const speechSwitch = container.querySelector<HTMLInputElement>('#speech-detection');
     const refreshSpeechControls = () => {
-      const sliderRow = container.querySelector<HTMLElement>('#vad-slider-row');
-      if (sliderRow) setSurfaceVisible(sliderRow, !settingsStore.speechDetectionEnabled, 'panel', 'flex');
+      if (sliderVad) setSurfaceVisible(sliderVad, !settingsStore.speechDetectionEnabled, 'notice');
       const label = container.querySelector<HTMLElement>('#vad-label-text');
       if (label) label.textContent = t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionMeterLabel' : 'settings.vadLabel');
-      this.updateVadThresholdLine(container, settingsStore.vadSensitivity);
-      const line = container.querySelector<HTMLElement>('#vad-meter-threshold');
-      if (line) line.hidden = settingsStore.speechDetectionEnabled;
       const hint = container.querySelector<HTMLElement>('#vad-hint');
       if (hint) hint.textContent = t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionSensitivityHint' : 'settings.vadHint');
     };
@@ -489,19 +486,14 @@ export class VoiceVideoTab {
     this.unbindInputMode.push(() => selectCam?.removeEventListener('change', changeCamera));
 
     sliderVad?.addEventListener('input', () => {
-      const val = parseInt(sliderVad.value, 10);
-      sliderVad.style.setProperty('--slider-progress', `${(Math.min(160, Math.max(0, val)) / 160) * 100}%`);
-      settingsStore.vadSensitivity = val;
+      settingsStore.vadSensitivity = parseInt(sliderVad.value, 10);
       settingsStore.saveSoon();
-      this.updateVadThresholdLine(container, val);
     });
     sliderVad?.addEventListener('change', () => settingsStore.save());
 
     btnRefreshDevices?.addEventListener('click', async () => {
       await this.refreshDevices(container);
     });
-
-    this.updateVadThresholdLine(container, settingsStore.vadSensitivity);
   }
 
   public async refreshDevices(container: HTMLElement): Promise<void> {
@@ -565,14 +557,6 @@ export class VoiceVideoTab {
           element.setAttribute('aria-busy', 'false');
         });
       }
-    }
-  }
-
-  private updateVadThresholdLine(container: HTMLElement, threshold: number): void {
-    const line = container.querySelector<HTMLElement>('#vad-meter-threshold');
-    if (line) {
-      const pct = Math.min(100, Math.max(0, (threshold / 160) * 100));
-      line.style.left = `${pct}%`;
     }
   }
 

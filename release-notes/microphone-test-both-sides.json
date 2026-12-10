@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O teste do microfone agora toca sua voz nos dois lados do fone, sem cortes do cancelamento de eco, e fica ao lado do microfone. A barra de nível vive dentro do controle de sensibilidade e acende exatamente quando o microfone abre. Em chamadas, o teste aparece desativado.",
+  "en": "The microphone test now plays your voice on both sides of your headphones, without echo cancellation dropouts, and sits beside the microphone. The level bar lives inside the sensitivity control and lights up exactly when the microphone opens. In calls, the test is disabled."
+}

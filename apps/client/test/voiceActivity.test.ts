@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isVoiceActive, speechLevel, vadSensitivity } from '../src/renderer/audio/voiceActivity';
+import { isVoiceActive, speechLevel, vadSensitivity, voiceActivityLevel } from '../src/renderer/audio/voiceActivity';
 import { microphoneConstraints } from '../src/renderer/utils/audioPreferences';
 
 /** A 128-bin snapshot (fftSize 256) with `speech` in the speech band, one `peak` bin and loud bins above it. */
@@ -30,6 +30,26 @@ test('voice activity keeps the calibration of the call gate', () => {
   // The top of the slider needs an average above 179.2: no peak reaches 288.
   assert.equal(isVoiceActive({ average: 179, peak: 255 }, 160), false);
   assert.equal(isVoiceActive({ average: 180, peak: 255 }, 160), true);
+});
+
+test('the meter level passes the slider handle exactly where the call gate has always opened', () => {
+  const calibrated = ({ average, peak }: { average: number; peak: number }, sensitivity: number) => {
+    const targetAverage = Math.max(16, sensitivity * 0.8);
+    const targetPeak = Math.max(42, sensitivity * 1.8);
+    return (average > targetAverage && peak > targetPeak) || average > targetAverage * 1.4;
+  };
+  // Steps that never land exactly on a boundary, where rounding would decide either way.
+  for (let average = 0; average <= 255; average += 0.731) {
+    for (let peak = 0; peak <= 255; peak += 2.93) {
+      const level = { average, peak };
+      for (let sensitivity = 0; sensitivity <= 160; sensitivity += 0.617) {
+        const passesHandle = voiceActivityLevel(level) > sensitivity;
+        assert.equal(passesHandle, calibrated(level, sensitivity), JSON.stringify({ average, peak, sensitivity }));
+        assert.equal(isVoiceActive(level, sensitivity), passesHandle);
+      }
+    }
+  }
+  assert.ok(voiceActivityLevel({ average: 60, peak: 120 }) < 80, 'quiet speech fills about half of the slider, not all of it');
 });
 
 test('the sensitivity stays within the slider and an unreadable one never silences the gate', () => {
