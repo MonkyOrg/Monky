@@ -886,6 +886,7 @@ test('the extracted DOM lane preserves every existing test command and its order
     'npm run test:screens --workspace=apps/client',
     'node packages/bot-sdk/test-browser/voiceRendererSmoke.cjs',
     'node apps/client/test/userContextMenuSmoke.cjs',
+    'node apps/client/test/screenReaderSmoke.cjs',
     'node apps/client/test/customStatusDomSmoke.cjs',
     'node apps/client/test/serverSoundPackDomSmoke.cjs',
     'node apps/client/test/audioDeviceSmoke.cjs',
