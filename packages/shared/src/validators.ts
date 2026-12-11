@@ -341,6 +341,41 @@ const statusLine = (max: number) => z.string().trim().max(max)
   .refine((value) => !/\p{Cc}/u.test(value), 'Status com caracteres inválidos')
   .transform((value) => value || undefined);
 
+const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
+const REGIONAL_INDICATOR = /\p{Regional_Indicator}/u;
+/** The parts an emoji carries that never start a character: variation selectors, keycap, skin tones and tags. */
+const EMOJI_EXTEND = /[\ufe0e\ufe0f\u20e3\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]/u;
+
+/**
+ * How many characters a person sees in a run of emoji: the grapheme clusters of
+ * UAX #29 for the code points an emoji is made of. It is counted here rather than
+ * with Intl.Segmenter, which Hermes, the phone app's JavaScript engine, lacks.
+ */
+export function emojiGraphemeCount(value: string): number {
+  let clusters = 0;
+  let pictograph = false;
+  let joined = false;
+  let regional = 0;
+  for (const char of value) {
+    const zwj = char === '\u200d';
+    if (clusters > 0 && (zwj || EMOJI_EXTEND.test(char))) {
+      // A pictograph keeps its modifiers; a joiner right after it glues the next pictograph on.
+      joined = zwj && pictograph;
+      if (zwj) pictograph = false;
+      regional = 0;
+      continue;
+    }
+    const isPictograph = EXTENDED_PICTOGRAPHIC.test(char);
+    const isRegional = REGIONAL_INDICATOR.test(char);
+    // Flags are pairs of regional indicators.
+    if (!(isPictograph && joined) && !(isRegional && regional % 2 === 1)) clusters += 1;
+    pictograph = isPictograph;
+    joined = false;
+    regional = isRegional ? regional + 1 : 0;
+  }
+  return clusters;
+}
+
 /**
  * A single emoji grapheme as the picker yields it: pictographs plus their
  * modifiers, joiners, variation selectors and keycap or flag parts. Anything
@@ -350,8 +385,7 @@ const statusEmojiSchema = z.string().max(32)
   .regex(/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\p{Emoji_Presentation}|\u200d|\ufe0f|\u20e3)+$/u, 'Emoji inválido')
   // Emoji_Component also covers plain digits, # and *: require an actual pictograph, flag or keycap.
   .refine((value) => /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(value), 'Emoji inválido')
-  .refine((value) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)].length === 1,
-    'Use apenas um emoji');
+  .refine((value) => emojiGraphemeCount(value) === 1, 'Use apenas um emoji');
 
 export const customStatusSchema = z.object({
   text: statusLine(LIMITS.MAX_CUSTOM_STATUS_TEXT_LENGTH).optional(),

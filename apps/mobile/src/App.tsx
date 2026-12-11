@@ -8,6 +8,7 @@ import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { directMessages, startDirectMessages } from './app/directMessages';
 import { monky } from './app/monky';
+import { profileSync } from './app/profile';
 import { useBus } from './app/useBus';
 import { reportError, reportSuccess, Toasts } from './components/feedback';
 import { peerName } from './components/friendActions';
@@ -24,6 +25,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { ImportIdentityScreen } from './screens/ImportIdentityScreen';
 import { MembersScreen } from './screens/MembersScreen';
 import { NicknameScreen } from './screens/NicknameScreen';
+import { ProfileScreen } from './screens/ProfileScreen';
 import { ServerScreen } from './screens/ServerScreen';
 import { ScreenScreen } from './screens/ScreenScreen';
 import { SearchScreen } from './screens/SearchScreen';
@@ -105,6 +107,14 @@ export default function App() {
         if (event) reportSuccess(t('dm.friendRequest', { nickname: event.nickname || peerName(dms, event.peer) }));
       });
       stop = () => { incoming(); request(); };
+      // The picture and nickname changed on another device arrive over DMs and are adopted here.
+      void profileSync.start().then(off => {
+        if (cancelled) off();
+        else {
+          const before = stop;
+          stop = () => { before(); off(); };
+        }
+      });
     });
     return () => {
       cancelled = true;
@@ -152,6 +162,7 @@ export default function App() {
           <Stack.Screen name="Friends" component={FriendsScreen} options={{ title: t('dm.title') }} />
           <Stack.Screen name="Dm" component={DmScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />
+          <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile.title') }} />
         </Stack.Navigator>
       </NavigationContainer>
       <Toasts />

@@ -9,6 +9,7 @@ import { formatBytes, resolveImageUrl, type ForwardItem } from '@monky/client-co
 import type { DmAttachmentView, DmMessageView, MessageReply } from '@monky/shared';
 import { openDmFile, type MobileDmStore, type MobileDraftFile } from '../app/directMessages';
 import { monky } from '../app/monky';
+import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
 import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { ForwardedBadge, Reactions, ReplyQuote, formatTime, type ReactionView } from '../components/chat/ChannelMessage';
@@ -80,6 +81,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const dms = useDirectMessages(['changed', 'messages', 'typing', 'presence', 'attachment-progress']);
   useBus(i18nEvents, ['language.changed']);
   useBus(monky.bus, ['sessions.changed']);
+  useBus(ownProfileEvents, ['changed']);
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardVisible();
   const saved = dms?.draft(peer);
@@ -149,7 +151,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const myName = monky.nickname || t('call.you');
   const author = (key: string) => key === me ? myName : name;
   const reply = replyTo ? replyOf(history.find(message => message.id === replyTo), author, replyTo) : null;
-  const myAvatar: string | null = null;
+  const myAvatar = ownAvatar();
 
   const reactions = (message: DmMessageView): ReactionView[] => message.reactions.map(reaction => ({
     emoji: reaction.emoji, count: reaction.users.length, mine: !!me && reaction.users.includes(me), names: reaction.users.map(author),

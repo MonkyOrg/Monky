@@ -21,3 +21,13 @@ export function activityIconSrc(iconBase64: string | undefined): string | null {
   const type = IMAGE_BASE64.find(([pattern]) => pattern.test(iconBase64))?.[1];
   return type ? `data:${type};base64,${iconBase64}` : null;
 }
+
+/** How long the game has been running, as a clock: 4:05 or 1:02:09. */
+export function formatElapsed(startedAt: number, now = Date.now()): string {
+  const total = Math.max(0, Math.floor((now - startedAt) / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const pad = (value: number): string => String(value).padStart(2, '0');
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
+}

@@ -1,13 +1,11 @@
 import type { CustomStatus } from '@monky/shared';
+import { visibleCustomStatus } from '@monky/client-core';
 import { t } from '../i18n';
 import { escapeHtml } from './html';
 
-type PresenceUser = { brb?: boolean; invisible?: boolean; customStatus?: CustomStatus } | undefined;
+export { visibleCustomStatus };
 
-/** The custom status shown for a person, unless they are invisible (custom-status). */
-export function visibleCustomStatus(user: PresenceUser): CustomStatus | null {
-  return user?.customStatus && !user.invisible && !user.brb ? user.customStatus : null;
-}
+type PresenceUser = { brb?: boolean; invisible?: boolean; customStatus?: CustomStatus } | undefined;
 
 /** Inline style that paints a status dot in the person's own colour. */
 export function customStatusDotStyle(status: CustomStatus): string {

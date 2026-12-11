@@ -1,0 +1,181 @@
+import { useEffect, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { normalizePublicKeyHex, type Role, type UserSummary } from '@monky/shared';
+import { activityIconSrc, formatElapsed, resolveImageUrl } from '@monky/client-core';
+import type { MobileSession } from '../app/monky';
+import { useDirectMessages } from '../app/useDirectMessages';
+import { t } from '../i18n';
+import { colors, fontSize, fonts, radius, spacing } from '../theme';
+import { personActions } from './friendActions';
+import { MediaViewer } from './MediaViewer';
+import { memberPresence, PresenceDot, PresenceTag } from './MemberPresence';
+import { Sheet, SheetAction } from './Sheet';
+import { Avatar, Icon } from './ui';
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** The identity a member signs in with, for friends and DMs; bots and members without one have none. */
+export function identityOf(member: UserSummary): string | null {
+  if (member.isBot || !member.publicKey) return null;
+  try {
+    return normalizePublicKeyHex(member.publicKey);
+  } catch {
+    return null;
+  }
+}
+
+/** A member's roles as tags in their colours; past `max`, the rest become "+N", as in the desktop's member list. */
+export function RoleTags({ roles, max }: { roles: readonly Role[]; max?: number }) {
+  const shown = max === undefined ? roles : roles.slice(0, max);
+  const hidden = roles.length - shown.length;
+  return (
+    <View style={styles.roleList}>
+      {shown.map(role => {
+        const color = role.color && HEX_COLOR.test(role.color) ? role.color : colors.textMuted;
+        return (
+          <View key={role.id} style={[styles.role, max !== undefined && styles.roleSmall]}>
+            <View style={[styles.roleDot, { backgroundColor: color }]} />
+            <Text style={[styles.roleName, max !== undefined && styles.roleNameSmall]} numberOfLines={1}>{role.name}</Text>
+          </View>
+        );
+      })}
+      {hidden > 0 ? <Text style={styles.roleMore}>+{hidden}</Text> : null}
+    </View>
+  );
+}
+
+/** The clock of the game a member is playing, ticking while their card is open. */
+function useElapsed(startedAt: number | undefined): string | null {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (startedAt === undefined) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  return startedAt === undefined ? null : formatElapsed(startedAt, now);
+}
+
+/**
+ * A member's card, as the desktop opens it from the member list: their picture,
+ * status, roles and game, and what can be done with them.
+ */
+export function MemberSheet({ session, member, onClose, onMessage, onEditProfile }: {
+  session: MobileSession;
+  member: UserSummary | null;
+  onClose: () => void;
+  onMessage: (peer: string) => void;
+  onEditProfile: () => void;
+}) {
+  const dms = useDirectMessages(['changed']);
+  const [viewing, setViewing] = useState(false);
+  // The card keeps showing the last member while it slides away.
+  const [last, setLast] = useState(member);
+  if (member && member !== last) setLast(member);
+  const shown = member ?? last;
+  const activity = shown?.activity ?? null;
+  const elapsed = useElapsed(member ? activity?.startedAt : undefined);
+  if (!shown) return null;
+
+  const { server } = session.stores;
+  const me = shown.id === server.currentUser?.id;
+  const presence = memberPresence(session, shown);
+  const avatar = resolveImageUrl(shown.avatarUrl, session.client.getHttpBaseUrl());
+  const roles = server.badgeRoles()(shown.id);
+  const identity = me ? null : identityOf(shown);
+  const art = activity ? activityIconSrc(activity.iconBase64) : null;
+  const friendship = identity && dms
+    ? personActions(dms, identity, shown.nickname, () => { onClose(); onMessage(identity); })
+    : null;
+
+  return (
+    <Sheet visible={!!member} onClose={onClose}>
+      <View style={styles.header}>
+        <Pressable disabled={!avatar} accessibilityRole={avatar ? 'button' : undefined}
+          accessibilityLabel={avatar ? t('userMenu.viewAvatar') : undefined} onPress={() => setViewing(true)}>
+          <Avatar name={shown.nickname} uri={avatar} size={72} />
+          <View style={styles.dot}><PresenceDot presence={presence} /></View>
+        </Pressable>
+        <View style={styles.identity}>
+          <View style={styles.nameRow}>
+            <Text style={styles.name} numberOfLines={1}>{shown.nickname}</Text>
+            <PresenceTag member={shown} presence={presence} />
+          </View>
+          <View style={styles.badges}>
+            {me ? <Text style={styles.badge}>{t('common.you')}</Text> : null}
+            {shown.id === server.ownerId ? <Text style={styles.badge}>{t('roles.ownerBadge')}</Text> : null}
+            {shown.isBot ? <Text style={styles.badge}>BOT</Text> : null}
+          </View>
+          <Text style={styles.status} numberOfLines={2}>{presence.text}</Text>
+        </View>
+      </View>
+
+      {roles.length > 0 ? <View style={styles.roles}><RoleTags roles={roles} /></View> : null}
+
+      {activity ? (
+        <View style={styles.activity}>
+          <Text style={styles.activityLabel}>{t('userMenu.playingNow').toUpperCase()}</Text>
+          <View style={styles.activityGame}>
+            {art ? <Image source={{ uri: art }} style={styles.activityArt} accessibilityIgnoresInvertColors />
+              : <View style={styles.activityIcon}><Icon name="sports-esports" size={28} /></View>}
+            <View style={styles.activityText}>
+              <Text style={styles.activityName} numberOfLines={1}>{activity.name}</Text>
+              <Text style={styles.activityElapsed} accessibilityLabel={`${t('userMenu.playingElapsed')} ${elapsed ?? ''}`}>{elapsed}</Text>
+            </View>
+          </View>
+        </View>
+      ) : null}
+
+      <View style={styles.actions}>
+        {me ? <SheetAction icon="edit" label={t('profile.edit')} onPress={() => { onClose(); onEditProfile(); }} /> : null}
+        {friendship?.hint ? <Text style={styles.hint}>{friendship.hint}</Text> : null}
+        {friendship?.actions.map(action => (
+          <SheetAction key={action.key} icon={action.icon} label={action.label} danger={action.destructive} onPress={action.run} />
+        ))}
+        {!me && !shown.isBot && !friendship ? (
+          <SheetAction icon="chat-bubble-outline" label={t('dm.message')} onPress={() => undefined}
+            disabledReason={identity ? t('profile.dmUnavailable') : t('profile.noIdentity')} />
+        ) : null}
+      </View>
+      <MediaViewer
+        items={avatar ? [{ key: shown.id, kind: 'image', url: avatar, name: shown.nickname, mime: 'image/png', caption: shown.nickname }] : []}
+        index={viewing && avatar ? 0 : null}
+        onClose={() => setViewing(false)}
+      />
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  dot: { position: 'absolute', right: 0, bottom: 0, padding: 3, borderRadius: radius.full, backgroundColor: colors.bgPanel },
+  identity: { flex: 1, gap: 4 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  name: { flexShrink: 1, fontFamily: fonts.bold, fontSize: fontSize.heading, color: colors.textPrimary },
+  badges: { flexDirection: 'row', gap: spacing.xs },
+  badge: {
+    fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textSecondary, backgroundColor: colors.bgActive,
+    borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden',
+  },
+  status: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
+  roles: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
+  roleList: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },
+  roleSmall: { paddingHorizontal: 6, paddingVertical: 1, gap: 4 },
+  roleNameSmall: { fontSize: fontSize.xs, maxWidth: 100 },
+  roleMore: { fontFamily: fonts.medium, fontSize: fontSize.xs, color: colors.textMuted },
+  role: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, paddingVertical: 4,
+    borderRadius: radius.sm, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
+  },
+  roleDot: { width: 10, height: 10, borderRadius: radius.full },
+  roleName: { fontFamily: fonts.medium, fontSize: fontSize.sm, color: colors.textPrimary, maxWidth: 160 },
+  activity: { gap: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.md, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgCard },
+  activityLabel: { fontFamily: fonts.bold, fontSize: fontSize.xs, color: colors.textMuted, letterSpacing: 0.5 },
+  activityGame: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  activityArt: { width: 48, height: 48, borderRadius: radius.md },
+  activityIcon: { width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.bgActive, alignItems: 'center', justifyContent: 'center' },
+  activityText: { flex: 1, gap: 2 },
+  activityName: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
+  activityElapsed: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
+  actions: { borderTopWidth: 1, borderTopColor: colors.borderColor, paddingTop: spacing.xs },
+  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+});

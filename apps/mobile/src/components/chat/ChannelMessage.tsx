@@ -119,6 +119,8 @@ export interface ChannelMessageProps {
   onViewVoters: (poll: NativePoll, optionId?: string) => void;
   onUndoDelete: (message: ChatMessage) => void;
   onJumpTo: (messageId: string) => void;
+  /** Opens the author's card; absent where there is no card to open. */
+  onAuthor?: (userId: string) => void;
 }
 
 /** One message of a channel, as the desktop's feed row: author, quote, text, poll, media and reactions. */
@@ -170,7 +172,10 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
         <Icon name={props.selected ? 'check-circle' : 'radio-button-unchecked'} size={22}
           color={props.selected ? colors.accentPrimary : colors.textMuted} />
       ) : null}
-      <Avatar name={author?.nickname ?? m.userNickname} uri={resolveImageUrl(author?.avatarUrl ?? m.userAvatarUrl, baseUrl)} />
+      <Pressable disabled={!props.onAuthor || props.selecting} accessibilityRole={props.onAuthor ? 'button' : undefined}
+        accessibilityLabel={author?.nickname ?? m.userNickname} onPress={() => props.onAuthor?.(m.userId)}>
+        <Avatar name={author?.nickname ?? m.userNickname} uri={resolveImageUrl(author?.avatarUrl ?? m.userAvatarUrl, baseUrl)} />
+      </Pressable>
       <View style={styles.body}>
         {m.botCommand ? (
           <View style={styles.botContext}>

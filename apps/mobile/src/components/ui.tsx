@@ -139,7 +139,7 @@ export function Toggle({ value, onChange, label, disabled = false }: { value: bo
 
 /** Mutually exclusive options as selectable cards, never radio buttons. */
 export function ChoiceCards<T extends string>({ value, options, onChange }: {
-  value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void;
+  value: T; options: ReadonlyArray<{ value: T; label: string; description?: string; icon?: IconName }>; onChange: (value: T) => void;
 }) {
   return (
     <View accessibilityRole="radiogroup" style={styles.choices}>
@@ -154,7 +154,11 @@ export function ChoiceCards<T extends string>({ value, options, onChange }: {
             onPress={() => onChange(option.value)}
             style={[styles.choice, selected && styles.choiceSelected]}
           >
-            <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{option.label}</Text>
+            {option.icon ? <Icon name={option.icon} size={20} color={selected ? colors.accentPrimary : colors.textSecondary} /> : null}
+            <View style={styles.choiceBody}>
+              <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{option.label}</Text>
+              {option.description ? <Text style={styles.choiceDescription}>{option.description}</Text> : null}
+            </View>
             {selected ? <Icon name="check-circle" size={18} color={colors.accentPrimary} /> : null}
           </Pressable>
         );
@@ -202,9 +206,9 @@ export function Avatar({ name, size = 36, uri }: { name: string; size?: number; 
   );
 }
 
-export function StatusDot({ tone }: { tone: 'online' | 'pending' | 'offline' }) {
-  const color = tone === 'online' ? colors.success : tone === 'pending' ? colors.warning : colors.textDim;
-  return <View style={[styles.dot, { backgroundColor: color }]} />;
+export function StatusDot({ tone, color }: { tone: 'online' | 'pending' | 'offline'; color?: string }) {
+  const toneColor = tone === 'online' ? colors.success : tone === 'pending' ? colors.warning : colors.textDim;
+  return <View style={[styles.dot, { backgroundColor: color ?? toneColor }]} />;
 }
 
 export const styles = StyleSheet.create({
@@ -238,12 +242,14 @@ export const styles = StyleSheet.create({
   cardDescription: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   choices: { gap: spacing.sm },
   choice: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
   },
   choiceSelected: { borderColor: colors.accentPrimary, backgroundColor: translucent(colors.accentPrimary, 15) },
   choiceText: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
   choiceTextSelected: { color: colors.textPrimary },
+  choiceBody: { flex: 1, gap: 2 },
+  choiceDescription: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   pill: {
     minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.full,

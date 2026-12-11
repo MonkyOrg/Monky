@@ -7,9 +7,10 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
 import { exportDirectMessages, wipeDirectMessages } from '../app/directMessages';
 import { monky } from '../app/monky';
+import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
-import { Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
+import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
 import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { deleteIdentity, exportIdentity } from '../platform/identity';
@@ -18,6 +19,7 @@ import { colors, fontSize, fonts, spacing, translucent } from '../theme';
 export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   useBus(i18nEvents, ['language.changed']);
   useBus(monky.bus, ['identity.changed']);
+  useBus(ownProfileEvents, ['changed']);
   const [exporting, setExporting] = useState(false);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -70,6 +72,15 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   return (
     <KeyboardScreen style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Section icon="person" title={t('settings.tabAccount')}>
+          <Card title={t('profile.title')} description={t('settings.accountIntro')} onPress={() => navigation.navigate('Profile')}>
+            <View style={styles.profileRow}>
+              <Avatar name={monky.nickname || '?'} uri={ownAvatar()} size={32} />
+              <Icon name="chevron-right" />
+            </View>
+          </Card>
+        </Section>
+
         <Section icon="language" title={t('settings.language')} description={t('settings.languageHint')}>
           <ChoiceCards
             value={getLanguage()}
@@ -132,6 +143,7 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
 }
 
 const styles = StyleSheet.create({
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   screen: { flex: 1, backgroundColor: colors.bgApp },
   content: { padding: spacing.lg, gap: spacing.xl },
   export: { gap: spacing.md },

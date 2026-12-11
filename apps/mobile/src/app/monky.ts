@@ -1,8 +1,8 @@
 import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
-import { MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer } from '@monky/shared';
+import { MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer, type UserSummary } from '@monky/shared';
 import {
-  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, ServerKeyPins, ServerStore, ServerTransports, bindServerSessionState, coreText,
+  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, adoptOwnPresence, signInPresence, ServerKeyPins, ServerStore, ServerTransports, bindServerSessionState, coreText,
   sameServerAddress, serverAddressKey,
   type ChatEvents, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
   type CommunityStartNotice, type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
@@ -11,6 +11,7 @@ import { deviceId, keyValueStorage, readJson, writeJson } from '../platform/stor
 import { signChallenge, type IdentityState } from '../platform/identity';
 import { t } from '../i18n';
 import { MobileCall, allowCallNotification, type CallEndReason } from './call/MobileCall';
+import { keepOwnPresence, ownAvatar, ownPresence } from './ownProfile';
 
 /**
  * What this app announces to servers: only what its screens understand. The
@@ -21,7 +22,7 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'message-length-setting', 'chat-delivery', 'role-deny', 'role-grants', 'channel-tree-order', 'voice-user-limit',
   'afk-channel', 'user-brb', 'custom-status', 'feature-unavailable', 'server-key-auth', 'identity-sessions',
   'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
-  'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor',
+  'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor', 'game-activity', 'game-activity-detected',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {
@@ -56,6 +57,11 @@ export const mobileLog: CoreLogger = {
 };
 
 type StoreEvents = ServerStoreEvents & ChatEvents & ParticipantEvents;
+
+function isUserUpdate(value: unknown): value is { user: UserSummary } {
+  return typeof value === 'object' && value !== null && 'user' in value && typeof value.user === 'object' && value.user !== null
+    && 'id' in value.user && typeof value.user.id === 'string';
+}
 
 /** One connected server: its connection and the state built from it (#400). */
 export class MobileSession {
@@ -93,8 +99,24 @@ export class MobileSession {
     });
     // The server list shows each connection's state.
     const stopStatus = this.events.on('network.status', () => app.bus.emit('sessions.changed'));
-    const stopIce = this.events.on('network.connected', payload => { this.iceServers = payload.iceServers; });
-    this.unbind = () => { stopStatus(); stopIce(); stopState(); };
+    const stopIce = this.events.on('network.connected', payload => {
+      this.iceServers = payload.iceServers;
+      // The servers keep the picture: each new sign-in brings it, as the desktop does.
+      const avatar = ownAvatar();
+      if (avatar) {
+        this.client.sendRequest(MessageType.USER_UPDATE_AVATAR, { avatarBase64: avatar, mimeType: 'image/png' }).catch((error: unknown) => {
+          mobileLog.warn('CONNECTION', 'Could not send the profile picture', { error: error instanceof Error ? error.message : String(error) });
+        });
+      }
+    });
+    // Another device of the same identity changed visibility or "Volto já": this phone follows.
+    const stopOwn = this.client.onEvent((event, payload) => {
+      if (event !== `message.${MessageType.USER_UPDATED}` || !isUserUpdate(payload)) return;
+      if (payload.user.id !== this.stores.server.currentUser?.id) return;
+      const next = adoptOwnPresence(ownPresence(), payload.user, this.stores.server.serverDetails?.protocol?.features);
+      if (next) keepOwnPresence(next);
+    });
+    this.unbind = () => { stopStatus(); stopIce(); stopState(); stopOwn(); };
   }
 
   /**
@@ -187,6 +209,14 @@ export class MonkyApp {
     keyValueStorage.setItem(NICKNAME_KEY, value);
   }
 
+  /** A new nickname for this identity: the next sign-in to each saved server uses it too. */
+  public renameEverywhere(nickname: string): void {
+    this.nickname = nickname;
+    for (const server of this.savedServers) server.nickname = nickname;
+    this.persistServers();
+    this.bus.emit('servers.changed');
+  }
+
   public servers(): readonly SavedServer[] {
     return this.savedServers;
   }
@@ -249,7 +279,7 @@ export class MonkyApp {
       events: { bus: events, route: (_key, _event, emit) => emit(), outsideRouting: emit => emit() },
       deviceId,
       protocolOffer: mobileProtocolOffer,
-      presence: () => ({}),
+      presence: () => signInPresence(ownPresence()),
       isGuestKey: () => false,
       localServerKey: () => undefined,
       signChallenge,

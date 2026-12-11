@@ -11,6 +11,7 @@ export type RootStackParams = {
   Chat: { key: string; channelId: string; messageId?: string };
   Search: { key: string; channelId?: string };
   Forum: { key: string; channelId: string };
+  Profile: undefined;
   Members: { key: string };
   Call: undefined;
   Screen: { publisher: string; shareId: string };

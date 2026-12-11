@@ -1,5 +1,5 @@
 import { createProtocolOffer } from '@monky/shared';
-import { ProtocolClient, type ProtocolClientHost } from '@monky/client-core';
+import { ProtocolClient, signInPresence, type ProtocolClientHost } from '@monky/client-core';
 import { appEvents } from './EventBus';
 import { createActiveProxy } from './activeProxy';
 import { emitOutsideRouting, routeSessionEvent } from './sessionRouting';
@@ -96,13 +96,7 @@ const rendererHost: ProtocolClientHost = {
   events: { bus: appEvents, route: routeSessionEvent, outsideRouting: emitOutsideRouting },
   deviceId: getDeviceId,
   protocolOffer: clientProtocolOffer,
-  presence: () => ({
-    appearOffline: settingsStore.appearOffline || undefined,
-    brb: (!settingsStore.appearOffline && settingsStore.brb) || undefined,
-    voiceAttentionOff: !settingsStore.voiceAttentionEnabled || undefined,
-    customStatus: (!settingsStore.appearOffline && !settingsStore.brb && settingsStore.customStatusActive
-      && settingsStore.customStatus) || undefined,
-  }),
+  presence: () => signInPresence(settingsStore, settingsStore.voiceAttentionEnabled),
   isGuestKey: publicKey => publicKey === connectionStore.publicKey && connectionStore.guest,
   localServerKey: localHostedServerKey,
   signChallenge: (nonce, binding) => window.api.signChallenge(nonce, binding),

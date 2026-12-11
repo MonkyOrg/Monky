@@ -2,7 +2,7 @@ import { MessageType, Permission, isInviteChannelId, type ChannelSummary, type C
 import { categoryModal } from '../CategoryModal';
 import '../channelCategories.css';
 import { html, trustedHtml } from '../../utils/html';
-import { activityIconSrc } from '../../utils/activityIcon';
+import { activityIconSrc } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { networkClient } from '../../core/NetworkClient';
 import { sessionManager } from '../../core/SessionManager';

@@ -465,6 +465,16 @@ export class ServerStore {
   }
 
   /**
+   * The role tags shown next to members (#530): all of them while badges are public, and always to
+   * admins, who moderate the server; otherwise only the roles the viewer holds too. Read once per list.
+   */
+  public badgeRoles(): (userId: string) => Role[] {
+    const everyone = this.serverDetails?.showRoleBadgesToEveryone !== false || this.hasPermission(Permission.ADMINISTRATOR);
+    const mine = everyone ? null : new Set(this.getUserRoleIds(this.currentUser?.id ?? ''));
+    return (userId) => this.getUserRoles(userId).filter((role) => !role.isDefault && (!mine || mine.has(role.id)));
+  }
+
+  /**
    * Highest role position held by a user, used to order the member list in the
    * sidebar according to the role ranking defined by drag-and-drop (#262).
    * Users with no role rank last.

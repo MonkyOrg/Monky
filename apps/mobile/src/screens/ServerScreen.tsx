@@ -1,11 +1,15 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Permission, type ChannelSummary } from '@monky/shared';
+import { resolveImageUrl } from '@monky/client-core';
 import type { MobileSession } from '../app/monky';
 import { monky } from '../app/monky';
+import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
 import { useBus } from '../app/useBus';
 import { CallBar } from '../components/CallBar';
 import { reportError } from '../components/feedback';
+import { memberPresence, PresenceDot } from '../components/MemberPresence';
 import { Avatar, Button, Icon, type IconName } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
@@ -46,11 +50,13 @@ const CHANNEL_ICONS: Record<ChannelSummary['type'], IconName> = { TEXT: 'tag', V
 export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
   const session = monky.session(route.params.key);
   const [reconnecting, setReconnecting] = useState(false);
+  const { bottom } = useSafeAreaInsets();
   useBus(monky.bus, ['sessions.changed', 'call.changed']);
   useBus(session?.bus, ['server.updated', 'server.roles_updated', 'participants.updated', 'participants.speaking_changed',
-    'chat.unread_updated', 'chat.mentions_updated']);
+    'chat.unread_updated', 'chat.mentions_updated', 'user.updated']);
   useBus(session?.events, ['network.status']);
   useBus(i18nEvents, ['language.changed']);
+  useBus(ownProfileEvents, ['changed']);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -73,6 +79,7 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
   const status = session.client.getStatus();
   const sections = channelSections(session);
   const inCallHere = monky.call?.session === session ? monky.call.channelId : null;
+  const ownPresence = server.currentUser ? memberPresence(session, server.currentUser) : null;
   const joinVoice = (channelId: string) => {
     monky.joinVoice(session.key, channelId).catch((error: unknown) => reportError(error, t('call.joinFailed')));
   };
@@ -131,7 +138,7 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
               </Pressable>
               {inVoice.map(participant => (
                 <View key={participant.user.sessionId ?? participant.user.id} style={styles.voiceMember}>
-                  <Avatar name={participant.user.nickname} size={22} />
+                  <Avatar name={participant.user.nickname} uri={resolveImageUrl(participant.user.avatarUrl, session.client.getHttpBaseUrl())} size={22} />
                   <Text style={[styles.voiceName, participant.isSpeaking && styles.voiceSpeaking]} numberOfLines={1}>
                     {participants.displayName(participant)}
                   </Text>
@@ -144,10 +151,19 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
         }}
       />
       <CallBar onOpen={() => navigation.navigate('Call')} />
-      {server.currentUser ? (
-        <View style={styles.footer}>
-          <Avatar name={server.currentUser.nickname} size={32} />
-          <Text style={styles.footerName} numberOfLines={1}>{server.currentUser.nickname}</Text>
+      {server.currentUser && ownPresence ? (
+        <View style={[styles.footer, { paddingBottom: spacing.md + bottom }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${server.currentUser.nickname}, ${t('profile.edit')}`}
+            onPress={() => navigation.navigate('Profile')} style={({ pressed }) => [styles.footerProfile, pressed && styles.channelPressed]}>
+            <View>
+              <Avatar name={server.currentUser.nickname} uri={resolveImageUrl(server.currentUser.avatarUrl, session.client.getHttpBaseUrl()) ?? ownAvatar()} size={32} />
+              <View style={styles.footerDot}><PresenceDot presence={ownPresence} /></View>
+            </View>
+            <View style={styles.footerText}>
+              <Text style={styles.footerName} numberOfLines={1}>{server.currentUser.nickname}</Text>
+              <Text style={styles.footerStatus} numberOfLines={1}>{ownPresence.text}</Text>
+            </View>
+          </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={t('server.leave')} hitSlop={10}
             onPress={() => { monky.disconnect(session.key); navigation.navigate('Home'); }}>
             <Icon name="logout" size={20} color={colors.textSecondary} />
@@ -188,5 +204,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md,
     backgroundColor: colors.bgSidebar, borderTopWidth: 1, borderTopColor: colors.borderColor,
   },
-  footerName: { flex: 1, fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
+  footerProfile: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.md, padding: 2 },
+  footerDot: { position: 'absolute', right: -2, bottom: -2, padding: 2, borderRadius: radius.full, backgroundColor: colors.bgSidebar },
+  footerText: { flex: 1 },
+  footerName: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
+  footerStatus: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
 });

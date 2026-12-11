@@ -21,6 +21,7 @@ import { PollWizard } from '../components/chat/PollWizard';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { reportError, reportSuccess } from '../components/feedback';
 import { MediaViewer, type MediaItem } from '../components/MediaViewer';
+import { MemberSheet } from '../components/MemberSheet';
 import { Sheet } from '../components/Sheet';
 import { Icon, KeyboardScreen, useKeyboardVisible } from '../components/ui';
 import { getLanguage, i18nEvents, t } from '../i18n';
@@ -50,6 +51,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   const [forwarding, setForwarding] = useState<ForwardItem[] | null>(null);
   const [selection, setSelection] = useState<string[] | null>(null);
   const [pendingVotes, setPendingVotes] = useState<Record<string, readonly string[]>>({});
+  const [profileOf, setProfileOf] = useState<string | null>(null);
   const list = useRef<FlatList<ChatMessage>>(null);
   const composer = useRef<ComposerHandle>(null);
   const pendingJump = useRef<string | null>(null);
@@ -290,6 +292,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
             onViewVoters={(poll, optionId) => setVoters({ poll, optionId })}
             onUndoDelete={undo}
             onJumpTo={jumpTo}
+            onAuthor={setProfileOf}
           />
         )}
         ListEmptyComponent={loading && connected ? (
@@ -339,6 +342,8 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
         </View>
       </Sheet>
       <MediaViewer items={viewer?.items ?? []} index={viewer?.index ?? null} onClose={() => setViewer(null)} />
+      <MemberSheet session={session} member={profileOf ? server.getAllMembersInDisplayOrder().find(user => user.id === profileOf) ?? null : null}
+        onClose={() => setProfileOf(null)} onMessage={peer => navigation.navigate('Dm', { peer })} onEditProfile={() => navigation.navigate('Profile')} />
       <PollVotersSheet client={session.client} poll={voters?.poll ?? null} optionId={voters?.optionId} baseUrl={baseUrl}
         profile={voterProfile} onClose={() => setVoters(null)} />
       <PollWizard session={session} channelId={channelId} edit={pollWizard?.edit} visible={!!pollWizard} onClose={() => setPollWizard(null)} />

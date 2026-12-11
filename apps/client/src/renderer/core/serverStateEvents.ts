@@ -15,7 +15,7 @@ import {
   type UserLeftPayload,
   type UserUpdatedPayload,
 } from '@monky/shared';
-import { hydrateServerSession as hydrateSessionStores, reconcileChannelAccess as reconcileSessionAccess } from '@monky/client-core';
+import { adoptOwnPresence, hydrateServerSession as hydrateSessionStores, reconcileChannelAccess as reconcileSessionAccess } from '@monky/client-core';
 import { appEvents } from './EventBus';
 import { networkClient } from './NetworkClient';
 import { participantManager } from './ParticipantManager';
@@ -125,22 +125,13 @@ export function bindServerStateEvents(host: ServerStateHost): () => void {
       participantManager.updateUser(payload.user);
       if (payload.user.id !== serverStore.currentUser?.id) return;
       serverStore.updateCurrentUser(payload.user);
-      const invisible = payload.user.invisible;
-      // Another device changed the status: only servers that know "Volto já"
-      // say anything about it, so the others must not clear it here.
-      const brb = serverStore.serverDetails?.protocol?.features.includes('user-brb') ? payload.user.brb === true : undefined;
-      if (typeof invisible !== 'boolean' && brb === undefined) return;
+      // Another device changed the status: only servers that know "Volto já" say anything about it.
+      const next = adoptOwnPresence(settingsStore, payload.user, serverStore.serverDetails?.protocol?.features);
+      if (!next) return;
       emitOutsideRouting(() => {
-        let changed = false;
-        if (typeof invisible === 'boolean' && settingsStore.appearOffline !== invisible) {
-          settingsStore.appearOffline = invisible;
-          changed = true;
-        }
-        if (brb !== undefined && !settingsStore.appearOffline && settingsStore.brb !== brb) {
-          settingsStore.brb = brb;
-          changed = true;
-        }
-        if (changed) settingsStore.save();
+        settingsStore.appearOffline = next.appearOffline;
+        settingsStore.brb = next.brb;
+        settingsStore.save();
       });
     }),
 

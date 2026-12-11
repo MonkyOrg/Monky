@@ -1,4 +1,5 @@
-import { MessageType, type DmSelfProfile, type DmSelfProfileInput } from '@monky/shared';
+import { MessageType } from '@monky/shared';
+import { ProfileSync } from '@monky/client-core';
 import { sessionManager } from './SessionManager';
 import { clientLog } from './ClientLogService';
 import { connectionStore } from '../stores/connectionStore';
@@ -7,58 +8,14 @@ import { getAvatarUrl, resolveImageUrl } from '../utils/avatar';
 import { accountStorage } from '../utils/accountStorage';
 
 /**
- * Nickname and avatar travel with the identity (#743 follow-up): every device
- * of the same identity converges on the newest choice, and friends see it in
- * their DMs. The main process keeps the shared profile; this module keeps the
- * local copy (account storage) in step with it.
+ * Nickname and avatar travel with the identity (#743 follow-up); the exchange is the core's
+ * `ProfileSync`. This module gives it the desktop's own copy (account storage) and pictures.
  */
 
-const STAMPS_KEY = 'monky_profile_at';
-/** Data URL length the avatar thumbnail aims for; the hard cap lives in shared. */
-const THUMBNAIL_TARGET_LENGTH = 60_000;
 const THUMBNAIL_SIZES = [256, 192, 128, 96];
 const THUMBNAIL_QUALITIES = [0.8, 0.65, 0.5];
-
-interface ProfileStamps {
-  nicknameAt: number;
-  avatarAt: number;
-}
-
-function readStamps(): ProfileStamps {
-  try {
-    const parsed = JSON.parse(accountStorage.getItem(STAMPS_KEY) || '{}') as Partial<ProfileStamps>;
-    return {
-      nicknameAt: typeof parsed.nicknameAt === 'number' && parsed.nicknameAt > 0 ? parsed.nicknameAt : 0,
-      avatarAt: typeof parsed.avatarAt === 'number' && parsed.avatarAt > 0 ? parsed.avatarAt : 0,
-    };
-  } catch {
-    return { nicknameAt: 0, avatarAt: 0 };
-  }
-}
-
-function writeStamps(stamps: ProfileStamps): void {
-  try {
-    accountStorage.setItem(STAMPS_KEY, JSON.stringify(stamps));
-  } catch {
-    // Without stamps the local values only seed an empty profile; nothing breaks.
-  }
-}
-
-export function clearProfileStamps(): void {
-  try {
-    accountStorage.removeItem(STAMPS_KEY);
-  } catch {
-    // Nothing to clear.
-  }
-}
-
-/** Marks the local nickname/avatar as chosen now, before DMs are running. */
-export function stampProfileChange(fields: { nickname?: boolean; avatar?: boolean }, at = Date.now()): void {
-  const stamps = readStamps();
-  if (fields.nickname) stamps.nicknameAt = Math.max(stamps.nicknameAt + 1, at);
-  if (fields.avatar) stamps.avatarAt = Math.max(stamps.avatarAt + 1, at);
-  writeStamps(stamps);
-}
+/** Data URL length the avatar thumbnail aims for. */
+const THUMBNAIL_TARGET_LENGTH = 60_000;
 
 function loadImage(source: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -69,38 +26,27 @@ function loadImage(source: string): Promise<HTMLImageElement> {
   });
 }
 
-/** The cropped avatar is a 512px PNG; DMs carry a small WebP of it instead. */
-export async function makeProfileThumbnail(source: string): Promise<string | null> {
-  if (!source.startsWith('data:image/')) return null;
-  // A picture received from another device is already a thumbnail; encoding it
-  // again would yield different bytes and restart the exchange on every launch.
-  if (source.startsWith('data:image/webp;base64,') && source.length <= THUMBNAIL_TARGET_LENGTH) return source;
-  try {
-    const image = await loadImage(source);
-    let smallest: string | null = null;
-    for (const size of THUMBNAIL_SIZES) {
-      const canvas = document.createElement('canvas');
-      const scale = Math.min(1, size / Math.max(image.naturalWidth || size, image.naturalHeight || size));
-      canvas.width = Math.max(1, Math.round((image.naturalWidth || size) * scale));
-      canvas.height = Math.max(1, Math.round((image.naturalHeight || size) * scale));
-      const context = canvas.getContext('2d');
-      if (!context) return null;
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      for (const quality of THUMBNAIL_QUALITIES) {
-        const encoded = canvas.toDataURL('image/webp', quality);
-        if (!encoded.startsWith('data:image/webp')) return null;
-        if (encoded.length <= THUMBNAIL_TARGET_LENGTH) return encoded;
-        if (!smallest || encoded.length < smallest.length) smallest = encoded;
-      }
+/** The cropped avatar is a 512px PNG; DMs carry a small WebP of it, as small as fits the target. */
+async function encodeThumbnail(source: string): Promise<string | null> {
+  const image = await loadImage(source);
+  let smallest: string | null = null;
+  for (const size of THUMBNAIL_SIZES) {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, size / Math.max(image.naturalWidth || size, image.naturalHeight || size));
+    canvas.width = Math.max(1, Math.round((image.naturalWidth || size) * scale));
+    canvas.height = Math.max(1, Math.round((image.naturalHeight || size) * scale));
+    const context = canvas.getContext('2d');
+    if (!context) return null;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const quality of THUMBNAIL_QUALITIES) {
+      const encoded = canvas.toDataURL('image/webp', quality);
+      if (!encoded.startsWith('data:image/webp')) return null;
+      if (encoded.length <= THUMBNAIL_TARGET_LENGTH) return encoded;
+      if (!smallest || encoded.length < smallest.length) smallest = encoded;
     }
-    return smallest;
-  } catch (error) {
-    clientLog.warn('DM', 'Could not prepare the profile picture', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return null;
   }
+  return smallest;
 }
 
 /** Own avatar for local rendering, even when this device never saved one. */
@@ -141,65 +87,35 @@ export function applyProfileEverywhere(change: { nickname?: string; avatar?: str
   dmStore.bus.emit('changed');
 }
 
-/**
- * Adopts the shared profile. `pushed` is what this device just sent: when the
- * same value comes back only its timestamp is kept, so the full-size local
- * avatar is not replaced by its own thumbnail.
- */
-function adoptProfile(profile: DmSelfProfile, pushed: { nickname?: string; avatar?: string | null } = {}): void {
-  const stamps = readStamps();
-  const change: { nickname?: string; avatar?: string | null } = {};
-  if (profile.nickname && profile.nicknameAt > stamps.nicknameAt) {
-    stamps.nicknameAt = profile.nicknameAt;
-    if (profile.nickname !== (pushed.nickname ?? connectionStore.savedNickname)) change.nickname = profile.nickname;
-  }
-  if (profile.avatarAt > stamps.avatarAt) {
-    stamps.avatarAt = profile.avatarAt;
-    const same = pushed.avatar !== undefined && profile.avatar === pushed.avatar;
-    // A missing picture never erases a local one: remote removal is not something the UI offers.
-    if (!same && profile.avatar) change.avatar = profile.avatar;
-  }
-  writeStamps(stamps);
-  if (change.nickname !== undefined || change.avatar !== undefined) applyProfileEverywhere(change);
+const profileSync = new ProfileSync({
+  storage: accountStorage,
+  local: () => ({ nickname: connectionStore.savedNickname, avatar: connectionStore.savedAvatarBase64 }),
+  encodeThumbnail,
+  apply: applyProfileEverywhere,
+  dms: () => dmStore,
+  log: clientLog,
+});
+
+export function clearProfileStamps(): void {
+  profileSync.clear();
 }
 
-async function localInput(): Promise<{ input: DmSelfProfileInput; pushed: { nickname?: string; avatar?: string | null } }> {
-  const stamps = readStamps();
-  const nickname = connectionStore.savedNickname.trim();
-  const input: DmSelfProfileInput = {};
-  const pushed: { nickname?: string; avatar?: string | null } = {};
-  if (nickname) {
-    input.nickname = nickname;
-    input.nicknameAt = stamps.nicknameAt;
-    pushed.nickname = nickname;
-  }
-  const avatar = connectionStore.savedAvatarBase64;
-  const thumbnail = avatar ? await makeProfileThumbnail(avatar) : null;
-  if (thumbnail) {
-    input.avatar = thumbnail;
-    input.avatarAt = stamps.avatarAt;
-    pushed.avatar = thumbnail;
-  }
-  return { input, pushed };
+/** Marks the local nickname/avatar as chosen now, before DMs are running. */
+export function stampProfileChange(fields: { nickname?: boolean; avatar?: boolean }, at = Date.now()): void {
+  profileSync.stamp(fields, at);
 }
 
-async function pushLocalProfile(): Promise<void> {
-  const { input, pushed } = await localInput();
-  const profile = await dmStore.setSelfProfile(input);
-  if (profile) adoptProfile(profile, pushed);
+/** The cropped avatar is a 512px PNG; DMs carry a small WebP of it instead. */
+export function makeProfileThumbnail(source: string): Promise<string | null> {
+  return profileSync.thumbnail(source);
 }
 
 /** Records an explicit nickname/avatar change and shares it with own devices and friends. */
-export async function recordProfileChange(fields: { nickname?: boolean; avatar?: boolean }): Promise<void> {
-  stampProfileChange(fields);
-  await pushLocalProfile();
+export function recordProfileChange(fields: { nickname?: boolean; avatar?: boolean }): Promise<void> {
+  return profileSync.record(fields);
 }
 
 /** Starts the profile exchange; call once DMs are running. */
-export async function initProfileSync(): Promise<() => void> {
-  const off = dmStore.bus.on('self-profile', (data: { profile: DmSelfProfile }) => adoptProfile(data.profile));
-  await pushLocalProfile().catch((error: unknown) => {
-    clientLog.warn('DM', 'Profile sync failed to start', { error: error instanceof Error ? error.message : String(error) });
-  });
-  return off;
+export function initProfileSync(): Promise<() => void> {
+  return profileSync.start();
 }

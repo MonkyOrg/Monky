@@ -2,7 +2,7 @@ import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGet
 import { openIdentityBanDialog } from './IdentityBanDialog';
 import { canBanIdentity } from '../utils/identityBan';
 import { escapeHtml, html, trustedHtml, type SafeHtml } from '../utils/html';
-import { activityIconSrc } from '../utils/activityIcon';
+import { activityIconSrc, formatElapsed } from '@monky/client-core';
 import { getAvatarUrl } from '../utils/avatar';
 import { renderRoleOption } from '../utils/roleOption';
 import { settingsStore, type SaveTiming } from '../stores/settingsStore';
@@ -935,15 +935,6 @@ export class UserContextMenu {
  * Time since the match began, clamped at zero: `startedAt` comes from the other
  * person's clock, and a skewed one must not render a negative counter.
  */
-function formatElapsed(startedAt: number): string {
-  const total = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const pad = (value: number): string => String(value).padStart(2, '0');
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
-}
-
 export const userContextMenu = new UserContextMenu();
 
 interface MenuRow {
