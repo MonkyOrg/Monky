@@ -2,12 +2,12 @@ import {
   type IceServerConfig, MessageType, type QualityPresetType, type QualityProfile, type WebRtcSignalPayload,
   isReceivingBotVoice,
 } from '@monky/shared';
-import type { NetworkClient } from '../../NetworkClient';
-import type { ParticipantManager } from '../../ParticipantManager';
-import { clientLog } from '../../ClientLogService';
+import type { ProtocolClient } from '../../connection/ProtocolClient';
+import type { ParticipantManager } from '../../state/ParticipantManager';
 import { applyVideoCodecPreferences } from '../codecPreferences';
 import { applyMediaEncodingPolicy, getMediaEncodingPolicy } from '../mediaEncodingPolicy';
-import type { RemoteMediaSink, RemoteTrack } from '../RemoteMediaSink';
+import type { VoiceEnv } from '../env';
+import type { RemoteMediaTarget, RemoteTrack } from '../remoteMedia';
 import { averageRoundTrip, candidateRoute } from '../rtcStats';
 import { updateRtpSenderParameters } from '../rtpSenderParameters';
 import type { MicrophoneChange, Rollback, VoiceTransport } from '../VoiceTransport';
@@ -21,7 +21,7 @@ import { P2pRecovery } from './P2pRecovery';
 /** What the mesh needs from the call it carries. */
 export interface P2pMeshHost {
   /** Signalling of the call (#400). */
-  client(): NetworkClient;
+  client(): ProtocolClient;
   /** Roster of the server hosting the call. */
   participants(): ParticipantManager;
   /** Our session id: the tie-breaker for who is polite on each link (#309). */
@@ -32,7 +32,9 @@ export interface P2pMeshHost {
   /** What the call publishes. */
   microphone(): MediaStreamTrack | null;
   camera(): MediaStreamTrack | null;
-  readonly media: RemoteMediaSink;
+  readonly media: RemoteMediaTarget;
+  /** Where the mesh logs and reports. */
+  readonly env: VoiceEnv;
   /** New senders exist: they get the call's quality policy. */
   applyQuality(): void;
   /** A link connected: the call is measured at once (#466). */
@@ -111,6 +113,7 @@ export class P2pMeshTransport implements VoiceTransport {
       channelId: () => this.host.channelId(),
       selfSessionId: () => this.host.selfSessionId(),
       client: () => this.host.client(),
+      env: this.host.env,
     });
   }
 
@@ -138,14 +141,14 @@ export class P2pMeshTransport implements VoiceTransport {
     const stunCount = iceServers.filter((e) => e.urls.some((u) => u.startsWith('stun:'))).length;
     const turnCount = iceServers.filter((e) => e.urls.some((u) => u.startsWith('turn:'))).length;
     const hasCredentials = iceServers.some((e) => !!e.username && !!e.credential);
-    clientLog.info('WEBRTC', `ICE servers updated (STUN: ${stunCount}, TURN: ${turnCount}, relay ${hasRelay ? 'available' : 'unavailable'})`, {
+    this.host.env.log.info('WEBRTC', `ICE servers updated (STUN: ${stunCount}, TURN: ${turnCount}, relay ${hasRelay ? 'available' : 'unavailable'})`, {
       serverCount: iceServers.length,
       hasRelay,
       hasCredentials,
       urls: iceServers.flatMap((e) => e.urls),
     });
     if (hasRelay && !hasCredentials) {
-      clientLog.warn('WEBRTC', 'TURN server configured but no credentials provided — relay will not work');
+      this.host.env.log.warn('WEBRTC', 'TURN server configured but no credentials provided — relay will not work');
     }
     console.log(`[WebRTC] ICE servers updated by the server (relay ${hasRelay ? 'available' : 'unavailable'})`);
   }
@@ -167,7 +170,7 @@ export class P2pMeshTransport implements VoiceTransport {
   }
 
   private async connect(peerSessionId: string, isInitiator: boolean): Promise<void> {
-    clientLog.info('WEBRTC', `Connecting to peer ${peerSessionId} (initiator: ${isInitiator})`, {
+    this.host.env.log.info('WEBRTC', `Connecting to peer ${peerSessionId} (initiator: ${isInitiator})`, {
       iceServersCount: this.rtcConfig.iceServers?.length ?? 0,
     });
     const existing = this.peers.get(peerSessionId);
@@ -227,7 +230,7 @@ export class P2pMeshTransport implements VoiceTransport {
 
     pc.onicecandidate = (event) => {
       if (event.candidate && this.peers.get(peerSessionId) === link) {
-        clientLog.info('WEBRTC', `ICE candidate generated for ${peerSessionId}`, {
+        this.host.env.log.info('WEBRTC', `ICE candidate generated for ${peerSessionId}`, {
           type: event.candidate.type,
           protocol: event.candidate.protocol,
           address: event.candidate.address ? '***' : null,
@@ -264,7 +267,7 @@ export class P2pMeshTransport implements VoiceTransport {
     pc.oniceconnectionstatechange = () => {
       if (!this.isCurrent(link)) return;
       const iceState = pc.iceConnectionState;
-      clientLog.info('WEBRTC', `Peer ${peerSessionId} ICE state: ${iceState}`);
+      this.host.env.log.info('WEBRTC', `Peer ${peerSessionId} ICE state: ${iceState}`);
       console.log(`[WebRTC] Peer ${peerSessionId} ICE state: ${iceState}`);
       this.recovery.iceStateChanged(link);
     };
@@ -272,7 +275,7 @@ export class P2pMeshTransport implements VoiceTransport {
     pc.onconnectionstatechange = () => {
       if (!this.isCurrent(link)) return;
       const state = pc.connectionState;
-      clientLog.info('WEBRTC', `Peer ${peerSessionId} connection state: ${state}`);
+      this.host.env.log.info('WEBRTC', `Peer ${peerSessionId} connection state: ${state}`);
       console.log(`[WebRTC] Peer ${peerSessionId} state: ${state}`);
       this.recovery.connectionStateChanged(link);
       if (state !== 'connected') return;
@@ -330,7 +333,7 @@ export class P2pMeshTransport implements VoiceTransport {
     } catch (err) {
       // Nothing reached the peer: keep the change owed for the next offer.
       if (isCurrent()) link.negotiationNeeded = true;
-      clientLog.error('WEBRTC', `Error sending offer to ${link.peerSessionId}`, {
+      this.host.env.log.error('WEBRTC', `Error sending offer to ${link.peerSessionId}`, {
         error: err instanceof Error ? err.message : String(err),
       });
       console.error(`[WebRTC] Error sending offer to ${link.peerSessionId}:`, err);
@@ -417,7 +420,7 @@ export class P2pMeshTransport implements VoiceTransport {
       // Follow-up offers must run outside the incoming-description queue.
       await this.renegotiateIfNeeded(peer);
     } catch (error) {
-      clientLog.error('WEBRTC', `Could not finish negotiation with ${fromSessionId}`, {
+      this.host.env.log.error('WEBRTC', `Could not finish negotiation with ${fromSessionId}`, {
         signalType, error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -454,7 +457,7 @@ export class P2pMeshTransport implements VoiceTransport {
     // An answer already on its way through the queue may still settle the collision.
     await this.runTask(link, async () => {});
     if (!offer || link.heldOffer !== offer || !this.isCurrent(link) || !this.host.isPeerInCall(link.peerSessionId)) return;
-    clientLog.warn('WEBRTC', `No answer from ${link.peerSessionId} to our offer; taking theirs instead`);
+    this.host.env.log.warn('WEBRTC', `No answer from ${link.peerSessionId} to our offer; taking theirs instead`);
     if (!this.isFromRebuiltConnection(link, offer)) {
       await this.negotiate(link, offer, true);
       return;
@@ -551,7 +554,7 @@ export class P2pMeshTransport implements VoiceTransport {
         else this.queueCandidate(link, candidate);
       }
     } catch (err) {
-      clientLog.error('WEBRTC', `Signal handling error from ${fromSessionId}`, {
+      this.host.env.log.error('WEBRTC', `Signal handling error from ${fromSessionId}`, {
         signalType,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -568,7 +571,7 @@ export class P2pMeshTransport implements VoiceTransport {
     }
     if (link.candidatesDropped) return;
     link.candidatesDropped = true;
-    clientLog.warn('WEBRTC', `Dropping ICE candidates from ${link.peerSessionId}: `
+    this.host.env.log.warn('WEBRTC', `Dropping ICE candidates from ${link.peerSessionId}: `
       + `${P2pMeshTransport.MAX_PENDING_ICE_CANDIDATES} are already waiting for a description`);
   }
 
@@ -591,7 +594,7 @@ export class P2pMeshTransport implements VoiceTransport {
       await link.pc.addIceCandidate(candidate);
     } catch (error) {
       if (link.ignoreOffer || !this.isCurrent(link)) return;
-      clientLog.warn('WEBRTC', `Could not apply an ICE candidate from ${link.peerSessionId}`, {
+      this.host.env.log.warn('WEBRTC', `Could not apply an ICE candidate from ${link.peerSessionId}`, {
         type: /\btyp (\S+)/.exec(candidate.candidate ?? '')?.[1] ?? null,
         sdpMid: candidate.sdpMid ?? null,
         error: error instanceof Error ? error.message : String(error),
@@ -646,7 +649,7 @@ export class P2pMeshTransport implements VoiceTransport {
       await primary.sender.replaceTrack(link.receiveOnly ? null : this.host.microphone());
       if (this.isCurrent(link)) await this.renegotiateIfNeeded(link);
     }).catch((error: unknown) => {
-      clientLog.error('WEBRTC', 'Could not apply bot microphone reception permission', { error: String(error) });
+      this.host.env.log.error('WEBRTC', 'Could not apply bot microphone reception permission', { error: String(error) });
       if (this.isCurrent(link)) this.host.removePeer(peerSessionId);
     });
   }
@@ -725,7 +728,7 @@ export class P2pMeshTransport implements VoiceTransport {
         await this.attachCamera(link, track);
       } catch (error) {
         if (!this.isCurrent(link)) continue;
-        clientLog.warn('VIDEO', `Could not update the camera for peer ${link.peerSessionId}`, {
+        this.host.env.log.warn('VIDEO', `Could not update the camera for peer ${link.peerSessionId}`, {
           error: error instanceof Error ? error.message : String(error),
         });
         failures.push(error);
@@ -760,7 +763,7 @@ export class P2pMeshTransport implements VoiceTransport {
       if (sender?.track === track && link.pc.connectionState !== 'closed') await sender.replaceTrack(null);
     }));
     if (cleanup.some((result) => result.status === 'rejected')) {
-      clientLog.error('VIDEO', 'Could not detach every failed camera sender');
+      this.host.env.log.error('VIDEO', 'Could not detach every failed camera sender');
     }
   }
 
@@ -791,7 +794,7 @@ export class P2pMeshTransport implements VoiceTransport {
             isCurrent() && this.isCurrent(link) && !!sender.track && applyMediaEncodingPolicy(params, policy));
         } catch (error) {
           if (this.isCurrent(link) && sender.track?.readyState === 'live') {
-            clientLog.warn('WEBRTC', 'Could not apply sender quality parameters', {
+            this.host.env.log.warn('WEBRTC', 'Could not apply sender quality parameters', {
               peer: link.peerSessionId, error: error instanceof Error ? error.message : String(error),
             });
           }
@@ -830,7 +833,7 @@ export class P2pMeshTransport implements VoiceTransport {
       stats = await link.pc.getStats();
     } catch (error) {
       if (this.isCurrent(link)) {
-        clientLog.warn('WEBRTC', `Failed to read the route of peer ${peerSessionId}`, {
+        this.host.env.log.warn('WEBRTC', `Failed to read the route of peer ${peerSessionId}`, {
           error: error instanceof Error ? error.message : String(error),
         });
       }
@@ -843,7 +846,7 @@ export class P2pMeshTransport implements VoiceTransport {
     if ((route.local || route.remote) && link.isRelayed !== route.relayed) {
       link.isRelayed = route.relayed;
       this.host.participants().setPeerRelayed(peerSessionId, route.relayed);
-      clientLog.info(
+      this.host.env.log.info(
         'WEBRTC',
         route.relayed
           ? `Peer ${peerSessionId} is going through the TURN relay`

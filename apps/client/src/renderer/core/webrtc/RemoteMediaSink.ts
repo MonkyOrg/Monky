@@ -1,15 +1,5 @@
+import type { AudioLevelReceiver, RemoteMediaKind, RemoteMediaTarget, RemoteTrack } from '@monky/client-core';
 import type { ParticipantManager } from '../ParticipantManager';
-import type { AudioLevelReceiver } from './RemoteVadMonitor';
-
-export type RemoteMediaKind = 'mic' | 'camera';
-
-export interface RemoteTrack {
-  readonly peerSessionId: string;
-  readonly kind: RemoteMediaKind;
-  readonly track: MediaStreamTrack;
-  /** Receiver of a microphone, read for its voice activity while no playback graph exists. */
-  readonly receiver?: () => AudioLevelReceiver | null | undefined;
-}
 
 interface Delivered {
   readonly track: MediaStreamTrack;
@@ -47,7 +37,7 @@ export interface RemoteVoiceActivity {
  * Every track gets a stream of its own, kept while the track lasts, so a view
  * sees a new object only when the media really changed.
  */
-export class RemoteMediaSink {
+export class RemoteMediaSink implements RemoteMediaTarget {
   private readonly microphones = new Map<string, Delivered>();
   private readonly cameras = new Map<string, Delivered>();
 

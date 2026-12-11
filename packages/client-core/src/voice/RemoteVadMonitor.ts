@@ -1,12 +1,8 @@
-import type { ParticipantManager } from '../ParticipantManager';
+import type { ParticipantManager } from '../state/ParticipantManager';
+import type { AudioLevelReceiver } from './remoteMedia';
 
 /** RFC 6464 reserves -127 dBov for silence; do not mistake numerical decoder residue for sound. */
 const SILENT_AUDIO_LEVEL = 10 ** (-127 / 20);
-
-export interface AudioLevelReceiver {
-  readonly track: Pick<MediaStreamTrack, 'readyState'>;
-  getStats(): Promise<RTCStatsReport>;
-}
 
 /**
  * Samples each decoded microphone without allocating per tick. Receiver stats

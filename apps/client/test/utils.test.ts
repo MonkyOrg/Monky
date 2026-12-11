@@ -805,7 +805,7 @@ function runTests() {
 
   // Priorização de codecs da câmera por transporte (#835)
   console.log('\n--- Testando priorização de codecs de vídeo WebRTC ---');
-  const { sortVideoCodecs } = require('../src/renderer/core/webrtc/codecPreferences');
+  const { sortVideoCodecs } = require('@monky/client-core');
 
   const mockCodecs = [
     { mimeType: 'video/H264', clockRate: 90000 },
@@ -861,7 +861,7 @@ function runTests() {
   legacyCodecStore.save();
   assert(!('preferredVideoCodec' in JSON.parse(storageMap.get('monky_settings')!)),
     'A preferência de codec da câmera sem UI some das configurações salvas');
-  const { getPrioritizedVideoCodecs } = require('../src/renderer/core/webrtc/codecPreferences');
+  const { getPrioritizedVideoCodecs } = require('@monky/client-core');
   const fakeCapabilities = { codecs: mockCodecs.map(codec => ({ ...codec })) };
   const runtime = ['RTCRtpSender', 'RTCRtpReceiver'].map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const);
   for (const [name] of runtime) {
@@ -904,7 +904,8 @@ function runTests() {
 
   // Testar SfuClientEngine
   console.log('\n--- Testando SfuClientEngine ---');
-  const { SfuClientEngine } = require('../src/renderer/core/webrtc/SfuClientEngine');
+  const { SfuClientEngine } = require('@monky/client-core');
+  const { rendererVoiceEnv } = require('../src/renderer/core/webrtc/voiceEnv');
   const mockSignalClient = {
     sendRequest: async (type: string, payload: any) => ({ success: true }),
     send: (type: string, payload: any) => {},
@@ -916,7 +917,7 @@ function runTests() {
     onConsumerClosed: () => {},
     onConnectionFailed: () => { connectionFailedCalled = true; },
     onConnected: () => {},
-  });
+  }, rendererVoiceEnv);
   assert(typeof sfuEngine.join === 'function', 'SfuClientEngine possui método join');
   assert(typeof sfuEngine.produceMic === 'function', 'SfuClientEngine possui método produceMic');
   assert(typeof sfuEngine.produceCamera === 'function', 'SfuClientEngine possui método produceCamera');

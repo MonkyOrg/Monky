@@ -1,7 +1,6 @@
-import type { NetworkClient } from '../../NetworkClient';
-import type { ParticipantManager } from '../../ParticipantManager';
-import { appEvents } from '../../EventBus';
-import { clientLog } from '../../ClientLogService';
+import type { ProtocolClient } from '../../connection/ProtocolClient';
+import type { ParticipantManager } from '../../state/ParticipantManager';
+import type { VoiceEnv } from '../env';
 import { RtcDiagnosticsCollector } from '../RtcDiagnosticsCollector';
 import { clearLinkTimers, waitForStable, type PeerLink } from './PeerLink';
 
@@ -16,7 +15,8 @@ export interface P2pRecoveryHost {
   participants(): ParticipantManager;
   channelId(): string | null;
   selfSessionId(): string;
-  client(): NetworkClient;
+  client(): ProtocolClient;
+  readonly env: VoiceEnv;
 }
 
 /**
@@ -73,7 +73,7 @@ export class P2pRecovery {
       const state = link.pc.connectionState;
       const iceState = link.pc.iceConnectionState;
       if (state !== 'connected' && state !== 'closed') {
-        clientLog.warn('WEBRTC', `Watchdog timeout (${timeoutMs}ms) for peer ${link.peerSessionId}`, { state, iceState });
+        this.host.env.log.warn('WEBRTC', `Watchdog timeout (${timeoutMs}ms) for peer ${link.peerSessionId}`, { state, iceState });
         console.warn(
           `[WebRTC] Watchdog timeout (${timeoutMs}ms) for peer ${link.peerSessionId} (state=${state}, iceState=${iceState}). Triggering recovery.`
         );
@@ -93,7 +93,7 @@ export class P2pRecovery {
     } else if (iceState === 'failed') {
       clearLinkTimers(link);
       console.warn(`[WebRTC] Peer ${link.peerSessionId} ICE state failed. Recovering immediately.`);
-      clientLog.error('WEBRTC', `ICE state failed for peer ${link.peerSessionId}`);
+      this.host.env.log.error('WEBRTC', `ICE state failed for peer ${link.peerSessionId}`);
       this.reportIfNeverConnected(link);
       this.recover(link, 'ice_failed');
     }
@@ -111,11 +111,11 @@ export class P2pRecovery {
       this.markReachable(peerSessionId);
     } else if (state === 'failed') {
       clearLinkTimers(link);
-      appEvents.emit('remote.peer_degraded', { sessionId: peerSessionId });
+      this.host.env.events.emit('remote.peer_degraded', { sessionId: peerSessionId });
       this.reportIfNeverConnected(link);
       this.recover(link, 'connection_failed');
     } else if (state === 'disconnected') {
-      appEvents.emit('remote.peer_degraded', { sessionId: peerSessionId });
+      this.host.env.events.emit('remote.peer_degraded', { sessionId: peerSessionId });
       this.graceThenRecover(link, 'connection_disconnected', () => link.pc.connectionState === 'disconnected');
     }
   }
@@ -135,7 +135,7 @@ export class P2pRecovery {
   }
 
   private recover(link: PeerLink, reason: string): void {
-    clientLog.warn('WEBRTC', `Recovery triggered for peer ${link.peerSessionId}`, {
+    this.host.env.log.warn('WEBRTC', `Recovery triggered for peer ${link.peerSessionId}`, {
       reason,
       iceRestartAttempts: link.iceRestartAttempts,
       connectionState: link.pc.connectionState,
@@ -155,7 +155,7 @@ export class P2pRecovery {
     if (link.isRecovering || link.pc.connectionState === 'closed') return;
     link.isRecovering = true;
     link.iceRestartAttempts++;
-    clientLog.warn('WEBRTC', `ICE restart #${link.iceRestartAttempts} for peer ${link.peerSessionId}`, { reason });
+    this.host.env.log.warn('WEBRTC', `ICE restart #${link.iceRestartAttempts} for peer ${link.peerSessionId}`, { reason });
     console.log(
       `[WebRTC] Attempting ICE restart #${link.iceRestartAttempts} for peer ${link.peerSessionId} (reason: ${reason})`
     );
@@ -168,7 +168,7 @@ export class P2pRecovery {
       await this.host.sendOffer(link, true);
       this.watch(link, 10000);
     } catch (err) {
-      clientLog.error('WEBRTC', `ICE restart failed for ${link.peerSessionId}`, {
+      this.host.env.log.error('WEBRTC', `ICE restart failed for ${link.peerSessionId}`, {
         error: err instanceof Error ? err.message : String(err),
       });
       console.warn(`[WebRTC] ICE restart failed for ${link.peerSessionId}:`, err);
@@ -183,13 +183,13 @@ export class P2pRecovery {
     const attempts = (existing?.reconnectAttempts || 0) + 1;
 
     if (attempts > 3) {
-      clientLog.error('WEBRTC', `Max hard reconnect attempts (3) reached for peer ${peerSessionId} — giving up`);
+      this.host.env.log.error('WEBRTC', `Max hard reconnect attempts (3) reached for peer ${peerSessionId} — giving up`);
       console.warn(`[WebRTC] Max hard reconnect attempts reached for peer ${peerSessionId}. Aborting recovery.`);
       this.markFailed(peerSessionId, existing);
       return;
     }
 
-    clientLog.warn('WEBRTC', `Hard reconnect #${attempts} for peer ${peerSessionId}`);
+    this.host.env.log.warn('WEBRTC', `Hard reconnect #${attempts} for peer ${peerSessionId}`);
     console.log(`[WebRTC] Performing Hard Reconnect #${attempts} for peer ${peerSessionId}...`);
     if (existing) this.host.retire(existing);
 
@@ -248,7 +248,7 @@ export class P2pRecovery {
    */
   private markFailed(peerSessionId: string, link: PeerLink | undefined): void {
     if (this.failedPeers.has(peerSessionId)) return;
-    clientLog.error('WEBRTC', `Peer ${peerSessionId} marked as unreachable`, {
+    this.host.env.log.error('WEBRTC', `Peer ${peerSessionId} marked as unreachable`, {
       connectionState: link?.pc.connectionState,
       iceState: link?.pc.iceConnectionState,
       iceRestartAttempts: link?.iceRestartAttempts,
@@ -260,7 +260,7 @@ export class P2pRecovery {
     participants.setPeerConnecting(peerSessionId, false);
     participants.setPeerConnectionFailed(peerSessionId, true);
     void this.diagnostics.sendDiagnosticsReport(peerSessionId, link, this.host.client());
-    appEvents.emit('remote.peer_failed', { sessionId: peerSessionId });
+    this.host.env.events.emit('remote.peer_failed', { sessionId: peerSessionId });
   }
 
   /**
@@ -281,7 +281,7 @@ export class P2pRecovery {
     this.clearFailureCountdown(peerSessionId);
     if (!this.failedPeers.delete(peerSessionId)) return;
     this.host.participants().setPeerConnectionFailed(peerSessionId, false);
-    appEvents.emit('remote.peer_recovered', { sessionId: peerSessionId });
+    this.host.env.events.emit('remote.peer_recovered', { sessionId: peerSessionId });
   }
 
   /**

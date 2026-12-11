@@ -7,7 +7,8 @@ import { NetworkClient } from '../src/renderer/core/NetworkClient';
 import { ParticipantManager } from '../src/renderer/core/ParticipantManager';
 import { sessionManager } from '../src/renderer/core/SessionManager';
 import { WebRtcManager } from '../src/renderer/core/WebRtcManager';
-import { SfuClientEngine } from '../src/renderer/core/webrtc/SfuClientEngine';
+import { SfuClientEngine } from '@monky/client-core';
+import { rendererVoiceEnv } from '../src/renderer/core/webrtc/voiceEnv';
 import { RemoteMediaRouter } from '../src/renderer/core/webrtc/RemoteMediaRouter';
 import { VoiceStore, voiceStore } from '../src/renderer/stores/voiceStore';
 
@@ -379,7 +380,7 @@ test('the call SFU consumes microphones and cameras, never screen producers', as
     onHealthChanged() {}, onRoster() {}, onConsumerClosed() {},
     onConsumerTrack: event => delivered.push(`${event.mediaType}:${event.producerId}`),
     onConnectionFailed: reason => { throw new Error(reason); }, onConnected() {},
-  });
+  }, rendererVoiceEnv);
   t.mock.method(client, 'send', () => {});
   const nativeScreen = {
     sourceInstanceId: '2f4e6a8c-1b3d-4f5a-8c7e-9d0b1a2c3e4f', pipelineId: '6e5d4c3b-2a19-4f8e-9d7c-6b5a4e3d2c1b',

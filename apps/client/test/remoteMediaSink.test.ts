@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { ParticipantManager } from '../src/renderer/core/ParticipantManager';
-import {
-  RemoteMediaSink, type RemoteAudioPlayback, type RemoteTrack, type RemoteVoiceActivity,
-} from '../src/renderer/core/webrtc/RemoteMediaSink';
-import type { AudioLevelReceiver } from '../src/renderer/core/webrtc/RemoteVadMonitor';
+import type { AudioLevelReceiver, RemoteTrack } from '@monky/client-core';
+import { RemoteMediaSink, type RemoteAudioPlayback, type RemoteVoiceActivity } from '../src/renderer/core/webrtc/RemoteMediaSink';
 
 function track(id: string, kind: 'audio' | 'video'): MediaStreamTrack {
   let state: MediaStreamTrackState = 'live';

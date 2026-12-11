@@ -23,7 +23,8 @@ function code(text: string): string {
 }
 
 const IMPORT = /from\s+'([^']+)'|import\(\s*'([^']+)'\s*\)|require\(\s*'([^']+)'\s*\)/g;
-const ALLOWED_PACKAGES = new Set(['@monky/shared']);
+// mediasoup-client is plain JavaScript over WebRTC: it runs in the browser and in React Native alike.
+const ALLOWED_PACKAGES = new Set(['@monky/shared', 'mediasoup-client']);
 const BROWSER_ONLY = /\b(window|document|localStorage|sessionStorage|navigator|indexedDB|HTMLElement|AudioContext|matchMedia)\b/;
 
 test('the core runs where there is no DOM, Electron or Node: desktop, browser and phone alike', () => {

@@ -3,7 +3,7 @@ import {
   RtcCandidateInfo,
   RtcDiagnosticsReportPayload,
 } from '@monky/shared';
-import type { NetworkClient } from '../NetworkClient';
+import type { ProtocolClient } from '../connection/ProtocolClient';
 import type { PeerLink } from './p2p/PeerLink';
 import { diagnosticCandidateRoute, type CandidateEndpoint } from './rtcStats';
 
@@ -25,7 +25,7 @@ export class RtcDiagnosticsCollector {
   public async sendDiagnosticsReport(
     peerSessionId: string,
     session: PeerLink | undefined,
-    signalClient: NetworkClient
+    signalClient: ProtocolClient
   ): Promise<void> {
     let localCandidate: RtcCandidateInfo | null = null;
     let remoteCandidate: RtcCandidateInfo | null = null;

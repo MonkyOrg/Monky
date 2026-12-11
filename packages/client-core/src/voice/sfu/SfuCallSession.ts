@@ -1,18 +1,26 @@
-import type { QualityPresetType, QualityProfile } from '@monky/shared';
-import type { NetworkClient } from '../../NetworkClient';
-import type { ParticipantManager } from '../../ParticipantManager';
-import { appEvents } from '../../EventBus';
-import { clientLog } from '../../ClientLogService';
-import { voiceStore } from '../../../stores/voiceStore';
-import type { RemoteMediaSink } from '../RemoteMediaSink';
+import type { QualityPresetType, QualityProfile, VoiceConnectionHealth } from '@monky/shared';
+import type { ProtocolClient } from '../../connection/ProtocolClient';
+import type { ParticipantManager } from '../../state/ParticipantManager';
+import type { VoiceEnv } from '../env';
+import type { RemoteMediaTarget } from '../remoteMedia';
 import { SfuClientEngine } from '../SfuClientEngine';
 import type { MicrophoneChange, Rollback, VoiceTransport } from '../VoiceTransport';
 import type { CallStatsSample } from '../voiceQuality';
 
+/** The call's state the SFU reads and reports on: the desktop's voice store, the phone's call. */
+export interface SfuVoiceState {
+  channelId(): string | null;
+  /** Speak is denied in the room: the microphone stays unpublished until it is allowed. */
+  permissionMuted(): boolean;
+  isReconnecting(): boolean;
+  setReconnecting(reconnecting: boolean): void;
+  setConnectionHealth(health: VoiceConnectionHealth): void;
+}
+
 /** What the SFU session needs from the call it carries. */
 export interface SfuCallHost {
   /** Signalling of the call (#400). */
-  client(): NetworkClient;
+  client(): ProtocolClient;
   selfSessionId(): string;
   /** The server hosting the call is configured for the SFU. */
   isSfuMode(): boolean;
@@ -22,7 +30,10 @@ export interface SfuCallHost {
   /** What the call publishes. */
   microphone(): MediaStreamTrack | null;
   camera(): MediaStreamTrack | null;
-  readonly media: RemoteMediaSink;
+  readonly media: RemoteMediaTarget;
+  readonly voice: SfuVoiceState;
+  /** Where the session logs and reports. */
+  readonly env: VoiceEnv;
   /** The room's roster changed: the screen sources follow it. */
   rosterChanged(): void;
   /** The microphone track ended under the call, which carries on listen-only (R-VOICE-12). */
@@ -93,9 +104,9 @@ export class SfuCallSession implements VoiceTransport {
       () => host.client(),
       () => host.selfSessionId(),
       {
-        onHealthChanged: (health) => voiceStore.setConnectionHealth(health),
+        onHealthChanged: (health) => host.voice.setConnectionHealth(health),
         onRoster: (channelId, participants) => {
-          if (voiceStore.currentVoiceChannelId !== channelId) return;
+          if (this.host.voice.channelId() !== channelId) return;
           host.participants().reconcileVoiceChannel(channelId, participants);
           host.rosterChanged();
         },
@@ -110,6 +121,7 @@ export class SfuCallSession implements VoiceTransport {
         onConnectionFailed: (reason) => this.connectionFailed(reason),
         onConnected: () => this.connected(),
       },
+      host.env,
     );
   }
 
@@ -151,7 +163,7 @@ export class SfuCallSession implements VoiceTransport {
    * undoes itself instead.
    */
   private join(): Promise<void> {
-    const channelId = voiceStore.currentVoiceChannelId;
+    const channelId = this.host.voice.channelId();
     if (!channelId || !this.host.isSfuMode() || this.host.isSuspended()
       || this.host.client().getStatus() !== 'CONNECTED') return Promise.resolve();
     // Two joins in flight interleave their assignments inside the engine and
@@ -197,7 +209,7 @@ export class SfuCallSession implements VoiceTransport {
       }
       // Speak denied: stay in the call listening; publish once it is allowed.
       const microphone = this.host.microphone();
-      if (microphone && !voiceStore.permissionMuted) {
+      if (microphone && !this.host.voice.permissionMuted()) {
         const producer = await this.engine.produceMic(microphone);
         if (this.isJoinStale(epoch, channelId)) return;
         if (!producer && microphone.readyState !== 'live') {
@@ -231,7 +243,7 @@ export class SfuCallSession implements VoiceTransport {
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      clientLog.error('SFU', 'SFU join threw', { error: message });
+      this.host.env.log.error('SFU', 'SFU join threw', { error: message });
       // Without this the ladder would end here: the throw is what the retry
       // exists for, and nothing else would schedule the next attempt.
       if (!this.isJoinStale(epoch, channelId)) {
@@ -256,7 +268,7 @@ export class SfuCallSession implements VoiceTransport {
   private isJoinStale(epoch: number, channelId: string): boolean {
     return (
       this.epoch !== epoch ||
-      voiceStore.currentVoiceChannelId !== channelId ||
+      this.host.voice.channelId() !== channelId ||
       this.host.isSuspended() ||
       this.host.client().getStatus() !== 'CONNECTED' ||
       !this.host.isSfuMode()
@@ -274,7 +286,7 @@ export class SfuCallSession implements VoiceTransport {
    * about what is happening.
    */
   private connectionFailed(reason: string): void {
-    if (!this.host.isSfuMode() || !voiceStore.currentVoiceChannelId || this.host.isSuspended()
+    if (!this.host.isSfuMode() || !this.host.voice.channelId() || this.host.isSuspended()
       || this.host.client().getStatus() !== 'CONNECTED') return;
     // Send and recv transports usually fail together; one ladder covers both.
     if (this.reconnectTimer) return;
@@ -283,12 +295,12 @@ export class SfuCallSession implements VoiceTransport {
     const attempt = this.attempts;
     const delay = Math.min(SfuCallSession.RECONNECT_MAX_DELAY_MS, 1000 * Math.pow(2, attempt - 1));
 
-    clientLog.warn('SFU', `SFU connection failed — rejoin #${attempt} in ${delay}ms`, { reason });
+    this.host.env.log.warn('SFU', `SFU connection failed — rejoin #${attempt} in ${delay}ms`, { reason });
     console.warn(`[SFU] Connection failed (${reason}). Rejoin #${attempt} in ${delay}ms.`);
-    voiceStore.setReconnecting(true);
+    this.host.voice.setReconnecting(true);
 
     if (attempt === SfuCallSession.RECONNECT_WARN_AFTER) {
-      appEvents.emit('sfu.reconnecting', { reason });
+      this.host.env.events.emit('sfu.reconnecting', { reason });
     }
 
     this.reconnectTimer = setTimeout(() => {
@@ -299,7 +311,7 @@ export class SfuCallSession implements VoiceTransport {
 
   /** Tears the session down and builds it again from scratch. */
   private async rejoin(): Promise<void> {
-    if (!voiceStore.currentVoiceChannelId || !this.host.isSfuMode() || this.host.isSuspended()
+    if (!this.host.voice.channelId() || !this.host.isSfuMode() || this.host.isSuspended()
       || this.host.client().getStatus() !== 'CONNECTED') return;
     // A join from an earlier rung is still running. Cutting it off here would
     // leave nobody to schedule the next one, so let it finish and take the
@@ -317,7 +329,7 @@ export class SfuCallSession implements VoiceTransport {
 
   /** Closes the ladder once media is flowing again. */
   private connected(): void {
-    if (!voiceStore.currentVoiceChannelId || this.host.isSuspended()
+    if (!this.host.voice.channelId() || this.host.isSuspended()
       || this.host.client().getStatus() !== 'CONNECTED') return;
     this.host.mediaFlowing();
     if (this.reconnectTimer) {
@@ -328,10 +340,10 @@ export class SfuCallSession implements VoiceTransport {
     this.attempts = 0;
     // The engine already reported the health; this only clears a recovery
     // flag, and must not turn an `idle` call into a connected one.
-    if (voiceStore.isReconnecting) voiceStore.setReconnecting(false);
+    if (this.host.voice.isReconnecting()) this.host.voice.setReconnecting(false);
     if (wasRecovering) {
-      clientLog.info('SFU', 'SFU connection restored');
-      appEvents.emit('sfu.reconnected');
+      this.host.env.log.info('SFU', 'SFU connection restored');
+      this.host.env.events.emit('sfu.reconnected');
     }
   }
 
@@ -367,7 +379,7 @@ export class SfuCallSession implements VoiceTransport {
   /** Publishes the microphone that was withheld while Speak was denied. */
   public async syncMicrophonePublication(): Promise<void> {
     const track = this.host.microphone();
-    if (!this.host.isSfuMode() || this.host.isSuspended() || this.joining || voiceStore.permissionMuted ||
+    if (!this.host.isSfuMode() || this.host.isSuspended() || this.joining || this.host.voice.permissionMuted() ||
         !track || track.readyState !== 'live' || !this.engine.isReady() || this.engine.hasMicrophonePublication()) return;
     await this.engine.produceMic(track);
   }
@@ -379,7 +391,7 @@ export class SfuCallSession implements VoiceTransport {
   public async setMicrophone(track: MediaStreamTrack | null): Promise<void> {
     if (!this.engine.isReady()) {
       await this.ensureJoined();
-    } else if (track && !voiceStore.permissionMuted) {
+    } else if (track && !this.host.voice.permissionMuted()) {
       await this.engine.produceMic(track);
     } else {
       this.engine.closeProducer('mic');
@@ -387,7 +399,7 @@ export class SfuCallSession implements VoiceTransport {
   }
 
   public async replaceMicrophone({ track, previous, ensureCurrent, sameSession }: MicrophoneChange): Promise<Rollback> {
-    if (!this.engine.hasMicrophonePublication() && voiceStore.permissionMuted) {
+    if (!this.engine.hasMicrophonePublication() && this.host.voice.permissionMuted()) {
       // Speak is denied: nothing is published, so the track is swapped locally
       // and published once the permission returns.
       return async () => {};

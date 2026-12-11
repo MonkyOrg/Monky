@@ -24,10 +24,9 @@ import {
   SfuRouterRtpCapabilitiesPayload,
   SfuWebRtcTransportCreatedPayload,
 } from '@monky/shared';
-import { NetworkClient, ProtocolRequestError } from '../NetworkClient';
-import { clientLog } from '../ClientLogService';
-import { appEvents } from '../EventBus';
-import { currentEventOrigin } from '../sessionRouting';
+import type { ProtocolClient } from '../connection/ProtocolClient';
+import { ProtocolRequestError } from '../errors';
+import type { VoiceEnv } from './env';
 import { sortVideoCodecs } from './codecPreferences';
 import { applyMediaEncodingPolicy, getMediaEncodingPolicy, type OutboundMediaKind } from './mediaEncodingPolicy';
 import { updateRtpSenderParameters } from './rtpSenderParameters';
@@ -68,9 +67,9 @@ export interface SfuClientEngineCallbacks {
 }
 
 export class SfuClientEngine {
-  private getClient: () => NetworkClient;
+  private getClient: () => ProtocolClient;
   private getMySessionId: () => string | undefined;
-  private joinedClient: NetworkClient | null = null;
+  private joinedClient: ProtocolClient | null = null;
   private device: mediasoupClient.Device | null = null;
   private sendTransport: mediasoupTypes.Transport | null = null;
   private recvTransport: mediasoupTypes.Transport | null = null;
@@ -111,15 +110,16 @@ export class SfuClientEngine {
   private publicationSettled = false;
 
   constructor(
-    getClient: () => NetworkClient,
+    getClient: () => ProtocolClient,
     getMySessionId: () => string | undefined,
-    private callbacks: SfuClientEngineCallbacks
+    private callbacks: SfuClientEngineCallbacks,
+    private readonly env: VoiceEnv,
   ) {
     this.getClient = getClient;
     this.getMySessionId = getMySessionId;
   }
 
-  private get client(): NetworkClient {
+  private get client(): ProtocolClient {
     return this.joinedClient ?? this.getClient();
   }
 
@@ -136,7 +136,7 @@ export class SfuClientEngine {
       if (!address || !protocol || port === undefined) return { invalid: true };
       return { address, protocol, port };
     });
-    clientLog.info('SFU', `${direction} transport created; ICE connectivity is not confirmed`, {
+    this.env.log.info('SFU', `${direction} transport created; ICE connectivity is not confirmed`, {
       transportId: transport.id, candidates,
     });
   }
@@ -155,7 +155,7 @@ export class SfuClientEngine {
 
     try {
       console.log(`[SFU Client] Joining SFU room for channel ${channelId}...`);
-      clientLog.info('SFU', `Joining SFU room for channel ${channelId}`);
+      this.env.log.info('SFU', `Joining SFU room for channel ${channelId}`);
 
       // 1. Get router RTP capabilities
       const routerCapsResp = await client.sendRequest<RouterCapabilitiesResponse>(
@@ -219,7 +219,7 @@ export class SfuClientEngine {
           })
           .catch((err) => {
             console.error('[SFU Client] Send transport connect error:', err);
-            clientLog.error('SFU', 'Send transport connect error', { error: err?.message });
+            this.env.log.error('SFU', 'Send transport connect error', { error: err?.message });
             errback(err);
           });
       });
@@ -247,7 +247,7 @@ export class SfuClientEngine {
           })
           .catch((err) => {
             console.error('[SFU Client] Send transport produce error:', err);
-            clientLog.error('SFU', 'Send transport produce error', { error: err?.message });
+            this.env.log.error('SFU', 'Send transport produce error', { error: err?.message });
             errback(err);
           });
       });
@@ -255,7 +255,7 @@ export class SfuClientEngine {
       sendTransport.on('connectionstatechange', (state) => {
         if (!isCurrent()) return;
         console.log(`[SFU Client] Send transport connectionState changed: ${state}`);
-        clientLog.info('SFU', `Send transport state: ${state}`);
+        this.env.log.info('SFU', `Send transport state: ${state}`);
         this.sendTransportState = state;
         this.notifyIfHealthy();
       });
@@ -296,7 +296,7 @@ export class SfuClientEngine {
           })
           .catch((err) => {
             console.error('[SFU Client] Recv transport connect error:', err);
-            clientLog.error('SFU', 'Recv transport connect error', { error: err?.message });
+            this.env.log.error('SFU', 'Recv transport connect error', { error: err?.message });
             errback(err);
           });
       });
@@ -304,7 +304,7 @@ export class SfuClientEngine {
       recvTransport.on('connectionstatechange', (state) => {
         if (!isCurrent()) return;
         console.log(`[SFU Client] Recv transport connectionState changed: ${state}`);
-        clientLog.info('SFU', `Recv transport state: ${state}`);
+        this.env.log.info('SFU', `Recv transport state: ${state}`);
         this.recvTransportState = state;
         this.notifyIfHealthy();
       });
@@ -332,7 +332,7 @@ export class SfuClientEngine {
         }
       } catch (err: any) {
         console.warn('[SFU Client] Failed to fetch existing producers in channel:', err);
-        clientLog.warn('SFU', 'Failed to fetch existing producers in channel', { error: err?.message });
+        this.env.log.warn('SFU', 'Failed to fetch existing producers in channel', { error: err?.message });
         throw err;
       }
       if (!isCurrent()) return false;
@@ -340,19 +340,19 @@ export class SfuClientEngine {
       this.isInitialized = true;
       this.isConnecting = false;
       console.log(`[SFU Client] Successfully joined and initialized SFU for channel ${channelId}`);
-      clientLog.info('SFU', `Signaling ready for SFU channel ${channelId}; waiting for media transport`);
+      this.env.log.info('SFU', `Signaling ready for SFU channel ${channelId}; waiting for media transport`);
       return true;
     } catch (err: any) {
       if (!isCurrent()) return false;
       console.error('[SFU Client] Error joining SFU channel:', err);
-      clientLog.error('SFU', 'Error joining SFU channel', { error: err?.message });
+      this.env.log.error('SFU', 'Error joining SFU channel', { error: err?.message });
       this.leave();
       return false;
     }
   }
 
   private subscribeNetworkEvents(client = this.client): void {
-    const isOrigin = () => !currentEventOrigin() || currentEventOrigin() === client.sessionKey;
+    const isOrigin = () => this.env.fromClient(client);
     const handleNewProducer = (payload: SfuNewProducerPayload) => {
       if (!isOrigin() || payload.channelId !== this.channelId) return;
       void this.consumeRemoteProducer(payload);
@@ -363,13 +363,10 @@ export class SfuClientEngine {
       this.handleRemoteProducerClosed(payload.producerId);
     };
 
-    appEvents.on(`message.${MessageType.SFU_NEW_PRODUCER}`, handleNewProducer);
-    appEvents.on(`message.${MessageType.SFU_PRODUCER_CLOSED}`, handleProducerClosed);
-
-    this.unsubscribeEvents.push(() => {
-      appEvents.off(`message.${MessageType.SFU_NEW_PRODUCER}`, handleNewProducer);
-      appEvents.off(`message.${MessageType.SFU_PRODUCER_CLOSED}`, handleProducerClosed);
-    });
+    this.unsubscribeEvents.push(
+      this.env.events.on(`message.${MessageType.SFU_NEW_PRODUCER}`, handleNewProducer),
+      this.env.events.on(`message.${MessageType.SFU_PRODUCER_CLOSED}`, handleProducerClosed),
+    );
   }
 
   public canProduceKind(kind: 'audio' | 'video'): boolean {
@@ -437,7 +434,7 @@ export class SfuClientEngine {
     // Reported as a transport failure, it sent the call into a rejoin whose
     // every rung published the same dead track again (R-VOICE-12).
     if (track.readyState !== 'live') {
-      clientLog.warn('SFU', 'The microphone track ended before publication; the call stays listen-only');
+      this.env.log.warn('SFU', 'The microphone track ended before publication; the call stays listen-only');
       this.notifyIfHealthy();
       return null;
     }
@@ -472,7 +469,7 @@ export class SfuClientEngine {
         if (this.producers.get('mic') === current) this.producers.delete('mic');
       });
       console.log(`[SFU Client] Produced mic audio track ${track.id} with producerId ${producer.id}`);
-      clientLog.info('SFU', `Produced mic audio track ${track.id} with producerId ${producer.id}`);
+      this.env.log.info('SFU', `Produced mic audio track ${track.id} with producerId ${producer.id}`);
       return producer;
     } catch (error) {
       if (producer) {
@@ -484,12 +481,12 @@ export class SfuClientEngine {
       }
       if (this.pendingMicProducer === operation) {
         if (error instanceof ProtocolRequestError && error.code === ProtocolErrorCode.PERMISSION_DENIED) {
-          clientLog.warn('SFU', 'Microphone publication refused while Speak is denied in this channel');
+          this.env.log.warn('SFU', 'Microphone publication refused while Speak is denied in this channel');
           this.microphoneDenied = true;
         } else if (track.readyState !== 'live') {
-          clientLog.warn('SFU', 'The microphone track ended during publication; the call stays listen-only');
+          this.env.log.warn('SFU', 'The microphone track ended during publication; the call stays listen-only');
         } else {
-          clientLog.error('SFU', 'Failed to produce mic track', { error: error instanceof Error ? error.message : String(error) });
+          this.env.log.error('SFU', 'Failed to produce mic track', { error: error instanceof Error ? error.message : String(error) });
           this.microphoneSetupFailed = true;
         }
       }
@@ -533,7 +530,7 @@ export class SfuClientEngine {
         if (this.producers.get('camera') === current) this.producers.delete('camera');
       });
       console.log(`[SFU Client] Produced camera video track ${track.id} with producerId ${producer.id}`);
-      clientLog.info('SFU', `Produced camera video track ${track.id} with producerId ${producer.id}`);
+      this.env.log.info('SFU', `Produced camera video track ${track.id} with producerId ${producer.id}`);
       return producer;
     } catch (err) {
       if (producer) {
@@ -544,7 +541,7 @@ export class SfuClientEngine {
         }
       }
       console.error('[SFU Client] Failed to produce camera track:', err);
-      clientLog.error('SFU', 'Failed to produce camera track', { error: err instanceof Error ? err.message : String(err) });
+      this.env.log.error('SFU', 'Failed to produce camera track', { error: err instanceof Error ? err.message : String(err) });
       throw err;
     } finally {
       if (this.pendingCameraProducer === operation) this.pendingCameraProducer = null;
@@ -573,7 +570,7 @@ export class SfuClientEngine {
         isCurrent() && applyMediaEncodingPolicy(parameters, policy));
     } catch (error) {
       if (isCurrent()) {
-        clientLog.warn('SFU', `Failed to apply quality params to producer ${key}`, {
+        this.env.log.warn('SFU', `Failed to apply quality params to producer ${key}`, {
           error: error instanceof Error ? error.message : String(error),
         });
       }
@@ -587,7 +584,7 @@ export class SfuClientEngine {
       await producer.replaceTrack({ track });
       return this.producers.get(key) === producer && !producer.closed;
     } catch (err) {
-      clientLog.error('SFU', `Failed to replace track for producer ${key}`, { error: err instanceof Error ? err.message : String(err) });
+      this.env.log.error('SFU', `Failed to replace track for producer ${key}`, { error: err instanceof Error ? err.message : String(err) });
       return false;
     }
   }
@@ -650,7 +647,7 @@ export class SfuClientEngine {
     let serverConsumerId: string | undefined;
     try {
       console.log(`[SFU Client] Consuming remote producer ${producerId} (${kind}, mediaType: ${appData?.mediaType}) from session ${producerSessionId}...`);
-      clientLog.info('SFU', `Consuming producer ${producerId} (${kind}) from session ${producerSessionId}`);
+      this.env.log.info('SFU', `Consuming producer ${producerId} (${kind}) from session ${producerSessionId}`);
 
       const consumed = await client.sendRequest<ConsumedResponse | SfuProducerClosedPayload>(
         MessageType.SFU_CONSUME,
@@ -724,7 +721,7 @@ export class SfuClientEngine {
       else if (serverConsumerId) closeServerConsumer(serverConsumerId);
       if (!reportFailure || epoch !== this.joinEpoch) return;
       console.error(`[SFU Client] Error consuming remote producer ${producerId}:`, err);
-      clientLog.error('SFU', `Error consuming remote producer ${producerId}`, { error: err instanceof Error ? err.message : String(err) });
+      this.env.log.error('SFU', `Error consuming remote producer ${producerId}`, { error: err instanceof Error ? err.message : String(err) });
     } finally {
       if (this.pendingConsumers.get(producerId) === pending) {
         this.pendingConsumers.delete(producerId);
@@ -939,7 +936,7 @@ export class SfuClientEngine {
     } else if (!this.recoveryTimer) {
       this.recoveryTimer = setTimeout(() => {
         this.recoveryTimer = null;
-        clientLog.warn('SFU', 'SFU media transport connection timed out', {
+        this.env.log.warn('SFU', 'SFU media transport connection timed out', {
           sendState: this.sendTransportState, recvState: this.recvTransportState,
         });
         this.callbacks.onConnectionFailed('SFU transport connection timed out');
