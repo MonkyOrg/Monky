@@ -593,6 +593,19 @@ class Factory final : public webrtc::VideoEncoderFactory {
     });
     return formats;
   }
+  // WebRTC picks a send codec only when one of these matches the receiver's format, and an AV1 match includes
+  // its level-idx. A browser answers the level it decodes, below the 23 both endpoints offer, so every level
+  // is listed here; QueryCodecSupport and Create still decide whether that level decodes this source.
+  std::vector<webrtc::SdpVideoFormat> GetImplementations() const override {
+    if (!context_->av1) return GetSupportedFormats();
+    std::vector<webrtc::SdpVideoFormat> formats;
+    for (unsigned level = 0; level <= 23; ++level) {
+      auto format = policy::ScreenAv1Format();
+      format.parameters["level-idx"] = std::to_string(level);
+      formats.push_back(std::move(format));
+    }
+    return formats;
+  }
   CodecSupport QueryCodecSupport(const webrtc::SdpVideoFormat& format,
                                  std::optional<std::string> scalability) const override {
     std::lock_guard lock(context_->mutex);
