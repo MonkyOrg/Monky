@@ -36,6 +36,12 @@ import { ScreenScreen } from './screens/ScreenScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
+import { ChannelFormScreen } from './screens/admin/ChannelFormScreen';
+import { IdentityBansScreen } from './screens/admin/IdentityBansScreen';
+import { InviteScreen } from './screens/admin/InviteScreen';
+import { RoleEditScreen } from './screens/admin/RoleEditScreen';
+import { ServerAuditScreen } from './screens/admin/ServerAuditScreen';
+import { ServerSettingsScreen } from './screens/admin/ServerSettingsScreen';
 import { colors, fonts } from './theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -188,6 +194,12 @@ export default function App() {
           <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile.title') }} />
           <Stack.Screen name="Accessibility" component={AccessibilityScreen} options={{ title: t('settings.tabAccessibility') }} />
           <Stack.Screen name="VoiceSettings" component={VoiceSettingsScreen} options={{ title: t('settings.tabVoiceVideo') }} />
+          <Stack.Screen name="ChannelForm" component={ChannelFormScreen} />
+          <Stack.Screen name="Invite" component={InviteScreen} options={{ title: t('invite.title') }} />
+          <Stack.Screen name="ServerSettings" component={ServerSettingsScreen} options={{ title: t('serverSettings.title') }} />
+          <Stack.Screen name="RoleEdit" component={RoleEditScreen} />
+          <Stack.Screen name="IdentityBans" component={IdentityBansScreen} options={{ title: t('identity.bansTitle') }} />
+          <Stack.Screen name="ServerAudit" component={ServerAuditScreen} options={{ title: t('serverAudit.title') }} />
         </Stack.Navigator>
       </NavigationContainer>
       <Toasts />

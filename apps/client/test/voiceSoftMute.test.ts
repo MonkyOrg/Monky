@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { softMuteOption, type SoftMuteContext } from '../src/renderer/core/voiceSoftMuteEligibility';
+import { softMuteOption, type SoftMuteContext } from '@monky/client-core';
 
 function context(overrides: Partial<SoftMuteContext> = {}): SoftMuteContext {
   return {

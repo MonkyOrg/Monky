@@ -1,4 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { ChannelType } from '@monky/shared';
+import type { ServerSettingsTab } from '@monky/client-core';
 
 export type RootStackParams = {
   Welcome: undefined;
@@ -15,6 +17,15 @@ export type RootStackParams = {
   Accessibility: undefined;
   VoiceSettings: undefined;
   Members: { key: string };
+  /** Creating (no `id`) or editing a channel or a category; a new channel may start in a category or with a type. */
+  ChannelForm: { key: string; kind: 'channel' | 'category'; id?: string; categoryId?: string | null; type?: ChannelType };
+  Invite: { key: string };
+  /** Without `tab`, the list of the settings pages. The server's bots are managed from the computer for now. */
+  ServerSettings: { key: string; tab?: Exclude<ServerSettingsTab, 'bots'> };
+  /** Without `roleId`, a new role. */
+  RoleEdit: { key: string; roleId?: string };
+  IdentityBans: { key: string };
+  ServerAudit: { key: string };
   Call: undefined;
   Screen: { publisher: string; shareId: string };
   Friends: undefined;

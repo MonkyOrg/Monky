@@ -4,11 +4,7 @@ export interface HsvColor {
   v: number;
 }
 
-export { COLOR_PRESETS, DEFAULT_CUSTOM_STATUS_COLOR } from '@monky/client-core';
-
-export function isHexColor(value: unknown): value is string {
-  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
-}
+export { COLOR_PRESETS, DEFAULT_CUSTOM_STATUS_COLOR, isHexColor } from '@monky/client-core';
 
 export function normalizeHexColor(value: string): string | null {
   const hex = value.trim().replace(/^#/, '');

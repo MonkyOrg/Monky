@@ -1,16 +1,21 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Permission, type ChannelSummary } from '@monky/shared';
-import { chatSoundChoices, resolveImageUrl, type ChatSoundMode } from '@monky/client-core';
+import { MessageType, Permission, type ChannelCategory, type ChannelSummary, type ClientMessageArgs } from '@monky/shared';
+import {
+  afkChannelIdOf, canOpenServerAudit, canOpenServerSettings, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings,
+  chatSoundChoices, deleteChannelPrompt, resolveImageUrl, type ChatSoundMode,
+} from '@monky/client-core';
 import type { MobileSession } from '../app/monky';
 import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
 import { chatSoundOverride, preferenceEvents, setChatSoundOverride } from '../app/preferences';
+import { bindSession, confirmAction } from '../app/serverAdmin';
 import { useBus } from '../app/useBus';
 import { CallBar } from '../components/CallBar';
 import { reportError } from '../components/feedback';
 import { memberPresence, PresenceDot } from '../components/MemberPresence';
+import { MemberSheet } from '../components/MemberSheet';
 import { Sheet, SheetAction } from '../components/Sheet';
 import { Avatar, Button, Icon, type IconName } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
@@ -18,7 +23,7 @@ import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { sessionStatus } from './HomeScreen';
 
-interface ChannelSection { key: string; title: string; data: ChannelSummary[] }
+interface ChannelSection { key: string; title: string; category: ChannelCategory | null; data: ChannelSummary[] }
 
 /** The channels this member can see, by category, in the order the desktop's sidebar shows them. */
 function channelSections(session: MobileSession): ChannelSection[] {
@@ -33,7 +38,7 @@ function channelSections(session: MobileSession): ChannelSection[] {
       const channel = server.getChannel(item.id);
       if (!channel || !visible(channel)) continue;
       if (!loose) {
-        loose = { key: `loose-${sections.length}`, title: '', data: [] };
+        loose = { key: `loose-${sections.length}`, title: '', category: null, data: [] };
         sections.push(loose);
       }
       loose.data.push(channel);
@@ -42,7 +47,10 @@ function channelSections(session: MobileSession): ChannelSection[] {
     loose = null;
     const category = details.categories?.find(entry => entry.id === item.id);
     const channels = details.channels.filter(channel => channel.categoryId === item.id && visible(channel));
-    if (category && channels.length) sections.push({ key: category.id, title: category.name, data: channels });
+    // Whoever arranges the channels also sees the empty categories, to fill them.
+    if (category && (channels.length || server.hasPermission(Permission.MANAGE_CHANNELS))) {
+      sections.push({ key: category.id, title: category.name, category, data: channels });
+    }
   }
   return sections;
 }
@@ -57,6 +65,9 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
   const [reconnecting, setReconnecting] = useState(false);
   const [serverMenu, setServerMenu] = useState(false);
   const [channelMenu, setChannelMenu] = useState<ChannelSummary | null>(null);
+  const [movingChannel, setMovingChannel] = useState(false);
+  const [categoryMenu, setCategoryMenu] = useState<ChannelCategory | null>(null);
+  const [memberCard, setMemberCard] = useState<string | null>(null);
   const { bottom } = useSafeAreaInsets();
   useBus(preferenceEvents, ['changed']);
   useBus(monky.bus, ['sessions.changed', 'call.changed']);
@@ -97,6 +108,55 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
   const joinVoice = (channelId: string) => {
     monky.joinVoice(session.key, channelId).catch((error: unknown) => reportError(error, t('call.joinFailed')));
   };
+  const managesChannels = server.hasPermission(Permission.MANAGE_CHANNELS);
+  const closeChannelMenu = () => {
+    setChannelMenu(null);
+    setMovingChannel(false);
+  };
+  /** Sends the steps of a move one after the other, as the desktop's menu does; a refusal is explained. */
+  const runOrder = (requests: ClientMessageArgs[] | null, failure: string) => {
+    if (!requests) return;
+    const binding = bindSession(session);
+    void (async () => {
+      for (const request of requests) await session.client.sendRequest(...request);
+    })().catch((error: unknown) => { if (!binding.failure()) reportError(error, failure); });
+  };
+  const moveChannel = (channel: ChannelSummary, delta: -1 | 1) => {
+    const { categoryId, siblings, index } = channelSiblings(server, channel.id);
+    runOrder(channelOrderRequests(server, categoryId, channel.id, siblings[index + delta] ?? null, delta > 0), t('main.channelReorderFailed'));
+    closeChannelMenu();
+  };
+  const moveCategory = (category: ChannelCategory, delta: -1 | 1) => {
+    const { siblings, index } = categorySiblings(server, category.id);
+    const neighbor = siblings[index + delta];
+    if (neighbor) {
+      const request = categoryOrderRequest(server, category.id, neighbor, delta > 0);
+      runOrder(request ? [request] : null, t('categories.error'));
+    }
+    setCategoryMenu(null);
+  };
+  const deleteChannel = async (channel: ChannelSummary) => {
+    closeChannelMenu();
+    const prompt = deleteChannelPrompt(channel);
+    const confirmed = await confirmAction({
+      title: t(prompt.title), message: t(prompt.message, { name: channel.name }), confirm: t('main.delete'), destructive: true,
+    });
+    // The question may outlive the server it was about.
+    if (confirmed && monky.session(session.key) === session) runOrder([[MessageType.CHANNEL_DELETE, { channelId: channel.id }]], t('main.deleteChannelFailed'));
+  };
+  const deleteCategory = async (category: ChannelCategory) => {
+    setCategoryMenu(null);
+    const confirmed = await confirmAction({
+      title: t('categories.delete'), message: t('categories.deleteConfirm'), confirm: t('categories.delete'), destructive: true,
+    });
+    if (confirmed && monky.session(session.key) === session) runOrder([[MessageType.CATEGORY_DELETE, { categoryId: category.id }]], t('categories.error'));
+  };
+  const openFromMenu = (open: () => void) => {
+    setServerMenu(false);
+    closeChannelMenu();
+    setCategoryMenu(null);
+    open();
+  };
   const reconnect = () => {
     setReconnecting(true);
     // A failed attempt ends the session, and this screen goes back to the server list.
@@ -119,7 +179,18 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
         contentContainerStyle={styles.list}
         stickySectionHeadersEnabled={false}
         ListEmptyComponent={<Text style={styles.empty}>{t('server.noChannels')}</Text>}
-        renderSectionHeader={({ section }) => section.title ? <Text style={styles.category}>{section.title.toUpperCase()}</Text> : null}
+        renderSectionHeader={({ section }) => {
+          const category = section.category;
+          if (!category) return null;
+          return (
+            <Pressable disabled={!managesChannels} accessibilityRole={managesChannels ? 'button' : 'header'} accessibilityLabel={category.name}
+              accessibilityHint={managesChannels ? t('server.categoryMenuHint') : undefined} onLongPress={() => setCategoryMenu(category)}
+              style={({ pressed }) => [styles.categoryRow, pressed && styles.channelPressed]}>
+              <Text style={styles.category}>{category.name.toUpperCase()}</Text>
+              {managesChannels && !section.data.length ? <Text style={styles.categoryEmpty}>{t('server.emptyCategory')}</Text> : null}
+            </Pressable>
+          );
+        }}
         renderItem={({ item: channel }) => {
           const unread = chat.hasUnread(channel.id);
           const mention = chat.hasMention(channel.id);
@@ -152,14 +223,17 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
                 ) : null}
               </Pressable>
               {inVoice.map(participant => (
-                <View key={participant.user.sessionId ?? participant.user.id} style={styles.voiceMember}>
+                <Pressable key={participant.user.sessionId ?? participant.user.id} accessibilityRole="button"
+                  accessibilityLabel={participants.displayName(participant)} accessibilityHint={t('members.actionsHint')}
+                  onPress={() => setMemberCard(participant.user.id)}
+                  style={({ pressed }) => [styles.voiceMember, pressed && styles.channelPressed]}>
                   <Avatar name={participant.user.nickname} uri={resolveImageUrl(participant.user.avatarUrl, session.client.getHttpBaseUrl())} size={22} />
                   <Text style={[styles.voiceName, participant.isSpeaking && styles.voiceSpeaking]} numberOfLines={1}>
                     {participants.displayName(participant)}
                   </Text>
                   {participant.voiceState?.isMuted || participant.voiceState?.serverMuted ? <Icon name="mic-off" size={14} color={colors.textMuted} /> : null}
                   {participant.voiceState?.isDeafened || participant.voiceState?.serverDeafened ? <Icon name="headset-off" size={14} color={colors.textMuted} /> : null}
-                </View>
+                </Pressable>
               ))}
             </View>
           );
@@ -167,6 +241,22 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
       />
       <CallBar onOpen={() => navigation.navigate('Call')} />
       <Sheet visible={serverMenu} onClose={() => setServerMenu(false)} title={server.serverDetails?.name}>
+        <SheetAction icon="person-add" label={t('invite.title')} onPress={() => openFromMenu(() => navigation.navigate('Invite', { key: session.key }))} />
+        {canOpenServerSettings(server) ? (
+          <SheetAction icon="settings" label={t('serverSettings.title')}
+            onPress={() => openFromMenu(() => navigation.navigate('ServerSettings', { key: session.key }))} />
+        ) : null}
+        {canOpenServerAudit(server, status === 'CONNECTED') ? (
+          <SheetAction icon="policy" label={t('serverAudit.title')} onPress={() => openFromMenu(() => navigation.navigate('ServerAudit', { key: session.key }))} />
+        ) : null}
+        {managesChannels ? (
+          <>
+            <SheetAction icon="add" label={t('channelModal.title')}
+              onPress={() => openFromMenu(() => navigation.navigate('ChannelForm', { key: session.key, kind: 'channel' }))} />
+            <SheetAction icon="create-new-folder" label={t('categories.create')}
+              onPress={() => openFromMenu(() => navigation.navigate('ChannelForm', { key: session.key, kind: 'category' }))} />
+          </>
+        ) : null}
         <Text style={styles.sheetLabel}>{t('serverRail.notifications').toUpperCase()}</Text>
         {serverId ? chatSoundChoices('server').map(choice => (
           <SheetAction key={choice.mode} icon={CHAT_SOUND_ICONS[choice.mode]} label={choice.label}
@@ -174,14 +264,80 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
             onPress={() => setChatSoundOverride('server', serverId, choice.mode)} />
         )) : null}
       </Sheet>
-      <Sheet visible={!!channelMenu} onClose={() => setChannelMenu(null)} title={channelMenu?.name}>
-        <Text style={styles.sheetLabel}>{t('channelMenu.notifications').toUpperCase()}</Text>
-        {channelMenu ? chatSoundChoices('channel').map(choice => (
-          <SheetAction key={choice.mode} icon={CHAT_SOUND_ICONS[choice.mode]} label={choice.label}
-            selected={chatSoundOverride('channel', channelMenu.id) === choice.mode}
-            onPress={() => setChatSoundOverride('channel', channelMenu.id, choice.mode)} />
-        )) : null}
+      <Sheet visible={!!channelMenu} onClose={closeChannelMenu} title={movingChannel ? t('categories.moveTo') : channelMenu?.name}>
+        {channelMenu && movingChannel ? (
+          <>
+            <SheetAction icon="arrow-back" label={t('common.back')} onPress={() => setMovingChannel(false)} />
+            {[{ id: null, name: t('categories.uncategorized') }, ...(server.serverDetails?.categories ?? [])].map(category => (
+              <SheetAction key={category.id ?? 'none'} icon="folder" label={category.name}
+                selected={(channelMenu.categoryId ?? null) === category.id}
+                onPress={() => {
+                  if ((channelMenu.categoryId ?? null) !== category.id) {
+                    runOrder(channelOrderRequests(server, category.id, channelMenu.id, null, true), t('main.channelReorderFailed'));
+                  }
+                  closeChannelMenu();
+                }} />
+            ))}
+          </>
+        ) : channelMenu ? (
+          <>
+            {channelMenu.type !== 'FORUM' ? (
+              <>
+                <Text style={styles.sheetLabel}>{t('channelMenu.notifications').toUpperCase()}</Text>
+                {chatSoundChoices('channel').map(choice => (
+                  <SheetAction key={choice.mode} icon={CHAT_SOUND_ICONS[choice.mode]} label={choice.label}
+                    selected={chatSoundOverride('channel', channelMenu.id) === choice.mode}
+                    onPress={() => setChatSoundOverride('channel', channelMenu.id, choice.mode)} />
+                ))}
+              </>
+            ) : null}
+            {managesChannels ? (() => {
+              const { siblings, index } = channelSiblings(server, channelMenu.id);
+              return (
+                <>
+                  <Text style={styles.sheetLabel}>{t('server.manageChannel').toUpperCase()}</Text>
+                  <SheetAction icon="settings" label={t('main.editChannel')}
+                    onPress={() => openFromMenu(() => navigation.navigate('ChannelForm', { key: session.key, kind: 'channel', id: channelMenu.id }))} />
+                  <SheetAction icon="drive-file-move" label={t('categories.moveTo')} onPress={() => setMovingChannel(true)} />
+                  <SheetAction icon="arrow-upward" label={t('categories.moveUp')} disabledReason={index <= 0 ? t('server.alreadyFirst') : undefined}
+                    onPress={() => moveChannel(channelMenu, -1)} />
+                  <SheetAction icon="arrow-downward" label={t('categories.moveDown')}
+                    disabledReason={index < 0 || index >= siblings.length - 1 ? t('server.alreadyLast') : undefined}
+                    onPress={() => moveChannel(channelMenu, 1)} />
+                  {channelMenu.id === afkChannelIdOf(server.serverDetails) ? (
+                    <SheetAction icon="delete" label={t('main.deleteChannel')} disabledReason={t('afk.deleteDisabled')} onPress={() => undefined} />
+                  ) : (
+                    <SheetAction icon="delete" danger label={t('main.deleteChannel')} onPress={() => void deleteChannel(channelMenu)} />
+                  )}
+                </>
+              );
+            })() : null}
+          </>
+        ) : null}
       </Sheet>
+      <Sheet visible={!!categoryMenu} onClose={() => setCategoryMenu(null)} title={categoryMenu?.name}>
+        {categoryMenu ? (() => {
+          const { siblings, index } = categorySiblings(server, categoryMenu.id);
+          return (
+            <>
+              <SheetAction icon="add" label={t('categories.addChannel')}
+                onPress={() => openFromMenu(() => navigation.navigate('ChannelForm', { key: session.key, kind: 'channel', categoryId: categoryMenu.id }))} />
+              <SheetAction icon="settings" label={t('categories.edit')}
+                onPress={() => openFromMenu(() => navigation.navigate('ChannelForm', { key: session.key, kind: 'category', id: categoryMenu.id }))} />
+              <SheetAction icon="arrow-upward" label={t('categories.moveUp')} disabledReason={index <= 0 ? t('server.alreadyFirst') : undefined}
+                onPress={() => moveCategory(categoryMenu, -1)} />
+              <SheetAction icon="arrow-downward" label={t('categories.moveDown')}
+                disabledReason={index < 0 || index === siblings.length - 1 ? t('server.alreadyLast') : undefined}
+                onPress={() => moveCategory(categoryMenu, 1)} />
+              <SheetAction icon="delete" danger label={t('categories.delete')} onPress={() => void deleteCategory(categoryMenu)} />
+            </>
+          );
+        })() : null}
+      </Sheet>
+      <MemberSheet session={session}
+        member={memberCard ? server.getAllMembersInDisplayOrder().find(member => member.id === memberCard) ?? null : null}
+        onClose={() => setMemberCard(null)} onMessage={peer => navigation.navigate('Dm', { peer })}
+        onEditProfile={() => navigation.navigate('Profile')} />
       {server.currentUser && ownPresence ? (
         <View style={[styles.footer, { paddingBottom: spacing.md + bottom }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${server.currentUser.nickname}, ${t('profile.edit')}`}
@@ -214,10 +370,9 @@ const styles = StyleSheet.create({
   bannerText: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },
   list: { paddingVertical: spacing.sm, paddingHorizontal: spacing.sm, flexGrow: 1 },
   empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', marginTop: spacing.xl },
-  category: {
-    fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textMuted, letterSpacing: 0.5,
-    paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.xs,
-  },
+  categoryRow: { paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.xs, borderRadius: radius.md },
+  category: { fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textMuted, letterSpacing: 0.5 },
+  categoryEmpty: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted, paddingTop: spacing.xs },
   channel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.sm, borderRadius: radius.md },
   channelPressed: { backgroundColor: colors.bgCardHover },
   channelInCall: { backgroundColor: translucent(colors.success, 15) },
@@ -228,7 +383,7 @@ const styles = StyleSheet.create({
   unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: colors.textPrimary },
   mention: { minWidth: 20, height: 20, borderRadius: radius.full, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
   mentionText: { fontFamily: fonts.bold, fontSize: fontSize.xs, color: colors.textPrimary },
-  voiceMember: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: 40, paddingRight: spacing.sm, minHeight: 32 },
+  voiceMember: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: 40, paddingRight: spacing.sm, minHeight: 32, borderRadius: radius.md },
   voiceName: { flex: 1, fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
   voiceSpeaking: { color: colors.success },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },

@@ -234,4 +234,18 @@ export const ptBR = {
   'call.screenCannotWatch': 'Este aparelho não consegue assistir a esta transmissão. Peça a quem está transmitindo para usar o formato Compatível, ou assista pelo app desktop.',
   'call.screenCompatibleHint': 'Peça a quem está transmitindo para usar o formato Compatível e tente assistir novamente.',
   'call.screenOpen': 'abrir em tela cheia',
+
+  'server.categoryMenuHint': 'Toque e segure para as opções da categoria',
+  'server.emptyCategory': 'Nenhum canal nesta categoria',
+  'server.manageChannel': 'Gerenciar canal',
+  'server.alreadyFirst': 'Já está no topo',
+  'server.alreadyLast': 'Já está no fim',
+  'invite.share': 'Compartilhar convite',
+  'serverAdmin.readOnly': 'Você pode ver estas configurações, mas só quem tem a permissão Gerenciar servidor pode alterá-las.',
+  'serverAdmin.rolesReadOnly': 'Só quem tem a permissão Gerenciar cargos pode criar, editar e ordenar os cargos.',
+  'serverAdmin.roleOrder': 'Ordem dos cargos',
+  'serverAdmin.roleOrderHint': 'O cargo mais alto aparece primeiro. Use as setas para mudar a ordem e toque em um cargo para editá-lo.',
+  'serverAdmin.colorHint': 'Escolha uma cor ou digite o código HEX.',
+  'serverAdmin.colorHex': 'Código HEX',
+  'serverAdmin.colorHexInvalid': 'Cor inválida. Use o formato #RRGGBB, por exemplo #5865F2.',
 } as const;

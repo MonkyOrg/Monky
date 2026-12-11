@@ -3,7 +3,7 @@ import {
   SERVER_AUDIT_CATEGORIES, SERVER_AUDIT_LIMITS,
   type ServerAuditCategory, type ServerAuditEntry,
 } from '@monky/shared';
-import { t, type TranslationKey } from '../i18n';
+import { t } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { renderLoadingSkeleton } from '../utils/loadingSkeleton';
 import { serverTimeHtml } from '../utils/serverTime';
@@ -13,29 +13,26 @@ import { RequestTimeoutError } from '../core/NetworkClient';
 import type { ServerSession } from '../core/SessionManager';
 import { isVisibleSession, watchVisibleSession } from '../core/visibleSession';
 import {
-  ServerAuditError, ServerAuditSource, endsServerAudit, type ServerAuditFailure, type ServerAuditQuery,
-} from '../core/ServerAuditSource';
+  AUDIT_CATEGORY_LABELS, SERVER_AUDIT_FAILURE_KEYS, ServerAuditError, ServerAuditSource, endsServerAudit, formatAuditEntry, formatAuditTime,
+  isAbortError, type AuditIcon, type FormattedAuditChange, type ServerAuditQuery,
+} from '@monky/client-core';
 import { reportError } from '../utils/feedback';
-import {
-  AUDIT_CATEGORY_ICONS, AUDIT_CATEGORY_LABELS, formatAuditEntry, formatAuditTime, type FormattedAuditChange,
-} from './serverAuditFormat';
 
-const FAILURE_KEYS: Record<ServerAuditFailure, TranslationKey> = {
-  permissionDenied: 'serverAudit.permissionDenied',
-  disconnected: 'serverAudit.disconnected',
-  serverChanged: 'serverAudit.serverChanged',
-  updateRequired: 'serverAudit.updateRequired',
-  unavailable: 'serverAudit.unavailable',
-  invalidResponse: 'serverAudit.invalidResponse',
+const AUDIT_ICONS: Record<AuditIcon, string> = {
+  channels: 'tag',
+  roles: 'shield_person',
+  members: 'group',
+  voice: 'graphic_eq',
+  server: 'dns',
+  community: 'event',
+  bots: 'smart_toy',
+  messages: 'gavel',
+  history: 'history',
 };
 
 const SEARCH_DEBOUNCE_MS = 300;
 
 type AuditFilter = ServerAuditCategory | 'all';
-
-function isAbort(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError';
-}
 
 function changeHtml(change: FormattedAuditChange): string {
   const label = `<span class="server-audit-field">${escapeHtml(change.label)}:</span>`;
@@ -51,9 +48,10 @@ export function auditEntryHtml(entry: ServerAuditEntry): string {
   const related = formatted.related.map((item) => `${escapeHtml(item.label)}: ${escapeHtml(item.name)}`).join(' · ');
   return `
     <li class="server-audit-entry" data-audit-id="${entry.id}">
-      <span class="material-symbols-outlined server-audit-icon" aria-hidden="true">${formatted.icon}</span>
+      <span class="material-symbols-outlined server-audit-icon" aria-hidden="true">${AUDIT_ICONS[formatted.icon]}</span>
       <div class="server-audit-body">
-        <div class="server-audit-summary">${formatted.summary}</div>
+        <div class="server-audit-summary">${formatted.summary
+          .map((part) => part.strong ? `<strong>${escapeHtml(part.text)}</strong>` : escapeHtml(part.text)).join('')}</div>
         ${related ? `<div class="server-audit-related">${related}</div>` : ''}
         ${formatted.changes.length ? `<ul class="server-audit-changes">${formatted.changes
           .map((change) => `<li class="server-audit-change">${changeHtml(change)}</li>`).join('')}</ul>` : ''}
@@ -118,7 +116,7 @@ export class ServerAuditModal {
           <div class="server-audit-filters" role="group" aria-label="${escapeHtml(t('serverAudit.filterLabel'))}">
             ${this.filterButton('all', 'list', t('serverAudit.category.all'))}
             ${SERVER_AUDIT_CATEGORIES.map((category) =>
-              this.filterButton(category, AUDIT_CATEGORY_ICONS[category], t(AUDIT_CATEGORY_LABELS[category]))).join('')}
+              this.filterButton(category, AUDIT_ICONS[category], t(AUDIT_CATEGORY_LABELS[category]))).join('')}
           </div>
           <input id="audit-search" class="server-audit-search" type="text" autocomplete="off" spellcheck="false"
             maxlength="${SERVER_AUDIT_LIMITS.MAX_QUERY_LENGTH}"
@@ -356,8 +354,8 @@ export class ServerAuditModal {
 
   /** Errors surface as a toast; losing access, the connection or the server also closes the log. */
   private report(error: unknown): void {
-    if (isAbort(error)) return;
-    const message = error instanceof ServerAuditError ? t(FAILURE_KEYS[error.reason])
+    if (isAbortError(error)) return;
+    const message = error instanceof ServerAuditError ? t(SERVER_AUDIT_FAILURE_KEYS[error.reason])
       : error instanceof RequestTimeoutError ? t('serverAudit.timeout')
       : t('serverAudit.loadFailed', { error: error instanceof Error ? error.message : t('protocolError.internalError') });
     reportError(message);

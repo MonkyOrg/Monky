@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { normalizePublicKeyHex, type Role, type UserSummary } from '@monky/shared';
-import { activityIconSrc, formatElapsed, resolveImageUrl } from '@monky/client-core';
+import { activityIconSrc, formatElapsed, isHexColor, resolveImageUrl } from '@monky/client-core';
 import type { MobileSession } from '../app/monky';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { t } from '../i18n';
@@ -9,10 +9,9 @@ import { colors, fontSize, fonts, radius, spacing } from '../theme';
 import { personActions } from './friendActions';
 import { MediaViewer } from './MediaViewer';
 import { memberPresence, PresenceDot, PresenceTag } from './MemberPresence';
+import { ModerationActions, ModerationPageView, moderationPageTitle, type ModerationPage } from './MemberModeration';
 import { Sheet, SheetAction } from './Sheet';
 import { Avatar, Icon } from './ui';
-
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
 /** The identity a member signs in with, for friends and DMs; bots and members without one have none. */
 export function identityOf(member: UserSummary): string | null {
@@ -31,7 +30,7 @@ export function RoleTags({ roles, max }: { roles: readonly Role[]; max?: number 
   return (
     <View style={styles.roleList}>
       {shown.map(role => {
-        const color = role.color && HEX_COLOR.test(role.color) ? role.color : colors.textMuted;
+        const color = isHexColor(role.color) ? role.color : colors.textMuted;
         return (
           <View key={role.id} style={[styles.role, max !== undefined && styles.roleSmall]}>
             <View style={[styles.roleDot, { backgroundColor: color }]} />
@@ -68,6 +67,9 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
 }) {
   const dms = useDirectMessages(['changed']);
   const [viewing, setViewing] = useState(false);
+  const [page, setPage] = useState<ModerationPage | null>(null);
+  // Another member, or the card closing, starts again from the card itself.
+  useEffect(() => { setPage(null); }, [member?.id]);
   // The card keeps showing the last member while it slides away.
   const [last, setLast] = useState(member);
   if (member && member !== last) setLast(member);
@@ -87,8 +89,20 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
     ? personActions(dms, identity, shown.nickname, () => { onClose(); onMessage(identity); })
     : null;
 
+  if (page) {
+    return (
+      <Sheet visible={!!member} onClose={onClose} title={moderationPageTitle(page, shown)}>
+        <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
+          <SheetAction icon="arrow-back" label={t('common.back')} onPress={() => setPage(null)} />
+          <ModerationPageView page={page} session={session} member={shown} onDone={onClose} />
+        </ScrollView>
+      </Sheet>
+    );
+  }
+
   return (
     <Sheet visible={!!member} onClose={onClose}>
+      <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <Pressable disabled={!avatar} accessibilityRole={avatar ? 'button' : undefined}
           accessibilityLabel={avatar ? t('userMenu.viewAvatar') : undefined} onPress={() => setViewing(true)}>
@@ -136,6 +150,8 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
             disabledReason={identity ? t('profile.dmUnavailable') : t('profile.noIdentity')} />
         ) : null}
       </View>
+      {member ? <ModerationActions session={session} member={shown} onPage={setPage} onDone={onClose} /> : null}
+      </ScrollView>
       <MediaViewer
         items={avatar ? [{ key: shown.id, kind: 'image', url: avatar, name: shown.nickname, mime: 'image/png', caption: shown.nickname }] : []}
         index={viewing && avatar ? 0 : null}
@@ -146,6 +162,7 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
 }
 
 const styles = StyleSheet.create({
+  scroll: { flexGrow: 0 },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   dot: { position: 'absolute', right: 0, bottom: 0, padding: 3, borderRadius: radius.full, backgroundColor: colors.bgPanel },
   identity: { flex: 1, gap: 4 },

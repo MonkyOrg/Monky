@@ -27,6 +27,7 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'afk-channel', 'user-brb', 'custom-status', 'feature-unavailable', 'server-key-auth', 'identity-sessions',
   'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
   'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor', 'game-activity', 'game-activity-detected',
+  'server-audit', 'identity-ban-history',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {
@@ -223,6 +224,17 @@ export class MonkyApp {
 
   public servers(): readonly SavedServer[] {
     return this.savedServers;
+  }
+
+  /**
+   * The password a saved server now asks for, after this phone changed or removed it: the
+   * next sign-in, after a restart included, uses it, or the server would refuse it (#881).
+   */
+  public rememberPassword(address: ServerAddress, password: string | undefined): void {
+    const saved = this.findServer(address);
+    if (!saved || saved.password === password) return;
+    saved.password = password;
+    this.persistServers();
   }
 
   /**

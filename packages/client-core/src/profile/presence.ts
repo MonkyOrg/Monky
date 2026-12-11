@@ -3,6 +3,11 @@ import type { ProtocolClient, SignInPresence } from '../connection/ProtocolClien
 import type { ServerStore } from '../state/ServerStore';
 import { coreText, type CoreTextKey } from '../i18n/text';
 
+/** A color as roles and statuses keep it: `#` and six hex digits. Anything else is drawn in a neutral tone. */
+export function isHexColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+}
+
 /** The colors offered for a custom status dot, a role and the like. */
 export const COLOR_PRESETS = [
   '#5865f2', '#57f287', '#fee75c', '#eb459e', '#ed4245', '#f47b67',

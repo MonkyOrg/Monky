@@ -2,8 +2,10 @@ import {
   MessageType, Permission, ProtocolErrorCode, SERVER_AUDIT_LIMITS, serverAuditPageSchema,
   type ServerAuditGetPayload, type ServerAuditPagePayload, type ServerDetails, type UserSummary,
 } from '@monky/shared';
-import { ProtocolRequestError, type NetworkClient } from './NetworkClient';
-import { BoundRequests, SessionBinding, type SessionBindingFailure } from './sessionBinding';
+import { abortError, ProtocolRequestError } from '../errors';
+import type { ProtocolClient } from '../connection/ProtocolClient';
+import { BoundRequests, SessionBinding, type SessionBindingFailure } from '../session/sessionBinding';
+import type { CoreTextKey } from '../i18n/text';
 
 export type ServerAuditFailure = SessionBindingFailure | 'permissionDenied' | 'updateRequired' | 'unavailable' | 'invalidResponse';
 
@@ -14,12 +16,22 @@ export class ServerAuditError extends Error {
   }
 }
 
+/** What each reason the log stopped is called. */
+export const SERVER_AUDIT_FAILURE_KEYS: Readonly<Record<ServerAuditFailure, CoreTextKey>> = {
+  permissionDenied: 'serverAudit.permissionDenied',
+  disconnected: 'serverAudit.disconnected',
+  serverChanged: 'serverAudit.serverChanged',
+  updateRequired: 'serverAudit.updateRequired',
+  unavailable: 'serverAudit.unavailable',
+  invalidResponse: 'serverAudit.invalidResponse',
+};
+
 /** Revoking access, losing the connection or switching servers ends the view; anything else can be retried. */
 export function endsServerAudit(error: unknown): boolean {
   return error instanceof ServerAuditError && error.reason !== 'invalidResponse';
 }
 
-type AuditClient = Pick<NetworkClient, 'getStatus' | 'getConnectionId' | 'cancelRequest'> & {
+type AuditClient = Pick<ProtocolClient, 'getStatus' | 'getConnectionId' | 'cancelRequest'> & {
   sendRequest(type: MessageType.SERVER_AUDIT_GET, payload: ServerAuditGetPayload, requestId: string, timeoutMs: number): Promise<unknown>;
 };
 
@@ -58,7 +70,7 @@ export class ServerAuditSource {
   }
 
   public assertCurrent(): void {
-    if (this.disposed) throw new DOMException('Audit log closed', 'AbortError');
+    if (this.disposed) throw abortError('Audit log closed');
     const lost = this.binding.failure();
     if (lost) throw new ServerAuditError(lost);
     if (!this.store.serverDetails?.protocol?.features.includes('server-audit')) throw new ServerAuditError('updateRequired');

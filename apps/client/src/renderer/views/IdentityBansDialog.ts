@@ -1,4 +1,4 @@
-import { MessageType, identityBanHistoryPageSchema, type IdentityBanHistoryEntry, type IdentityBanSummary } from '@monky/shared';
+import { listedBanKey, listedBanStatus, readIdentityBans, unbanRequest, type IdentityBanScope, type ListedIdentityBan } from '@monky/client-core';
 import { getActiveNetworkClient } from '../core/NetworkClient';
 import { BoundRequests, SessionBinding } from '../core/sessionBinding';
 import { getActiveServerStore } from '../stores/serverStore';
@@ -12,8 +12,7 @@ import { reportError } from '../utils/feedback';
 import { showConfirm } from './Dialog';
 import '../styles/identityBan.css';
 
-interface ListedBan { ban: IdentityBanSummary; history?: IdentityBanHistoryEntry }
-const rowKey = (row: ListedBan) => row.history ? String(row.history.id) : row.ban.publicKey;
+const rowKey = listedBanKey;
 
 export function openIdentityBansDialog(): void {
   const client = getActiveNetworkClient();
@@ -22,9 +21,9 @@ export function openIdentityBansDialog(): void {
   const binding = new SessionBinding(client, store, () => getActiveServerStore() === store);
   const requests = new BoundRequests(client);
   const supportsHistory = store.serverDetails?.protocol?.features.includes('identity-ban-history') === true;
-  let scope: 'active' | 'all' = 'active';
+  let scope: IdentityBanScope = 'active';
   let busy = false;
-  let rows: ListedBan[] = [];
+  let rows: ListedIdentityBan[] = [];
   let nextCursor: number | null = null;
   const shell = openModal({ closeWithSession: true, onClose: () => requests.cancel(),
     card: html`<div class="modal-card identity-bans-card">
@@ -58,7 +57,7 @@ export function openIdentityBansDialog(): void {
   const render = () => preserveViewState(list, () => {
     list.innerHTML = rows.map(row => {
       const { ban, history } = row;
-      const status = history?.status ?? 'active';
+      const status = listedBanStatus(row);
       return html`<article class="identity-ban-record" data-ban-key="${rowKey(row)}">
         <div class="identity-ban-record-header"><strong>${ban.nickname}</strong>
           <span class="identity-ban-status" data-ban-status="${status}">${t(`identity.banStatus.${status}`)}</span></div>
@@ -82,20 +81,11 @@ export function openIdentityBansDialog(): void {
     busy = true;
     updateControls();
     try {
-      if (supportsHistory) {
-        const result = await requests.send(id => client.sendRequest<unknown>(MessageType.IDENTITY_BAN_HISTORY_GET,
-          { scope, ...(more && nextCursor !== null ? { beforeId: nextCursor } : {}) }, id));
-        if (shell.closed || !current()) return;
-        const page = identityBanHistoryPageSchema.parse(result);
-        const loaded = page.entries.map(history => ({ ban: history, history }));
-        rows = more ? [...rows, ...loaded] : loaded;
-        nextCursor = page.nextCursor;
-      } else {
-        const result = await requests.send(id => client.sendRequest<{ bans: IdentityBanSummary[] }>(MessageType.IDENTITY_BANS_GET, {}, id));
-        if (shell.closed || !current()) return;
-        rows = result.bans.map(ban => ({ ban }));
-        nextCursor = null;
-      }
+      const page = await readIdentityBans((...message) => requests.send(id => client.sendRequest(...message, id)),
+        { history: supportsHistory, scope, before: more ? nextCursor : null });
+      if (shell.closed || !current()) return;
+      rows = more ? [...rows, ...page.rows] : page.rows;
+      nextCursor = page.nextCursor;
       render();
     } catch (error) {
       if (!shell.closed && current()) reportError(t('identity.banFailed'), { log: 'CONNECTION', error });
@@ -132,8 +122,7 @@ export function openIdentityBansDialog(): void {
         confirmed = await showConfirm({ title: t('identity.unban'),
           message: t('identity.unbanConfirmNamed', { name: row.ban.nickname }), signal: shell.signal, focusCancel: true });
         if (confirmed && !shell.closed && current()) {
-          await requests.send(id => client.sendRequest(MessageType.IDENTITY_UNBAN,
-            { publicKey: row.ban.publicKey, ...(row.history ? { banId: row.history.id } : {}) }, id));
+          await requests.send(id => client.sendRequest(...unbanRequest(row), id));
         }
       } catch (error) {
         if (!shell.closed && current()) reportError(t('identity.banFailed'), { log: 'CONNECTION', error });

@@ -231,4 +231,18 @@ export const en: TranslationMap = {
   'call.screenCannotWatch': 'This device cannot watch this share. Ask the publisher to use the Compatible format, or watch it in the desktop app.',
   'call.screenCompatibleHint': 'Ask the publisher to use the Compatible format and try watching again.',
   'call.screenOpen': 'open full screen',
+
+  'server.categoryMenuHint': 'Touch and hold for the category options',
+  'server.emptyCategory': 'No channels in this category',
+  'server.manageChannel': 'Manage channel',
+  'server.alreadyFirst': 'Already at the top',
+  'server.alreadyLast': 'Already at the bottom',
+  'invite.share': 'Share invite',
+  'serverAdmin.readOnly': 'You can see these settings, but only people with the Manage server permission can change them.',
+  'serverAdmin.rolesReadOnly': 'Only people with the Manage roles permission can create, edit and reorder roles.',
+  'serverAdmin.roleOrder': 'Role order',
+  'serverAdmin.roleOrderHint': 'The highest role comes first. Use the arrows to change the order and tap a role to edit it.',
+  'serverAdmin.colorHint': 'Pick a color or type its HEX code.',
+  'serverAdmin.colorHex': 'HEX code',
+  'serverAdmin.colorHexInvalid': 'Invalid color. Use the #RRGGBB format, for example #5865F2.',
 };

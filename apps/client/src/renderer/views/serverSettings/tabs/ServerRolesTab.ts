@@ -1,4 +1,8 @@
 import { EVERYONE_ROLE_ID, Permission, MessageType, type Role, type RoleUpdatePayload, type RolesListPayload } from '@monky/shared';
+import {
+  canDeleteRole, changeMemberRole, describeRolePermissions, editableRole, isValidRoleName, memberRoleChangedMessage,
+  roleCreateRequest, roleOrderRequests, rolePermissionItems, rolePermissionPayload,
+} from '@monky/client-core';
 import { serverStore } from '../../../stores/serverStore';
 import { getAvatarUrl } from '../../../utils/avatar';
 import { escapeHtml, html } from '../../../utils/html';
@@ -14,7 +18,6 @@ import { COLOR_PRESETS, isHexColor } from '../../../utils/colors';
 import { ContextMenu } from '../../ContextMenu';
 import { showConfirm } from '../../Dialog';
 import { showSuccessToast } from '../../CopyToast';
-import { changeMemberRole, memberRoleChangedMessage } from '../../memberActions';
 import '../../channelSettings.css';
 
 interface RoleDialog {
@@ -160,50 +163,17 @@ export class ServerRolesTab {
   }
 
   private describeRolePermissions(role: Role): string {
-    if (role.permissions & Permission.ADMINISTRATOR) {
-      return t('permissions.administrator');
-    }
-    const labels = this.permissionItems().filter(item => role.permissions & item.key).map(item => item.label);
-    return labels.slice(0, 3).join(', ') || t('roles.noExtraPermissions');
+    return describeRolePermissions(role, (this.context?.store ?? serverStore).serverDetails?.protocol?.features);
   }
 
-  /**
-   * A switch grants the permission to whoever has the role. 36.1 servers still
-   * store denials, so a granted bit must not stay denied there.
-   */
   private permissionPayload(roleId: string, role: Role, permissions: number): RoleUpdatePayload {
-    const store = this.context?.store ?? serverStore;
-    return roleId !== EVERYONE_ROLE_ID && store.roleModel === 'deny'
-      ? { roleId, permissions, deny: ((role.deny ?? 0) & ~permissions) >>> 0 }
-      : { roleId, permissions };
+    return rolePermissionPayload(roleId, role, permissions, (this.context?.store ?? serverStore).roleModel);
   }
 
   private permissionItems(): Array<{ key: Permission; label: string; description: string }> {
     const store = this.context?.store ?? serverStore;
-    // Older servers have no audit log, so the switch would grant nothing there.
-    const hasAudit = store.serverDetails?.protocol?.features.includes('server-audit') === true;
-    return [
-      { key: Permission.VIEW_CHANNEL, label: t('permissions.viewChannel'), description: t('permissions.viewChannelDesc') },
-      { key: Permission.MANAGE_CHANNELS, label: t('permissions.manageChannels'), description: t('permissions.manageChannelsDesc') },
-      { key: Permission.MANAGE_SERVER, label: t('permissions.manageServer'), description: t('permissions.manageServerDesc') },
-      { key: Permission.MANAGE_EVENTS, label: t('permissions.manageEvents'), description: t('permissions.manageEventsDesc') },
-      { key: Permission.EMIT_LIVE_ACTIONS, label: t('permissions.emitLiveActions'), description: t('permissions.emitLiveActionsDesc') },
-      { key: Permission.VIEW_SERVER_MONITOR, label: t('permissions.viewServerMonitor'), description: t('permissions.viewServerMonitorDesc') },
-      ...(hasAudit ? [{ key: Permission.VIEW_AUDIT_LOG, label: t('permissions.viewAuditLog'), description: t('permissions.viewAuditLogDesc') }] : []),
-      { key: Permission.MANAGE_ROLES, label: t('permissions.manageRoles'), description: t('permissions.manageRolesDesc') },
-      { key: Permission.KICK_MEMBERS, label: t('permissions.kickMembers'), description: t('permissions.kickMembersDesc') },
-      { key: Permission.SPEAK, label: t('permissions.speak'), description: t('permissions.speakDesc') },
-      { key: Permission.MUTE_MEMBERS, label: t('permissions.muteMembers'), description: t('permissions.muteMembersDesc') },
-      { key: Permission.DEAFEN_MEMBERS, label: t('permissions.deafenMembers'), description: t('permissions.deafenMembersDesc') },
-      { key: Permission.MOVE_MEMBERS, label: t('permissions.moveMembers'), description: t('permissions.moveMembersDesc') },
-      { key: Permission.SEND_MESSAGES, label: t('permissions.sendMessages'), description: t('permissions.sendMessagesDesc') },
-      { key: Permission.READ_MESSAGES, label: t('permissions.readMessages'), description: t('permissions.readMessagesDesc') },
-      { key: Permission.ATTACH_FILES, label: t('permissions.attachFiles'), description: t('permissions.attachFilesDesc') },
-      { key: Permission.USE_SOUNDBOARD, label: t('permissions.useSoundboard'), description: t('permissions.useSoundboardDesc') },
-      { key: Permission.MANAGE_BOTS, label: t('permissions.manageBots'), description: t('permissions.manageBotsDesc') },
-      { key: Permission.CONFIGURE_BOTS, label: t('permissions.configureBots'), description: t('permissions.configureBotsDesc') },
-      { key: Permission.USE_BOT_COMMANDS, label: t('permissions.useBotCommands'), description: t('permissions.useBotCommandsDesc') },
-    ];
+    return rolePermissionItems(store.serverDetails?.protocol?.features)
+      .map(item => ({ key: item.bit, label: t(item.label), description: t(item.description) }));
   }
 
   /** Everyone is the base; a role switch grants on top of it and never takes anything away. */
@@ -353,10 +323,8 @@ export class ServerRolesTab {
       this.membersSignature = '';
       if (ordered.join() === previousOrder.join()) { this.refreshState(); return; }
       void context.operations.run('role-order', t('roles.dragReorderHint'), Permission.MANAGE_ROLES, async () => {
-        for (const [index, roleId] of ordered.entries()) {
-          await context.request<RolesListPayload>(
-            [MessageType.ROLE_UPDATE, { roleId, position: ordered.length - index }], Permission.MANAGE_ROLES,
-          );
+        for (const request of roleOrderRequests(ordered)) {
+          await context.request<RolesListPayload>(request, Permission.MANAGE_ROLES);
         }
       });
     }, options);
@@ -443,9 +411,7 @@ export class ServerRolesTab {
   }
 
   private canDeleteRole(role: Role): boolean {
-    const store = this.context?.store ?? serverStore;
-    return role.id !== EVERYONE_ROLE_ID && store.hasPermission(Permission.MANAGE_ROLES) &&
-      (!(role.isDefault || store.isAdminRole(role)) || store.currentUser?.id === store.ownerId);
+    return canDeleteRole(this.context?.store ?? serverStore, role);
   }
 
   private openRoleMenu(anchor: HTMLButtonElement, roleId: string): void {
@@ -495,10 +461,7 @@ export class ServerRolesTab {
   }
 
   private getEditorRole(roleId: string): Role | undefined {
-    const store = this.context?.store ?? serverStore;
-    return roleId === EVERYONE_ROLE_ID
-      ? { id: roleId, name: t('roles.everyone'), color: null, position: 0, permissions: store.everyonePermissions, isDefault: false }
-      : store.getRole(roleId);
+    return editableRole(this.context?.store ?? serverStore, roleId);
   }
 
   public finishEditing(): void {
@@ -627,7 +590,7 @@ export class ServerRolesTab {
       const role = this.getEditorRole(roleId);
       if (!role) throw new Error(t('serverSettings.roleUnavailable'));
       const payload = patch(role);
-      if (payload.name !== undefined && (!payload.name.trim() || payload.name.length > 32)) {
+      if (payload.name !== undefined && !isValidRoleName(payload.name)) {
         throw new Error(t('serverSettings.roleNameInvalid'));
       }
       await context.request<RolesListPayload>([MessageType.ROLE_UPDATE, payload], Permission.MANAGE_ROLES);
@@ -644,11 +607,9 @@ export class ServerRolesTab {
     const isDefault = Boolean(root.querySelector<HTMLInputElement>('#role-editor-is-default')?.checked);
     let permissions = 0;
     root.querySelectorAll<HTMLInputElement>('.role-permission-switch:checked').forEach((input) => { permissions |= Number(input.dataset.permission); });
-    // Without `deny`, a 36.1 server would read the switches as a full mask and deny everything else.
-    const deny = context.store.roleModel === 'deny' ? { deny: 0 } : {};
     void context.operations.run('role-create', t('roles.createRole'), Permission.MANAGE_ROLES, async () => {
-      if (!name || name.length > 32) throw new Error(t('serverSettings.roleNameInvalid'));
-      await context.request<RolesListPayload>([MessageType.ROLE_CREATE, { name, color, isDefault, permissions, ...deny }], Permission.MANAGE_ROLES);
+      if (!isValidRoleName(name)) throw new Error(t('serverSettings.roleNameInvalid'));
+      await context.request<RolesListPayload>(roleCreateRequest({ name, color, isDefault, permissions }, context.store.roleModel), Permission.MANAGE_ROLES);
     }).then(result => {
       if (result.ok && context.isCurrent() && this.editor === editor) editor?.close();
     });

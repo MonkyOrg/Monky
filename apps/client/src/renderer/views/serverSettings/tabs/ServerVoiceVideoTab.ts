@@ -1,55 +1,28 @@
 import { serverStore } from '../../../stores/serverStore';
-import { t, tCount } from '../../../i18n';
+import { t } from '../../../i18n';
 import { escapeHtml, html } from '../../../utils/html';
 import { renderSwitch } from '../../../utils/formControls';
 import { afkChannelIdOf } from '../../../utils/voiceRooms';
 import { AFK_TIMEOUT_OPTIONS_SECONDS, LIMITS } from '@monky/shared';
+import {
+  afkChannelName as afkChannelNameOf, afkTimeoutLabel, turnBlockedReason as turnBlockedKey, turnInstallNotice as turnInstallKey,
+} from '@monky/client-core';
 
 /** The AFK room's current name, or the default offered before it exists. */
 export function afkChannelName(): string {
-  const id = afkChannelIdOf(serverStore.serverDetails);
-  return (id && serverStore.getChannel(id)?.name) || t('serverSettings.afkChannelDefaultName');
+  return afkChannelNameOf(serverStore);
 }
 
-function afkTimeoutLabel(seconds: number): string {
-  return seconds >= 3600 ? t('serverSettings.afkTimeoutHour') : tCount('serverSettings.afkTimeoutMinutes', seconds / 60);
-}
-
-/**
- * Why the relay toggle is unusable on this server, or null when it works.
- *
- * An absent `turnAvailability` means the server is older than the relay
- * feature: it silently ignores the field, so saving would appear to do nothing
- * at all. That case gets its own message instead of being lumped in with an
- * unsupported host (#429).
- *
- * A missing coturn is *not* blocking when the server can install it by itself
- * — switching the relay on is what triggers the installation (#431).
- */
+/** Why the relay toggle is unusable on this server, or null when it works. */
 export function turnBlockedReason(): string | null {
-  // Checked before host support: in SFU mode the server already forwards every
-  // stream, so a second relay is pointless no matter what the host can run.
-  // The server refuses the combination too, and a toggle that reports success
-  // while being rejected would be worse than one that is visibly off (#515).
-  if (serverStore.serverDetails?.voiceMode === 'sfu') {
-    return t('serverSettings.turnBlockedBySfu');
-  }
-  const availability = serverStore.serverDetails?.turnAvailability;
-  if (!availability) return t('serverSettings.turnUnknownSupport');
-  if (availability.supported) return null;
-  if (availability.reason === 'not-installed') {
-    return availability.autoInstallable ? null : t('serverSettings.turnNotInstalled');
-  }
-  return t('serverSettings.turnUnsupportedPlatform');
+  const key = turnBlockedKey(serverStore.serverDetails);
+  return key ? t(key) : null;
 }
 
 /** Heads-up shown when switching the relay on will install coturn first. */
 function turnInstallNotice(): string | null {
-  const availability = serverStore.serverDetails?.turnAvailability;
-  if (!availability || availability.supported) return null;
-  return availability.reason === 'not-installed' && availability.autoInstallable
-    ? t('serverSettings.turnWillInstall')
-    : null;
+  const key = turnInstallKey(serverStore.serverDetails);
+  return key ? t(key) : null;
 }
 
 export class ServerVoiceVideoTab {

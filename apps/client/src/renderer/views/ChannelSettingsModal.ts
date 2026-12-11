@@ -1,7 +1,11 @@
 import {
-  MessageType, Permission, CHANNEL_PERMISSIONS, EVERYONE_ROLE_ID, LIMITS, channelOverwrites, channelPrivacy, withChannelPrivacy, channelPermissionTargetKey, resolveChannelPermissions,
-  type ChannelCategory, type ChannelSummary, type ChannelPermissionOverwrite, type ChannelAccessRules, type ClientMessageArgs,
+  Permission, EVERYONE_ROLE_ID, LIMITS, channelOverwrites, channelPrivacy, withChannelPrivacy, channelPermissionTargetKey, resolveChannelPermissions,
+  type ChannelPermissionOverwrite, type ChannelAccessRules,
 } from '@monky/shared';
+import {
+  channelPermissionRows, channelPermissionState, channelSettingsRequest, isValidChannelName, matchesCategoryRules,
+  offersVoiceUserLimit, parseVoiceUserLimitInput, withChannelPermissionState, type ChannelSettingsTarget,
+} from '@monky/client-core';
 import { getActiveNetworkClient } from '../core/NetworkClient';
 import { appEvents } from '../core/EventBus';
 import { getActiveServerStore } from '../stores/serverStore';
@@ -19,19 +23,9 @@ import { ResourceAudiencePicker } from './ResourceAudiencePicker';
 import { getAvatarUrl } from '../utils/avatar';
 import { isHexColor } from '../utils/colors';
 import { renderChannelCategorySelect, renderChannelBotCommandsField, readChannelBotCommandsField, renderChannelUserLimitField } from './channelFormFields';
-import { afkChannelIdOf, parseVoiceUserLimitInput } from '../utils/voiceRooms';
 import './channelSettings.css';
 
-type Target = { kind: 'channel'; value: ChannelSummary } | { kind: 'category'; value: ChannelCategory };
-const permissionNames = [
-  [Permission.VIEW_CHANNEL, 'viewChannel'],
-  [Permission.READ_MESSAGES, 'readMessages'],
-  [Permission.SEND_MESSAGES, 'sendMessages'],
-  [Permission.ATTACH_FILES, 'attachFiles'],
-  [Permission.SPEAK, 'speak'],
-  [Permission.USE_SOUNDBOARD, 'useSoundboard'],
-  [Permission.USE_BOT_COMMANDS, 'useBotCommands'],
-] as const;
+type Target = ChannelSettingsTarget;
 const states = [
   { value: 'deny', icon: 'close', label: 'channelPermissions.deny' },
   { value: 'inherit', icon: 'remove', label: 'channelPermissions.inherit' },
@@ -65,7 +59,6 @@ export class ChannelSettingsModal {
     let overwrites = channelOverwrites(initialRules);
     let inherited = target.kind === 'channel' && target.value.inheritCategoryPermissions !== false;
     let privacySnapshot: ChannelAccessRules = { ...initialRules, permissionOverwrites: channelOverwrites(initialRules) };
-    const initialOverwrites = JSON.stringify(channelOverwrites(target.value));
     let selectedTarget = EVERYONE_ROLE_ID;
     const audienceValue = () => ({
       visibility: 'private' as const,
@@ -74,9 +67,7 @@ export class ChannelSettingsModal {
     });
     const picker = new ResourceAudiencePicker(store, 'channel-permission-targets', audienceValue(), 'adaptive', 'permission-targets');
     // Voice rooms only, never the AFK room, and only where the server understands the limit.
-    const showsUserLimit = target.kind === 'channel' && target.value.type === 'VOICE'
-      && !!store.serverDetails?.protocol?.features.includes('voice-user-limit')
-      && target.value.id !== afkChannelIdOf(store.serverDetails);
+    const showsUserLimit = target.kind === 'channel' && offersVoiceUserLimit(store.serverDetails, target.value);
     let pending = false;
     let closed = false;
     let confirming = false;
@@ -160,10 +151,6 @@ export class ChannelSettingsModal {
       getActiveServerStore() === store && getActiveNetworkClient() === client &&
       client.getStatus() === 'CONNECTED' && store.serverDetails?.id === serverId && store.currentUser?.sessionId === sessionId;
     const category = () => store.serverDetails?.categories?.find(item => item.id === categorySelect?.value);
-    const normalizedRules = (rules: ChannelPermissionOverwrite[]) => JSON.stringify(rules
-      .filter(rule => rule.allow !== 0 || rule.deny !== 0)
-      .map(rule => ({ target: channelPermissionTargetKey(rule), allow: rule.allow, deny: rule.deny }))
-      .sort((a, b) => a.target.localeCompare(b.target)));
     const renderRules = () => {
       const targets = [
         { key: EVERYONE_ROLE_ID, name: t('roles.everyone'), icon: '' },
@@ -186,17 +173,15 @@ export class ChannelSettingsModal {
         data-permission-target="${escapeHtml(item.key)}" aria-pressed="${item.key === selectedTarget}">${item.icon}<span>${escapeHtml(item.name)}</span></button>`).join('');
       picker.setValue(audienceValue());
       picker.sync(root);
-      const visiblePermissions = permissionNames.filter(([bit]) => (bit & CHANNEL_PERMISSIONS) !== 0 &&
-        (target.kind === 'category' || target.value.type === 'VOICE' ||
-          ![Permission.SPEAK, Permission.MUTE_MEMBERS, Permission.DEAFEN_MEMBERS, Permission.USE_SOUNDBOARD].includes(bit)));
+      const visiblePermissions = channelPermissionRows(target.kind === 'channel' ? { kind: 'channel', type: target.value.type } : { kind: 'category' });
       root.querySelector<HTMLElement>('[data-permission-rules]')!.innerHTML = `
         <div class="channel-rules-heading"><h3>${escapeHtml(targets.find(item => item.key === selectedTarget)?.name ?? '')}</h3>
           ${selectedTarget === EVERYONE_ROLE_ID ? '' : `<button type="button" class="btn btn-danger" data-remove-rule>${t('channelPermissions.removeRole')}</button>`}</div>
-        ${visiblePermissions.map(([bit, key]) => {
-          const state = selected && selected.deny & bit ? 'deny' : selected && selected.allow & bit ? 'allow' : 'inherit';
-          return `<div class="channel-permission-row"><div><div class="channel-permission-label">${t(`permissions.${key}`)}</div>
-            <p>${t(`permissions.${key}Desc`)}</p></div>
-            <div class="permission-three-state" role="radiogroup" aria-label="${t(`permissions.${key}`)}">
+        ${visiblePermissions.map(({ bit, label, description }) => {
+          const state = channelPermissionState(selected, bit);
+          return `<div class="channel-permission-row"><div><div class="channel-permission-label">${t(label)}</div>
+            <p>${t(description)}</p></div>
+            <div class="permission-three-state" role="radiogroup" aria-label="${t(label)}">
               ${states.map(option => `<button type="button" role="radio" aria-checked="${state === option.value}" tabindex="${state === option.value ? 0 : -1}"
                 class="${state === option.value ? 'selected' : ''}" data-permission-bit="${bit}" data-permission-state="${option.value}"
                 title="${t(option.label)}" aria-label="${t(option.label)}"><span class="material-symbols-outlined md-18" aria-hidden="true">${option.icon}</span></button>`).join('')}
@@ -206,8 +191,7 @@ export class ChannelSettingsModal {
       privacySnapshot = { ...visibility, permissionOverwrites: overwrites.map(rule => ({ ...rule })) };
       privacy.checked = visibility.isPrivate;
       const parent = category();
-      inherited = !!parent && privacySnapshot.isPrivate === parent.isPrivate &&
-        normalizedRules(overwrites) === normalizedRules(channelOverwrites(parent));
+      inherited = matchesCategoryRules(parent, privacySnapshot.isPrivate, overwrites);
       root.querySelector<HTMLFieldSetElement>('.channel-permission-controls')!.disabled = pending || confirming;
       root.querySelector<HTMLElement>('.channel-sync-status')!.hidden = !parent;
       root.querySelector<HTMLElement>('[data-sync-status]')!.textContent = t(inherited ? 'channelPermissions.synced' : 'channelPermissions.unsynced');
@@ -253,10 +237,9 @@ export class ChannelSettingsModal {
         root.querySelector<HTMLButtonElement>(`[data-permission-target="${EVERYONE_ROLE_ID}"]`)?.focus({ preventScroll: true });
       } else if (button.dataset.permissionBit && button.dataset.permissionState) {
         const bit = Number(button.dataset.permissionBit);
-        let entry = overwrites.find(overwrite => channelPermissionTargetKey(overwrite) === selectedTarget);
-        if (!entry) { entry = { roleId: null, allow: 0, deny: 0 }; overwrites.push(entry); }
-        entry.allow = (entry.allow & ~bit) | (button.dataset.permissionState === 'allow' ? bit : 0);
-        entry.deny = (entry.deny & ~bit) | (button.dataset.permissionState === 'deny' ? bit : 0);
+        const state = button.dataset.permissionState;
+        if (state !== 'allow' && state !== 'deny' && state !== 'inherit') return;
+        overwrites = withChannelPermissionState(overwrites, selectedTarget, bit, state);
         renderRules();
         root.querySelector<HTMLButtonElement>(`[data-permission-bit="${bit}"][data-permission-state="${button.dataset.permissionState}"]`)?.focus({ preventScroll: true });
       }
@@ -323,24 +306,17 @@ export class ChannelSettingsModal {
       if (snapshot() !== initial || parent && initialCategories.get(parent.id) !== JSON.stringify(parent)) {
         reportError(t('channelPermissions.changed')); return;
       }
-      if (name.value.trim().length < 2) { reportError(t('channelPermissions.invalidName'), { field: name, focus: true }); return; }
+      if (!isValidChannelName(name.value)) { reportError(t('channelPermissions.invalidName'), { field: name, focus: true }); return; }
       const userLimitInput = root.querySelector<HTMLInputElement>('#input-channel-user-limit');
       const userLimit = userLimitInput ? parseVoiceUserLimitInput(userLimitInput.value) : undefined;
       if (userLimitInput && userLimit === null) {
         reportError(t('channelModal.userLimitInvalid', { max: LIMITS.VOICE_USER_LIMIT_MAX }), { field: userLimitInput, focus: true });
         return;
       }
-      const changedRules = {
-        ...(JSON.stringify(overwrites) !== initialOverwrites ? { permissionOverwrites: overwrites } : {}),
-        ...(privacySnapshot.isPrivate !== target.value.isPrivate ? { isPrivate: privacySnapshot.isPrivate } : {}),
-      };
-      const changedLimit = target.kind === 'channel' && userLimit != null
-        && userLimit !== (target.value.maxParticipants ?? LIMITS.VOICE_USER_LIMIT_NONE) ? { maxParticipants: userLimit } : {};
-      const request: ClientMessageArgs = target.kind === 'channel'
-        ? [MessageType.CHANNEL_UPDATE, { channelId: target.value.id, name: name.value.trim(), categoryId: categorySelect?.value || null,
-          inheritCategoryPermissions: inherited, ...changedLimit,
-          botCommandsEnabled: readChannelBotCommandsField(root), ...(inherited ? {} : changedRules) }]
-        : [MessageType.CATEGORY_UPDATE, { categoryId: target.value.id, name: name.value.trim(), ...changedRules }];
+      const request = channelSettingsRequest(target, {
+        name: name.value, categoryId: categorySelect?.value || null, inherited, overwrites,
+        isPrivate: privacySnapshot.isPrivate, userLimit: userLimit ?? undefined, botCommandsEnabled: readChannelBotCommandsField(root),
+      });
       pending = true;
       root.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button, input, select').forEach(control => { control.disabled = true; });
       root.querySelector('.channel-settings-card')!.setAttribute('aria-busy', 'true');

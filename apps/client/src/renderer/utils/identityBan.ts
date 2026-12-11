@@ -1,4 +1,4 @@
-import { Permission } from '@monky/shared';
+import { canBanIdentity, canManageIdentityBans } from '@monky/client-core';
 import type { ServerStore } from '../stores/serverStore';
 import { appEvents } from '../core/EventBus';
 import type { SessionBinding } from '../core/sessionBinding';
@@ -16,11 +16,4 @@ export function bindIdentityBanAccess(shell: ModalShell, binding: SessionBinding
   return current;
 }
 
-export function canManageIdentityBans(store: ServerStore): boolean {
-  return store.hasPermission(Permission.MANAGE_SERVER) && store.serverDetails?.protocol?.features.includes('identity-bans') === true;
-}
-
-export function canBanIdentity(store: ServerStore, userId: string): boolean {
-  const target = store.knownMembers.get(userId);
-  return canManageIdentityBans(store) && !!target && !target.isBot && userId !== store.ownerId && userId !== store.currentUser?.id;
-}
+export { canBanIdentity, canManageIdentityBans };

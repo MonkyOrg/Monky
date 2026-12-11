@@ -7,7 +7,7 @@ import { escapeHtml } from '../../../utils/html';
 import { copyText, reportError, validationMessage } from '../../../utils/feedback';
 import { setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import type { ServerSettingsContext } from '../ServerSettingsContext';
-import { serverSettingsValidationError } from '../serverSettingsValidation';
+import { serverSettingsValidationError } from '@monky/client-core';
 
 /** Fixed length, so the hidden password does not reveal how long it is. */
 const MASK = '••••••••';
