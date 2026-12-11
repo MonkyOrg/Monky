@@ -1,5 +1,6 @@
 // The platform first: the core finds WebCrypto and WebRTC where every runtime has them.
 import './src/polyfills';
+import './src/app/startupContrast';
 import { registerRootComponent } from 'expo';
 import { AppRegistry } from 'react-native';
 import App from './src/App';

@@ -1,6 +1,6 @@
 import { appEvents } from './EventBus';
 import { settingsChanged, settingsStore, type SettingsUpdate } from '../stores/settingsStore';
-import { steppedUiScale } from '../utils/accessibilityPreferences';
+import { steppedUiScale } from '@monky/client-core';
 import { onReducedMotionChange, prefersReducedMotion, setReducedMotionForced } from '../utils/motionPreference';
 import { platformSupports } from '../platform/capabilities';
 import { announce, prepareAnnouncements } from '../utils/a11y';

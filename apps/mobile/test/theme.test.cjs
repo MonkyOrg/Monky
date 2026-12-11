@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-const { colors, radius } = require('../src/theme.ts');
+const { colors, contrastColors, radius } = require('../src/theme.ts');
 
 const css = readFileSync(path.join(__dirname, '..', '..', 'client', 'src', 'renderer', 'styles', 'base.css'), 'utf8');
 // The first definition of each token is the default theme's; later ones belong to other themes.
@@ -27,4 +27,11 @@ test('every corner of the phone is a desktop radius token', () => {
   for (const [name, value] of Object.entries(radius)) {
     assert.equal(`${value}px`, token(`radius-${name}`), name);
   }
+});
+
+test('high contrast uses the desktop contrast tokens', () => {
+  const tokens = { textPrimary: 'contrast-text-primary', textSecondary: 'contrast-text-secondary', textMuted: 'contrast-text-muted',
+    textDim: 'contrast-text-dim', borderColor: 'contrast-border' };
+  assert.deepEqual(Object.keys(contrastColors).sort(), Object.keys(tokens).sort());
+  for (const [name, value] of Object.entries(contrastColors)) assert.equal(value.toLowerCase(), token(tokens[name]).toLowerCase(), name);
 });

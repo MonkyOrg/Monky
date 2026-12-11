@@ -12,10 +12,18 @@ import { preferenceEvents, preferences, updatePreferences } from '../app/prefere
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
 import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
-import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t } from '../i18n';
+import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t, type TranslationKey } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { deleteIdentity, exportIdentity } from '../platform/identity';
 import { colors, fontSize, fonts, spacing, translucent } from '../theme';
+
+/** What only the desktop app does, listed so it is found and its reason read, never hidden. */
+const DESKTOP_ONLY: readonly TranslationKey[] = [
+  'desktopOnly.feature.hostServer', 'desktopOnly.feature.lanServers', 'desktopOnly.feature.overlay',
+  'desktopOnly.feature.globalShortcuts', 'desktopOnly.feature.localTools', 'desktopOnly.feature.screenAudio',
+  'desktopOnly.feature.screenEncoder', 'desktopOnly.feature.screenReceiver', 'desktopOnly.feature.tray',
+  'desktopOnly.feature.autoStart',
+];
 
 export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   useBus(i18nEvents, ['language.changed']);
@@ -97,6 +105,12 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
           </Card>
         </Section>
 
+        <Section icon="accessibility" title={t('settings.tabAccessibility')}>
+          <Card title={t('settings.tabAccessibility')} description={t('settings.accessibilityHint')} onPress={() => navigation.navigate('Accessibility')}>
+            <Icon name="chevron-right" />
+          </Card>
+        </Section>
+
         <Section icon="language" title={t('settings.language')} description={t('settings.languageHint')}>
           <ChoiceCards
             value={getLanguage()}
@@ -148,6 +162,14 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
           <Card title={t('settings.signOut')} description={t('settings.signOutHint')} onPress={signOut}>
             <Icon name="logout" color={colors.dangerText} />
           </Card>
+        </Section>
+
+        <Section icon="desktop-windows" title={t('desktopOnly.title')} description={t('settings.desktopOnlyHint')}>
+          {DESKTOP_ONLY.map(feature => (
+            <Card key={feature} title={t(feature)} description={t('desktopOnly.tooltip')}>
+              <Icon name="desktop-windows" color={colors.textMuted} />
+            </Card>
+          ))}
         </Section>
 
         <Section icon="info-outline" title={t('settings.about')}>

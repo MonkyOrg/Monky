@@ -7,6 +7,8 @@ import { t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { reportSuccess } from './feedback';
 import { Icon } from './ui';
+import { preferenceEvents, preferences } from '../app/preferences';
+import { useBus } from '../app/useBus';
 
 const MONO = Platform.select({ ios: 'Menlo', default: 'monospace' });
 
@@ -42,6 +44,9 @@ const find = (nodes: HtmlNode[], match: (node: HtmlElement) => boolean): HtmlEle
   return undefined;
 };
 
+/** Links in the accent color, also underlined when the person asked for it (Accessibility). */
+const linkStyle = () => preferences().accessibility.underlineLinks ? [styles.link, styles.linkUnderline] : styles.link;
+
 /** Text-level formatting, inside a `<Text>`. */
 function inline(nodes: HtmlNode[], key = ''): ReactNode[] {
   return nodes.map((node, index) => {
@@ -56,13 +61,13 @@ function inline(nodes: HtmlNode[], key = ''): ReactNode[] {
       case 'del': return <Text key={id} style={styles.del}>{children}</Text>;
       case 'code': return <Text key={id} style={styles.inlineCode}>{children}</Text>;
       case 'a': return (
-        <Text key={id} style={styles.link} accessibilityRole="link" onPress={() => openLink(node.attrs.href ?? '')}>{children}</Text>
+        <Text key={id} style={linkStyle()} accessibilityRole="link" onPress={() => openLink(node.attrs.href ?? '')}>{children}</Text>
       );
       default:
         if (classes.includes('chat-mention')) {
           return <Text key={id} style={[styles.mention, classes.includes('chat-mention-me') && styles.mentionMe]}>{children}</Text>;
         }
-        if (classes.includes('md-link')) return <Text key={id} style={styles.link}>{children}</Text>;
+        if (classes.includes('md-link')) return <Text key={id} style={linkStyle()}>{children}</Text>;
         return <Fragment key={id}>{children}</Fragment>;
     }
   });
@@ -163,6 +168,7 @@ function block(node: HtmlNode, index: number, base: TextStyle): ReactNode {
  */
 export function Markdown({ text, style, ...options }: { text: string; style?: TextStyle } & MarkdownOptions) {
   const { interactive, currentNickname, mentions } = options;
+  useBus(preferenceEvents, ['changed']);
   const nodes = useMemo(() => parseHtml(renderMarkdown(text, { interactive, currentNickname, mentions })),
     [text, interactive, currentNickname, mentions]);
   const base: TextStyle = { ...styles.text, ...StyleSheet.flatten(style) };
@@ -183,6 +189,7 @@ const styles = StyleSheet.create({
   del: { textDecorationLine: 'line-through', color: colors.textSecondary },
   inlineCode: { fontFamily: MONO, fontSize: fontSize.md, backgroundColor: colors.bgPanel },
   link: { color: colors.accentPrimary },
+  linkUnderline: { textDecorationLine: 'underline' },
   mention: {
     fontFamily: fonts.semibold, color: colors.accentPrimary, backgroundColor: translucent(colors.accentPrimary, 15), borderRadius: radius.sm,
   },

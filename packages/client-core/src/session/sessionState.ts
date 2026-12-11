@@ -72,6 +72,8 @@ export interface SessionStateHooks {
   isViewing?(channelId: string): boolean;
   /** A message from someone else that asks for attention: a cue, a notification. */
   noticed?(message: ChatMessage, notice: { sound: boolean; mention: boolean }): void;
+  /** Every message from someone else as it arrives, whether or not it asks for attention: what a screen reader is told. */
+  received?(message: ChatMessage, context: { viewing: boolean; isMention: boolean }): void;
   /** This member was removed from the server. */
   kicked?(): void;
 }
@@ -168,6 +170,7 @@ export function bindServerSessionState(
       if (notice.mention === 'read') client.send(MessageType.CHAT_MENTIONS_READ, { channelId: message.channelId });
       else if (notice.mention === 'badge') chat.markMention(message.channelId);
       if (notice.sound || isMention) hooks.noticed?.(message, { sound: notice.sound, mention: isMention });
+      hooks.received?.(message, { viewing, isMention });
     }),
     events.on(`message.${MessageType.CHAT_HISTORY}`, payload => {
       if (!server.hasPermission(Permission.READ_MESSAGES, payload.channelId)) return;

@@ -13,6 +13,7 @@ import { signChallenge, type IdentityState } from '../platform/identity';
 import { t } from '../i18n';
 import { MobileCall, allowCallNotification, type CallEndReason } from './call/MobileCall';
 import { keepOwnPresence, ownAvatar, ownPresence } from './ownProfile';
+import { announceChatMessage } from './announcements';
 import { chatSoundModeOf } from './preferences';
 import { playCue } from './sounds';
 
@@ -95,6 +96,9 @@ export class MobileSession {
       chatSoundMode: channelId => chatSoundModeOf(this.stores.server.serverDetails?.id, channelId),
       // The cue only while the app is on screen: in the background it would ring with no visible cause.
       noticed: (_message, notice) => { if (notice.sound && AppState.currentState === 'active') playCue('chat_message'); },
+      received: (message, context) => announceChatMessage(message, {
+        ...context, channelName: this.stores.server.getChannel(message.channelId)?.name ?? '',
+      }),
       kicked: () => app.disconnect(key),
     });
     // The server list shows each connection's state.

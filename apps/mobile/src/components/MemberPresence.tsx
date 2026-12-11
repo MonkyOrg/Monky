@@ -4,7 +4,7 @@ import { memberPresenceKind, memberPresenceText, visibleCustomStatus, type Membe
 import type { MobileSession } from '../app/monky';
 import { t } from '../i18n';
 import { colors, fontSize, fonts, radius } from '../theme';
-import { StatusDot } from './ui';
+import { StatusDot, type DotShape } from './ui';
 
 export interface MemberPresence {
   kind: MemberPresenceKind;
@@ -40,9 +40,21 @@ const DOT_TONE: Record<MemberPresenceKind, 'online' | 'pending' | 'offline'> = {
   offline: 'offline',
 };
 
+/** With "Status shapes" on: online stays a circle, in a call a square, away or reconnecting a diamond, offline a ring. */
+const DOT_SHAPE: Record<MemberPresenceKind, DotShape> = {
+  online: 'circle',
+  custom: 'circle',
+  voice: 'square',
+  brb: 'diamond',
+  reconnecting: 'diamond',
+  invisible: 'ring',
+  offline: 'ring',
+};
+
 /** The dot on a member's picture, in the colour of their custom status when they set one. */
 export function PresenceDot({ presence }: { presence: MemberPresence }) {
-  return <StatusDot tone={DOT_TONE[presence.kind]} color={presence.kind === 'custom' ? presence.customStatus?.color : undefined} />;
+  return <StatusDot tone={DOT_TONE[presence.kind]} shape={DOT_SHAPE[presence.kind]}
+    color={presence.kind === 'custom' ? presence.customStatus?.color : undefined} />;
 }
 
 /** What sits next to a name: the BRB tag, or the emoji and tag of a custom status the person chose to show. */

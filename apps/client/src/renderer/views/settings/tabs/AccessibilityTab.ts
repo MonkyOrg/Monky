@@ -8,7 +8,7 @@ import { lockedBlock } from '../../../utils/desktopOnly';
 import {
   ANIMATED_IMAGE_PREFERENCES, MOTION_PREFERENCES, UI_SCALES,
   type AccessibilityPreferences, type AnimatedImagePreference, type MotionPreference,
-} from '../../../utils/accessibilityPreferences';
+} from '@monky/client-core';
 import { renderSettingsCard, renderSettingsSection } from '../settingsLayout';
 
 type Switches = 'contrast' | 'underlineLinks' | 'statusShapes' | 'announceMessages' | 'announceCalls';

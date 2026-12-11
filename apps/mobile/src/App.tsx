@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { directMessages, startDirectMessages } from './app/directMessages';
 import { DmIncomingBurst } from '@monky/client-core';
 import { monky } from './app/monky';
+import { announceDirectMessage } from './app/announcements';
 import { playCue } from './app/sounds';
 import { profileSync } from './app/profile';
 import { useBus } from './app/useBus';
@@ -28,6 +29,7 @@ import { ImportIdentityScreen } from './screens/ImportIdentityScreen';
 import { MembersScreen } from './screens/MembersScreen';
 import { NicknameScreen } from './screens/NicknameScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
+import { AccessibilityScreen } from './screens/AccessibilityScreen';
 import { ServerScreen } from './screens/ServerScreen';
 import { ScreenScreen } from './screens/ScreenScreen';
 import { SearchScreen } from './screens/SearchScreen';
@@ -112,7 +114,9 @@ export default function App() {
         },
       });
       const incoming = dms.bus.on('incoming', event => {
-        if (event && dms.activePeer !== event.peer) burst.add(event.peer);
+        if (!event) return;
+        if (dms.activePeer !== event.peer) burst.add(event.peer);
+        else announceDirectMessage(peerName(dms, event.peer), event.message.content, event.message.attachments.length);
       });
       const request = dms.bus.on('friend-request', event => {
         if (!event) return;
@@ -181,6 +185,7 @@ export default function App() {
           <Stack.Screen name="Dm" component={DmScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />
           <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile.title') }} />
+          <Stack.Screen name="Accessibility" component={AccessibilityScreen} options={{ title: t('settings.tabAccessibility') }} />
         </Stack.Navigator>
       </NavigationContainer>
       <Toasts />

@@ -46,7 +46,7 @@ export const DEFAULT_ACCESSIBILITY: Readonly<AccessibilityPreferences> = Object.
 });
 
 function oneOf<T extends string | number>(options: readonly T[], value: unknown, fallback: T): T {
-  return options.includes(value as T) ? value as T : fallback;
+  return options.find(option => option === value) ?? fallback;
 }
 
 function flag(value: unknown, fallback: boolean): boolean {

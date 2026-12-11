@@ -12,6 +12,7 @@ export type RootStackParams = {
   Search: { key: string; channelId?: string };
   Forum: { key: string; channelId: string };
   Profile: undefined;
+  Accessibility: undefined;
   Members: { key: string };
   Call: undefined;
   Screen: { publisher: string; shareId: string };

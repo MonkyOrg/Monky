@@ -27,7 +27,7 @@ import {
   type AudioOutputCategory, type AudioOutputDevices, type NoiseSuppressionMode,
 } from '../utils/audioPreferences';
 import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
-import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '../utils/accessibilityPreferences';
+import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '@monky/client-core';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';

@@ -1,6 +1,6 @@
 import {
-  EventBus, chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode,
-  type ChatSoundMode, type ResolvedChatSoundMode,
+  DEFAULT_ACCESSIBILITY, EventBus, chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode, restoreAccessibility,
+  type AccessibilityPreferences, type ChatSoundMode, type ResolvedChatSoundMode,
 } from '@monky/client-core';
 import { readJson, writeJson } from '../platform/storage';
 
@@ -15,6 +15,8 @@ export interface AppPreferences {
   haptics: boolean;
   chatSoundServers: Record<string, Exclude<ChatSoundMode, 'inherit'>>;
   chatSoundChannels: Record<string, Exclude<ChatSoundMode, 'inherit'>>;
+  /** Contrast, motion, status shapes, underlined links and what a screen reader is told (the desktop's Accessibility tab). */
+  accessibility: AccessibilityPreferences;
 }
 
 const DEFAULTS: AppPreferences = {
@@ -23,6 +25,7 @@ const DEFAULTS: AppPreferences = {
   haptics: true,
   chatSoundServers: {},
   chatSoundChannels: {},
+  accessibility: DEFAULT_ACCESSIBILITY,
 };
 
 export const preferenceEvents = new EventBus<{ changed: void }>();
@@ -42,12 +45,17 @@ function read(): AppPreferences {
     haptics: flag('haptics'),
     chatSoundServers: chatSoundModeMap('chatSoundServers' in stored ? stored.chatSoundServers : undefined),
     chatSoundChannels: chatSoundModeMap('chatSoundChannels' in stored ? stored.chatSoundChannels : undefined),
+    accessibility: restoreAccessibility('accessibility' in stored ? stored.accessibility : undefined),
   };
 }
 
 export function preferences(): AppPreferences {
   cached ??= read();
   return cached;
+}
+
+export function updateAccessibility(change: Partial<AccessibilityPreferences>): void {
+  updatePreferences({ accessibility: { ...preferences().accessibility, ...change } });
 }
 
 export function updatePreferences(change: Partial<AppPreferences>): void {

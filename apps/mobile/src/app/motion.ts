@@ -1,17 +1,23 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
+import { useBus } from './useBus';
+import { preferenceEvents, preferences } from './preferences';
 
-/** Whether the system asks for reduced motion; follows the setting while the screen is open. */
+/**
+ * Whether motion should be reduced: the system asks for it, or the person chose
+ * "Always reduce" in Accessibility. Follows both while the screen is open.
+ */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+  const [system, setSystem] = useState(false);
+  useBus(preferenceEvents, ['changed']);
   useEffect(() => {
     let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setReduced(value); });
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    void AccessibilityInfo.isReduceMotionEnabled().then(value => { if (active) setSystem(value); });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystem);
     return () => {
       active = false;
       subscription.remove();
     };
   }, []);
-  return reduced;
+  return system || preferences().accessibility.motion === 'reduce';
 }

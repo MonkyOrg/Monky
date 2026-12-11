@@ -3,7 +3,7 @@
  * `apps/client/src/renderer/styles/base.css`. `test/theme.test.cjs` checks
  * that every color here matches its CSS token, so the two never drift apart.
  */
-export const colors = {
+const standardColors = {
   bgApp: '#0b0e14',
   bgSidebar: '#11151c',
   bgPanel: '#161b22',
@@ -34,6 +34,28 @@ export const colors = {
   codeAttribute: '#79c0ff',
   codeDeletion: '#ffa198',
 } as const;
+
+type ColorToken = keyof typeof standardColors;
+
+/** The colors every style reads; high contrast replaces some of them before any style is made. */
+export const colors: Record<ColorToken, string> = { ...standardColors };
+
+/**
+ * High contrast (Accessibility), the desktop's `--contrast-*` tokens: every text
+ * tone reaches 4.5:1 on the lightest surface, borders 3:1.
+ */
+export const contrastColors: Partial<Record<ColorToken, string>> = {
+  textPrimary: '#ffffff',
+  textSecondary: '#c9d1d9',
+  textMuted: '#adb5bf',
+  textDim: '#8b949e',
+  borderColor: '#6e7681',
+};
+
+/** Switches to high contrast. Styles are made once, so this runs at startup, before any screen loads. */
+export function applyHighContrast(): void {
+  Object.assign(colors, contrastColors);
+}
 
 /** `color-mix(in srgb, <color> <percent>, transparent)`, as the desktop derives translucent tones. */
 export function translucent(color: string, percent: number): string {

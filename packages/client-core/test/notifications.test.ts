@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ATTENTION_CUE_MS, SYNTH_CUES, chatSoundChoices, chatSoundModeMap, globalChatSoundMode, renderCueSamples, renderCueWav,
+  ATTENTION_CUE_MS, SYNTH_CUES, callAnnouncement, chatMessageAnnouncement, chatSoundChoices, coreText, restoreAccessibility, chatSoundModeMap, globalChatSoundMode, renderCueSamples, renderCueWav,
   resolveChatSoundMode,
 } from '../src';
 
@@ -32,4 +32,19 @@ test('a synthesized cue renders to a playable WAV of its own length', () => {
   const loudest = attention.reduce((max, sample) => Math.max(max, Math.abs(sample)), 0);
   assert.ok(loudest > 0.2 && loudest <= 1, `peak ${loudest}`);
   assert.ok(Math.abs(attention[0]) < 0.001, 'every cue starts from silence');
+});
+
+test('a screen reader hears messages of the open conversation in full and mentions from elsewhere', () => {
+  const message = { userNickname: 'Bia', content: 'oi\n  tudo bem', attachments: [] };
+  assert.equal(chatMessageAnnouncement(message, { viewing: true, isMention: false, channelName: 'geral' }),
+    coreText('a11y.messageFrom', { author: 'Bia', text: 'oi tudo bem' }));
+  assert.equal(chatMessageAnnouncement(message, { viewing: false, isMention: true, channelName: 'geral' }),
+    coreText('a11y.mentionFrom', { author: 'Bia', channel: 'geral' }));
+  assert.equal(chatMessageAnnouncement(message, { viewing: false, isMention: false, channelName: 'geral' }), null);
+  assert.equal(chatMessageAnnouncement({ ...message, deletedAt: 1 }, { viewing: true, isMention: false, channelName: 'geral' }), null);
+  const long = chatMessageAnnouncement({ ...message, content: 'a'.repeat(400) }, { viewing: true, isMention: false, channelName: '' });
+  assert.ok(long?.endsWith('…'), 'a wall of text is cut');
+  assert.equal(callAnnouncement('joined', 'Bia'), coreText('a11y.callJoined', { name: 'Bia' }));
+  assert.deepEqual(restoreAccessibility({ motion: 'spin', contrast: 'high', statusShapes: 'yes' }),
+    { ...restoreAccessibility(undefined), contrast: 'high' }, 'a damaged save falls back value by value');
 });

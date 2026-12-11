@@ -7,6 +7,8 @@ import {
 } from 'react-native';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { haptic } from '../app/haptics';
+import { preferenceEvents, preferences } from '../app/preferences';
+import { useBus } from '../app/useBus';
 
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -140,7 +142,10 @@ export function Toggle({ value, onChange, label, disabled = false }: { value: bo
 
 /** Mutually exclusive options as selectable cards, never radio buttons. */
 export function ChoiceCards<T extends string>({ value, options, onChange }: {
-  value: T; options: ReadonlyArray<{ value: T; label: string; description?: string; icon?: IconName }>; onChange: (value: T) => void;
+  value: T;
+  /** `disabled`: the choice exists but cannot be made here; its description says why. */
+  options: ReadonlyArray<{ value: T; label: string; description?: string; icon?: IconName; disabled?: boolean }>;
+  onChange: (value: T) => void;
 }) {
   return (
     <View accessibilityRole="radiogroup" style={styles.choices}>
@@ -151,9 +156,11 @@ export function ChoiceCards<T extends string>({ value, options, onChange }: {
             key={option.value}
             accessibilityRole="radio"
             accessibilityLabel={option.label}
-            accessibilityState={{ selected }}
+            accessibilityState={{ selected, disabled: option.disabled }}
+            accessibilityHint={option.disabled ? option.description : undefined}
+            disabled={option.disabled}
             onPress={() => { haptic('selection'); onChange(option.value); }}
-            style={[styles.choice, selected && styles.choiceSelected]}
+            style={[styles.choice, selected && styles.choiceSelected, option.disabled && styles.disabled]}
           >
             {option.icon ? <Icon name={option.icon} size={20} color={selected ? colors.accentPrimary : colors.textSecondary} /> : null}
             <View style={styles.choiceBody}>
@@ -207,9 +214,21 @@ export function Avatar({ name, size = 36, uri }: { name: string; size?: number; 
   );
 }
 
-export function StatusDot({ tone, color }: { tone: 'online' | 'pending' | 'offline'; color?: string }) {
-  const toneColor = tone === 'online' ? colors.success : tone === 'pending' ? colors.warning : colors.textDim;
-  return <View style={[styles.dot, { backgroundColor: color ?? toneColor }]} />;
+/** The shape a status takes with "Status shapes" on (Accessibility), so it is told apart without colors. */
+export type DotShape = 'circle' | 'square' | 'diamond' | 'ring';
+
+export function StatusDot({ tone, color, shape }: { tone: 'online' | 'pending' | 'offline'; color?: string; shape?: DotShape }) {
+  useBus(preferenceEvents, ['changed']);
+  const fill = color ?? (tone === 'online' ? colors.success : tone === 'pending' ? colors.warning : colors.textDim);
+  const drawn = preferences().accessibility.statusShapes ? shape ?? (tone === 'offline' ? 'ring' : 'circle') : 'circle';
+  return (
+    <View style={[
+      styles.dot,
+      drawn === 'ring' ? styles.dotRing : { backgroundColor: fill },
+      drawn === 'square' && styles.dotSquare,
+      drawn === 'diamond' && styles.dotDiamond,
+    ]} />
+  );
 }
 
 export const styles = StyleSheet.create({
@@ -260,4 +279,7 @@ export const styles = StyleSheet.create({
   avatar: { backgroundColor: colors.accentPrimary, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: fonts.semibold, color: colors.textPrimary },
   dot: { width: 8, height: 8, borderRadius: radius.full },
+  dotRing: { borderWidth: 2, borderColor: colors.textDim },
+  dotSquare: { borderRadius: 2 },
+  dotDiamond: { borderRadius: 1, transform: [{ rotate: '45deg' }, { scale: 0.9 }] },
 });

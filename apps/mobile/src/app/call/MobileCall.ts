@@ -6,12 +6,13 @@ import {
 import {
   EventBus, P2pMeshTransport, ProtocolRequestError, RemoteVadMonitor, SfuCallSession, isMicrophoneSilenced,
   isOwnOtherDevice, isPeerInCall, isVoiceAdmissionFor, withDeafen, withMute,
-  type CoreLogger, type LocalVoiceSwitches, type VoiceEnv, type VoiceModeration,
+  type CallEvent, type CoreLogger, type LocalVoiceSwitches, type VoiceEnv, type VoiceModeration,
 } from '@monky/client-core';
 import MonkyCall, { type CallRoute } from '../../../modules/monky-call';
 import { t } from '../../i18n';
 import { releaseTrack } from '../../platform/media';
 import type { MobileSession } from '../monky';
+import { announceCallEvent } from '../announcements';
 import { playCue, setReconnectingCue } from '../sounds';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
@@ -174,6 +175,13 @@ export class MobileCall {
     if (this.announcedChannel === this.channelId) return;
     this.announcedChannel = this.channelId;
     playCue('join_voice');
+  }
+
+  /** What the room's sounds mark, told to a screen reader too, with the name the room shows. */
+  private announce(event: CallEvent, sessionId: string): void {
+    const participants = this.session.stores.participants;
+    const participant = participants.get(sessionId);
+    if (participant) announceCallEvent(event, participants.displayName(participant));
   }
 
   /** The room is gone, or suspended until the server admits us again: the join cue marks the way back. */
@@ -492,6 +500,7 @@ export class MobileCall {
         if (!this.suspended && !this.heard.has(payload.sessionId)) {
           this.heard.add(payload.sessionId);
           playCue('join_voice');
+          this.announce('joined', payload.sessionId);
         }
       }),
       events.on(`message.${MessageType.VOICE_USER_LEFT}`, payload => {
@@ -499,7 +508,10 @@ export class MobileCall {
           if (payload.channelId !== this.channelId) return;
           this.removePeer(payload.sessionId);
           this.sharing.delete(payload.sessionId);
-          if (!this.suspended && this.heard.delete(payload.sessionId)) playCue('leave_voice');
+          if (!this.suspended && this.heard.delete(payload.sessionId)) {
+            playCue('leave_voice');
+            this.announce('left', payload.sessionId);
+          }
           return;
         }
         if (client.isLocalVoiceLeaveAcknowledgement(payload) || payload.channelId !== this.channelId) return;
@@ -554,8 +566,10 @@ export class MobileCall {
         if (state.isScreenSharing && !this.sharing.has(state.sessionId)) {
           this.sharing.add(state.sessionId);
           playCue('screen_share_start');
+          this.announce('started-sharing', state.sessionId);
         } else if (!state.isScreenSharing && this.sharing.delete(state.sessionId)) {
           playCue('screen_share_stop');
+          this.announce('stopped-sharing', state.sessionId);
         }
       }),
       events.on(`message.${MessageType.ADMIN_KICK_VOICE}`, payload => {
