@@ -1303,9 +1303,6 @@ export const en: TranslationMap = {
 
   // Servers and settings backup (#472)
   'backup.passwordRequired': 'Enter a password.',
-  'backup.passwordHint': 'Use at least {min} characters and avoid common passwords: whoever gets the file can try to guess it without limit.',
-  'backup.passwordTooShort': 'The password needs at least {min} characters.',
-  'backup.passwordTooCommon': 'This password is common or easy to guess. Choose another one.',
   'backup.pickAtLeastOne': 'Pick at least one item.',
   'backup.nothingToImport': 'This backup does not contain the selected items.',
   'backup.invalidFile': 'This file is not a Monky backup.',
@@ -2431,15 +2428,6 @@ export const en: TranslationMap = {
   'identity.webBackupLater': 'Later',
   'identity.webBackupStrip': 'On the web, your identity lives only in this browser.',
   'identity.webBackupSave': 'Save a copy',
-  'secret.passwordMissing': 'Enter a password.',
-  'secret.passwordTooShort': 'The password needs at least {min} characters.',
-  'secret.passwordTooCommon': 'This password is common or easy to guess. Choose another one.',
-  'secret.identityInvalid': 'Invalid identity file.',
-  'secret.identityWrongPassword': 'Wrong password or corrupted identity.',
-  'secret.identityUnsupported': 'This file was created by a newer version of Monky. Update Monky and try again.',
-  'secret.backupInvalid': 'Invalid backup file.',
-  'secret.backupWrongPassword': 'Wrong password or corrupted backup.',
-  'secret.backupUnsupported': 'This backup was created by a newer version of Monky. Update Monky and try again.',
 
   // ── Server errors by code (protocolErrors.ts) ────────────────────────────
 

@@ -4,10 +4,11 @@ import {
   type AppIdentityFileSummary, type AppIdentityImportResult, type AppIdentityResult, type AppIdentityStatus, type ServerChallengeBinding,
   type SignChallengeResult,
 } from '@monky/shared';
-import { generateEd25519PrivateKey, openEd25519Identity, signIdentityChallenge, type Ed25519Identity } from '@monky/client-core';
+import {
+  generateEd25519PrivateKey, openEd25519Identity, secretEnvelopeError, signIdentityChallenge, type Ed25519Identity,
+} from '@monky/client-core';
 import { t } from '../../i18n';
 import { base64ToBytes, bytesToBase64 } from './webFiles';
-import { secretEnvelopeError } from './webSecretEnvelope';
 import { deleteRecord, listRecordKeys, readRecord, writeRecord } from './webStorage';
 
 /**

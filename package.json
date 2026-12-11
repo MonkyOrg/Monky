@@ -31,6 +31,7 @@
     "dev:server": "npm run dev --workspace=apps/server",
     "dev:client": "npm run dev --workspace=apps/client",
     "build": "npm run build --workspace=packages/shared && npm run build --workspace=packages/dm && npm run build --workspace=packages/client-core && npm run build --workspace=packages/bot-sdk && npm run build --workspace=apps/server && npm run build --workspace=apps/client",
+    "build:mobile-deps": "npm run build --workspace=packages/shared && npm run build --workspace=packages/dm && npm run build --workspace=packages/client-core",
     "build:server": "npm run build --workspace=packages/shared && npm run build --workspace=apps/server",
     "build:light": "npm run build --workspace=packages/shared && node scripts/build-light.js",
     "prepare:native-screen": "node apps/client/native/screen-share/scripts/prepare.cjs",

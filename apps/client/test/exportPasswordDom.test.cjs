@@ -113,8 +113,8 @@ async function runRegression(language) {
     toast()?.querySelector('.chat-copy-toast-close')?.click();
     await waitFor(() => !toast(), () => 'The error toast did not close');
   };
-  const tooShort = t('backup.passwordTooShort', { min: minimum });
-  const tooCommon = t('backup.passwordTooCommon');
+  const tooShort = t('secret.passwordTooShort', { min: minimum });
+  const tooCommon = t('secret.passwordTooCommon');
   const strong = 'correct horse battery';
   check(minimum >= 8, `The policy asks for at least 8 characters, not ${minimum}`);
   const exported = [];

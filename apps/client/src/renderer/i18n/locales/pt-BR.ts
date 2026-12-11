@@ -1269,9 +1269,6 @@ export const ptBR = {
 
   // Backup de servidores e configurações (#472)
   'backup.passwordRequired': 'Informe uma senha.',
-  'backup.passwordHint': 'Use pelo menos {min} caracteres e evite senhas comuns: quem conseguir o arquivo pode tentar adivinhá-la sem limite.',
-  'backup.passwordTooShort': 'A senha precisa ter pelo menos {min} caracteres.',
-  'backup.passwordTooCommon': 'Essa senha é comum ou fácil de adivinhar. Escolha outra.',
   'backup.pickAtLeastOne': 'Escolha pelo menos um item.',
   'backup.nothingToImport': 'Este backup não tem os itens escolhidos.',
   'backup.invalidFile': 'Este arquivo não é um backup do Monky.',
@@ -2397,15 +2394,6 @@ export const ptBR = {
   'identity.webBackupLater': 'Depois',
   'identity.webBackupStrip': 'Na versão web, sua identidade fica só neste navegador.',
   'identity.webBackupSave': 'Guardar cópia',
-  'secret.passwordMissing': 'Informe uma senha.',
-  'secret.passwordTooShort': 'A senha precisa ter pelo menos {min} caracteres.',
-  'secret.passwordTooCommon': 'Essa senha é comum ou fácil de adivinhar. Escolha outra.',
-  'secret.identityInvalid': 'Arquivo de identidade inválido.',
-  'secret.identityWrongPassword': 'Senha incorreta ou identidade corrompida.',
-  'secret.identityUnsupported': 'Este arquivo foi criado por uma versão mais nova do Monky. Atualize o Monky e tente de novo.',
-  'secret.backupInvalid': 'Arquivo de backup inválido.',
-  'secret.backupWrongPassword': 'Senha incorreta ou backup corrompido.',
-  'secret.backupUnsupported': 'Este backup foi criado por uma versão mais nova do Monky. Atualize o Monky e tente de novo.',
 
   // ── Erros do servidor por código (protocolErrors.ts) ─────────────────────
 

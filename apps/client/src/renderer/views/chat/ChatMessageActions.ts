@@ -1,5 +1,6 @@
 import { MessageType, Permission, getMessageText } from '@monky/shared';
 import type { ChatMessage, ChatMessageUpdatedPayload, NativePoll } from '@monky/shared';
+import { canDeleteMessage } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { fetchAttachment, type ForwardItem } from '../../core/MessageForwarder';
 import { getLanguage, t, tCount } from '../../i18n';
@@ -104,7 +105,7 @@ export class ChatMessageActions {
         onClick: () => this.ctx.composer.startEditingMessage(message.id),
       });
     }
-    if (isAuthor || canModerate) {
+    if (canDeleteMessage(message, serverStore)) {
       items.push({
         label: t('chat.deleteMessage'),
         icon: 'delete',
@@ -255,8 +256,6 @@ export class ChatMessageActions {
     const channelId = this.ctx.channelId;
     const canSend = !!channelId && server.hasPermission(Permission.SEND_MESSAGES, channelId);
     const replyBlocks = !!server.serverDetails?.protocol?.features.includes('chat-blocks');
-    const me = server.currentUser?.id;
-    const canModerate = server.hasPermission(Permission.MANAGE_SERVER);
     const files: DownloadableFile[] = messages.flatMap((message) => (message.attachments ?? []).flatMap((attachment) => {
       const url = attachment.evicted ? '' : getAttachmentUrl(attachment.url);
       return url ? [{ url, fileName: attachment.originalName }] : [];
@@ -295,7 +294,7 @@ export class ChatMessageActions {
       },
       {
         id: 'delete', icon: 'delete', label: t('chat.deleteMessage'), danger: true,
-        unavailable: messages.every((message) => message.userId === me || canModerate) ? undefined : t('chat.selectionDeleteDenied'),
+        unavailable: messages.every((message) => canDeleteMessage(message, server)) ? undefined : t('chat.selectionDeleteDenied'),
         run: () => this.deleteSelected(messages.map((message) => message.id)),
       },
     ];
