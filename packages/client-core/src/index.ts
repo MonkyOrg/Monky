@@ -19,3 +19,5 @@ export * from './chat/commandAutocomplete';
 export * from './chat/notificationPolicy';
 export * from './chat/mentions';
 export * from './session/sessionState';
+export * from './chat/delivery';
+export * from './connection/ServerKeyPins';

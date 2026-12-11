@@ -16,7 +16,7 @@ import { t } from '../../i18n';
 import { chatStore, getActiveChatStore, type MessageEditDraft, type MessageEditError, type OutgoingMessage } from '../../stores/chatStore';
 import { serverStore } from '../../stores/serverStore';
 import { formatBytes } from '../../utils/attachment';
-import { parseTypedCommand } from '@monky/client-core';
+import { fitsChatPacket, parseTypedCommand, queueChatMessage, transmitChatMessage, type ChatDeliveryContext } from '@monky/client-core';
 import { openFileInputPicker } from '../../utils/buttonLoading';
 import { errorMessage, reportError } from '../../utils/feedback';
 import { renderReplyPreview } from '../../utils/messageReply';
@@ -529,18 +529,12 @@ export class ChatComposerController {
     }
   }
 
-  public async transmitMessage(outgoing: OutgoingMessage): Promise<void> {
-    const { store, client } = this.ctx;
-    try {
-      const message = await client.sendRequest<ChatMessage>(MessageType.CHAT_SEND, outgoing.payload);
-      if (!message || message.id !== outgoing.message.id || message.channelId !== outgoing.message.channelId ||
-          message.userId !== outgoing.message.userId) throw new Error(t('chat.deliveryInvalidAck'));
-      if (this.ctx.server.hasPermission(Permission.READ_MESSAGES, message.channelId) &&
-          store.getOutgoing(message.id) === outgoing) store.addMessage(message);
-    } catch (error) {
-      console.warn('[ChatView] Message delivery was not confirmed', error);
-      store.failOutgoing(outgoing, error instanceof Error ? error.message : t('chat.deliveryFailed'));
-    }
+  public transmitMessage(outgoing: OutgoingMessage): Promise<void> {
+    return transmitChatMessage(this.delivery(), outgoing);
+  }
+
+  private delivery(): ChatDeliveryContext {
+    return { client: this.ctx.client, server: this.ctx.server, chat: this.ctx.store };
   }
 
   private handleInput(input: MarkdownInput, event: Event): void {
@@ -851,7 +845,7 @@ export class ChatComposerController {
       replyToMessageId: reply?.messageId,
       ...(server.serverDetails?.protocol?.features.includes('chat-delivery') ? { clientMessageId: crypto.randomUUID() } : {}),
     };
-    if (new TextEncoder().encode(JSON.stringify({ type: MessageType.CHAT_SEND, payload, requestId: '0'.repeat(36) })).byteLength > LIMITS.WS_MAX_PAYLOAD_BYTES) {
+    if (!fitsChatPacket(payload)) {
       reportError(t('chat.messagePacketTooLarge'));
       return;
     }
@@ -905,14 +899,7 @@ export class ChatComposerController {
   private queueMessage(payload: ChatSendPayload, preview: {
     reply?: MessageReply; blocks?: ResolvedMessageBlock[]; attachments?: AttachmentMeta[];
   }): void {
-    const user = this.ctx.server.currentUser;
-    if (!user || !payload.clientMessageId) throw new Error(t('chat.deliveryFailed'));
-    const outgoing = this.ctx.store.enqueueMessage(payload, {
-      id: payload.clientMessageId, channelId: payload.channelId,
-      userId: user.id, userNickname: user.nickname, userAvatarUrl: user.avatarUrl,
-      content: payload.content, createdAt: Date.now(), ...preview,
-    });
-    void this.transmitMessage(outgoing);
+    queueChatMessage(this.delivery(), payload, preview);
   }
 
   private async submitMessageEdit(): Promise<void> {

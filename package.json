@@ -15,7 +15,8 @@
   "homepage": "https://github.com/MonkyOrg/Monky#readme",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/client",
+    "apps/server"
   ],
   "scripts": {
     "postinstall": "patch-package --error-on-fail",
