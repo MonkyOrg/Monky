@@ -245,4 +245,12 @@ export const en: TranslationMap = {
   'serverAdmin.colorHint': 'Pick a color or type its HEX code.',
   'serverAdmin.colorHex': 'HEX code',
   'serverAdmin.colorHexInvalid': 'Invalid color. Use the #RRGGBB format, for example #5865F2.',
+  'common.search': 'Search',
+  'common.confirm': 'Confirm',
+  'bots.managementFeature': 'Bot permissions and storage',
+  'server.bots': 'Bots',
+  'community.createEventPermission': 'You need the Manage events permission in a channel to create an event.',
+  'call.botScreens': 'Bot screens in this room',
+  'call.botScreenBy': 'by {bot}',
+  'call.botScreenDesktopOnly': 'Bot screens and miniapps open only in the Monky desktop app.',
 };

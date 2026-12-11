@@ -248,4 +248,12 @@ export const ptBR = {
   'serverAdmin.colorHint': 'Escolha uma cor ou digite o código HEX.',
   'serverAdmin.colorHex': 'Código HEX',
   'serverAdmin.colorHexInvalid': 'Cor inválida. Use o formato #RRGGBB, por exemplo #5865F2.',
+  'common.search': 'Pesquisar',
+  'common.confirm': 'Confirmar',
+  'bots.managementFeature': 'Permissões e armazenamento do bot',
+  'server.bots': 'Bots',
+  'community.createEventPermission': 'Você precisa da permissão Gerenciar eventos em algum canal para criar um evento.',
+  'call.botScreens': 'Telas de bots nesta sala',
+  'call.botScreenBy': 'de {bot}',
+  'call.botScreenDesktopOnly': 'Telas e miniapps de bots abrem só no app do Monky para computador.',
 } as const;

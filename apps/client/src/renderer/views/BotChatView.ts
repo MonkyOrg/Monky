@@ -8,10 +8,8 @@ import {
   commandAutocompleteCancelSchema,
   commandAutocompleteResultSchema,
   type BotFormValues,
-  type CommandFinishedPayload,
   type CommandInvokedPayload,
   type CommandInvokePayload,
-  type CommandSubmitPayload,
   type CommandAutocompletePayload,
   type CommandAutocompleteResultPayload,
   type CommandAudioPreviewPayload,
@@ -23,7 +21,7 @@ import { appEvents } from '../core/EventBus';
 import { type NetworkClient } from '../core/NetworkClient';
 import { getActiveChatStore, type BotInvocation, type ChatStore, type CommandDraft } from '../stores/chatStore';
 import { channelViewSignature, type ServerStore } from '../stores/serverStore';
-import { t, type TranslationKey } from '../i18n';
+import { t } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { cancelSurfaceMotion } from '../utils/surfaceMotion';
@@ -31,16 +29,16 @@ import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import { getAvatarUrl } from '../utils/avatar';
 import {
   botInputError, botRequestError, commandInputFields, commandValuesFromInputs, autocompleteCommandOptions,
-  formValuesFromInputs, visibleCommandFields, visibleCommandValues, CommandAutocomplete, runInCommandLane,
-  translateProtocolError, type BotInputField, type AutocompleteState,
+  visibleCommandFields, visibleCommandValues, CommandAutocomplete, runInCommandLane,
+  translateProtocolError, cancelBotInvocation, commandParameterError, commandParameterHint, commandParameterLabel,
+  invocationStatusText, isCommandAck, isInvocationCardShown, isInvocationWaiting, submitBotForm, visibleInvocationForms,
+  type BotInputField, type AutocompleteState,
 } from '@monky/client-core';
 import { addBotFieldImage, applyBotFieldAction, readBotFieldChange, renderBotFields, type BotFieldContext } from './botFields';
 import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarousel';
 import { cropDroppedImages, readDroppedImages } from './ImageCropModal';
 import {
-  commandParameterChoices, commandParameterHint, commandParameterLabel, commandParameterError, renderCompactCommand,
-  renderParameterChoices, renderParameterChoiceItems,
-  type ParameterChoice,
+  commandParameterChoices, renderCompactCommand, renderParameterChoices, renderParameterChoiceItems, type ParameterChoice,
 } from './commandComposer';
 import { settingsStore } from '../stores/settingsStore';
 import { localSoundDownloads } from '../core/LocalSoundDownloadService';
@@ -59,15 +57,6 @@ import { commandVoiceContextKey, commandVoiceError } from '../utils/botVoice';
 import { reportError } from '../utils/feedback';
 import { smoothScrollIntoView } from '../utils/scroll';
 
-const FINISH_KEYS: Record<Exclude<BotInvocation['status'], 'active'>, TranslationKey> = {
-  completed: 'botChat.completed',
-  cancelled: 'botChat.cancelled',
-  expired: 'botChat.expired',
-  bot_disconnected: 'botChat.botDisconnected',
-  caller_disconnected: 'botChat.callerDisconnected',
-  failed: 'botChat.failed',
-};
-
 export function renderBotIdentity(name: string, avatarUrl?: string | null): string {
   return `<div class="bot-chat-identity">
     <img class="chat-author-avatar" src="${escapeHtml(getAvatarUrl(avatarUrl))}" alt="" data-fallback="avatar">
@@ -80,9 +69,9 @@ export function renderBotIdentity(name: string, avatarUrl?: string | null): stri
 export function renderBotInvocation(
   invocation: BotInvocation, canSend = true, serverId?: string, voiceError?: string, presentation?: CommandPresentation,
 ): string {
-  const visibleForms = invocation.forms.filter((state) => state.status !== 'submitted');
+  const visibleForms = visibleInvocationForms(invocation);
   // The attributed reply already represents a completed text-only command.
-  if (invocation.status === 'completed' && visibleForms.length === 0 && invocation.hasResponse && !invocation.soundDownload) return '';
+  if (!isInvocationCardShown(invocation)) return '';
   const active = invocation.status === 'active';
   const volumeScope = commandPreviewVolumeScope(serverId, invocation.botId, invocation.commandName);
   const forms = visibleForms.map((state) => {
@@ -104,7 +93,7 @@ export function renderBotInvocation(
   }).join('');
   const download = invocation.soundDownload;
   const downloadConfirming = download?.phase === 'confirming' && !download.result;
-  const waiting = active && !download && !invocation.forms.some((form) => form.status === 'editing' || form.status === 'submitting');
+  const waiting = isInvocationWaiting(invocation);
   const downloadMessage = downloadConfirming ? t('botChat.downloadConfirmationPending')
     : download?.result ? soundDownloadText(download.result)
       : download ? t('botChat.downloadProgress', {
@@ -124,7 +113,7 @@ export function renderBotInvocation(
         ? escapeHtml(downloadMessage) : renderLoadingIndicator(downloadMessage)}</p>
     </div>` : ''}
     ${waiting ? `<p class="bot-status" role="status" aria-busy="true">${renderLoadingIndicator(t('botChat.waiting'))}</p>` : ''}
-    ${invocation.status !== 'active' && !download ? `<p class="bot-status" role="status">${t(FINISH_KEYS[invocation.status])}</p>` : ''}
+    ${invocation.status !== 'active' && !download ? `<p class="bot-status" role="status">${escapeHtml(invocationStatusText(invocation.status))}</p>` : ''}
     ${active ? `<button type="button" class="btn btn-secondary bot-cancel-interaction" data-bot-action="cancel-invocation"
       ${invocation.cancelPending ? 'disabled data-loading="1" aria-busy="true"' : ''}>${t(invocation.cancelPending ? 'botChat.cancelling' : 'botChat.cancelInvocation')}</button>` : ''}
   </section>`;
@@ -1648,8 +1637,7 @@ export class BotChatView {
       release();
       const ack = await response;
       local?.acknowledgeRequest(requestId, ack);
-      if (!ack || typeof ack.invocationId !== 'string' || !ack.invocationId || ack.invocationId.length > 128 ||
-          ack.botId !== command.botId || ack.commandName !== command.name || ack.channelId !== this.channelId ||
+      if (!isCommandAck(ack, command, this.channelId) ||
           this.client.getConnectionId() !== submission.connectionId || this.client.getStatus() !== 'CONNECTED') {
         throw new SubmissionFailure(t('botChat.requestFailed'));
       }
@@ -1733,44 +1721,17 @@ export class BotChatView {
 
   private async submitForm(invocationId: string, interactionId: string): Promise<void> {
     const invocation = this.store.getInvocation(invocationId);
-    const form = invocation?.forms.find((state) => state.interactionId === interactionId);
-    if (!invocation || !form || form.status !== 'editing' || !this.canSend() || this.voiceError(invocation)) return;
-    const result = formValuesFromInputs(form.form, form.values);
-    if (!result.success) {
-      const error = botInputError(form.form.fields, result.field, result.reason);
-      this.store.failFormSubmit(invocationId, interactionId, error);
-      this.reportFailure(error);
-      this.focusInvalidField(`${invocationId}-${interactionId}`, result.field);
-      return;
-    }
-    if (!this.store.beginFormSubmit(invocationId, interactionId)) return;
-    const payload: CommandSubmitPayload = { invocationId, interactionId, values: result.values };
-    try {
-      const ack = await this.client.sendRequest<CommandSubmitPayload>(MessageType.COMMAND_SUBMIT, payload);
-      if (this.store.getInvocation(invocationId) === invocation) this.store.acknowledgeForm(ack);
-    } catch (error) {
-      if (this.store.getInvocation(invocationId) === invocation) {
-        const message = botRequestError(error);
-        this.store.failFormSubmit(invocationId, interactionId, message);
-        this.reportFailure(message);
-      }
-    }
+    if (!invocation || !this.canSend() || this.voiceError(invocation)) return;
+    const failure = await submitBotForm(this.client, this.store, invocationId, interactionId);
+    if (!failure) return;
+    this.reportFailure(failure.message);
+    if (failure.field) this.focusInvalidField(`${invocationId}-${interactionId}`, failure.field);
   }
 
   private async cancelInvocation(invocationId: string): Promise<void> {
-    const invocation = this.store.getInvocation(invocationId);
-    if (!invocation || !this.store.setCancelPending(invocationId, true)) return;
-    localSoundDownloads.cancelInvocation(this.client, invocationId);
-    try {
-      const ack = await this.client.sendRequest<CommandFinishedPayload>(MessageType.COMMAND_CANCEL, { invocationId });
-      if (this.store.getInvocation(invocationId) === invocation) this.store.finishInvocation(ack);
-    } catch (error) {
-      if (this.store.getInvocation(invocationId) === invocation) {
-        const message = botRequestError(error);
-        this.store.setCancelPending(invocationId, false, message);
-        this.reportFailure(message);
-      }
-    }
+    const failure = await cancelBotInvocation(this.client, this.store, invocationId,
+      () => localSoundDownloads.cancelInvocation(this.client, invocationId));
+    if (failure) this.reportFailure(failure);
   }
 
   /** A bot card's step that failed stays open for another try; why it failed goes to the alert toast (#490). */

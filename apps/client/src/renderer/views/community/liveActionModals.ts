@@ -18,7 +18,7 @@ import {
 import {
   animatePollBars, capturePollBars, capturePollFocus, openNativePollVoters, renderNativePoll, restorePollFocus,
 } from '../nativePoll';
-import { canCreateLiveAction, canManageLiveItem, liveActionChannels } from './communityAccess';
+import { canCreateLiveAction, canManageLiveItem, liveActionChannels } from '@monky/client-core';
 import { assetUrl, followFeed, keepPlace, type CommunityContext } from './communityContext';
 import { renderLiveItemCard } from './communityMarkup';
 import { openBotLiveAction, openNativeFormResponse } from './liveFormModal';

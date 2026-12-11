@@ -1,4 +1,8 @@
-import { Permission, ProtocolErrorCode, type SlashCommand, type UserSummary } from '@monky/shared';
+import { Permission, type ProtocolErrorCode, type SlashCommand, type UserSummary } from '@monky/shared';
+import {
+  commandVoiceContextKey as coreCommandVoiceContextKey, commandVoiceError as coreCommandVoiceError,
+  type BotVoiceContext as CoreBotVoiceContext,
+} from '@monky/client-core';
 import type { NetworkClient } from '../core/NetworkClient';
 import { sessionManager, type ServerSession } from '../core/SessionManager';
 import type { ServerStore } from '../stores/serverStore';
@@ -24,31 +28,24 @@ export function getBotVoiceContext(): BotVoiceContext | null {
   return { session, channelId, user };
 }
 
+/** This connection's call, as the core's voice rules read it; null when the call is elsewhere or absent. */
+function voiceContextOf(client: NetworkClient, server: ServerStore): { core: CoreBotVoiceContext; context: BotVoiceContext } | null {
+  const context = getBotVoiceContext();
+  const sessionId = context?.user.sessionId;
+  if (!context || !sessionId || context.session.client !== client || context.session.serverStore !== server) return null;
+  return { core: { channelId: context.channelId, sessionId }, context };
+}
+
 export function commandVoiceError(
   command: Pick<SlashCommand, 'botId' | 'voiceRequirement'>, client: NetworkClient, server: ServerStore,
 ): ProtocolErrorCode | undefined {
-  if (!command.voiceRequirement) return;
-  const context = getBotVoiceContext();
-  if (!context || context.session.client !== client || context.session.serverStore !== server) {
-    return ProtocolErrorCode.BOT_VOICE_REQUIRED;
-  }
-  if (command.voiceRequirement === 'same-bot-channel' &&
-      context.session.participants.getSessionsOfUser(command.botId)
-        .some((participant) => participant.voiceState && participant.voiceState.channelId !== context.channelId)) {
-    return ProtocolErrorCode.BOT_VOICE_CHANNEL_MISMATCH;
-  }
+  const voice = voiceContextOf(client, server);
+  return coreCommandVoiceError(command, voice?.core ?? null, voice?.context.session.participants ?? { getSessionsOfUser: () => [] });
 }
 
 /** Choices/previews are bound to the room and connection that authorized them. */
 export function commandVoiceContextKey(command: Pick<SlashCommand, 'botId' | 'voiceRequirement'>, client: NetworkClient, server: ServerStore): string {
-  if (!command.voiceRequirement) return '';
-  const context = getBotVoiceContext();
-  if (!context || context.session.client !== client || context.session.serverStore !== server) return `outside-voice:${command.voiceRequirement}`;
-  // Joining the caller's room is part of playback, not a change of authorization.
-  const otherBotRooms = command.voiceRequirement === 'same-bot-channel'
-    ? context.session.participants.getSessionsOfUser(command.botId)
-      .flatMap((participant) => participant.voiceState ? [participant.voiceState.channelId] : [])
-      .filter((channelId) => channelId !== context.channelId).sort()
-    : [];
-  return JSON.stringify([command.voiceRequirement, client.sessionKey, client.getConnectionId(), context.user.sessionId, context.channelId, otherBotRooms]);
+  const voice = voiceContextOf(client, server);
+  return coreCommandVoiceContextKey(command, voice?.core ?? null, voice?.context.session.participants ?? { getSessionsOfUser: () => [] },
+    { sessionKey: client.sessionKey, connectionId: client.getConnectionId() });
 }

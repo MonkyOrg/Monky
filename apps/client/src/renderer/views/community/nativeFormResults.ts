@@ -6,7 +6,7 @@ import { showInfoToast } from '../CopyToast';
 import { assetUrl, type CommunityContext } from './communityContext';
 import {
   answerGroups, answerLabel, answerShares, answeredResponses, resultsCsv, type FormResponse,
-} from './nativeFormAnswers';
+} from '@monky/client-core';
 
 const QUESTION_PAGE_SIZE = 20;
 /** Free-text answers shown at first, and added each time the list is scrolled to its end. */

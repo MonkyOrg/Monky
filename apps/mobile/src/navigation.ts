@@ -17,6 +17,16 @@ export type RootStackParams = {
   Accessibility: undefined;
   VoiceSettings: undefined;
   Members: { key: string };
+  Bots: { key: string };
+  BotSettings: { key: string; botId: string };
+  /** The server's events and live actions, opening on `tab`. */
+  Community: { key: string; tab?: 'events' | 'live' };
+  Event: { key: string; eventId: string };
+  /** Without `eventId`, a new event. */
+  EventForm: { key: string; eventId?: string };
+  LiveItem: { key: string; kind: 'action' | 'poll' | 'form'; id: string };
+  FormResults: { key: string; formId: string };
+  LiveFormCreate: { key: string; channelId: string };
   /** Creating (no `id`) or editing a channel or a category; a new channel may start in a category or with a type. */
   ChannelForm: { key: string; kind: 'channel' | 'category'; id?: string; categoryId?: string | null; type?: ChannelType };
   Invite: { key: string };

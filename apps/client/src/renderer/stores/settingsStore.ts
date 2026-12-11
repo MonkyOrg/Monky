@@ -11,10 +11,8 @@ import {
   OverlayPosition,
   OverlayBounds,
   OverlayConfig,
-  botSettingsValuesSchema,
   customStatusSchema,
   type CustomStatus,
-  normalizeBotLocale,
   type BotFormValues,
   type BotLocale,
   type ScreenEncodingMode,
@@ -28,6 +26,10 @@ import {
 } from '../utils/audioPreferences';
 import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
 import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '@monky/client-core';
+import {
+  MAX_BOT_PREFERENCE_SCOPES, botLocalePreference, botUserPreference, restoreBotLocalePreferences, restoreBotUserPreferences,
+  updateBotPreferences,
+} from '@monky/client-core';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
@@ -44,7 +46,6 @@ export type ScreenShareReceiver = 'native' | 'chromium';
 /** When a whole screen carrying the sound stops: ask, always hand the sound to what stays on air, or let it end. */
 export const SCREEN_AUDIO_HANDOFFS = ['ask', 'always', 'never'] as const;
 export type ScreenAudioHandoff = typeof SCREEN_AUDIO_HANDOFFS[number];
-const MAX_BOT_PREFERENCE_SCOPES = 256;
 const STORAGE_KEY = 'monky_settings';
 /** How long a grouped save waits after the last change before writing. */
 const SAVE_DELAY_MS = 300;
@@ -220,24 +221,6 @@ function storedFields(): Map<string, string | undefined> {
   return new Map();
 }
 
-function restoreBotLocalePreferences(value: unknown): Record<string, BotLocale> {
-  if (value === undefined) return {};
-  const entries = value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null;
-  if (entries && entries.length <= MAX_BOT_PREFERENCE_SCOPES) {
-    const locales = new Map<string, BotLocale>();
-    for (const [key, raw] of entries) {
-      const locale = normalizeBotLocale(raw);
-      if (!key || key.length > 2048 || !locale) {
-        console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
-        return {};
-      }
-      locales.set(key, locale);
-    }
-    return Object.fromEntries(locales);
-  }
-  console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
-  return {};
-}
 
 export class SettingsStore {
   public speechDetectionEnabled = false;
@@ -486,7 +469,9 @@ export class SettingsStore {
         }
         this.screenShareReceiver = parsed.screenShareReceiver === 'chromium' ? 'chromium' : 'native';
         this.autoEntryServerKeys = restoreAutoEntryServerKeys(parsed.autoEntryServerKeys);
-        this.botLocalePreferences = restoreBotLocalePreferences(parsed.botLocalePreferences);
+        const botLocales = restoreBotLocalePreferences(parsed.botLocalePreferences);
+        if (!botLocales) console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
+        this.botLocalePreferences = botLocales ?? {};
         if (!this.userVolumes || typeof this.userVolumes !== 'object') {
           this.userVolumes = {};
         }
@@ -514,13 +499,9 @@ export class SettingsStore {
           console.warn('[Settings] Invalid bot download confirmations; confirmation is required again.');
           this.botDownloadConfirmationExceptions = [];
         }
-        if (!this.botUserPreferences || typeof this.botUserPreferences !== 'object' || Array.isArray(this.botUserPreferences) ||
-            Object.keys(this.botUserPreferences).length > MAX_BOT_PREFERENCE_SCOPES ||
-            Object.entries(this.botUserPreferences).some(([key, values]) => !key || key.length > 2048 ||
-              !botSettingsValuesSchema.safeParse(values).success)) {
-          console.warn('[Settings] Invalid individual bot preferences; saved overrides were discarded.');
-          this.botUserPreferences = {};
-        }
+        const botPreferences = restoreBotUserPreferences(this.botUserPreferences);
+        if (!botPreferences) console.warn('[Settings] Invalid individual bot preferences; saved overrides were discarded.');
+        this.botUserPreferences = botPreferences ?? {};
         if (typeof this.stickersFolderPath !== 'string') {
           this.stickersFolderPath = '';
         }
@@ -991,39 +972,29 @@ export class SettingsStore {
   }
 
   public getBotUserSettings(key: string): BotFormValues {
-    return Object.hasOwn(this.botUserPreferences, key) ? structuredClone(this.botUserPreferences[key]) : {};
+    return structuredClone(botUserPreference({ user: this.botUserPreferences, locales: this.botLocalePreferences }, key));
   }
 
   public getBotLocalePreference(key: string): BotLocale | 'auto' {
-    return Object.hasOwn(this.botLocalePreferences, key) ? this.botLocalePreferences[key] : 'auto';
+    return botLocalePreference({ user: this.botUserPreferences, locales: this.botLocalePreferences }, key);
   }
 
   public saveBotPreferences(key: string, values: BotFormValues, confirmFileName?: boolean, locale?: BotLocale | 'auto'): void {
-    if (!key || key.length > 2048 || (confirmFileName !== undefined && typeof confirmFileName !== 'boolean')) {
+    if (confirmFileName !== undefined && typeof confirmFileName !== 'boolean') {
       throw new Error('Invalid individual bot preference scope.');
     }
-    const parsed = botSettingsValuesSchema.safeParse(values);
-    if (!parsed.success) throw new Error('Invalid individual bot preferences.');
-    const previousLocale = this.getBotLocalePreference(key);
-    const nextLocale = locale === undefined ? previousLocale : locale === 'auto' ? 'auto' : normalizeBotLocale(locale);
-    if (!nextLocale) throw new Error('Invalid individual bot language preference.');
     const previousPreferences = this.botUserPreferences;
     const previousConfirmations = this.botDownloadConfirmationExceptions;
     const previousLocales = this.botLocalePreferences;
-    const customChanged = previousLocale !== nextLocale || JSON.stringify(this.getBotUserSettings(key)) !== JSON.stringify(parsed.data);
-    const entries = Object.entries(previousPreferences).filter(([scope]) => scope !== key);
-    if (Object.keys(parsed.data).length) entries.push([key, structuredClone(parsed.data)]);
-    this.botUserPreferences = Object.fromEntries(entries.slice(-MAX_BOT_PREFERENCE_SCOPES));
+    const next = updateBotPreferences({ user: previousPreferences, locales: previousLocales }, key, values, locale);
+    const customChanged = next.customChanged;
+    this.botUserPreferences = next.user;
     if (confirmFileName !== undefined) {
       const confirmations = previousConfirmations.filter((scope) => scope !== key);
       if (!confirmFileName) confirmations.push(key);
       this.botDownloadConfirmationExceptions = confirmations.slice(-MAX_BOT_PREFERENCE_SCOPES);
     }
-    if (locale !== undefined) {
-      const locales = Object.entries(previousLocales).filter(([scope]) => scope !== key);
-      if (nextLocale !== 'auto') locales.push([key, nextLocale]);
-      this.botLocalePreferences = Object.fromEntries(locales.slice(-MAX_BOT_PREFERENCE_SCOPES));
-    }
+    this.botLocalePreferences = next.locales;
     try {
       this.save();
     } catch (error) {

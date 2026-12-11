@@ -12,6 +12,7 @@ import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { haptic } from '../app/haptics';
+import { BotScreensNotice } from '../components/BotScreensNotice';
 import { PushToTalkButton } from '../components/CallBar';
 import { preferenceEvents, preferences } from '../app/preferences';
 
@@ -177,7 +178,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
         keyExtractor={participant => participant.user.sessionId ?? participant.user.id}
         contentContainerStyle={styles.grid}
         columnWrapperStyle={styles.row}
-        ListFooterComponent={shares.length || sharing ? (
+        ListFooterComponent={(
           <View style={styles.screens}>
             {sharing ? <OwnScreenTile call={call} /> : null}
             {shares.map(share => (
@@ -190,8 +191,9 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
                 onOpen={() => navigation.navigate('Screen', { publisher: share.publisher, shareId: share.source.shareId })}
               />
             ))}
+            <BotScreensNotice session={call.session} channelId={call.channelId} />
           </View>
-        ) : undefined}
+        )}
         renderItem={({ item }) => {
           const mine = isMe(item);
           const state = item.voiceState;

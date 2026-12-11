@@ -1,7 +1,7 @@
 import type { UserActivity } from '@monky/shared';
 import { appEvents } from './EventBus';
 import { gamePresence } from './GamePresenceController';
-import { gameSessionKey, shouldSuggestGameShare } from './gameShareEligibility';
+import { gameSessionKey, shouldSuggestGameShare } from '@monky/client-core';
 import { gameShareRequests, type PendingGameShareRequest } from './GameShareRequests';
 import { startGameShare } from './gameShareStart';
 import { stopLocalScreenShares } from './screenShareControls';

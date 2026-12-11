@@ -9,6 +9,7 @@ import {
 } from '@monky/client-core';
 import type { MobileSession } from '../app/monky';
 import { bindSession, confirmAction } from '../app/serverAdmin';
+import { softMute } from '../app/voiceActions';
 import { t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
 import { reportError, reportSuccess } from './feedback';
@@ -115,6 +116,16 @@ export function ModerationActions({ session, member, onPage, onDone }: {
   return (
     <View style={styles.section}>
       <Text style={styles.label}>{t('userMenu.adminActions').toUpperCase()}</Text>
+      {actions.softMute !== 'hidden' ? (
+        <SheetAction icon="mic-off" label={t('userMenu.softMute')}
+          disabledReason={actions.softMute === 'already' ? t('userMenu.softMuteAlready') : undefined}
+          onPress={() => run(() => softMute(session, member, 'mute'))} />
+      ) : null}
+      {actions.softDeafen !== 'hidden' ? (
+        <SheetAction icon="headset-off" label={t('userMenu.softDeafen')}
+          disabledReason={actions.softDeafen === 'already' ? t('userMenu.softDeafenAlready') : undefined}
+          onPress={() => run(() => softMute(session, member, 'deafen'))} />
+      ) : null}
       {actions.serverMute ? (
         <SheetAction icon={loaded?.serverMuted ? 'mic' : 'mic-off'} danger={!!loaded && !loaded.serverMuted}
           label={t(loaded?.serverMuted ? 'userMenu.serverUnmute' : 'userMenu.serverMute')}

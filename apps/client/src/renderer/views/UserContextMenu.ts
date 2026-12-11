@@ -27,10 +27,10 @@ import { nextIndex } from '../utils/rovingFocus';
 import { botSettingsMenuItem } from './BotSettingsModal';
 import { dmStore } from '../stores/dmStore';
 import { gameShareRequests } from '../core/GameShareRequests';
-import { canAskToWatchGame } from '../core/gameShareEligibility';
+import { canAskToWatchGame } from '@monky/client-core';
 import { voiceAttention } from '../core/VoiceAttention';
 import { voiceSoftMute } from '../core/VoiceSoftMute';
-import { canCallAttention as canCallAttentionOf } from '../core/voiceAttentionEligibility';
+import { canCallAttention as canCallAttentionOf } from '@monky/client-core';
 import { confirmBlock, openDirectMessage, reportDmFailure, sendFriendRequest } from './home/friendActions';
 
 const VOLUME_PRESETS = [0, 25, 50, 100, 200] as const;

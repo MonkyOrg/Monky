@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   acceptsAttentionCall, canCallAttention, type CallAttentionContext, type ReceivedAttentionContext,
-} from '../src/renderer/core/voiceAttentionEligibility';
+} from '@monky/client-core';
 
 function caller(overrides: Partial<CallAttentionContext> = {}): CallAttentionContext {
   return {

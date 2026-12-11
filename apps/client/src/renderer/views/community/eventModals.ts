@@ -1,6 +1,6 @@
 import {
   MessageType, ProtocolErrorCode, eventInterestedListResultSchema,
-  eventResultSchema, type EventControl, type EventInterestedListResult, type ServerEventPublic,
+  type EventControl, type EventInterestedListResult, type ServerEventPublic,
 } from '@monky/shared';
 import type { CommunityFeed } from '../../core/CommunityFeed';
 import { EventHistory } from '../../core/EventHistory';
@@ -17,7 +17,9 @@ import { showConfirm } from '../Dialog';
 import { imageCarouselNavigationButton, moveImageCarousel } from '../ImageCarousel';
 import { bindServerEventLocationLinks, renderServerEventCard, renderServerEventLocation } from '../ServerEventCard';
 import { openServerEventWizard } from '../ServerEventWizard';
-import { canCreateEvent, canManageEvent } from './communityAccess';
+import {
+  canCreateEvent, canManageEvent, eventImagePaths, eventLocationName, eventManagementActions, fetchCommunityEvent,
+} from '@monky/client-core';
 import { assetUrl, followFeed, keepPlace, type CommunityContext } from './communityContext';
 import { locationIcon } from './communityMarkup';
 
@@ -31,9 +33,7 @@ function isEventRefused(error: unknown): boolean {
 
 /** Where the event takes place: its channel's name, or the place its organizer wrote. */
 export function locationName(feed: CommunityFeed, event: ServerEventPublic): string {
-  return event.location.kind !== 'external'
-    ? feed.server.serverDetails?.channels.find(channel => event.location.kind !== 'external' && channel.id === event.location.channelId)?.name ?? ''
-    : event.location.label;
+  return eventLocationName(feed.server, event);
 }
 
 /** Fetches one event from the server; aborting `signal` cancels the request. */
@@ -43,10 +43,7 @@ export async function getEvent(feed: CommunityFeed, id: string, signal: AbortSig
   const cancel = () => feed.client.cancelRequest(requestId);
   signal.addEventListener('abort', cancel, { once: true });
   try {
-    const response = await feed.client.sendRequest<unknown>(MessageType.EVENT_GET, { id }, requestId);
-    const { event } = eventResultSchema.parse(response);
-    if (event.id !== id) throw new Error(t('community.changed'));
-    return event;
+    return await fetchCommunityEvent(feed.client, id, requestId);
   } finally { signal.removeEventListener('abort', cancel); }
 }
 
@@ -76,8 +73,7 @@ function eventFeedback(modal: CommunityModal, message: string): void {
 }
 
 function eventImages(feed: CommunityFeed, event: ServerEventPublic): string[] {
-  const urls = event.imageUrls?.length ? event.imageUrls : event.imageUrl ? [event.imageUrl] : [];
-  return urls.map(url => assetUrl(feed, url));
+  return eventImagePaths(event).map(url => assetUrl(feed, url));
 }
 
 function eventActions(feed: CommunityFeed, event: ServerEventPublic) {
@@ -115,8 +111,7 @@ function bindEventActions(ctx: CommunityContext, modal: CommunityModal, events: 
     }
     if (button.dataset.eventAction === 'menu') {
       const rect = button.getBoundingClientRect();
-      const management = event.status === 'scheduled' ? ['start', 'edit', 'cancel', 'delete'] as const
-        : event.status === 'active' ? ['edit', 'end', 'delete'] as const : ['delete'] as const;
+      const management = eventManagementActions(event.status);
       const actions = [...(canManageEvent(ctx.feed.server, event) ? management : []),
         'copyLink', 'exportCalendar', ...(event.status === 'active' ? ['interest'] as const : [])] as const;
       contextMenu.open(rect.left, rect.bottom, actions.map(action => ({

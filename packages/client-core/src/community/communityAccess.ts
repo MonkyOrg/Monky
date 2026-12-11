@@ -1,5 +1,5 @@
 import { Permission, type ChannelSummary, type ServerEventPublic } from '@monky/shared';
-import type { ServerStore } from '../../stores/serverStore';
+import type { ServerStore } from '../state/ServerStore';
 
 /** What the community reads to decide who may do what. */
 export type CommunityAccess = Pick<ServerStore, 'currentUser' | 'serverDetails' | 'hasPermission'>;

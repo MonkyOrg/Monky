@@ -1,14 +1,14 @@
-import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
-  LIMITS, MessageType, PUBLIC_AUDIENCE, Permission, ProtocolErrorCode, communityImageUploadResultSchema, nativePollCreateSchema,
+  LIMITS, MessageType, PUBLIC_AUDIENCE, Permission, ProtocolErrorCode, nativePollCreateSchema,
   nativePollEditSchema, nativePollSchema, type NativePoll, type NativePollCreate, type NativePollEdit, type ResourceAudience,
 } from '@monky/shared';
 import {
   DURATION_UNITS, durationMinutes, fetchNativePoll, longestDuration, nativePollEditLosses, nativePollEditWarning, randomId,
   remainingDuration, resolveImageUrl, type DurationUnit,
 } from '@monky/client-core';
+import { stageCommunityImage } from '../../app/communityImages';
 import type { MobileSession } from '../../app/monky';
 import { t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
@@ -23,13 +23,15 @@ type PollOption = NativePollCreate['options'][number] & { id?: string };
 interface PollImage { source: string; preview: string }
 
 /** Creates a native poll in a channel, or changes an open one, with every option the desktop has. */
-export function PollWizard({ session, channelId, edit: initialEdit, visible, onClose }: {
+export function PollWizard({ session, channelId, edit: initialEdit, visible, onClose, liveAction: startLive = false }: {
   session: MobileSession;
   channelId: string;
   /** Opens the form prefilled to change this open poll. */
   edit?: NativePoll;
   visible: boolean;
   onClose: () => void;
+  /** A new poll created from the live actions starts as one. */
+  liveAction?: boolean;
 }) {
   const { client, stores: { server } } = session;
   const features = server.serverDetails?.protocol?.features ?? [];
@@ -66,10 +68,10 @@ export function PollWizard({ session, channelId, edit: initialEdit, visible, onC
     setUnit(initialDuration.unit);
     setDurationTouched(false);
     setMaxVoters(base?.maxVoters ? String(base.maxVoters) : '');
-    setLiveAction(base?.liveAction ?? false);
+    setLiveAction(base?.liveAction ?? startLive);
     setAudience(base ? editableAudience(base.audience) : PUBLIC_AUDIENCE);
     setPending(false);
-  }, [visible, initialEdit, client]);
+  }, [visible, initialEdit, client, startLive]);
 
   const liveActionHint = !canLive ? t('poll.liveActionPermission')
     : server.communityEventsEnabled === false ? t('poll.liveActionsDisabled')
@@ -119,22 +121,10 @@ export function PollWizard({ session, channelId, edit: initialEdit, visible, onC
   };
 
   const addImages = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      reportError(null, t('media.photosDenied'));
-      return;
-    }
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'], allowsEditing: true, base64: true, quality: 0.85,
-    });
-    const asset = picked.canceled ? undefined : picked.assets[0];
-    if (!asset?.base64) return;
     setUploading(true);
     try {
-      const response = communityImageUploadResultSchema.parse(await client.sendRequest<unknown>(MessageType.COMMUNITY_IMAGE_UPLOAD, {
-        channelId, imageData: `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`,
-      }));
-      setImages(current => [...current, { source: response.ref, preview: resolveImageUrl(response.url, client.getHttpBaseUrl()) ?? '' }]);
+      const staged = await stageCommunityImage(session, channelId);
+      if (staged) setImages(current => [...current, { source: staged.ref, preview: staged.preview }]);
     } catch (error) {
       reportError(error, t('poll.imageUploadFailed'));
     } finally {

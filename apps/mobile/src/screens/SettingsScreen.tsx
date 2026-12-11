@@ -10,6 +10,7 @@ import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
 import { preferenceEvents, preferences, updatePreferences } from '../app/preferences';
 import { useBus } from '../app/useBus';
+import { sendVoiceAttentionPreference } from '../app/voiceActions';
 import { reportError, reportSuccess } from '../components/feedback';
 import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
 import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t, type TranslationKey } from '../i18n';
@@ -99,6 +100,12 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
           <Card title={t('settings.chatSoundMentionsOnly')} description={t('settings.chatSoundMentionsDesc')}>
             <Toggle value={prefs.chatSoundMentionsOnly} label={t('settings.chatSoundMentionsOnly')} disabled={!prefs.chatSound}
               onChange={chatSoundMentionsOnly => updatePreferences({ chatSoundMentionsOnly })} />
+          </Card>
+          <Card title={t('settings.voiceAttentionEnabled')} description={t('settings.voiceAttentionEnabledDesc')}>
+            <Toggle value={prefs.voiceAttention} label={t('settings.voiceAttentionEnabled')} onChange={voiceAttention => {
+              updatePreferences({ voiceAttention });
+              sendVoiceAttentionPreference(monky, voiceAttention);
+            }} />
           </Card>
           <Card title={t('settings.haptics')} description={t('settings.hapticsDesc')}>
             <Toggle value={prefs.haptics} label={t('settings.haptics')} onChange={haptics => updatePreferences({ haptics })} />

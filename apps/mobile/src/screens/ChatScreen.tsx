@@ -4,15 +4,17 @@ import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LIMITS, MessageType, Permission, getMessageText, type ChatMessage, type NativePoll } from '@monky/shared';
 import {
-  canUndoDeletion, channelSendBlocker, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage, messageActionRules,
-  nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, resolveAttachmentUrl, restoreDeletedMessage,
-  serverMentionMatcher, submitNativePollVote, transmitChatMessage, type ForwardItem,
+  canUndoDeletion, channelSendBlocker, commandDeniedReason, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage,
+  isInvocationCardShown, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, resolveAttachmentUrl,
+  restoreDeletedMessage, serverMentionMatcher, submitNativePollVote, transmitChatMessage, type BotInvocation, type ForwardItem,
 } from '@monky/client-core';
 import { monky } from '../app/monky';
 import { useReducedMotion } from '../app/motion';
 import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
+import { SelectorControls, useChannelSelectors } from '../components/chat/BotSelectors';
 import { ChannelComposer, type ComposerHandle } from '../components/chat/ChannelComposer';
+import { InvocationCard } from '../components/chat/InvocationCard';
 import { ChannelMessage, type ReactionView } from '../components/chat/ChannelMessage';
 import { ForwardSheet } from '../components/chat/ForwardSheet';
 import { MessageActionsSheet, type MessageAction } from '../components/chat/MessageActionsSheet';
@@ -29,6 +31,13 @@ import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
 
 const MAX_SELECTION = 100;
+
+/** A row of the conversation: a message, or a command this person started, in time order. */
+type FeedItem = { kind: 'message'; message: ChatMessage } | { kind: 'invocation'; invocation: BotInvocation };
+
+function feedKey(item: FeedItem): string {
+  return item.kind === 'message' ? item.message.id : `invocation:${item.invocation.invocationId}`;
+}
 const tCount = (key: 'chat.selectionCount' | 'chat.deleteMessagesTitle' | 'chat.deleteMessagesConfirm', count: number) =>
   t(`${key}.${count === 1 ? 'one' : 'other'}`, { count });
 
@@ -52,11 +61,14 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   const [selection, setSelection] = useState<string[] | null>(null);
   const [pendingVotes, setPendingVotes] = useState<Record<string, readonly string[]>>({});
   const [profileOf, setProfileOf] = useState<string | null>(null);
-  const list = useRef<FlatList<ChatMessage>>(null);
+  const list = useRef<FlatList<FeedItem>>(null);
   const composer = useRef<ComposerHandle>(null);
   const pendingJump = useRef<string | null>(null);
   useBus(session?.bus, ['chat.message_added', 'chat.message_updated', 'chat.reactions_updated', 'chat.history_loaded',
-    'chat.cleared', 'server.updated', 'server.roles_updated', 'server.members_updated']);
+    'chat.cleared', 'server.updated', 'server.roles_updated', 'server.members_updated', 'chat.bot_interaction_updated',
+    'chat.command_draft_updated']);
+  const [, setFormVersion] = useState(0);
+  const selectors = useChannelSelectors(session, channelId);
   useBus(session?.events, ['network.status']);
   useBus(i18nEvents, ['language.changed']);
 
@@ -115,10 +127,16 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
 
   // A message asked for from a reply or a search: once it is in the list, the list goes to it.
   const messages = session ? [...session.stores.chat.getMessages(channelId)].reverse() : [];
+  const invocations = session ? session.stores.chat.getInvocations(channelId) : [];
+  const feed: FeedItem[] = [
+    ...messages.map((message): FeedItem => ({ kind: 'message', message })),
+    ...invocations.filter(isInvocationCardShown).map((invocation): FeedItem => ({ kind: 'invocation', invocation })),
+  ].sort((a, b) => (b.kind === 'message' ? b.message.createdAt : b.invocation.createdAt)
+    - (a.kind === 'message' ? a.message.createdAt : a.invocation.createdAt));
   useEffect(() => {
     const target = pendingJump.current ?? route.params.messageId;
     if (!target) return;
-    const index = messages.findIndex(message => message.id === target);
+    const index = feed.findIndex(item => item.kind === 'message' && item.message.id === target);
     if (index < 0) return;
     pendingJump.current = null;
     if (route.params.messageId) navigation.setParams({ messageId: undefined });
@@ -130,6 +148,14 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
     const timer = setTimeout(() => setHighlight(null), 2200);
     return () => clearTimeout(timer);
   }, [highlight]);
+  // A command left waiting expires on time even when nothing else arrives.
+  const nextExpiry = invocations.filter(invocation => invocation.status === 'active')
+    .reduce((soonest, invocation) => Math.min(soonest, invocation.expiresAt), Infinity);
+  useEffect(() => {
+    if (!session || !Number.isFinite(nextExpiry)) return undefined;
+    const timer = setTimeout(() => session.stores.chat.expireInvocations(), Math.max(1, nextExpiry - Date.now()));
+    return () => clearTimeout(timer);
+  }, [session, nextExpiry]);
 
   if (!session || !channel) return null;
   const { server, chat } = session.stores;
@@ -261,25 +287,33 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
       <FlatList
         ref={list}
         inverted
-        data={messages}
-        keyExtractor={message => message.id}
+        data={feed}
+        keyExtractor={feedKey}
         contentContainerStyle={styles.list}
         onScrollToIndexFailed={info => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: !reduced })}
-        renderItem={({ item }) => (
+        renderItem={({ item: row }) => row.kind === 'invocation' ? (
+          <InvocationCard session={session} invocation={row.invocation} canSend={canSend && !commandDeniedReason(server, channelId)}
+            onChanged={() => setFormVersion(value => value + 1)} />
+        ) : (
           <ChannelMessage
-            message={item}
+            message={row.message}
             baseUrl={baseUrl}
             currentUserId={me?.id}
             currentNickname={me?.nickname?.trim()}
             mentions={mentions}
             member={member}
-            outgoing={chat.getOutgoing(item.id)}
+            outgoing={chat.getOutgoing(row.message.id)}
             canSend={canSend}
-            canUndoDeletion={canUndoDeletion(item, server)}
-            pendingVote={item.poll ? pendingVotes[item.poll.id] : undefined}
+            canUndoDeletion={canUndoDeletion(row.message, server)}
+            pendingVote={row.message.poll ? pendingVotes[row.message.poll.id] : undefined}
             voterProfile={voterProfile}
-            highlighted={highlight === item.id}
-            selected={!!selection?.includes(item.id)}
+            highlighted={highlight === row.message.id}
+            selected={!!selection?.includes(row.message.id)}
+            selector={selectors.byMessage.get(row.message.id)}
+            renderSelector={selector => (
+              <SelectorControls session={session} channelId={channelId} selector={selector} pending={selectors.pending.has(selector.id)}
+                onRespond={value => selectors.respond(selector, value)} />
+            )}
             selecting={selecting}
             onLongPress={message => selecting ? toggleSelected(message) : setActionsFor(message)}
             onPress={press}
@@ -313,6 +347,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
         </View>
       ) : (
         <ChannelComposer ref={composer} session={session} channelId={channelId} channelName={channel.name} bottomInset={bottom}
+          onConfigureBot={botId => navigation.navigate('BotSettings', { key, botId })}
           onCreatePoll={() => setPollWizard({})} />
       )}
 
@@ -343,7 +378,8 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
       </Sheet>
       <MediaViewer items={viewer?.items ?? []} index={viewer?.index ?? null} onClose={() => setViewer(null)} />
       <MemberSheet session={session} member={profileOf ? server.getAllMembersInDisplayOrder().find(user => user.id === profileOf) ?? null : null}
-        onClose={() => setProfileOf(null)} onMessage={peer => navigation.navigate('Dm', { peer })} onEditProfile={() => navigation.navigate('Profile')} />
+        onClose={() => setProfileOf(null)} onMessage={peer => navigation.navigate('Dm', { peer })} onEditProfile={() => navigation.navigate('Profile')}
+        onBotSettings={botId => navigation.navigate('BotSettings', { key, botId })} />
       <PollVotersSheet client={session.client} poll={voters?.poll ?? null} optionId={voters?.optionId} baseUrl={baseUrl}
         profile={voterProfile} onClose={() => setVoters(null)} />
       <PollWizard session={session} channelId={channelId} edit={pollWizard?.edit} visible={!!pollWizard} onClose={() => setPollWizard(null)} />

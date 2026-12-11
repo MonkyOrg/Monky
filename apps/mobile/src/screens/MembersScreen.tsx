@@ -87,6 +87,7 @@ export function MembersScreen({ navigation, route }: ScreenProps<'Members'>) {
         onClose={() => setSelected(null)}
         onMessage={peer => navigation.navigate('Dm', { peer })}
         onEditProfile={() => navigation.navigate('Profile')}
+        onBotSettings={botId => navigation.navigate('BotSettings', { key: route.params.key, botId })}
       />
     </>
   );

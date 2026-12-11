@@ -1,8 +1,10 @@
 import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
-import { MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer, type UserSummary } from '@monky/shared';
 import {
-  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, adoptOwnPresence, signInPresence, ServerKeyPins, ServerStore, ServerTransports, bindServerSessionState, coreText,
+  MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer, type SoftMuteAction, type UserSummary,
+} from '@monky/shared';
+import {
+  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, adoptOwnPresence, signInPresence, ServerKeyPins, ServerStore, ServerTransports, bindBotCommandState, bindServerSessionState, coreText,
   sameServerAddress, serverAddressKey,
   type ChatEvents, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
   type CommunityStartNotice, type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
@@ -14,8 +16,9 @@ import { t } from '../i18n';
 import { MobileCall, allowCallNotification, type CallEndReason } from './call/MobileCall';
 import { keepOwnPresence, ownAvatar, ownPresence } from './ownProfile';
 import { announceChatMessage } from './announcements';
-import { chatSoundModeOf } from './preferences';
+import { chatSoundModeOf, preferences } from './preferences';
 import { playCue } from './sounds';
+import { bindVoiceActions } from './voiceActions';
 
 /**
  * What this app announces to servers: only what its screens understand. The
@@ -27,7 +30,8 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'afk-channel', 'user-brb', 'custom-status', 'feature-unavailable', 'server-key-auth', 'identity-sessions',
   'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
   'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor', 'game-activity', 'game-activity-detected',
-  'server-audit', 'identity-ban-history',
+  'server-audit', 'identity-ban-history', 'native-live-forms', 'event-history-cursor', 'voice-attention', 'voice-soft-mute',
+  'game-share-request',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {
@@ -102,6 +106,8 @@ export class MobileSession {
       }),
       kicked: () => app.disconnect(key),
     });
+    const stopBots = bindBotCommandState(this.events, this.stores);
+    const stopVoiceActions = bindVoiceActions(this, app);
     // The server list shows each connection's state.
     const stopStatus = this.events.on('network.status', () => app.bus.emit('sessions.changed'));
     const stopIce = this.events.on('network.connected', payload => {
@@ -121,7 +127,7 @@ export class MobileSession {
       const next = adoptOwnPresence(ownPresence(), payload.user, this.stores.server.serverDetails?.protocol?.features);
       if (next) keepOwnPresence(next);
     });
-    this.unbind = () => { stopStatus(); stopIce(); stopState(); stopOwn(); };
+    this.unbind = () => { stopStatus(); stopIce(); stopState(); stopOwn(); stopBots(); stopVoiceActions(); };
   }
 
   /**
@@ -171,6 +177,10 @@ export interface MonkyAppEvents {
   'community.event_started': CommunityStartNotice;
   /** What the server lists read from a community feed changed (events on, an event in a voice channel). */
   'community.updated': void;
+  /** Someone in this phone's call called its attention, and the setting lets it ring. */
+  'voice.attention_received': { nickname: string };
+  /** A moderator muted or deafened this phone in its call; turning it back on is up to the person. */
+  'voice.soft_muted': { nickname: string; action: SoftMuteAction };
 }
 
 /**
@@ -295,7 +305,7 @@ export class MonkyApp {
       events: { bus: events, route: (_key, _event, emit) => emit(), outsideRouting: emit => emit() },
       deviceId,
       protocolOffer: mobileProtocolOffer,
-      presence: () => signInPresence(ownPresence()),
+      presence: () => signInPresence(ownPresence(), preferences().voiceAttention),
       isGuestKey: () => false,
       localServerKey: () => undefined,
       signChallenge,

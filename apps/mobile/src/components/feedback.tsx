@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventBus } from '@monky/client-core';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
-import { Icon } from './ui';
+import { Icon, type IconName } from './ui';
 import { haptic } from '../app/haptics';
 
-type Tone = 'error' | 'success';
-interface Toast { id: number; tone: Tone; message: string }
+type Tone = 'error' | 'success' | 'info';
+/** A button in a notice, such as "Turn the microphone on"; it is checked again when pressed. */
+export interface NoticeAction { label: string; run: () => void }
+interface Toast { id: number; tone: Tone; message: string; title?: string; icon?: IconName; action?: NoticeAction; visibleMs?: number }
 
 const toastEvents = new EventBus<{ show: Toast }>();
 let nextId = 0;
@@ -23,6 +25,11 @@ export function reportSuccess(message: string): void {
   toastEvents.emit('show', { id: ++nextId, tone: 'success', message });
 }
 
+/** News the app brings on its own (an event started, someone called): a neutral balloon, with one action at most. */
+export function reportNotice(notice: { message: string; title?: string; icon?: IconName; action?: NoticeAction; visibleMs?: number }): void {
+  toastEvents.emit('show', { id: ++nextId, tone: 'info', ...notice });
+}
+
 const VISIBLE_MS = 4500;
 
 /** The balloons, above every screen; each fades in, stays, and fades away. */
@@ -33,7 +40,7 @@ export function Toasts() {
 
   useEffect(() => toastEvents.on('show', next => {
     setToast(next);
-    AccessibilityInfo.announceForAccessibility(next.message);
+    AccessibilityInfo.announceForAccessibility(next.title ? `${next.title}. ${next.message}` : next.message);
   }), []);
 
   useEffect(() => {
@@ -41,7 +48,7 @@ export function Toasts() {
     opacity.setValue(0);
     const animation = Animated.sequence([
       Animated.timing(opacity, { toValue: 1, duration: 160, useNativeDriver: true }),
-      Animated.delay(VISIBLE_MS),
+      Animated.delay(toast.visibleMs ?? (toast.action ? 8000 : VISIBLE_MS)),
       Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }),
     ]);
     animation.start(({ finished }) => { if (finished) setToast(current => current?.id === toast.id ? null : current); });
@@ -49,20 +56,37 @@ export function Toasts() {
   }, [toast, opacity]);
 
   if (!toast) return null;
-  const error = toast.tone === 'error';
+  const tone = TONES[toast.tone];
+  const action = toast.action;
   return (
-    <View pointerEvents="none" style={[styles.host, { bottom: insets.bottom + spacing.xl }]}>
+    <View pointerEvents="box-none" style={[styles.host, { bottom: insets.bottom + spacing.xl }]}>
       <Animated.View
+        pointerEvents={action ? 'auto' : 'none'}
         accessibilityRole="alert"
         accessibilityLiveRegion="assertive"
-        style={[styles.toast, { opacity, borderColor: error ? colors.danger : colors.success }]}
+        style={[styles.toast, { opacity, borderColor: tone.border }]}
       >
-        <Icon name={error ? 'error-outline' : 'check-circle-outline'} color={error ? colors.dangerText : colors.success} />
-        <Text style={styles.text}>{toast.message}</Text>
+        <Icon name={toast.icon ?? tone.icon} color={tone.text} />
+        <View style={styles.body}>
+          {toast.title ? <Text style={styles.title}>{toast.title}</Text> : null}
+          <Text style={styles.text}>{toast.message}</Text>
+        </View>
+        {action ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={action.label} hitSlop={8}
+            onPress={() => { setToast(null); action.run(); }} style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}>
+            <Text style={styles.actionText}>{action.label}</Text>
+          </Pressable>
+        ) : null}
       </Animated.View>
     </View>
   );
 }
+
+const TONES: Record<Tone, { border: string; text: string; icon: IconName }> = {
+  error: { border: colors.danger, text: colors.dangerText, icon: 'error-outline' },
+  success: { border: colors.success, text: colors.success, icon: 'check-circle-outline' },
+  info: { border: colors.accentPrimary, text: colors.accentPrimary, icon: 'info-outline' },
+};
 
 const styles = StyleSheet.create({
   host: { position: 'absolute', left: spacing.lg, right: spacing.lg, alignItems: 'center' },
@@ -70,5 +94,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
     borderRadius: radius.md, borderWidth: 1, maxWidth: 520, backgroundColor: colors.bgCard,
   },
+  body: { flexShrink: 1, gap: 2 },
+  title: { fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
   text: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },
+  action: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.md },
+  actionPressed: { backgroundColor: colors.bgCardHover },
+  actionText: { fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.accentPrimary },
 });

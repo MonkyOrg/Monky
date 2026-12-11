@@ -8,6 +8,7 @@ import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { directMessages, startDirectMessages } from './app/directMessages';
 import { DmIncomingBurst } from '@monky/client-core';
+import { bindLiveNotices } from './app/liveNotices';
 import { monky } from './app/monky';
 import { announceDirectMessage } from './app/announcements';
 import { playCue } from './app/sounds';
@@ -37,6 +38,14 @@ import { SearchScreen } from './screens/SearchScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { ChannelFormScreen } from './screens/admin/ChannelFormScreen';
+import { BotSettingsScreen } from './screens/bots/BotSettingsScreen';
+import { BotsScreen } from './screens/bots/BotsScreen';
+import { CommunityScreen } from './screens/community/CommunityScreen';
+import { EventFormScreen } from './screens/community/EventFormScreen';
+import { EventScreen } from './screens/community/EventScreen';
+import { FormResultsScreen } from './screens/community/FormResultsScreen';
+import { LiveFormCreateScreen } from './screens/community/LiveFormCreateScreen';
+import { LiveItemScreen } from './screens/community/LiveItemScreen';
 import { IdentityBansScreen } from './screens/admin/IdentityBansScreen';
 import { InviteScreen } from './screens/admin/InviteScreen';
 import { RoleEditScreen } from './screens/admin/RoleEditScreen';
@@ -84,10 +93,8 @@ export default function App() {
       reportError(null, reason);
     });
     const microphone = monky.bus.on('call.microphone_failed', () => reportError(null, t('call.microphoneUnavailable')));
-    const started = monky.bus.on('community.event_started', notice => {
-      if (notice) reportSuccess(t('community.started', { event: notice.title, server: notice.serverName }));
-    });
-    return () => { ended(); microphone(); started(); };
+    const notices = bindLiveNotices();
+    return () => { ended(); microphone(); notices(); };
   }, []);
 
   useEffect(() => {
@@ -186,6 +193,14 @@ export default function App() {
           <Stack.Screen name="Forum" component={ForumScreen} />
           <Stack.Screen name="Search" component={SearchScreen} options={{ title: t('messageSearch.title') }} />
           <Stack.Screen name="Members" component={MembersScreen} options={{ title: t('members.title') }} />
+          <Stack.Screen name="Bots" component={BotsScreen} />
+          <Stack.Screen name="BotSettings" component={BotSettingsScreen} />
+          <Stack.Screen name="Community" component={CommunityScreen} />
+          <Stack.Screen name="Event" component={EventScreen} />
+          <Stack.Screen name="EventForm" component={EventFormScreen} />
+          <Stack.Screen name="LiveItem" component={LiveItemScreen} />
+          <Stack.Screen name="FormResults" component={FormResultsScreen} />
+          <Stack.Screen name="LiveFormCreate" component={LiveFormCreateScreen} />
           <Stack.Screen name="Call" component={CallScreen} options={{ title: t('call.title') }} />
           <Stack.Screen name="Screen" component={ScreenScreen} />
           <Stack.Screen name="Friends" component={FriendsScreen} options={{ title: t('dm.title') }} />

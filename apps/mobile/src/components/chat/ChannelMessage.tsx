@@ -1,11 +1,15 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { getMessageText, type AttachmentMeta, type ChatMessage, type MentionMatcher, type MessageForward, type MessageReply, type NativePoll } from '@monky/shared';
+import {
+  getMessageText, type AttachmentMeta, type BotSelectorPublic, type ChatMessage, type MentionMatcher, type MessageForward, type MessageReply,
+  type NativePoll,
+} from '@monky/shared';
 import {
   extractStickerIds, formatCommandContext, replyPreviewText, resolveImageUrl, stripStickerTokens, type NativePollVoterProfile, type OutgoingMessage,
 } from '@monky/client-core';
 import { getLanguage, t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { ImageCarousel } from '../ImageCarousel';
 import { Markdown, MessageCodeBlock } from '../Markdown';
 import type { MediaItem } from '../MediaViewer';
 import { Avatar, Icon } from '../ui';
@@ -121,6 +125,9 @@ export interface ChannelMessageProps {
   onJumpTo: (messageId: string) => void;
   /** Opens the author's card; absent where there is no card to open. */
   onAuthor?: (userId: string) => void;
+  /** A bot's public choice posted with this message, and how its answers are drawn. */
+  selector?: BotSelectorPublic;
+  renderSelector?: (selector: BotSelectorPublic) => ReactNode;
 }
 
 /** One message of a channel, as the desktop's feed row: author, quote, text, poll, media and reactions. */
@@ -151,6 +158,8 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
   const visibleText = stickerIds.length ? stripStickerTokens(text, stickerIds) : text;
   const others = stickerIds.length ? m.attachments?.filter(attachment => !stickerIds.includes(attachment.id)) : m.attachments;
   const actionable = !m.isEphemeral && !outgoing;
+  // A bot's choice shows its current question in place of the text it was posted with.
+  const shownText = props.selector ? props.selector.title : visibleText;
 
   const reactions: ReactionView[] = (m.reactions ?? []).map(reaction => ({
     emoji: reaction.emoji,
@@ -214,13 +223,24 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
               : block.type === 'code'
                 ? <MessageCodeBlock key={index} language={block.language} code={block.code} />
                 : <Markdown key={index} text={block.text} currentNickname={props.currentNickname} mentions={props.mentions} />)
-              : visibleText.trim() ? <Markdown text={visibleText} currentNickname={props.currentNickname} mentions={props.mentions} /> : null}
+              : shownText.trim() ? <Markdown text={shownText} currentNickname={props.currentNickname} mentions={props.mentions} /> : null}
             {m.poll ? (
               <PollCard poll={m.poll} canVote={props.canSend} pending={props.pendingVote} baseUrl={baseUrl} formatTime={formatDateTime}
                 profile={props.voterProfile}
                 onVote={optionId => m.poll && props.onVote(m.poll, optionId)}
                 onViewVoters={optionId => m.poll && props.onViewVoters(m.poll, optionId)} />
             ) : null}
+            {m.botComponents?.map((component, index) => {
+              const urls = component.imageUrls.flatMap(url => resolveImageUrl(url, baseUrl) ?? []);
+              const caption = component.label ?? t('community.images');
+              return (
+                <ImageCarousel key={index} urls={urls} label={caption} presentation={component.presentation}
+                  onOpen={at => props.onOpenMedia(urls.map((url, position) => ({
+                    key: `${m.id}-${index}-${position}`, kind: 'image', url, name: caption, mime: 'image/png', caption,
+                  })), at)} />
+              );
+            })}
+            {props.selector && props.renderSelector ? props.renderSelector(props.selector) : null}
             {stickers.length ? <Stickers stickers={stickers} baseUrl={baseUrl} /> : null}
             {others?.length ? (
               <Attachments attachments={others} baseUrl={baseUrl} caption={`${author?.nickname ?? m.userNickname} · ${formatDateTime(m.createdAt)}`}

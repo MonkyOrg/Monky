@@ -20,6 +20,8 @@ export interface AppPreferences {
   accessibility: AccessibilityPreferences;
   /** How the microphone is opened and when it sends (the desktop's Voice tab). */
   voice: VoicePreferences;
+  /** "Receber chamadas de atenção": people in the same call may ring this phone. */
+  voiceAttention: boolean;
 }
 
 const DEFAULTS: AppPreferences = {
@@ -30,6 +32,7 @@ const DEFAULTS: AppPreferences = {
   chatSoundChannels: {},
   accessibility: DEFAULT_ACCESSIBILITY,
   voice: DEFAULT_VOICE,
+  voiceAttention: true,
 };
 
 export const preferenceEvents = new EventBus<{ changed: void }>();
@@ -39,7 +42,7 @@ let cached: AppPreferences | null = null;
 function read(): AppPreferences {
   const stored = readJson(PREFERENCES_KEY);
   if (typeof stored !== 'object' || stored === null) return DEFAULTS;
-  const flag = (key: 'chatSound' | 'chatSoundMentionsOnly' | 'haptics'): boolean => {
+  const flag = (key: 'chatSound' | 'chatSoundMentionsOnly' | 'haptics' | 'voiceAttention'): boolean => {
     const value: unknown = key in stored ? Reflect.get(stored, key) : undefined;
     return typeof value === 'boolean' ? value : DEFAULTS[key];
   };
@@ -47,6 +50,7 @@ function read(): AppPreferences {
     chatSound: flag('chatSound'),
     chatSoundMentionsOnly: flag('chatSoundMentionsOnly'),
     haptics: flag('haptics'),
+    voiceAttention: flag('voiceAttention'),
     chatSoundServers: chatSoundModeMap('chatSoundServers' in stored ? stored.chatSoundServers : undefined),
     chatSoundChannels: chatSoundModeMap('chatSoundChannels' in stored ? stored.chatSoundChannels : undefined),
     accessibility: restoreAccessibility('accessibility' in stored ? stored.accessibility : undefined),

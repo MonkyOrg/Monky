@@ -11,7 +11,7 @@ import { currentEventOrigin } from './sessionRouting';
 import { ATTENTION_CUE_MS } from '@monky/client-core';
 import { soundEffects } from './SoundEffects';
 import { getVoiceControlModeration, toggleAudioDeafen, toggleMicrophoneMute } from './voiceControls';
-import { acceptsAttentionCall } from './voiceAttentionEligibility';
+import { acceptsAttentionCall } from '@monky/client-core';
 import { settingsStore } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { reportError } from '../utils/feedback';

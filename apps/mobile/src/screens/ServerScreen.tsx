@@ -13,6 +13,7 @@ import { chatSoundOverride, preferenceEvents, setChatSoundOverride } from '../ap
 import { bindSession, confirmAction } from '../app/serverAdmin';
 import { useBus } from '../app/useBus';
 import { CallBar } from '../components/CallBar';
+import { CommunityStrip } from '../components/community/CommunityStrip';
 import { reportError } from '../components/feedback';
 import { memberPresence, PresenceDot } from '../components/MemberPresence';
 import { MemberSheet } from '../components/MemberSheet';
@@ -179,6 +180,15 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
         contentContainerStyle={styles.list}
         stickySectionHeadersEnabled={false}
         ListEmptyComponent={<Text style={styles.empty}>{t('server.noChannels')}</Text>}
+        ListHeaderComponent={<CommunityStrip session={session} onOpenList={tab => navigation.navigate('Community', { key: session.key, tab })}
+          onOpenItem={item => {
+            if (item.event) navigation.navigate('Event', { key: session.key, eventId: item.event.id });
+            else {
+              const live = item.action ? { kind: 'action' as const, id: item.action.id } : item.poll ? { kind: 'poll' as const, id: item.poll.id }
+                : item.form ? { kind: 'form' as const, id: item.form.id } : null;
+              if (live) navigation.navigate('LiveItem', { key: session.key, ...live });
+            }
+          }} />}
         renderSectionHeader={({ section }) => {
           const category = section.category;
           if (!category) return null;
@@ -242,6 +252,9 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
       <CallBar onOpen={() => navigation.navigate('Call')} />
       <Sheet visible={serverMenu} onClose={() => setServerMenu(false)} title={server.serverDetails?.name}>
         <SheetAction icon="person-add" label={t('invite.title')} onPress={() => openFromMenu(() => navigation.navigate('Invite', { key: session.key }))} />
+        <SheetAction icon="event" label={t('community.eventsAndLiveActions')}
+          onPress={() => openFromMenu(() => navigation.navigate('Community', { key: session.key }))} />
+        <SheetAction icon="smart-toy" label={t('server.bots')} onPress={() => openFromMenu(() => navigation.navigate('Bots', { key: session.key }))} />
         {canOpenServerSettings(server) ? (
           <SheetAction icon="settings" label={t('serverSettings.title')}
             onPress={() => openFromMenu(() => navigation.navigate('ServerSettings', { key: session.key }))} />
@@ -337,7 +350,8 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
       <MemberSheet session={session}
         member={memberCard ? server.getAllMembersInDisplayOrder().find(member => member.id === memberCard) ?? null : null}
         onClose={() => setMemberCard(null)} onMessage={peer => navigation.navigate('Dm', { peer })}
-        onEditProfile={() => navigation.navigate('Profile')} />
+        onEditProfile={() => navigation.navigate('Profile')}
+        onBotSettings={botId => navigation.navigate('BotSettings', { key: session.key, botId })} />
       {server.currentUser && ownPresence ? (
         <View style={[styles.footer, { paddingBottom: spacing.md + bottom }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${server.currentUser.nickname}, ${t('profile.edit')}`}

@@ -5,10 +5,10 @@ import { getAvatarUrl } from '../utils/avatar';
 import { escapeHtml } from '../utils/html';
 import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import {
-  commandValuesFromInputs, botInputError, visibleCommandFields, visibleCommandValues, AUTOCOMPLETE_MAX_QUERY,
+  commandValuesFromInputs, visibleCommandFields, visibleCommandValues, AUTOCOMPLETE_MAX_QUERY,
+  commandParameterError, commandParameterHint, commandParameterLabel, optionalParameterLabel,
   type BotInputField,
 } from '@monky/client-core';
-import { optionalParameterLabel } from './commandCatalog';
 import {
   renderSelectionChoiceList, renderSelectionChoiceItems, type RenderableSelectionChoice, type SelectionChoiceListOptions,
 } from '../utils/selectionChoices';
@@ -17,39 +17,12 @@ export interface ParameterChoice extends RenderableSelectionChoice {
   avatarUrl?: string | null;
 }
 
-export function commandParameterLabel(command: CommandDraft['command'], name: string): string {
-  return command.options?.find((option) => option.name === name)?.label ?? name;
-}
-
 export function commandParameterChoices(field: BotInputField, members: UserSummary[]): ParameterChoice[] {
   if (field.type === 'select') return field.choices;
   if (field.type === 'user') return members.map((member) => ({
     value: member.id, label: member.nickname, avatarUrl: member.avatarUrl,
   }));
   return [];
-}
-
-export function commandParameterHint(field: BotInputField): string {
-  const parts = [field.description ?? field.label];
-  if (field.type === 'integer') {
-    if (field.min !== undefined) parts.push(t('botChat.minimum', { value: field.min }));
-    if (field.max !== undefined) parts.push(t('botChat.maximum', { value: field.max }));
-  }
-  parts.push(t(field.required ? 'botChat.required' : 'botChat.optional'));
-  return parts.join(' · ');
-}
-
-export function commandParameterError(draft: CommandDraft, field: BotInputField, members: UserSummary[]): string | undefined {
-  const value = draft.values[field.name];
-  const touched = draft.touchedFields?.includes(field.name);
-  if (!touched && (field.type === 'autocomplete' || value === undefined || value === '')) return;
-  const option = draft.command.options?.find((entry) => entry.name === field.name);
-  if (!option) return;
-  const result = commandValuesFromInputs(
-    { ...draft.command, options: [option] }, value === undefined ? {} : { [field.name]: value },
-    members, draft.autocomplete, draft.visibleOptionalNames
-  );
-  return result.success ? undefined : botInputError([field], result.field, result.reason);
 }
 
 function renderInlineField(field: BotInputField, draft: CommandDraft, prefix: string, disabled: boolean, members: UserSummary[]): string {

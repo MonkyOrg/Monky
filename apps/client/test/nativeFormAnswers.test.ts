@@ -4,7 +4,7 @@ import { nativeLiveFormResultsSchema, nativeLiveFormSchema } from '@monky/shared
 import { setLanguage, t } from '../src/renderer/i18n';
 import {
   answerGroups, answerLabel, answerShares, answeredResponses, resultsCsv,
-} from '../src/renderer/views/community/nativeFormAnswers';
+} from '@monky/client-core';
 
 const form = (anonymous: boolean) => nativeLiveFormSchema.parse({
   id: 'form', channelId: 'text', creatorUserId: 'owner', expiresAt: 2_000, closedAt: null, createdAt: 1_000, revision: 1,

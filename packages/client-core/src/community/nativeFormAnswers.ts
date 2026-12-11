@@ -1,6 +1,6 @@
 import type { NativeLiveForm, NativeLiveFormResults } from '@monky/shared';
-import { t } from '../../i18n';
-import { serverDate } from '../../utils/serverTime';
+import { coreText as t } from '../i18n/text';
+import { serverDate } from '../text/serverTime';
 
 export type FormResponse = NativeLiveFormResults['responses'][number];
 type FormField = NativeLiveForm['form']['fields'][number];

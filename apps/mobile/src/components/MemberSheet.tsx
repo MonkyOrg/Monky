@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { normalizePublicKeyHex, type Role, type UserSummary } from '@monky/shared';
-import { activityIconSrc, formatElapsed, isHexColor, resolveImageUrl } from '@monky/client-core';
-import type { MobileSession } from '../app/monky';
+import { activityIconSrc, canAskToWatchGame, canCallAttention, formatElapsed, isHexColor, resolveImageUrl } from '@monky/client-core';
+import { monky, type MobileSession } from '../app/monky';
+import { askToWatchGame, callAttention } from '../app/voiceActions';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
@@ -11,7 +12,7 @@ import { MediaViewer } from './MediaViewer';
 import { memberPresence, PresenceDot, PresenceTag } from './MemberPresence';
 import { ModerationActions, ModerationPageView, moderationPageTitle, type ModerationPage } from './MemberModeration';
 import { Sheet, SheetAction } from './Sheet';
-import { Avatar, Icon } from './ui';
+import { Avatar, Button, Icon } from './ui';
 
 /** The identity a member signs in with, for friends and DMs; bots and members without one have none. */
 export function identityOf(member: UserSummary): string | null {
@@ -58,12 +59,14 @@ function useElapsed(startedAt: number | undefined): string | null {
  * A member's card, as the desktop opens it from the member list: their picture,
  * status, roles and game, and what can be done with them.
  */
-export function MemberSheet({ session, member, onClose, onMessage, onEditProfile }: {
+export function MemberSheet({ session, member, onClose, onMessage, onEditProfile, onBotSettings }: {
   session: MobileSession;
   member: UserSummary | null;
   onClose: () => void;
   onMessage: (peer: string) => void;
   onEditProfile: () => void;
+  /** Opens a bot's settings, from the card of a bot. */
+  onBotSettings?: (botId: string) => void;
 }) {
   const dms = useDirectMessages(['changed']);
   const [viewing, setViewing] = useState(false);
@@ -88,6 +91,18 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
   const friendship = identity && dms
     ? personActions(dms, identity, shown.nickname, () => { onClose(); onMessage(identity); })
     : null;
+  // Live actions need both people in this phone's call, on this server.
+  const call = monky.call && !monky.call.isEnded && monky.call.session === session ? monky.call : null;
+  const features = server.serverDetails?.protocol?.features;
+  const targetStates = session.stores.participants.getSessionsOfUser(shown.id)
+    .flatMap(participant => participant.voiceState ? [participant.voiceState] : []);
+  const canAskToWatch = canAskToWatchGame({
+    isSelf: me, activity, features, myVoiceChannelId: call?.channelId ?? null, targetVoiceStates: targetStates,
+  });
+  const canCall = canCallAttention({
+    isSelf: me, isBot: !!shown.isBot, features, myVoiceChannelId: call?.channelId ?? null,
+    targetVoiceChannelIds: targetStates.map(state => state.channelId),
+  });
 
   if (page) {
     return (
@@ -136,11 +151,22 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
               <Text style={styles.activityElapsed} accessibilityLabel={`${t('userMenu.playingElapsed')} ${elapsed ?? ''}`}>{elapsed}</Text>
             </View>
           </View>
+          {canAskToWatch ? (
+            <Button label={t('userMenu.askToWatchGame')} icon="screen-share" variant="secondary"
+              onPress={() => { onClose(); void askToWatchGame(monky, { id: shown.id, nickname: shown.nickname }); }} />
+          ) : null}
         </View>
       ) : null}
 
       <View style={styles.actions}>
         {me ? <SheetAction icon="edit" label={t('profile.edit')} onPress={() => { onClose(); onEditProfile(); }} /> : null}
+        {canCall ? (
+          <SheetAction icon="notifications-active" label={t('userMenu.callAttention')}
+            onPress={() => { onClose(); void callAttention(monky, { id: shown.id, nickname: shown.nickname }); }} />
+        ) : null}
+        {shown.isBot && onBotSettings ? (
+          <SheetAction icon="settings" label={t('botSettings.title')} onPress={() => { onClose(); onBotSettings(shown.id); }} />
+        ) : null}
         {friendship?.hint ? <Text style={styles.hint}>{friendship.hint}</Text> : null}
         {friendship?.actions.map(action => (
           <SheetAction key={action.key} icon={action.icon} label={action.label} danger={action.destructive} onPress={action.run} />

@@ -12,7 +12,8 @@ import {
   type CommandUsageStorage,
 } from '@monky/client-core';
 import { renderCommandCatalog, renderCommandParameters, renderEmptyCommandCatalog } from '../src/renderer/views/commandCatalog';
-import { commandParameterChoices, commandParameterError, renderCompactCommand, renderParameterChoices } from '../src/renderer/views/commandComposer';
+import { commandParameterChoices, renderCompactCommand, renderParameterChoices } from '../src/renderer/views/commandComposer';
+import { commandParameterError } from '@monky/client-core';
 import { renderBotCommandContext } from '../src/renderer/views/botResponse';
 import { renderBotFields } from '../src/renderer/views/botFields';
 import { renderBotInvocation } from '../src/renderer/views/BotChatView';

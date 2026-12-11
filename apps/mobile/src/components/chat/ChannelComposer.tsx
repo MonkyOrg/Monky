@@ -2,12 +2,14 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MessageType, Permission, type ChatMessage, type ResolvedMessageBlock } from '@monky/shared';
+import { MessageType, Permission, type ChatMessage, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
 import {
-  applyMention, channelSendBlocker, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText, queueChatMessage, replyPreviewText,
-  resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
+  applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText,
+  parseTypedCommand, queueChatMessage, replyPreviewText, resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
 } from '@monky/client-core';
 import { useAttachmentTray, type PickedFile } from '../../app/attachmentTray';
+import { botLocaleFor } from '../../app/bots';
+import { selectCommand } from '../../app/commandInvocation';
 import type { MobileSession } from '../../app/monky';
 import { useBus } from '../../app/useBus';
 import { getLanguage, t } from '../../i18n';
@@ -16,6 +18,8 @@ import { EmojiPicker } from '../EmojiPicker';
 import { reportError } from '../feedback';
 import { Sheet, SheetAction } from '../Sheet';
 import { Avatar, Icon, StatusDot } from '../ui';
+import { CommandComposer } from './CommandComposer';
+import { CommandPicker } from './CommandPicker';
 
 export interface ComposerHandle {
   /** Quotes `message` in the next message: one quote per block where the server has blocks. */
@@ -27,16 +31,21 @@ export interface ComposerHandle {
  * A channel's composer, with what the desktop's has: replies, editing, @-mentions, emoji, files, photos,
  * camera and polls. Sending follows the same composition rule (`composeChatMessage`).
  */
-export function ChannelComposer({ session, channelId, channelName, onCreatePoll, bottomInset, ref }: {
+export function ChannelComposer({ session, channelId, channelName, onCreatePoll, onConfigureBot, bottomInset, ref }: {
   session: MobileSession;
   channelId: string;
   channelName: string;
   onCreatePoll: () => void;
+  /** Opens a bot's settings, from the commands list of a bot that offers none. */
+  onConfigureBot: (botId: string) => void;
   bottomInset: number;
   ref?: Ref<ComposerHandle>;
 }) {
   const { client, stores: { server, chat } } = session;
-  useBus(session.bus, ['chat.message_edit_updated', 'server.updated', 'server.roles_updated']);
+  useBus(session.bus, ['chat.message_edit_updated', 'server.updated', 'server.roles_updated', 'chat.command_draft_updated',
+    'chat.commands_updated']);
+  /** Typed text that names several bots' commands: the list asks which one. */
+  const [ambiguous, setAmbiguous] = useState<SlashCommand[] | null>(null);
   const [text, setText] = useState(() => chat.getDraft(channelId));
   const [selection, setSelection] = useState({ start: 0, end: 0 });
   /** A caret the app moved (after a mention or emoji); the input's own moves are only read, never forced. */
@@ -91,6 +100,16 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   const change = (value: string) => {
     if (edit) chat.setMessageEditContent(channelId, value);
     else setText(value);
+    setAmbiguous(null);
+  };
+
+  const pickCommand = (command: SlashCommand) => {
+    const typed = parseTypedCommand(text, chat.getCommands(), entry => botLocaleFor(session, entry.botId));
+    setAmbiguous(null);
+    if (selectCommand(session, channelId, command, typed.kind === 'command' || typed.kind === 'ambiguous' ? typed.text : '')) {
+      setText('');
+      moveCaret(0);
+    }
   };
 
   const pickMention = (candidate: MentionCandidate) => {
@@ -127,7 +146,20 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
       else if (result.kind === 'refused') reportError(null, messageEditErrorText(result.error, server));
       return;
     }
-    if (!canSend || tray.uploading) return;
+    if (!canSend) return;
+    // A message that starts with a command's name runs the command instead; nothing goes to the chat.
+    const typed = parseTypedCommand(blocks.length ? '' : text, chat.getCommands(), command => botLocaleFor(session, command.botId));
+    if (typed.kind !== 'chat') {
+      const denied = commandDeniedReason(server, channelId);
+      if (denied) reportError(null, denied);
+      else if (typed.kind === 'command') pickCommand(typed.command);
+      else if (typed.kind === 'ambiguous') {
+        setAmbiguous(typed.commands);
+        reportError(null, t('botChat.commandAmbiguous'));
+      } else reportError(null, t('botChat.commandUnavailable'));
+      return;
+    }
+    if (tray.uploading) return;
     const outcome = composeChatMessage({ channelId, typed: text, blockDraft: blocks, reply, attachments: tray.uploaded, server });
     if (outcome.kind === 'empty') return;
     if (outcome.kind === 'refused') {
@@ -180,6 +212,9 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
       </View>
     );
   }
+  if (!edit && chat.getCommandDraft(channelId)) return <CommandComposer session={session} channelId={channelId} bottomInset={bottomInset} />;
+  // A "/" at the very start, then the command's name so far, opens the bots' commands.
+  const commandQuery = !edit && !blocks.length ? /^\/([a-z0-9_-]*)$/i.exec(shown.slice(0, selection.start))?.[1]?.toLowerCase() : undefined;
 
   const quotes = blocks.flatMap((block, index): Array<{ index: number; block: Extract<ResolvedMessageBlock, { type: 'reply' }> }> =>
     block.type === 'reply' ? [{ index, block }] : []);
@@ -187,6 +222,10 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
 
   return (
     <View style={[styles.composer, { paddingBottom: bottomInset }]}>
+      {commandQuery !== undefined || ambiguous ? (
+        <CommandPicker session={session} channelId={channelId} query={commandQuery ?? ''} only={ambiguous ?? undefined}
+          onPick={pickCommand} onConfigureBot={onConfigureBot} />
+      ) : null}
       {suggestions.length ? (
         <ScrollView style={styles.suggestions} keyboardShouldPersistTaps="always">
           {suggestions.map(candidate => (
