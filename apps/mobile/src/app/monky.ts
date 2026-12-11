@@ -20,7 +20,7 @@ import { MobileCall, allowCallNotification, type CallEndReason } from './call/Mo
 export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'message-length-setting', 'chat-delivery', 'role-deny', 'role-grants', 'channel-tree-order', 'voice-user-limit',
   'afk-channel', 'user-brb', 'custom-status', 'feature-unavailable', 'server-key-auth', 'identity-sessions',
-  'identity-bans',
+  'identity-bans', 'dm-relay',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {
@@ -37,6 +37,7 @@ export interface SavedServer extends PinnedServer {
 
 const SAVED_SERVERS_KEY = 'monky_saved_servers';
 const NICKNAME_KEY = 'monky_nickname';
+const AUTO_CONNECT_KEY = 'monky_auto_connect_servers';
 
 function isSavedServer(value: unknown): value is SavedServer {
   return typeof value === 'object' && value !== null
@@ -65,6 +66,10 @@ export class MobileSession {
   public readonly client: ProtocolClient;
   /** The relays this server offered at sign-in (#425), for the calls on it. */
   public iceServers: IceServerConfig[] | undefined;
+  /** The server's state under the name the DM transport looks for. */
+  public get serverStore(): ServerStore {
+    return this.stores.server;
+  }
   private readonly unbind: () => void;
 
   constructor(public readonly key: string, public readonly address: ServerAddress, app: MonkyApp) {
@@ -125,6 +130,8 @@ export interface MonkyAppEvents {
   'call.microphone_failed': void;
   /** The call ended without the person hanging up; `error` says why when it failed. */
   'call.ended': { reason: CallEndReason; error?: string };
+  /** Direct messages started or stopped (the identity became ready, or was signed out). */
+  'dm.changed': void;
 }
 
 /**
@@ -170,6 +177,30 @@ export class MonkyApp {
 
   public servers(): readonly SavedServer[] {
     return this.savedServers;
+  }
+
+  /**
+   * Whether the saved servers are signed in to when the app opens, as the desktop
+   * does by default: friends' presence and DMs only travel over a server in common.
+   */
+  public get autoConnect(): boolean {
+    return keyValueStorage.getItem(AUTO_CONNECT_KEY) !== 'false';
+  }
+
+  public set autoConnect(value: boolean) {
+    keyValueStorage.setItem(AUTO_CONNECT_KEY, String(value));
+    if (value) this.connectSaved();
+  }
+
+  /** Signs in to every saved server without a connection; one that does not answer only shows as offline. */
+  public connectSaved(): void {
+    for (const server of this.savedServers) {
+      const session = this.sessionFor(server);
+      if (session && session.client.getStatus() !== 'DISCONNECTED') continue;
+      this.reconnect(server).catch((error: unknown) => {
+        mobileLog.warn('NETWORK', 'Automatic sign-in failed', { server: `${server.host}:${server.port}`, error: error instanceof Error ? error.message : String(error) });
+      });
+    }
   }
 
   public findServer(address: ServerAddress): SavedServer | undefined {
@@ -344,6 +375,7 @@ export class MonkyApp {
     for (const key of [...this.sessions.keys()]) this.disconnect(key);
     this.savedServers = [];
     keyValueStorage.removeItem(NICKNAME_KEY);
+    keyValueStorage.removeItem(AUTO_CONNECT_KEY);
     this.pins.clearUnsaved();
     this.persistServers();
   }

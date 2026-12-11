@@ -3,8 +3,9 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
+import { exportDirectMessages, wipeDirectMessages } from '../app/directMessages';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
@@ -12,7 +13,21 @@ import { Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section } from 
 import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { deleteIdentity, exportIdentity } from '../platform/identity';
-import { colors, fontSize, fonts, spacing } from '../theme';
+import { colors, fontSize, fonts, spacing, translucent } from '../theme';
+
+/** A switch in the app's colors, for one option of a card. */
+function Toggle({ value, onChange, label, disabled = false }: { value: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <Switch
+      value={value}
+      onValueChange={onChange}
+      disabled={disabled}
+      accessibilityLabel={label}
+      trackColor={{ false: colors.bgActive, true: translucent(colors.accentPrimary, 60) }}
+      thumbColor={value ? colors.accentPrimary : colors.textSecondary}
+    />
+  );
+}
 
 export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   useBus(i18nEvents, ['language.changed']);
@@ -21,7 +36,10 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  const [withFriends, setWithFriends] = useState(true);
+  const [withHistory, setWithHistory] = useState(false);
   const identity = monky.identity.kind === 'ready' ? monky.identity.identity : null;
+  const [autoConnect, setAutoConnect] = useState(monky.autoConnect);
 
   const exportCopy = async () => {
     const problem = secretPasswordMessage(password);
@@ -29,7 +47,8 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
     if (password !== confirm) return reportError(null, t('settings.exportMismatch'));
     setBusy(true);
     try {
-      const code = await exportIdentity(password);
+      const dm = withFriends ? await exportDirectMessages(withHistory) : undefined;
+      const code = await exportIdentity(password, dm);
       // The same file the desktop saves and opens (`.monkybackup`), shared through the system sheet.
       const file = new File(Paths.cache, 'monky.monkybackup');
       if (file.exists) file.delete();
@@ -51,7 +70,8 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
       { text: t('common.cancel'), style: 'cancel' },
       {
         text: t('settings.signOut'), style: 'destructive', onPress: () => {
-          void deleteIdentity().then(() => {
+          void deleteIdentity().then(async () => {
+            await wipeDirectMessages();
             monky.signOut();
             monky.setIdentity({ kind: 'missing' });
             navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
@@ -72,6 +92,15 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
           />
         </Section>
 
+        <Section icon="dns" title={t('settings.servers')}>
+          <Card title={t('settings.autoConnect')} description={t('settings.autoConnectHint')}>
+            <Toggle value={autoConnect} label={t('settings.autoConnect')} onChange={value => {
+              monky.autoConnect = value;
+              setAutoConnect(value);
+            }} />
+          </Card>
+        </Section>
+
         <Section icon="fingerprint" title={t('settings.identity')} description={t('settings.identityHint')}>
           {identity ? (
             <Card
@@ -86,6 +115,15 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
             <View style={styles.export}>
               <Field label={t('settings.exportPassword')} hint={secretPasswordHint()} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
               <Field label={t('settings.exportPasswordConfirm')} value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none" />
+              <Card title={t('settings.exportFriends')} description={t('settings.exportFriendsHint')}>
+                <Toggle value={withFriends} onChange={setWithFriends} label={t('settings.exportFriends')} />
+              </Card>
+              <Card
+                title={t('settings.exportHistory')}
+                description={withFriends ? t('settings.exportHistoryHint') : t('settings.exportHistoryNeedsFriends')}
+              >
+                <Toggle value={withFriends && withHistory} onChange={setWithHistory} label={t('settings.exportHistory')} disabled={!withFriends} />
+              </Card>
               <View style={styles.row}>
                 <Button label={t('common.cancel')} variant="secondary" onPress={() => setExporting(false)} style={styles.grow} />
                 <Button label={t('settings.exportAction')} icon="ios-share" busy={busy} onPress={() => void exportCopy()} style={styles.grow} />

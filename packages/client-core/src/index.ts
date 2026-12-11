@@ -42,3 +42,8 @@ export * from './voice/p2p/P2pRecovery';
 export * from './voice/p2p/P2pMeshTransport';
 export * from './voice/SfuClientEngine';
 export * from './voice/sfu/SfuCallSession';
+export * from './address/imageUrl';
+export * from './dm/dmRelayPacer';
+export * from './dm/DmTransport';
+export * from './dm/DmStore';
+export * from './dm/dmFailureText';

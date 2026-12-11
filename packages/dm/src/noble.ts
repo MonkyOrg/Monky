@@ -2,16 +2,20 @@ import { gcm } from '@noble/ciphers/aes.js';
 import { ed25519, x25519 } from '@noble/curves/ed25519.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { concatBytes, type DmCryptoBackend } from '@monky/dm';
+import { randomBytes } from '@noble/hashes/utils.js';
+import type { DmCryptoBackend } from './backend';
+import { concatBytes } from './bytes';
 
 /**
- * The browser side of the shared DM engine's crypto (#858). WebCrypto is
- * asynchronous and the engine is not, so the same primitives come from the
- * audited, dependency-free @noble libraries. They produce the very bytes
- * Node's crypto does on the desktop: envelopes and stores open on either.
+ * The DM engine's crypto where there is no Node: the web version (#858) and
+ * the phone. WebCrypto is asynchronous and the engine is not, so the same
+ * primitives come from the audited, dependency-free @noble libraries. They
+ * produce the very bytes Node's crypto does on the desktop: envelopes and
+ * stores open on either. Kept out of the package index, so the desktop's main
+ * process, which has Node's crypto, never loads them.
  */
-export const webDmCrypto: DmCryptoBackend = {
-  randomBytes: (length) => crypto.getRandomValues(new Uint8Array(length)),
+export const nobleDmCrypto: DmCryptoBackend = {
+  randomBytes: (length) => randomBytes(length),
   sha256() {
     const hash = sha256.create();
     const wrapper = {

@@ -6,15 +6,19 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { directMessages, startDirectMessages } from './app/directMessages';
 import { monky } from './app/monky';
 import { useBus } from './app/useBus';
-import { reportError, Toasts } from './components/feedback';
+import { reportError, reportSuccess, Toasts } from './components/feedback';
+import { peerName } from './components/friendActions';
 import { i18nEvents, t } from './i18n';
 import type { RootStackParams } from './navigation';
 import { loadIdentity } from './platform/identity';
 import { AddServerScreen } from './screens/AddServerScreen';
 import { CallScreen } from './screens/CallScreen';
 import { ChatScreen } from './screens/ChatScreen';
+import { DmScreen } from './screens/DmScreen';
+import { FriendsScreen } from './screens/FriendsScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ImportIdentityScreen } from './screens/ImportIdentityScreen';
 import { MembersScreen } from './screens/MembersScreen';
@@ -74,6 +78,34 @@ export default function App() {
     });
   }, []);
 
+  // Friends and DMs run for the identity on this phone, from the moment there is one.
+  const identityReady = monky.identity.kind === 'ready';
+  // The saved servers come back on their own when the app opens, unless the person turned that off.
+  useEffect(() => {
+    if (identityReady && monky.nickname && monky.autoConnect) monky.connectSaved();
+  }, [identityReady]);
+  useEffect(() => {
+    if (!identityReady) return undefined;
+    let stop = () => {};
+    let cancelled = false;
+    void startDirectMessages().then(() => {
+      const dms = directMessages();
+      if (!dms || cancelled) return;
+      // A new message or friend request is told wherever the person is, unless that conversation is on screen.
+      const incoming = dms.bus.on('incoming', event => {
+        if (event && dms.activePeer !== event.peer) reportSuccess(t('dm.newMessage', { nickname: peerName(dms, event.peer) }));
+      });
+      const request = dms.bus.on('friend-request', event => {
+        if (event) reportSuccess(t('dm.friendRequest', { nickname: event.nickname || peerName(dms, event.peer) }));
+      });
+      stop = () => { incoming(); request(); };
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [identityReady]);
+
   const ready = fontsLoaded && identityLoaded;
   useEffect(() => {
     if (!ready) return undefined;
@@ -108,6 +140,8 @@ export default function App() {
           <Stack.Screen name="Chat" component={ChatScreen} />
           <Stack.Screen name="Members" component={MembersScreen} options={{ title: t('members.title') }} />
           <Stack.Screen name="Call" component={CallScreen} options={{ title: t('call.title') }} />
+          <Stack.Screen name="Friends" component={FriendsScreen} options={{ title: t('dm.title') }} />
+          <Stack.Screen name="Dm" component={DmScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />
         </Stack.Navigator>
       </NavigationContainer>

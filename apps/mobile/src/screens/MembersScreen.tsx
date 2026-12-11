@@ -1,14 +1,27 @@
-import { SectionList, StyleSheet, Text, View } from 'react-native';
-import type { UserSummary } from '@monky/shared';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { normalizePublicKeyHex, type UserSummary } from '@monky/shared';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
-import { Avatar, StatusDot } from '../components/ui';
+import { useDirectMessages } from '../app/useDirectMessages';
+import { openPersonActions } from '../components/friendActions';
+import { Avatar, Icon, StatusDot } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, spacing } from '../theme';
 
-export function MembersScreen({ route }: ScreenProps<'Members'>) {
+/** The identity a member signs in with, for friends and DMs; bots and members without one have none. */
+function identityOf(member: UserSummary): string | null {
+  if (member.isBot || !member.publicKey) return null;
+  try {
+    return normalizePublicKeyHex(member.publicKey);
+  } catch {
+    return null;
+  }
+}
+
+export function MembersScreen({ navigation, route }: ScreenProps<'Members'>) {
   const session = monky.session(route.params.key);
+  const dms = useDirectMessages(['changed']);
   useBus(session?.bus, ['server.members_updated', 'server.updated', 'server.roles_updated', 'user.updated']);
   useBus(i18nEvents, ['language.changed']);
   if (!session) return null;
@@ -33,8 +46,18 @@ export function MembersScreen({ route }: ScreenProps<'Members'>) {
       renderItem={({ item: member }) => {
         const me = member.id === server.currentUser?.id;
         const status = member.customStatus?.text;
+        const identity = me ? null : identityOf(member);
+        const relation = identity ? dms?.peer(identity) : undefined;
         return (
-          <View style={[styles.member, member.status === 'DISCONNECTED' && styles.offline]}>
+          <Pressable
+            disabled={!identity || !dms}
+            accessibilityRole={identity && dms ? 'button' : undefined}
+            accessibilityHint={identity && dms ? t('members.actionsHint') : undefined}
+            onPress={() => {
+              if (identity && dms) openPersonActions(dms, identity, member.nickname, () => navigation.navigate('Dm', { peer: identity }));
+            }}
+            style={({ pressed }) => [styles.member, member.status === 'DISCONNECTED' && styles.offline, pressed && styles.pressed]}
+          >
             <View>
               <Avatar name={member.nickname} />
               <View style={styles.dot}><StatusDot tone={member.status === 'DISCONNECTED' ? 'offline' : member.brb ? 'pending' : 'online'} /></View>
@@ -45,7 +68,8 @@ export function MembersScreen({ route }: ScreenProps<'Members'>) {
               </Text>
               {status ? <Text style={styles.status} numberOfLines={1}>{status}</Text> : null}
             </View>
-          </View>
+            {relation?.relation === 'friend' && !relation.blocked ? <Icon name="people" size={18} color={colors.textMuted} /> : null}
+          </Pressable>
         );
       }}
     />
@@ -58,6 +82,7 @@ const styles = StyleSheet.create({
   header: { fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textMuted, letterSpacing: 0.5, paddingTop: spacing.lg, paddingBottom: spacing.sm },
   member: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
   offline: { opacity: 0.5 },
+  pressed: { backgroundColor: colors.bgCardHover },
   dot: { position: 'absolute', right: -2, bottom: -2, padding: 2, borderRadius: 8, backgroundColor: colors.bgApp },
   text: { flex: 1 },
   name: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },

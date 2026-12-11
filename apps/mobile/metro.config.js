@@ -14,6 +14,12 @@ const packages = ['shared', 'client-core', 'dm'];
 const config = getDefaultConfig(projectRoot);
 config.watchFolders = packages.map(name => path.join(repoRoot, 'packages', name));
 config.resolver.nodeModulesPaths = [path.join(projectRoot, 'node_modules')];
+// A package's own install (npm nests a version the root could not hoist) stays out too.
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+config.resolver.blockList = [
+  ...[config.resolver.blockList].flat().filter(Boolean),
+  ...packages.map(name => new RegExp(`^${escapeRegExp(path.join(repoRoot, 'packages', name, 'node_modules'))}[\\\\/]`)),
+];
 config.resolver.extraNodeModules = Object.fromEntries(
   packages.map(name => [`@monky/${name}`, path.join(repoRoot, 'packages', name)]),
 );

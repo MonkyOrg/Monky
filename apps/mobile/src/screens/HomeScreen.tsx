@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { monky, type MobileSession, type SavedServer } from '../app/monky';
 import { useBus } from '../app/useBus';
+import { useDirectMessages } from '../app/useDirectMessages';
 import { CallBar } from '../components/CallBar';
 import { reportError } from '../components/feedback';
 import { Button, Icon, StatusDot } from '../components/ui';
@@ -22,15 +23,29 @@ export function sessionStatus(session: MobileSession | undefined): { label: stri
 export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
   useBus(monky.bus, ['servers.changed', 'sessions.changed']);
   useBus(i18nEvents, ['language.changed']);
+  const dms = useDirectMessages(['changed']);
   const [joining, setJoining] = useState<string | null>(null);
+  // Unread messages and friend requests waiting for an answer.
+  const waiting = dms ? dms.unreadTotal() + dms.incomingRequests() : 0;
 
   useLayoutEffect(() => {
     navigation.setOptions({
       title: t('home.title'),
       headerRight: () => (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('home.settings')} hitSlop={12} onPress={() => navigation.navigate('Settings')}>
-          <Icon name="settings" size={22} color={colors.textSecondary} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={waiting ? `${t('dm.title')}, ${t('dm.unread', { count: waiting })}` : t('dm.title')}
+            hitSlop={12}
+            onPress={() => navigation.navigate('Friends')}
+          >
+            <Icon name="forum" size={22} color={colors.textSecondary} />
+            {waiting ? <View style={styles.badge}><Text style={styles.badgeText}>{waiting > 99 ? '99+' : waiting}</Text></View> : null}
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('home.settings')} hitSlop={12} onPress={() => navigation.navigate('Settings')}>
+            <Icon name="settings" size={22} color={colors.textSecondary} />
+          </Pressable>
+        </View>
       ),
     });
   });
@@ -127,4 +142,10 @@ const styles = StyleSheet.create({
   serverStatus: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   serverMeta: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   footer: { padding: spacing.lg, borderTopWidth: 1, borderTopColor: colors.borderColor, backgroundColor: colors.bgSidebar },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  badge: {
+    position: 'absolute', top: -6, right: -10, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: radius.full,
+    backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center',
+  },
+  badgeText: { fontFamily: fonts.bold, fontSize: fontSize.xs, color: colors.textPrimary },
 });

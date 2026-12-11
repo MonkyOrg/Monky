@@ -52,15 +52,15 @@ export async function createIdentity(): Promise<Ed25519Identity> {
   return store(await openEd25519Identity(await generateEd25519PrivateKey()));
 }
 
-/** What an identity file holds, opened with its password; nothing is written yet. */
-export async function openIdentityFile(code: string, password: string): Promise<Ed25519Identity> {
+/** What an identity file holds, opened with its password: the key and the friends sealed with it. Nothing is written yet. */
+export async function openIdentityFile(code: string, password: string): Promise<{ identity: Ed25519Identity; dm: unknown }> {
   let payload;
   try {
     payload = await openIdentityExport(code.trim(), password);
   } catch (error) {
     throw secretEnvelopeError(error, 'identity');
   }
-  return openEd25519Identity(new Uint8Array(toByteArray(payload.privateKeyDerBase64)));
+  return { identity: await openEd25519Identity(new Uint8Array(toByteArray(payload.privateKeyDerBase64))), dm: payload.dm };
 }
 
 export class OtherIdentityError extends Error {
@@ -72,21 +72,29 @@ export class OtherIdentityError extends Error {
 
 /**
  * Restores an identity file on this phone: where there is none yet, or to
- * restore the same one. Another identity in use is never replaced.
+ * restore the same one. Another identity in use is never replaced. `dm` is
+ * the friends (and history) the file carried, for the DM store to merge.
  */
-export async function importIdentity(code: string, password: string): Promise<Ed25519Identity> {
-  const identity = await openIdentityFile(code, password);
+export async function importIdentity(code: string, password: string): Promise<{ identity: Ed25519Identity; dm: unknown }> {
+  const opened = await openIdentityFile(code, password);
   const state = await loadIdentity();
-  if (state.kind === 'ready' && state.identity.publicKey !== identity.publicKey) throw new OtherIdentityError();
-  return store(identity);
+  if (state.kind === 'ready' && state.identity.publicKey !== opened.identity.publicKey) throw new OtherIdentityError();
+  return { identity: await store(opened.identity), dm: opened.dm };
 }
 
-/** Seals the identity in the format the desktop, the web version and `monky create` read (#490). */
-export async function exportIdentity(password: string): Promise<string> {
+/**
+ * Seals the identity in the format the desktop, the web version and `monky create` read (#490),
+ * with the friends (and history) `dm` holds when the person chose to take them along.
+ */
+export async function exportIdentity(password: string, dm?: unknown): Promise<string> {
   const state = await loadIdentity();
   if (state.kind !== 'ready') throw new Error('No identity on this device.');
   try {
-    return await sealIdentityExport({ publicKey: state.identity.publicKey, privateKeyDerBase64: fromByteArray(state.identity.privateKeyDer) }, password);
+    return await sealIdentityExport({
+      publicKey: state.identity.publicKey,
+      privateKeyDerBase64: fromByteArray(state.identity.privateKeyDer),
+      ...(dm === undefined ? {} : { dm }),
+    }, password);
   } catch (error) {
     throw secretEnvelopeError(error, 'identity');
   }

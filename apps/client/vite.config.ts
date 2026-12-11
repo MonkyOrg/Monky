@@ -73,6 +73,8 @@ export default defineConfig(({ mode, command }) => {
     resolve: {
       alias: {
         '@monky/shared': path.resolve(__dirname, '../../packages/shared/src/index.ts'),
+        // Before `@monky/dm`, which would otherwise take this subpath as a folder of its index.
+        '@monky/dm/noble': path.resolve(__dirname, '../../packages/dm/src/noble.ts'),
         '@monky/dm': path.resolve(__dirname, '../../packages/dm/src/index.ts'),
         '@monky/client-core': path.resolve(__dirname, '../../packages/client-core/src/index.ts'),
       },

@@ -8,6 +8,7 @@ import {
   type DmPeerView,
   type MessageReply,
 } from '@monky/shared';
+import { dmFailureMessage } from '@monky/client-core';
 import { getLanguage, t, tCount } from '../../i18n';
 import { dmStore, type DmComposerDraft, type DmConversationState } from '../../stores/dmStore';
 import { ownAvatarSource } from '../../core/profileSync';
@@ -33,7 +34,6 @@ import { bindCodeBlockCopyButtons, MessageCopy, messageClipboardContent } from '
 import { bindMessageLinks, mountServerInviteCards } from '../ServerInviteCard';
 import type { MarkdownInput } from '../MarkdownInput';
 import '../MarkdownInput';
-import { dmFailureMessage } from './dmErrors';
 import { MessageSelection, type MessageSelectionAction } from '../MessageSelection';
 import { forwardDestinations, openForwardModal } from '../ForwardMessagesModal';
 import type { ForwardItem } from '../../core/MessageForwarder';
