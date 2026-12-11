@@ -1,5 +1,5 @@
 import { nativeScreenP2pControlSchema, type NativeScreenP2pControl } from '@monky/shared';
-import { sameMediaBinding, type ScreenMediaBinding } from '@monky/client-core';
+import { sameMediaBinding, type ScreenMediaBinding } from './screenSdp';
 
 export type ScreenMediaKind = 'video' | 'audio';
 export interface ScreenIceCandidate {

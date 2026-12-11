@@ -93,21 +93,40 @@ function ScreenTile({ call, publisher, name, source, onOpen }: {
   );
 }
 
-function Control({ icon, label, onPress, active = false, danger = false, disabled = false }: {
-  icon: IconName; label: string; onPress: () => void; active?: boolean; danger?: boolean; disabled?: boolean;
+/**
+ * A control of the call. One this phone cannot use stays in place, looking disabled, and says why when
+ * pressed (`unavailable`): never hidden.
+ */
+function Control({ icon, label, onPress, active = false, danger = false, disabled = false, unavailable }: {
+  icon: IconName; label: string; onPress: () => void; active?: boolean; danger?: boolean; disabled?: boolean; unavailable?: string;
 }) {
+  const off = disabled || unavailable !== undefined;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled, selected: active }}
+      accessibilityHint={unavailable}
+      accessibilityState={{ disabled: off, selected: active }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={unavailable === undefined ? onPress : () => reportError(null, unavailable)}
       style={({ pressed }) => [styles.control, active && styles.controlActive, danger && styles.controlDanger,
-        pressed && styles.controlPressed, disabled && styles.controlDisabled]}
+        pressed && styles.controlPressed, off && styles.controlDisabled]}
     >
       <Icon name={icon} size={24} color={danger ? colors.textPrimary : active ? colors.dangerText : colors.textPrimary} />
     </Pressable>
+  );
+}
+
+/** This phone's own screen while it shares it: what the room sees is the phone itself, so the tile only offers to stop. */
+function OwnScreenTile({ call }: { call: MobileCall }) {
+  return (
+    <View style={styles.screenTile}>
+      <View style={styles.screenIdle}>
+        <Icon name="screen-share" size={32} color={colors.accentPrimary} />
+        <Text style={styles.screenNote}>{t('call.screenSharing')}</Text>
+        <Button label={t('call.screenShareStop')} icon="stop-screen-share" variant="secondary" onPress={() => call.share.stop()} />
+      </View>
+    </View>
   );
 }
 
@@ -120,6 +139,8 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   const channelName = call?.session.stores.server.getChannel(call.channelId)?.name ?? '';
   const camera = call?.camera ?? null;
   const preview = useMemo(() => camera ? new MediaStream([camera]) : null, [camera]);
+  // The encoders a phone has do not change while it runs.
+  const shareAvailability = useMemo(() => call?.share.availability() ?? 'available', [call]);
 
   useLayoutEffect(() => {
     navigation.setOptions({ title: channelName || t('call.title') });
@@ -140,6 +161,9 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   const report = (error: unknown) => reportError(error, t('call.cameraUnavailable'));
   const speaker = call.route === 'speaker';
   const { moderation } = call;
+  const shareUnavailable = shareAvailability === 'ios' ? t('call.screenShareIos')
+    : shareAvailability === 'encoder' ? t('call.screenShareEncoder') : undefined;
+  const sharing = call.share.sharing;
 
   return (
     <View style={styles.screen}>
@@ -149,8 +173,9 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
         keyExtractor={participant => participant.user.sessionId ?? participant.user.id}
         contentContainerStyle={styles.grid}
         columnWrapperStyle={styles.row}
-        ListFooterComponent={shares.length ? (
+        ListFooterComponent={shares.length || sharing ? (
           <View style={styles.screens}>
+            {sharing ? <OwnScreenTile call={call} /> : null}
             {shares.map(share => (
               <ScreenTile
                 key={`${share.publisher}:${share.source.shareId}`}
@@ -202,6 +227,15 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
         />
         <Control icon="flip-camera-android" label={t('call.flipCamera')} disabled={!camera}
           onPress={() => { call.flipCamera().catch(report); }} />
+        <Control
+          icon={sharing ? 'stop-screen-share' : 'screen-share'}
+          label={sharing ? t('call.screenShareStop') : t('call.screenShare')}
+          unavailable={sharing ? undefined : shareUnavailable}
+          onPress={() => {
+            if (sharing) call.share.stop();
+            else call.share.begin().catch((error: unknown) => reportError(error, t('call.screenShareFailed')));
+          }}
+        />
         <Control
           icon={speaker ? 'volume-up' : 'phone-in-talk'}
           label={speaker ? t('call.speakerOff') : t('call.speakerOn')}

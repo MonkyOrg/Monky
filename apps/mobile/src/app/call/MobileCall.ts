@@ -10,10 +10,12 @@ import {
 } from '@monky/client-core';
 import MonkyCall, { type CallRoute } from '../../../modules/monky-call';
 import { t } from '../../i18n';
+import { releaseTrack } from '../../platform/media';
 import type { MobileSession } from '../monky';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
 import { MobileScreenWatches } from './screenWatches';
+import { MobileScreenShare } from './screenShare';
 
 export type CallEndReason = 'left' | 'kicked' | 'removed' | 'unavailable' | 'failed';
 
@@ -57,6 +59,8 @@ export class MobileCall {
   private cameraRevision = 0;
   /** The screens of the room this phone watches. */
   public readonly screens: MobileScreenWatches;
+  /** This phone's own screen, while it shares it. */
+  public readonly share: MobileScreenShare;
 
   private microphone: MediaStreamTrack | null = null;
   /** The transport the admitted call runs on; the server's setting may already say otherwise. */
@@ -119,6 +123,7 @@ export class MobileCall {
       env,
     });
     this.screens = new MobileScreenWatches(session, () => this.channelId, () => this.update(() => {}), log);
+    this.share = new MobileScreenShare(session, () => this.channelId, () => this.update(() => {}), log);
     this.unbind = this.bindEvents();
   }
 
@@ -208,6 +213,7 @@ export class MobileCall {
     this.update(() => { this.reconnecting = false; });
     this.transport = this.isSfuMode() ? 'sfu' : 'p2p';
     this.screens.start(me.sessionId, this.transport);
+    this.share.start(me.sessionId, this.transport);
     if (this.transport === 'sfu') {
       await this.sfu.setMicrophone(this.microphone);
     } else {
@@ -228,7 +234,7 @@ export class MobileCall {
       const track = stream.getAudioTracks()[0];
       if (!track || track.readyState !== 'live') throw new Error('no live audio track');
       if (this.ended) {
-        track.stop();
+        releaseTrack(track);
         return;
       }
       this.microphone = track;
@@ -314,6 +320,7 @@ export class MobileCall {
         this.sfu.closeCamera();
         if (this.transport === 'p2p') await this.p2p.setCamera(null, () => {});
       }
+      if (previous) releaseTrack(previous);
       return;
     }
     if (previous) return;
@@ -325,7 +332,7 @@ export class MobileCall {
     try {
       ensureCurrent();
     } catch (error) {
-      track.stop();
+      releaseTrack(track);
       throw error;
     }
     this.camera = track;
@@ -340,7 +347,7 @@ export class MobileCall {
         this.announceCamera(false);
         await this.sfu.detachCamera(track);
         await this.p2p.detachCamera(track);
-        track.stop();
+        releaseTrack(track);
       }
       throw error;
     }
@@ -386,12 +393,14 @@ export class MobileCall {
     this.clearModeSwitch();
     this.unbind();
     this.suspendMedia();
-    this.microphone?.stop();
+    // The transports let go of them above: the native capture is freed, not only paused.
+    if (this.microphone) releaseTrack(this.microphone);
     this.microphone = null;
     this.cameraRevision++;
-    this.camera?.stop();
+    if (this.camera) releaseTrack(this.camera);
     this.camera = null;
     this.screens.dispose();
+    this.share.dispose();
     MonkyCall.stop();
     releaseCallKeepAlive();
     this.bus.emit('call.ended', { reason, ...(error ? { error } : {}) });
@@ -403,6 +412,7 @@ export class MobileCall {
     this.suspended = true;
     this.transport = null;
     this.screens.suspend();
+    this.share.suspend();
     this.sfu.close();
     for (const peer of this.p2p.peerIds()) this.media.peerGone(peer);
     this.p2p.closeAll();
@@ -486,7 +496,10 @@ export class MobileCall {
           this.p2p.closeAll();
           this.transport = 'sfu';
           const me = this.me();
-          if (me) this.screens.start(me.sessionId, 'sfu');
+          if (me) {
+            this.screens.start(me.sessionId, 'sfu');
+            this.share.start(me.sessionId, 'sfu');
+          }
           void this.sfu.setMicrophone(this.microphone);
         }
       }),

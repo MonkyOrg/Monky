@@ -1,8 +1,8 @@
 import { Device, type types as SfuTypes } from 'mediasoup-client';
 import { MessageType, type ScreenFormat, type NativeScreenRendition } from '@monky/shared';
+import type { DeclareScreenSps } from './browserScreenPeer';
 import { isScreenCodec, sfuScreenProfileLevelId } from './browserScreenProfile';
-import { declareReceivableSpsOn } from './receivableSps';
-import { VIDEO_ORIENTATION_EXTENSION } from '@monky/client-core';
+import { VIDEO_ORIENTATION_EXTENSION } from './screenSdp';
 
 export type WebScreenRpc = (method: MessageType, payload: Record<string, unknown>) => Promise<unknown>;
 
@@ -17,6 +17,7 @@ export interface WebScreenSfuRenditionOptions {
   readonly scaleResolutionDownBy: number;
   readonly audioBitrateBps: number;
   readonly rpc: WebScreenRpc;
+  readonly declareSps?: DeclareScreenSps;
   readonly onError: (error: unknown) => void;
 }
 
@@ -131,7 +132,7 @@ export class WebScreenSfuRendition {
       codecOptions: { videoGoogleStartBitrate: Math.min(5000, rendition.video.maxBitrateKbps) },
       appData: { mediaType: 'screen_video', shareId, nativeScreen: rendition },
       // The desktop rejects a Baseline SPS WebKit leaves undeclared, or one below Level 3.1, as in P2P.
-      onRtpSender: sender => { this.releaseTransform = declareReceivableSpsOn(sender); },
+      onRtpSender: sender => { this.releaseTransform = this.options.declareSps?.(sender) ?? null; },
     });
     this.producers.push(producer);
     this.current();

@@ -1,4 +1,5 @@
 import { BROWSER_SCREEN_CAPTURE_PREFIX, type NativeScreenVideoProfile } from '@monky/shared';
+import type { ScreenCapture } from '@monky/client-core';
 import type { BrowserDisplayCapture } from '../../api';
 
 /** Options of getDisplayMedia that the DOM typings of this TypeScript version do not list yet. */
@@ -40,11 +41,7 @@ function firstFrame(track: MediaStreamTrack): Promise<void> {
 }
 
 /** A browser capture the app holds while some share uses it. */
-export interface DisplayCapture extends BrowserDisplayCapture {
-  readonly video: MediaStreamTrack;
-  readonly audioTrack: MediaStreamTrack | null;
-  ended: boolean;
-}
+export interface DisplayCapture extends BrowserDisplayCapture, ScreenCapture {}
 
 /**
  * The captures the browser's own dialog handed over (#858). The app cannot reopen a capture without a

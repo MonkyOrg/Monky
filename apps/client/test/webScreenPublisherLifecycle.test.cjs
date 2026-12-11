@@ -9,7 +9,8 @@ const ts = require('typescript');
 const shared = require('@monky/shared');
 const { randomUUID } = require('node:crypto');
 
-const filename = path.resolve(__dirname, '..', 'src', 'renderer', 'platform', 'web', 'webScreen', 'webScreenPublisher.ts');
+const root = path.resolve(__dirname, '..', '..', '..', 'packages', 'client-core', 'src', 'voice', 'screen');
+const filename = path.join(root, 'webScreenPublisher.ts');
 const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
@@ -81,7 +82,7 @@ test('publisher teardown also retires a rendition whose asynchronous setup finis
 });
 
 const compile = (file, imports) => {
-  const source = path.resolve(__dirname, '..', 'src', 'renderer', 'platform', 'web', 'webScreen', file);
+  const source = path.join(root, file);
   const output = ts.transpileModule(fs.readFileSync(source, 'utf8'), {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
@@ -93,11 +94,12 @@ const compile = (file, imports) => {
 
 /** A publisher whose connections are spies, sharing a capture that keeps `size` after `applyConstraints`. */
 function scaledFixture(mode, size, constraints = Promise.resolve(), {
-  quality = 'source', video = { width: 328, height: 720, fps: 30, maxBitrateKbps: 2500 },
+  quality = 'source', video = { width: 328, height: 720, fps: 30, maxBitrateKbps: 2500 }, copiesCapture,
 } = {}) {
-  const peers = [], renditions = [], applied = [], rescaled = [];
+  const peers = [], renditions = [], applied = [], rescaled = [], captureConstrained = [];
+  let cloned = 0;
   const capture = { size };
-  const profile = compile('browserScreenProfile.ts', () => ({ runsOnWebKit: () => false }));
+  const profile = compile('browserScreenProfile.ts', () => ({}));
   const geometry = compile('renditionGeometry.ts', () => ({}));
   const { WebScreenPublisher: Publisher } = compile('webScreenPublisher.ts', request => {
     if (request === './browserScreenProfile') return profile;
@@ -121,9 +123,14 @@ function scaledFixture(mode, size, constraints = Promise.resolve(), {
   const source = {
     shareId: 'browser', instanceId: randomUUID(), audio: false, codec: 'h264', video,
   };
+  const captureVideo = {
+    clone: () => { cloned++; return copy; }, getSettings: () => capture.size, readyState: 'live',
+    applyConstraints: value => { captureConstrained.push(value); return Promise.resolve(); },
+    stop() { this.readyState = 'ended'; },
+  };
   const publisher = new Publisher({
     call: { sessionId: 'host', channelId: 'room', mode, iceServers: [] }, source, format: 'compatible',
-    capture: { video: { clone: () => copy, getSettings: () => capture.size, readyState: 'live' }, audioTrack: null, ended: false },
+    capture: { video: captureVideo, audioTrack: null, ended: false }, copiesCapture,
     audioBitrateKbps: 128,
     signal: () => Promise.resolve(), rpc: () => Promise.resolve(), onError: error => { throw error; },
   });
@@ -131,8 +138,25 @@ function scaledFixture(mode, size, constraints = Promise.resolve(), {
     action: 'watch', fromSessionId: 'viewer', targetSessionId: 'host', publisherSessionId: 'host', channelId: 'room',
     shareId: source.shareId, sourceInstanceId: source.instanceId, subscriptionId: randomUUID(), quality, backend: 'browser',
   });
-  return { publisher, peers, renditions, watch, capture, applied, rescaled };
+  return { publisher, peers, renditions, watch, capture, applied, rescaled, captureVideo, captureConstrained, cloned: () => cloned };
 }
+
+test('a phone, which cannot copy its capture, sends the capture itself scaled by each encoder, and keeps it when a rendition retires', async () => {
+  // An upright phone shared at 576x1280 and watched at 480p: its rendition is 480x852, long side to long side.
+  const options = { copiesCapture: false, quality: '480p30', video: { width: 576, height: 1280, fps: 30, maxBitrateKbps: 2500 } };
+  for (const mode of ['p2p', 'sfu']) {
+    const f = scaledFixture(mode, { width: 1080, height: 2400 }, undefined, options);
+    try {
+      await f.watch();
+      const sent = mode === 'p2p' ? f.peers[0] : f.renditions[0];
+      assert.equal(sent.video, f.captureVideo, `${mode}: the rendition sends the capture`);
+      assert.equal(sent.scaleResolutionDownBy, 2400 / 852, `${mode}: its encoder shrinks it to the rendition`);
+      assert.equal(f.cloned(), 0);
+      assert.deepEqual(f.captureConstrained, [], `${mode}: the capture keeps its size for every other rendition`);
+    } finally { await f.publisher.close('source-unavailable', false); }
+    assert.equal(f.captureVideo.readyState, 'live', `${mode}: the capture belongs to the share, not the rendition`);
+  }
+});
 
 test('an upright iPhone watched at a lower quality keeps the quality long side to long side, in P2P and on the SFU', async () => {
   // Shared at 480p, an iPhone announces 388x852; its 480p rendition is 388x480 to every peer.
@@ -218,11 +242,7 @@ test('on the SFU, the screen video passes through the declaring transform from i
   let declaredWhenCreated = null;
   const { WebScreenSfuRendition } = compile('webScreenSfuRendition.ts', request => {
     if (request === './browserScreenProfile') return { isScreenCodec: () => true };
-    if (request === '@monky/client-core') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
-    if (request === './receivableSps') return { declareReceivableSpsOn: value => {
-      declared.push(value);
-      return () => released.push(value);
-    } };
+    if (request === './screenSdp') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
     if (request === 'mediasoup-client') return { Device: class {
       rtpCapabilities = { codecs: [{ kind: 'video', mimeType: 'video/H264', parameters: {} }] };
       load() { return Promise.resolve(); }
@@ -249,6 +269,10 @@ test('on the SFU, the screen video passes through the declaring transform from i
     channelId: 'room', shareId: 'browser', format: 'compatible', video: {}, audio: null, scaleResolutionDownBy: 1,
     rendition: { pipelineId: 'pipeline', video: { width: 588, height: 1280, fps: 30, maxBitrateKbps: 2500 } },
     audioBitrateBps: 128_000, rpc, onError: error => { throw error; },
+    declareSps: value => {
+      declared.push(value);
+      return () => released.push(value);
+    },
   });
   await rendition.ready;
   assert.deepEqual(declaredWhenCreated, [sender], 'the transform is set as the sender is created, before produce resolves');
@@ -260,11 +284,10 @@ test('on the SFU, the screen video passes through the declaring transform from i
 test('on the SFU, the screen producer reaches the server declaring its profile level, not the browser default 3.1', async () => {
   const { MessageType } = shared;
   const handlers = new Map(), produced = [];
-  const profile = compile('browserScreenProfile.ts', () => ({ runsOnWebKit: () => false }));
+  const profile = compile('browserScreenProfile.ts', () => ({}));
   const { WebScreenSfuRendition } = compile('webScreenSfuRendition.ts', request => {
     if (request === './browserScreenProfile') return profile;
-    if (request === '@monky/client-core') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
-    if (request === './receivableSps') return { declareReceivableSpsOn: () => null };
+    if (request === './screenSdp') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
     if (request === 'mediasoup-client') return { Device: class {
       rtpCapabilities = { codecs: [{ kind: 'video', mimeType: 'video/H264',
         parameters: { 'packetization-mode': 1, 'profile-level-id': '4d001f' } }] };

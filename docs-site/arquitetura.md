@@ -297,7 +297,8 @@ opcional dessas telas, quando escolhido nas configurações
 (`BrowserScreenSubscription`, por P2P ou SFU).
 
 Na versão web, o mesmo contrato de comandos e eventos da fonte nativa é
-respondido por `src/renderer/platform/web/webScreen`: a captura vem da janela
+respondido por `src/renderer/platform/web/webScreen`, sobre o publicador de
+`packages/client-core/src/voice/screen` (`WebScreenPublisher`): a captura vem da janela
 do próprio navegador (`getDisplayMedia`), cada perfil pedido é uma cópia da
 captura reduzida pelo navegador, e o envio é H.264 por conexões próprias
 para cada espectador em P2P ou por um par de producers de tela no SFU, com o
@@ -323,6 +324,14 @@ renderer acima dele não muda; o seletor é a janela do navegador
 sempre com o receptor do navegador. Um navegador sem o perfil ou o codec da
 transmissão (o Firefox diante do H.264 Main ou do AV1) recebe uma mensagem que
 nomeia o formato, e não a falha genérica de conexão.
+
+No celular Android, `apps/mobile/src/app/call/screenShare.ts` publica a tela
+pelo mesmo `WebScreenPublisher`. A captura vem do MediaProjection do Android,
+pelo react-native-webrtc, que não copia trilhas: cada rendição envia a própria
+captura, reduzida pelo seu encoder (`copiesCapture: false`). O formato é sempre
+o Compatível, o H.264 Constrained Baseline que os encoders de hardware dos
+celulares produzem. Um aparelho sem esse encoder, e o iPhone, que precisaria de
+uma extensão ReplayKit, mostram o botão desativado com o motivo.
 
 O app desktop oferece o mesmo par de formatos em Qualidade e compartilhamento,
 com Melhor qualidade como padrão. O formato é um perfil H.264 e não restringe o

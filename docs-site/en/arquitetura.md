@@ -294,7 +294,8 @@ as an optional receiver of those screens, when selected in settings
 (`BrowserScreenSubscription`, over P2P or SFU).
 
 In the web version, the same command and event contract as the native source
-is answered by `src/renderer/platform/web/webScreen`: the capture comes from
+is answered by `src/renderer/platform/web/webScreen`, over the publisher in
+`packages/client-core/src/voice/screen` (`WebScreenPublisher`): the capture comes from
 the browser's own dialog (`getDisplayMedia`), each requested profile is a copy
 of the capture scaled down by the browser, and it is sent as H.264 over a
 connection of its own per viewer in P2P or through a pair of screen producers
@@ -319,6 +320,15 @@ dialog (`views/screenShare/BrowserScreenSharePicker.ts`), and the web version
 always watches with the browser's receiver. A browser without the share's
 profile or codec (Firefox facing H.264 Main or AV1) gets a message naming the
 format, not the generic connection failure.
+
+On Android phones, `apps/mobile/src/app/call/screenShare.ts` publishes the
+screen through the same `WebScreenPublisher`. The capture comes from Android's
+MediaProjection, through react-native-webrtc, which cannot copy tracks: every
+rendition sends the capture itself, scaled down by its own encoder
+(`copiesCapture: false`). The format is always Compatible, the H.264
+Constrained Baseline phones' hardware encoders produce. A device without that
+encoder, and the iPhone, which would need a ReplayKit extension, show the
+button disabled with the reason.
 
 The desktop app offers the same pair of formats in Quality & sharing, with
 Better quality as its default. The format is an H.264 profile and does not

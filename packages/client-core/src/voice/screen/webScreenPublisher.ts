@@ -3,12 +3,18 @@ import {
   type NativeScreenCall, type NativeScreenFailure, type NativeScreenSignalPayload, type NativeScreenSource,
   type NativeScreenVideoProfile, type ScreenShareQuality, type ScreenFormat,
 } from '@monky/shared';
-import { BrowserScreenPeer } from './browserScreenPeer';
+import { BrowserScreenPeer, type DeclareScreenSps } from './browserScreenPeer';
 import { encoderScaleDown, type CapturedVideoSettings } from './browserScreenProfile';
-import type { DisplayCapture } from './displayCaptures';
 import { renditionConstraints, renditionFrame, watchCaptureSize } from './renditionGeometry';
 import { ScreenP2pPublisherPeer } from './screenP2pPublisherPeer';
 import { WebScreenSfuRendition, type WebScreenRpc } from './webScreenSfuRendition';
+
+/** A screen capture some share holds: its picture, its sound and whether it already ended. */
+export interface ScreenCapture {
+  readonly video: MediaStreamTrack;
+  readonly audioTrack: MediaStreamTrack | null;
+  ended: boolean;
+}
 
 type Watch = Extract<NativeScreenSignalPayload, { action: 'watch' }>;
 type PublisherSignal = { action: 'accepted'; quality: ScreenShareQuality; backend: Watch['backend']; generation: number }
@@ -61,8 +67,14 @@ export interface WebScreenPublisherOptions {
   readonly source: NativeScreenSource;
   /** How this screen is encoded; its codec is the source's. */
   readonly format: ScreenFormat;
-  readonly capture: DisplayCapture;
+  readonly capture: ScreenCapture;
   readonly audioBitrateKbps: number;
+  /**
+   * Whether each rendition encodes its own resized copy of the capture (a browser), or the capture itself,
+   * shrunk by the encoder (react-native-webrtc, which cannot copy a track). Copies by default.
+   */
+  readonly copiesCapture?: boolean;
+  readonly declareSps?: DeclareScreenSps;
   readonly signal: (signal: NativeScreenSignalPayload) => Promise<void>;
   readonly rpc: WebScreenRpc;
   readonly onError: (error: unknown) => void;
@@ -72,7 +84,8 @@ export interface WebScreenPublisherOptions {
  * Publishes one browser capture to the viewers of a call (#858), as the native publisher does: a Watch
  * reserves a rendition of the quality it asks for (a constrained copy of the capture, and on the SFU its own
  * producers), is accepted once that rendition is ready and, in P2P, gets its own connection. The tracks it
- * copies are its own and stop with it; the capture itself belongs to the share.
+ * copies are its own and stop with it; the capture itself belongs to the share. Without copies, every
+ * rendition sends the capture, scaled down by its own encoder.
  */
 export class WebScreenPublisher {
   private readonly viewers = new Map<string, Viewer>();
@@ -83,6 +96,15 @@ export class WebScreenPublisher {
   private closing: Promise<void> | null = null;
 
   constructor(private readonly options: WebScreenPublisherOptions) {}
+
+  private get copies(): boolean { return this.options.copiesCapture !== false; }
+
+  /** A rendition's copies stop with it; the capture itself belongs to the share. */
+  private stopCopies(pipeline: Pipeline): void {
+    if (!this.copies) return;
+    pipeline.video.stop();
+    pipeline.audio?.stop();
+  }
 
   public get source(): NativeScreenSource { return this.options.source; }
   public get viewerCount(): number { return this.viewers.size; }
@@ -176,6 +198,7 @@ export class WebScreenPublisher {
       iceServers: call.iceServers, format: this.options.format, streamId: source.instanceId, video: pipeline.video, audio: pipeline.audio,
       maxBitrateBps: pipeline.profile.maxBitrateKbps * 1000, maxFramerate: pipeline.profile.fps,
       scaleResolutionDownBy: pipeline.scaleResolutionDownBy, audioBitrateBps: audioBitrateKbps * 1000,
+      declareSps: this.options.declareSps,
       onCandidate: candidate => peer?.localCandidate(candidate),
       onState: state => peer?.connectionState(state),
     });
@@ -220,7 +243,7 @@ export class WebScreenPublisher {
           channelId: call.channelId, shareId: source.shareId, format: this.options.format,
           rendition: { sourceInstanceId: source.instanceId, pipelineId: pipeline.id, video: profile },
           video: pipeline.video, audio: pipeline.audio, scaleResolutionDownBy: pipeline.scaleResolutionDownBy,
-          audioBitrateBps: this.options.audioBitrateKbps * 1000, rpc: this.options.rpc,
+          audioBitrateBps: this.options.audioBitrateKbps * 1000, rpc: this.options.rpc, declareSps: this.options.declareSps,
           onError: error => { void this.track(this.failPipeline(pipeline, error)); },
         });
         pipeline.sfu = sfu;
@@ -236,11 +259,13 @@ export class WebScreenPublisher {
   ): Pipeline {
     if (this.pipelines.size >= WEB_SCREEN_LIMITS.profiles) throw capacity();
     const { capture } = this.options;
-    const video = capture.video.clone();
-    video.contentHint = 'detail';
+    const copies = this.copies;
+    const video = copies ? capture.video.clone() : capture.video;
+    if (copies) video.contentHint = 'detail';
+    const audio = this.options.source.audio ? capture.audioTrack : null;
     const pipeline: Pipeline = {
       key, id: crypto.randomUUID(), profile, frame, viewers: new Map(), video,
-      audio: this.options.source.audio && capture.audioTrack ? capture.audioTrack.clone() : null,
+      audio: audio && copies ? audio.clone() : audio,
       scaleResolutionDownBy: 1, ready: Promise.resolve(), refitting: Promise.resolve(), geometry: new AbortController(),
       sfu: null, closing: null,
     };
@@ -262,8 +287,15 @@ export class WebScreenPublisher {
     return pipeline;
   }
 
-  /** The browser scales the copy to the rendition; where it refuses (Safari), the encoder scales it instead. */
+  /**
+   * The browser scales the copy to the rendition; where it refuses (Safari), or the rendition sends the
+   * capture itself, the encoder scales it instead.
+   */
   private async fit(pipeline: Pipeline, captured: CapturedVideoSettings): Promise<void> {
+    if (!this.copies) {
+      pipeline.scaleResolutionDownBy = encoderScaleDown(captured, pipeline.frame);
+      return;
+    }
     await pipeline.video.applyConstraints(renditionConstraints(captured, pipeline.frame))
       .catch((error: unknown) => console.warn('[WebScreen] The capture kept its own size for this rendition:', error));
     pipeline.scaleResolutionDownBy = encoderScaleDown(pipeline.video.getSettings(), pipeline.frame);
@@ -300,8 +332,7 @@ export class WebScreenPublisher {
     pipeline.closing = (async () => {
       try { await pipeline.sfu?.close(); }
       finally {
-        pipeline.video.stop();
-        pipeline.audio?.stop();
+        this.stopCopies(pipeline);
         if (this.pipelines.get(pipeline.key) === pipeline) this.pipelines.delete(pipeline.key);
       }
     })();
@@ -329,8 +360,9 @@ export class WebScreenPublisher {
     const viewers = [...this.viewers.values()];
     const notices = notifyViewers ? viewers.map(viewer => this.signal(viewer, { action: 'closed', reason })) : [];
     this.closed = true;
-    // Stop pixels before any network acknowledgement or SFU teardown can delay revocation.
-    for (const pipeline of this.pipelines.values()) { pipeline.geometry.abort(); pipeline.video.stop(); pipeline.audio?.stop(); }
+    // Stop pixels before any network acknowledgement or SFU teardown can delay revocation; without copies,
+    // the share stops its capture itself.
+    for (const pipeline of this.pipelines.values()) { pipeline.geometry.abort(); this.stopCopies(pipeline); }
     this.closing = (async () => {
       const results = await Promise.allSettled([...notices, ...viewers.map(viewer => this.retireViewer(viewer))]);
       await Promise.allSettled([...this.pending]);

@@ -4,13 +4,14 @@ import {
   type NativeScreenCall, type NativeScreenCapabilities, type NativeScreenCommandResult, type NativeScreenEvent,
   type NativeScreenParticipant, type NativeScreenPresentation, type NativeScreenSignalPayload, type NativeScreenSource,
 } from '@monky/shared';
+import { browserScreenFormats, browserSourceProfile, WebScreenPublisher } from '@monky/client-core';
 import type { PlatformApi } from '../../api';
 import { clientLog } from '../../../core/ClientLogService';
 import { browserCapturesDisplay } from '../../capabilities';
-import { browserScreenFormats, browserSourceProfile } from './browserScreenProfile';
+import { runsOnWebKit } from '../../../utils/browserEngine';
 import { DisplayCaptures, type DisplayCapture } from './displayCaptures';
+import { declareReceivableSpsOn } from './receivableSps';
 import { WebScreenBridge } from './webScreenBridge';
-import { WebScreenPublisher } from './webScreenPublisher';
 
 type Command = ReturnType<typeof browserScreenCommandSchema.parse>;
 type CommandOf<A extends Command['action']> = Extract<Command, { action: A }>;
@@ -253,10 +254,10 @@ export class WebScreenRuntime {
       if (capture.ended) throw sourceLost();
       const source = nativeScreenSourceSchema.parse({
         shareId: command.shareId, instanceId: crypto.randomUUID(),
-        video: browserSourceProfile(command.video, capture.video.getSettings(), format), audio: command.audio, codec: 'h264',
+        video: browserSourceProfile(command.video, capture.video.getSettings(), format, runsOnWebKit()), audio: command.audio, codec: 'h264',
       });
       const publisher = new WebScreenPublisher({
-        call: call.config, source, format, capture, audioBitrateKbps: command.audioBitrateKbps,
+        call: call.config, source, format, capture, audioBitrateKbps: command.audioBitrateKbps, declareSps: declareReceivableSpsOn,
         signal: signal => this.bridge.signal(call.config.callId, signal),
         rpc: (method, payload) => this.bridge.rpc(call.config.callId, call.config.channelId, method, payload),
         onError: error => clientLog.logError('SCREEN_SHARE', 'Browser screen viewer failed', error),

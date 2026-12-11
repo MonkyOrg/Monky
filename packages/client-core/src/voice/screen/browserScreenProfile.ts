@@ -2,7 +2,6 @@ import {
   screenFormatSchema, getScreenShareProfile, getScreenH264ProfileLevelId, nativeScreenVideoProfileSchema,
   compatibleScreenProfile, type ScreenFormat, type NativeScreenVideoProfile,
 } from '@monky/shared';
-import { runsOnWebKit } from '../../../utils/browserEngine';
 
 /** What a captured video track reports of itself (`MediaStreamTrack.getSettings()`). */
 export interface CapturedVideoSettings {
@@ -72,14 +71,14 @@ export function h264Level31Profile(profile: Readonly<NativeScreenVideoProfile>):
 
 /**
  * The profile a browser capture publishes in `format` (#858): the chosen quality fitted to the capture, the
- * compatible format's frame-rate limit and, on WebKit, the level its encoder works at.
+ * compatible format's frame-rate limit and, on WebKit (`webKit`), the level its encoder works at.
  */
 export function browserSourceProfile(
-  requested: Readonly<NativeScreenVideoProfile>, captured: CapturedVideoSettings, format: ScreenFormat,
+  requested: Readonly<NativeScreenVideoProfile>, captured: CapturedVideoSettings, format: ScreenFormat, webKit: boolean,
 ): Readonly<NativeScreenVideoProfile> {
   const fitted = browserScreenProfile(requested, captured);
   const profile = format === 'compatible' ? compatibleScreenProfile(fitted) : fitted;
-  return runsOnWebKit() ? h264Level31Profile(profile) : profile;
+  return webKit ? h264Level31Profile(profile) : profile;
 }
 
 /**

@@ -14,6 +14,7 @@ import com.facebook.react.bridge.ReactContext
 import com.facebook.react.bridge.UiThreadUtil
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
 import com.facebook.react.jstasks.HeadlessJsTaskContext
+import com.oney.WebRTCModule.WebRTCModuleOptions
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -39,6 +40,12 @@ class MonkyCallModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("MonkyCall")
+
+    // Android 14 lets a screen be captured only from a foreground service of the mediaProjection type,
+    // started once the person agreed: react-native-webrtc runs that service when this is on.
+    OnCreate {
+      WebRTCModuleOptions.getInstance().enableMediaProjectionService = true
+    }
 
     Function("start") { channel: String, title: String, text: String ->
       val manager = audio

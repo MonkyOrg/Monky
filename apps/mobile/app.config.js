@@ -54,6 +54,7 @@ module.exports = {
         'android.permission.POST_NOTIFICATIONS',
         'android.permission.FOREGROUND_SERVICE',
         'android.permission.FOREGROUND_SERVICE_MICROPHONE',
+        'android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION',
       ],
       predictiveBackGestureEnabled: true,
     },
@@ -61,6 +62,7 @@ module.exports = {
       // Monky servers are often reached by IP on a home network, over plain ws:// as on the desktop.
       ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
       '@config-plugins/react-native-webrtc',
+      './plugins/withScreenShareNotification',
       'react-native-quick-crypto',
       'expo-secure-store',
       'expo-localization',

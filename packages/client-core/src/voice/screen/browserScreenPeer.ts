@@ -1,10 +1,15 @@
 import type { ScreenFormat, NativeScreenCall } from '@monky/shared';
-import {
-  sentMediaBinding, withH264LevelsWebKitReads, withScreenStreamId, withoutVideoOrientation, type ScreenMediaBinding,
-} from '@monky/client-core';
+import { withH264LevelsWebKitReads } from './browserScreenCodecs';
 import { screenSenderCodecs } from './browserScreenProfile';
-import { declareReceivableSpsOn } from './receivableSps';
+import { sentMediaBinding, withScreenStreamId, withoutVideoOrientation, type ScreenMediaBinding } from './screenSdp';
 import type { ScreenIceCandidate, ScreenMediaKind, ScreenPeerPort } from './screenP2pPublisherPeer';
+
+/**
+ * Makes what `sender` encodes declare an SPS the desktop receives, and returns its release; null when the
+ * platform cannot (a browser without encoded transforms, the phone): the frames then go out as encoded.
+ * Called in the task that created the sender (see the web version's receivableSps).
+ */
+export type DeclareScreenSps = (sender: RTCRtpSender) => (() => void) | null;
 
 export interface BrowserScreenPeerOptions {
   readonly iceServers: NativeScreenCall['iceServers'];
@@ -19,6 +24,7 @@ export interface BrowserScreenPeerOptions {
   /** How much the encoder shrinks `video` to its rendition. */
   readonly scaleResolutionDownBy: number;
   readonly audioBitrateBps: number;
+  readonly declareSps?: DeclareScreenSps;
   readonly onCandidate: (candidate: ScreenIceCandidate) => void;
   readonly onState: (state: RTCPeerConnectionState) => void;
 }
@@ -52,7 +58,7 @@ export class BrowserScreenPeer implements ScreenPeerPort {
       throw new Error(`This browser cannot send screens in the ${options.format} format.`);
     }
     video.setCodecPreferences(codecs);
-    this.releaseTransform = declareReceivableSpsOn(video.sender);
+    this.releaseTransform = options.declareSps?.(video.sender) ?? null;
     this.transceivers.set('video', video);
     if (options.audio) {
       this.transceivers.set('audio', this.peer.addTransceiver(options.audio, {
