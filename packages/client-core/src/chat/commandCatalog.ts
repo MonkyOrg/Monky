@@ -1,5 +1,4 @@
 import { getCommandPresentation, resolveBotLocale, type BotLocale, type SlashCommand } from '@monky/shared';
-import { accountStorage } from './accountStorage';
 
 export const COMMAND_USAGE_STORAGE_KEY = 'monky_bot_command_usage_v1';
 export const MAX_COMMAND_USAGE_SCOPES = 20;
@@ -74,22 +73,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function storageOrDefault(storage?: CommandUsageStorage): CommandUsageStorage | undefined {
-  if (storage) return storage;
-  try {
-    return typeof localStorage === 'undefined' ? undefined : accountStorage;
-  } catch {
-    return undefined;
-  }
-}
-
 function recentFirst(a: CommandUsage, b: CommandUsage): number {
   return b.lastUsedAt - a.lastUsedAt || b.count - a.count || usageKey(a).localeCompare(usageKey(b));
 }
 
 function readAllUsage(storage?: CommandUsageStorage): ScopedUsage[] {
   try {
-    const text = storageOrDefault(storage)?.getItem(COMMAND_USAGE_STORAGE_KEY);
+    const text = storage?.getItem(COMMAND_USAGE_STORAGE_KEY);
     if (!text || text.length > 1_000_000) return [];
     const input: unknown = JSON.parse(text);
     if (!Array.isArray(input)) return [];
@@ -135,7 +125,7 @@ export function writeCommandUsage(scope: CommandUsageScope, usage: CommandUsage[
   const latest = (entry: ScopedUsage) => Math.max(0, ...entry.commands.map((command) => command.lastUsedAt));
   scopes.sort((a, b) => latest(b) - latest(a) || scopeKey(a).localeCompare(scopeKey(b)));
   try {
-    storageOrDefault(storage)?.setItem(
+    storage?.setItem(
       COMMAND_USAGE_STORAGE_KEY,
       JSON.stringify(scopes.slice(0, MAX_COMMAND_USAGE_SCOPES))
     );

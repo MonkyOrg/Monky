@@ -16,7 +16,7 @@ import { t } from '../../i18n';
 import { chatStore, getActiveChatStore, type MessageEditDraft, type MessageEditError, type OutgoingMessage } from '../../stores/chatStore';
 import { serverStore } from '../../stores/serverStore';
 import { formatBytes } from '../../utils/attachment';
-import { parseTypedCommand } from '../../utils/botInputs';
+import { parseTypedCommand } from '@monky/client-core';
 import { openFileInputPicker } from '../../utils/buttonLoading';
 import { errorMessage, reportError } from '../../utils/feedback';
 import { renderReplyPreview } from '../../utils/messageReply';

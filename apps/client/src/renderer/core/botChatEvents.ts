@@ -14,7 +14,7 @@ import {
 import { appEvents, type AppEventBus } from './EventBus';
 import { chatStore } from '../stores/chatStore';
 import { serverStore } from '../stores/serverStore';
-import { botCommandMessage } from '../utils/botInputs';
+import { botCommandMessage } from '@monky/client-core';
 import { getActiveNetworkClient, type ConnectionStatus } from './NetworkClient';
 import { localSoundDownloads } from './LocalSoundDownloadService';
 

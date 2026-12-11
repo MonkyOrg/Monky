@@ -74,6 +74,7 @@ export default defineConfig(({ mode, command }) => {
       alias: {
         '@monky/shared': path.resolve(__dirname, '../../packages/shared/src/index.ts'),
         '@monky/dm': path.resolve(__dirname, '../../packages/dm/src/index.ts'),
+        '@monky/client-core': path.resolve(__dirname, '../../packages/client-core/src/index.ts'),
       },
     },
   };

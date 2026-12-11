@@ -30,16 +30,10 @@ import { cancelSurfaceMotion } from '../utils/surfaceMotion';
 import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import { getAvatarUrl } from '../utils/avatar';
 import {
-  botInputError,
-  botRequestError,
-  commandInputFields,
-  commandValuesFromInputs,
-  autocompleteCommandOptions,
-  formValuesFromInputs,
-  visibleCommandFields,
-  visibleCommandValues,
-  type BotInputField,
-} from '../utils/botInputs';
+  botInputError, botRequestError, commandInputFields, commandValuesFromInputs, autocompleteCommandOptions,
+  formValuesFromInputs, visibleCommandFields, visibleCommandValues, CommandAutocomplete, runInCommandLane,
+  translateProtocolError, type BotInputField, type AutocompleteState,
+} from '@monky/client-core';
 import { addBotFieldImage, applyBotFieldAction, readBotFieldChange, renderBotFields, type BotFieldContext } from './botFields';
 import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarousel';
 import { cropDroppedImages, readDroppedImages } from './ImageCropModal';
@@ -48,7 +42,6 @@ import {
   renderParameterChoices, renderParameterChoiceItems,
   type ParameterChoice,
 } from './commandComposer';
-import { CommandAutocomplete, runInCommandLane, type AutocompleteState } from '../utils/commandAutocomplete';
 import { settingsStore } from '../stores/settingsStore';
 import { localSoundDownloads } from '../core/LocalSoundDownloadService';
 import { soundDownloadText } from '../utils/soundDownloadText';
@@ -65,7 +58,6 @@ import { currentEventOrigin } from '../core/sessionRouting';
 import { commandVoiceContextKey, commandVoiceError } from '../utils/botVoice';
 import { reportError } from '../utils/feedback';
 import { smoothScrollIntoView } from '../utils/scroll';
-import { translateProtocolError } from '../i18n/protocolErrors';
 
 const FINISH_KEYS: Record<Exclude<BotInvocation['status'], 'active'>, TranslationKey> = {
   completed: 'botChat.completed',

@@ -20,7 +20,7 @@ import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import { getAvatarUrl } from '../utils/avatar';
 import { botPreferenceScope } from '../utils/botPreferenceScope';
 import { botPreferenceScopeFor } from '../utils/botSettingsContext';
-import { botInputError, botRequestError, convertBotInputValues, initialBotInputValues } from '../utils/botInputs';
+import { botInputError, botRequestError, convertBotInputValues, initialBotInputValues } from '@monky/client-core';
 import { applyBotFieldAction, readBotFieldChange, renderBotFields, type BotFieldContext } from './botFields';
 import { showAlert } from './Dialog';
 import { showCopyToast, showErrorToast } from './CopyToast';

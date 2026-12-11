@@ -65,7 +65,7 @@ export function bindChatEvents(host: ChatEventsHost): () => void {
     }),
 
     ...[MessageType.CHAT_REACTION_ADDED, MessageType.CHAT_REACTION_REMOVED].map(type =>
-      appEvents.on(`message.${type}`, (payload: unknown) => {
+      appEvents.on(`message.${type}`, (payload?: unknown) => {
         const parsed = chatReactionEventSchema.safeParse(payload);
         if (parsed.success) chatStore.updateReaction(parsed.data, type === MessageType.CHAT_REACTION_ADDED);
       })),

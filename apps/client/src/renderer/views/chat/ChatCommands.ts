@@ -3,16 +3,17 @@ import type { BotLocale, CommandPresentation, SlashCommand } from '@monky/shared
 import { appEvents } from '../../core/EventBus';
 import { getActiveNetworkClient } from '../../core/NetworkClient';
 import { getLanguage, t } from '../../i18n';
-import { translateProtocolError } from '../../i18n/protocolErrors';
+import {
+  translateProtocolError, formatCommandContext, parseTypedCommand, filterCommands, findCommandsByInputName,
+  groupCommands, type CommandGroup,
+} from '@monky/client-core';
 import { platformSupports } from '../../platform/capabilities';
 import { isDesktopOnly, showDesktopOnly } from '../../utils/desktopOnly';
 import { chatStore, getActiveChatStore } from '../../stores/chatStore';
 import { getActiveServerStore, serverStore } from '../../stores/serverStore';
 import { settingsStore } from '../../stores/settingsStore';
-import { formatCommandContext, parseTypedCommand } from '../../utils/botInputs';
 import { botLocaleFor } from '../../utils/botLocale';
 import { commandVoiceError } from '../../utils/botVoice';
-import { filterCommands, findCommandsByInputName, groupCommands, type CommandGroup } from '../../utils/commandCatalog';
 import { escapeHtml } from '../../utils/html';
 import { reportError } from '../../utils/feedback';
 import { smoothScrollIntoView } from '../../utils/scroll';

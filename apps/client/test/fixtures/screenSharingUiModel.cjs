@@ -618,6 +618,7 @@ function fixture(language = 'en') {
       setTimeout, clearTimeout, console: { warn: (...value) => warnings.push(value), error: (...value) => warnings.push(value) },
       require(request) {
         if (request === '@monky/shared') return shared;
+        if (request === '@monky/client-core') return require('@monky/client-core');
         if (request.endsWith('.css')) return {};
         assert.ok(request.startsWith('.'), `Unexpected network/device dependency: ${request}`);
         let resolved = path.posix.normalize(path.posix.join(path.posix.dirname(name), request));

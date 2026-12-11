@@ -21,7 +21,7 @@ import { reportError } from '../../../utils/feedback';
 import { botSettingsModal } from '../../BotSettingsModal';
 import { BotStorageSettings } from '../../BotStorageSettings';
 import { showBotPermissionReview } from '../../BotPermissionReview';
-import { botRequestError } from '../../../utils/botInputs';
+import { botRequestError } from '@monky/client-core';
 import type { ServerSettingsContext } from '../ServerSettingsContext';
 import { renderLoadingError, renderLoadingSkeleton } from '../../../utils/loadingSkeleton';
 

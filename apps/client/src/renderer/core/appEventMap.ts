@@ -1,7 +1,8 @@
 import type {
-  AuthSuccessPayload, ChatMessage, NativeScreenEvent, OverlayConfig, ScreenShareQuality, ServerDetails,
-  ServerToClientPayloads, SoundboardPlayedPayload, UserActivity, UserSummary, VoiceMode,
+  NativeScreenEvent, OverlayConfig, ScreenShareQuality, ServerDetails,
+  SoundboardPlayedPayload, UserActivity, UserSummary, VoiceMode,
 } from '@monky/shared';
+import type { ChatEvents, ParticipantEvents, ProtocolClientEvents, ServerStoreEvents } from '@monky/client-core';
 import type { SupportedLanguage } from '../i18n';
 import type { VoiceBotScreensUpdated } from '../stores/botScreenStore';
 import type { SavedServer } from '../stores/connectionStore';
@@ -9,15 +10,11 @@ import type { SettingsUpdate } from '../stores/settingsStore';
 import type { CameraEffectError } from '../utils/cameraEffects';
 import type { CommunityStartNotice } from './CommunityFeed';
 import type { LocalExecutionTaskNotice } from './LocalExecutionController';
-import type { ConnectionStatus, NetworkDisconnectedPayload, ServerShutdownNotice } from './NetworkClient';
 import type { ScreenPictureInPictureRelease } from './ScreenPictureInPicture';
 import type { SoundItem } from './SoundboardService';
 import type { CameraState } from './VideoService';
 
-/** `message.<TYPE>`: a message the server sent, as `NetworkClient` received it. */
-export type ServerMessageEvents = {
-  [K in keyof ServerToClientPayloads as `message.${K}`]: ServerToClientPayloads[K];
-};
+export type { ServerMessageEvents } from '@monky/client-core';
 
 /** Why a native screen share stopped working, as the user is told. */
 export type NativeScreenFailureNotice = Pick<Extract<NativeScreenEvent, { type: 'error' }>, 'reason' | 'code' | 'shareId'>;
@@ -35,17 +32,8 @@ export type NativeScreenFailureNotice = Pick<Extract<NativeScreenEvent, { type: 
  *
  * The DM store keeps its own bus (`DmEvents`, in `stores/dmStore.ts`).
  */
-export interface AppEvents extends ServerMessageEvents {
-  /** A message type the protocol map leaves out (SERVER_STATE) or that is newer than this client. */
-  [event: `message.${string}`]: unknown;
-
-  // Connection and sessions
-  'network.connected': AuthSuccessPayload;
-  'network.disconnected': NetworkDisconnectedPayload;
-  'network.disposed': void;
-  'network.reconnecting': { attempt: number; delay: number };
-  'network.server_shutdown': ServerShutdownNotice;
-  'network.status': ConnectionStatus;
+export interface AppEvents extends ProtocolClientEvents, ServerStoreEvents, ParticipantEvents, ChatEvents {
+  // Connection and sessions (the connection's own events come from ProtocolClientEvents)
   'session.changed': { key: string | null };
   'session.connections_changed': void;
   'session.background_activity': { key: string };
@@ -57,32 +45,9 @@ export interface AppEvents extends ServerMessageEvents {
   'connection.saved_server_online': SavedServer;
   'connection.manual_disconnect': { key: string };
 
-  // Server on screen (serverStore, ParticipantManager)
-  'server.updated': void;
-  'server.meta_updated': ServerDetails;
-  'server.members_updated': UserSummary[];
-  'server.roles_updated': void;
-  'server.commands_updated': void;
-  'server.voice_restrictions_updated': void;
-  'user.updated': UserSummary;
-  'channel.selected': string;
-  'participants.updated': void;
-  'participants.speaking_changed': { sessionId: string; speaking: boolean };
+  // Server on screen (serverStore and ParticipantManager events come from the core)
   'community.updated': void;
   'community.event_started': CommunityStartNotice;
-
-  // Chat (chatStore)
-  'chat.message_added': ChatMessage;
-  'chat.message_updated': ChatMessage;
-  'chat.reactions_updated': ChatMessage;
-  'chat.history_loaded': { channelId: string; messages?: ChatMessage[]; aroundMessageId?: string };
-  'chat.message_edit_updated': { channelId: string };
-  'chat.command_draft_updated': { channelId: string };
-  'chat.bot_interaction_updated': { channelId: string; invocationId: string };
-  'chat.commands_updated': void;
-  'chat.mentions_updated': void;
-  'chat.unread_updated': void;
-  'chat.cleared': void;
 
   // Call (voiceStore, WebRtcManager, serverConnection)
   'voice.state_updated': void;

@@ -8,7 +8,7 @@ import {
 import { NetworkClient, ProtocolRequestError, type ConnectionStatus, type NetworkDisconnectedPayload, type ServerShutdownNotice } from '../src/renderer/core/NetworkClient';
 import { appEvents } from '../src/renderer/core/EventBus';
 import { setForegroundContext, setSessionEventRouter } from '../src/renderer/core/sessionRouting';
-import { translateProtocolError } from '../src/renderer/i18n/protocolErrors';
+import { translateProtocolError } from '@monky/client-core';
 import { t } from '../src/renderer/i18n';
 import { connectionStore } from '../src/renderer/stores/connectionStore';
 import { setServerTransport } from '../src/renderer/utils/serverAddress';

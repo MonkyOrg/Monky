@@ -64,6 +64,7 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@monky/bot-sdk": "*",
+    "@monky/client-core": "*",
     "@monky/dm": "*",
     "@monky/screen-audio": "file:./native/screen-audio",
     "@monky/screen-share": "file:./native/screen-share",

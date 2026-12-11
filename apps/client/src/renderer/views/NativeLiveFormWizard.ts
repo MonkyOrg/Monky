@@ -10,7 +10,7 @@ import type { NetworkClient } from '../core/NetworkClient';
 import type { ServerStore } from '../stores/serverStore';
 import { t } from '../i18n';
 import { escapeHtml } from '../utils/html';
-import { initialBotInputValues } from '../utils/botInputs';
+import { initialBotInputValues } from '@monky/client-core';
 import { openCommunityModal, type CommunityModal } from './CommunityModal';
 import { renderBotFields } from './botFields';
 import { ResourceAudiencePicker } from './ResourceAudiencePicker';

@@ -2,7 +2,7 @@ import { getCommandPresentation, localizeCommand, type BotLocale, type BotSettin
 import { getLanguage, t } from '../i18n';
 import { getAvatarUrl } from '../utils/avatar';
 import { escapeHtml } from '../utils/html';
-import type { CommandGroup } from '../utils/commandCatalog';
+import type { CommandGroup } from '@monky/client-core';
 
 export function optionalParameterLabel(count: number): string {
   return t(count === 1 ? 'botChat.optionalCountOne' : 'botChat.optionalCountMany', { count });

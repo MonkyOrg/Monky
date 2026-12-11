@@ -1,0 +1,20 @@
+{
+  "name": "@monky/client-core",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Client logic shared by the desktop, web and mobile apps: connection, sessions, state and calls, without DOM, Electron or Node.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/portability.test.js dist-test/test/serverAddress.test.js dist-test/test/protocolErrors.test.js dist-test/test/identity.test.js dist-test/test/protocolClient.test.js"
+  },
+  "dependencies": {
+    "@monky/shared": "*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  },
+  "license": "GPL-3.0-or-later"
+}

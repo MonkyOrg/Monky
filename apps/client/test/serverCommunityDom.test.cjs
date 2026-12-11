@@ -77,8 +77,9 @@ if (!process.versions.electron) {
         features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
       });
       const inviteModule = '/@fs/' + path.resolve(root, '..', '..', 'packages', 'shared', 'src', 'serverInvites.ts').replaceAll('\\', '/');
+      const coreModule = '/@fs/' + path.resolve(root, '..', '..', 'packages', 'client-core', 'src', 'index.ts').replaceAll('\\', '/');
       await browser.webContents.executeJavaScript(`window.recordFeed = ${recordFeed}; void 0`);
-      await browser.webContents.executeJavaScript(`window.communityRegression = (${regression.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(inviteModule)}); void 0`);
+      await browser.webContents.executeJavaScript(`window.communityRegression = (${regression.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(inviteModule)}, ${JSON.stringify(coreModule)}); void 0`);
       for (;;) {
         const step = await browser.webContents.executeJavaScript('window.communityRegression.next().catch(error => ({ failure: error.stack || String(error) }))', true);
         if (step.failure) throw new Error(step.failure);
@@ -295,7 +296,7 @@ if (!process.versions.electron) {
   }).catch(error => { console.error(error); void finish(1); });
 }
 
-async function* regression(locale, inviteModule) {
+async function* regression(locale, inviteModule, coreModule) {
   const { selectEnhancer } = await import('/core/SelectEnhancer.ts');
   selectEnhancer.init();
   const { dateTimeControls } = await import('/core/DateTimeControls.ts');
@@ -314,7 +315,7 @@ async function* regression(locale, inviteModule) {
   const { ProtocolRequestError, RequestTimeoutError, getActiveNetworkClient, setActiveNetworkClient } = await import('/core/NetworkClient.ts');
   const { appEvents } = await import('/core/EventBus.ts');
   const { setLanguage, t } = await import('/i18n/index.ts');
-  const { translateProtocolError } = await import('/i18n/protocolErrors.ts');
+  const { translateProtocolError } = await import(coreModule);
   const { parseServerInviteLink } = await import(inviteModule);
   setLanguage(locale);
   localStorage.clear();

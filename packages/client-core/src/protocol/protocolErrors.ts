@@ -1,5 +1,5 @@
-import { PROTOCOL_VERSION, ProtocolErrorCode } from '@monky/shared';
-import { t, type TranslationKey } from './index';
+import { PROTOCOL_VERSION, ProtocolErrorCode, identityBanNoticeSchema } from '@monky/shared';
+import { coreLanguage, coreText, type CoreTextKey } from '../i18n/text';
 
 /**
  * The server always answers with a `ProtocolErrorCode` plus a human message in
@@ -7,7 +7,7 @@ import { t, type TranslationKey } from './index';
  * client translates the code and only falls back to the server text when the
  * code is unknown — e.g. an older client talking to a newer server.
  */
-const ERROR_KEYS: Record<ProtocolErrorCode, TranslationKey> = {
+const ERROR_KEYS: Record<ProtocolErrorCode, CoreTextKey> = {
   [ProtocolErrorCode.IDENTITY_BANNED]: 'identity.banned',
   [ProtocolErrorCode.GUEST_OWNER_REQUIRED]: 'identity.guestOwnerRequired',
   [ProtocolErrorCode.OWNER_CLAIM_INVALID]: 'identity.ownerClaimInvalid',
@@ -78,14 +78,14 @@ const LEGACY_EXPECTED_VERSION = /esperado:\s*(\d+)/i;
  */
 const LEGACY_NICKNAME_CHARACTERS_MESSAGE = 'Nickname contém caracteres inválidos';
 
-const BOT_ADDRESS_ERRORS = new Map<string, TranslationKey>([
+const BOT_ADDRESS_ERRORS = new Map<string, CoreTextKey>([
   ['Não foi possível determinar o endereço do servidor para o bot. Reconecte usando a URL completa do servidor.', 'bots.serverAddressUnavailable'],
   ['Um bot remoto não pode usar localhost para acessar este servidor. Reconecte pelo IP ou domínio acessível ao bot e tente novamente.', 'bots.serverAddressLoopback'],
 ]);
-const COMMUNITY_ERRORS = new Map<string, TranslationKey>([
+const COMMUNITY_ERRORS = new Map<string, CoreTextKey>([
   ['Live actions are disabled.', 'poll.liveActionsDisabled'],
 ]);
-const POLL_ERRORS = new Map<string, TranslationKey>([
+const POLL_ERRORS = new Map<string, CoreTextKey>([
   ['Poll is closed.', 'poll.closedError'],
 ]);
 
@@ -102,22 +102,21 @@ function detectVersionMismatch(
   if (code === ProtocolErrorCode.PROTOCOL_VERSION_UNSUPPORTED) {
     return { serverVersion: typeof serverProtocolVersion === 'number' ? serverProtocolVersion : null };
   }
-
   if (code === ProtocolErrorCode.BAD_REQUEST && serverMessage && LEGACY_MISMATCH_MESSAGE.test(serverMessage)) {
     const match = LEGACY_EXPECTED_VERSION.exec(serverMessage);
     return { serverVersion: match ? Number.parseInt(match[1], 10) : null };
   }
-
   return null;
 }
 
 function describeVersionMismatch(serverVersion: number | null): string {
-  if (serverVersion === null) return t('protocolError.protocolVersionUnsupported');
+  if (serverVersion === null) return coreText('protocolError.protocolVersionUnsupported');
   return serverVersion > PROTOCOL_VERSION
-    ? t('protocolError.protocolVersionClientOutdated')
-    : t('protocolError.protocolVersionServerOutdated');
+    ? coreText('protocolError.protocolVersionClientOutdated')
+    : coreText('protocolError.protocolVersionServerOutdated');
 }
 
+/** What a protocol error means to the person, in the app's language. */
 export function translateProtocolError(
   code: string | undefined,
   serverMessage?: string,
@@ -126,17 +125,27 @@ export function translateProtocolError(
   const mismatch = detectVersionMismatch(code, serverMessage, serverProtocolVersion);
   if (mismatch) return describeVersionMismatch(mismatch.serverVersion);
   if ((code === ProtocolErrorCode.BAD_REQUEST || code === ProtocolErrorCode.NICKNAME_INVALID)
-    && serverMessage === LEGACY_NICKNAME_CHARACTERS_MESSAGE) return t('protocolError.nicknameServerOutdated');
+    && serverMessage === LEGACY_NICKNAME_CHARACTERS_MESSAGE) return coreText('protocolError.nicknameServerOutdated');
   const badRequestKey = code === ProtocolErrorCode.BAD_REQUEST && serverMessage
     ? BOT_ADDRESS_ERRORS.get(serverMessage) ?? POLL_ERRORS.get(serverMessage) : undefined;
-  if (badRequestKey) return t(badRequestKey);
+  if (badRequestKey) return coreText(badRequestKey);
   const communityKey = code === ProtocolErrorCode.COMMUNITY_INVALID && serverMessage
     ? COMMUNITY_ERRORS.get(serverMessage) : undefined;
-  if (communityKey) return t(communityKey);
+  if (communityKey) return coreText(communityKey);
 
   const key = code ? ERROR_KEYS[code as ProtocolErrorCode] : undefined;
   // For BAD_REQUEST, prefer the server's specific message (e.g. bot install
   // errors) over the generic "Requisição inválida" / "Invalid request".
-  if (key && !(code === ProtocolErrorCode.BAD_REQUEST && serverMessage)) return t(key);
-  return serverMessage || (key ? t(key) : undefined) || code || t('protocolError.internalError');
+  if (key && !(code === ProtocolErrorCode.BAD_REQUEST && serverMessage)) return coreText(key);
+  return serverMessage || (key ? coreText(key) : undefined) || code || coreText('protocolError.internalError');
+}
+
+/** The notice of an identity ban: when it ends and why, as the server sent it. */
+export function identityBanMessage(value: unknown): string {
+  const parsed = identityBanNoticeSchema.safeParse(value);
+  if (!parsed.success) return coreText('identity.banned');
+  const ban = parsed.data;
+  const duration = ban.expiresAt === null ? coreText('identity.banPermanent')
+    : coreText('identity.banUntil', { time: new Date(ban.expiresAt).toLocaleString(coreLanguage()) });
+  return `${coreText('identity.banned')}\n${duration}${ban.reason ? `\n${coreText('identity.banReason')}: ${ban.reason}` : ''}`;
 }

@@ -15,7 +15,7 @@ import {
   type SlashCommand,
   type UserSummary,
 } from '@monky/shared';
-import { getLanguage, t, type TranslationKey } from '../i18n';
+import { coreLanguage, coreText as t, type CoreTextKey } from '../i18n/text';
 import type { AutocompleteInputs } from './commandAutocomplete';
 import { findCommandsByInputName, type CommandLocaleResolver } from './commandCatalog';
 export type BotInputField = BotFormField | NativeLiveFormField | {
@@ -141,7 +141,7 @@ export type TypedCommand =
   | { kind: 'command'; command: SlashCommand; text: string };
 
 export function parseTypedCommand(
-  text: string, commands: SlashCommand[], localeFor: CommandLocaleResolver = () => getLanguage(),
+  text: string, commands: SlashCommand[], localeFor: CommandLocaleResolver = () => coreLanguage(),
 ): TypedCommand {
   const match = /^\/([a-z0-9_-]+)(?:\s+([\s\S]*))?$/i.exec(text.trimStart());
   if (!match) return { kind: 'chat' };
@@ -165,7 +165,7 @@ export function seedCommandInputs(command: SlashCommand, text = ''): BotFormValu
   return values;
 }
 
-const INPUT_ERROR_KEYS: Record<BotInputError, TranslationKey> = {
+const INPUT_ERROR_KEYS: Record<BotInputError, CoreTextKey> = {
   required: 'botChat.validationRequired',
   type: 'botChat.validationType',
   choice: 'botChat.validationChoice',

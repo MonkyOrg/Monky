@@ -5,14 +5,10 @@ import { getAvatarUrl } from '../utils/avatar';
 import { escapeHtml } from '../utils/html';
 import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import {
-  commandValuesFromInputs,
-  botInputError,
-  visibleCommandFields,
-  visibleCommandValues,
+  commandValuesFromInputs, botInputError, visibleCommandFields, visibleCommandValues, AUTOCOMPLETE_MAX_QUERY,
   type BotInputField,
-} from '../utils/botInputs';
+} from '@monky/client-core';
 import { optionalParameterLabel } from './commandCatalog';
-import { AUTOCOMPLETE_MAX_QUERY } from '../utils/commandAutocomplete';
 import {
   renderSelectionChoiceList, renderSelectionChoiceItems, type RenderableSelectionChoice, type SelectionChoiceListOptions,
 } from '../utils/selectionChoices';
