@@ -1,0 +1,272 @@
+import NetInfo from '@react-native-community/netinfo';
+import { createProtocolOffer, type ProtocolFeature, type ProtocolOffer } from '@monky/shared';
+import {
+  ChatStore, EventBus, ParticipantManager, ProtocolClient, ServerKeyPins, ServerStore, ServerTransports, bindServerSessionState, coreText,
+  sameServerAddress, serverAddressKey,
+  type ChatEvents, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
+  type ServerAddress, type ServerStoreEvents, type SessionStores,
+} from '@monky/client-core';
+import { deviceId, keyValueStorage, readJson, writeJson } from '../platform/storage';
+import { signChallenge, type IdentityState } from '../platform/identity';
+
+/**
+ * What this app announces to servers: only what its screens understand. The
+ * server sends older clients the shapes they know, so leaving a feature out
+ * degrades it gracefully instead of showing something half-drawn.
+ */
+export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
+  'message-length-setting', 'chat-delivery', 'role-deny', 'role-grants', 'channel-tree-order', 'voice-user-limit',
+  'afk-channel', 'user-brb', 'custom-status', 'feature-unavailable', 'server-key-auth', 'identity-sessions',
+  'identity-bans',
+];
+
+export function mobileProtocolOffer(): ProtocolOffer {
+  const offer = createProtocolOffer('client');
+  return { ...offer, features: offer.features.filter(feature => MOBILE_PROTOCOL_FEATURES.some(own => own === feature)) };
+}
+
+export interface SavedServer extends PinnedServer {
+  name: string;
+  nickname: string;
+  password?: string;
+  lastConnected: number;
+}
+
+const SAVED_SERVERS_KEY = 'monky_saved_servers';
+const NICKNAME_KEY = 'monky_nickname';
+
+function isSavedServer(value: unknown): value is SavedServer {
+  return typeof value === 'object' && value !== null
+    && 'host' in value && typeof value.host === 'string'
+    && 'port' in value && typeof value.port === 'number'
+    && 'name' in value && typeof value.name === 'string'
+    && 'nickname' in value && typeof value.nickname === 'string'
+    && 'lastConnected' in value && typeof value.lastConnected === 'number';
+}
+
+export const mobileLog: CoreLogger = {
+  info: (category, message) => console.log(`[${category}] ${message}`),
+  warn: (category, message, data) => console.warn(`[${category}] ${message}`, data ?? ''),
+  error: (category, message, data) => console.error(`[${category}] ${message}`, data ?? ''),
+};
+
+type StoreEvents = ServerStoreEvents & ChatEvents & ParticipantEvents;
+
+/** One connected server: its connection and the state built from it (#400). */
+export class MobileSession {
+  public readonly events = new EventBus<ProtocolClientEvents>();
+  /** What the screens of this server listen to. */
+  public readonly bus = new EventBus<StoreEvents>();
+  public readonly stores: SessionStores;
+  public readonly client: ProtocolClient;
+  private readonly unbind: () => void;
+
+  constructor(public readonly key: string, public readonly address: ServerAddress, app: MonkyApp) {
+    this.stores = {
+      server: new ServerStore({ bus: this.bus, storage: keyValueStorage, log: mobileLog }),
+      chat: new ChatStore(this.bus, keyValueStorage),
+      participants: new ParticipantManager(this.bus),
+    };
+    this.client = new ProtocolClient(app.hostFor(this.events));
+    this.client.sessionKey = key;
+    const stopState = bindServerSessionState(this.events, this.client, this.stores, {
+      isViewing: channelId => app.isViewing(key, channelId),
+      kicked: () => app.disconnect(key),
+    });
+    // The server list shows each connection's state.
+    const stopStatus = this.events.on('network.status', () => app.bus.emit('sessions.changed'));
+    this.unbind = () => { stopStatus(); stopState(); };
+  }
+
+  public dispose(): void {
+    this.unbind();
+    this.client.dispose();
+    this.stores.chat.clear();
+    this.bus.clear();
+  }
+}
+
+export interface MonkyAppEvents {
+  'identity.changed': void;
+  'servers.changed': void;
+  'sessions.changed': void;
+}
+
+/**
+ * The phone app as a whole: the identity, the saved servers and one session
+ * per connected server. Screens read it and listen to its bus.
+ */
+export class MonkyApp {
+  public readonly bus = new EventBus<MonkyAppEvents>();
+  public identity: IdentityState = { kind: 'missing' };
+  private savedServers: SavedServer[] = [];
+  private readonly sessions = new Map<string, MobileSession>();
+  private readonly transports = new ServerTransports(() => true);
+  private readonly pins = new ServerKeyPins({
+    find: address => this.findServer(address),
+    all: () => this.savedServers,
+    savePin: (server, serverKey) => {
+      server.serverKey = serverKey;
+      this.persistServers();
+    },
+  }, mobileLog);
+  private viewing: { key: string; channelId: string } | null = null;
+
+  constructor() {
+    const stored = readJson(SAVED_SERVERS_KEY);
+    this.savedServers = Array.isArray(stored) ? stored.filter(isSavedServer) : [];
+    for (const server of this.savedServers) this.transports.set(server, server.secure === true);
+  }
+
+  public setIdentity(identity: IdentityState): void {
+    this.identity = identity;
+    this.bus.emit('identity.changed');
+  }
+
+  public get nickname(): string {
+    return keyValueStorage.getItem(NICKNAME_KEY) ?? '';
+  }
+
+  public set nickname(value: string) {
+    keyValueStorage.setItem(NICKNAME_KEY, value);
+  }
+
+  public servers(): readonly SavedServer[] {
+    return this.savedServers;
+  }
+
+  public findServer(address: ServerAddress): SavedServer | undefined {
+    return this.savedServers.find(server => sameServerAddress(server, address));
+  }
+
+  public session(key: string): MobileSession | undefined {
+    return this.sessions.get(key);
+  }
+
+  public sessionFor(address: ServerAddress): MobileSession | undefined {
+    return this.sessions.get(serverAddressKey(address));
+  }
+
+  public allSessions(): MobileSession[] {
+    return [...this.sessions.values()];
+  }
+
+  /** The conversation on screen: its mentions are read at once and its messages mark nothing unread (#14). */
+  public setViewing(key: string | null, channelId: string | null): void {
+    this.viewing = key && channelId ? { key, channelId } : null;
+  }
+
+  public isViewing(key: string, channelId: string): boolean {
+    return this.viewing?.key === key && this.viewing.channelId === channelId;
+  }
+
+  /** The connection's needs, answered by this phone. Each session publishes on its own bus. */
+  public hostFor(events: EventBus<ProtocolClientEvents>): ProtocolClientHost {
+    return {
+      log: mobileLog,
+      transports: this.transports,
+      serverKeys: this.pins,
+      events: { bus: events, route: (_key, _event, emit) => emit(), outsideRouting: emit => emit() },
+      deviceId,
+      protocolOffer: mobileProtocolOffer,
+      presence: () => ({}),
+      isGuestKey: () => false,
+      localServerKey: () => undefined,
+      signChallenge,
+      // A phone cannot probe a port as the desktop does; the person is told the server did not answer.
+      diagnoseFailure: async () => new Error(coreText('network.genericConnectError')),
+      createSocket: url => new WebSocket(url),
+      needsSocketNudge: () => false,
+      onOnline: listener => {
+        let online = true;
+        return NetInfo.addEventListener(state => {
+          const now = state.isConnected === true;
+          if (now && !online) listener();
+          online = now;
+        });
+      },
+    };
+  }
+
+  /**
+   * Signs in to a server and keeps the session. `invitedKey` is the server key an
+   * invitation named: the only way a key other than the pinned one is accepted (#821).
+   */
+  public async connect(input: { address: ServerAddress; nickname: string; password?: string; invitedKey?: string }): Promise<MobileSession> {
+    const identity = this.identity;
+    if (identity.kind !== 'ready') throw new Error('No identity on this device.');
+    const { address } = input;
+    if (address.secure !== undefined) this.transports.set(address, address.secure);
+    const key = serverAddressKey(address);
+    this.sessions.get(key)?.dispose();
+    const session = new MobileSession(key, address, this);
+    this.sessions.set(key, session);
+    this.bus.emit('sessions.changed');
+    const stopExpecting = input.invitedKey ? this.pins.expectInvited(address, input.invitedKey) : undefined;
+    try {
+      const signedIn = await session.client.connect(address.host, address.port,
+        { publicKey: identity.identity.publicKey, clientId: identity.identity.clientId }, input.nickname, input.password);
+      this.saveServer({
+        host: address.host, port: address.port, secure: this.transports.isSecure(address) || undefined,
+        name: signedIn.server.name, nickname: input.nickname, password: input.password, lastConnected: Date.now(),
+      });
+      this.bus.emit('sessions.changed');
+      return session;
+    } catch (error) {
+      if (this.sessions.get(key) === session) {
+        this.sessions.delete(key);
+        session.dispose();
+        this.bus.emit('sessions.changed');
+      }
+      throw error;
+    } finally {
+      stopExpecting?.();
+    }
+  }
+
+  /** Signs in again with what was saved for that server: its nickname and password. */
+  public reconnect(address: ServerAddress): Promise<MobileSession> {
+    const saved = this.findServer(address);
+    if (!saved) return Promise.reject(new Error('This server is not saved.'));
+    return this.connect({ address: saved, nickname: saved.nickname, password: saved.password });
+  }
+
+  public disconnect(key: string): void {
+    const session = this.sessions.get(key);
+    if (!session) return;
+    this.sessions.delete(key);
+    session.dispose();
+    this.bus.emit('sessions.changed');
+  }
+
+  public removeServer(address: ServerAddress): void {
+    this.disconnect(serverAddressKey(address));
+    this.savedServers = this.savedServers.filter(server => !sameServerAddress(server, address));
+    this.pins.takeUnsaved(address);
+    this.persistServers();
+  }
+
+  private saveServer(server: SavedServer): void {
+    const existing = this.findServer(server);
+    // A pin only changes through the sign-in that proves the key, never by saving the entry again.
+    const serverKey = existing?.serverKey ?? this.pins.takeUnsaved(server);
+    this.savedServers = [{ ...server, serverKey }, ...this.savedServers.filter(entry => !sameServerAddress(entry, server))];
+    this.persistServers();
+  }
+
+  private persistServers(): void {
+    writeJson(SAVED_SERVERS_KEY, this.savedServers);
+    this.bus.emit('servers.changed');
+  }
+
+  /** Signing out: every session ends and nothing saved for this identity remains. */
+  public signOut(): void {
+    for (const key of [...this.sessions.keys()]) this.disconnect(key);
+    this.savedServers = [];
+    keyValueStorage.removeItem(NICKNAME_KEY);
+    this.pins.clearUnsaved();
+    this.persistServers();
+  }
+}
+
+export const monky = new MonkyApp();

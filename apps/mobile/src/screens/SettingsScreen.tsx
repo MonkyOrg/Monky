@@ -1,0 +1,117 @@
+import Constants from 'expo-constants';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as Clipboard from 'expo-clipboard';
+import { useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
+import { monky } from '../app/monky';
+import { useBus } from '../app/useBus';
+import { reportError, reportSuccess } from '../components/feedback';
+import { Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section } from '../components/ui';
+import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t } from '../i18n';
+import type { ScreenProps } from '../navigation';
+import { deleteIdentity, exportIdentity } from '../platform/identity';
+import { colors, fontSize, fonts, spacing } from '../theme';
+
+export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
+  useBus(i18nEvents, ['language.changed']);
+  useBus(monky.bus, ['identity.changed']);
+  const [exporting, setExporting] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const identity = monky.identity.kind === 'ready' ? monky.identity.identity : null;
+
+  const exportCopy = async () => {
+    const problem = secretPasswordMessage(password);
+    if (problem) return reportError(null, problem);
+    if (password !== confirm) return reportError(null, t('settings.exportMismatch'));
+    setBusy(true);
+    try {
+      const code = await exportIdentity(password);
+      // The same file the desktop saves and opens (`.monkybackup`), shared through the system sheet.
+      const file = new File(Paths.cache, 'monky.monkybackup');
+      if (file.exists) file.delete();
+      file.create();
+      file.write(code);
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/octet-stream', dialogTitle: t('settings.export') });
+      setExporting(false);
+      setPassword('');
+      setConfirm('');
+    } catch (error) {
+      reportError(error, t('settings.exportFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signOut = () => {
+    Alert.alert(t('settings.signOut'), t('settings.signOutConfirm'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('settings.signOut'), style: 'destructive', onPress: () => {
+          void deleteIdentity().then(() => {
+            monky.signOut();
+            monky.setIdentity({ kind: 'missing' });
+            navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
+          }, (error: unknown) => reportError(error, t('settings.signOutFailed')));
+        },
+      },
+    ]);
+  };
+
+  return (
+    <KeyboardScreen style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Section icon="language" title={t('settings.language')} description={t('settings.languageHint')}>
+          <ChoiceCards
+            value={getLanguage()}
+            options={SUPPORTED_LANGUAGES.map(language => ({ value: language.code, label: language.label }))}
+            onChange={setLanguage}
+          />
+        </Section>
+
+        <Section icon="fingerprint" title={t('settings.identity')} description={t('settings.identityHint')}>
+          {identity ? (
+            <Card
+              title={t('settings.publicKey')}
+              description={`${identity.publicKey.slice(-16)}`}
+              onPress={() => { void Clipboard.setStringAsync(identity.publicKey).then(() => reportSuccess(t('common.copied'))); }}
+            >
+              <Icon name="content-copy" />
+            </Card>
+          ) : null}
+          {exporting ? (
+            <View style={styles.export}>
+              <Field label={t('settings.exportPassword')} hint={secretPasswordHint()} value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" />
+              <Field label={t('settings.exportPasswordConfirm')} value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none" />
+              <View style={styles.row}>
+                <Button label={t('common.cancel')} variant="secondary" onPress={() => setExporting(false)} style={styles.grow} />
+                <Button label={t('settings.exportAction')} icon="ios-share" busy={busy} onPress={() => void exportCopy()} style={styles.grow} />
+              </View>
+            </View>
+          ) : (
+            <Button label={t('settings.export')} icon="file-download" variant="secondary" onPress={() => setExporting(true)} />
+          )}
+          <Card title={t('settings.signOut')} description={t('settings.signOutHint')} onPress={signOut}>
+            <Icon name="logout" color={colors.dangerText} />
+          </Card>
+        </Section>
+
+        <Section icon="info-outline" title={t('settings.about')}>
+          <Text style={styles.version}>{t('settings.version', { version: Constants.expoConfig?.version ?? '' })}</Text>
+        </Section>
+      </ScrollView>
+    </KeyboardScreen>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bgApp },
+  content: { padding: spacing.lg, gap: spacing.xl },
+  export: { gap: spacing.md },
+  row: { flexDirection: 'row', gap: spacing.sm },
+  grow: { flex: 1 },
+  version: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
+});

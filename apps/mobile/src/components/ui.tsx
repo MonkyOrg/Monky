@@ -1,0 +1,207 @@
+import { MaterialIcons } from '@expo/vector-icons';
+import { useHeaderHeight } from '@react-navigation/elements';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  ActivityIndicator, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View,
+  type StyleProp, type TextInputProps, type ViewStyle,
+} from 'react-native';
+import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
+
+export type IconName = ComponentProps<typeof MaterialIcons>['name'];
+
+/**
+ * A screen whose bottom rises above the keyboard. Android draws edge to edge, so the
+ * window no longer shrinks for the keyboard there either: both platforms pad the screen.
+ */
+/** Whether the keyboard is up: the bottom of the screen then sits on it, not on the gesture bar. */
+export function useKeyboardVisible(): boolean {
+  const [visible, setVisible] = useState(Keyboard.isVisible());
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setVisible(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setVisible(false));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
+  return visible;
+}
+
+export function KeyboardScreen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <KeyboardAvoidingView style={style} behavior="padding" keyboardVerticalOffset={useHeaderHeight()}>
+      {children}
+    </KeyboardAvoidingView>
+  );
+}
+
+export function Icon({ name, size = 20, color = colors.textSecondary }: { name: IconName; size?: number; color?: string }) {
+  return <MaterialIcons name={name} size={size} color={color} />;
+}
+
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+
+/** The desktop's `.btn`: same variants, same radius, a pressed state instead of hover. */
+export function Button({ label, onPress, variant = 'primary', icon, busy = false, disabled = false, style }: {
+  label: string;
+  onPress: () => void;
+  variant?: ButtonVariant;
+  icon?: IconName;
+  busy?: boolean;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const inactive = disabled || busy;
+  const tone = BUTTON_TONES[variant];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: inactive, busy }}
+      disabled={inactive}
+      onPress={onPress}
+      style={({ pressed }) => [styles.button, { backgroundColor: pressed ? tone.pressed : tone.background, borderColor: tone.border },
+        inactive && styles.disabled, style]}
+    >
+      {busy ? <ActivityIndicator size="small" color={tone.text} /> : icon ? <Icon name={icon} size={18} color={tone.text} /> : null}
+      <Text style={[styles.buttonText, { color: tone.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const BUTTON_TONES: Record<ButtonVariant, { background: string; pressed: string; border: string; text: string }> = {
+  primary: { background: colors.accentPrimary, pressed: colors.accentActive, border: colors.accentPrimary, text: colors.textPrimary },
+  secondary: { background: colors.bgCard, pressed: colors.bgCardHover, border: colors.borderColor, text: colors.textPrimary },
+  danger: { background: translucent(colors.danger, 15), pressed: translucent(colors.danger, 25), border: colors.danger, text: colors.dangerText },
+  ghost: { background: 'transparent', pressed: colors.bgCardHover, border: 'transparent', text: colors.textSecondary },
+};
+
+/** A labelled field as the desktop's `.form-group`: label, input, hint below. */
+export function Field({ label, hint, invalid = false, ...input }: TextInputProps & { label: string; hint?: string; invalid?: boolean }) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        placeholderTextColor={colors.textMuted}
+        selectionColor={colors.accentPrimary}
+        accessibilityLabel={label}
+        {...input}
+        style={[styles.input, invalid && styles.inputInvalid, input.multiline && styles.inputMultiline, input.style]}
+      />
+      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+/** A settings section: icon, title and description, then its cards. */
+export function Section({ icon, title, description, children }: { icon: IconName; title: string; description?: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHeader}>
+        <Icon name={icon} size={18} color={colors.accentPrimary} />
+        <Text style={styles.sectionTitle}>{title}</Text>
+      </View>
+      {description ? <Text style={styles.sectionDescription}>{description}</Text> : null}
+      <View style={styles.sectionBody}>{children}</View>
+    </View>
+  );
+}
+
+/** One option of a settings section: title and description, the control on the right. */
+export function Card({ title, description, children, onPress }: { title: string; description?: string; children?: ReactNode; onPress?: () => void }) {
+  return (
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={description ? `${title}, ${description}` : title}
+      style={({ pressed }) => [styles.card, pressed && onPress ? styles.cardPressed : null]}
+    >
+      <View style={styles.cardText}>
+        <Text style={styles.cardTitle}>{title}</Text>
+        {description ? <Text style={styles.cardDescription}>{description}</Text> : null}
+      </View>
+      {children}
+    </Pressable>
+  );
+}
+
+/** Mutually exclusive options as selectable cards, never radio buttons. */
+export function ChoiceCards<T extends string>({ value, options, onChange }: {
+  value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" style={styles.choices}>
+      {options.map(option => {
+        const selected = option.value === value;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityLabel={option.label}
+            accessibilityState={{ selected }}
+            onPress={() => onChange(option.value)}
+            style={[styles.choice, selected && styles.choiceSelected]}
+          >
+            <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{option.label}</Text>
+            {selected ? <Icon name="check-circle" size={18} color={colors.accentPrimary} /> : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** The person's picture, or the first letter of their name on the accent tone. */
+export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+  const letter = Array.from(name.trim())[0]?.toUpperCase() ?? '?';
+  return (
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
+      <Text style={[styles.avatarText, { fontSize: size * 0.42 }]}>{letter}</Text>
+    </View>
+  );
+}
+
+export function StatusDot({ tone }: { tone: 'online' | 'pending' | 'offline' }) {
+  const color = tone === 'online' ? colors.success : tone === 'pending' ? colors.warning : colors.textDim;
+  return <View style={[styles.dot, { backgroundColor: color }]} />;
+}
+
+export const styles = StyleSheet.create({
+  button: {
+    minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: radius.md, borderWidth: 1,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm,
+  },
+  buttonText: { fontFamily: fonts.semibold, fontSize: fontSize.lg },
+  disabled: { opacity: 0.5 },
+  field: { gap: spacing.xs },
+  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase' },
+  input: {
+    minHeight: 44, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor,
+    backgroundColor: colors.bgInput, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.lg,
+  },
+  inputMultiline: { minHeight: 96, paddingVertical: spacing.sm, textAlignVertical: 'top' },
+  inputInvalid: { borderColor: colors.danger },
+  hint: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
+  section: { gap: spacing.sm },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sectionTitle: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary },
+  sectionDescription: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
+  sectionBody: { gap: spacing.sm },
+  card: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md,
+    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
+  },
+  cardPressed: { backgroundColor: colors.bgCardHover },
+  cardText: { flex: 1, gap: 2 },
+  cardTitle: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
+  cardDescription: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
+  choices: { gap: spacing.sm },
+  choice: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.md,
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
+  },
+  choiceSelected: { borderColor: colors.accentPrimary, backgroundColor: translucent(colors.accentPrimary, 15) },
+  choiceText: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
+  choiceTextSelected: { color: colors.textPrimary },
+  avatar: { backgroundColor: colors.accentPrimary, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontFamily: fonts.semibold, color: colors.textPrimary },
+  dot: { width: 8, height: 8, borderRadius: radius.full },
+});
