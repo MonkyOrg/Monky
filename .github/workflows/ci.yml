@@ -215,6 +215,80 @@ jobs:
           compression-level: 0
           include-hidden-files: true
 
+  # The phone app (apps/mobile, React Native): its own lockfile, outside the root workspaces.
+  mobile-android:
+    name: App móvel (Android)
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install dependencies without native build scripts
+        run: |
+          npm ci --ignore-scripts
+          npm run postinstall
+          npm ci --prefix apps/mobile
+      - name: Type-check and test the app
+        run: |
+          npm run build:mobile-deps
+          npm test --prefix apps/mobile
+      - name: Build the Android APK
+        run: node apps/mobile/scripts/buildAndroid.cjs --arch=arm64-v8a,armeabi-v7a,x86_64
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: monky-android-${{ github.run_attempt }}
+          path: apps/mobile/dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  # iOS only compiles on macOS: the simulator build proves the native modules and pods link.
+  mobile-ios:
+    name: App móvel (iOS, simulador)
+    needs: changes
+    if: needs.changes.outputs.docs-only != 'true'
+    timeout-minutes: 75
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/mobile/package-lock.json
+      - name: Install dependencies without native build scripts
+        run: |
+          npm ci --ignore-scripts
+          npm run postinstall
+          npm ci --prefix apps/mobile
+          npm run build:mobile-deps
+      - name: Generate the iOS project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install pods
+        working-directory: apps/mobile/ios
+        run: pod install
+      - name: Build for the simulator
+        working-directory: apps/mobile/ios
+        run: >-
+          xcodebuild -workspace Monky.xcworkspace -scheme Monky -configuration Release
+          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          CODE_SIGNING_ALLOWED=NO build
+
   docs-sync:
     name: Docs traduzidos em sincronia
     timeout-minutes: 10

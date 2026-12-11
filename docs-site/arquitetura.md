@@ -48,13 +48,22 @@ O repositório é um monorepo com workspaces npm:
 |---|---|
 | `apps/client` | O app Electron — a interface, e também o anfitrião quando você hospeda pelo próprio app. O mesmo renderer gera a versão web (`npm run build:web`) |
 | `apps/server` | O servidor: WebSocket, SQLite e o [Monky CLI](/cli) |
+| `apps/mobile` | O app para Android e iOS, em React Native (Expo). Tem lockfile próprio e fica fora dos workspaces da raiz |
 | `apps/light` | Núcleo nativo headless em desenvolvimento; não é o cliente desktop publicado descrito nos guias de uso |
 | `packages/shared` | O contrato entre os dois: tipos do protocolo, validadores, limites e perfis de qualidade |
+| `packages/client-core` | O núcleo do cliente, sem DOM, Electron ou Node: conexão, sessões, estado do servidor e do chat, identidade e os transportes de voz (P2P e SFU). O desktop, a versão web e o celular usam o mesmo |
 | `packages/dm` | Amigos e mensagens diretas: o mesmo motor no desktop e na versão web, com criptografia e armazenamento fornecidos por cada um |
 | `packages/bot-sdk` | SDK, contratos de bot, conexão de voz, execução local e empacotamento do CLI de bots |
 
 `packages/shared` é o que impede cliente e servidor de divergirem: os dois
 importam os **mesmos** tipos e os **mesmos** validadores.
+
+`packages/client-core` faz o mesmo entre os clientes. Cada app entrega ao núcleo o
+que só ele tem (o registro, o armazenamento, como assinar com a identidade, como
+abrir um WebSocket) e o núcleo cuida do resto, então uma regra de conexão, de
+chat ou de chamada é escrita uma vez. Um teste do pacote recusa qualquer uso de
+`window`, `document` ou `localStorage` ali dentro. O app móvel desenha a própria
+interface em React Native por cima dele; o Light continua com o seu núcleo C++.
 
 A implementação e as limitações atuais do Light estão no
 [README próprio](https://github.com/MonkyOrg/Monky/tree/main/apps/light).
@@ -990,8 +999,12 @@ apps/
     src/application/         regras de negócio (services)
     src/infrastructure/      WebSocket, banco, segurança, logs
     src/cli/                 o Monky CLI
+  mobile/
+    src/                     telas, chamada e plataforma do app móvel
+    modules/monky-call/      áudio de chamada e serviço em segundo plano (Kotlin/Swift)
 packages/
   shared/                    protocolo, validadores, limites, perfis
+  client-core/               conexão, sessões, estado e voz dos clientes
   dm/                        amigos e mensagens diretas (desktop e web)
 ```
 

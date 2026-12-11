@@ -163,6 +163,30 @@ To try the CLI out without touching your real servers, point the `MONKY_HOME`
 variable at a throwaway folder — that is where the machine's server registry
 lives.
 
+### Mobile app (Android and iOS)
+
+The phone app lives in `apps/mobile`, in React Native (Expo SDK 58), on top of
+the shared core `packages/client-core`. It has its own `package-lock.json`
+and stays outside the root workspaces, so the desktop's `npm ci` downloads
+nothing of it. To build the APK you need **JDK 17** and the **Android SDK**
+(with `ANDROID_HOME` pointing at it); on Windows, also install the SDK's CMake
+3.31 (`cmake;3.31.6`), whose ninja accepts the build's long paths.
+
+```bash
+npm run build:mobile-deps        # builds shared, dm and client-core, which the app imports
+cd apps/mobile
+npm ci
+npm test                         # the app's types and tests
+npm run android                  # builds apps/mobile/dist/Monky-<version>-android.apk
+```
+
+`npm run android -- --arch=x86_64` builds for the emulator only, much faster.
+The APK is signed with the debug key, fine for testing; the release signs it
+with the key in the `MONKY_ANDROID_*` variables (see `scripts/buildAndroid.cjs`).
+In the emulator the computer is `10.0.2.2`: a test server on `--port 3917`
+shows up on the phone as `10.0.2.2:3917`. iOS only compiles on macOS; CI
+builds it for the simulator on every PR.
+
 ### Prepared QA without skipping the test target
 
 Use `npm run qa -- <scenario>` to build this branch and open **the real app**

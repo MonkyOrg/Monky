@@ -48,13 +48,22 @@ The repository is a monorepo with npm workspaces:
 |---|---|
 | `apps/client` | The Electron app — the interface, and also the host when you host from the app itself. The same renderer builds the web version (`npm run build:web`) |
 | `apps/server` | The server: WebSocket, SQLite and the [Monky CLI](/en/cli) |
+| `apps/mobile` | The Android and iOS app, in React Native (Expo). It has its own lockfile and stays outside the root workspaces |
 | `apps/light` | Native headless core under development; not the published desktop client covered by the user guides |
 | `packages/shared` | The contract between the two: protocol types, validators, limits and quality profiles |
+| `packages/client-core` | The client core, without DOM, Electron or Node: connection, sessions, server and chat state, identity and the voice transports (P2P and SFU). The desktop, the web version and the phone use the same one |
 | `packages/dm` | Friends and direct messages: the same engine on the desktop and in the web version, with crypto and storage supplied by each |
 | `packages/bot-sdk` | SDK, bot contracts, voice connection, local execution and bot CLI packaging |
 
 `packages/shared` is what stops client and server from drifting apart: both
 import the **same** types and the **same** validators.
+
+`packages/client-core` does the same between the clients. Each app hands the core
+what only it has (the log, the storage, how to sign with the identity, how to open
+a WebSocket) and the core does the rest, so a connection, chat or call rule is
+written once. A test of the package refuses any use of `window`, `document` or
+`localStorage` in it. The mobile app draws its own interface in React Native on
+top of it; Light keeps its C++ core.
 
 Light's implementation and current limitations live in its
 [own README](https://github.com/MonkyOrg/Monky/blob/main/apps/light/README.en.md).
@@ -979,8 +988,12 @@ apps/
     src/application/         business rules (services)
     src/infrastructure/      WebSocket, database, security, logs
     src/cli/                 the Monky CLI
+  mobile/
+    src/                     screens, call and platform of the mobile app
+    modules/monky-call/      call audio and background service (Kotlin/Swift)
 packages/
   shared/                    protocol, validators, limits, profiles
+  client-core/               connection, sessions, state and voice of the clients
   dm/                        friends and direct messages (desktop and web)
 ```
 

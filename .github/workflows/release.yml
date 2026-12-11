@@ -500,9 +500,84 @@ jobs:
           retention-days: 7
           path: release/monky-bot-sdk-*.tgz
 
+  # The phone app's APK, signed with the release key. Without the key in the release
+  # environment there is no APK: a debug-signed one could never be updated in place.
+  android:
+    name: Build Android APK
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.checkout_ref }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/mobile/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Read the signing key
+        id: key
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MONKY_ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ ! -f apps/mobile/scripts/buildAndroid.cjs ]; then
+            echo "::warning::No Android signing key (or no app at this ref): this release ships without an APK."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/monky-release.keystore"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies without native build scripts
+        if: steps.key.outputs.available == 'true'
+        run: |
+          npm ci --ignore-scripts
+          npm run postinstall
+          npm ci --prefix apps/mobile
+
+      - name: Build and sign the APK
+        if: steps.key.outputs.available == 'true'
+        env:
+          MONKY_VERSION: ${{ needs.version.outputs.version }}
+          MONKY_ANDROID_KEYSTORE: ${{ runner.temp }}/monky-release.keystore
+          MONKY_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.MONKY_ANDROID_KEYSTORE_PASSWORD }}
+          MONKY_ANDROID_KEY_ALIAS: ${{ secrets.MONKY_ANDROID_KEY_ALIAS }}
+          MONKY_ANDROID_KEY_PASSWORD: ${{ secrets.MONKY_ANDROID_KEY_PASSWORD }}
+        run: node apps/mobile/scripts/buildAndroid.cjs --arch=arm64-v8a,armeabi-v7a,x86_64
+
+      - name: Upload APK artifact
+        if: steps.key.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-android
+          if-no-files-found: error
+          retention-days: 7
+          path: apps/mobile/dist/Monky-*-android.apk
+
   release:
     name: Publish GitHub Release
-    needs: [version, build, cli]
+    needs: [version, build, cli, android]
     if: needs.version.outputs.release == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
@@ -588,7 +663,7 @@ jobs:
       - name: Generate checksums and sign artifacts
         run: |
           cd artifacts
-          find . -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' -o -name '*.tgz' -o -name '*.tar.xz' -o -name 'monky-native*-sources-*.json' -o -name 'monky-compatibility-*.json' \) \
+          find . -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' -o -name '*.apk' -o -name '*.tgz' -o -name '*.tar.xz' -o -name 'monky-native*-sources-*.json' -o -name 'monky-compatibility-*.json' \) \
             -exec sha256sum {} + | sort > checksums-sha256.txt
           echo "=== Checksums ==="
           cat checksums-sha256.txt
@@ -612,6 +687,7 @@ jobs:
             **Monky (aplicativo)**
             - **Windows**: instalador `.exe` (NSIS) e `.exe` portátil
             - **macOS**: `.dmg` (Intel + Apple Silicon) e `.zip`
+            - **Android**: `Monky-*-android.apk` — instale no celular (permita apps desta fonte quando o Android pedir)
 
             **Monky Server (painel do host)**
             - `Monky-Server-*` — instalador desktop para administrar o servidor pela interface gráfica
@@ -667,7 +743,7 @@ jobs:
         run: |
           cd artifacts
           shopt -s nullglob
-          FILES=( *.exe *.dmg *.zip *.tgz *.tar.xz *.blockmap latest*.yml monky-native*-sources-*.json monky-compatibility-*.json checksums-sha256.txt* )
+          FILES=( *.exe *.dmg *.zip *.apk *.tgz *.tar.xz *.blockmap latest*.yml monky-native*-sources-*.json monky-compatibility-*.json checksums-sha256.txt* )
           if [ ${#FILES[@]} -eq 0 ]; then
             echo "No artifacts to upload." >&2
             exit 1
