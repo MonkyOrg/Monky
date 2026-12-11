@@ -1,0 +1,121 @@
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { monky } from '../app/monky';
+import { useBus } from '../app/useBus';
+import { i18nEvents, t } from '../i18n';
+import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
+import { Icon, StatusDot, type IconName } from './ui';
+
+/** One round control of the call, with its state for screen readers and a reason when it cannot be used. */
+function CallControl({ icon, label, active = false, danger = false, disabled = false, onPress }: {
+  icon: IconName; label: string; active?: boolean; danger?: boolean; disabled?: boolean; onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled, selected: active }}
+      disabled={disabled}
+      hitSlop={4}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.control,
+        active && styles.controlActive,
+        danger && styles.controlDanger,
+        pressed && styles.controlPressed,
+        disabled && styles.controlDisabled,
+      ]}
+    >
+      <Icon name={icon} size={22} color={danger ? colors.textPrimary : active ? colors.dangerText : colors.textPrimary} />
+    </Pressable>
+  );
+}
+
+/**
+ * The call in progress, wherever the person is in the app: where it is, how
+ * it is going, and the microphone, sound, speaker and hang-up controls.
+ * `onOpen` takes the person to the call's server.
+ */
+export function CallBar({ onOpen }: { onOpen?: (sessionKey: string) => void }) {
+  useBus(monky.bus, ['call.changed']);
+  useBus(i18nEvents, ['language.changed']);
+  const call = monky.call;
+  if (!call) return null;
+
+  const server = call.session.stores.server;
+  const channel = server.getChannel(call.channelId);
+  const { moderation } = call;
+  const connecting = call.reconnecting || call.health === 'connecting' || call.health === 'reconnecting';
+  const status = call.reconnecting || call.health === 'reconnecting' ? t('call.reconnecting')
+    : call.health === 'connecting' ? t('call.connecting')
+      : moderation.permissionMuted ? t('call.permissionMuted')
+        : moderation.serverDeafened ? t('call.serverDeafened')
+          : moderation.serverMuted ? t('call.serverMuted')
+            : call.microphoneMissing ? t('call.listenOnly') : t('call.connected');
+  // The server's restrictions keep the switch where it is, with the reason above.
+  const micLocked = moderation.permissionMuted || moderation.serverMuted || call.microphoneMissing;
+  const speaker = call.route === 'speaker';
+
+  return (
+    <View style={styles.bar}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${channel?.name ?? ''}, ${server.serverDetails?.name ?? ''}, ${status}`}
+        disabled={!onOpen}
+        onPress={() => onOpen?.(call.session.key)}
+        style={styles.info}
+      >
+        <View style={styles.statusRow}>
+          <StatusDot tone={connecting ? 'pending' : 'online'} />
+          <Text style={[styles.status, connecting ? styles.statusPending : styles.statusOnline]} numberOfLines={1}>{status}</Text>
+        </View>
+        <Text style={styles.where} numberOfLines={1}>
+          <Icon name="volume-up" size={13} color={colors.textMuted} /> {channel?.name ?? ''} · {server.serverDetails?.name ?? ''}
+        </Text>
+      </Pressable>
+      <View style={styles.controls}>
+        <CallControl
+          icon={call.isMuted ? 'mic-off' : 'mic'}
+          label={call.switches.isMuted ? t('call.unmute') : t('call.mute')}
+          active={call.isMuted}
+          disabled={micLocked}
+          onPress={() => call.setMuted(!call.switches.isMuted)}
+        />
+        <CallControl
+          icon={call.isDeafened ? 'headset-off' : 'headset'}
+          label={call.switches.isDeafened ? t('call.undeafen') : t('call.deafen')}
+          active={call.isDeafened}
+          disabled={moderation.serverDeafened}
+          onPress={() => call.setDeafened(!call.switches.isDeafened)}
+        />
+        <CallControl
+          icon={speaker ? 'volume-up' : 'phone-in-talk'}
+          label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
+          onPress={() => call.setSpeaker(!speaker)}
+        />
+        <CallControl icon="call-end" label={t('call.leave')} danger onPress={() => monky.leaveCall()} />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
+    backgroundColor: colors.bgPanel, borderTopWidth: 1, borderTopColor: colors.borderColor,
+  },
+  info: { flex: 1, gap: 2 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  status: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: fontSize.sm },
+  statusOnline: { color: colors.success },
+  statusPending: { color: colors.warning },
+  where: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
+  controls: { flexDirection: 'row', gap: spacing.xs },
+  control: {
+    width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
+  },
+  controlActive: { backgroundColor: translucent(colors.danger, 15), borderColor: colors.danger },
+  controlDanger: { backgroundColor: colors.danger, borderColor: colors.danger },
+  controlPressed: { opacity: 0.7 },
+  controlDisabled: { opacity: 0.4 },
+});

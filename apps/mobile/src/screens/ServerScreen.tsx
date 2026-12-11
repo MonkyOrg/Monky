@@ -4,6 +4,7 @@ import { Permission, type ChannelSummary } from '@monky/shared';
 import type { MobileSession } from '../app/monky';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
+import { CallBar } from '../components/CallBar';
 import { reportError } from '../components/feedback';
 import { Avatar, Button, Icon, type IconName } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
@@ -45,8 +46,9 @@ const CHANNEL_ICONS: Record<ChannelSummary['type'], IconName> = { TEXT: 'tag', V
 export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
   const session = monky.session(route.params.key);
   const [reconnecting, setReconnecting] = useState(false);
-  useBus(monky.bus, ['sessions.changed']);
-  useBus(session?.bus, ['server.updated', 'server.roles_updated', 'participants.updated', 'chat.unread_updated', 'chat.mentions_updated']);
+  useBus(monky.bus, ['sessions.changed', 'call.changed']);
+  useBus(session?.bus, ['server.updated', 'server.roles_updated', 'participants.updated', 'participants.speaking_changed',
+    'chat.unread_updated', 'chat.mentions_updated']);
   useBus(session?.events, ['network.status']);
   useBus(i18nEvents, ['language.changed']);
 
@@ -70,6 +72,10 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
   const { server, chat, participants } = session.stores;
   const status = session.client.getStatus();
   const sections = channelSections(session);
+  const inCallHere = monky.call?.session === session ? monky.call.channelId : null;
+  const joinVoice = (channelId: string) => {
+    monky.joinVoice(session.key, channelId).catch((error: unknown) => reportError(error, t('call.joinFailed')));
+  };
   const reconnect = () => {
     setReconnecting(true);
     // A failed attempt ends the session, and this screen goes back to the server list.
@@ -105,10 +111,13 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
                 accessibilityLabel={channel.name}
                 accessibilityState={{ disabled: forum }}
                 disabled={forum}
+                accessibilityHint={channel.type === 'VOICE' && inCallHere !== channel.id ? t('server.joinVoiceHint') : undefined}
                 onPress={() => {
                   if (channel.type === 'TEXT') navigation.navigate('Chat', { key: session.key, channelId: channel.id });
+                  else if (channel.type === 'VOICE') joinVoice(channel.id);
                 }}
-                style={({ pressed }) => [styles.channel, pressed && styles.channelPressed, forum && styles.channelDisabled]}
+                style={({ pressed }) => [styles.channel, inCallHere === channel.id && styles.channelInCall, pressed && styles.channelPressed,
+                  forum && styles.channelDisabled]}
               >
                 <Icon name={CHANNEL_ICONS[channel.type]} size={20} color={unread || mention ? colors.textPrimary : colors.textMuted} />
                 <View style={styles.channelText}>
@@ -131,6 +140,7 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
           );
         }}
       />
+      <CallBar onOpen={key => { if (key !== session.key) navigation.navigate('Server', { key }); }} />
       {server.currentUser ? (
         <View style={styles.footer}>
           <Avatar name={server.currentUser.nickname} size={32} />
@@ -160,6 +170,7 @@ const styles = StyleSheet.create({
   },
   channel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.sm, borderRadius: radius.md },
   channelPressed: { backgroundColor: colors.bgCardHover },
+  channelInCall: { backgroundColor: translucent(colors.success, 15) },
   channelDisabled: { opacity: 0.6 },
   channelText: { flex: 1 },
   channelName: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },

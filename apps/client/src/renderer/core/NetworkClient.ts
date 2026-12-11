@@ -115,6 +115,8 @@ const rendererHost: ProtocolClientHost = {
     target.addEventListener('online', listener);
     return () => target.removeEventListener('online', listener);
   },
+  // Desktop and browser timers keep running, only slower, while the window is hidden.
+  onResume: () => () => {},
 };
 
 export class NetworkClient extends ProtocolClient {

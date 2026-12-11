@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["MonkyCallModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.monkycall.MonkyCallModule"]
+  }
+}

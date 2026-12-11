@@ -8,7 +8,7 @@ import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { monky } from './app/monky';
 import { useBus } from './app/useBus';
-import { Toasts } from './components/feedback';
+import { reportError, Toasts } from './components/feedback';
 import { i18nEvents, t } from './i18n';
 import type { RootStackParams } from './navigation';
 import { loadIdentity } from './platform/identity';
@@ -52,6 +52,19 @@ export default function App() {
   const [identityLoaded, setIdentityLoaded] = useState(false);
   useBus(i18nEvents, ['language.changed']);
   useBus(monky.bus, ['identity.changed']);
+
+  // A call that ends by itself, or goes on without a microphone, says so wherever the person is.
+  useEffect(() => {
+    const ended = monky.bus.on('call.ended', event => {
+      if (!event) return;
+      const reason = event.reason === 'kicked' ? t('call.kicked')
+        : event.reason === 'removed' ? t('call.removed')
+          : event.reason === 'unavailable' ? t('call.lost') : event.error ?? t('call.joinFailed');
+      reportError(null, reason);
+    });
+    const microphone = monky.bus.on('call.microphone_failed', () => reportError(null, t('call.microphoneUnavailable')));
+    return () => { ended(); microphone(); };
+  }, []);
 
   useEffect(() => {
     void loadIdentity().then(state => {

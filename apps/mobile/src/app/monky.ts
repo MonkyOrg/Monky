@@ -1,13 +1,15 @@
 import NetInfo from '@react-native-community/netinfo';
-import { createProtocolOffer, type ProtocolFeature, type ProtocolOffer } from '@monky/shared';
+import { AppState } from 'react-native';
+import { MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer } from '@monky/shared';
 import {
   ChatStore, EventBus, ParticipantManager, ProtocolClient, ServerKeyPins, ServerStore, ServerTransports, bindServerSessionState, coreText,
   sameServerAddress, serverAddressKey,
   type ChatEvents, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
-  type ServerAddress, type ServerStoreEvents, type SessionStores,
+  type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
 } from '@monky/client-core';
 import { deviceId, keyValueStorage, readJson, writeJson } from '../platform/storage';
 import { signChallenge, type IdentityState } from '../platform/identity';
+import { MobileCall, allowCallNotification, type CallEndReason } from './call/MobileCall';
 
 /**
  * What this app announces to servers: only what its screens understand. The
@@ -54,11 +56,14 @@ type StoreEvents = ServerStoreEvents & ChatEvents & ParticipantEvents;
 
 /** One connected server: its connection and the state built from it (#400). */
 export class MobileSession {
-  public readonly events = new EventBus<ProtocolClientEvents>();
+  /** The connection's events and the call's, which runs on this server's connection. */
+  public readonly events = new EventBus<ProtocolClientEvents & VoiceTransportEvents>();
   /** What the screens of this server listen to. */
   public readonly bus = new EventBus<StoreEvents>();
   public readonly stores: SessionStores;
   public readonly client: ProtocolClient;
+  /** The relays this server offered at sign-in (#425), for the calls on it. */
+  public iceServers: IceServerConfig[] | undefined;
   private readonly unbind: () => void;
 
   constructor(public readonly key: string, public readonly address: ServerAddress, app: MonkyApp) {
@@ -75,7 +80,8 @@ export class MobileSession {
     });
     // The server list shows each connection's state.
     const stopStatus = this.events.on('network.status', () => app.bus.emit('sessions.changed'));
-    this.unbind = () => { stopStatus(); stopState(); };
+    const stopIce = this.events.on('network.connected', payload => { this.iceServers = payload.iceServers; });
+    this.unbind = () => { stopStatus(); stopIce(); stopState(); };
   }
 
   public dispose(): void {
@@ -90,6 +96,12 @@ export interface MonkyAppEvents {
   'identity.changed': void;
   'servers.changed': void;
   'sessions.changed': void;
+  /** The call started, changed (mute, route, health) or ended. */
+  'call.changed': void;
+  /** The microphone could not be opened: the call goes on, listening only. */
+  'call.microphone_failed': void;
+  /** The call ended without the person hanging up; `error` says why when it failed. */
+  'call.ended': { reason: CallEndReason; error?: string };
 }
 
 /**
@@ -111,6 +123,8 @@ export class MonkyApp {
     },
   }, mobileLog);
   private viewing: { key: string; channelId: string } | null = null;
+  /** The one call of the app, on whichever server: there is one microphone (#400). */
+  public call: MobileCall | null = null;
 
   constructor() {
     const stored = readJson(SAVED_SERVERS_KEY);
@@ -185,6 +199,15 @@ export class MonkyApp {
           online = now;
         });
       },
+      // React Native stops the timers while the app is in the background; they run again on return.
+      onResume: listener => {
+        let state = AppState.currentState;
+        const subscription = AppState.addEventListener('change', next => {
+          if (next === 'active' && state !== 'active') listener();
+          state = next;
+        });
+        return () => subscription.remove();
+      },
     };
   }
 
@@ -231,9 +254,42 @@ export class MonkyApp {
     return this.connect({ address: saved, nickname: saved.nickname, password: saved.password });
   }
 
+  /** Joins a voice room, leaving the call in progress first, wherever it is. */
+  public async joinVoice(key: string, channelId: string): Promise<void> {
+    const session = this.sessions.get(key);
+    if (!session) return;
+    const current = this.call;
+    if (current?.session === session && current.channelId === channelId) return;
+    current?.leave();
+    await allowCallNotification();
+    const call = new MobileCall(session, channelId, mobileLog);
+    this.call = call;
+    call.bus.on('call.changed', () => this.bus.emit('call.changed'));
+    call.bus.on('call.microphone_failed', () => this.bus.emit('call.microphone_failed'));
+    call.bus.on('call.ended', ended => {
+      if (this.call === call) this.call = null;
+      this.bus.emit('call.changed');
+      if (ended?.reason !== 'left') this.bus.emit('call.ended', ended);
+    });
+    this.bus.emit('call.changed');
+    try {
+      await call.join();
+    } catch (error) {
+      if (call.isEnded) return;
+      if (session.client.getStatus() === 'CONNECTED') session.client.send(MessageType.VOICE_LEAVE, { channelId });
+      call.end('left');
+      throw error;
+    }
+  }
+
+  public leaveCall(): void {
+    this.call?.leave();
+  }
+
   public disconnect(key: string): void {
     const session = this.sessions.get(key);
     if (!session) return;
+    if (this.call?.session === session) this.call.leave();
     this.sessions.delete(key);
     session.dispose();
     this.bus.emit('sessions.changed');
@@ -261,6 +317,7 @@ export class MonkyApp {
 
   /** Signing out: every session ends and nothing saved for this identity remains. */
   public signOut(): void {
+    this.call?.leave();
     for (const key of [...this.sessions.keys()]) this.disconnect(key);
     this.savedServers = [];
     keyValueStorage.removeItem(NICKNAME_KEY);

@@ -136,6 +136,12 @@ export interface ProtocolClientHost {
   needsSocketNudge(host: string): boolean;
   /** Calls `listener` when the device gets its network back. */
   onOnline(listener: () => void): () => void;
+  /**
+   * Calls `listener` when the app's timers run again after being paused, before
+   * the overdue ones fire: a phone app back in the foreground. Where timers never
+   * pause for long, it never calls.
+   */
+  onResume(listener: () => void): () => void;
 }
 
 interface PendingAuthRequest {
@@ -202,10 +208,12 @@ export class ProtocolClient {
   private heartbeatInterval: ReturnType<typeof setInterval> | null = null;
   private lastPongAt: number = 0;
   private readonly stopWatchingNetwork: () => void;
+  private readonly stopWatchingResume: () => void;
 
   constructor(protected readonly host: ProtocolClientHost) {
     // One client per server (#400): the listener goes with `dispose`, or it would pin every client ever opened.
     this.stopWatchingNetwork = host.onOnline(() => this.reconnectNow());
+    this.stopWatchingResume = host.onResume(() => this.heartbeatResumed());
   }
 
   /**
@@ -221,6 +229,7 @@ export class ProtocolClient {
     this.emitScoped('network.disposed');
     this.eventListeners.clear();
     this.stopWatchingNetwork();
+    this.stopWatchingResume();
   }
 
   /** Whether this client ever signed in to its server, even if it is down now. */
@@ -884,6 +893,19 @@ export class ProtocolClient {
         this.ws.send(JSON.stringify({ type: MessageType.PING, payload: { timestamp: Date.now() } }));
       } catch {}
     }, ProtocolClient.HEARTBEAT_INTERVAL_MS);
+  }
+
+  /**
+   * The app's timers ran again after a pause (a phone back from the background,
+   * a permission dialog closed). No ping went out meanwhile, so the silence says
+   * nothing about the socket: it gets a ping now and a whole window to answer it.
+   */
+  private heartbeatResumed(): void {
+    if (!this.heartbeatInterval || !this.ws || this.ws.readyState !== SOCKET_OPEN) return;
+    this.lastPongAt = Date.now();
+    try {
+      this.ws.send(JSON.stringify({ type: MessageType.PING, payload: { timestamp: Date.now() } }));
+    } catch {}
   }
 
   private stopHeartbeat(): void {

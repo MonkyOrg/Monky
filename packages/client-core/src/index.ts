@@ -26,6 +26,7 @@ export * from './chat/attachments';
 export * from './chat/messageRules';
 export * from './voice/env';
 export * from './voice/callRules';
+export * from './voice/localVoice';
 export * from './voice/remoteMedia';
 export * from './voice/RemoteVadMonitor';
 export * from './voice/VoiceTransport';

@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { monky, type MobileSession, type SavedServer } from '../app/monky';
 import { useBus } from '../app/useBus';
+import { CallBar } from '../components/CallBar';
 import { reportError } from '../components/feedback';
 import { Button, Icon, StatusDot } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
@@ -100,6 +101,7 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
           );
         }}
       />
+      <CallBar onOpen={key => navigation.navigate('Server', { key })} />
       <View style={styles.footer}>
         <Button label={t('home.add')} icon="add" onPress={() => navigation.navigate('AddServer')} />
       </View>

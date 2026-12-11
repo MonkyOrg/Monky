@@ -19,11 +19,12 @@ function fixture(context: TestContext, overrides: Partial<ProtocolClientHost> = 
     onmessage: ((event: { data: string }) => void) | null = null;
     onerror: ((event: unknown) => void) | null = null;
     sent: Sent[] = [];
+    answersPings = true;
     constructor(readonly url: string) { sockets.push(this); }
     send(data: string) {
       const message: Sent = JSON.parse(data);
       this.sent.push(message);
-      if (message.type === MessageType.PING) this.receive({ type: MessageType.PONG, payload: {} });
+      if (message.type === MessageType.PING && this.answersPings) this.receive({ type: MessageType.PONG, payload: {} });
     }
     open() { this.readyState = 1; this.onopen?.(); }
     close() { this.readyState = 3; }
@@ -45,6 +46,7 @@ function fixture(context: TestContext, overrides: Partial<ProtocolClientHost> = 
   const pinned: Array<[ServerAddress, string]> = [];
   const signed: Array<ServerChallengeBinding | undefined> = [];
   const routed: string[] = [];
+  const resumed: Array<() => void> = [];
   const bus = new EventBus<ProtocolClientEvents>();
   const host: ProtocolClientHost = {
     log: silentLogger,
@@ -66,6 +68,7 @@ function fixture(context: TestContext, overrides: Partial<ProtocolClientHost> = 
     createSocket: url => new WebSocket(url),
     needsSocketNudge: () => false,
     onOnline: () => () => {},
+    onResume: listener => { resumed.push(listener); return () => {}; },
     ...overrides,
   };
   const client = new ProtocolClient(host);
@@ -75,7 +78,7 @@ function fixture(context: TestContext, overrides: Partial<ProtocolClientHost> = 
     assert.ok(socket);
     return socket;
   };
-  return { client, host, sockets, last, pinned, signed, routed, bus };
+  return { client, host, sockets, last, pinned, signed, routed, bus, resume: () => resumed.forEach(listener => listener()) };
 }
 
 const identity = { clientId: 'client', publicKey: 'public-key' };
@@ -152,4 +155,24 @@ test('a cancelled request rejects as an AbortError on every runtime', async cont
   const request = f.client.sendRequest(MessageType.CHAT_LOAD_HISTORY, { channelId: 'general' }, 'history-1');
   assert.equal(f.client.cancelRequest('history-1'), true);
   await assert.rejects(request, (error: unknown) => isAbortError(error));
+});
+
+test('back from a pause, as a phone from the background, the heartbeat pings again instead of dropping the socket', async context => {
+  const f = fixture(context);
+  const pending = f.client.connect('example.org', 3000, identity, 'Phone');
+  f.last().open();
+  f.last().receive({ type: MessageType.AUTH_SUCCESS, requestId: f.last().authRequest().requestId, payload: {} });
+  await pending;
+  // A minute passed with no timer running, as React Native does with a paused activity: the
+  // last answer is that old when the app comes back and the overdue tick finally runs.
+  f.client['lastPongAt'] -= 60_000;
+  const pings = f.last().sent.filter(message => message.type === MessageType.PING).length;
+  f.resume();
+  assert.equal(f.last().sent.filter(message => message.type === MessageType.PING).length, pings + 1);
+  context.mock.timers.tick(5_000);
+  assert.equal(f.client.getStatus(), 'CONNECTED');
+  // A socket that then stays silent is still retired.
+  f.last().answersPings = false;
+  context.mock.timers.tick(15_000);
+  assert.equal(f.client.getStatus(), 'RECONNECTING');
 });
