@@ -140,7 +140,7 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
           );
         }}
       />
-      <CallBar onOpen={key => { if (key !== session.key) navigation.navigate('Server', { key }); }} />
+      <CallBar onOpen={() => navigation.navigate('Call')} />
       {server.currentUser ? (
         <View style={styles.footer}>
           <Avatar name={server.currentUser.nickname} size={32} />

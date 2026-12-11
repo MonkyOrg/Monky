@@ -95,5 +95,13 @@ export const coreTextsEn: CoreTextMap = {
   'secret.passwordMissing': 'Enter a password.',
   'secret.passwordTooCommon': 'This password is common or easy to guess. Choose another one.',
   'secret.passwordTooShort': 'The password needs at least {min} characters.',
+  'upload.cancelled': 'Upload cancelled',
+  'upload.failed': 'Failed to upload the file',
+  'upload.networkFailed': 'Network error while uploading the file',
+  'upload.noConnection': 'No connection to the server',
+  'upload.storageFull': 'Server storage is full',
+  'upload.tokenExpired': 'Upload authorization expired, please try again',
+  'upload.tokenFailed': 'Could not obtain upload authorization',
+  'upload.tooLarge': 'File is larger than the server limit',
   'voiceReconnect.expired': 'This reconnection is no longer valid. The call or voice mode changed, or the reconnection request expired.',
 };

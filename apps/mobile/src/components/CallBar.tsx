@@ -33,9 +33,9 @@ function CallControl({ icon, label, active = false, danger = false, disabled = f
 /**
  * The call in progress, wherever the person is in the app: where it is, how
  * it is going, and the microphone, sound, speaker and hang-up controls.
- * `onOpen` takes the person to the call's server.
+ * `onOpen` takes the person to the call screen.
  */
-export function CallBar({ onOpen }: { onOpen?: (sessionKey: string) => void }) {
+export function CallBar({ onOpen }: { onOpen?: () => void }) {
   useBus(monky.bus, ['call.changed']);
   useBus(i18nEvents, ['language.changed']);
   const call = monky.call;
@@ -61,7 +61,7 @@ export function CallBar({ onOpen }: { onOpen?: (sessionKey: string) => void }) {
         accessibilityRole="button"
         accessibilityLabel={`${channel?.name ?? ''}, ${server.serverDetails?.name ?? ''}, ${status}`}
         disabled={!onOpen}
-        onPress={() => onOpen?.(call.session.key)}
+        onPress={() => onOpen?.()}
         style={styles.info}
       >
         <View style={styles.statusRow}>

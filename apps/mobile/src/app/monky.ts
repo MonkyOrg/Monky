@@ -9,6 +9,7 @@ import {
 } from '@monky/client-core';
 import { deviceId, keyValueStorage, readJson, writeJson } from '../platform/storage';
 import { signChallenge, type IdentityState } from '../platform/identity';
+import { t } from '../i18n';
 import { MobileCall, allowCallNotification, type CallEndReason } from './call/MobileCall';
 
 /**
@@ -82,6 +83,28 @@ export class MobileSession {
     const stopStatus = this.events.on('network.status', () => app.bus.emit('sessions.changed'));
     const stopIce = this.events.on('network.connected', payload => { this.iceServers = payload.iceServers; });
     this.unbind = () => { stopStatus(); stopIce(); stopState(); };
+  }
+
+  /**
+   * Resolves once the connection is up. Android cuts the network of an app left in
+   * the background (a file picker on top is enough), so a phone that comes back
+   * reconnects first; what it was about to send waits for that.
+   */
+  public connected(timeoutMs = 15_000): Promise<void> {
+    if (this.client.getStatus() === 'CONNECTED') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const finish = (error?: Error) => {
+        clearTimeout(timer);
+        stop();
+        if (error) reject(error);
+        else resolve();
+      };
+      const timer = setTimeout(() => finish(new Error(t('server.offline'))), timeoutMs);
+      const stop = this.events.on('network.status', status => {
+        if (status === 'CONNECTED') finish();
+        else if (status === 'DISCONNECTED') finish(new Error(t('server.offline')));
+      });
+    });
   }
 
   public dispose(): void {

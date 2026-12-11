@@ -13,6 +13,7 @@ import { i18nEvents, t } from './i18n';
 import type { RootStackParams } from './navigation';
 import { loadIdentity } from './platform/identity';
 import { AddServerScreen } from './screens/AddServerScreen';
+import { CallScreen } from './screens/CallScreen';
 import { ChatScreen } from './screens/ChatScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ImportIdentityScreen } from './screens/ImportIdentityScreen';
@@ -106,6 +107,7 @@ export default function App() {
           <Stack.Screen name="Server" component={ServerScreen} />
           <Stack.Screen name="Chat" component={ChatScreen} />
           <Stack.Screen name="Members" component={MembersScreen} options={{ title: t('members.title') }} />
+          <Stack.Screen name="Call" component={CallScreen} options={{ title: t('call.title') }} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />
         </Stack.Navigator>
       </NavigationContainer>

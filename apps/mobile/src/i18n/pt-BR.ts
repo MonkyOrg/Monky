@@ -67,6 +67,10 @@ export const ptBR = {
   'server.voiceEmpty': 'Ninguém na sala',
   'server.forumUnavailable': 'Por enquanto, fóruns abrem só no computador.',
 
+  'chat.attach': 'Anexar arquivo',
+  'chat.attachDenied': 'Você não tem permissão para enviar arquivos neste canal.',
+  'chat.uploading': 'Enviando arquivo: {percent}%',
+  'chat.uploadFailed': 'Não foi possível enviar o arquivo.',
   'chat.placeholder': 'Conversar em #{channel}',
   'chat.send': 'Enviar',
   'chat.empty': 'Nenhuma mensagem ainda. Diga oi!',
@@ -83,6 +87,12 @@ export const ptBR = {
   'chat.bot': 'BOT',
   'chat.tooLong': 'A mensagem passa do limite de {limit} caracteres.',
 
+  'call.cameraUnavailable': 'Não foi possível abrir a câmera. Permita a câmera nas configurações do aparelho.',
+  'call.cameraOn': 'Ligar câmera',
+  'call.cameraOff': 'Desligar câmera',
+  'call.flipCamera': 'Virar câmera',
+  'call.title': 'Chamada',
+  'call.you': 'Você',
   'call.connecting': 'Conectando à chamada…',
   'call.connected': 'Na chamada',
   'call.reconnecting': 'Reconectando a chamada…',

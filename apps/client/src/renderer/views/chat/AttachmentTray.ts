@@ -1,5 +1,5 @@
 import type { AttachmentMeta } from '@monky/shared';
-import type { UploadHandle } from '../../core/AttachmentUploader';
+import type { UploadHandle } from '@monky/client-core';
 import { getLanguage, t } from '../../i18n';
 import { formatBytes } from '../../utils/attachment';
 import { errorMessage, reportError } from '../../utils/feedback';

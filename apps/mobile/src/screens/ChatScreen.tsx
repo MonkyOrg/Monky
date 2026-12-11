@@ -7,7 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   LIMITS, MessageType, Permission, getMessageText, messageLengthLimitFor, type AttachmentMeta, type ChatMessage,
 } from '@monky/shared';
-import { canDeleteMessage, fitsChatPacket, queueChatMessage, randomId, resolveAttachmentUrl, transmitChatMessage } from '@monky/client-core';
+import {
+  canDeleteMessage, fitsChatPacket, queueChatMessage, randomId, resolveAttachmentUrl, transmitChatMessage, uploadAttachment,
+} from '@monky/client-core';
+import * as DocumentPicker from 'expo-document-picker';
 import { monky, type MobileSession } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
@@ -97,6 +100,8 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   const keyboard = useKeyboardVisible();
   const [draft, setDraft] = useState(() => session?.stores.chat.getDraft(channelId) ?? '');
   const [loading, setLoading] = useState(true);
+  /** Progress of the file being sent, from 0 to 1; null when none is. */
+  const [uploading, setUploading] = useState<number | null>(null);
   useBus(session?.bus, ['chat.message_added', 'chat.message_updated', 'chat.reactions_updated', 'chat.history_loaded',
     'chat.cleared', 'server.updated', 'server.roles_updated']);
   useBus(session?.events, ['network.status']);
@@ -141,26 +146,55 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   // Newest first, for the inverted list; the store keeps them oldest first.
   const messages = [...chat.getMessages(channelId)].reverse();
 
-  const send = () => {
+  const canAttach = canSend && server.hasPermission(Permission.ATTACH_FILES, channelId);
+
+  /** Sends the draft, with the files already uploaded for it; false when it could not go. */
+  const sendMessage = (attachmentIds: string[] = []): boolean => {
     const content = draft.trim();
-    if (!content || !canSend) return;
+    if ((!content && !attachmentIds.length) || !canSend) return false;
     if (content.length > limit) {
       reportError(null, t('chat.tooLong', { limit }));
-      return;
+      return false;
     }
     const delivery = server.serverDetails?.protocol?.features.includes('chat-delivery');
-    const payload = { channelId, content, ...(delivery ? { clientMessageId: randomId() } : {}) };
+    const payload = {
+      channelId, content, ...(attachmentIds.length ? { attachmentIds } : {}), ...(delivery ? { clientMessageId: randomId() } : {}),
+    };
     if (!fitsChatPacket(payload)) {
       reportError(null, t('chat.messagePacketTooLarge'));
-      return;
+      return false;
     }
     try {
       if (delivery) queueChatMessage({ client: session.client, server, chat }, payload);
       else session.client.send(MessageType.CHAT_SEND, payload);
       setDraft('');
       chat.clearDraft(channelId);
+      return true;
     } catch (error) {
       reportError(error, t('chat.deliveryFailed'));
+      return false;
+    }
+  };
+
+  /** A file from the phone, uploaded to the server and sent with whatever is typed. */
+  const attach = async () => {
+    if (!canAttach) {
+      reportError(null, t('chat.attachDenied'));
+      return;
+    }
+    const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
+    const asset = picked.canceled ? undefined : picked.assets[0];
+    if (!asset) return;
+    setUploading(0);
+    try {
+      const body = await (await fetch(asset.uri)).blob();
+      await session.connected();
+      const meta = await uploadAttachment(session.client, channelId, { body, name: asset.name }, setUploading).promise;
+      sendMessage([meta.id]);
+    } catch (error) {
+      reportError(error, t('chat.uploadFailed'));
+    } finally {
+      setUploading(null);
     }
   };
 
@@ -197,6 +231,18 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
       <View style={[styles.composer, { paddingBottom: keyboard ? spacing.sm : Math.max(insets.bottom, spacing.sm) }]}>
         {canSend ? (
           <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={uploading === null ? t('chat.attach') : t('chat.uploading', { percent: Math.round(uploading * 100) })}
+              accessibilityState={{ disabled: !canAttach || uploading !== null, busy: uploading !== null }}
+              disabled={uploading !== null}
+              onPress={() => void attach()}
+              style={({ pressed }) => [styles.attach, !canAttach && styles.sendDisabled, pressed && styles.sendPressed]}
+            >
+              {uploading === null
+                ? <Icon name="attach-file" size={22} color={colors.textSecondary} />
+                : <Text style={styles.progress}>{Math.round(uploading * 100)}%</Text>}
+            </Pressable>
             <TextInput
               style={styles.input}
               value={draft}
@@ -207,7 +253,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
               multiline
               accessibilityLabel={t('chat.placeholder', { channel: channel.name })}
             />
-            <Pressable accessibilityRole="button" accessibilityLabel={t('chat.send')} disabled={!draft.trim()} onPress={send}
+            <Pressable accessibilityRole="button" accessibilityLabel={t('chat.send')} disabled={!draft.trim()} onPress={() => sendMessage()}
               style={({ pressed }) => [styles.send, !draft.trim() && styles.sendDisabled, pressed && styles.sendPressed]}>
               <Icon name="send" size={20} color={colors.textPrimary} />
             </Pressable>
@@ -222,6 +268,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   list: { paddingVertical: spacing.sm, flexGrow: 1 },
   center: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl },
+  attach: { width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  progress: { fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.accentPrimary },
   empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl, transform: [{ scaleY: -1 }] },
   message: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   messagePressed: { backgroundColor: colors.bgCardHover },

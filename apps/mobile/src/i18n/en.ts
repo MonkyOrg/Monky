@@ -64,6 +64,10 @@ export const en: TranslationMap = {
   'server.voiceEmpty': 'Nobody in the room',
   'server.forumUnavailable': 'For now, forums open only on the computer.',
 
+  'chat.attach': 'Attach a file',
+  'chat.attachDenied': 'You do not have permission to send files in this channel.',
+  'chat.uploading': 'Sending file: {percent}%',
+  'chat.uploadFailed': 'Could not send the file.',
   'chat.placeholder': 'Message #{channel}',
   'chat.send': 'Send',
   'chat.empty': 'No messages yet. Say hi!',
@@ -80,6 +84,12 @@ export const en: TranslationMap = {
   'chat.bot': 'BOT',
   'chat.tooLong': 'The message is over the {limit} character limit.',
 
+  'call.cameraUnavailable': 'Could not open the camera. Allow the camera in the device settings.',
+  'call.cameraOn': 'Turn camera on',
+  'call.cameraOff': 'Turn camera off',
+  'call.flipCamera': 'Flip camera',
+  'call.title': 'Call',
+  'call.you': 'You',
   'call.connecting': 'Joining the call…',
   'call.connected': 'In the call',
   'call.reconnecting': 'Reconnecting the call…',

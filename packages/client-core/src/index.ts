@@ -23,6 +23,7 @@ export * from './session/sessionState';
 export * from './chat/delivery';
 export * from './connection/ServerKeyPins';
 export * from './chat/attachments';
+export * from './chat/attachmentUpload';
 export * from './chat/messageRules';
 export * from './voice/env';
 export * from './voice/callRules';

@@ -94,5 +94,13 @@ export const coreTextsPtBR = {
   'secret.passwordMissing': 'Informe uma senha.',
   'secret.passwordTooCommon': 'Essa senha é comum ou fácil de adivinhar. Escolha outra.',
   'secret.passwordTooShort': 'A senha precisa ter pelo menos {min} caracteres.',
+  'upload.cancelled': 'Upload cancelado',
+  'upload.failed': 'Falha ao enviar o arquivo',
+  'upload.networkFailed': 'Falha de rede ao enviar o arquivo',
+  'upload.noConnection': 'Sem conexão com o servidor',
+  'upload.storageFull': 'Armazenamento do servidor cheio',
+  'upload.tokenExpired': 'Autorização de upload expirada, tente novamente',
+  'upload.tokenFailed': 'Não foi possível obter autorização de upload',
+  'upload.tooLarge': 'Arquivo maior que o limite permitido pelo servidor',
   'voiceReconnect.expired': 'Esta reconexão não é mais válida. A chamada ou o modo de voz mudou, ou o pedido de reconexão expirou.',
 } as const;

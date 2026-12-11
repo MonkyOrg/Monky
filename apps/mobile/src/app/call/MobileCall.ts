@@ -49,6 +49,11 @@ export class MobileCall {
   /** The microphone could not be opened, or ended: the call goes on listening only. */
   public microphoneMissing = false;
   public route: CallRoute = 'speaker';
+  /** The camera the call publishes, and which side of the phone it films. */
+  public camera: MediaStreamTrack | null = null;
+  public facing: 'user' | 'environment' = 'user';
+  /** Bumped by every camera change: a slow start that a newer change overtook is dropped. */
+  private cameraRevision = 0;
 
   private microphone: MediaStreamTrack | null = null;
   /** The transport the admitted call runs on; the server's setting may already say otherwise. */
@@ -79,7 +84,7 @@ export class MobileCall {
       channelId: () => this.ended ? null : this.channelId,
       isPeerInCall: peer => isPeerInCall(participants(), this.ended ? null : this.channelId, peer),
       microphone: () => this.microphone,
-      camera: () => null,
+      camera: () => this.camera,
       media: this.media,
       applyQuality: () => { void this.p2p.applyQuality(quality.preset, quality.profile, () => !this.ended); },
       linkConnected: () => {},
@@ -94,11 +99,11 @@ export class MobileCall {
       isSuspended: () => this.suspended,
       participants,
       microphone: () => this.microphone,
-      camera: () => null,
+      camera: () => this.camera,
       media: this.media,
       rosterChanged: () => {},
       microphoneEnded: track => this.microphoneEnded(track),
-      cameraFailed: () => {},
+      cameraFailed: track => { if (this.camera === track) void this.setCamera(false); },
       applyQuality: () => this.sfu.applyQuality(quality.preset, quality.profile, () => !this.ended),
       mediaFlowing: () => {},
       voice: {
@@ -187,6 +192,8 @@ export class MobileCall {
     if (joined.voiceState.isMuted !== this.switches.isMuted || joined.voiceState.isDeafened !== this.switches.isDeafened) {
       client.send(MessageType.VOICE_STATE_UPDATE, { isMuted: this.switches.isMuted, isDeafened: this.switches.isDeafened });
     }
+    // A camera kept through a re-admission is published again by the transports; the room is told.
+    if (this.camera) this.announceCamera(true);
     this.p2p.setIceServers(this.session.iceServers);
     // The microphone first: Android only keeps a call alive in the background once it is granted.
     if (!this.microphone) await this.openMicrophone();
@@ -283,6 +290,73 @@ export class MobileCall {
     }
   }
 
+  /**
+   * Turns the camera on or off. Both transports publish whatever `camera` holds
+   * when they link up, so a re-admission brings it back by itself.
+   */
+  public async setCamera(on: boolean): Promise<void> {
+    const revision = ++this.cameraRevision;
+    const ensureCurrent = () => {
+      if (revision !== this.cameraRevision || this.ended) throw new DOMException('Camera change was overtaken', 'AbortError');
+    };
+    const previous = this.camera;
+    if (!on) {
+      this.camera = null;
+      this.announceCamera(false);
+      previous?.stop();
+      if (!this.suspended) {
+        this.sfu.closeCamera();
+        if (this.transport === 'p2p') await this.p2p.setCamera(null, () => {});
+      }
+      return;
+    }
+    if (previous) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false, video: { facingMode: this.facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } },
+    });
+    const track = stream.getVideoTracks()[0];
+    if (!track) throw new Error(t('call.cameraUnavailable'));
+    try {
+      ensureCurrent();
+    } catch (error) {
+      track.stop();
+      throw error;
+    }
+    this.camera = track;
+    this.announceCamera(true);
+    if (this.suspended) return;
+    try {
+      if (this.transport === 'sfu') await this.sfu.setCamera(track, ensureCurrent);
+      else await this.p2p.setCamera(track, ensureCurrent);
+    } catch (error) {
+      if (this.camera === track) {
+        this.camera = null;
+        this.announceCamera(false);
+        await this.sfu.detachCamera(track);
+        await this.p2p.detachCamera(track);
+        track.stop();
+      }
+      throw error;
+    }
+  }
+
+  /** Films with the other side of the phone; the published track keeps going. */
+  public async flipCamera(): Promise<void> {
+    const facing = this.facing === 'user' ? 'environment' : 'user';
+    if (this.camera) await this.camera.applyConstraints({ facingMode: facing });
+    this.update(() => { this.facing = facing; });
+  }
+
+  private announceCamera(on: boolean): void {
+    this.update(() => {});
+    const me = this.me();
+    const state = me ? this.session.stores.participants.get(me.sessionId)?.voiceState : undefined;
+    if (state) this.session.stores.participants.updateVoiceState({ ...state, isCameraOn: on });
+    if (this.session.client.getStatus() === 'CONNECTED' && !this.suspended) {
+      this.session.client.send(MessageType.VOICE_STATE_UPDATE, { isCameraOn: on });
+    }
+  }
+
   public setSpeaker(on: boolean): void {
     MonkyCall.setSpeaker(on);
     this.update(() => { this.route = MonkyCall.route(); });
@@ -308,6 +382,9 @@ export class MobileCall {
     this.suspendMedia();
     this.microphone?.stop();
     this.microphone = null;
+    this.cameraRevision++;
+    this.camera?.stop();
+    this.camera = null;
     MonkyCall.stop();
     releaseCallKeepAlive();
     this.bus.emit('call.ended', { reason, ...(error ? { error } : {}) });
