@@ -1,7 +1,7 @@
 import { clientLog } from './ClientLogService';
 import { connectionStore } from '../stores/connectionStore';
 import { settingsStore } from '../stores/settingsStore';
-import { RECENT_EMOJIS_KEY } from '../emoji/recentEmojis';
+import { RECENT_EMOJIS_KEY } from '@monky/client-core';
 import { COMMAND_USAGE_STORAGE_KEY } from '@monky/client-core';
 import { UPDATE_CALL_STORAGE_KEY } from './updateCallNote';
 

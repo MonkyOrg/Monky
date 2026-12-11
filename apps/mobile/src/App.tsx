@@ -25,6 +25,7 @@ import { MembersScreen } from './screens/MembersScreen';
 import { NicknameScreen } from './screens/NicknameScreen';
 import { ServerScreen } from './screens/ServerScreen';
 import { ScreenScreen } from './screens/ScreenScreen';
+import { SearchScreen } from './screens/SearchScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { colors, fonts } from './theme';
@@ -69,7 +70,10 @@ export default function App() {
       reportError(null, reason);
     });
     const microphone = monky.bus.on('call.microphone_failed', () => reportError(null, t('call.microphoneUnavailable')));
-    return () => { ended(); microphone(); };
+    const started = monky.bus.on('community.event_started', notice => {
+      if (notice) reportSuccess(t('community.started', { event: notice.title, server: notice.serverName }));
+    });
+    return () => { ended(); microphone(); started(); };
   }, []);
 
   useEffect(() => {
@@ -139,6 +143,7 @@ export default function App() {
           <Stack.Screen name="AddServer" component={AddServerScreen} options={{ title: t('addServer.title'), presentation: 'modal' }} />
           <Stack.Screen name="Server" component={ServerScreen} />
           <Stack.Screen name="Chat" component={ChatScreen} />
+          <Stack.Screen name="Search" component={SearchScreen} options={{ title: t('messageSearch.title') }} />
           <Stack.Screen name="Members" component={MembersScreen} options={{ title: t('members.title') }} />
           <Stack.Screen name="Call" component={CallScreen} options={{ title: t('call.title') }} />
           <Stack.Screen name="Screen" component={ScreenScreen} />

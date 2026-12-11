@@ -7,7 +7,7 @@ import { ConnectionStore, connectionStore, type SavedServer } from '../src/rende
 import { applyBackup } from '../src/renderer/utils/backup';
 import { sortFavoritesFirst } from '../src/renderer/utils/favoriteOrder';
 import { favoriteMotionOffset } from '../src/renderer/utils/favoriteMotion';
-import { matchesSearch } from '../src/renderer/utils/search';
+import { matchesSearch } from '@monky/client-core';
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();

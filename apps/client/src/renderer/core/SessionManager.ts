@@ -1,5 +1,5 @@
 import { MessageType, serverAcceptsActivity, type CustomStatus, type UserActivity } from '@monky/shared';
-import { CommunityFeed } from './CommunityFeed';
+import { createCommunityFeed, type CommunityFeed } from './CommunityFeed';
 import { settingsStore } from '../stores/settingsStore';
 import { BotScreenStore, setActiveBotScreenStore } from '../stores/botScreenStore';
 import { appEvents } from './EventBus';
@@ -294,7 +294,7 @@ export class SessionManager {
       botScreenStore: new BotScreenStore(key),
       participants,
       localExecution,
-      community: new CommunityFeed(client, server),
+      community: createCommunityFeed(client, server),
       host,
       port,
       nickname,

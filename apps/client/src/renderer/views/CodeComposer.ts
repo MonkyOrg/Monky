@@ -1,4 +1,4 @@
-import { CODE_LANGUAGE_OPTIONS, codeLineNumbers, highlightCode, resolveCodeLanguage } from '../utils/codeHighlight';
+import { CODE_LANGUAGE_OPTIONS, codeLineNumbers, highlightCode, resolveCodeLanguage } from '@monky/client-core';
 import { escapeHtml } from '../utils/html';
 import { indentCodeInput } from './CodeBlockModal';
 import { t } from '../i18n';

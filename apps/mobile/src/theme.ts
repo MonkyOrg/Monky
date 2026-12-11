@@ -25,6 +25,14 @@ export const colors = {
   dangerHover: '#d83a3e',
   dangerText: '#ff7b72',
   warning: '#f0b232',
+  // Highlighted code, as the desktop colors it (.hljs-* in theme.css).
+  codeComment: '#7d8590',
+  codeKeyword: '#ff7b72',
+  codeString: '#a5d6ff',
+  codeNumber: '#ffa657',
+  codeTitle: '#d2a8ff',
+  codeAttribute: '#79c0ff',
+  codeDeletion: '#ffa198',
 } as const;
 
 /** `color-mix(in srgb, <color> <percent>, transparent)`, as the desktop derives translucent tones. */
@@ -37,8 +45,8 @@ export const radius = { sm: 4, md: 8, lg: 12, xl: 16, sheet: 24, full: 9999 } as
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 
-/** The desktop's type scale: text from 11 to 13, titles 16 (pages) and 18 (dialogs). */
-export const fontSize = { xs: 11, sm: 12, md: 13, lg: 14, title: 16, heading: 18 } as const;
+/** The desktop's type scale: text from 11 to 13, titles 16 (pages) and 18 (dialogs), the largest chat heading 20. */
+export const fontSize = { xs: 11, sm: 12, md: 13, lg: 14, title: 16, heading: 18, display: 20 } as const;
 
 export const fonts = {
   regular: 'Inter_400Regular',

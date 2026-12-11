@@ -86,6 +86,11 @@ export const ptBR = {
   'chat.actionFailed': 'Não foi possível concluir. Tente de novo.',
   'chat.bot': 'BOT',
   'chat.tooLong': 'A mensagem passa do limite de {limit} caracteres.',
+  'chat.attachGallery': 'Foto ou vídeo da galeria',
+  'chat.attachCamera': 'Tirar foto',
+  'chat.composerBlocksKept': 'Mais {count} bloco(s) feitos no computador seguem junto com a mensagem.',
+  'media.photosDenied': 'O Monky não tem acesso às suas fotos. Libere nas configurações do sistema.',
+  'media.cameraDenied': 'O Monky não tem acesso à câmera. Libere nas configurações do sistema.',
 
   'call.cameraUnavailable': 'Não foi possível abrir a câmera. Permita a câmera nas configurações do aparelho.',
   'call.cameraOn': 'Ligar câmera',

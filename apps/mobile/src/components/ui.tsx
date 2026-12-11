@@ -2,7 +2,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { useHeaderHeight } from '@react-navigation/elements';
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
-  ActivityIndicator, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Image, Keyboard, KeyboardAvoidingView, Pressable, StyleSheet, Switch, Text, TextInput, View,
   type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
@@ -123,6 +123,20 @@ export function Card({ title, description, children, onPress }: { title: string;
   );
 }
 
+/** A switch in the app's colors, for one option of a card; never a checkbox. */
+export function Toggle({ value, onChange, label, disabled = false }: { value: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <Switch
+      value={value}
+      onValueChange={onChange}
+      disabled={disabled}
+      accessibilityLabel={label}
+      trackColor={{ false: colors.bgActive, true: translucent(colors.accentPrimary, 60) }}
+      thumbColor={value ? colors.accentPrimary : colors.textSecondary}
+    />
+  );
+}
+
 /** Mutually exclusive options as selectable cards, never radio buttons. */
 export function ChoiceCards<T extends string>({ value, options, onChange }: {
   value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void;
@@ -149,9 +163,38 @@ export function ChoiceCards<T extends string>({ value, options, onChange }: {
   );
 }
 
-/** The person's picture, or the first letter of their name on the accent tone. */
-export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
+/** A short exclusive choice as selectable pills in a row (order, a filter's mode); never radio buttons. */
+export function PillChoices<T extends string>({ value, options, onChange, label }: {
+  value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void; label: string;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.pills}>
+      {options.map(option => {
+        const selected = option.value === value;
+        return (
+          <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ selected }}
+            onPress={() => onChange(option.value)} style={({ pressed }) => [styles.pill, selected && styles.choiceSelected, pressed && styles.cardPressed]}>
+            <Text style={[styles.pillText, selected && styles.choiceTextSelected]}>{option.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * The person's picture, or the first letter of their name on the accent tone when there is none, it fails
+ * to load, or it is an SVG placeholder (which the phone does not draw).
+ */
+export function Avatar({ name, size = 36, uri }: { name: string; size?: number; uri?: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null);
   const letter = Array.from(name.trim())[0]?.toUpperCase() ?? '?';
+  if (uri && failed !== uri && !uri.startsWith('data:image/svg')) {
+    return (
+      <Image source={{ uri }} onError={() => setFailed(uri)} accessibilityIgnoresInvertColors
+        style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]} />
+    );
+  }
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
       <Text style={[styles.avatarText, { fontSize: size * 0.42 }]}>{letter}</Text>
@@ -201,6 +244,12 @@ export const styles = StyleSheet.create({
   choiceSelected: { borderColor: colors.accentPrimary, backgroundColor: translucent(colors.accentPrimary, 15) },
   choiceText: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
   choiceTextSelected: { color: colors.textPrimary },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  pill: {
+    minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.full,
+    borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
+  },
+  pillText: { fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textSecondary },
   avatar: { backgroundColor: colors.accentPrimary, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: fonts.semibold, color: colors.textPrimary },
   dot: { width: 8, height: 8, borderRadius: radius.full },

@@ -1,12 +1,11 @@
 import { StickerEntry } from '@monky/shared';
-import { EMOJI_CATALOG, EmojiGroupId } from '../emoji/emojiCatalog';
+import { EMOJI_CATALOG, EMOJI_GROUP_ICONS, normalizeSearchString, searchEmojis, type EmojiGroupId } from '@monky/client-core';
 import { recentEmojis } from '../emoji/recentEmojis';
 import { stickerService } from '../core/StickerService';
 import { settingsStore } from '../stores/settingsStore';
 import { t, tCount, TranslationKey } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { animateEnter, ownSurface, positionAnchoredSurface, removeWithMotion } from '../utils/surfaceMotion';
-import { normalizeSearchString } from '../utils/search';
 import { scrollWithin, smoothScrollTo } from '../utils/scroll';
 import { requestIdle } from '../utils/idleCallback';
 import { platformSupports } from '../platform/capabilities';
@@ -30,19 +29,6 @@ export interface EmojiPickerOptions {
   floating?: boolean;
 }
 
-/** One representative emoji per category, used as the quick-nav icon. */
-const GROUP_ICONS: Record<EmojiGroupId, string> = {
-  smileys: '😀',
-  people: '👋',
-  nature: '🐻',
-  food: '🍔',
-  travel: '✈️',
-  activities: '⚽',
-  objects: '💡',
-  symbols: '❤️',
-  flags: '🏁',
-};
-
 /** Translated category headings, mapped explicitly so the keys stay type-checked. */
 const GROUP_LABEL_KEYS: Record<EmojiGroupId, TranslationKey> = {
   smileys: 'emojiPicker.group.smileys',
@@ -55,9 +41,6 @@ const GROUP_LABEL_KEYS: Record<EmojiGroupId, TranslationKey> = {
   symbols: 'emojiPicker.group.symbols',
   flags: 'emojiPicker.group.flags',
 };
-
-/** Searching the whole catalog can match hundreds of emojis; only show the first ones. */
-const MAX_SEARCH_RESULTS = 240;
 
 /** Glyphs drawn beyond each edge of the visible area, as a fraction of its height. */
 const GLYPH_MARGIN = 0.5;
@@ -429,20 +412,11 @@ export class EmojiPicker {
     const footer = this.footerEl;
     if (!body || !footer) return;
 
-    // The catalog terms are already accent-folded, so the query must be too.
-    const query = normalizeSearchString(this.query).trim();
+    const query = this.query.trim();
 
     let html: string;
     if (query) {
-      const matches: string[] = [];
-      for (const group of EMOJI_CATALOG) {
-        for (const [char, name, terms] of group.emojis) {
-          if (!terms.includes(query)) continue;
-          matches.push(this.renderEmojiButton(char, name));
-          if (matches.length >= MAX_SEARCH_RESULTS) break;
-        }
-        if (matches.length >= MAX_SEARCH_RESULTS) break;
-      }
+      const matches = searchEmojis(query).map(([char, name]) => this.renderEmojiButton(char, name));
       html = matches.length
         ? `<div class="emoji-picker-grid">${matches.join('')}</div>`
         : this.renderEmptyState('search_off', t('emojiPicker.noResults'), '');
@@ -466,7 +440,7 @@ export class EmojiPicker {
           ${EMOJI_CATALOG.map(
             (group) => `
               <button type="button" class="emoji-picker-nav-btn" data-goto-group="${group.id}" title="${t(GROUP_LABEL_KEYS[group.id])}" aria-label="${t(GROUP_LABEL_KEYS[group.id])}">
-                ${GROUP_ICONS[group.id]}
+                ${EMOJI_GROUP_ICONS[group.id]}
               </button>
             `
           ).join('')}

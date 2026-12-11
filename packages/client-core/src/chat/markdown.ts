@@ -1,8 +1,8 @@
-import { escapeHtml } from './html';
 import { MentionMatcher } from '@monky/shared';
-import { codeLanguageLabel, codeLineNumbers, highlightCode, resolveCodeLanguage } from './codeHighlight';
-import { t } from '../i18n';
 import { parser, Strikethrough } from '@lezer/markdown';
+import { coreText } from '../i18n/text';
+import { escapeHtml } from '../text/html';
+import { codeLanguageLabel, codeLineNumbers, highlightCode, resolveCodeLanguage } from './codeHighlight';
 
 const inlineParser = parser.configure(Strikethrough);
 
@@ -89,8 +89,8 @@ export function renderCodeBlock(tag: string, code: string, interactive = true): 
   const language = resolveCodeLanguage(tag);
   const highlighted = language ? highlightCode(code, language) : '';
   const body = highlighted || escapeHtml(code);
-  const label = language ? codeLanguageLabel(language) : t('chat.codeBlockPlain');
-  const copyLabel = escapeHtml(t('chat.codeBlockCopy'));
+  const label = language ? codeLanguageLabel(language) : coreText('chat.codeBlockPlain');
+  const copyLabel = escapeHtml(coreText('chat.codeBlockCopy'));
 
   return (
     `<div class="md-code">` +

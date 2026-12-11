@@ -51,7 +51,7 @@ The repository is a monorepo with npm workspaces:
 | `apps/mobile` | The Android and iOS app, in React Native (Expo). It has its own lockfile and stays outside the root workspaces |
 | `apps/light` | Native headless core under development; not the published desktop client covered by the user guides |
 | `packages/shared` | The contract between the two: protocol types, validators, limits and quality profiles |
-| `packages/client-core` | The client core, without DOM, Electron or Node: connection, sessions, server and chat state, identity, the voice transports (P2P and SFU), the reception of shared screens and the direct messages transport and store. The desktop, the web version and the phone use the same one |
+| `packages/client-core` | The client core, without DOM, Electron or Node: connection, sessions, server and chat state, the message rules (composing, editing, deleting, forwarding, mentions, Markdown, emojis and polls), the community feed, identity, the voice transports (P2P and SFU), the reception of shared screens and the direct messages transport and store. The desktop, the web version and the phone use the same one |
 | `packages/dm` | Friends and direct messages: the same engine on the desktop, in the web version and on the phone, with storage supplied by each. The desktop uses Node's crypto; the web and the phone use `@monky/dm/noble` |
 | `packages/bot-sdk` | SDK, bot contracts, voice connection, local execution and bot CLI packaging |
 

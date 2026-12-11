@@ -1,7 +1,7 @@
 import type { ServerEventPublic } from '@monky/shared';
 import { getLanguage, t } from '../i18n';
 import { html, trustedHtml, type SafeHtml } from '../utils/html';
-import { findAutomaticLinks } from '../utils/markdown';
+import { findAutomaticLinks } from '@monky/client-core';
 import { openExternalUrl } from '../utils/feedback';
 import { renderImageCarousel } from './ImageCarousel';
 import { locationIcon, privateBadge } from './community/communityMarkup';

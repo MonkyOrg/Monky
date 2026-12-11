@@ -66,6 +66,14 @@ module.exports = {
       'react-native-quick-crypto',
       'expo-secure-store',
       'expo-localization',
+      // The microphone and camera texts stay the ones above: `false` here would block the call permissions.
+      ['expo-image-picker', {
+        photosPermission: 'O Monky abre suas fotos quando você escolhe uma para enviar ou usar de avatar. / Monky opens your photos when you pick one to send or use as your avatar.',
+        cameraPermission: 'O Monky usa a câmera quando você a liga numa chamada ou tira uma foto para enviar. / Monky uses the camera when you turn it on in a call or take a photo to send.',
+      }],
+      // Videos play inside the chat. No options: `false` here would drop the background audio calls need on iOS.
+      'expo-video',
+      ['expo-audio', { enableBackgroundPlayback: false }],
       ['expo-splash-screen', { image: './assets/splash-icon.png', imageWidth: 160, backgroundColor: BACKGROUND }],
     ],
   },

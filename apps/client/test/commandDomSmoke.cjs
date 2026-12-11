@@ -3617,8 +3617,8 @@ async function runDomSmoke(sharedModule, coreModule) {
   await document.fonts.ready;
   await frame();
   // Chat actions and both emoji picker modes share the real renderer DOM.
-  const [{ recentEmojis, RECENT_EMOJIS_KEY }, { contextMenu }, { userContextMenu }] = await Promise.all([
-    import('/emoji/recentEmojis.ts'), import('/views/ContextMenu.ts'), import('/views/UserContextMenu.ts'),
+  const [{ recentEmojis }, { RECENT_EMOJIS_KEY }, { contextMenu }, { userContextMenu }] = await Promise.all([
+    import('/emoji/recentEmojis.ts'), import('/@id/@monky/client-core'), import('/views/ContextMenu.ts'), import('/views/UserContextMenu.ts'),
   ]);
   localStorage.removeItem(RECENT_EMOJIS_KEY);
   const original = { id: 'chat-original', channelId: 'one', userId: 'bob', userNickname: 'Bob', content: 'Original <safe>', createdAt: 1 };

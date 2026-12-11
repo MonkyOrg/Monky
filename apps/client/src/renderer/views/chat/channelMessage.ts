@@ -6,14 +6,15 @@ import { serverStore } from '../../stores/serverStore';
 import { fileIconName, formatBytes, getAttachmentUrl } from '../../utils/attachment';
 import { getAvatarUrl } from '../../utils/avatar';
 import { escapeHtml, html, trustedHtml, type SafeHtml } from '../../utils/html';
-import { renderCodeBlock, renderMarkdown } from '../../utils/markdown';
+import { renderCodeBlock, renderMarkdown } from '@monky/client-core';
 import { serverMentionMatcher } from '@monky/client-core';
 import { renderForwardedBadge } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
-import { extractStickerIds, stripStickerTokens } from '../../utils/stickers';
+import { extractStickerIds, stripStickerTokens } from '@monky/client-core';
 import { renderBotCommandContext } from '../botResponse';
 import { renderImageCarousel } from '../ImageCarousel';
-import { nativePollVoterProfile, renderNativePoll } from '../nativePoll';
+import { nativePollVoterProfile } from '@monky/client-core';
+import { renderNativePoll } from '../nativePoll';
 import type { ChatContext } from './chatContext';
 import { lockedAttributes } from '../../utils/desktopOnly';
 import {

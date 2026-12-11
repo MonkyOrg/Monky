@@ -301,7 +301,7 @@ async function* regression(locale, inviteModule, coreModule) {
   selectEnhancer.init();
   const { dateTimeControls } = await import('/core/DateTimeControls.ts');
   dateTimeControls.init();
-  const { CommunityFeed } = await import('/core/CommunityFeed.ts');
+  const { createCommunityFeed } = await import('/core/CommunityFeed.ts');
   const { ServerCommunityView } = await import('/views/ServerCommunityView.ts');
   const { openNativePollWizard } = await import('/views/NativePollWizard.ts');
   const { imageCarouselNavigationButton, moveImageCarousel, renderImageCarouselEditor } = await import('/views/ImageCarousel.ts');
@@ -842,7 +842,7 @@ async function* regression(locale, inviteModule, coreModule) {
   };
   const emit = (type, payload, requestId) => { for (const listener of listeners) listener(type, payload, requestId); };
   const root = document.getElementById('root');
-  const feed = new CommunityFeed(client, server);
+  const feed = createCommunityFeed(client, server);
   await feed.load();
   const notices = [];
   const offNotice = appEvents.on('community.event_started', notice => notices.push(notice));
@@ -3187,7 +3187,7 @@ async function* regression(locale, inviteModule, coreModule) {
   emit('message.COMMUNITY_SNAPSHOT', structuredClone(snapshot));
   restored.destroy();
   feed.dispose();
-  const pendingFeed = new CommunityFeed(client, server);
+  const pendingFeed = createCommunityFeed(client, server);
   pendingFeed.requestOpenEvent('historic');
   const pendingView = new ServerCommunityView(root, pendingFeed, async () => {});
   await flush();
@@ -4225,7 +4225,7 @@ async function* regression(locale, inviteModule, coreModule) {
     const sidebarMain = new MainView(sidebar);
     sidebarMain.renderChannels();
     sidebarMain.attachEvents();
-    const sidebarFeed = new CommunityFeed(client, chatServer);
+    const sidebarFeed = createCommunityFeed(client, chatServer);
     sidebarFeed.snapshot = {
       settings: { eventsEnabled: true, bannerUrl: '/avatars/cover.png' },
       events: [], liveActions: [action],
@@ -4392,7 +4392,7 @@ async function* regression(locale, inviteModule, coreModule) {
   const raceListeners = new Set();
   const delayed = { ...client, onEvent: listener => { raceListeners.add(listener); return () => raceListeners.delete(listener); },
     sendRequest: () => new Promise(resolve => pending.push(resolve)) };
-  const racing = new CommunityFeed(delayed, server);
+  const racing = createCommunityFeed(delayed, server);
   const first = racing.load();
   for (const listener of raceListeners) listener('message.CHANNEL_UPDATED', {});
   pending[0](snapshot);
@@ -4403,7 +4403,7 @@ async function* regression(locale, inviteModule, coreModule) {
   check(racing.snapshot.events.length === 0, 'Stale private snapshots are not restored');
   racing.dispose();
   const keptListeners = new Set(), keptPending = [];
-  const kept = new CommunityFeed({ ...client,
+  const kept = createCommunityFeed({ ...client,
     onEvent: listener => { keptListeners.add(listener); return () => keptListeners.delete(listener); },
     sendRequest: () => new Promise(resolve => keptPending.push(resolve)) }, server);
   const keptLoad = kept.load();

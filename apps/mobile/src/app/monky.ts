@@ -2,10 +2,10 @@ import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
 import { MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer } from '@monky/shared';
 import {
-  ChatStore, EventBus, ParticipantManager, ProtocolClient, ServerKeyPins, ServerStore, ServerTransports, bindServerSessionState, coreText,
+  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, ServerKeyPins, ServerStore, ServerTransports, bindServerSessionState, coreText,
   sameServerAddress, serverAddressKey,
   type ChatEvents, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
-  type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
+  type CommunityStartNotice, type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
 } from '@monky/client-core';
 import { deviceId, keyValueStorage, readJson, writeJson } from '../platform/storage';
 import { signChallenge, type IdentityState } from '../platform/identity';
@@ -20,7 +20,8 @@ import { MobileCall, allowCallNotification, type CallEndReason } from './call/Mo
 export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'message-length-setting', 'chat-delivery', 'role-deny', 'role-grants', 'channel-tree-order', 'voice-user-limit',
   'afk-channel', 'user-brb', 'custom-status', 'feature-unavailable', 'server-key-auth', 'identity-sessions',
-  'identity-bans', 'dm-relay', 'screen-shares-8',
+  'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
+  'native-polls', 'poll-voters', 'poll-edit', 'server-community',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {
@@ -66,6 +67,8 @@ export class MobileSession {
   public readonly client: ProtocolClient;
   /** The relays this server offered at sign-in (#425), for the calls on it. */
   public iceServers: IceServerConfig[] | undefined;
+  /** Events, live actions and polls of this server, as the community view and the poll form read them. */
+  public readonly community: CommunityFeed;
   /** The server's state under the name the DM transport looks for. */
   public get serverStore(): ServerStore {
     return this.stores.server;
@@ -80,6 +83,10 @@ export class MobileSession {
     };
     this.client = new ProtocolClient(app.hostFor(this.events));
     this.client.sessionKey = key;
+    this.community = new CommunityFeed(this.client, this.stores.server, {
+      eventStarted: notice => app.bus.emit('community.event_started', notice),
+      updated: () => app.bus.emit('community.updated'),
+    });
     const stopState = bindServerSessionState(this.events, this.client, this.stores, {
       isViewing: channelId => app.isViewing(key, channelId),
       kicked: () => app.disconnect(key),
@@ -114,6 +121,7 @@ export class MobileSession {
 
   public dispose(): void {
     this.unbind();
+    this.community.dispose();
     this.client.dispose();
     this.stores.chat.clear();
     this.bus.clear();
@@ -132,6 +140,10 @@ export interface MonkyAppEvents {
   'call.ended': { reason: CallEndReason; error?: string };
   /** Direct messages started or stopped (the identity became ready, or was signed out). */
   'dm.changed': void;
+  /** An event someone marked interest in started, on any connected server. */
+  'community.event_started': CommunityStartNotice;
+  /** What the server lists read from a community feed changed (events on, an event in a voice channel). */
+  'community.updated': void;
 }
 
 /**

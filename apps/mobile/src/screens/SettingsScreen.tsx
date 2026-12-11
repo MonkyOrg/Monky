@@ -3,31 +3,17 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
 import { exportDirectMessages, wipeDirectMessages } from '../app/directMessages';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
-import { Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section } from '../components/ui';
+import { Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
 import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { deleteIdentity, exportIdentity } from '../platform/identity';
 import { colors, fontSize, fonts, spacing, translucent } from '../theme';
-
-/** A switch in the app's colors, for one option of a card. */
-function Toggle({ value, onChange, label, disabled = false }: { value: boolean; onChange: (value: boolean) => void; label: string; disabled?: boolean }) {
-  return (
-    <Switch
-      value={value}
-      onValueChange={onChange}
-      disabled={disabled}
-      accessibilityLabel={label}
-      trackColor={{ false: colors.bgActive, true: translucent(colors.accentPrimary, 60) }}
-      thumbColor={value ? colors.accentPrimary : colors.textSecondary}
-    />
-  );
-}
 
 export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   useBus(i18nEvents, ['language.changed']);

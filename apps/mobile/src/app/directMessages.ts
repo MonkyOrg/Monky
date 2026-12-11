@@ -1,5 +1,5 @@
 import { AppState } from 'react-native';
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { fromByteArray } from 'react-native-quick-base64';
 import { DmKeyring, DmService, dmResult, installDmCrypto, localDmApi, sha256Hex } from '@monky/dm';
@@ -67,6 +67,23 @@ const api: DmApi = localDmApi({
     return () => listeners.delete(callback);
   },
 });
+
+/**
+ * A received or sent file of a conversation, decrypted into the app's private cache so the phone can show
+ * or send it; `discard` erases that copy. Null when the file is not here.
+ */
+export async function openDmFile(peer: string, messageId: string, fileId: string): Promise<{ uri: string; name: string; mime: string; discard: () => void } | null> {
+  const result = await api.readAttachment(peer, messageId, fileId);
+  if (!result.ok) return null;
+  const folder = new Directory(Paths.cache, 'dm-open', fileId);
+  folder.create({ intermediates: true, idempotent: true });
+  const copy = new File(folder, result.value.name || 'file');
+  copy.writeSync(result.value.data);
+  return {
+    uri: copy.uri, name: result.value.name, mime: result.value.mime,
+    discard: () => { if (folder.exists) folder.delete(); },
+  };
+}
 
 /** Friends and direct messages; null before the identity is ready. */
 export function directMessages(): MobileDmStore | null {

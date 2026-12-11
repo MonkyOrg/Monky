@@ -3,7 +3,7 @@ import {
   type AutomationCommand, type AutomationData, type ChatMessage, type ForumListResult, type ForumPostSaved,
 } from '@monky/shared';
 import { saveCommunityEvent } from '../communityEvents';
-import { fetchNativePoll, submitNativePollVote } from '../../views/nativePoll';
+import { fetchNativePoll, submitNativePollVote } from '@monky/client-core';
 import { automationForumPost, automationMessage, automationPoll } from './automationProjection';
 import type { AutomationSession } from './automationSession';
 

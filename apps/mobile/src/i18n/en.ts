@@ -83,6 +83,11 @@ export const en: TranslationMap = {
   'chat.actionFailed': 'Could not finish. Try again.',
   'chat.bot': 'BOT',
   'chat.tooLong': 'The message is over the {limit} character limit.',
+  'chat.attachGallery': 'Photo or video from the gallery',
+  'chat.attachCamera': 'Take a photo',
+  'chat.composerBlocksKept': '{count} more block(s) made on the computer go with the message.',
+  'media.photosDenied': 'Monky cannot access your photos. Allow it in the system settings.',
+  'media.cameraDenied': 'Monky cannot access the camera. Allow it in the system settings.',
 
   'call.cameraUnavailable': 'Could not open the camera. Allow the camera in the device settings.',
   'call.cameraOn': 'Turn camera on',

@@ -5,15 +5,15 @@
  */
 
 import { escapeHtml, html, trustedHtml } from '../src/renderer/utils/html';
-import { renderMarkdown } from '../src/renderer/utils/markdown';
+import { renderMarkdown } from '@monky/client-core';
 import { serverMentionMatcher } from '@monky/client-core';
 import { MentionMatcher, compareReleaseVersions as compareVersions, type UserSummary } from '@monky/shared';
 import { formatBytes, fileIconName, resolveAttachmentUrl } from '../src/renderer/utils/attachment';
 import { avatarFileExtension, DEFAULT_AVATAR_URL, resolveAvatarUrl, resolveImageUrl, toAbsoluteServerIconUrl } from '../src/renderer/utils/avatar';
 import { EventBus } from '../src/renderer/core/EventBus';
-import { normalizeSearchString, matchesSearch } from '../src/renderer/utils/search';
+import { normalizeSearchString, matchesSearch } from '@monky/client-core';
 import { feedUrlForTag, isNewer, pickBestRelease } from '../src/main/updateVersions';
-import { extractStickerIds, stickerToken, stripStickerTokens } from '../src/renderer/utils/stickers';
+import { extractStickerIds, stickerToken, stripStickerTokens } from '@monky/client-core';
 import { buildCodeMessage, indentEdit } from '../src/renderer/views/CodeBlockModal';
 import { isSafeServerId, migrateLegacyServerData, serverDataDirFor } from '../src/main/serverDataDir';
 import { createActiveProxy, silentBus } from '../src/renderer/core/activeProxy';

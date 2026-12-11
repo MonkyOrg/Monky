@@ -1,6 +1,5 @@
 /**
- * Utilitário de busca textual flexível (#288)
- * Ignora maiúsculas/minúsculas, acentuação (UTF-8 diacríticos) e caracteres especiais.
+ * Flexible text search (#288): ignores case, accents and punctuation.
  */
 export function normalizeSearchString(str: string): string {
   if (!str) return '';

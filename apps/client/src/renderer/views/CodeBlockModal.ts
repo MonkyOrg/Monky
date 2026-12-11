@@ -4,7 +4,7 @@ import { t } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
 import { reportError } from '../utils/feedback';
-import { CODE_LANGUAGE_OPTIONS } from '../utils/codeHighlight';
+import { CODE_LANGUAGE_OPTIONS } from '@monky/client-core';
 
 interface CodeBlockModalOptions {
   onSubmit: (language: string, code: string) => void;

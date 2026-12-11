@@ -7,7 +7,9 @@ export type RootStackParams = {
   Home: undefined;
   AddServer: { address?: string } | undefined;
   Server: { key: string };
-  Chat: { key: string; channelId: string };
+  /** `messageId` opens the channel on that message, loading the history around it when needed. */
+  Chat: { key: string; channelId: string; messageId?: string };
+  Search: { key: string; channelId?: string };
   Members: { key: string };
   Call: undefined;
   Screen: { publisher: string; shareId: string };

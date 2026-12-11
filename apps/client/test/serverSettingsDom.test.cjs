@@ -148,7 +148,7 @@ async function* runRegression(language, sharedModule) {
     import('/core/NetworkClient.ts'), import('/core/EventBus.ts'),
   ]);
   const { Permission, PROTOCOL_VERSION } = await import(sharedModule);
-  const { CommunityFeed } = await import('/core/CommunityFeed.ts');
+  const { createCommunityFeed } = await import('/core/CommunityFeed.ts');
   const { sessionManager } = await import('/core/SessionManager.ts');
   let checks = 0;
   const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
@@ -308,7 +308,7 @@ async function* runRegression(language, sharedModule) {
   };
   stores.setActiveServerStore(store);
   network.setActiveNetworkClient(client);
-  const community = new CommunityFeed(client, store);
+  const community = createCommunityFeed(client, store);
   await community.load();
   const { connectionStore } = await import('/stores/connectionStore.ts');
   const originalGetActive = sessionManager.getActive;

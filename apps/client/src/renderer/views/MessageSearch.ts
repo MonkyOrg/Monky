@@ -1,7 +1,7 @@
 import { getMessageText, MentionMatcher, MESSAGE_SEARCH_PAGE_SIZE, MessageType, type AttachmentMeta, type ChannelSummary,
   type ChatMessage, type MessageSearchPayload, type MessageSearchResultPayload, type UserSummary } from '@monky/shared';
 import { getLanguage, t } from '../i18n';
-import { messageSearchEn, messageSearchPtBR } from '../i18n/messageSearch';
+import { messageSearchEn, messageSearchPtBR } from '@monky/client-core';
 import { appEvents } from '../core/EventBus';
 import type { NetworkClient } from '../core/NetworkClient';
 import '../styles/community.css';
@@ -10,7 +10,7 @@ import { openCommunityModal } from './CommunityModal';
 import { cancelSurfaceMotion, hideWithMotion, showWithMotion } from '../utils/surfaceMotion';
 import { getAvatarUrl } from '../utils/avatar';
 import { dateFieldValue, formatCalendarValue, setDateFieldValue, todayCalendarValue } from '../utils/calendarDate';
-import { renderMarkdown } from '../utils/markdown';
+import { renderMarkdown } from '@monky/client-core';
 import { serverDate } from '../utils/serverTime';
 import { fileIconName, formatBytes, getAttachmentUrl } from '../utils/attachment';
 import { downloadLightboxFile, lightboxModal, type LightboxMedia } from './LightboxModal';

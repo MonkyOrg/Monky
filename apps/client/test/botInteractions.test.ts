@@ -27,8 +27,7 @@ import { renderBotFields } from '../src/renderer/views/botFields';
 import { renderBotInvocation } from '../src/renderer/views/BotChatView';
 import { renderImageCarousel } from '../src/renderer/views/ImageCarousel';
 import { setLanguage } from '../src/renderer/i18n';
-import { RecentEmojis, sanitizeRecentEmojis } from '../src/renderer/emoji/recentEmojis';
-import { EMOJI_CATALOG } from '../src/renderer/emoji/emojiCatalog';
+import { EMOJI_CATALOG, RecentEmojis, sanitizeRecentEmojis } from '@monky/client-core';
 
 test('shared recent emojis are distinct, bounded, persisted and safe against malformed storage', () => {
   let raw: string | null = null;
