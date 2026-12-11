@@ -31,7 +31,7 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
   'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor', 'game-activity', 'game-activity-detected',
   'server-audit', 'identity-ban-history', 'native-live-forms', 'event-history-cursor', 'voice-attention', 'voice-soft-mute',
-  'game-share-request',
+  'game-share-request', 'server-sound-pack', 'recent-sounds',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {
@@ -112,6 +112,8 @@ export class MobileSession {
     const stopStatus = this.events.on('network.status', () => app.bus.emit('sessions.changed'));
     const stopIce = this.events.on('network.connected', payload => {
       this.iceServers = payload.iceServers;
+      // After this server's store took in what signing in brought.
+      queueMicrotask(() => app.bus.emit('server.signed_in', { key }));
       // The servers keep the picture: each new sign-in brings it, as the desktop does.
       const avatar = ownAvatar();
       if (avatar) {
@@ -127,7 +129,8 @@ export class MobileSession {
       const next = adoptOwnPresence(ownPresence(), payload.user, this.stores.server.serverDetails?.protocol?.features);
       if (next) keepOwnPresence(next);
     });
-    this.unbind = () => { stopStatus(); stopIce(); stopState(); stopOwn(); stopBots(); stopVoiceActions(); };
+    const stopPack = this.events.on(`message.${MessageType.SERVER_SOUND_PACK_UPDATED}`, () => app.bus.emit('server.sound_pack_updated', { key }));
+    this.unbind = () => { stopStatus(); stopIce(); stopState(); stopOwn(); stopBots(); stopVoiceActions(); stopPack(); };
   }
 
   /**
@@ -177,6 +180,10 @@ export interface MonkyAppEvents {
   'community.event_started': CommunityStartNotice;
   /** What the server lists read from a community feed changed (events on, an event in a voice channel). */
   'community.updated': void;
+  /** A server signed this phone in (again), its state already in its store. */
+  'server.signed_in': { key: string };
+  /** A server changed the sounds of its pack (server-sound-pack). */
+  'server.sound_pack_updated': { key: string };
   /** Someone in this phone's call called its attention, and the setting lets it ring. */
   'voice.attention_received': { nickname: string };
   /** A moderator muted or deafened this phone in its call; turning it back on is up to the person. */
@@ -294,6 +301,11 @@ export class MonkyApp {
 
   public isViewing(key: string, channelId: string): boolean {
     return this.viewing?.key === key && this.viewing.channelId === channelId;
+  }
+
+  /** The server of the conversation on screen, if one is. */
+  public viewingServerKey(): string | null {
+    return this.viewing?.key ?? null;
   }
 
   /** The connection's needs, answered by this phone. Each session publishes on its own bus. */

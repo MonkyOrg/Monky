@@ -116,7 +116,7 @@ export function HomeScreen({ navigation }: ScreenProps<'Home'>) {
           );
         }}
       />
-      <CallBar onOpen={() => navigation.navigate('Call')} />
+      <CallBar onOpen={() => navigation.navigate('Call')} onSoundboard={key => navigation.navigate('Soundboard', { key })} />
       <View style={styles.footer}>
         <Button label={t('home.add')} icon="add" onPress={() => navigation.navigate('AddServer')} />
       </View>

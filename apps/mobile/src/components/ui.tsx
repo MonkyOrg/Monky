@@ -144,7 +144,11 @@ export function Toggle({ value, onChange, label, disabled = false }: { value: bo
 export function ChoiceCards<T extends string>({ value, options, onChange }: {
   value: T;
   /** `disabled`: the choice exists but cannot be made here; its description says why. */
-  options: ReadonlyArray<{ value: T; label: string; description?: string; icon?: IconName; disabled?: boolean }>;
+  options: ReadonlyArray<{
+    value: T; label: string; description?: string; icon?: IconName; disabled?: boolean;
+    /** A server or a person, drawn with their picture instead of an icon. */
+    avatar?: { name: string; uri: string | null };
+  }>;
   onChange: (value: T) => void;
 }) {
   return (
@@ -162,7 +166,8 @@ export function ChoiceCards<T extends string>({ value, options, onChange }: {
             onPress={() => { haptic('selection'); onChange(option.value); }}
             style={[styles.choice, selected && styles.choiceSelected, option.disabled && styles.disabled]}
           >
-            {option.icon ? <Icon name={option.icon} size={20} color={selected ? colors.accentPrimary : colors.textSecondary} /> : null}
+            {option.avatar ? <Avatar name={option.avatar.name} uri={option.avatar.uri} size={28} />
+              : option.icon ? <Icon name={option.icon} size={20} color={selected ? colors.accentPrimary : colors.textSecondary} /> : null}
             <View style={styles.choiceBody}>
               <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{option.label}</Text>
               {option.description ? <Text style={styles.choiceDescription}>{option.description}</Text> : null}
@@ -172,6 +177,26 @@ export function ChoiceCards<T extends string>({ value, options, onChange }: {
         );
       })}
     </View>
+  );
+}
+
+/** A round button with only an icon, named for screen readers; `busy` shows it working. */
+export function IconButton({ icon, label, onPress, disabled = false, busy = false, active = false }: {
+  icon: IconName; label: string; onPress: () => void; disabled?: boolean; busy?: boolean; active?: boolean;
+}) {
+  const inactive = disabled || busy;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: inactive, busy, selected: active }}
+      disabled={inactive}
+      hitSlop={4}
+      onPress={onPress}
+      style={({ pressed }) => [styles.iconButton, active && styles.choiceSelected, pressed && styles.cardPressed, inactive && styles.disabled]}
+    >
+      {busy ? <ActivityIndicator size="small" color={colors.textPrimary} /> : <Icon name={icon} size={18} color={active ? colors.accentPrimary : colors.textPrimary} />}
+    </Pressable>
   );
 }
 
@@ -272,6 +297,10 @@ export const styles = StyleSheet.create({
   choiceBody: { flex: 1, gap: 2 },
   choiceDescription: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  iconButton: {
+    width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
+  },
   pill: {
     minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.full,
     borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,

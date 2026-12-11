@@ -248,6 +248,8 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
           onPress={() => call.setSpeaker(!speaker)}
         />
+        <Control icon="library-music" label={t('main.openSoundboard')}
+          onPress={() => navigation.navigate('Soundboard', { key: call.session.key })} />
         <Control icon="call-end" label={t('call.leave')} danger onPress={() => monky.leaveCall()} />
       </View>
     </View>
@@ -284,7 +286,9 @@ const styles = StyleSheet.create({
     backgroundColor: translucent(colors.bgApp, 70), paddingHorizontal: spacing.xs, borderRadius: radius.sm, overflow: 'hidden',
   },
   controls: {
-    flexDirection: 'row', justifyContent: 'space-evenly', paddingVertical: spacing.md, paddingHorizontal: spacing.sm,
+    // One row on a phone; a narrower screen wraps the controls instead of cutting them.
+    flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-evenly', rowGap: spacing.sm,
+    paddingVertical: spacing.md, paddingHorizontal: spacing.xs,
     backgroundColor: colors.bgPanel, borderTopWidth: 1, borderTopColor: colors.borderColor,
   },
   control: {

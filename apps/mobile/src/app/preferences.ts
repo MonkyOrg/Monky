@@ -1,6 +1,8 @@
+import { isAppSoundKey, type AppSoundKey } from '@monky/shared';
 import {
-  DEFAULT_ACCESSIBILITY, EventBus, chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode, restoreAccessibility,
-  type AccessibilityPreferences, type ChatSoundMode, type ResolvedChatSoundMode,
+  DEFAULT_ACCESSIBILITY, EventBus, SERVER_SOUND_PACK_MODES, chatSoundModeMap, globalChatSoundMode, readMutedSoundPackOffers,
+  readPinnedSoundPack, resolveChatSoundMode, restoreAccessibility,
+  type AccessibilityPreferences, type ChatSoundMode, type PinnedSoundPack, type ResolvedChatSoundMode, type ServerSoundPackMode,
 } from '@monky/client-core';
 import { DEFAULT_VOICE, restoreVoice, type VoicePreferences } from './voicePreferences';
 import { readJson, writeJson } from '../platform/storage';
@@ -22,6 +24,34 @@ export interface AppPreferences {
   voice: VoicePreferences;
   /** "Receber chamadas de atenção": people in the same call may ring this phone. */
   voiceAttention: boolean;
+  /** Whose sounds play (server-sound-pack): Monky's own, or the pack of the server chosen, as last seen. */
+  serverSoundPackMode: ServerSoundPackMode;
+  serverSoundPackPinned: PinnedSoundPack | null;
+  /** Servers whose sounds are never offered again, by server id. */
+  serverSoundPackOfferMuted: string[];
+  /** The person's own sound for a cue: the name of its file among the app's documents. */
+  customSounds: Partial<Record<AppSoundKey, string>>;
+  /** How loud the soundboard plays here, 0 to 100, and whether it is silenced (only for this person). */
+  soundboardVolume: number;
+  soundboardMuted: boolean;
+  /** Sounds of this phone's soundboard marked as favorites, by file name. */
+  soundboardFavorites: string[];
+}
+
+/** The name the app gives a file it keeps: letters, digits, dashes and one extension. */
+const KEPT_FILE_NAME = /^[A-Za-z0-9_-]{1,80}\.[a-z0-9]{1,5}$/u;
+
+function readCustomSounds(value: unknown): Partial<Record<AppSoundKey, string>> {
+  const sounds: Partial<Record<AppSoundKey, string>> = {};
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return sounds;
+  for (const [key, file] of Object.entries(value)) {
+    if (isAppSoundKey(key) && typeof file === 'string' && KEPT_FILE_NAME.test(file)) sounds[key] = file;
+  }
+  return sounds;
+}
+
+function readNames(value: unknown): string[] {
+  return Array.isArray(value) ? [...new Set(value.filter((name): name is string => typeof name === 'string' && name.length <= 255))] : [];
 }
 
 const DEFAULTS: AppPreferences = {
@@ -33,6 +63,13 @@ const DEFAULTS: AppPreferences = {
   accessibility: DEFAULT_ACCESSIBILITY,
   voice: DEFAULT_VOICE,
   voiceAttention: true,
+  serverSoundPackMode: 'off',
+  serverSoundPackPinned: null,
+  serverSoundPackOfferMuted: [],
+  customSounds: {},
+  soundboardVolume: 80,
+  soundboardMuted: false,
+  soundboardFavorites: [],
 };
 
 export const preferenceEvents = new EventBus<{ changed: void }>();
@@ -42,10 +79,14 @@ let cached: AppPreferences | null = null;
 function read(): AppPreferences {
   const stored = readJson(PREFERENCES_KEY);
   if (typeof stored !== 'object' || stored === null) return DEFAULTS;
-  const flag = (key: 'chatSound' | 'chatSoundMentionsOnly' | 'haptics' | 'voiceAttention'): boolean => {
+  const flag = (key: 'chatSound' | 'chatSoundMentionsOnly' | 'haptics' | 'voiceAttention' | 'soundboardMuted'): boolean => {
     const value: unknown = key in stored ? Reflect.get(stored, key) : undefined;
     return typeof value === 'boolean' ? value : DEFAULTS[key];
   };
+  const field = (key: string): unknown => key in stored ? Reflect.get(stored, key) : undefined;
+  const pinned = readPinnedSoundPack(field('serverSoundPackPinned'));
+  const mode = SERVER_SOUND_PACK_MODES.find(own => own === field('serverSoundPackMode'));
+  const volume = field('soundboardVolume');
   return {
     chatSound: flag('chatSound'),
     chatSoundMentionsOnly: flag('chatSoundMentionsOnly'),
@@ -55,6 +96,14 @@ function read(): AppPreferences {
     chatSoundChannels: chatSoundModeMap('chatSoundChannels' in stored ? stored.chatSoundChannels : undefined),
     accessibility: restoreAccessibility('accessibility' in stored ? stored.accessibility : undefined),
     voice: restoreVoice('voice' in stored ? stored.voice : undefined),
+    // A pinned pack that cannot be read back leaves Monky's own sounds, as the desktop does.
+    serverSoundPackMode: mode && pinned ? mode : 'off',
+    serverSoundPackPinned: pinned,
+    serverSoundPackOfferMuted: readMutedSoundPackOffers(field('serverSoundPackOfferMuted')),
+    customSounds: readCustomSounds(field('customSounds')),
+    soundboardVolume: typeof volume === 'number' && Number.isFinite(volume) ? Math.max(0, Math.min(100, Math.round(volume))) : DEFAULTS.soundboardVolume,
+    soundboardMuted: flag('soundboardMuted'),
+    soundboardFavorites: readNames(field('soundboardFavorites')),
   };
 }
 

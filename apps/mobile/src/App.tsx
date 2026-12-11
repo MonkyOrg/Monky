@@ -13,6 +13,7 @@ import { monky } from './app/monky';
 import { announceDirectMessage } from './app/announcements';
 import { playCue } from './app/sounds';
 import { profileSync } from './app/profile';
+import { serverSoundPack } from './app/serverSoundPack';
 import { useBus } from './app/useBus';
 import { reportError, reportSuccess, Toasts } from './components/feedback';
 import { peerName } from './components/friendActions';
@@ -32,6 +33,9 @@ import { NicknameScreen } from './screens/NicknameScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { AccessibilityScreen } from './screens/AccessibilityScreen';
 import { VoiceSettingsScreen } from './screens/VoiceSettingsScreen';
+import { NotificationsScreen } from './screens/NotificationsScreen';
+import { RecentSoundsScreen } from './screens/RecentSoundsScreen';
+import { SoundboardScreen } from './screens/SoundboardScreen';
 import { ServerScreen } from './screens/ServerScreen';
 import { ScreenScreen } from './screens/ScreenScreen';
 import { SearchScreen } from './screens/SearchScreen';
@@ -94,7 +98,9 @@ export default function App() {
     });
     const microphone = monky.bus.on('call.microphone_failed', () => reportError(null, t('call.microphoneUnavailable')));
     const notices = bindLiveNotices();
-    return () => { ended(); microphone(); notices(); };
+    // The chosen server's sounds stay on the phone, ready before a cue needs them.
+    const pack = serverSoundPack.start();
+    return () => { ended(); microphone(); notices(); pack(); };
   }, []);
 
   useEffect(() => {
@@ -209,6 +215,9 @@ export default function App() {
           <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile.title') }} />
           <Stack.Screen name="Accessibility" component={AccessibilityScreen} options={{ title: t('settings.tabAccessibility') }} />
           <Stack.Screen name="VoiceSettings" component={VoiceSettingsScreen} options={{ title: t('settings.tabVoiceVideo') }} />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('settings.tabNotifications') }} />
+          <Stack.Screen name="Soundboard" component={SoundboardScreen} options={{ title: t('settings.tabSoundboard') }} />
+          <Stack.Screen name="RecentSounds" component={RecentSoundsScreen} options={{ title: t('recentSounds.title') }} />
           <Stack.Screen name="ChannelForm" component={ChannelFormScreen} />
           <Stack.Screen name="Invite" component={InviteScreen} options={{ title: t('invite.title') }} />
           <Stack.Screen name="ServerSettings" component={ServerSettingsScreen} options={{ title: t('serverSettings.title') }} />

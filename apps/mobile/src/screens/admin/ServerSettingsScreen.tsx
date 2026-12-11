@@ -20,6 +20,7 @@ import { colors, fontSize, fonts, radius, spacing } from '../../theme';
 import { MembersTab } from './MembersTab';
 import { RolesTab } from './RolesTab';
 import { PendingNotice, ReadOnlyNotice, SettingInput } from './settingControls';
+import { ServerSoundsSection } from './ServerSoundsSection';
 
 /** The tabs the phone has, in the desktop's order. The server's bots are managed from the computer for now. */
 export type PhoneSettingsTab = Exclude<ServerSettingsTab, 'bots'>;
@@ -400,6 +401,7 @@ function NotificationsTab({ session, operations, canManage }: TabProps) {
         <ChoiceCards value={chatSoundOverride('server', details.id)} onChange={mode => setChatSoundOverride('server', details.id, mode)}
           options={chatSoundChoices('server').map(choice => ({ value: choice.mode, label: choice.label, icon: CHAT_SOUND_ICONS[choice.mode] }))} />
       </Section>
+      <ServerSoundsSection session={session} operations={operations} canManage={canManage} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { app, dialog, type BrowserWindow } from 'electron';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { LIMITS, type IpcInvokeChannels } from '@monky/shared';
+import { LIMITS, RECENT_SOUND_EXTENSIONS, recentSoundMimeTypeSchema, type IpcInvokeChannels } from '@monky/shared';
 import type { IpcRegistry } from './ipc/registry';
 
 const CHANNEL = 'app:save-recent-sound' satisfies keyof IpcInvokeChannels;
@@ -14,20 +14,16 @@ export function registerRecentSoundSaveIpc(
   // Writes a file to disk, so only the main window may ask (E-MAIN-1).
   registry.handle(CHANNEL, { from: 'main', refused: { success: false, error: 'Unavailable sender' } }, async (_event, input) => {
     try {
-      const extensions: Record<string, string> = {
-        'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg',
-        'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm',
-      };
+      const mimeType = recentSoundMimeTypeSchema.safeParse(input?.mimeType);
       if (!input || typeof input !== 'object' || typeof input.fileName !== 'string'
-        || typeof input.mimeType !== 'string' || typeof input.base64 !== 'string'
-        || !extensions[input.mimeType] || !/^[A-Za-z0-9+/]+={0,2}$/u.test(input.base64)) {
+        || !mimeType.success || typeof input.base64 !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/u.test(input.base64)) {
         return { success: false, error: 'Invalid audio data' };
       }
       const bytes = Buffer.from(input.base64, 'base64');
       if (bytes.length < 1 || bytes.length > LIMITS.MAX_SOUNDBOARD_FILE_SIZE) {
         return { success: false, error: 'Invalid audio size' };
       }
-      const extension = extensions[input.mimeType];
+      const extension = RECENT_SOUND_EXTENSIONS[mimeType.data];
       const rawName = sanitizeFileName(input.fileName);
       const suggestedName = rawName.toLowerCase().endsWith(`.${extension}`) ? rawName : `${rawName}.${extension}`;
       const result = await dialog.showSaveDialog(mainWindow, {

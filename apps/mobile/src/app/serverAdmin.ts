@@ -45,7 +45,7 @@ export function useLeave(navigation: { goBack(): void }): () => void {
 }
 
 /** Whether the person may still act on this server: connected, and holding `permission` when one is given. */
-function assertAllowed(session: MobileSession, permission?: Permission): void {
+export function assertAllowed(session: MobileSession, permission?: Permission): void {
   if (monky.session(session.key) !== session || session.client.getStatus() !== 'CONNECTED') {
     throw new Error(t('serverSettings.sessionChanged'));
   }

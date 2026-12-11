@@ -15,6 +15,7 @@ import type { MobileSession } from '../monky';
 import { announceCallEvent } from '../announcements';
 import { preferenceEvents, preferences } from '../preferences';
 import { playCue, setReconnectingCue } from '../sounds';
+import { soundboardPlayer } from '../soundboard/playback';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
 import { MobileScreenWatches } from './screenWatches';
@@ -344,6 +345,7 @@ export class MobileCall {
     if (this.microphone) this.microphone.enabled = this.transmitting;
     this.media.setDeafened(this.isDeafened);
     this.screens.setMuted(this.isDeafened);
+    soundboardPlayer.setDeafened(this.isDeafened);
   }
 
   public setMuted(muted: boolean): void {
@@ -471,6 +473,9 @@ export class MobileCall {
     this.camera = null;
     this.screens.dispose();
     this.share.dispose();
+    // The call's clips end with it; nothing it no longer hears stays silenced.
+    soundboardPlayer.stopAll();
+    soundboardPlayer.setDeafened(false);
     MonkyCall.stop();
     releaseCallKeepAlive();
     this.bus.emit('call.ended', { reason, ...(error ? { error } : {}) });
@@ -518,6 +523,18 @@ export class MobileCall {
     const { events, stores, client } = this.session;
     const mine = (sessionId: string | undefined) => !!sessionId && stores.server.isMySession(sessionId);
     const unbind = [
+      // A sound someone played in this call, this phone's own included: each participant plays it on their own.
+      events.on(`message.${MessageType.SOUNDBOARD_PLAYED}`, payload => {
+        if (payload.channelId !== this.channelId || this.ended || typeof payload.audioBase64 !== 'string') return;
+        soundboardPlayer.playBytes({
+          userId: payload.userId || 'unknown', userName: payload.userName, soundName: payload.soundName,
+          base64: payload.audioBase64.replace(/^data:[^,]*,/u, ''), mimeType: payload.mimeType,
+        });
+      }),
+      // Whoever started a sound stopped it, so the whole call drops it (#499).
+      events.on(`message.${MessageType.SOUNDBOARD_STOPPED}`, payload => {
+        if (payload.channelId === this.channelId && payload.userId) soundboardPlayer.stop(payload.userId);
+      }),
       events.on(`message.${MessageType.RTC_SIGNAL}`, payload => {
         if (!this.suspended && !this.isSfuMode()) void this.p2p.handleSignal(payload);
       }),

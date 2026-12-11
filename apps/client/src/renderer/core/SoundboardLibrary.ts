@@ -6,8 +6,7 @@ import { favoritesStore, soundFavoriteKey } from '../stores/favoritesStore';
 import { soundboardService, type SoundItem } from './SoundboardService';
 import { moveSoundShortcut } from './soundboardShortcuts';
 import { getLanguage, t } from '../i18n';
-import { matchesSearch } from '@monky/client-core';
-import { sortFavoritesFirst } from '../utils/favoriteOrder';
+import { matchesSearch, sortFavoritesFirst } from '@monky/client-core';
 
 export class SoundboardLibraryError extends Error {}
 

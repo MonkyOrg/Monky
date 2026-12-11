@@ -16,6 +16,11 @@ export type RootStackParams = {
   Profile: undefined;
   Accessibility: undefined;
   VoiceSettings: undefined;
+  /** The desktop's "Notificações e Sons": chat notifications, server sound packs and the person's own sounds. */
+  Notifications: undefined;
+  /** The phone's soundboard; `key` is the server it was opened from, whose recent sounds and rules apply out of a call. */
+  Soundboard: { key?: string };
+  RecentSounds: { key: string };
   Members: { key: string };
   Bots: { key: string };
   BotSettings: { key: string; botId: string };

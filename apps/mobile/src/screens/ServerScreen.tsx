@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MessageType, Permission, type ChannelCategory, type ChannelSummary, type ClientMessageArgs } from '@monky/shared';
 import {
   afkChannelIdOf, canOpenServerAudit, canOpenServerSettings, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings,
-  chatSoundChoices, deleteChannelPrompt, resolveImageUrl, type ChatSoundMode,
+  chatSoundChoices, deleteChannelPrompt, resolveImageUrl, showsRecentSounds, type ChatSoundMode,
 } from '@monky/client-core';
 import type { MobileSession } from '../app/monky';
 import { monky } from '../app/monky';
@@ -249,12 +249,18 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
           );
         }}
       />
-      <CallBar onOpen={() => navigation.navigate('Call')} />
+      <CallBar onOpen={() => navigation.navigate('Call')} onSoundboard={key => navigation.navigate('Soundboard', { key })} />
       <Sheet visible={serverMenu} onClose={() => setServerMenu(false)} title={server.serverDetails?.name}>
         <SheetAction icon="person-add" label={t('invite.title')} onPress={() => openFromMenu(() => navigation.navigate('Invite', { key: session.key }))} />
         <SheetAction icon="event" label={t('community.eventsAndLiveActions')}
           onPress={() => openFromMenu(() => navigation.navigate('Community', { key: session.key }))} />
         <SheetAction icon="smart-toy" label={t('server.bots')} onPress={() => openFromMenu(() => navigation.navigate('Bots', { key: session.key }))} />
+        <SheetAction icon="library-music" label={t('main.openSoundboard')}
+          onPress={() => openFromMenu(() => navigation.navigate('Soundboard', { key: session.key }))} />
+        {showsRecentSounds(server.serverDetails) ? (
+          <SheetAction icon="history" label={t('recentSounds.title')}
+            onPress={() => openFromMenu(() => navigation.navigate('RecentSounds', { key: session.key }))} />
+        ) : null}
         {canOpenServerSettings(server) ? (
           <SheetAction icon="settings" label={t('serverSettings.title')}
             onPress={() => openFromMenu(() => navigation.navigate('ServerSettings', { key: session.key }))} />

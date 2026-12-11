@@ -9,7 +9,7 @@ import { haptic } from '../app/haptics';
 type Tone = 'error' | 'success' | 'info';
 /** A button in a notice, such as "Turn the microphone on"; it is checked again when pressed. */
 export interface NoticeAction { label: string; run: () => void }
-interface Toast { id: number; tone: Tone; message: string; title?: string; icon?: IconName; action?: NoticeAction; visibleMs?: number }
+interface Toast { id: number; tone: Tone; message: string; title?: string; icon?: IconName; actions: readonly NoticeAction[]; visibleMs?: number }
 
 const toastEvents = new EventBus<{ show: Toast }>();
 let nextId = 0;
@@ -18,16 +18,19 @@ let nextId = 0;
 export function reportError(error: unknown, fallback: string): void {
   const message = error instanceof Error && error.message ? error.message : fallback;
   haptic('error');
-  toastEvents.emit('show', { id: ++nextId, tone: 'error', message });
+  toastEvents.emit('show', { id: ++nextId, tone: 'error', message, actions: [] });
 }
 
 export function reportSuccess(message: string): void {
-  toastEvents.emit('show', { id: ++nextId, tone: 'success', message });
+  toastEvents.emit('show', { id: ++nextId, tone: 'success', message, actions: [] });
 }
 
-/** News the app brings on its own (an event started, someone called): a neutral balloon, with one action at most. */
-export function reportNotice(notice: { message: string; title?: string; icon?: IconName; action?: NoticeAction; visibleMs?: number }): void {
-  toastEvents.emit('show', { id: ++nextId, tone: 'info', ...notice });
+/** News the app brings on its own (an event started, someone called): a neutral balloon, with its answers as buttons. */
+export function reportNotice(notice: {
+  message: string; title?: string; icon?: IconName; action?: NoticeAction; actions?: readonly NoticeAction[]; visibleMs?: number;
+}): void {
+  const { action, actions, ...rest } = notice;
+  toastEvents.emit('show', { id: ++nextId, tone: 'info', ...rest, actions: [...(action ? [action] : []), ...(actions ?? [])] });
 }
 
 const VISIBLE_MS = 4500;
@@ -48,7 +51,7 @@ export function Toasts() {
     opacity.setValue(0);
     const animation = Animated.sequence([
       Animated.timing(opacity, { toValue: 1, duration: 160, useNativeDriver: true }),
-      Animated.delay(toast.visibleMs ?? (toast.action ? 8000 : VISIBLE_MS)),
+      Animated.delay(toast.visibleMs ?? (toast.actions.length ? 8000 : VISIBLE_MS)),
       Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }),
     ]);
     animation.start(({ finished }) => { if (finished) setToast(current => current?.id === toast.id ? null : current); });
@@ -57,28 +60,39 @@ export function Toasts() {
 
   if (!toast) return null;
   const tone = TONES[toast.tone];
-  const action = toast.action;
+  const { actions } = toast;
   return (
     <View pointerEvents="box-none" style={[styles.host, { bottom: insets.bottom + spacing.xl }]}>
       <Animated.View
-        pointerEvents={action ? 'auto' : 'none'}
+        pointerEvents={actions.length ? 'auto' : 'none'}
         accessibilityRole="alert"
         accessibilityLiveRegion="assertive"
-        style={[styles.toast, { opacity, borderColor: tone.border }]}
+        style={[styles.toast, actions.length > 1 && styles.toastStacked, { opacity, borderColor: tone.border }]}
       >
-        <Icon name={toast.icon ?? tone.icon} color={tone.text} />
-        <View style={styles.body}>
-          {toast.title ? <Text style={styles.title}>{toast.title}</Text> : null}
-          <Text style={styles.text}>{toast.message}</Text>
+        <View style={styles.row}>
+          <Icon name={toast.icon ?? tone.icon} color={tone.text} />
+          <View style={styles.body}>
+            {toast.title ? <Text style={styles.title}>{toast.title}</Text> : null}
+            <Text style={styles.text}>{toast.message}</Text>
+          </View>
+          {actions.length === 1 ? <ToastAction action={actions[0]} onDone={() => setToast(null)} /> : null}
         </View>
-        {action ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={action.label} hitSlop={8}
-            onPress={() => { setToast(null); action.run(); }} style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}>
-            <Text style={styles.actionText}>{action.label}</Text>
-          </Pressable>
+        {actions.length > 1 ? (
+          <View style={styles.actions}>
+            {actions.map(action => <ToastAction key={action.label} action={action} onDone={() => setToast(null)} />)}
+          </View>
         ) : null}
       </Animated.View>
     </View>
+  );
+}
+
+function ToastAction({ action, onDone }: { action: NoticeAction; onDone: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={action.label} hitSlop={8}
+      onPress={() => { onDone(); action.run(); }} style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}>
+      <Text style={styles.actionText}>{action.label}</Text>
+    </Pressable>
   );
 }
 
@@ -91,9 +105,12 @@ const TONES: Record<Tone, { border: string; text: string; icon: IconName }> = {
 const styles = StyleSheet.create({
   host: { position: 'absolute', left: spacing.lg, right: spacing.lg, alignItems: 'center' },
   toast: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
+    gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
     borderRadius: radius.md, borderWidth: 1, maxWidth: 520, backgroundColor: colors.bgCard,
   },
+  toastStacked: { alignSelf: 'stretch' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: spacing.xs },
   body: { flexShrink: 1, gap: 2 },
   title: { fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
   text: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },

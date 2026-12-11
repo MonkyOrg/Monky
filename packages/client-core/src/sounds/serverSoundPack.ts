@@ -1,4 +1,4 @@
-import { APP_SOUND_KEYS, SERVER_SOUND_PATH, isAppSoundKey, type AppSoundKey, type ServerSoundPack } from '@monky/shared';
+import { APP_SOUND_KEYS, LIMITS, SERVER_SOUND_PATH, isAppSoundKey, type AppSoundKey, type ServerSoundPack } from '@monky/shared';
 
 /**
  * Whose sounds the app plays (server-sound-pack): Monky's own, the default
@@ -85,4 +85,31 @@ export function readMutedSoundPackOffers(value: unknown): string[] {
 
 export function samePackSounds(a: PackSounds, b: PackSounds): boolean {
   return APP_SOUND_KEYS.every(key => a[key] === b[key]);
+}
+
+/** Whether a server has sounds of its own in its pack. */
+export function hasPackSounds(pack: ServerSoundPack | undefined): boolean {
+  return Boolean(pack && Object.keys(pack).length);
+}
+
+/** The name a pack sound's address gives it, `<sha-256>.<ext>`: the same bytes always, so a copy kept under it stays valid. */
+export function packSoundFileName(url: string): string | null {
+  return isPackSoundUrl(url) ? url.slice(url.lastIndexOf('/') + 1) : null;
+}
+
+/**
+ * Loudness a pack sound is brought down to when it is above it (RMS, about
+ * -20 dBFS): a server cannot make everyone's app blast. Quieter sounds are
+ * never raised.
+ */
+export const PACK_SOUND_TARGET_RMS = 0.1;
+
+/** What a pack sound's volume is multiplied by, at most 1, from how loud it is (RMS between 0 and 1). */
+export function packSoundGain(rms: number): number {
+  return Number.isFinite(rms) && rms > PACK_SOUND_TARGET_RMS ? PACK_SOUND_TARGET_RMS / rms : 1;
+}
+
+/** Whether a sound lasts what a pack sound may: more than nothing, up to the limit. */
+export function packSoundDurationAllowed(ms: number): boolean {
+  return Number.isFinite(ms) && ms > 0 && ms <= LIMITS.SERVER_SOUND_MAX_DURATION_MS;
 }

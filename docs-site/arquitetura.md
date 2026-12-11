@@ -51,7 +51,7 @@ O repositório é um monorepo com workspaces npm:
 | `apps/mobile` | O app para Android e iOS, em React Native (Expo). Tem lockfile próprio e fica fora dos workspaces da raiz |
 | `apps/light` | Núcleo nativo headless em desenvolvimento; não é o cliente desktop publicado descrito nos guias de uso |
 | `packages/shared` | O contrato entre os dois: tipos do protocolo, validadores, limites e perfis de qualidade |
-| `packages/client-core` | O núcleo do cliente, sem DOM, Electron ou Node: conexão, sessões, estado do servidor e do chat, as regras de mensagem (compor, editar, apagar, encaminhar, menções, Markdown, emojis e enquetes), o feed da comunidade, identidade, os transportes de voz (P2P e SFU), a recepção de telas compartilhadas e o transporte e a store das mensagens diretas. O desktop, a versão web e o celular usam o mesmo |
+| `packages/client-core` | O núcleo do cliente, sem DOM, Electron ou Node: conexão, sessões, estado do servidor e do chat, as regras de mensagem (compor, editar, apagar, encaminhar, menções, Markdown, emojis e enquetes), o feed da comunidade, identidade, os transportes de voz (P2P e SFU), a recepção de telas compartilhadas, os sons do app (notas sintetizadas, pacotes de sons dos servidores e as regras da soundboard) e o transporte e a store das mensagens diretas. O desktop, a versão web e o celular usam o mesmo |
 | `packages/dm` | Amigos e mensagens diretas: o mesmo motor no desktop, na versão web e no celular, com o armazenamento fornecido por cada um. O desktop usa a criptografia do Node; a web e o celular, a de `@monky/dm/noble` |
 | `packages/bot-sdk` | SDK, contratos de bot, conexão de voz, execução local e empacotamento do CLI de bots |
 

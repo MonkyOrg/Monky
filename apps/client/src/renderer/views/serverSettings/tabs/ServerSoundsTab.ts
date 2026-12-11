@@ -2,7 +2,7 @@ import { MessageType, Permission, serverSoundMimeTypeOf, type ServerSoundPackUpd
 import { serverStore } from '../../../stores/serverStore';
 import { getSoundLabels, isSoundEffectType, soundEffects, SOUND_EFFECT_TYPES, type SoundEffectType } from '../../../core/SoundEffects';
 import { checkPackSound, CUE_VOLUME, fetchPackSound } from '../../../core/serverSoundCache';
-import { packSounds } from '../../../core/serverSoundPackSources';
+import { packSounds } from '@monky/client-core';
 import { base64ToBytes, bytesToBase64 } from '../../../platform/web/webFiles';
 import { t } from '../../../i18n';
 import { html } from '../../../utils/html';

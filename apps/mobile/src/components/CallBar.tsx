@@ -59,10 +59,11 @@ function CallControl({ icon, label, active = false, danger = false, disabled = f
 
 /**
  * The call in progress, wherever the person is in the app: where it is, how
- * it is going, and the microphone, sound, speaker and hang-up controls.
- * `onOpen` takes the person to the call screen.
+ * it is going, and the microphone, sound, speaker, soundboard and hang-up
+ * controls. `onOpen` takes the person to the call screen, `onSoundboard` to
+ * the soundboard.
  */
-export function CallBar({ onOpen }: { onOpen?: () => void }) {
+export function CallBar({ onOpen, onSoundboard }: { onOpen?: () => void; onSoundboard?: (key: string) => void }) {
   useBus(monky.bus, ['call.changed']);
   useBus(i18nEvents, ['language.changed']);
   useBus(preferenceEvents, ['changed']);
@@ -122,6 +123,9 @@ export function CallBar({ onOpen }: { onOpen?: () => void }) {
           label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
           onPress={() => call.setSpeaker(!speaker)}
         />
+        {onSoundboard ? (
+          <CallControl icon="library-music" label={t('main.openSoundboard')} onPress={() => onSoundboard(call.session.key)} />
+        ) : null}
         <CallControl icon="call-end" label={t('call.leave')} danger onPress={() => monky.leaveCall()} />
       </View>
     </View>

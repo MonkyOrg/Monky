@@ -36,7 +36,7 @@ import { platformSupports } from '../platform/capabilities';
 import { chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode, type ChatSoundMode, type ResolvedChatSoundMode } from '@monky/client-core';
 import {
   SERVER_SOUND_PACK_MODES, readMutedSoundPackOffers, readPinnedSoundPack, type PinnedSoundPack, type ServerSoundPackMode,
-} from '../core/serverSoundPackSources';
+} from '@monky/client-core';
 
 const DEFAULT_SCREEN_FORMAT: ScreenFormat = 'main';
 
