@@ -1,5 +1,7 @@
 import { getMessageTexts, type ChatMessage, type MentionMatcher } from '@monky/shared';
-import type { ResolvedChatSoundMode } from '../stores/settingsStore';
+
+/** How a channel's messages call for attention, after channel → server → global settings are resolved (#153). */
+export type ResolvedChatSoundMode = 'all' | 'mentions' | 'none';
 
 /**
  * Whether a message names the member, by the rule the server records the mention with (#14):

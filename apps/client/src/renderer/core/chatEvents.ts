@@ -11,12 +11,12 @@ import { appEvents } from './EventBus';
 import { networkClient, type ConnectionStatus } from './NetworkClient';
 import { isForegroundEvent } from './sessionRouting';
 import { soundEffects } from './SoundEffects';
-import { chatMessageNotice, mentionsMember } from './chatNotificationPolicy';
+import { chatMessageNotice, mentionsMember } from '@monky/client-core';
 import { announceChatMessage } from './screenReaderAnnouncements';
 import { chatStore } from '../stores/chatStore';
 import { serverStore } from '../stores/serverStore';
 import { settingsStore } from '../stores/settingsStore';
-import { serverMentionMatcher } from '../utils/mentions';
+import { serverMentionMatcher } from '@monky/client-core';
 
 export interface ChatEventsHost {
   /** Whether the channel's conversation is on screen (#14). */

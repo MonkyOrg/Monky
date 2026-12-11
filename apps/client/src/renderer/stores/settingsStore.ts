@@ -31,6 +31,7 @@ import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferen
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
+import type { ResolvedChatSoundMode } from '@monky/client-core';
 import {
   SERVER_SOUND_PACK_MODES, readMutedSoundPackOffers, readPinnedSoundPack, type PinnedSoundPack, type ServerSoundPackMode,
 } from '../core/serverSoundPackSources';
@@ -47,7 +48,7 @@ const DEFAULT_SCREEN_FORMAT: ScreenFormat = 'main';
 export type ChatSoundMode = 'inherit' | 'all' | 'mentions' | 'none';
 
 /** The resolved (effective) mode, after `inherit` has been resolved away. */
-export type ResolvedChatSoundMode = 'all' | 'mentions' | 'none';
+export type { ResolvedChatSoundMode };
 export type ScreenShareReceiver = 'native' | 'chromium';
 
 /** When a whole screen carrying the sound stops: ask, always hand the sound to what stays on air, or let it end. */

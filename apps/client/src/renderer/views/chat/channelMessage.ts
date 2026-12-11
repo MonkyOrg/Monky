@@ -7,7 +7,7 @@ import { fileIconName, formatBytes, getAttachmentUrl } from '../../utils/attachm
 import { getAvatarUrl } from '../../utils/avatar';
 import { escapeHtml, html, trustedHtml, type SafeHtml } from '../../utils/html';
 import { renderCodeBlock, renderMarkdown } from '../../utils/markdown';
-import { serverMentionMatcher } from '../../utils/mentions';
+import { serverMentionMatcher } from '@monky/client-core';
 import { renderForwardedBadge } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
 import { extractStickerIds, stripStickerTokens } from '../../utils/stickers';

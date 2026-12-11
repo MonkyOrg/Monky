@@ -6,7 +6,7 @@
 
 import { escapeHtml, html, trustedHtml } from '../src/renderer/utils/html';
 import { renderMarkdown } from '../src/renderer/utils/markdown';
-import { serverMentionMatcher } from '../src/renderer/utils/mentions';
+import { serverMentionMatcher } from '@monky/client-core';
 import { MentionMatcher, compareReleaseVersions as compareVersions, type UserSummary } from '@monky/shared';
 import { formatBytes, fileIconName, resolveAttachmentUrl } from '../src/renderer/utils/attachment';
 import { avatarFileExtension, DEFAULT_AVATAR_URL, resolveAvatarUrl, resolveImageUrl, toAbsoluteServerIconUrl } from '../src/renderer/utils/avatar';

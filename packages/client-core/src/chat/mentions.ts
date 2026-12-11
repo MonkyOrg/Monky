@@ -1,5 +1,5 @@
 import { MentionMatcher } from '@monky/shared';
-import type { ServerStore } from '../stores/serverStore';
+import type { ServerStore } from '../state/ServerStore';
 
 /**
  * Who can be mentioned on a server: the names the server matches too, so the cue,
