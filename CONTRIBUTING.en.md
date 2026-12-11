@@ -184,7 +184,11 @@ npm run android                  # builds apps/mobile/dist/Monky-<version>-andro
 The APK is signed with the debug key, fine for testing; the release signs it
 with the key in the `MONKY_ANDROID_*` variables (see `scripts/buildAndroid.cjs`).
 In the emulator the computer is `10.0.2.2`: a test server on `--port 3917`
-shows up on the phone as `10.0.2.2:3917`. iOS only compiles on macOS; CI
+shows up on the phone as `10.0.2.2:3917`. The phone's screen sharing uses the
+hardware H.264 encoder, which the emulator lacks: there the button shows
+disabled with the reason, and sending can only be tested on a physical device.
+Push notifications do not exist yet: they depend on Firebase (Android) and
+Apple (iOS) credentials. iOS only compiles on macOS; CI
 builds it for the simulator on every PR.
 
 ### Prepared QA without skipping the test target

@@ -182,7 +182,11 @@ npm run android                  # gera apps/mobile/dist/Monky-<versão>-android
 APK sai assinado com a chave de depuração, bom para testar; a release assina
 com a chave das variáveis `MONKY_ANDROID_*` (veja `scripts/buildAndroid.cjs`).
 No emulador, o computador é `10.0.2.2`: um servidor de teste em
-`--port 3917` aparece no celular como `10.0.2.2:3917`. O iOS só compila no
+`--port 3917` aparece no celular como `10.0.2.2:3917`. O compartilhamento de
+tela do celular usa o encoder H.264 de hardware, que o emulador não tem: lá o
+botão aparece desativado com o motivo, e o envio só se testa num aparelho
+físico. Notificações push ainda não existem: dependem das credenciais do
+Firebase (Android) e da Apple (iOS). O iOS só compila no
 macOS; o CI gera o build para o simulador a cada PR.
 
 ### QA preparado, sem pular o alvo do teste
