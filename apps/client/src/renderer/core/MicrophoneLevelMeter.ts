@@ -3,7 +3,7 @@ import { appEvents } from './EventBus';
 import { settingsStore } from '../stores/settingsStore';
 import { createNoiseSuppressor, destroyNoiseSuppressor, type NoiseSuppressorNode } from './NoiseSuppression';
 import { captureMicrophone } from './mediaDeviceRecovery';
-import type { NoiseSuppressionMode } from '../utils/audioPreferences';
+import type { NoiseSuppressionMode } from '@monky/client-core';
 import { isVoiceActive, speechLevel, VAD_SENSITIVITY_MAX, voiceActivityLevel } from '../audio/voiceActivity';
 import { SmartVoiceGate } from '../audio/SmartVoiceGate';
 

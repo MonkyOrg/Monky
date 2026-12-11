@@ -5,7 +5,7 @@ import {
 } from '@monky/shared';
 import {
   EventBus, P2pMeshTransport, ProtocolRequestError, RemoteVadMonitor, SfuCallSession, isMicrophoneSilenced,
-  isOwnOtherDevice, isPeerInCall, isVoiceAdmissionFor, withDeafen, withMute,
+  isOwnOtherDevice, isPeerInCall, isVoiceAdmissionFor, microphoneConstraints, withDeafen, withMute,
   type CallEvent, type CoreLogger, type LocalVoiceSwitches, type VoiceEnv, type VoiceModeration,
 } from '@monky/client-core';
 import MonkyCall, { type CallRoute } from '../../../modules/monky-call';
@@ -13,6 +13,7 @@ import { t } from '../../i18n';
 import { releaseTrack } from '../../platform/media';
 import type { MobileSession } from '../monky';
 import { announceCallEvent } from '../announcements';
+import { preferenceEvents, preferences } from '../preferences';
 import { playCue, setReconnectingCue } from '../sounds';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
@@ -64,6 +65,9 @@ export class MobileCall {
   /** Who in the room was heard arriving, and who shares a screen: a second report of the same thing stays silent. */
   private heard = new Set<string>();
   private sharing = new Set<string>();
+  /** Push to talk: the button is held (or was let go less than the release delay ago). */
+  private pttHeld = false;
+  private pttRelease: ReturnType<typeof setTimeout> | null = null;
   /** The screens of the room this phone watches. */
   public readonly screens: MobileScreenWatches;
   /** This phone's own screen, while it shares it. */
@@ -264,7 +268,10 @@ export class MobileCall {
   /** The microphone, asked for on the first admission (react-native-webrtc asks the system for the permission). */
   private async openMicrophone(): Promise<void> {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      // Opened as the desktop opens it; the noise suppression is the system's own or none (Settings > Voice).
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: microphoneConstraints('', preferences().voice.noiseSuppression), video: false,
+      });
       const track = stream.getAudioTracks()[0];
       if (!track || track.readyState !== 'live') throw new Error('no live audio track');
       if (this.ended) {
@@ -310,8 +317,31 @@ export class MobileCall {
     }
   }
 
+  /** Whether the voice goes out now: always with an open microphone, only while held with push to talk. */
+  public get transmitting(): boolean {
+    return !this.isMuted && (preferences().voice.inputMode === 'voice_activity' || this.pttHeld);
+  }
+
+  /**
+   * The push-to-talk button: pressed opens the microphone at once, let go closes it after the
+   * release delay, so the end of the last word is not cut (as the desktop's PTT key).
+   */
+  public pressToTalk(held: boolean): void {
+    if (this.pttRelease) clearTimeout(this.pttRelease);
+    this.pttRelease = null;
+    const { pttReleaseDelay, pttSoundCue } = preferences().voice;
+    const set = (next: boolean) => {
+      if (this.pttHeld === next) return;
+      this.update(() => { this.pttHeld = next; });
+      this.applyLocalAudio();
+      if (pttSoundCue && !this.isMuted) playCue(next ? 'ptt_press' : 'ptt_release');
+    };
+    if (held || pttReleaseDelay === 0) set(held);
+    else this.pttRelease = setTimeout(() => { this.pttRelease = null; set(false); }, pttReleaseDelay);
+  }
+
   private applyLocalAudio(): void {
-    if (this.microphone) this.microphone.enabled = !this.isMuted;
+    if (this.microphone) this.microphone.enabled = this.transmitting;
     this.media.setDeafened(this.isDeafened);
     this.screens.setMuted(this.isDeafened);
   }
@@ -428,6 +458,8 @@ export class MobileCall {
     this.generation++;
     this.announceLeft();
     setReconnectingCue(false);
+    if (this.pttRelease) clearTimeout(this.pttRelease);
+    this.pttRelease = null;
     this.clearModeSwitch();
     this.unbind();
     this.suspendMedia();
@@ -597,6 +629,8 @@ export class MobileCall {
         else this.end('unavailable');
       }),
       events.on('network.disposed', () => this.end('unavailable')),
+      // Switching between an open microphone and push to talk applies to the call going on.
+      preferenceEvents.on('changed', () => this.update(() => this.applyLocalAudio())),
     ];
     return () => unbind.forEach(off => off());
   }

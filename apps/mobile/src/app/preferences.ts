@@ -2,6 +2,7 @@ import {
   DEFAULT_ACCESSIBILITY, EventBus, chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode, restoreAccessibility,
   type AccessibilityPreferences, type ChatSoundMode, type ResolvedChatSoundMode,
 } from '@monky/client-core';
+import { DEFAULT_VOICE, restoreVoice, type VoicePreferences } from './voicePreferences';
 import { readJson, writeJson } from '../platform/storage';
 
 const PREFERENCES_KEY = 'monky_preferences';
@@ -17,6 +18,8 @@ export interface AppPreferences {
   chatSoundChannels: Record<string, Exclude<ChatSoundMode, 'inherit'>>;
   /** Contrast, motion, status shapes, underlined links and what a screen reader is told (the desktop's Accessibility tab). */
   accessibility: AccessibilityPreferences;
+  /** How the microphone is opened and when it sends (the desktop's Voice tab). */
+  voice: VoicePreferences;
 }
 
 const DEFAULTS: AppPreferences = {
@@ -26,6 +29,7 @@ const DEFAULTS: AppPreferences = {
   chatSoundServers: {},
   chatSoundChannels: {},
   accessibility: DEFAULT_ACCESSIBILITY,
+  voice: DEFAULT_VOICE,
 };
 
 export const preferenceEvents = new EventBus<{ changed: void }>();
@@ -46,6 +50,7 @@ function read(): AppPreferences {
     chatSoundServers: chatSoundModeMap('chatSoundServers' in stored ? stored.chatSoundServers : undefined),
     chatSoundChannels: chatSoundModeMap('chatSoundChannels' in stored ? stored.chatSoundChannels : undefined),
     accessibility: restoreAccessibility('accessibility' in stored ? stored.accessibility : undefined),
+    voice: restoreVoice('voice' in stored ? stored.voice : undefined),
   };
 }
 
@@ -56,6 +61,10 @@ export function preferences(): AppPreferences {
 
 export function updateAccessibility(change: Partial<AccessibilityPreferences>): void {
   updatePreferences({ accessibility: { ...preferences().accessibility, ...change } });
+}
+
+export function updateVoice(change: Partial<VoicePreferences>): void {
+  updatePreferences({ voice: { ...preferences().voice, ...change } });
 }
 
 export function updatePreferences(change: Partial<AppPreferences>): void {

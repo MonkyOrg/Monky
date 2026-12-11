@@ -1,6 +1,7 @@
 import { settingsStore } from '../stores/settingsStore';
 import { clientLog } from './ClientLogService';
-import { AUDIO_OUTPUT_CATEGORIES, microphoneConstraints, type CaptureOptions, type NoiseSuppressionMode } from '../utils/audioPreferences';
+import { microphoneConstraints, type CaptureOptions, type NoiseSuppressionMode } from '@monky/client-core';
+import { AUDIO_OUTPUT_CATEGORIES } from '../utils/audioPreferences';
 import { reconcileSavedMediaDevices, type ListedMediaDevice, type SavedMediaDevices } from '../utils/savedMediaDevices';
 
 /** Old ID to new ID of every saved device found again under another ID. */

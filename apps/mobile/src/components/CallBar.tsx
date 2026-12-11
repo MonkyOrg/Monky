@@ -1,10 +1,36 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { monky } from '../app/monky';
+import type { MobileCall } from '../app/call/MobileCall';
+import { preferenceEvents, preferences } from '../app/preferences';
 import { useBus } from '../app/useBus';
 import { i18nEvents, t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { Icon, StatusDot, type IconName } from './ui';
 import { haptic } from '../app/haptics';
+
+/**
+ * Push to talk: the microphone sends while this is held (Settings > Voice). The press
+ * and the release are the button's own, so a tap that slides off still lets go.
+ */
+export function PushToTalkButton({ call, large = false }: { call: MobileCall; large?: boolean }) {
+  const held = call.transmitting;
+  const blocked = call.isMuted || call.microphoneMissing;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('call.pushToTalk')}
+      accessibilityHint={t('call.pushToTalkHint')}
+      accessibilityState={{ disabled: blocked, selected: held }}
+      disabled={blocked}
+      onPressIn={() => { haptic('impact'); call.pressToTalk(true); }}
+      onPressOut={() => call.pressToTalk(false)}
+      style={[large ? styles.pttLarge : styles.control, held && styles.pttHeld, blocked && styles.controlDisabled]}
+    >
+      <Icon name="record-voice-over" size={large ? 28 : 22} color={held ? colors.textPrimary : colors.textSecondary} />
+      {large ? <Text style={styles.pttLabel}>{held ? t('call.talking') : t('call.pushToTalk')}</Text> : null}
+    </Pressable>
+  );
+}
 
 /** One round control of the call, with its state for screen readers and a reason when it cannot be used. */
 function CallControl({ icon, label, active = false, danger = false, disabled = false, onPress }: {
@@ -39,8 +65,10 @@ function CallControl({ icon, label, active = false, danger = false, disabled = f
 export function CallBar({ onOpen }: { onOpen?: () => void }) {
   useBus(monky.bus, ['call.changed']);
   useBus(i18nEvents, ['language.changed']);
+  useBus(preferenceEvents, ['changed']);
   const call = monky.call;
   if (!call) return null;
+  const pushToTalk = preferences().voice.inputMode === 'push_to_talk';
 
   const server = call.session.stores.server;
   const channel = server.getChannel(call.channelId);
@@ -74,6 +102,7 @@ export function CallBar({ onOpen }: { onOpen?: () => void }) {
         </Text>
       </Pressable>
       <View style={styles.controls}>
+        {pushToTalk ? <PushToTalkButton call={call} /> : null}
         <CallControl
           icon={call.isMuted ? 'mic-off' : 'mic'}
           label={call.switches.isMuted ? t('call.unmute') : t('call.mute')}
@@ -119,4 +148,10 @@ const styles = StyleSheet.create({
   controlDanger: { backgroundColor: colors.danger, borderColor: colors.danger },
   controlPressed: { opacity: 0.7 },
   controlDisabled: { opacity: 0.4 },
+  pttHeld: { backgroundColor: colors.success, borderColor: colors.success },
+  pttLarge: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 56,
+    marginHorizontal: spacing.lg, borderRadius: radius.full, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
+  },
+  pttLabel: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
 });

@@ -5,7 +5,7 @@ import { soundEffects } from './SoundEffects';
 import { clientLog } from './ClientLogService';
 import { createNoiseSuppressor, destroyNoiseSuppressor, type NoiseSuppressorNode } from './NoiseSuppression';
 import { createMicrophoneChain, type MicrophoneChain, type PreparedSuppression } from './voiceCapture/microphoneChain';
-import { microphoneConstraints, type NoiseSuppressionMode } from '../utils/audioPreferences';
+import { microphoneConstraints, type NoiseSuppressionMode } from '@monky/client-core';
 import { captureDefaultMicrophone, captureMicrophone } from './mediaDeviceRecovery';
 import { isVoiceActive, speechLevel } from '../audio/voiceActivity';
 

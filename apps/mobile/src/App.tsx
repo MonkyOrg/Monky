@@ -30,6 +30,7 @@ import { MembersScreen } from './screens/MembersScreen';
 import { NicknameScreen } from './screens/NicknameScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { AccessibilityScreen } from './screens/AccessibilityScreen';
+import { VoiceSettingsScreen } from './screens/VoiceSettingsScreen';
 import { ServerScreen } from './screens/ServerScreen';
 import { ScreenScreen } from './screens/ScreenScreen';
 import { SearchScreen } from './screens/SearchScreen';
@@ -186,6 +187,7 @@ export default function App() {
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />
           <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile.title') }} />
           <Stack.Screen name="Accessibility" component={AccessibilityScreen} options={{ title: t('settings.tabAccessibility') }} />
+          <Stack.Screen name="VoiceSettings" component={VoiceSettingsScreen} options={{ title: t('settings.tabVoiceVideo') }} />
         </Stack.Navigator>
       </NavigationContainer>
       <Toasts />

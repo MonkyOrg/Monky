@@ -55,6 +55,7 @@ export * from './voice/remoteMedia';
 export * from './voice/RemoteVadMonitor';
 export * from './voice/VoiceTransport';
 export * from './voice/voiceQuality';
+export * from './voice/microphone';
 export * from './voice/rtcStats';
 export * from './voice/codecPreferences';
 export * from './voice/mediaEncodingPolicy';

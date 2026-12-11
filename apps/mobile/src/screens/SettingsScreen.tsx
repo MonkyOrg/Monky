@@ -105,7 +105,10 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
           </Card>
         </Section>
 
-        <Section icon="accessibility" title={t('settings.tabAccessibility')}>
+        <Section icon="tune" title={t('settings.title')}>
+          <Card title={t('settings.tabVoiceVideo')} description={t('settings.voiceHint')} onPress={() => navigation.navigate('VoiceSettings')}>
+            <Icon name="chevron-right" />
+          </Card>
           <Card title={t('settings.tabAccessibility')} description={t('settings.accessibilityHint')} onPress={() => navigation.navigate('Accessibility')}>
             <Icon name="chevron-right" />
           </Card>

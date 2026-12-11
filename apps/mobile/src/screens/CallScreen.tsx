@@ -12,6 +12,8 @@ import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { haptic } from '../app/haptics';
+import { PushToTalkButton } from '../components/CallBar';
+import { preferenceEvents, preferences } from '../app/preferences';
 
 /** react-native-webrtc's streams name themselves to the native video view through `toURL()`. */
 export function streamUrl(stream: MediaStream | null | undefined): string | null {
@@ -136,6 +138,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   useBus(monky.bus, ['call.changed']);
   useBus(monky.call?.session.bus, ['participants.updated', 'participants.speaking_changed']);
   useBus(i18nEvents, ['language.changed']);
+  useBus(preferenceEvents, ['changed']);
   const call = monky.call;
   const channelName = call?.session.stores.server.getChannel(call.channelId)?.name ?? '';
   const camera = call?.camera ?? null;
@@ -205,6 +208,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           );
         }}
       />
+      {preferences().voice.inputMode === 'push_to_talk' ? <PushToTalkButton call={call} large /> : null}
       <View style={styles.controls}>
         <Control
           icon={call.isMuted ? 'mic-off' : 'mic'}

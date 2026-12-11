@@ -176,16 +176,17 @@ export function ChoiceCards<T extends string>({ value, options, onChange }: {
 }
 
 /** A short exclusive choice as selectable pills in a row (order, a filter's mode); never radio buttons. */
-export function PillChoices<T extends string>({ value, options, onChange, label }: {
-  value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void; label: string;
+export function PillChoices<T extends string>({ value, options, onChange, label, disabled = false }: {
+  value: T; options: ReadonlyArray<{ value: T; label: string }>; onChange: (value: T) => void; label: string; disabled?: boolean;
 }) {
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.pills}>
       {options.map(option => {
         const selected = option.value === value;
         return (
-          <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ selected }}
-            onPress={() => { haptic('selection'); onChange(option.value); }} style={({ pressed }) => [styles.pill, selected && styles.choiceSelected, pressed && styles.cardPressed]}>
+          <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ selected, disabled }}
+            disabled={disabled} onPress={() => { haptic('selection'); onChange(option.value); }}
+            style={({ pressed }) => [styles.pill, selected && styles.choiceSelected, pressed && styles.cardPressed, disabled && styles.disabled]}>
             <Text style={[styles.pillText, selected && styles.choiceTextSelected]}>{option.label}</Text>
           </Pressable>
         );

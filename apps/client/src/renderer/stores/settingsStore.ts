@@ -22,9 +22,9 @@ import {
   type ScreenCaptureGpuPriority, screenCaptureGpuPrioritySchema,
 } from '@monky/shared';
 import { appEvents } from '../core/EventBus';
+import { isNoiseSuppressionMode, restoreNoiseSuppressionMode, type NoiseSuppressionMode } from '@monky/client-core';
 import {
-  isNoiseSuppressionMode, resolveAudioOutput, restoreAudioOutputDevices, restoreNoiseSuppressionMode,
-  type AudioOutputCategory, type AudioOutputDevices, type NoiseSuppressionMode,
+  resolveAudioOutput, restoreAudioOutputDevices, type AudioOutputCategory, type AudioOutputDevices,
 } from '../utils/audioPreferences';
 import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
 import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '@monky/client-core';
