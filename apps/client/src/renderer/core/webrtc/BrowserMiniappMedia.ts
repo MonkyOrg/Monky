@@ -3,7 +3,8 @@ import {
   nativeScreenSourceSchema, nativeScreenSignalSchema, nativeScreenRpcMethodSchema,
   type BotScreen, type NativeScreenCall, type NativeScreenSignalPayload, type NativeScreenSource, type NativeScreenRpcMethod,
 } from '@monky/shared';
-import { BrowserScreenSubscription } from './BrowserScreenSubscription';
+import { BrowserScreenSubscription } from '@monky/client-core';
+import { browserDecodesScreen } from './browserScreenDecoding';
 import { createNativeScreenCallConfig, type NativeScreenCallContext } from './nativeScreen/NativeScreenCall';
 import { browserSourceProfile } from '../../platform/web/webScreen/browserScreenProfile';
 import { WebScreenPublisher } from '../../platform/web/webScreen/webScreenPublisher';
@@ -190,7 +191,7 @@ export class BrowserMiniappMedia {
       if (entry.config.sessionId === screen.hostSessionId) throw new Error('The host cannot subscribe as a viewer.');
       entry.receiver = new BrowserScreenSubscription({
         call: entry.config, publisherSessionId: screen.hostSessionId, source: screen.broadcastSource,
-        quality: 'source', muted: true, send: signal => this.send(entry, signal),
+        quality: 'source', muted: true, send: signal => this.send(entry, signal), decodes: browserDecodesScreen,
         rpc: <T>(method: NativeScreenRpcMethod, payload: Record<string, unknown>) => this.rpc<T>(entry, method, payload),
         onTrack: track => {
           if (entry.retired || !entry.context.isCurrent()) { track.stop(); return; }

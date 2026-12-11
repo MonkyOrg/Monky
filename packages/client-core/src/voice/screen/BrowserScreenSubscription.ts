@@ -5,7 +5,9 @@ import {
 } from '@monky/shared';
 import { BrowserScreenP2p } from './BrowserScreenP2p';
 import { BrowserScreenSfu, type BrowserScreenRpc } from './BrowserScreenSfu';
-import { BrowserScreenCodecError, browserScreenFailureReason, browserScreenRefusal, supportsBrowserScreenCodec } from './browserScreenCodecs';
+import {
+  BrowserScreenCodecError, browserScreenFailureReason, browserScreenRefusal, supportsBrowserScreenCodec, type ScreenDecodingProbe,
+} from './browserScreenCodecs';
 
 export interface BrowserScreenSubscriptionOptions {
   call: NativeScreenCall;
@@ -15,6 +17,8 @@ export interface BrowserScreenSubscriptionOptions {
   muted: boolean;
   send: (signal: NativeScreenSignalPayload) => Promise<void>;
   rpc: BrowserScreenRpc;
+  /** Whether this platform decodes the screen's video; asked before Watch. */
+  decodes: ScreenDecodingProbe;
   onTrack: (track: MediaStreamTrack, receiver?: RTCRtpReceiver) => void;
   onCaptureMode: (mode: NativeScreenCaptureMode) => void;
   onUnavailable: (reason: NativeScreenFailure) => void;
@@ -90,7 +94,7 @@ export class BrowserScreenSubscription {
       try {
         supported = await Promise.race([
           supportsBrowserScreenCodec(getScreenShareProfile(this.options.source.video, this.options.quality, this.options.source.codec),
-            this.options.source.codec ?? 'h264'), cancelled,
+            this.options.source.codec ?? 'h264', this.options.decodes), cancelled,
         ]);
       } finally { this.cancelDiscovery = null; }
       if (!supported) {

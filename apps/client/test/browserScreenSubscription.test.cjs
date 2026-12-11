@@ -9,7 +9,7 @@ const ts = require('typescript');
 const shared = require('@monky/shared');
 const { randomUUID } = require('node:crypto');
 
-const root = path.resolve(__dirname, '..', 'src', 'renderer', 'core', 'webrtc');
+const root = path.resolve(__dirname, '..', '..', '..', 'packages', 'client-core', 'src', 'voice', 'screen');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let resolve, reject;
@@ -25,7 +25,7 @@ const answer = ['v=0', 'm=video 9 UDP/TLS/RTP/SAVPF 98', 'a=rtpmap:98 H264/90000
 
 function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = true, capabilityGate, transportGate,
   sourceVideo = video, sourceCodec, availableCodecs = codecs, negotiatedAv1Level = 5, quality = 'source',
-  answerSdp, consumeError, routerCodecs, deviceCodecs, consumedVideoCodec } = {}) {
+  answerSdp, consumeError, routerCodecs, deviceCodecs, consumedVideoCodec, peerCloses = 'now' } = {}) {
   const sent = [], rpc = [], peers = [], transports = [], tracks = [], admitted = [], states = [], errors = [], probes = [], modes = [];
   const loads = [];
   const availableProducers = new Map();
@@ -49,7 +49,18 @@ function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = tru
     async addIceCandidate(value) { (this.ice ??= []).push(value); }
     getReceivers() { return this.receivers; }
     getStats() { return Promise.resolve(new Map()); }
-    close() { this.signalingState = 'closed'; this.connectionState = 'closed'; }
+    listeners = new Set();
+    addEventListener(type, listener) { if (type === 'signalingstatechange') this.listeners.add(listener); }
+    removeEventListener(type, listener) { if (type === 'signalingstatechange') this.listeners.delete(listener); }
+    // A browser closes at once (`now`); react-native-webrtc reports it from its native side (`later`).
+    close() {
+      if (peerCloses === 'now') this.closed();
+      else if (peerCloses === 'later') setImmediate(() => this.closed());
+    }
+    closed() {
+      this.signalingState = 'closed'; this.connectionState = 'closed';
+      for (const listener of [...this.listeners]) listener();
+    }
     track(kind, id, mid, streamIds) {
       const track = new Track(kind, id), receiver = { track };
       this.receivers.push(receiver);
@@ -97,18 +108,19 @@ function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = tru
   const context = vm.createContext({
     console, crypto, DOMException, TextEncoder, setTimeout, clearTimeout, structuredClone,
     RTCPeerConnection: Peer, RTCRtpReceiver: { getCapabilities: () => ({ codecs: availableCodecs }) },
-    navigator: { mediaCapabilities: { decodingInfo: async config => {
-      probes.push(config);
-      if (capabilityGate) await capabilityGate.promise;
-      return { supported };
-    } } },
   });
+  // The platform's decoder, as the browser's decodingInfo or the phone's codec list answers it.
+  const decodes = async config => {
+    probes.push(config);
+    if (capabilityGate) await capabilityGate.promise;
+    return supported;
+  };
   const modules = new Map();
   const load = name => {
     if (name === '@monky/shared') return shared;
     if (name === 'mediasoup-client') return { Device };
     if (modules.has(name)) return modules.get(name);
-    assert.match(name, /^(?:\.\/(?:BrowserScreenP2p|BrowserScreenSfu|BrowserScreenSubscription|browserScreenCodecs)|\.\.\/\.\.\/platform\/web\/webScreen\/screenSdp)$/);
+    assert.match(name, /^\.\/(?:BrowserScreenP2p|BrowserScreenSfu|BrowserScreenSubscription|browserScreenCodecs|screenSdp)$/);
     const filename = path.resolve(root, name + '.ts');
     const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
@@ -125,7 +137,7 @@ function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = tru
     iceServers: [{ urls: ['stun:example.invalid'] }] };
   const publisherSessionId = 'm-publisher';
   const sub = new (load('./BrowserScreenSubscription').BrowserScreenSubscription)({
-    call, publisherSessionId, source, quality, muted: false,
+    call, publisherSessionId, source, quality, muted: false, decodes,
     send: async signal => { sent.push(shared.nativeScreenSignalSchema.parse(signal)); },
     rpc: async (method, payload) => {
       rpc.push({ method, payload });
@@ -434,6 +446,35 @@ test('Stop closes the real browser boundary immediately and drains an outstandin
   await closing;
   assert.equal(f.sent.filter(value => value.action === 'stop').length, 1);
   assert.equal(f.sent.some(value => value.action === 'control' && value.control.type === 'answer'), false);
+});
+
+test('a connection that reports its closing a moment later, as react-native-webrtc does, retires cleanly', async t => {
+  const f = fixture(t, { peerCloses: 'later' });
+  await f.open();
+  await f.turn();
+  await f.sub.close(true);
+  assert.equal(f.peers[0].signalingState, 'closed');
+  assert.equal(f.peers[0].listeners.size, 0);
+  assert.equal(f.sent.filter(value => value.action === 'stop').length, 1);
+});
+
+test('a connection that never reports its closing fails the retirement at the bound, and a later one retries', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(t, { peerCloses: 'never' });
+  await f.open();
+  await f.turn();
+  let failure = null;
+  const closing = f.sub.close(true);
+  closing.catch(error => { failure = error; });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(failure, null, 'the connection gets its bound to report the closing');
+  t.mock.timers.tick(f.load('./BrowserScreenP2p').BrowserScreenP2p.CLOSE_TIMEOUT_MS);
+  await assert.rejects(closing, error => error.message === 'Browser screen retirement failed.'
+    && error.errors.some(reason => /retained its connection/.test(reason.message)));
+  assert.equal(f.peers[0].listeners.size, 0);
+  f.peers[0].closed();
+  await f.sub.close(false);
+  assert.equal(f.sent.filter(value => value.action === 'stop').length, 1);
 });
 
 test('SFU consumes only the requested source/profile and pairs audio with its exact video pipeline', async t => {

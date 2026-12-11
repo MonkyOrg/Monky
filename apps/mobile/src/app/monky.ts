@@ -20,7 +20,7 @@ import { MobileCall, allowCallNotification, type CallEndReason } from './call/Mo
 export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'message-length-setting', 'chat-delivery', 'role-deny', 'role-grants', 'channel-tree-order', 'voice-user-limit',
   'afk-channel', 'user-brb', 'custom-status', 'feature-unavailable', 'server-key-auth', 'identity-sessions',
-  'identity-bans', 'dm-relay',
+  'identity-bans', 'dm-relay', 'screen-shares-8',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {

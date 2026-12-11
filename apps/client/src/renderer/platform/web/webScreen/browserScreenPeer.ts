@@ -1,8 +1,9 @@
 import type { ScreenFormat, NativeScreenCall } from '@monky/shared';
-import { withH264LevelsWebKitReads } from '../../../core/webrtc/browserScreenCodecs';
+import {
+  sentMediaBinding, withH264LevelsWebKitReads, withScreenStreamId, withoutVideoOrientation, type ScreenMediaBinding,
+} from '@monky/client-core';
 import { screenSenderCodecs } from './browserScreenProfile';
 import { declareReceivableSpsOn } from './receivableSps';
-import { sentMediaBinding, withScreenStreamId, withoutVideoOrientation, type ScreenMediaBinding } from './screenSdp';
 import type { ScreenIceCandidate, ScreenMediaKind, ScreenPeerPort } from './screenP2pPublisherPeer';
 
 export interface BrowserScreenPeerOptions {

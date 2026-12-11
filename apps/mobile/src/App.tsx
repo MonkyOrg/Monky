@@ -24,6 +24,7 @@ import { ImportIdentityScreen } from './screens/ImportIdentityScreen';
 import { MembersScreen } from './screens/MembersScreen';
 import { NicknameScreen } from './screens/NicknameScreen';
 import { ServerScreen } from './screens/ServerScreen';
+import { ScreenScreen } from './screens/ScreenScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { colors, fonts } from './theme';
@@ -140,6 +141,7 @@ export default function App() {
           <Stack.Screen name="Chat" component={ChatScreen} />
           <Stack.Screen name="Members" component={MembersScreen} options={{ title: t('members.title') }} />
           <Stack.Screen name="Call" component={CallScreen} options={{ title: t('call.title') }} />
+          <Stack.Screen name="Screen" component={ScreenScreen} />
           <Stack.Screen name="Friends" component={FriendsScreen} options={{ title: t('dm.title') }} />
           <Stack.Screen name="Dm" component={DmScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />

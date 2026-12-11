@@ -165,16 +165,28 @@ export function browserScreenRefusal(codec: ScreenCodec): 'unwatchable' | 'switc
   return null;
 }
 
+/** What a receiver is asked about a screen: can it decode this video, at this size, rate and bitrate. */
+export interface ScreenDecodingQuery {
+  type: 'webrtc';
+  video: { contentType: string; width: number; height: number; framerate: number; bitrate: number };
+}
+
+/**
+ * Whether the platform's decoder plays a screen: `mediaCapabilities.decodingInfo` in a browser; on the
+ * phone, the codecs its WebRTC receiver lists, which come from the device's decoders.
+ */
+export type ScreenDecodingProbe = (query: ScreenDecodingQuery) => Promise<boolean>;
+
 export async function supportsBrowserScreenCodec(
-  profile: Readonly<NativeScreenVideoProfile>, selected: ScreenCodec = 'h264',
+  profile: Readonly<NativeScreenVideoProfile>, selected: ScreenCodec, decodes: ScreenDecodingProbe,
 ): Promise<boolean> {
   // For AV1 the advertised level is only a default: the decoder probe below decides.
-  if (!browserReceivesScreenCodec(selected) || !navigator.mediaCapabilities?.decodingInfo) return false;
+  if (!browserReceivesScreenCodec(selected)) return false;
   // A browser without Main is probed with the profile it negotiates instead, at the same level.
   const h264 = getScreenH264ProfileLevelId(profile);
   const profileLevelId = browserAliasesH264Main() ? `640c${h264.slice(4)}`
     : browserReceivesH264Main() ? h264 : `42e0${h264.slice(4)}`;
-  const capability = await navigator.mediaCapabilities.decodingInfo({
+  return decodes({
     type: 'webrtc',
     video: {
       contentType: selected === 'av1' ? `video/AV1;profile=0;level-idx=${getScreenAv1MinimumLevelIndex(profile)};tier=0`
@@ -182,7 +194,6 @@ export async function supportsBrowserScreenCodec(
       width: profile.width, height: profile.height, framerate: profile.fps, bitrate: profile.maxBitrateKbps * 1000,
     },
   });
-  return capability.supported;
 }
 
 export function assertBrowserScreenCodec(

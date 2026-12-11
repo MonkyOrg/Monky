@@ -8,22 +8,20 @@ import {
   browserScreenFormats, browserScreenProfile, browserSourceProfile, encoderScaleDown, h264Level31Profile, isScreenCodec,
   screenSenderCodecs, sfuScreenProfileLevelId,
 } from '../src/renderer/platform/web/webScreen/browserScreenProfile';
-import { sameMediaBinding, sentMediaBinding, withScreenStreamId, withoutVideoOrientation } from '../src/renderer/platform/web/webScreen/screenSdp';
+import {
+  aliasH264MainOffer, browserAliasesH264Main, browserReceivesH264Main, browserReceivesScreenCodec, browserScreenRefusal,
+  restoreH264MainAnswer, sameMediaBinding, sentMediaBinding, withScreenStreamId, withoutVideoOrientation, type ScreenMediaBinding,
+} from '@monky/client-core';
 import { renditionConstraints } from '../src/renderer/platform/web/webScreen/renditionGeometry';
 import {
   SCREEN_P2P_LIMITS, ScreenP2pPublisherPeer,
   type ScreenIceCandidate, type ScreenMediaKind, type ScreenPeerPort,
 } from '../src/renderer/platform/web/webScreen/screenP2pPublisherPeer';
-import type { ScreenMediaBinding } from '../src/renderer/platform/web/webScreen/screenSdp';
 import { planBrowserAudio, type LiveScreens } from '../src/renderer/views/screenShare/captureRules';
 import { browserScreenUnavailableKey } from '../src/renderer/views/screenShare/browserScreenAvailability';
 import { createScreenShareStream } from '../src/renderer/core/screenShareStream';
 import { webScreenCapabilities } from '../src/renderer/platform/web/webScreen/webScreenRuntime';
 import { webCapabilities } from '../src/renderer/platform/web/webPlatform';
-import {
-  aliasH264MainOffer, browserAliasesH264Main, browserReceivesH264Main, browserReceivesScreenCodec, browserScreenRefusal,
-  restoreH264MainAnswer,
-} from '../src/renderer/core/webrtc/browserScreenCodecs';
 
 const INSTANCE = '3dfbff6f-6556-49cb-be32-1a6699d242a1';
 const CONNECTION = '74439c45-0865-42d3-9577-d4e451504e8c';

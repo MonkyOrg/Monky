@@ -10,6 +10,7 @@ export type RootStackParams = {
   Chat: { key: string; channelId: string };
   Members: { key: string };
   Call: undefined;
+  Screen: { publisher: string; shareId: string };
   Friends: undefined;
   Dm: { peer: string };
   Settings: undefined;

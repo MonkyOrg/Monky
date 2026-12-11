@@ -10,7 +10,7 @@
  * with that key; without them it carries the debug key, fine to test, not to publish.
  */
 const { execFileSync } = require('node:child_process');
-const { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } = require('node:fs');
+const { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -97,6 +97,14 @@ function main() {
   const sdk = sdkRoot();
   localProperties(sdk);
 
+  // Gradle checks only this app's own files before bundling the JavaScript, not the repository's
+  // packages Metro bundles with them: after a change there alone, it would ship the previous bundle.
+  // Without its outputs, the bundle is always made again.
+  if (!debug) {
+    for (const output of ['generated/assets/react', 'generated/res/react', 'generated/sourcemaps/react', 'intermediates/sourcemaps/react']) {
+      rmSync(path.join(ANDROID, 'app', 'build', ...output.split('/')), { recursive: true, force: true });
+    }
+  }
   const gradle = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
   run(gradle, [`assemble${variant}`, `-PreactNativeArchitectures=${archs}`], ANDROID, debug ? [] : signingArgs());
 

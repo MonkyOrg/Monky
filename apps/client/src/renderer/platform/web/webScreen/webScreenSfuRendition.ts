@@ -2,7 +2,7 @@ import { Device, type types as SfuTypes } from 'mediasoup-client';
 import { MessageType, type ScreenFormat, type NativeScreenRendition } from '@monky/shared';
 import { isScreenCodec, sfuScreenProfileLevelId } from './browserScreenProfile';
 import { declareReceivableSpsOn } from './receivableSps';
-import { VIDEO_ORIENTATION_EXTENSION } from './screenSdp';
+import { VIDEO_ORIENTATION_EXTENSION } from '@monky/client-core';
 
 export type WebScreenRpc = (method: MessageType, payload: Record<string, unknown>) => Promise<unknown>;
 

@@ -13,6 +13,7 @@ import { t } from '../../i18n';
 import type { MobileSession } from '../monky';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
+import { MobileScreenWatches } from './screenWatches';
 
 export type CallEndReason = 'left' | 'kicked' | 'removed' | 'unavailable' | 'failed';
 
@@ -54,6 +55,8 @@ export class MobileCall {
   public facing: 'user' | 'environment' = 'user';
   /** Bumped by every camera change: a slow start that a newer change overtook is dropped. */
   private cameraRevision = 0;
+  /** The screens of the room this phone watches. */
+  public readonly screens: MobileScreenWatches;
 
   private microphone: MediaStreamTrack | null = null;
   /** The transport the admitted call runs on; the server's setting may already say otherwise. */
@@ -115,6 +118,7 @@ export class MobileCall {
       },
       env,
     });
+    this.screens = new MobileScreenWatches(session, () => this.channelId, () => this.update(() => {}), log);
     this.unbind = this.bindEvents();
   }
 
@@ -203,6 +207,7 @@ export class MobileCall {
     this.suspended = false;
     this.update(() => { this.reconnecting = false; });
     this.transport = this.isSfuMode() ? 'sfu' : 'p2p';
+    this.screens.start(me.sessionId, this.transport);
     if (this.transport === 'sfu') {
       await this.sfu.setMicrophone(this.microphone);
     } else {
@@ -268,6 +273,7 @@ export class MobileCall {
   private applyLocalAudio(): void {
     if (this.microphone) this.microphone.enabled = !this.isMuted;
     this.media.setDeafened(this.isDeafened);
+    this.screens.setMuted(this.isDeafened);
   }
 
   public setMuted(muted: boolean): void {
@@ -385,6 +391,7 @@ export class MobileCall {
     this.cameraRevision++;
     this.camera?.stop();
     this.camera = null;
+    this.screens.dispose();
     MonkyCall.stop();
     releaseCallKeepAlive();
     this.bus.emit('call.ended', { reason, ...(error ? { error } : {}) });
@@ -395,6 +402,7 @@ export class MobileCall {
   private suspendMedia(): void {
     this.suspended = true;
     this.transport = null;
+    this.screens.suspend();
     this.sfu.close();
     for (const peer of this.p2p.peerIds()) this.media.peerGone(peer);
     this.p2p.closeAll();
@@ -477,6 +485,8 @@ export class MobileCall {
           for (const peer of this.p2p.peerIds()) this.media.peerGone(peer);
           this.p2p.closeAll();
           this.transport = 'sfu';
+          const me = this.me();
+          if (me) this.screens.start(me.sessionId, 'sfu');
           void this.sfu.setMicrophone(this.microphone);
         }
       }),

@@ -127,7 +127,8 @@ function fixture(t, { sessionId = 'host', current = true, ice = [] } = {}) {
   };
   const config = compile(path.join('core', 'webrtc', 'nativeScreen', 'NativeScreenCall.ts'), () => ({}));
   const { BrowserMiniappMedia } = compile(path.join('core', 'webrtc', 'BrowserMiniappMedia.ts'), request => {
-    if (request === './BrowserScreenSubscription') return { BrowserScreenSubscription: Receiver };
+    if (request === '@monky/client-core') return { BrowserScreenSubscription: Receiver };
+    if (request === './browserScreenDecoding') return { browserDecodesScreen: async () => true };
     if (request === './nativeScreen/NativeScreenCall') return config;
     if (request.endsWith('browserScreenProfile')) return { browserSourceProfile: value => value };
     if (request.endsWith('webScreenPublisher')) return { WebScreenPublisher: Publisher };

@@ -218,7 +218,7 @@ test('on the SFU, the screen video passes through the declaring transform from i
   let declaredWhenCreated = null;
   const { WebScreenSfuRendition } = compile('webScreenSfuRendition.ts', request => {
     if (request === './browserScreenProfile') return { isScreenCodec: () => true };
-    if (request === './screenSdp') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
+    if (request === '@monky/client-core') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
     if (request === './receivableSps') return { declareReceivableSpsOn: value => {
       declared.push(value);
       return () => released.push(value);
@@ -263,7 +263,7 @@ test('on the SFU, the screen producer reaches the server declaring its profile l
   const profile = compile('browserScreenProfile.ts', () => ({ runsOnWebKit: () => false }));
   const { WebScreenSfuRendition } = compile('webScreenSfuRendition.ts', request => {
     if (request === './browserScreenProfile') return profile;
-    if (request === './screenSdp') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
+    if (request === '@monky/client-core') return { VIDEO_ORIENTATION_EXTENSION: 'urn:3gpp:video-orientation' };
     if (request === './receivableSps') return { declareReceivableSpsOn: () => null };
     if (request === 'mediasoup-client') return { Device: class {
       rtpCapabilities = { codecs: [{ kind: 'video', mimeType: 'video/H264',

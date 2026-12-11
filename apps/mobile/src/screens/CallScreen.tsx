@@ -1,17 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
-import type { ParticipantViewModel } from '@monky/client-core';
+import { browserScreenRefusal, type ParticipantViewModel } from '@monky/client-core';
+import type { NativeScreenFailure, NativeScreenSource } from '@monky/shared';
+import type { MobileCall } from '../app/call/MobileCall';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { reportError } from '../components/feedback';
-import { Avatar, Icon, type IconName } from '../components/ui';
+import { Avatar, Button, Icon, type IconName } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 
 /** react-native-webrtc's streams name themselves to the native video view through `toURL()`. */
-function streamUrl(stream: MediaStream | null | undefined): string | null {
+export function streamUrl(stream: MediaStream | null | undefined): string | null {
   if (!stream || !('toURL' in stream) || typeof stream.toURL !== 'function') return null;
   const url: unknown = stream.toURL();
   return typeof url === 'string' ? url : null;
@@ -30,6 +32,62 @@ function Tile({ name, speaking, muted, url, mirror }: {
       <View style={styles.nameTag}>
         <Text style={styles.name} numberOfLines={1}>{name}</Text>
         {muted ? <Icon name="mic-off" size={14} color={colors.dangerText} /> : null}
+      </View>
+    </View>
+  );
+}
+
+/** Why a screen cannot be watched here, with the way out a phone has, as the web version explains it. */
+function screenFailureText(reason: NativeScreenFailure, source: NativeScreenSource): string {
+  const failure = t(`screenShare.nativeFailure.${reason}`);
+  if (reason !== 'unsupported') return failure;
+  switch (browserScreenRefusal(source.codec ?? 'h264')) {
+    case 'unwatchable': return t('call.screenCannotWatch');
+    case 'switch': return `${failure} ${t('call.screenCompatibleHint')}`;
+    default: return failure;
+  }
+}
+
+/** A screen someone shares in the room: watched on demand, as on the desktop. */
+function ScreenTile({ call, publisher, name, source, onOpen }: {
+  call: MobileCall; publisher: string; name: string; source: NativeScreenSource; onOpen: () => void;
+}) {
+  const { screens } = call;
+  const status = screens.status(publisher, source.shareId);
+  const watching = screens.isWatching(publisher, source.shareId);
+  const url = status?.state === 'playing' ? streamUrl(status.stream) : null;
+  const title = t('call.screenOf', { name });
+  return (
+    <View style={styles.screenTile}>
+      {url ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${title}, ${t('call.screenOpen')}`} onPress={onOpen} style={styles.video}>
+          <RTCView streamURL={url} style={styles.video} objectFit="contain" />
+        </Pressable>
+      ) : (
+        <View style={styles.screenIdle}>
+          {watching ? <ActivityIndicator color={colors.accentPrimary} /> : <Icon name="screen-share" size={32} color={colors.textSecondary} />}
+          {status?.state === 'unavailable' ? (
+            <Text style={styles.screenNote} accessibilityRole="alert">{screenFailureText(status.reason, source)}</Text>
+          ) : watching ? <Text style={styles.screenNote}>{t('call.screenConnecting')}</Text> : null}
+          {watching ? null : (
+            <Button
+              label={status?.state === 'unavailable' ? t('call.screenRetry') : t('call.screenWatch')}
+              icon="visibility"
+              variant="secondary"
+              onPress={() => screens.watch(publisher, source.shareId)}
+            />
+          )}
+        </View>
+      )}
+      <View style={styles.screenBar}>
+        <Text style={styles.name} numberOfLines={1}>{title}</Text>
+        {source.audio ? <Icon name="volume-up" size={16} color={colors.textPrimary} /> : null}
+        {watching ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('call.screenStop')} hitSlop={8}
+            onPress={() => screens.stop(publisher, source.shareId)} style={styles.screenStop}>
+            <Icon name="close" size={18} color={colors.textPrimary} />
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -76,6 +134,9 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   const { participants, server } = call.session.stores;
   const people = participants.getInVoiceChannel(call.channelId);
   const isMe = (participant: ParticipantViewModel) => server.isMySession(participant.user.sessionId ?? participant.user.id);
+  const shares = people.filter(person => !isMe(person)).flatMap(person => (person.voiceState?.nativeScreenShares ?? []).map(source => ({
+    publisher: person.user.sessionId ?? person.user.id, name: participants.displayName(person), source,
+  })));
   const report = (error: unknown) => reportError(error, t('call.cameraUnavailable'));
   const speaker = call.route === 'speaker';
   const { moderation } = call;
@@ -88,6 +149,20 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
         keyExtractor={participant => participant.user.sessionId ?? participant.user.id}
         contentContainerStyle={styles.grid}
         columnWrapperStyle={styles.row}
+        ListFooterComponent={shares.length ? (
+          <View style={styles.screens}>
+            {shares.map(share => (
+              <ScreenTile
+                key={`${share.publisher}:${share.source.shareId}`}
+                call={call}
+                publisher={share.publisher}
+                name={share.name}
+                source={share.source}
+                onOpen={() => navigation.navigate('Screen', { publisher: share.publisher, shareId: share.source.shareId })}
+              />
+            ))}
+          </View>
+        ) : undefined}
         renderItem={({ item }) => {
           const mine = isMe(item);
           const state = item.voiceState;
@@ -148,6 +223,17 @@ const styles = StyleSheet.create({
   },
   tileSpeaking: { borderColor: colors.success },
   video: { ...StyleSheet.absoluteFill },
+  screens: { gap: spacing.sm },
+  screenTile: {
+    aspectRatio: 16 / 9, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.bgCard,
+    borderWidth: 1, borderColor: colors.borderColor,
+  },
+  screenIdle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.lg },
+  screenNote: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary, textAlign: 'center' },
+  screenBar: {
+    position: 'absolute', left: spacing.sm, right: spacing.sm, top: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
+  },
+  screenStop: { marginLeft: 'auto', padding: spacing.xs, borderRadius: radius.full, backgroundColor: translucent(colors.bgApp, 70) },
   nameTag: {
     position: 'absolute', left: spacing.sm, bottom: spacing.sm, right: spacing.sm, flexDirection: 'row', alignItems: 'center',
     gap: spacing.xs, alignSelf: 'flex-start',

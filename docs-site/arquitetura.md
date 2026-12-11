@@ -51,7 +51,7 @@ O repositório é um monorepo com workspaces npm:
 | `apps/mobile` | O app para Android e iOS, em React Native (Expo). Tem lockfile próprio e fica fora dos workspaces da raiz |
 | `apps/light` | Núcleo nativo headless em desenvolvimento; não é o cliente desktop publicado descrito nos guias de uso |
 | `packages/shared` | O contrato entre os dois: tipos do protocolo, validadores, limites e perfis de qualidade |
-| `packages/client-core` | O núcleo do cliente, sem DOM, Electron ou Node: conexão, sessões, estado do servidor e do chat, identidade, os transportes de voz (P2P e SFU) e o transporte e a store das mensagens diretas. O desktop, a versão web e o celular usam o mesmo |
+| `packages/client-core` | O núcleo do cliente, sem DOM, Electron ou Node: conexão, sessões, estado do servidor e do chat, identidade, os transportes de voz (P2P e SFU), a recepção de telas compartilhadas e o transporte e a store das mensagens diretas. O desktop, a versão web e o celular usam o mesmo |
 | `packages/dm` | Amigos e mensagens diretas: o mesmo motor no desktop, na versão web e no celular, com o armazenamento fornecido por cada um. O desktop usa a criptografia do Node; a web e o celular, a de `@monky/dm/noble` |
 | `packages/bot-sdk` | SDK, contratos de bot, conexão de voz, execução local e empacotamento do CLI de bots |
 
@@ -288,7 +288,7 @@ qualidade ou das regras de codec.
 | Alterações serializadas de parâmetros RTP | `webrtc/rtpSenderParameters.ts`: atualizações simultâneas não sobrescrevem a transação uma da outra |
 | Recepção e associação da mídia remota à interface | `webrtc/RemoteMediaRouter`, comum aos dois modos |
 | Captura/encoder/transporte nativos e ownership no Main | `nativeScreenSharing.ts` e `native/screen-share` |
-| Assinaturas e apresentação de tela nativa ou recepção Chromium compatível | `webrtc/nativeScreen/RemoteScreenPresentations.ts` (reconexão automática em `RewatchPolicy.ts`) e `webrtc/BrowserScreenSubscription.ts` |
+| Assinaturas e apresentação de tela nativa ou recepção Chromium compatível | `webrtc/nativeScreen/RemoteScreenPresentations.ts` (reconexão automática em `RewatchPolicy.ts`) e `BrowserScreenSubscription` (`packages/client-core/src/voice/screen`, o mesmo receptor da versão web e do celular) |
 
 O renderer não publica telas: a conexão de voz leva só microfone e câmera.
 Cada tela é capturada, codificada e enviada pela fonte nativa, em conexões

@@ -6,7 +6,7 @@ import {
   aliasH264MainOffer, assertBrowserScreenCodec, browserAliasesH264Main, restoreH264MainAnswer, withBrowserScreenReceiveParameters,
   type H264MainAliases,
 } from './browserScreenCodecs';
-import { sentMediaBinding } from '../../platform/web/webScreen/screenSdp';
+import { sentMediaBinding } from './screenSdp';
 
 type ControlBody<T = NativeScreenP2pControl> = T extends NativeScreenP2pControl
   ? Omit<T, 'protocol' | 'version' | 'callId' | 'channelId' | 'connectionId' | 'generation'> : never;
@@ -31,6 +31,8 @@ export interface BrowserScreenP2pOptions {
 
 /** Receive-only participant in the screen protocol, backed by a real browser PC. */
 export class BrowserScreenP2p {
+  /** How long a closed connection may take to report it. */
+  static readonly CLOSE_TIMEOUT_MS = 5000;
   private readonly peer: RTCPeerConnection;
   private readonly leader: boolean;
   private readonly publications = new Map<'video' | 'audio', PublicationWatch>();
@@ -353,10 +355,36 @@ export class BrowserScreenP2p {
     for (const receiver of this.peer.getReceivers()) receiver.track.stop();
     for (const incoming of this.tracks.values()) incoming.track.stop();
     this.peer.close();
-    this.closing = Promise.allSettled([this.queue, ...this.sending]).then(() => {
+    this.closing = Promise.allSettled([this.queue, ...this.sending]).then(async () => {
       this.tracks.clear(); this.publications.clear(); this.pendingIce.length = 0;
-      if (this.peer.signalingState !== 'closed') throw new Error('The browser screen peer retained its connection.');
+      await this.peerClosed();
     });
+    // A connection that has not reported its closing yet is waited for again on the next retirement.
+    void this.closing.catch(() => { this.closing = null; });
     return this.closing;
+  }
+
+  /**
+   * A browser's connection is closed when `close()` returns; react-native-webrtc reports it closed a moment
+   * later, once its native side has. Either way it must end within a bound.
+   */
+  private peerClosed(): Promise<void> {
+    if (this.peer.signalingState === 'closed') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const settle = (): void => {
+        clearTimeout(timer);
+        this.peer.removeEventListener('signalingstatechange', changed);
+      };
+      const changed = (): void => {
+        if (this.peer.signalingState !== 'closed') return;
+        settle();
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        settle();
+        reject(new Error('The browser screen peer retained its connection.'));
+      }, BrowserScreenP2p.CLOSE_TIMEOUT_MS);
+      this.peer.addEventListener('signalingstatechange', changed);
+    });
   }
 }

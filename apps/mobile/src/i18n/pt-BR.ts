@@ -193,4 +193,12 @@ export const ptBR = {
   'settings.servers': 'Servidores',
   'settings.autoConnect': 'Conectar automaticamente aos servidores da lista',
   'settings.autoConnectHint': 'Ao abrir o app, entra de novo nos servidores salvos. Mantém a presença dos amigos e as mensagens diretas funcionando.',
+  'call.screenOf': 'Tela de {name}',
+  'call.screenWatch': 'Assistir à tela',
+  'call.screenStop': 'Parar de assistir',
+  'call.screenConnecting': 'Conectando à tela…',
+  'call.screenRetry': 'Tentar de novo',
+  'call.screenCannotWatch': 'Este aparelho não consegue assistir a esta transmissão. Peça a quem está transmitindo para usar o formato Compatível, ou assista pelo app desktop.',
+  'call.screenCompatibleHint': 'Peça a quem está transmitindo para usar o formato Compatível e tente assistir novamente.',
+  'call.screenOpen': 'abrir em tela cheia',
 } as const;

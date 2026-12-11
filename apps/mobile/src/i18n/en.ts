@@ -190,4 +190,12 @@ export const en: TranslationMap = {
   'settings.servers': 'Servers',
   'settings.autoConnect': 'Automatically connect to servers in the list',
   'settings.autoConnectHint': 'When the app opens, it signs in to the saved servers again. Keeps friends presence and direct messages working.',
+  'call.screenOf': '{name}’s screen',
+  'call.screenWatch': 'Watch screen',
+  'call.screenStop': 'Stop watching',
+  'call.screenConnecting': 'Connecting to the screen…',
+  'call.screenRetry': 'Try again',
+  'call.screenCannotWatch': 'This device cannot watch this share. Ask the publisher to use the Compatible format, or watch it in the desktop app.',
+  'call.screenCompatibleHint': 'Ask the publisher to use the Compatible format and try watching again.',
+  'call.screenOpen': 'open full screen',
 };
