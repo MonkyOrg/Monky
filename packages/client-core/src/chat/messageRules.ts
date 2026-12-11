@@ -1,4 +1,5 @@
 import { Permission, type ChatMessage } from '@monky/shared';
+import { coreText } from '../i18n/text';
 import type { ServerStore } from '../state/ServerStore';
 import { isNativePollClosed } from './polls';
 import { extractStickerIds } from './stickers';
@@ -54,6 +55,18 @@ export function messageActionRules(message: ChatMessage, server: RuleServer, cha
       && !!server.serverDetails?.protocol?.features.includes('poll-edit'),
     delete: canDeleteMessage(message, server),
   };
+}
+
+/**
+ * Why this member cannot write in `channelId` now, or null: a forum post its author closed or a manager
+ * locked takes no replies, and every channel needs permission to read and send.
+ */
+export function channelSendBlocker(server: Pick<ServerStore, 'getChannel' | 'hasPermission'>, channelId: string): string | null {
+  const channel = server.getChannel(channelId);
+  if (channel?.forumLocked) return coreText('forum.lockedPlaceholder');
+  if (channel?.forumClosed) return coreText('forum.closedPlaceholder');
+  return server.hasPermission(Permission.READ_MESSAGES, channelId) && server.hasPermission(Permission.SEND_MESSAGES, channelId)
+    ? null : coreText('chat.sendPermissionDenied');
 }
 
 /** Whoever deleted a message may take it back for a while, where the server supports it. */

@@ -62,7 +62,7 @@ export const en: TranslationMap = {
   'server.reconnect': 'Reconnect',
   'server.noChannels': 'No channels you can see.',
   'server.voiceEmpty': 'Nobody in the room',
-  'server.forumUnavailable': 'For now, forums open only on the computer.',
+  'server.voiceChat': 'Open the chat of {channel}',
 
   'chat.attach': 'Attach a file',
   'chat.attachDenied': 'You do not have permission to send files in this channel.',

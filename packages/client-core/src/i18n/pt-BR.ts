@@ -329,4 +329,7 @@ export const coreTextsPtBR = {
   'common.play': 'Reproduzir',
   'common.pause': 'Pausar',
   'chat.downloadFailedMessage': 'Não foi possível baixar o anexo. {error}',
+  'common.moreOptions': 'Mais opções',
+  'channelPermissions.readDenied': 'Você não tem permissão para ler as mensagens deste canal.',
+  'channelPermissions.readDeniedTitle': 'Mensagens indisponíveis',
 } as const;

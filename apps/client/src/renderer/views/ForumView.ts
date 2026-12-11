@@ -6,7 +6,7 @@ import { t, getLanguage } from '../i18n';
 import { escapeHtml, html } from '../utils/html';
 import { openCommunityModal } from './CommunityModal';
 import { attachInputEmojiPicker } from '../utils/inputEmojiPicker';
-import { forumListResult, forumPostRules, isForumPost, type UploadHandle } from '@monky/client-core';
+import { forumListResult, forumPostRules, forumPostSavedOf, type UploadHandle } from '@monky/client-core';
 import { uploadAttachment } from '../core/AttachmentUploader';
 import { contextMenu, type ContextMenuEntry } from './ContextMenu';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
@@ -201,8 +201,9 @@ export class ForumView {
       }
       // Only activity in this forum's posts changes the list; the rest of the server does not.
       if (event === `message.${MessageType.FORUM_POST_SAVED}`) {
-        if (!isRecord(payload) || !isForumPost(payload.post) || payload.post.forumId !== channelId) return;
-        this.applySavedPost(payload.post, payload.deleted === true);
+        const saved = forumPostSavedOf(payload);
+        if (!saved || saved.post.forumId !== channelId) return;
+        this.applySavedPost(saved.post, saved.deleted);
       } else {
         const post = eventChannelId(event, payload);
         if (!post || !this.isPost(post)) return;

@@ -4,7 +4,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, ty
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MessageType, Permission, type ChatMessage, type ResolvedMessageBlock } from '@monky/shared';
 import {
-  applyMention, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText, queueChatMessage, replyPreviewText,
+  applyMention, channelSendBlocker, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText, queueChatMessage, replyPreviewText,
   resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
 } from '@monky/client-core';
 import { useAttachmentTray, type PickedFile } from '../../app/attachmentTray';
@@ -48,7 +48,8 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   const tray = useAttachmentTray(session, channelId);
   const edit = chat.getMessageEdit(channelId);
   const connected = client.getStatus() === 'CONNECTED';
-  const canSend = connected && server.hasPermission(Permission.SEND_MESSAGES, channelId);
+  const blocker = connected ? channelSendBlocker(server, channelId) : t('server.offline');
+  const canSend = !blocker;
   const canAttach = canSend && server.hasPermission(Permission.ATTACH_FILES, channelId);
   const features = server.serverDetails?.protocol?.features ?? [];
   const blocks = chat.getBlockDraft(channelId);
@@ -175,7 +176,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   if (!canSend) {
     return (
       <View style={[styles.composer, { paddingBottom: bottomInset }]}>
-        <Text style={styles.readOnly}>{connected ? t('chat.sendPermissionDenied') : t('server.offline')}</Text>
+        <Text style={styles.readOnly}>{blocker}</Text>
       </View>
     );
   }

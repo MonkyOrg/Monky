@@ -18,6 +18,7 @@ import { AddServerScreen } from './screens/AddServerScreen';
 import { CallScreen } from './screens/CallScreen';
 import { ChatScreen } from './screens/ChatScreen';
 import { DmScreen } from './screens/DmScreen';
+import { ForumScreen } from './screens/ForumScreen';
 import { FriendsScreen } from './screens/FriendsScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ImportIdentityScreen } from './screens/ImportIdentityScreen';
@@ -143,6 +144,7 @@ export default function App() {
           <Stack.Screen name="AddServer" component={AddServerScreen} options={{ title: t('addServer.title'), presentation: 'modal' }} />
           <Stack.Screen name="Server" component={ServerScreen} />
           <Stack.Screen name="Chat" component={ChatScreen} />
+          <Stack.Screen name="Forum" component={ForumScreen} />
           <Stack.Screen name="Search" component={SearchScreen} options={{ title: t('messageSearch.title') }} />
           <Stack.Screen name="Members" component={MembersScreen} options={{ title: t('members.title') }} />
           <Stack.Screen name="Call" component={CallScreen} options={{ title: t('call.title') }} />

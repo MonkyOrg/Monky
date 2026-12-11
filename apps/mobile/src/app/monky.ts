@@ -21,7 +21,7 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'message-length-setting', 'chat-delivery', 'role-deny', 'role-grants', 'channel-tree-order', 'voice-user-limit',
   'afk-channel', 'user-brb', 'custom-status', 'feature-unavailable', 'server-key-auth', 'identity-sessions',
   'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
-  'native-polls', 'poll-voters', 'poll-edit', 'server-community',
+  'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {

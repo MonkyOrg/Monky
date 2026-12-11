@@ -97,12 +97,14 @@ export function Attachments({ attachments, baseUrl, caption, onOpenMedia }: {
         }
         const mediaIndex = media.findIndex(item => item.key === attachment.id);
         if (attachment.kind === 'image' || attachment.kind === 'video') {
-          const ratio = attachment.width && attachment.height ? attachment.width / attachment.height : 16 / 9;
+          // Without the size the server measured, the whole picture shows in a 4:3 box instead of a cropped part.
+          const known = !!attachment.width && !!attachment.height;
+          const ratio = known && attachment.width && attachment.height ? attachment.width / attachment.height : 4 / 3;
           return (
             <Pressable key={attachment.id} accessibilityRole="imagebutton" accessibilityLabel={`${attachment.originalName}. ${t('chat.openMediaViewer')}`}
               onPress={() => onOpenMedia(media, mediaIndex)} style={[styles.media, { aspectRatio: Math.max(0.5, Math.min(2.4, ratio)) }]}>
               {attachment.kind === 'image'
-                ? <Image source={{ uri: url }} style={styles.mediaImage} resizeMode="cover" />
+                ? <Image source={{ uri: url }} style={styles.mediaImage} resizeMode={known ? 'cover' : 'contain'} />
                 : (
                   <View style={styles.video}>
                     <Icon name="play-circle-filled" size={56} color={colors.textPrimary} />

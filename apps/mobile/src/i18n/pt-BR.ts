@@ -65,7 +65,7 @@ export const ptBR = {
   'server.reconnect': 'Reconectar',
   'server.noChannels': 'Nenhum canal que você possa ver.',
   'server.voiceEmpty': 'Ninguém na sala',
-  'server.forumUnavailable': 'Por enquanto, fóruns abrem só no computador.',
+  'server.voiceChat': 'Abrir o chat de {channel}',
 
   'chat.attach': 'Anexar arquivo',
   'chat.attachDenied': 'Você não tem permissão para enviar arquivos neste canal.',

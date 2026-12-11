@@ -329,4 +329,7 @@ export const coreTextsEn: CoreTextMap = {
   'common.play': 'Play',
   'common.pause': 'Pause',
   'chat.downloadFailedMessage': 'Could not download the attachment. {error}',
+  'common.moreOptions': 'More options',
+  'channelPermissions.readDenied': 'You do not have permission to read messages in this channel.',
+  'channelPermissions.readDeniedTitle': 'Messages unavailable',
 };

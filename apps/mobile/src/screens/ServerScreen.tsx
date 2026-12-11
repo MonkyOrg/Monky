@@ -103,28 +103,31 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
           const unread = chat.hasUnread(channel.id);
           const mention = chat.hasMention(channel.id);
           const inVoice = channel.type === 'VOICE' ? participants.getInVoiceChannel(channel.id) : [];
-          const forum = channel.type === 'FORUM';
           return (
             <View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={channel.name}
-                accessibilityState={{ disabled: forum }}
-                disabled={forum}
                 accessibilityHint={channel.type === 'VOICE' && inCallHere !== channel.id ? t('server.joinVoiceHint') : undefined}
                 onPress={() => {
                   if (channel.type === 'TEXT') navigation.navigate('Chat', { key: session.key, channelId: channel.id });
-                  else if (channel.type === 'VOICE') joinVoice(channel.id);
+                  else if (channel.type === 'FORUM') navigation.navigate('Forum', { key: session.key, channelId: channel.id });
+                  else joinVoice(channel.id);
                 }}
-                style={({ pressed }) => [styles.channel, inCallHere === channel.id && styles.channelInCall, pressed && styles.channelPressed,
-                  forum && styles.channelDisabled]}
+                style={({ pressed }) => [styles.channel, inCallHere === channel.id && styles.channelInCall, pressed && styles.channelPressed]}
               >
                 <Icon name={CHANNEL_ICONS[channel.type]} size={20} color={unread || mention ? colors.textPrimary : colors.textMuted} />
                 <View style={styles.channelText}>
                   <Text style={[styles.channelName, (unread || mention) && styles.channelUnread]} numberOfLines={1}>{channel.name}</Text>
-                  {forum ? <Text style={styles.channelNote}>{t('server.forumUnavailable')}</Text> : null}
                 </View>
                 {mention ? <View style={styles.mention}><Text style={styles.mentionText}>@</Text></View> : unread ? <View style={styles.unreadDot} /> : null}
+                {channel.type === 'VOICE' ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('server.voiceChat', { channel: channel.name })} hitSlop={8}
+                    onPress={() => navigation.navigate('Chat', { key: session.key, channelId: channel.id })}
+                    style={({ pressed }) => [styles.voiceChat, pressed && styles.channelPressed]}>
+                    <Icon name="chat-bubble-outline" size={20} color={colors.textSecondary} />
+                  </Pressable>
+                ) : null}
               </Pressable>
               {inVoice.map(participant => (
                 <View key={participant.user.sessionId ?? participant.user.id} style={styles.voiceMember}>
@@ -171,11 +174,10 @@ const styles = StyleSheet.create({
   channel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.sm, borderRadius: radius.md },
   channelPressed: { backgroundColor: colors.bgCardHover },
   channelInCall: { backgroundColor: translucent(colors.success, 15) },
-  channelDisabled: { opacity: 0.6 },
   channelText: { flex: 1 },
   channelName: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
   channelUnread: { fontFamily: fonts.semibold, color: colors.textPrimary },
-  channelNote: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
+  voiceChat: { width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: colors.textPrimary },
   mention: { minWidth: 20, height: 20, borderRadius: radius.full, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
   mentionText: { fontFamily: fonts.bold, fontSize: fontSize.xs, color: colors.textPrimary },

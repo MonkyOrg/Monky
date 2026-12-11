@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LIMITS, MessageType, Permission, getMessageText, type ChatMessage, type NativePoll } from '@monky/shared';
 import {
-  canUndoDeletion, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage, messageActionRules,
+  canUndoDeletion, channelSendBlocker, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage, messageActionRules,
   nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, resolveAttachmentUrl, restoreDeletedMessage,
   serverMentionMatcher, submitNativePollVote, transmitChatMessage, type ForwardItem,
 } from '@monky/client-core';
@@ -64,7 +64,8 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      title: selecting ? tCount('chat.selectionCount', selection.length) : channel ? `#${channel.name}` : '',
+      // Text channels read as #name; a forum post shows its title and a voice channel its name.
+      title: selecting ? tCount('chat.selectionCount', selection.length) : channel ? channel.type === 'TEXT' && !channel.forumId ? `#${channel.name}` : channel.name : '',
       headerRight: () => selecting ? (
         <Pressable accessibilityRole="button" accessibilityLabel={t('chat.selectionCancel')} onPress={() => setSelection(null)} hitSlop={8}>
           <Icon name="close" size={24} color={colors.textPrimary} />
@@ -130,7 +131,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
 
   if (!session || !channel) return null;
   const { server, chat } = session.stores;
-  const canSend = connected && server.hasPermission(Permission.SEND_MESSAGES, channelId);
+  const canSend = connected && !channelSendBlocker(server, channelId);
   const baseUrl = session.client.getHttpBaseUrl();
   const mentions = serverMentionMatcher(server);
   const voterProfile = nativePollVoterProfile(server.knownMembers);

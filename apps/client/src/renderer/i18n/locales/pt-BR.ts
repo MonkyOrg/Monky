@@ -158,7 +158,6 @@ export const ptBR = {
   'common.you': 'Você',
   'common.error': 'Erro',
   'common.remove': 'Remover',
-  'common.moreOptions': 'Mais opções',
   'common.open': 'Abrir',
   'common.previous': 'Anterior',
   'common.next': 'Próximo',
@@ -255,8 +254,6 @@ export const ptBR = {
   'channelPermissions.removeRole': 'Remover regra',
   'channelPermissions.changed': 'As configurações mudaram enquanto você editava. Feche e reabra para usar a versão atual.',
   'channelPermissions.invalidName': 'Informe um nome com pelo menos dois caracteres.',
-  'channelPermissions.readDenied': 'Você não tem permissão para ler as mensagens deste canal.',
-  'channelPermissions.readDeniedTitle': 'Mensagens indisponíveis',
 
   // ── Menu de contexto do usuário (UserContextMenu.ts) ─────────────────────
   'userMenu.viewAvatar': 'Ver foto de perfil',

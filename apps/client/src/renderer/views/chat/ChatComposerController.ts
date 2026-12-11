@@ -16,7 +16,7 @@ import { chatStore, getActiveChatStore, type MessageEditDraft, type MessageEditE
 import { serverStore } from '../../stores/serverStore';
 import { formatBytes } from '../../utils/attachment';
 import {
-  composeChatMessage, composerText, composerTextBlocker, messageEditDeniedReason, parseTypedCommand, queueChatMessage, saveMessageEdit,
+  channelSendBlocker, composeChatMessage, composerText, composerTextBlocker, messageEditDeniedReason, parseTypedCommand, queueChatMessage, saveMessageEdit,
   transmitChatMessage, type ChatDeliveryContext,
 } from '@monky/client-core';
 import { openFileInputPicker } from '../../utils/buttonLoading';
@@ -375,11 +375,10 @@ export class ChatComposerController {
     const channelName = serverStore.serverDetails?.channels.find((c) => c.id === channelId)?.name || t('chat.defaultChannelName');
     const permissionsResolved = this.arePermissionsResolved();
     const forumChannel = serverStore.getChannel(channelId ?? '');
-    const forumLocked = forumChannel?.forumLocked === true;
-    const forumClosed = forumChannel?.forumClosed === true;
-    const forumBlocked = forumLocked || forumClosed;
-    const canSendMessages = !forumBlocked && (!permissionsResolved ||
-      serverStore.hasPermission(Permission.READ_MESSAGES, channelId) && serverStore.hasPermission(Permission.SEND_MESSAGES, channelId));
+    const forumBlocked = forumChannel?.forumLocked === true || forumChannel?.forumClosed === true;
+    const sendBlocker = channelSendBlocker(serverStore, channelId ?? '');
+    // Until the permissions arrive only a closed or locked post keeps the composer shut.
+    const canSendMessages = permissionsResolved ? !sendBlocker : !forumBlocked;
     this.ctx.feed.setActionsEnabled(canSendMessages, !!edit);
     const canAttachFiles = canSendMessages && (!permissionsResolved || serverStore.hasPermission(Permission.ATTACH_FILES, channelId));
     const locked = !edit && permissionsResolved && !canSendMessages;
@@ -396,7 +395,7 @@ export class ChatComposerController {
 
     input.readOnly = readOnly;
     input.placeholder = locked
-      ? t(forumLocked ? 'forum.lockedPlaceholder' : forumClosed ? 'forum.closedPlaceholder' : 'chat.sendPermissionDenied')
+      ? sendBlocker ?? t('chat.sendPermissionDenied')
       : edit ? t('chat.editingMessage') : t('chat.inputPlaceholder', { channel: channelName });
     input.setAttribute('aria-label', input.placeholder);
     input.setAttribute('aria-readonly', String(readOnly));

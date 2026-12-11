@@ -192,7 +192,6 @@ export const en: TranslationMap = {
   'common.you': 'You',
   'common.error': 'Error',
   'common.remove': 'Remove',
-  'common.moreOptions': 'More options',
   'common.open': 'Open',
   'common.previous': 'Previous',
   'common.next': 'Next',
@@ -289,8 +288,6 @@ export const en: TranslationMap = {
   'channelPermissions.removeRole': 'Remove rule',
   'channelPermissions.changed': 'These settings changed while you were editing. Close and reopen to use the current version.',
   'channelPermissions.invalidName': 'Enter a name with at least two characters.',
-  'channelPermissions.readDenied': 'You do not have permission to read messages in this channel.',
-  'channelPermissions.readDeniedTitle': 'Messages unavailable',
 
   // ── User context menu (UserContextMenu.ts) ───────────────────────────────
   'userMenu.viewAvatar': 'View profile picture',
