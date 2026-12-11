@@ -105,7 +105,7 @@ async function runRendererSecurity() {
     import('/views/serverSettings/tabs/ServerMembersTab.ts'), import('/views/serverSettings/tabs/ServerRolesTab.ts'),
     import('/views/serverSettings/tabs/ServerGeneralTab.ts'), import('/views/serverSettings/tabs/ServerVoiceVideoTab.ts'),
     import('/views/UserContextMenu.ts'), import('/views/VoiceStageView.ts'), import('/core/OverlayBridgeService.ts'),
-    import('/views/OverlayStageView.ts'), import('/utils/stickers.ts'), import('/i18n/index.ts'),
+    import('/views/OverlayStageView.ts'), import('/@id/@monky/client-core'), import('/i18n/index.ts'),
     import('/stores/settingsStore.ts'), import('/views/ForumView.ts'),
   ]);
   language.setLanguage('en');

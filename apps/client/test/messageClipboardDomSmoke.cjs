@@ -841,7 +841,7 @@ async function runSmoke(window) {
 async function installFixture(systemClipboard = false) {
   const [{ ChatView }, { sessionManager }, { appEvents }, language, clipboard, { contextMenu }, { stickerToken }] = await Promise.all([
     import('/views/ChatView.ts'), import('/core/SessionManager.ts'), import('/core/EventBus.ts'),
-    import('/i18n/index.ts'), import('/utils/messageClipboard.ts'), import('/views/ContextMenu.ts'), import('/utils/stickers.ts'),
+    import('/i18n/index.ts'), import('/utils/messageClipboard.ts'), import('/views/ContextMenu.ts'), import('/@id/@monky/client-core'),
   ]);
   const root = document.getElementById('app');
   root.style.cssText = 'height:100vh;width:100%;display:flex;flex-direction:column;';

@@ -497,7 +497,7 @@ async function runSmoke(window) {
 
 async function installFixture() {
   const [{ ChatView }, { sessionManager }, language, { stickerToken }, { ProtocolRequestError }] = await Promise.all([
-    import('/views/ChatView.ts'), import('/core/SessionManager.ts'), import('/i18n/index.ts'), import('/utils/stickers.ts'),
+    import('/views/ChatView.ts'), import('/core/SessionManager.ts'), import('/i18n/index.ts'), import('/@id/@monky/client-core'),
     import('/core/NetworkClient.ts'),
   ]);
   const root = document.getElementById('app');
