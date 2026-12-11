@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { DmIncomingBurst } from '../src/renderer/core/dmIncomingBurst';
+import { DmIncomingBurst } from '../src';
 
 function setup(context: TestContext) {
   context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000_000 });

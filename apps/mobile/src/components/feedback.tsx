@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventBus } from '@monky/client-core';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
 import { Icon } from './ui';
+import { haptic } from '../app/haptics';
 
 type Tone = 'error' | 'success';
 interface Toast { id: number; tone: Tone; message: string }
@@ -14,6 +15,7 @@ let nextId = 0;
 /** A failure the person caused or must know about, in the shared balloon: never loose text in a screen. */
 export function reportError(error: unknown, fallback: string): void {
   const message = error instanceof Error && error.message ? error.message : fallback;
+  haptic('error');
   toastEvents.emit('show', { id: ++nextId, tone: 'error', message });
 }
 

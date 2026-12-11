@@ -6,6 +6,7 @@ import {
   type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
+import { haptic } from '../app/haptics';
 
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -128,7 +129,7 @@ export function Toggle({ value, onChange, label, disabled = false }: { value: bo
   return (
     <Switch
       value={value}
-      onValueChange={onChange}
+      onValueChange={next => { haptic('selection'); onChange(next); }}
       disabled={disabled}
       accessibilityLabel={label}
       trackColor={{ false: colors.bgActive, true: translucent(colors.accentPrimary, 60) }}
@@ -151,7 +152,7 @@ export function ChoiceCards<T extends string>({ value, options, onChange }: {
             accessibilityRole="radio"
             accessibilityLabel={option.label}
             accessibilityState={{ selected }}
-            onPress={() => onChange(option.value)}
+            onPress={() => { haptic('selection'); onChange(option.value); }}
             style={[styles.choice, selected && styles.choiceSelected]}
           >
             {option.icon ? <Icon name={option.icon} size={20} color={selected ? colors.accentPrimary : colors.textSecondary} /> : null}
@@ -177,7 +178,7 @@ export function PillChoices<T extends string>({ value, options, onChange, label 
         const selected = option.value === value;
         return (
           <Pressable key={option.value} accessibilityRole="radio" accessibilityLabel={option.label} accessibilityState={{ selected }}
-            onPress={() => onChange(option.value)} style={({ pressed }) => [styles.pill, selected && styles.choiceSelected, pressed && styles.cardPressed]}>
+            onPress={() => { haptic('selection'); onChange(option.value); }} style={({ pressed }) => [styles.pill, selected && styles.choiceSelected, pressed && styles.cardPressed]}>
             <Text style={[styles.pillText, selected && styles.choiceTextSelected]}>{option.label}</Text>
           </Pressable>
         );

@@ -11,6 +11,7 @@ import { Avatar, Button, Icon, type IconName } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
+import { haptic } from '../app/haptics';
 
 /** react-native-webrtc's streams name themselves to the native video view through `toURL()`. */
 export function streamUrl(stream: MediaStream | null | undefined): string | null {
@@ -108,7 +109,7 @@ function Control({ icon, label, onPress, active = false, danger = false, disable
       accessibilityHint={unavailable}
       accessibilityState={{ disabled: off, selected: active }}
       disabled={disabled}
-      onPress={unavailable === undefined ? onPress : () => reportError(null, unavailable)}
+      onPress={unavailable === undefined ? () => { haptic(danger ? 'heavy' : 'impact'); onPress(); } : () => reportError(null, unavailable)}
       style={({ pressed }) => [styles.control, active && styles.controlActive, danger && styles.controlDanger,
         pressed && styles.controlPressed, off && styles.controlDisabled]}
     >

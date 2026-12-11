@@ -9,6 +9,7 @@ import {
 import { t } from '../../i18n';
 import { releaseTrack } from '../../platform/media';
 import type { MobileSession } from '../monky';
+import { playCue } from '../sounds';
 
 /**
  * What the phone shares: its long side at 1280 pixels, at the 30 FPS Android captures the screen at. The
@@ -138,6 +139,7 @@ export class MobileScreenShare {
     share.publisher = this.publish(share, config);
     this.announce();
     this.changed();
+    playCue('screen_share_start');
     return true;
   }
 
@@ -156,6 +158,7 @@ export class MobileScreenShare {
     void retired.then(() => releaseTrack(share.track));
     this.announce();
     this.changed();
+    playCue('screen_share_stop');
   }
 
   private publish(share: Share, config: NativeScreenCall): WebScreenPublisher {

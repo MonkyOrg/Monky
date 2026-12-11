@@ -6,7 +6,8 @@ import {
 } from '@monky/client-core';
 import { keyValueStorage } from '../platform/storage';
 import { directMessages } from './directMessages';
-import { mobileLog, monky } from './monky';
+import { mobileLog } from '../platform/log';
+import { monky } from './monky';
 import { keepOwnAvatar, keepOwnPresence, ownAvatar, ownPresence } from './ownProfile';
 
 /** Size of the picture the servers keep, as the desktop crops it. */

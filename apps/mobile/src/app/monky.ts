@@ -7,11 +7,14 @@ import {
   type ChatEvents, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
   type CommunityStartNotice, type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
 } from '@monky/client-core';
+import { mobileLog } from '../platform/log';
 import { deviceId, keyValueStorage, readJson, writeJson } from '../platform/storage';
 import { signChallenge, type IdentityState } from '../platform/identity';
 import { t } from '../i18n';
 import { MobileCall, allowCallNotification, type CallEndReason } from './call/MobileCall';
 import { keepOwnPresence, ownAvatar, ownPresence } from './ownProfile';
+import { chatSoundModeOf } from './preferences';
+import { playCue } from './sounds';
 
 /**
  * What this app announces to servers: only what its screens understand. The
@@ -49,12 +52,6 @@ function isSavedServer(value: unknown): value is SavedServer {
     && 'nickname' in value && typeof value.nickname === 'string'
     && 'lastConnected' in value && typeof value.lastConnected === 'number';
 }
-
-export const mobileLog: CoreLogger = {
-  info: (category, message) => console.log(`[${category}] ${message}`),
-  warn: (category, message, data) => console.warn(`[${category}] ${message}`, data ?? ''),
-  error: (category, message, data) => console.error(`[${category}] ${message}`, data ?? ''),
-};
 
 type StoreEvents = ServerStoreEvents & ChatEvents & ParticipantEvents;
 
@@ -95,6 +92,9 @@ export class MobileSession {
     });
     const stopState = bindServerSessionState(this.events, this.client, this.stores, {
       isViewing: channelId => app.isViewing(key, channelId),
+      chatSoundMode: channelId => chatSoundModeOf(this.stores.server.serverDetails?.id, channelId),
+      // The cue only while the app is on screen: in the background it would ring with no visible cause.
+      noticed: (_message, notice) => { if (notice.sound && AppState.currentState === 'active') playCue('chat_message'); },
       kicked: () => app.disconnect(key),
     });
     // The server list shows each connection's state.

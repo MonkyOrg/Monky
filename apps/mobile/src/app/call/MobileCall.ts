@@ -12,6 +12,7 @@ import MonkyCall, { type CallRoute } from '../../../modules/monky-call';
 import { t } from '../../i18n';
 import { releaseTrack } from '../../platform/media';
 import type { MobileSession } from '../monky';
+import { playCue, setReconnectingCue } from '../sounds';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
 import { MobileScreenWatches } from './screenWatches';
@@ -57,6 +58,11 @@ export class MobileCall {
   public facing: 'user' | 'environment' = 'user';
   /** Bumped by every camera change: a slow start that a newer change overtook is dropped. */
   private cameraRevision = 0;
+  /** The room whose arrival was heard: a join rings once per room, a leave only after it (desktop's callCues). */
+  private announcedChannel: string | null = null;
+  /** Who in the room was heard arriving, and who shares a screen: a second report of the same thing stays silent. */
+  private heard = new Set<string>();
+  private sharing = new Set<string>();
   /** The screens of the room this phone watches. */
   public readonly screens: MobileScreenWatches;
   /** This phone's own screen, while it shares it. */
@@ -155,7 +161,26 @@ export class MobileCall {
 
   private update(change: () => void): void {
     change();
+    setReconnectingCue(!this.ended && this.reconnecting);
     if (!this.ended) this.bus.emit('call.changed');
+  }
+
+  /** The room's current people and screens, so only what changes from here on is heard. */
+  private listenToRoom(): void {
+    const inRoom = this.session.stores.participants.getInVoiceChannel(this.channelId);
+    this.heard = new Set(inRoom.map(participant => participant.user.sessionId ?? participant.user.id));
+    this.sharing = new Set(inRoom.filter(participant => participant.voiceState?.isScreenSharing)
+      .map(participant => participant.user.sessionId ?? participant.user.id));
+    if (this.announcedChannel === this.channelId) return;
+    this.announcedChannel = this.channelId;
+    playCue('join_voice');
+  }
+
+  /** The room is gone, or suspended until the server admits us again: the join cue marks the way back. */
+  private announceLeft(): void {
+    if (this.announcedChannel === null) return;
+    this.announcedChannel = null;
+    playCue('leave_voice');
   }
 
   /**
@@ -211,6 +236,7 @@ export class MobileCall {
     this.applyLocalAudio();
     this.suspended = false;
     this.update(() => { this.reconnecting = false; });
+    this.listenToRoom();
     this.transport = this.isSfuMode() ? 'sfu' : 'p2p';
     this.screens.start(me.sessionId, this.transport);
     this.share.start(me.sessionId, this.transport);
@@ -284,10 +310,12 @@ export class MobileCall {
 
   public setMuted(muted: boolean): void {
     if (this.moderation.permissionMuted) return;
+    if (this.switches.isMuted !== muted) playCue(muted ? 'mic_mute' : 'mic_unmute');
     this.setSwitches(withMute(this.switches, muted));
   }
 
   public setDeafened(deafened: boolean): void {
+    if (this.switches.isDeafened !== deafened) playCue(deafened ? 'deafen' : 'undeafen');
     this.setSwitches(withDeafen(this.switches, deafened));
   }
 
@@ -390,6 +418,8 @@ export class MobileCall {
     if (this.ended) return;
     this.ended = true;
     this.generation++;
+    this.announceLeft();
+    setReconnectingCue(false);
     this.clearModeSwitch();
     this.unbind();
     this.suspendMedia();
@@ -458,10 +488,18 @@ export class MobileCall {
           return;
         }
         if (!this.suspended && !this.isSfuMode()) void this.p2p.addParticipant(payload.sessionId, false);
+        // Everyone already in the room hears that someone arrived (#54).
+        if (!this.suspended && !this.heard.has(payload.sessionId)) {
+          this.heard.add(payload.sessionId);
+          playCue('join_voice');
+        }
       }),
       events.on(`message.${MessageType.VOICE_USER_LEFT}`, payload => {
         if (!mine(payload.sessionId)) {
-          if (payload.channelId === this.channelId) this.removePeer(payload.sessionId);
+          if (payload.channelId !== this.channelId) return;
+          this.removePeer(payload.sessionId);
+          this.sharing.delete(payload.sessionId);
+          if (!this.suspended && this.heard.delete(payload.sessionId)) playCue('leave_voice');
           return;
         }
         if (client.isLocalVoiceLeaveAcknowledgement(payload) || payload.channelId !== this.channelId) return;
@@ -506,8 +544,19 @@ export class MobileCall {
       events.on(`message.${MessageType.VOICE_STATE_CHANGED}`, payload => {
         const state = payload.voiceState;
         if (state.channelId !== this.channelId) return;
-        if (mine(state.sessionId)) this.applyModeration(state);
-        else if (!this.suspended) this.p2p.syncBotVoiceReception(state.sessionId);
+        if (mine(state.sessionId)) {
+          this.applyModeration(state);
+          return;
+        }
+        if (this.suspended) return;
+        this.p2p.syncBotVoiceReception(state.sessionId);
+        // Someone in the room started or stopped sharing a screen.
+        if (state.isScreenSharing && !this.sharing.has(state.sessionId)) {
+          this.sharing.add(state.sessionId);
+          playCue('screen_share_start');
+        } else if (!state.isScreenSharing && this.sharing.delete(state.sessionId)) {
+          playCue('screen_share_stop');
+        }
       }),
       events.on(`message.${MessageType.ADMIN_KICK_VOICE}`, payload => {
         if (mine(payload.targetSessionId)) {
@@ -524,6 +573,7 @@ export class MobileCall {
       events.on('network.status', status => {
         if (status === 'CONNECTED' || this.suspended) return;
         // The server dropped us from the room; the sign-in that comes back admits us again.
+        this.announceLeft();
         this.suspendMedia();
         this.update(() => { this.reconnecting = true; this.health = 'connecting'; });
       }),

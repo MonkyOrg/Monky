@@ -31,30 +31,19 @@ import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferen
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
-import type { ResolvedChatSoundMode } from '@monky/client-core';
+import { chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode, type ChatSoundMode, type ResolvedChatSoundMode } from '@monky/client-core';
 import {
   SERVER_SOUND_PACK_MODES, readMutedSoundPackOffers, readPinnedSoundPack, type PinnedSoundPack, type ServerSoundPackMode,
 } from '../core/serverSoundPackSources';
 
 const DEFAULT_SCREEN_FORMAT: ScreenFormat = 'main';
 
-/**
- * Chat-notification-sound mode for the 3-level configuration (#153).
- * - `inherit`: fall back to the next level up (channel → server → global).
- * - `all`: play the cue for every message.
- * - `mentions`: play the cue only when the current user is @-mentioned.
- * - `none`: never play the cue.
- */
-export type ChatSoundMode = 'inherit' | 'all' | 'mentions' | 'none';
-
-/** The resolved (effective) mode, after `inherit` has been resolved away. */
-export type { ResolvedChatSoundMode };
+export type { ChatSoundMode, ResolvedChatSoundMode };
 export type ScreenShareReceiver = 'native' | 'chromium';
 
 /** When a whole screen carrying the sound stops: ask, always hand the sound to what stays on air, or let it end. */
 export const SCREEN_AUDIO_HANDOFFS = ['ask', 'always', 'never'] as const;
 export type ScreenAudioHandoff = typeof SCREEN_AUDIO_HANDOFFS[number];
-const CHAT_SOUND_MODES: ChatSoundMode[] = ['inherit', 'all', 'mentions', 'none'];
 const MAX_BOT_PREFERENCE_SCOPES = 256;
 const STORAGE_KEY = 'monky_settings';
 /** How long a grouped save waits after the last change before writing. */
@@ -660,8 +649,8 @@ export class SettingsStore {
         this.serverSoundPackPinned = readPinnedSoundPack(parsed.serverSoundPackPinned);
         if (!SERVER_SOUND_PACK_MODES.includes(this.serverSoundPackMode) || !this.serverSoundPackPinned) this.serverSoundPackMode = 'off';
         this.serverSoundPackOfferMuted = readMutedSoundPackOffers(parsed.serverSoundPackOfferMuted);
-        this.chatSoundServerOverrides = this.sanitizeModeMap(parsed.chatSoundServerOverrides);
-        this.chatSoundChannelOverrides = this.sanitizeModeMap(this.chatSoundChannelOverrides);
+        this.chatSoundServerOverrides = chatSoundModeMap(parsed.chatSoundServerOverrides);
+        this.chatSoundChannelOverrides = chatSoundModeMap(this.chatSoundChannelOverrides);
         if (typeof this.onboardingCompleted !== 'boolean') {
           this.onboardingCompleted = false;
         }
@@ -947,23 +936,9 @@ export class SettingsStore {
     appEvents.emit('miniapp_volume.changed', { botId, volume: clamped });
   }
 
-  /** Keep only valid { id: ChatSoundMode } entries, dropping 'inherit'/garbage (#153). */
-  private sanitizeModeMap(map: unknown): Record<string, ChatSoundMode> {
-    const result: Record<string, ChatSoundMode> = {};
-    if (map && typeof map === 'object') {
-      for (const [key, value] of Object.entries(map as Record<string, unknown>)) {
-        if (typeof value === 'string' && CHAT_SOUND_MODES.includes(value as ChatSoundMode) && value !== 'inherit') {
-          result[key] = value as ChatSoundMode;
-        }
-      }
-    }
-    return result;
-  }
-
   /** The global (GERAL) chat-sound mode, derived from the app-wide toggles (#153). */
   public getGlobalChatSoundMode(): ResolvedChatSoundMode {
-    if (!this.chatMessageSoundEnabled) return 'none';
-    return this.chatMessageSoundMentionsOnly ? 'mentions' : 'all';
+    return globalChatSoundMode(this.chatMessageSoundEnabled, this.chatMessageSoundMentionsOnly);
   }
 
   public getServerChatSoundOverride(serverId: string | undefined): ChatSoundMode {
@@ -1006,11 +981,9 @@ export class SettingsStore {
     serverId: string | undefined,
     channelId: string | undefined
   ): ResolvedChatSoundMode {
-    const channelMode = this.getChannelChatSoundOverride(channelId);
-    if (channelMode !== 'inherit') return channelMode;
-    const serverMode = this.getServerChatSoundOverride(serverId);
-    if (serverMode !== 'inherit') return serverMode;
-    return this.getGlobalChatSoundMode();
+    return resolveChatSoundMode(
+      this.getChannelChatSoundOverride(channelId), this.getServerChatSoundOverride(serverId), this.getGlobalChatSoundMode(),
+    );
   }
 
   public suppressBotDownloadConfirmation(key: string): void {

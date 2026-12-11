@@ -7,7 +7,9 @@ import { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { directMessages, startDirectMessages } from './app/directMessages';
+import { DmIncomingBurst } from '@monky/client-core';
 import { monky } from './app/monky';
+import { playCue } from './app/sounds';
 import { profileSync } from './app/profile';
 import { useBus } from './app/useBus';
 import { reportError, reportSuccess, Toasts } from './components/feedback';
@@ -100,13 +102,29 @@ export default function App() {
       const dms = directMessages();
       if (!dms || cancelled) return;
       // A new message or friend request is told wherever the person is, unless that conversation is on screen.
+      // A friend's whole outbox arriving at once rings once, as one "N new messages" notice, as on the desktop.
+      const burst = new DmIncomingBurst({
+        sound: () => playCue('chat_message'),
+        toast: (peer, count) => {
+          if (dms.activePeer === peer) return;
+          const nickname = peerName(dms, peer);
+          reportSuccess(count > 1 ? t('dm.newMessagesToast', { count, nickname }) : t('dm.newMessageToast', { nickname }));
+        },
+      });
       const incoming = dms.bus.on('incoming', event => {
-        if (event && dms.activePeer !== event.peer) reportSuccess(t('dm.newMessage', { nickname: peerName(dms, event.peer) }));
+        if (event && dms.activePeer !== event.peer) burst.add(event.peer);
       });
       const request = dms.bus.on('friend-request', event => {
-        if (event) reportSuccess(t('dm.friendRequest', { nickname: event.nickname || peerName(dms, event.peer) }));
+        if (!event) return;
+        playCue('chat_message');
+        reportSuccess(t('dm.friendRequestToast', { nickname: event.nickname || peerName(dms, event.peer) }));
       });
-      stop = () => { incoming(); request(); };
+      const accepted = dms.bus.on('friend-accepted', event => {
+        if (!event) return;
+        playCue('chat_message');
+        reportSuccess(t('dm.friendAcceptedToast', { nickname: event.nickname || peerName(dms, event.peer) }));
+      });
+      stop = () => { incoming(); request(); accepted(); burst.dispose(); };
       // The picture and nickname changed on another device arrive over DMs and are adopted here.
       void profileSync.start().then(off => {
         if (cancelled) off();

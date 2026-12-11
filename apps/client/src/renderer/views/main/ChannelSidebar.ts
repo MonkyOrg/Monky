@@ -2,7 +2,7 @@ import { MessageType, Permission, isInviteChannelId, type ChannelSummary, type C
 import { categoryModal } from '../CategoryModal';
 import '../channelCategories.css';
 import { html, trustedHtml } from '../../utils/html';
-import { activityIconSrc } from '@monky/client-core';
+import { activityIconSrc, chatSoundChoices } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { networkClient } from '../../core/NetworkClient';
 import { sessionManager } from '../../core/SessionManager';
@@ -13,7 +13,7 @@ import { isViewingCallServer } from '../../core/voiceControls';
 import { serverStore } from '../../stores/serverStore';
 import { voiceStore } from '../../stores/voiceStore';
 import { chatStore } from '../../stores/chatStore';
-import { settingsStore, type ChatSoundMode } from '../../stores/settingsStore';
+import { settingsStore } from '../../stores/settingsStore';
 import { createChannelModal } from '../CreateChannelModal';
 import { editChannelModal } from '../EditChannelModal';
 import { showInfoToast } from '../CopyToast';
@@ -1072,17 +1072,11 @@ export class ChannelSidebar {
   /** Submenu to pick the per-channel chat-sound mode, overriding server/global (#153). */
   private openChannelNotificationMenu(channelId: string, x: number, y: number): void {
     const current = settingsStore.getChannelChatSoundOverride(channelId);
-    const item = (mode: ChatSoundMode, label: string) => ({
+    contextMenu.open(x, y, chatSoundChoices('channel').map(({ mode, label }) => ({
       label,
       icon: current === mode ? 'check' : undefined,
       onClick: () => settingsStore.setChannelChatSoundOverride(channelId, mode),
-    });
-    contextMenu.open(x, y, [
-      item('inherit', t('chatSound.inheritServer')),
-      item('all', t('chatSound.all')),
-      item('mentions', t('chatSound.mentions')),
-      item('none', t('chatSound.none')),
-    ]);
+    })));
   }
 
   /**

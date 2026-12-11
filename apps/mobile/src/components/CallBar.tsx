@@ -4,6 +4,7 @@ import { useBus } from '../app/useBus';
 import { i18nEvents, t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { Icon, StatusDot, type IconName } from './ui';
+import { haptic } from '../app/haptics';
 
 /** One round control of the call, with its state for screen readers and a reason when it cannot be used. */
 function CallControl({ icon, label, active = false, danger = false, disabled = false, onPress }: {
@@ -16,7 +17,7 @@ function CallControl({ icon, label, active = false, danger = false, disabled = f
       accessibilityState={{ disabled, selected: active }}
       disabled={disabled}
       hitSlop={4}
-      onPress={onPress}
+      onPress={() => { haptic(danger ? 'heavy' : 'impact'); onPress(); }}
       style={({ pressed }) => [
         styles.control,
         active && styles.controlActive,

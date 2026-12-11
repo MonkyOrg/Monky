@@ -8,7 +8,8 @@ import { DmStore } from '@monky/client-core';
 import type { DmApi, DmEvent, DmResult } from '@monky/shared';
 import { MobileDmFileStore } from '../platform/dmFiles';
 import { loadIdentity } from '../platform/identity';
-import { mobileLog, monky } from './monky';
+import { mobileLog } from '../platform/log';
+import { monky } from './monky';
 
 installDmCrypto(nobleDmCrypto);
 

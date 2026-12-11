@@ -2,14 +2,16 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Permission, type ChannelSummary } from '@monky/shared';
-import { resolveImageUrl } from '@monky/client-core';
+import { chatSoundChoices, resolveImageUrl, type ChatSoundMode } from '@monky/client-core';
 import type { MobileSession } from '../app/monky';
 import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
+import { chatSoundOverride, preferenceEvents, setChatSoundOverride } from '../app/preferences';
 import { useBus } from '../app/useBus';
 import { CallBar } from '../components/CallBar';
 import { reportError } from '../components/feedback';
 import { memberPresence, PresenceDot } from '../components/MemberPresence';
+import { Sheet, SheetAction } from '../components/Sheet';
 import { Avatar, Button, Icon, type IconName } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
@@ -46,11 +48,17 @@ function channelSections(session: MobileSession): ChannelSection[] {
 }
 
 const CHANNEL_ICONS: Record<ChannelSummary['type'], IconName> = { TEXT: 'tag', VOICE: 'volume-up', FORUM: 'forum' };
+const CHAT_SOUND_ICONS: Record<ChatSoundMode, IconName> = {
+  inherit: 'settings-backup-restore', all: 'notifications-active', mentions: 'alternate-email', none: 'notifications-off',
+};
 
 export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
   const session = monky.session(route.params.key);
   const [reconnecting, setReconnecting] = useState(false);
+  const [serverMenu, setServerMenu] = useState(false);
+  const [channelMenu, setChannelMenu] = useState<ChannelSummary | null>(null);
   const { bottom } = useSafeAreaInsets();
+  useBus(preferenceEvents, ['changed']);
   useBus(monky.bus, ['sessions.changed', 'call.changed']);
   useBus(session?.bus, ['server.updated', 'server.roles_updated', 'participants.updated', 'participants.speaking_changed',
     'chat.unread_updated', 'chat.mentions_updated', 'user.updated']);
@@ -62,10 +70,15 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
     navigation.setOptions({
       title: session?.stores.server.serverDetails?.name ?? '',
       headerRight: () => session ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('server.members')} hitSlop={12}
-          onPress={() => navigation.navigate('Members', { key: session.key })}>
-          <Icon name="group" size={22} color={colors.textSecondary} />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('server.members')} hitSlop={12}
+            onPress={() => navigation.navigate('Members', { key: session.key })}>
+            <Icon name="group" size={22} color={colors.textSecondary} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('server.menu')} hitSlop={12} onPress={() => setServerMenu(true)}>
+            <Icon name="more-vert" size={22} color={colors.textSecondary} />
+          </Pressable>
+        </View>
       ) : null,
     });
   });
@@ -80,6 +93,7 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
   const sections = channelSections(session);
   const inCallHere = monky.call?.session === session ? monky.call.channelId : null;
   const ownPresence = server.currentUser ? memberPresence(session, server.currentUser) : null;
+  const serverId = server.serverDetails?.id;
   const joinVoice = (channelId: string) => {
     monky.joinVoice(session.key, channelId).catch((error: unknown) => reportError(error, t('call.joinFailed')));
   };
@@ -115,7 +129,8 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={channel.name}
-                accessibilityHint={channel.type === 'VOICE' && inCallHere !== channel.id ? t('server.joinVoiceHint') : undefined}
+                accessibilityHint={channel.type === 'VOICE' && inCallHere !== channel.id ? t('server.joinVoiceHint') : t('server.channelMenuHint')}
+                onLongPress={() => setChannelMenu(channel)}
                 onPress={() => {
                   if (channel.type === 'TEXT') navigation.navigate('Chat', { key: session.key, channelId: channel.id });
                   else if (channel.type === 'FORUM') navigation.navigate('Forum', { key: session.key, channelId: channel.id });
@@ -151,6 +166,22 @@ export function ServerScreen({ navigation, route }: ScreenProps<'Server'>) {
         }}
       />
       <CallBar onOpen={() => navigation.navigate('Call')} />
+      <Sheet visible={serverMenu} onClose={() => setServerMenu(false)} title={server.serverDetails?.name}>
+        <Text style={styles.sheetLabel}>{t('serverRail.notifications').toUpperCase()}</Text>
+        {serverId ? chatSoundChoices('server').map(choice => (
+          <SheetAction key={choice.mode} icon={CHAT_SOUND_ICONS[choice.mode]} label={choice.label}
+            selected={chatSoundOverride('server', serverId) === choice.mode}
+            onPress={() => setChatSoundOverride('server', serverId, choice.mode)} />
+        )) : null}
+      </Sheet>
+      <Sheet visible={!!channelMenu} onClose={() => setChannelMenu(null)} title={channelMenu?.name}>
+        <Text style={styles.sheetLabel}>{t('channelMenu.notifications').toUpperCase()}</Text>
+        {channelMenu ? chatSoundChoices('channel').map(choice => (
+          <SheetAction key={choice.mode} icon={CHAT_SOUND_ICONS[choice.mode]} label={choice.label}
+            selected={chatSoundOverride('channel', channelMenu.id) === choice.mode}
+            onPress={() => setChatSoundOverride('channel', channelMenu.id, choice.mode)} />
+        )) : null}
+      </Sheet>
       {server.currentUser && ownPresence ? (
         <View style={[styles.footer, { paddingBottom: spacing.md + bottom }]}>
           <Pressable accessibilityRole="button" accessibilityLabel={`${server.currentUser.nickname}, ${t('profile.edit')}`}
@@ -200,6 +231,11 @@ const styles = StyleSheet.create({
   voiceMember: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: 40, paddingRight: spacing.sm, minHeight: 32 },
   voiceName: { flex: 1, fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
   voiceSpeaking: { color: colors.success },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
+  sheetLabel: {
+    fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textMuted, letterSpacing: 0.5,
+    paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs,
+  },
   footer: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md,
     backgroundColor: colors.bgSidebar, borderTopWidth: 1, borderTopColor: colors.borderColor,

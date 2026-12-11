@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/portability.test.js dist-test/test/serverAddress.test.js dist-test/test/protocolErrors.test.js dist-test/test/identity.test.js dist-test/test/protocolClient.test.js dist-test/test/sessionState.test.js dist-test/test/chatRules.test.js dist-test/test/profile.test.js"
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/portability.test.js dist-test/test/serverAddress.test.js dist-test/test/protocolErrors.test.js dist-test/test/identity.test.js dist-test/test/protocolClient.test.js dist-test/test/sessionState.test.js dist-test/test/chatRules.test.js dist-test/test/profile.test.js dist-test/test/dmIncomingBurst.test.js dist-test/test/notifications.test.js"
   },
   "dependencies": {
     "@lezer/markdown": "^1.7.2",

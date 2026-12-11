@@ -8,6 +8,7 @@ import { secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
 import { exportDirectMessages, wipeDirectMessages } from '../app/directMessages';
 import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
+import { preferenceEvents, preferences, updatePreferences } from '../app/preferences';
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
 import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
@@ -20,6 +21,8 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   useBus(i18nEvents, ['language.changed']);
   useBus(monky.bus, ['identity.changed']);
   useBus(ownProfileEvents, ['changed']);
+  useBus(preferenceEvents, ['changed']);
+  const prefs = preferences();
   const [exporting, setExporting] = useState(false);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -78,6 +81,19 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
               <Avatar name={monky.nickname || '?'} uri={ownAvatar()} size={32} />
               <Icon name="chevron-right" />
             </View>
+          </Card>
+        </Section>
+
+        <Section icon="notifications" title={t('settings.chatNotifications')} description={t('settings.chatNotificationsDesc')}>
+          <Card title={t('settings.chatSoundEnabled')} description={t('settings.chatSoundEnabledDesc')}>
+            <Toggle value={prefs.chatSound} label={t('settings.chatSoundEnabled')} onChange={chatSound => updatePreferences({ chatSound })} />
+          </Card>
+          <Card title={t('settings.chatSoundMentionsOnly')} description={t('settings.chatSoundMentionsDesc')}>
+            <Toggle value={prefs.chatSoundMentionsOnly} label={t('settings.chatSoundMentionsOnly')} disabled={!prefs.chatSound}
+              onChange={chatSoundMentionsOnly => updatePreferences({ chatSoundMentionsOnly })} />
+          </Card>
+          <Card title={t('settings.haptics')} description={t('settings.hapticsDesc')}>
+            <Toggle value={prefs.haptics} label={t('settings.haptics')} onChange={haptics => updatePreferences({ haptics })} />
           </Card>
         </Section>
 
