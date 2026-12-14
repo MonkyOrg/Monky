@@ -584,11 +584,11 @@ jobs:
     timeout-minutes: 75
     permissions:
       contents: read
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       RELEASE_VERSION: ${{ needs.version.outputs.version }}
-      # The Xcode CI builds the iPhone app with (ci.yml, mobile-ios): Expo SDK 58 needs Swift 6.2.
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      # The Xcode CI builds the iPhone app with (ci.yml, mobile-ios): Expo SDK 58 needs Xcode 26.4 or newer.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - name: Checkout
         uses: actions/checkout@v4

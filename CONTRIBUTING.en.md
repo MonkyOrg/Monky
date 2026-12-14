@@ -189,7 +189,7 @@ shows up on the phone as `10.0.2.2:3917`. The phone's screen sharing uses the
 hardware H.264 encoder, which the emulator lacks: there the button shows
 disabled with the reason, and sending can only be tested on a physical device.
 Push notifications do not exist yet: they depend on Firebase (Android) and
-Apple (iOS) credentials. iOS only compiles on macOS, with Xcode and CocoaPods.
+Apple (iOS) credentials. iOS only compiles on macOS, with Xcode 26.4 or newer and CocoaPods.
 The `.ipa` carries no Apple signature: an iPhone installs it through AltStore or
 Sideloadly; TestFlight and the App Store need the Apple Developer Program. CI
 builds the APK and the `.ipa` on every PR (job artifacts), and the release

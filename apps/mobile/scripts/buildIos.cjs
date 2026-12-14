@@ -24,11 +24,14 @@ function run(command, args, cwd) {
   execFileSync(command, args, { cwd, stdio: 'inherit' });
 }
 
-/** Expo SDK 58's Swift packages need Swift 6.2, which comes with Xcode 26: an older Xcode fails deep in the build. */
+/**
+ * Expo SDK 58 needs Swift 6.3, from Xcode 26.4 on: an older Xcode fails deep in the build, either resolving
+ * expo-modules-jsi's package (Xcode 16) or compiling it (Xcode 26.3).
+ */
 function checkXcode() {
   const version = /Swift version (\d+)\.(\d+)/.exec(execFileSync('xcrun', ['swift', '--version'], { encoding: 'utf8' }));
-  if (version && Number(version[1]) * 100 + Number(version[2]) < 602) {
-    throw new Error(`The iPhone app needs Xcode 26 or newer (Swift 6.2); this one has Swift ${version[1]}.${version[2]}. `
+  if (version && Number(version[1]) * 100 + Number(version[2]) < 603) {
+    throw new Error(`The iPhone app needs Xcode 26.4 or newer (Swift 6.3); this one has Swift ${version[1]}.${version[2]}. `
       + 'Select it with `sudo xcode-select -s /Applications/Xcode_26.x.app` or DEVELOPER_DIR.');
   }
 }
@@ -41,6 +44,8 @@ function main() {
     run('npx', ['expo', 'prebuild', '--platform', 'ios', '--no-install', ...(existsSync(IOS) ? ['--clean'] : [])], MOBILE);
   }
   run('pod', ['install'], IOS);
+  // The Swift the build really uses, for a failure to name it.
+  run('xcrun', ['swift', '--version'], IOS);
   run('xcodebuild', [
     '-workspace', 'Monky.xcworkspace', '-scheme', 'Monky', '-configuration', 'Release',
     '-sdk', 'iphoneos', '-destination', 'generic/platform=iOS', '-derivedDataPath', DERIVED,

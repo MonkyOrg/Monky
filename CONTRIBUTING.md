@@ -188,7 +188,7 @@ tela do celular usa o encoder H.264 de hardware, que o emulador não tem: lá o
 botão aparece desativado com o motivo, e o envio só se testa num aparelho
 físico. Notificações push ainda não existem: dependem das credenciais do
 Firebase (Android) e da Apple (iOS). O iOS só compila no
-macOS, com Xcode e CocoaPods. O `.ipa` sai sem assinatura da Apple: o iPhone o
+macOS, com Xcode 26.4 ou mais novo e CocoaPods. O `.ipa` sai sem assinatura da Apple: o iPhone o
 instala pelo AltStore ou pelo Sideloadly; TestFlight e App Store exigem o Apple
 Developer Program. O CI gera o APK e o `.ipa` a cada PR (artefatos do job), e a
 release publica os dois.

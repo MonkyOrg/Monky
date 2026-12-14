@@ -260,10 +260,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     timeout-minutes: 75
-    runs-on: macos-15
+    runs-on: macos-26
     env:
-      # Expo SDK 58 needs Swift 6.2 (Xcode 26); the image defaults to Xcode 16. The release uses the same one.
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      # Expo SDK 58 builds with Xcode 26.4 or newer (26.3's Swift rejects expo-modules-jsi). Pinned, so a new default
+      # Xcode on the image never changes the build unnoticed; the release uses the same one.
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

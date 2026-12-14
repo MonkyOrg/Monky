@@ -771,6 +771,7 @@ test('the release builds the iPhone app with the Xcode CI tested it with', () =>
   const xcode = ci.jobs['mobile-ios'].env?.DEVELOPER_DIR;
   assert.match(xcode ?? '', /^\/Applications\/Xcode_\d+[\d.]*\.app\/Contents\/Developer$/u, 'CI pins the Xcode the iPhone app builds with.');
   assert.equal(release.jobs.ios.env?.DEVELOPER_DIR, xcode);
+  assert.equal(release.jobs.ios['runs-on'], ci.jobs['mobile-ios']['runs-on']);
 });
 
 test('electron-builder packages without a GitHub token, in CI exactly as in the release', () => {
