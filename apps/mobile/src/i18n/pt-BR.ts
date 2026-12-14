@@ -139,6 +139,7 @@ export const ptBR = {
   'call.cameraOn': 'Ligar câmera',
   'call.cameraOff': 'Desligar câmera',
   'call.flipCamera': 'Virar câmera',
+  'call.speakerOnly': 'Este aparelho não tem o fone de chamada (o de encostar na orelha) nem um fone de ouvido ligado: o som só pode sair pelo alto-falante.',
   'call.flipCameraOff': 'Ligue a câmera para trocar entre a frontal e a traseira.',
   'call.pushToTalkMuted': 'Ative o microfone para falar segurando este botão.',
   'call.title': 'Chamada',

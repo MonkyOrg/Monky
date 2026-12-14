@@ -3,10 +3,13 @@ package expo.modules.monkycall
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.facebook.react.bridge.Arguments
@@ -31,6 +34,9 @@ class MonkyCallModule : Module() {
   private var previousMode = AudioManager.MODE_NORMAL
   /** The headless task that keeps JavaScript timers running in the background during a call. */
   private var keepAliveTask: Int? = null
+  /** Told when a headset comes or goes, and (Android 12+) when the call's output really changed. */
+  private var devicesWatch: AudioDeviceCallback? = null
+  private var routeWatch: Any? = null
 
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -40,6 +46,10 @@ class MonkyCallModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("MonkyCall")
+
+    // Where the call sounds changes after the request (Android 12 switches the output asynchronously) and on
+    // its own (a headset plugged in or out): the app hears it here instead of guessing right after asking.
+    Events("onRouteChange")
 
     // Android 14 lets a screen be captured only from a foreground service of the mediaProjection type,
     // started once the person agreed: react-native-webrtc runs that service when this is on.
@@ -58,6 +68,7 @@ class MonkyCallModule : Module() {
       // Like a group call app, the speaker unless the person wears something to listen with.
       // A re-admission of the same call keeps what the person chose.
       if (first) setSpeaker(!hasHeadset())
+      watchRoute(manager)
       showNotification(channel, title, text)
       startKeepAlive()
     }
@@ -69,6 +80,7 @@ class MonkyCallModule : Module() {
     Function("stop") {
       context.stopService(Intent(context, MonkyCallService::class.java))
       val manager = audio
+      unwatchRoute(manager)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) manager.clearCommunicationDevice()
       @Suppress("DEPRECATION")
       manager.isSpeakerphoneOn = false
@@ -80,6 +92,49 @@ class MonkyCallModule : Module() {
     Function("setSpeaker") { on: Boolean -> setSpeaker(on) }
 
     Function("route") { route() }
+
+    Function("canLeaveSpeaker") { canLeaveSpeaker() }
+  }
+
+  private fun emitRoute() {
+    sendEvent("onRouteChange", mapOf("route" to route(), "canLeaveSpeaker" to canLeaveSpeaker()))
+  }
+
+  private fun watchRoute(manager: AudioManager) {
+    if (devicesWatch == null) {
+      val watch = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = emitRoute()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = emitRoute()
+      }
+      manager.registerAudioDeviceCallback(watch, Handler(Looper.getMainLooper()))
+      devicesWatch = watch
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && routeWatch == null) {
+      val watch = AudioManager.OnCommunicationDeviceChangedListener { emitRoute() }
+      manager.addOnCommunicationDeviceChangedListener(ContextCompat.getMainExecutor(context), watch)
+      routeWatch = watch
+    }
+  }
+
+  private fun unwatchRoute(manager: AudioManager) {
+    devicesWatch?.let { manager.unregisterAudioDeviceCallback(it) }
+    devicesWatch = null
+    val watch = routeWatch
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && watch is AudioManager.OnCommunicationDeviceChangedListener) {
+      manager.removeOnCommunicationDeviceChangedListener(watch)
+    }
+    routeWatch = null
+  }
+
+  /** Whether the call has somewhere to sound besides the speaker: the earpiece, or a headset. */
+  private fun canLeaveSpeaker(): Boolean {
+    val manager = audio
+    val types = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      manager.availableCommunicationDevices.map { it.type }
+    } else {
+      manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+    }
+    return types.any { it == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE || it in HEADSETS }
   }
 
   private fun showNotification(channel: String, title: String, text: String) {

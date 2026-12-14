@@ -14,7 +14,7 @@ import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme'
 import { haptic } from '../app/haptics';
 import { BotScreensNotice } from '../components/BotScreensNotice';
 import { PushToTalkButton } from '../components/main/UserCard';
-import { flipCameraLock, headphonesLock, microphoneLock } from '../app/call/voiceLocks';
+import { flipCameraLock, headphonesLock, microphoneLock, speakerLock } from '../app/call/voiceLocks';
 import { preferenceEvents, preferences } from '../app/preferences';
 
 /** react-native-webrtc's streams name themselves to the native video view through `toURL()`. */
@@ -243,8 +243,9 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           }}
         />
         <Control
-          icon={speaker ? 'volume-up' : 'phone-in-talk'}
+          icon={speaker ? 'volume-up' : call.route === 'headset' ? 'headset-mic' : 'phone-in-talk'}
           label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
+          unavailable={speakerLock(call)}
           onPress={() => call.setSpeaker(!speaker)}
         />
         <Control icon="library-music" label={t('main.openSoundboard')}

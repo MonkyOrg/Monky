@@ -8,7 +8,7 @@ import {
   isOwnOtherDevice, isPeerInCall, isVoiceAdmissionFor, microphoneConstraints, withDeafen, withMute,
   type CallEvent, type CoreLogger, type LocalVoiceSwitches, type VoiceEnv, type VoiceModeration,
 } from '@monky/client-core';
-import MonkyCall, { type CallRoute } from '../../../modules/monky-call';
+import MonkyCall, { type CallRoute, type CallRouteChange } from '../../../modules/monky-call';
 import { t } from '../../i18n';
 import { releaseTrack } from '../../platform/media';
 import type { MobileSession } from '../monky';
@@ -56,6 +56,8 @@ export class MobileCall {
   /** The microphone could not be opened, or ended: the call goes on listening only. */
   public microphoneMissing = false;
   public route: CallRoute = 'speaker';
+  /** Whether the call can sound anywhere but the speaker: a phone without an earpiece or headset can't. */
+  public canLeaveSpeaker = true;
   /** The camera the call publishes, and which side of the phone it films. */
   public camera: MediaStreamTrack | null = null;
   public facing: 'user' | 'environment' = 'user';
@@ -299,7 +301,7 @@ export class MobileCall {
     holdCallKeepAlive();
     MonkyCall.start(t('call.notificationChannel'), t('call.notificationTitle', { channel: channel?.name ?? '' }),
       server.serverDetails?.name ?? '');
-    this.update(() => { this.route = MonkyCall.route(); });
+    this.update(() => { this.readRoute(); });
   }
 
   /** What the call's server imposes on this member, on the microphone and the voices at once. */
@@ -440,7 +442,13 @@ export class MobileCall {
 
   public setSpeaker(on: boolean): void {
     MonkyCall.setSpeaker(on);
-    this.update(() => { this.route = MonkyCall.route(); });
+    // Android 12+ answers later, through onRouteChange; older versions already switched.
+    this.update(() => { this.readRoute(); });
+  }
+
+  private readRoute(): void {
+    this.route = MonkyCall.route();
+    this.canLeaveSpeaker = MonkyCall.canLeaveSpeaker();
   }
 
   /** Hanging up: the server is told, the room forgets us at once. */
@@ -648,9 +656,18 @@ export class MobileCall {
       events.on('network.disposed', () => this.end('unavailable')),
       // Switching between an open microphone and push to talk applies to the call going on.
       preferenceEvents.on('changed', () => this.update(() => this.applyLocalAudio())),
+      routeChanges(change => this.update(() => {
+        this.route = change.route;
+        this.canLeaveSpeaker = change.canLeaveSpeaker;
+      })),
     ];
     return () => unbind.forEach(off => off());
   }
+}
+
+function routeChanges(listener: (change: CallRouteChange) => void): () => void {
+  const subscription = MonkyCall.addListener('onRouteChange', listener);
+  return () => subscription.remove();
 }
 
 /** Android 13 asks before showing the call's notification; the call goes on either way. */

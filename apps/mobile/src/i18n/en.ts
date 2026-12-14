@@ -136,6 +136,7 @@ export const en: TranslationMap = {
   'call.cameraOn': 'Turn camera on',
   'call.cameraOff': 'Turn camera off',
   'call.flipCamera': 'Flip camera',
+  'call.speakerOnly': 'This device has no earpiece and no headset connected: the call can only play on the speaker.',
   'call.flipCameraOff': 'Turn the camera on to switch between front and back.',
   'call.pushToTalkMuted': 'Turn the microphone on to talk while holding this button.',
   'call.title': 'Call',

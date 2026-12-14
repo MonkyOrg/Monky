@@ -24,6 +24,11 @@ export function pushToTalkLock(call: MobileCall): string | undefined {
   return microphoneLock(call) ?? (call.isMuted ? t('call.pushToTalkMuted') : undefined);
 }
 
+/** Why the speaker can't be turned off: this phone has no earpiece (a tablet, the emulator) and no headset on. */
+export function speakerLock(call: MobileCall): string | undefined {
+  return call.route === 'speaker' && !call.canLeaveSpeaker ? t('call.speakerOnly') : undefined;
+}
+
 /** Why the camera can't be flipped: there is no camera on to flip. */
 export function flipCameraLock(call: MobileCall): string | undefined {
   return call.camera ? undefined : t('call.flipCameraOff');
