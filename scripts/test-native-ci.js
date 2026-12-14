@@ -767,6 +767,12 @@ test('release grants nothing by default: only the publishing job writes, and onl
   assert.match(JSON.stringify(release.jobs.build), /secrets\.MAC_CSC_LINK/u);
 });
 
+test('the release builds the iPhone app with the Xcode CI tested it with', () => {
+  const xcode = ci.jobs['mobile-ios'].env?.DEVELOPER_DIR;
+  assert.match(xcode ?? '', /^\/Applications\/Xcode_\d+[\d.]*\.app\/Contents\/Developer$/u, 'CI pins the Xcode the iPhone app builds with.');
+  assert.equal(release.jobs.ios.env?.DEVELOPER_DIR, xcode);
+});
+
 test('electron-builder packages without a GitHub token, in CI exactly as in the release', () => {
   // With --publish never, electron-builder only reads a token to create a publisher, which it never does.
   for (const [job, name] of [[release.jobs.build, 'Build ${{ matrix.platform }} distributables'],

@@ -24,8 +24,18 @@ function run(command, args, cwd) {
   execFileSync(command, args, { cwd, stdio: 'inherit' });
 }
 
+/** Expo SDK 58's Swift packages need Swift 6.2, which comes with Xcode 26: an older Xcode fails deep in the build. */
+function checkXcode() {
+  const version = /Swift version (\d+)\.(\d+)/.exec(execFileSync('xcrun', ['swift', '--version'], { encoding: 'utf8' }));
+  if (version && Number(version[1]) * 100 + Number(version[2]) < 602) {
+    throw new Error(`The iPhone app needs Xcode 26 or newer (Swift 6.2); this one has Swift ${version[1]}.${version[2]}. `
+      + 'Select it with `sudo xcode-select -s /Applications/Xcode_26.x.app` or DEVELOPER_DIR.');
+  }
+}
+
 function main() {
   if (process.platform !== 'darwin') throw new Error('The iPhone app only builds on macOS, with Xcode.');
+  checkXcode();
   run('npm', ['run', 'build:mobile-deps'], ROOT);
   if (process.argv.includes('--clean') || !existsSync(IOS)) {
     run('npx', ['expo', 'prebuild', '--platform', 'ios', '--no-install', ...(existsSync(IOS) ? ['--clean'] : [])], MOBILE);
