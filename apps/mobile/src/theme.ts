@@ -67,8 +67,8 @@ export const radius = { sm: 4, md: 8, lg: 12, xl: 16, sheet: 24, full: 9999 } as
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
 
-/** The desktop's type scale: text from 11 to 13, titles 16 (pages) and 18 (dialogs), the largest chat heading 20. */
-export const fontSize = { xs: 11, sm: 12, md: 13, lg: 14, title: 16, heading: 18, display: 20 } as const;
+/** The desktop's type scale: badges 10, text from 11 to 13, titles 16 (pages) and 18 (dialogs), chat headings 20 and the compact page heading 24. */
+export const fontSize = { tiny: 10, xs: 11, sm: 12, md: 13, lg: 14, title: 16, heading: 18, display: 20, hero: 24 } as const;
 
 export const fonts = {
   regular: 'Inter_400Regular',

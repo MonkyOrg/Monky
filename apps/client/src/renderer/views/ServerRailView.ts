@@ -36,7 +36,7 @@ import { trustedProxiesModal } from './TrustedProxiesModal';
 import { autoTlsModal, describeAutoTlsError } from './AutoTlsModal';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { animateEnter } from '../utils/surfaceMotion';
-import { markSessionRead } from '../core/readState';
+import { markSessionRead } from '@monky/client-core';
 import { dmStore } from '../stores/dmStore';
 import type { HostServerStatus } from '@monky/shared';
 import { discordWeb } from './discord/DiscordWebView';
@@ -143,7 +143,7 @@ export class ServerRailView {
   }
 
   private markServersRead(servers: readonly SavedServer[]): void {
-    ServerRailView.unreadSessions(servers).forEach(markSessionRead);
+    ServerRailView.unreadSessions(servers).forEach(session => markSessionRead({ chat: session.chatStore, client: session.client }));
     this.render();
   }
 

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
-import { Icon } from '../components/ui';
+import { HeaderButton } from '../components/CompactHeader';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, spacing } from '../theme';
@@ -24,12 +24,10 @@ export function ScreenScreen({ navigation, route }: ScreenProps<'Screen'>) {
     navigation.setOptions({
       title: t('call.screenOf', { name }),
       headerRight: () => (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('call.screenStop')} hitSlop={12} onPress={() => {
+        <HeaderButton icon="close" label={t('call.screenStop')} onPress={() => {
           call?.screens.stop(publisher, shareId);
           navigation.goBack();
-        }}>
-          <Icon name="close" size={22} color={colors.textSecondary} />
-        </Pressable>
+        }} />
       ),
     });
   });

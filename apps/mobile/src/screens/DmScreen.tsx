@@ -13,7 +13,9 @@ import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
 import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { ForwardedBadge, Reactions, ReplyQuote, formatTime, type ReactionView } from '../components/chat/ChannelMessage';
+import { composerPill } from '../components/chat/composerPill';
 import { ForwardSheet } from '../components/chat/ForwardSheet';
+import { HeaderButton, HeaderTitle } from '../components/CompactHeader';
 import { MessageActionsSheet, type MessageAction } from '../components/chat/MessageActionsSheet';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { reportError, reportSuccess } from '../components/feedback';
@@ -110,16 +112,10 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const selecting = selection !== null;
   useLayoutEffect(() => {
     navigation.setOptions({
-      headerTitle: () => selecting ? <Text style={styles.title}>{selectionCount(selection.length)}</Text> : (
-        <View>
-          <Text style={styles.title} numberOfLines={1}>{name}</Text>
-          <Text style={styles.subtitle}>{typing ? t('dm.typing') : online ? t('dm.online') : t('dm.offline')}</Text>
-        </View>
-      ),
+      headerTitle: () => selecting ? <HeaderTitle text={selectionCount(selection.length)} />
+        : <HeaderTitle text={name} detail={typing ? t('dm.typing') : online ? t('dm.online') : t('dm.offline')} />,
       headerRight: selecting ? () => (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('chat.selectionCancel')} onPress={() => setSelection(null)} hitSlop={8}>
-          <Icon name="close" size={24} color={colors.textPrimary} />
-        </Pressable>
+        <HeaderButton icon="close" label={t('chat.selectionCancel')} onPress={() => setSelection(null)} />
       ) : undefined,
     });
   });
@@ -413,7 +409,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                 {!editing ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('chat.attach')} onPress={() => setAttachMenu(true)}
                     style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
-                    <Icon name="add-circle-outline" size={24} color={colors.textSecondary} />
+                    <Icon name="add" size={24} color={colors.textSecondary} />
                   </Pressable>
                 ) : null}
                 <TextInput
@@ -427,7 +423,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                       if (value.trim()) store.typing(peer);
                     }
                   }}
-                  placeholder={t('dm.placeholder', { nickname: name })}
+                  placeholder={t('chat.compactInputPlaceholder')}
                   placeholderTextColor={colors.textMuted}
                   selectionColor={colors.accentPrimary}
                   multiline
@@ -518,8 +514,6 @@ function SelectionButton({ icon, label, onPress, disabled = false, danger = fals
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   center: { alignItems: 'center', justifyContent: 'center' },
-  title: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary },
-  subtitle: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textSecondary },
   list: { paddingVertical: spacing.sm, flexGrow: 1 },
   empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl, transform: [{ scaleY: -1 }] },
   emptyLoading: { marginTop: spacing.xl, alignItems: 'center' },
@@ -547,14 +541,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
   },
   trayName: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textPrimary },
-  composer: { gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: colors.borderColor, backgroundColor: colors.bgSidebar },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs },
-  round: { width: 40, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  input: {
-    flex: 1, minHeight: 44, maxHeight: 140, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.lg,
-    backgroundColor: colors.bgInput, borderWidth: 1, borderColor: colors.borderColor, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.lg,
-  },
-  send: { width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.accentPrimary },
+  ...composerPill,
   disabled: { opacity: 0.4 },
   readOnly: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary, textAlign: 'center', paddingVertical: spacing.md },
   banner: {

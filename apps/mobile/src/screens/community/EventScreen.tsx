@@ -9,7 +9,7 @@ import {
   ProtocolRequestError, canManageEvent, eventLocationName, eventManagementActions, fetchCommunityEvent, resolveImageUrl,
   type EventManagementAction,
 } from '@monky/client-core';
-import { eventLink, useCommunity } from '../../app/community';
+import { serverLink, useCommunity } from '../../app/community';
 import { monky } from '../../app/monky';
 import { bindSession } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
@@ -146,7 +146,7 @@ export function EventScreen({ navigation, route }: ScreenProps<'Event'>) {
   };
   const copyLink = () => {
     setMenu(false);
-    void Clipboard.setStringAsync(eventLink(session, event.id))
+    void Clipboard.setStringAsync(serverLink(session, { eventId: event.id }))
       .then(() => reportSuccess(t('community.linkCopied')), () => reportError(null, t('community.copyFailed')));
   };
 

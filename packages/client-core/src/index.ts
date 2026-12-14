@@ -19,6 +19,7 @@ export * from './chat/botInputs';
 export * from './chat/commandCatalog';
 export * from './chat/commandAutocomplete';
 export * from './chat/notificationPolicy';
+export * from './chat/readState';
 export * from './chat/mentions';
 export * from './session/sessionState';
 export * from './chat/delivery';

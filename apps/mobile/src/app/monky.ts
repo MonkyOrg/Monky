@@ -5,8 +5,8 @@ import {
 } from '@monky/shared';
 import {
   ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, adoptOwnPresence, signInPresence, ServerKeyPins, ServerStore, ServerTransports, bindBotCommandState, bindServerSessionState, coreText,
-  sameServerAddress, serverAddressKey,
-  type ChatEvents, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
+  sameServerAddress, serverAddressKey, withDeafen, withMute,
+  type ChatEvents, type LocalVoiceSwitches, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
   type CommunityStartNotice, type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
 } from '@monky/client-core';
 import { mobileLog } from '../platform/log';
@@ -211,6 +211,11 @@ export class MonkyApp {
   private viewing: { key: string; channelId: string } | null = null;
   /** The one call of the app, on whichever server: there is one microphone (#400). */
   public call: MobileCall | null = null;
+  /**
+   * The microphone and headphones switches, kept between calls as the desktop's footer keeps them:
+   * muting before joining joins muted. The call in progress owns them while it lasts.
+   */
+  private idleSwitches: LocalVoiceSwitches = { isMuted: false, isDeafened: false, mutedBeforeDeafen: false };
 
   constructor() {
     const stored = readJson(SAVED_SERVERS_KEY);
@@ -397,8 +402,12 @@ export class MonkyApp {
     current?.leave();
     await allowCallNotification();
     const call = new MobileCall(session, channelId, mobileLog);
+    call.switches = this.idleSwitches;
     this.call = call;
-    call.bus.on('call.changed', () => this.bus.emit('call.changed'));
+    call.bus.on('call.changed', () => {
+      this.idleSwitches = call.switches;
+      this.bus.emit('call.changed');
+    });
     call.bus.on('call.microphone_failed', () => this.bus.emit('call.microphone_failed'));
     call.bus.on('call.ended', ended => {
       if (this.call === call) this.call = null;
@@ -418,6 +427,28 @@ export class MonkyApp {
 
   public leaveCall(): void {
     this.call?.leave();
+  }
+
+  /** The switches the footer shows: the call's while there is one, otherwise the ones the next call starts with. */
+  public get voiceSwitches(): LocalVoiceSwitches {
+    return this.call?.switches ?? this.idleSwitches;
+  }
+
+  public setMuted(muted: boolean): void {
+    if (this.call) this.call.setMuted(muted);
+    else this.setIdleSwitches(withMute(this.idleSwitches, muted), muted ? 'mic_mute' : 'mic_unmute');
+  }
+
+  public setDeafened(deafened: boolean): void {
+    if (this.call) this.call.setDeafened(deafened);
+    else this.setIdleSwitches(withDeafen(this.idleSwitches, deafened), deafened ? 'deafen' : 'undeafen');
+  }
+
+  private setIdleSwitches(next: LocalVoiceSwitches, cue: 'mic_mute' | 'mic_unmute' | 'deafen' | 'undeafen'): void {
+    if (next.isMuted === this.idleSwitches.isMuted && next.isDeafened === this.idleSwitches.isDeafened) return;
+    this.idleSwitches = next;
+    playCue(cue);
+    this.bus.emit('call.changed');
   }
 
   public disconnect(key: string): void {

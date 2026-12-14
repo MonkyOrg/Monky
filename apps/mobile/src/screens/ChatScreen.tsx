@@ -15,6 +15,8 @@ import { useDirectMessages } from '../app/useDirectMessages';
 import { SelectorControls, useChannelSelectors } from '../components/chat/BotSelectors';
 import { ChannelComposer, type ComposerHandle } from '../components/chat/ChannelComposer';
 import { InvocationCard } from '../components/chat/InvocationCard';
+import { HeaderButton, HeaderTitle } from '../components/CompactHeader';
+import { CallStrip } from '../components/main/UserCard';
 import { ChannelMessage, type ReactionView } from '../components/chat/ChannelMessage';
 import { ForwardSheet } from '../components/chat/ForwardSheet';
 import { MessageActionsSheet, type MessageAction } from '../components/chat/MessageActionsSheet';
@@ -71,6 +73,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   const selectors = useChannelSelectors(session, channelId);
   useBus(session?.events, ['network.status']);
   useBus(i18nEvents, ['language.changed']);
+  useBus(monky.bus, ['call.changed']);
 
   const channel = session?.stores.server.getChannel(channelId);
   const connected = session?.client.getStatus() === 'CONNECTED';
@@ -78,17 +81,16 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
 
   useLayoutEffect(() => {
     navigation.setOptions({
-      // Text channels read as #name; a forum post shows its title and a voice channel its name.
-      title: selecting ? tCount('chat.selectionCount', selection.length) : channel ? channel.type === 'TEXT' && !channel.forumId ? `#${channel.name}` : channel.name : '',
+      // As the web's compact header: the channel's icon and name; a forum post shows its title.
+      headerTitle: () => selecting ? <HeaderTitle text={tCount('chat.selectionCount', selection.length)} />
+        : <HeaderTitle icon={channel?.forumId ? 'article' : channel?.type === 'VOICE' ? 'volume-up' : 'tag'} text={channel?.name ?? ''} />,
       headerRight: () => selecting ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('chat.selectionCancel')} onPress={() => setSelection(null)} hitSlop={8}>
-          <Icon name="close" size={24} color={colors.textPrimary} />
-        </Pressable>
+        <HeaderButton icon="close" label={t('chat.selectionCancel')} onPress={() => setSelection(null)} />
       ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel={t('messageSearch.title')} hitSlop={8}
-          onPress={() => navigation.navigate('Search', { key, channelId })}>
-          <Icon name="search" size={24} color={colors.textPrimary} />
-        </Pressable>
+        <>
+          <HeaderButton icon="search" label={t('messageSearch.title')} onPress={() => navigation.navigate('Search', { key, channelId })} />
+          <HeaderButton icon="group" label={t('main.showMembersSidebar')} onPress={() => navigation.navigate('Members', { key })} />
+        </>
       ),
     });
   });
@@ -274,7 +276,9 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   };
 
   const selected = selection ? messages.filter(message => selection.includes(message.id)) : [];
-  const bottom = keyboard ? spacing.sm : Math.max(insets.bottom, spacing.sm);
+  // Over a conversation the call keeps only its strip, under the composer; the keyboard covers it while typing.
+  const callStrip = !!monky.call && !keyboard && !selecting;
+  const bottom = keyboard || callStrip ? spacing.sm : Math.max(insets.bottom, spacing.sm);
 
   return (
     <KeyboardScreen style={styles.screen}>
@@ -350,6 +354,9 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
           onConfigureBot={botId => navigation.navigate('BotSettings', { key, botId })}
           onCreatePoll={() => setPollWizard({})} />
       )}
+      {callStrip ? (
+        <View style={[styles.callStrip, { paddingBottom: insets.bottom }]}><CallStrip onOpenCall={() => navigation.navigate('Call')} /></View>
+      ) : null}
 
       <MessageActionsSheet
         visible={!!actionsFor}
@@ -403,6 +410,7 @@ function SelectionButton({ icon, label, onPress, disabled = false, danger = fals
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
+  callStrip: { backgroundColor: colors.bgPanel },
   list: { paddingVertical: spacing.sm, flexGrow: 1 },
   center: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl },
   empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl, transform: [{ scaleY: -1 }] },

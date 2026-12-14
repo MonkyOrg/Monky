@@ -36,7 +36,6 @@ import { VoiceSettingsScreen } from './screens/VoiceSettingsScreen';
 import { NotificationsScreen } from './screens/NotificationsScreen';
 import { RecentSoundsScreen } from './screens/RecentSoundsScreen';
 import { SoundboardScreen } from './screens/SoundboardScreen';
-import { ServerScreen } from './screens/ServerScreen';
 import { ScreenScreen } from './screens/ScreenScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -55,7 +54,8 @@ import { InviteScreen } from './screens/admin/InviteScreen';
 import { RoleEditScreen } from './screens/admin/RoleEditScreen';
 import { ServerAuditScreen } from './screens/admin/ServerAuditScreen';
 import { ServerSettingsScreen } from './screens/admin/ServerSettingsScreen';
-import { colors, fonts } from './theme';
+import { CompactHeader } from './components/CompactHeader';
+import { colors } from './theme';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -182,9 +182,7 @@ export default function App() {
         <Stack.Navigator
           initialRouteName={!signedIn ? 'Welcome' : monky.nickname ? 'Home' : 'Nickname'}
           screenOptions={{
-            headerStyle: { backgroundColor: colors.bgSidebar },
-            headerTintColor: colors.textPrimary,
-            headerTitleStyle: { fontFamily: fonts.semibold },
+            header: props => <CompactHeader {...props} />,
             contentStyle: { backgroundColor: colors.bgApp },
             animation: 'slide_from_right',
           }}
@@ -192,9 +190,8 @@ export default function App() {
           <Stack.Screen name="Welcome" component={WelcomeScreen} options={{ headerShown: false }} />
           <Stack.Screen name="ImportIdentity" component={ImportIdentityScreen} options={{ title: t('identity.importTitle') }} />
           <Stack.Screen name="Nickname" component={NicknameScreen} options={{ headerShown: false }} />
-          <Stack.Screen name="Home" component={HomeScreen} options={{ title: t('home.title') }} />
+          <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
           <Stack.Screen name="AddServer" component={AddServerScreen} options={{ title: t('addServer.title'), presentation: 'modal' }} />
-          <Stack.Screen name="Server" component={ServerScreen} />
           <Stack.Screen name="Chat" component={ChatScreen} />
           <Stack.Screen name="Forum" component={ForumScreen} />
           <Stack.Screen name="Search" component={SearchScreen} options={{ title: t('messageSearch.title') }} />

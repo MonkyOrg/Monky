@@ -6,9 +6,9 @@ export type RootStackParams = {
   Welcome: undefined;
   ImportIdentity: undefined;
   Nickname: undefined;
-  Home: undefined;
+  /** `key` shows that server's channels, as after adding it. */
+  Home: { key?: string } | undefined;
   AddServer: { address?: string } | undefined;
-  Server: { key: string };
   /** `messageId` opens the channel on that message, loading the history around it when needed. */
   Chat: { key: string; channelId: string; messageId?: string };
   Search: { key: string; channelId?: string };

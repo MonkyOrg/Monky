@@ -4,13 +4,12 @@ import '../channelCategories.css';
 import { html, trustedHtml } from '../../utils/html';
 import {
   activityIconSrc, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings, chatSoundChoices, deleteChannelPrompt,
-  type ChannelTreeTarget,
+  markChannelsRead, type ChannelTreeTarget,
 } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { networkClient } from '../../core/NetworkClient';
 import { sessionManager } from '../../core/SessionManager';
 import { participantManager, type ParticipantViewModel } from '../../core/ParticipantManager';
-import { markChannelsRead } from '../../core/readState';
 import { serverLink } from '../../core/serverLinks';
 import { isViewingCallServer } from '../../core/voiceControls';
 import { serverStore } from '../../stores/serverStore';
@@ -867,7 +866,7 @@ export class ChannelSidebar {
 
   /** Clears the unread dot and, on the server too, any pending mention (#263, #14). */
   private markChannelsRead(channelIds: readonly string[]): void {
-    markChannelsRead({ chatStore, client: networkClient }, channelIds);
+    markChannelsRead({ chat: chatStore, client: networkClient }, channelIds);
   }
 
   /**

@@ -14,6 +14,7 @@ import type { MobileSession } from '../../app/monky';
 import { useBus } from '../../app/useBus';
 import { getLanguage, t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { composerPill } from './composerPill';
 import { EmojiPicker } from '../EmojiPicker';
 import { reportError } from '../feedback';
 import { Sheet, SheetAction } from '../Sheet';
@@ -281,7 +282,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
         {!edit ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('chat.attach')} onPress={() => setAttachMenu(true)}
             style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
-            <Icon name="add-circle-outline" size={24} color={colors.textSecondary} />
+            <Icon name="add" size={24} color={colors.textSecondary} />
           </Pressable>
         ) : null}
         <TextInput
@@ -294,7 +295,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
             setSelection(event.nativeEvent.selection);
             setForced(undefined);
           }}
-          placeholder={t('chat.placeholder', { channel: channelName })}
+          placeholder={t('chat.compactInputPlaceholder')}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accentPrimary}
           multiline
@@ -344,19 +345,8 @@ function Banner({ icon, title, detail, onCancel, cancelLabel, busy = false }: {
 }
 
 const styles = StyleSheet.create({
-  composer: {
-    gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm,
-    backgroundColor: colors.bgSidebar, borderTopWidth: 1, borderTopColor: colors.borderColor,
-  },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs },
-  input: {
-    flex: 1, maxHeight: 140, minHeight: 44, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.lg,
-    backgroundColor: colors.bgInput, borderWidth: 1, borderColor: colors.borderColor, color: colors.textPrimary,
-    fontFamily: fonts.regular, fontSize: fontSize.lg,
-  },
-  round: { width: 40, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  ...composerPill,
   pressed: { backgroundColor: colors.bgCardHover },
-  send: { width: 44, height: 44, borderRadius: radius.full, backgroundColor: colors.accentPrimary, alignItems: 'center', justifyContent: 'center' },
   sendPressed: { backgroundColor: colors.accentActive },
   disabled: { opacity: 0.4 },
   readOnly: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textMuted, paddingVertical: spacing.md, textAlign: 'center' },

@@ -13,7 +13,7 @@ import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { haptic } from '../app/haptics';
 import { BotScreensNotice } from '../components/BotScreensNotice';
-import { PushToTalkButton } from '../components/CallBar';
+import { PushToTalkButton } from '../components/main/UserCard';
 import { preferenceEvents, preferences } from '../app/preferences';
 
 /** react-native-webrtc's streams name themselves to the native video view through `toURL()`. */

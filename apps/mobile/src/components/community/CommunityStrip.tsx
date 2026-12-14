@@ -115,12 +115,10 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   meta: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   bannerActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xs },
-  links: { flexDirection: 'row', gap: spacing.sm },
-  link: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 40, paddingHorizontal: spacing.md,
-    borderRadius: radius.md, backgroundColor: colors.bgCard,
-  },
-  pressed: { backgroundColor: colors.bgCardHover },
-  linkText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textSecondary },
+  // One under the other, as the web lists them above the channels, with a line before the categories.
+  links: { paddingBottom: spacing.xs, borderBottomWidth: 1, borderBottomColor: colors.borderColor },
+  link: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: 10, borderRadius: radius.md },
+  pressed: { backgroundColor: colors.bgPanel },
+  linkText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.title, color: colors.textSecondary },
   muted: { color: colors.textMuted },
 });

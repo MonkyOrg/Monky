@@ -12,6 +12,7 @@ import { monky, type MobileSession } from '../../app/monky';
 import { useBus } from '../../app/useBus';
 import { i18nEvents, t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { composerPill } from './composerPill';
 import { BotFields } from '../bots/BotFields';
 import { Avatar, Icon } from '../ui';
 import { PrivateCue } from './CommandPicker';
@@ -217,10 +218,7 @@ export function CommandComposer({ session, channelId, bottomInset }: { session: 
 }
 
 const styles = StyleSheet.create({
-  composer: {
-    gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm,
-    backgroundColor: colors.bgSidebar, borderTopWidth: 1, borderTopColor: colors.borderColor,
-  },
+  composer: { ...composerPill.composer, gap: spacing.sm },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headerText: { flex: 1 },
   name: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },

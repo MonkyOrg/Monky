@@ -36,7 +36,7 @@ export function AddServerScreen({ navigation, route }: ScreenProps<'AddServer'>)
         invitedKey: target.kind === 'invite' ? target.serverKey : undefined,
       });
       if (!monky.nickname) monky.nickname = name;
-      navigation.replace('Server', { key: session.key });
+      navigation.popTo('Home', { key: session.key });
     } catch (error) {
       reportError(error, t('server.offline'));
     } finally {

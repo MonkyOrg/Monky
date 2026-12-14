@@ -21,14 +21,14 @@ export function useCommunity(session: MobileSession | undefined): CommunitySnaps
 }
 
 /**
- * A link to an event of this server, as this phone reaches it, as the desktop
- * copies it: never with the password, and with the key this phone pinned (#821).
+ * A link to this server, as this phone reaches it, that opens an event or a channel once inside, as
+ * the desktop copies it: never with the password, and with the key this phone pinned (#821).
  */
-export function eventLink(session: MobileSession, eventId: string): string {
+export function serverLink(session: MobileSession, target: { eventId: string } | { channelId: string }): string {
   const { host, port, secure } = session.address;
   const serverKey = monky.findServer(session.address)?.serverKey;
   return createServerInviteLink({
-    v: 1, host, port, name: session.stores.server.serverDetails?.name, eventId,
+    v: 1, host, port, name: session.stores.server.serverDetails?.name, ...target,
     ...(serverKey ? { serverKey } : {}), ...(secure ? { tls: true as const } : {}),
   }, getLanguage());
 }
