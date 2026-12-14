@@ -19,7 +19,7 @@
 
 ## 🤔 What Monky is
 
-Monky is a desktop app (Windows and macOS) for voice, video, screen sharing and chat with your friends — a stripped-down Discord, except **the server is yours**.
+Monky is an app for Windows, macOS, Android and iPhone for voice, video, screen sharing and chat with your friends — a stripped-down Discord, except **the server is yours**.
 
 How it works in practice:
 
@@ -38,8 +38,10 @@ Download the latest version from [github.com/MonkyOrg/Monky/releases/latest](htt
 | Windows 10/11 (x64) | `Monky-<version>-win-x64-setup.exe` | Installer — lets you pick the folder |
 | Windows 10/11 (x64) | `Monky-<version>-win-x64-portable.exe` | Installs nothing, just run it |
 | macOS (Intel / Apple Silicon) | `Monky-<version>-mac-<arch>.dmg` | Pick `x64` (Intel) or `arm64` (M1/M2/M3+) |
+| Android 7.0 or newer | `Monky-<version>-android.apk` | Install it straight on the phone |
+| iPhone and iPad (iOS 16.4 or newer) | `Monky-<version>-ios.ipa` | No Apple signature: install it from a computer with AltStore or Sideloadly |
 
-If Windows/macOS shows a security warning, see [Download](https://monkyorg.github.io/Monky/en/download). For checksums and signatures, see [Verify Releases](https://monkyorg.github.io/Monky/en/verificar-releases).
+If Windows/macOS shows a security warning, or to install on an iPhone, see [Download](https://monkyorg.github.io/Monky/en/download). For checksums and signatures, see [Verify Releases](https://monkyorg.github.io/Monky/en/verificar-releases).
 
 To try it without installing anything, use the web version at [monkyweb.vercel.app](https://monkyweb.vercel.app/). It only joins servers with a secure connection (`wss://`, see [`monky tls`](https://monkyorg.github.io/Monky/en/cli#monky-tls)); hosting a server, the overlay and global shortcuts stay in the app.
 

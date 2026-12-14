@@ -748,6 +748,7 @@ test('release grants nothing by default: only the publishing job writes, and onl
     build: { contents: 'read', actions: 'read' },
     cli: { contents: 'read', actions: 'read' },
     android: { contents: 'read' },
+    ios: { contents: 'read' },
     release: { contents: 'write', 'id-token': 'write' },
     web: { contents: 'read' },
     miniapps: { contents: 'read' },

@@ -575,9 +575,72 @@ jobs:
           retention-days: 7
           path: apps/mobile/dist/Monky-*-android.apk
 
+  # The iPhone app, unsigned: installed with AltStore or Sideloadly, which sign it with the
+  # person's own Apple ID. TestFlight and the App Store need the Apple Developer Program.
+  ios:
+    name: Build iOS app
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    runs-on: macos-15
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.checkout_ref }}
+          persist-credentials: false
+
+      - name: Check for the iPhone build
+        id: app
+        shell: bash
+        run: |
+          # Promoting a beta from before the iPhone build checks out a ref without it.
+          if [ ! -f apps/mobile/scripts/buildIos.cjs ]; then
+            echo "::warning::No iPhone build at this ref: this release ships without an IPA."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.app.outputs.available == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/mobile/package-lock.json
+
+      - name: Install dependencies without native build scripts
+        if: steps.app.outputs.available == 'true'
+        run: |
+          npm ci --ignore-scripts
+          npm run postinstall
+          npm ci --prefix apps/mobile
+
+      - name: Build the unsigned iPhone app
+        if: steps.app.outputs.available == 'true'
+        env:
+          MONKY_VERSION: ${{ needs.version.outputs.version }}
+        run: node apps/mobile/scripts/buildIos.cjs
+
+      - name: Upload IPA artifact
+        if: steps.app.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-ios
+          if-no-files-found: error
+          retention-days: 7
+          path: apps/mobile/dist/Monky-*-ios.ipa
+
   release:
     name: Publish GitHub Release
-    needs: [version, build, cli, android]
+    needs: [version, build, cli, android, ios]
     if: needs.version.outputs.release == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
@@ -663,7 +726,7 @@ jobs:
       - name: Generate checksums and sign artifacts
         run: |
           cd artifacts
-          find . -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' -o -name '*.apk' -o -name '*.tgz' -o -name '*.tar.xz' -o -name 'monky-native*-sources-*.json' -o -name 'monky-compatibility-*.json' \) \
+          find . -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' -o -name '*.apk' -o -name '*.ipa' -o -name '*.tgz' -o -name '*.tar.xz' -o -name 'monky-native*-sources-*.json' -o -name 'monky-compatibility-*.json' \) \
             -exec sha256sum {} + | sort > checksums-sha256.txt
           echo "=== Checksums ==="
           cat checksums-sha256.txt
@@ -688,6 +751,7 @@ jobs:
             - **Windows**: instalador `.exe` (NSIS) e `.exe` portátil
             - **macOS**: `.dmg` (Intel + Apple Silicon) e `.zip`
             - **Android**: `Monky-*-android.apk` — instale no celular (permita apps desta fonte quando o Android pedir)
+            - **iPhone e iPad**: `Monky-*-ios.ipa` — sem assinatura da Apple: instale pelo computador com o [AltStore](https://altstore.io) ou o [Sideloadly](https://sideloadly.io), que o assinam com o seu Apple ID
 
             **Monky Server (painel do host)**
             - `Monky-Server-*` — instalador desktop para administrar o servidor pela interface gráfica
@@ -743,7 +807,7 @@ jobs:
         run: |
           cd artifacts
           shopt -s nullglob
-          FILES=( *.exe *.dmg *.zip *.apk *.tgz *.tar.xz *.blockmap latest*.yml monky-native*-sources-*.json monky-compatibility-*.json checksums-sha256.txt* )
+          FILES=( *.exe *.dmg *.zip *.apk *.ipa *.tgz *.tar.xz *.blockmap latest*.yml monky-native*-sources-*.json monky-compatibility-*.json checksums-sha256.txt* )
           if [ ${#FILES[@]} -eq 0 ]; then
             echo "No artifacts to upload." >&2
             exit 1

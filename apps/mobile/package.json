@@ -8,6 +8,7 @@
     "start": "expo start --dev-client",
     "android": "node scripts/buildAndroid.cjs",
     "android:debug": "node scripts/buildAndroid.cjs --debug",
+    "ios": "node scripts/buildIos.cjs",
     "typecheck": "tsc --noEmit",
     "test": "tsc --noEmit && node --test test/*.test.cjs"
   },

@@ -181,7 +181,7 @@ jobs:
         run: |
           node scripts/test-versioning.js
           node scripts/test-changelog.js
-          node --test scripts/test-light-contracts.js scripts/test-light-build.js scripts/test-native-ci.js scripts/test-ci-changes.js scripts/test-ci-build-artifact.js scripts/test-mac-signing-certificate.js
+          node --test scripts/test-light-contracts.js scripts/test-light-build.js scripts/test-native-ci.js scripts/test-ci-changes.js scripts/test-ci-build-artifact.js scripts/test-mac-signing-certificate.js scripts/test-android-signing-key.js
           npm run test --workspace=packages/shared
           npm run test --workspace=packages/client-core
           npm run test --workspace=packages/bot-sdk
@@ -254,9 +254,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # iOS only compiles on macOS: the simulator build proves the native modules and pods link.
+  # iOS only compiles on macOS. The unsigned device build is the one the release publishes.
   mobile-ios:
-    name: App móvel (iOS, simulador)
+    name: App móvel (iOS)
     needs: changes
     if: needs.changes.outputs.docs-only != 'true'
     timeout-minutes: 75
@@ -275,19 +275,15 @@ jobs:
           npm ci --ignore-scripts
           npm run postinstall
           npm ci --prefix apps/mobile
-          npm run build:mobile-deps
-      - name: Generate the iOS project
-        working-directory: apps/mobile
-        run: npx expo prebuild --platform ios --no-install
-      - name: Install pods
-        working-directory: apps/mobile/ios
-        run: pod install
-      - name: Build for the simulator
-        working-directory: apps/mobile/ios
-        run: >-
-          xcodebuild -workspace Monky.xcworkspace -scheme Monky -configuration Release
-          -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
-          CODE_SIGNING_ALLOWED=NO build
+      - name: Build the unsigned iPhone app
+        run: node apps/mobile/scripts/buildIos.cjs
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: monky-ios-${{ github.run_attempt }}
+          path: apps/mobile/dist/*.ipa
+          if-no-files-found: error
+          retention-days: 7
 
   docs-sync:
     name: Docs traduzidos em sincronia

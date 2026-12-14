@@ -178,6 +178,7 @@ cd apps/mobile
 npm ci
 npm test                         # the app's types and tests
 npm run android                  # builds apps/mobile/dist/Monky-<version>-android.apk
+npm run ios                      # macOS only: builds apps/mobile/dist/Monky-<version>-ios.ipa, unsigned
 ```
 
 `npm run android -- --arch=x86_64` builds for the emulator only, much faster.
@@ -188,8 +189,11 @@ shows up on the phone as `10.0.2.2:3917`. The phone's screen sharing uses the
 hardware H.264 encoder, which the emulator lacks: there the button shows
 disabled with the reason, and sending can only be tested on a physical device.
 Push notifications do not exist yet: they depend on Firebase (Android) and
-Apple (iOS) credentials. iOS only compiles on macOS; CI
-builds it for the simulator on every PR.
+Apple (iOS) credentials. iOS only compiles on macOS, with Xcode and CocoaPods.
+The `.ipa` carries no Apple signature: an iPhone installs it through AltStore or
+Sideloadly; TestFlight and the App Store need the Apple Developer Program. CI
+builds the APK and the `.ipa` on every PR (job artifacts), and the release
+publishes both.
 
 ### Prepared QA without skipping the test target
 
@@ -602,6 +606,34 @@ gh secret set MAC_CSC_KEY_PASSWORD < ~/Monky-mac-signing/monky-mac-signing-passw
   Developer ID with notarization changes that. Without one, signing skips
   Apple's timestamp, which only notarization requires and which would add
   several minutes to the release.
+
+### Android signing key
+
+Android installs a version over the previous one only when both carry the same
+signature. A release with another key would make everyone uninstall the app,
+losing the identity and the settings on the phone. That is why the Android
+release signs with the key in the `MONKY_ANDROID_*` secrets of the `release`
+environment, always the same one.
+
+To create it, once, with JDK 17:
+
+```bash
+node scripts/create-android-signing-key.js --out ~/Monky-android-signing
+gh secret set MONKY_ANDROID_KEYSTORE_BASE64 --env release < ~/Monky-android-signing/monky-android-release.keystore.base64
+gh secret set MONKY_ANDROID_KEYSTORE_PASSWORD --env release < ~/Monky-android-signing/monky-android-keystore-password.txt
+gh secret set MONKY_ANDROID_KEY_PASSWORD --env release < ~/Monky-android-signing/monky-android-keystore-password.txt
+gh secret set MONKY_ANDROID_KEY_ALIAS --env release --body monky
+```
+
+- Keep the keystore and its password in a password manager and delete the
+  folder. The key is valid for 30 years; losing it stops every update from
+  installing over the app.
+- Treat it as a credential: whoever holds the key can publish an APK that
+  Android accepts as an update of Monky.
+- In PowerShell, pass the files with `cmd /c "gh secret set ... < file"`: the
+  PowerShell pipe appends a line break, which would become part of the password.
+- Without the secrets, the release ships without an APK, with a warning in the
+  workflow: a debug-signed APK could never be updated.
 
 > 🤖 If you are an AI agent working in this repository, the complete and
 > mandatory flow is in [`AGENTS.md`](AGENTS.md).
