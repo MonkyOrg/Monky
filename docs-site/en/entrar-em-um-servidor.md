@@ -142,7 +142,7 @@ does not close the remote app, delete its identity or prevent a new
 connection. Partial failures are reported and the list can be refreshed.
 Devices without a shared server cannot be seen or disconnected here.
 
-You can join the same server from more than one computer using the same identity — your desktop and your laptop, for instance. Each device shows up as its own entry in the voice list, with a `(2)`, `(3)` suffix to tell them apart, yet you remain a single person in the member list and take up only one server slot.
+You can join the same server from more than one device using the same identity — your desktop, your laptop and your phone, for instance. Each device shows up as its own entry in the voice list, with a `(2)`, `(3)` suffix to tell them apart, yet you remain a single person in the member list and take up only one server slot.
 
 A few details worth knowing:
 

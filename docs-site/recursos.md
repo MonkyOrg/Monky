@@ -6,7 +6,9 @@ description: "Chat, voz, vídeo, compartilhamento de tela, soundboard, servidore
 
 Monky é um aplicativo de comunicação com servidores que você pode hospedar.
 Os guias de uso e as capturas deste site descrevem o cliente desktop para
-Windows e macOS; não é preciso programar ou instalar um bot para conversar.
+Windows e macOS. O app para Android e iPhone segue o layout da versão web no
+celular, e o que depende do computador aparece nele desativado, com o motivo.
+Não é preciso programar ou instalar um bot para conversar.
 
 ## Conversas e mídia
 

@@ -1,5 +1,5 @@
 ---
-description: "Chat, voice, video and screen sharing on servers you or your group host, with no central account. Free download for Windows and macOS."
+description: "Chat, voice, video and screen sharing on servers you or your group host, with no central account. Free download for Windows, macOS, Android and iPhone."
 layout: home
 title: Monky
 titleTemplate: Chat, voice and video on servers you own
@@ -68,7 +68,7 @@ invite page offers the download.
 
 | I want to… | Start here |
 | --- | --- |
-| Download the app | [Download for Windows and macOS](/en/download) |
+| Download the app | [Download for Windows, macOS, Android and iPhone](/en/download) |
 | Understand how Monky works before creating a server | [FAQ](/en/faq) |
 | Join my friends | [Identity and getting started](/en/primeiros-passos) |
 | Adjust my microphone or camera | [App settings](/en/configuracoes) |

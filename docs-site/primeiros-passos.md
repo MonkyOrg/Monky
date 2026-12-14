@@ -11,7 +11,7 @@ criar o seu pelo próprio Monky.
 ## 1. Crie ou importe sua identidade
 
 Na primeira abertura, escolha **Criar nova identidade**. Se já usa o Monky em
-outro computador e quer manter a mesma conta nos servidores, escolha
+outro computador ou celular e quer manter a mesma conta nos servidores, escolha
 **Importar identidade existente** e escolha o arquivo da identidade exportado
 naquele dispositivo. O perfil e o que mais estiver no arquivo voltam junto.
 

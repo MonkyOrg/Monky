@@ -21,7 +21,7 @@ function previewSection(page: string): 'home' | 'download' | 'bots' | 'guias' {
 
 const previewAlt = {
   home: { pt: 'Mascote do Monky com chat, voz, tela e bots.', en: 'Monky mascot with chat, voice, screen and bots.' },
-  download: { pt: 'Mascote do Monky com o download para Windows e macOS.', en: 'Monky mascot with the Windows and macOS download.' },
+  download: { pt: 'Mascote do Monky com o download para Windows, macOS, Android e iPhone.', en: 'Monky mascot with the Windows, macOS, Android and iPhone download.' },
   guias: { pt: 'Mascote do Monky com os guias para usar e hospedar.', en: 'Monky mascot with the guides to use and host it.' },
   bots: { pt: 'Mascote do Monky com um exemplo do SDK de bots.', en: 'Monky mascot with a bot SDK example.' },
 };

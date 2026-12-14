@@ -1,5 +1,5 @@
 ---
-description: "Baixe a versão mais recente do Monky para Windows ou macOS, escolha o arquivo certo e veja como instalar e atualizar."
+description: "Baixe a versão mais recente do Monky para Windows, macOS, Android ou iPhone, escolha o arquivo certo e veja como instalar e atualizar."
 title: Instalação
 search: false
 aside: false
