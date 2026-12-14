@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { memberPresenceText, presenceStatusOf, publishedCustomStatus, resolveImageUrl, type PresenceStatus } from '@monky/client-core';
 import type { MobileCall } from '../../app/call/MobileCall';
+import { headphonesLock, microphoneLock, pushToTalkLock } from '../../app/call/voiceLocks';
+import { reportError } from '../feedback';
 import { haptic } from '../../app/haptics';
 import { monky, type MobileSession } from '../../app/monky';
 import { ownAvatar, ownPresence, ownProfileEvents } from '../../app/ownProfile';
@@ -26,14 +28,16 @@ function ownPresenceView(): MemberPresence {
   return { kind, text: memberPresenceText(kind, customStatus, false), customStatus, offline: false, inVoice: false };
 }
 
-/** A footer control: the icon alone on the card, red while it is switched off. */
-function FooterButton({ icon, label, onPress, off = false, disabled = false, danger = false }: {
-  icon: IconName; label: string; onPress: () => void; off?: boolean; disabled?: boolean; danger?: boolean;
+/** A footer control: the icon alone on the card, red while it is switched off; a locked one says why when touched. */
+function FooterButton({ icon, label, onPress, off = false, unavailable, danger = false }: {
+  icon: IconName; label: string; onPress: () => void; off?: boolean; unavailable?: string; danger?: boolean;
 }) {
+  const locked = unavailable !== undefined;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected: off }} disabled={disabled}
-      onPress={() => { haptic(danger ? 'heavy' : 'impact'); onPress(); }}
-      style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, disabled && styles.disabled]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={unavailable}
+      accessibilityState={{ disabled: locked, selected: off }}
+      onPress={locked ? () => reportError(null, unavailable) : () => { haptic(danger ? 'heavy' : 'impact'); onPress(); }}
+      style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, locked && styles.disabled]}>
       <Icon name={icon} size={22} color={danger || off ? colors.danger : colors.textSecondary} />
     </Pressable>
   );
@@ -45,16 +49,20 @@ function FooterButton({ icon, label, onPress, off = false, disabled = false, dan
  */
 export function PushToTalkButton({ call, large = false }: { call: MobileCall; large?: boolean }) {
   const held = call.transmitting;
-  const blocked = call.isMuted || call.microphoneMissing;
+  const lock = pushToTalkLock(call);
+  const blocked = lock !== undefined;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t('call.pushToTalk')}
-      accessibilityHint={t('call.pushToTalkHint')}
+      accessibilityHint={lock ?? t('call.pushToTalkHint')}
       accessibilityState={{ disabled: blocked, selected: held }}
-      disabled={blocked}
-      onPressIn={() => { haptic('impact'); call.pressToTalk(true); }}
-      onPressOut={() => call.pressToTalk(false)}
+      onPressIn={() => {
+        if (lock) return reportError(null, lock);
+        haptic('impact');
+        call.pressToTalk(true);
+      }}
+      onPressOut={() => { if (!blocked) call.pressToTalk(false); }}
       style={[large ? styles.pttLarge : styles.button, held && styles.pttHeld, blocked && styles.disabled]}
     >
       <Icon name="record-voice-over" size={large ? 28 : 22} color={held ? colors.textPrimary : colors.textSecondary} />
@@ -80,13 +88,12 @@ function callStatus(call: MobileCall): { text: string; warning: boolean } {
 function useVoiceControls() {
   const call = monky.call;
   const switches = monky.voiceSwitches;
-  const moderation = call?.moderation;
   const muted = call ? call.isMuted : switches.isMuted;
   const deafened = call ? call.isDeafened : switches.isDeafened;
   return {
     muted, deafened,
-    micLocked: !!moderation && (moderation.permissionMuted || moderation.serverMuted || call?.microphoneMissing === true),
-    deafLocked: !!moderation?.serverDeafened,
+    micLock: call ? microphoneLock(call) : undefined,
+    deafLock: call ? headphonesLock(call) : undefined,
     toggleMic: () => monky.setMuted(!switches.isMuted),
     toggleDeafen: () => monky.setDeafened(!switches.isDeafened),
   };
@@ -131,9 +138,9 @@ export function CallStrip({ onOpenCall }: { onOpenCall: () => void }) {
       <CallStripRow call={call} onOpenCall={onOpenCall} alone>
         {preferences().voice.inputMode === 'push_to_talk' ? <PushToTalkButton call={call} /> : null}
         <FooterButton icon={voice.muted ? 'mic-off' : 'mic'} label={voice.muted ? t('main.unmute') : t('main.mute')} off={voice.muted}
-          disabled={voice.micLocked} onPress={voice.toggleMic} />
+          unavailable={voice.micLock} onPress={voice.toggleMic} />
         <FooterButton icon={voice.deafened ? 'headset-off' : 'headset'} label={voice.deafened ? t('main.undeafen') : t('main.deafen')}
-          off={voice.deafened} disabled={voice.deafLocked} onPress={voice.toggleDeafen} />
+          off={voice.deafened} unavailable={voice.deafLock} onPress={voice.toggleDeafen} />
         <FooterButton icon="call-end" label={t('main.leaveCall')} danger onPress={() => monky.leaveCall()} />
       </CallStripRow>
     </View>
@@ -195,9 +202,9 @@ export function UserCard({ session, onOpenCall, onProfile, onSettings }: {
           <Text style={styles.status} numberOfLines={1}>{presence.text}</Text>
         </Pressable>
         <FooterButton icon={voice.muted ? 'mic-off' : 'mic'} label={voice.muted ? t('main.unmute') : t('main.mute')} off={voice.muted}
-          disabled={voice.micLocked} onPress={voice.toggleMic} />
+          unavailable={voice.micLock} onPress={voice.toggleMic} />
         <FooterButton icon={voice.deafened ? 'headset-off' : 'headset'} label={voice.deafened ? t('main.undeafen') : t('main.deafen')}
-          off={voice.deafened} disabled={voice.deafLocked} onPress={voice.toggleDeafen} />
+          off={voice.deafened} unavailable={voice.deafLock} onPress={voice.toggleDeafen} />
         <FooterButton icon="settings" label={t('settings.title')} onPress={onSettings} />
       </View>
       <Menu anchor={status.anchor} onClose={status.close}>

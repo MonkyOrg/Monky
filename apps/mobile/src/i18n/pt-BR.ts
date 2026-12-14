@@ -139,6 +139,8 @@ export const ptBR = {
   'call.cameraOn': 'Ligar câmera',
   'call.cameraOff': 'Desligar câmera',
   'call.flipCamera': 'Virar câmera',
+  'call.flipCameraOff': 'Ligue a câmera para trocar entre a frontal e a traseira.',
+  'call.pushToTalkMuted': 'Ative o microfone para falar segurando este botão.',
   'call.title': 'Chamada',
   'call.you': 'Você',
   'call.connecting': 'Conectando à chamada…',

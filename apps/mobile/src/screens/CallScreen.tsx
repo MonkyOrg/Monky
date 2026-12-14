@@ -14,6 +14,7 @@ import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme'
 import { haptic } from '../app/haptics';
 import { BotScreensNotice } from '../components/BotScreensNotice';
 import { PushToTalkButton } from '../components/main/UserCard';
+import { flipCameraLock, headphonesLock, microphoneLock } from '../app/call/voiceLocks';
 import { preferenceEvents, preferences } from '../app/preferences';
 
 /** react-native-webrtc's streams name themselves to the native video view through `toURL()`. */
@@ -99,19 +100,18 @@ function ScreenTile({ call, publisher, name, source, onOpen }: {
 
 /**
  * A control of the call. One this phone cannot use stays in place, looking disabled, and says why when
- * pressed (`unavailable`): never hidden.
+ * pressed (`unavailable`): never hidden, and never a touch that does nothing.
  */
-function Control({ icon, label, onPress, active = false, danger = false, disabled = false, unavailable }: {
-  icon: IconName; label: string; onPress: () => void; active?: boolean; danger?: boolean; disabled?: boolean; unavailable?: string;
+function Control({ icon, label, onPress, active = false, danger = false, unavailable }: {
+  icon: IconName; label: string; onPress: () => void; active?: boolean; danger?: boolean; unavailable?: string;
 }) {
-  const off = disabled || unavailable !== undefined;
+  const off = unavailable !== undefined;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={unavailable}
       accessibilityState={{ disabled: off, selected: active }}
-      disabled={disabled}
       onPress={unavailable === undefined ? () => { haptic(danger ? 'heavy' : 'impact'); onPress(); } : () => reportError(null, unavailable)}
       style={({ pressed }) => [styles.control, active && styles.controlActive, danger && styles.controlDanger,
         pressed && styles.controlPressed, off && styles.controlDisabled]}
@@ -165,7 +165,6 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   })));
   const report = (error: unknown) => reportError(error, t('call.cameraUnavailable'));
   const speaker = call.route === 'speaker';
-  const { moderation } = call;
   const shareUnavailable = shareAvailability === 'ios' ? t('call.screenShareIos')
     : shareAvailability === 'encoder' ? t('call.screenShareEncoder') : undefined;
   const sharing = call.share.sharing;
@@ -216,14 +215,14 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           icon={call.isMuted ? 'mic-off' : 'mic'}
           label={call.switches.isMuted ? t('call.unmute') : t('call.mute')}
           active={call.isMuted}
-          disabled={moderation.permissionMuted || moderation.serverMuted || call.microphoneMissing}
+          unavailable={microphoneLock(call)}
           onPress={() => call.setMuted(!call.switches.isMuted)}
         />
         <Control
           icon={call.isDeafened ? 'headset-off' : 'headset'}
           label={call.switches.isDeafened ? t('call.undeafen') : t('call.deafen')}
           active={call.isDeafened}
-          disabled={moderation.serverDeafened}
+          unavailable={headphonesLock(call)}
           onPress={() => call.setDeafened(!call.switches.isDeafened)}
         />
         <Control
@@ -232,7 +231,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           active={!camera}
           onPress={() => { call.setCamera(!camera).catch(report); }}
         />
-        <Control icon="flip-camera-android" label={t('call.flipCamera')} disabled={!camera}
+        <Control icon="flip-camera-android" label={t('call.flipCamera')} unavailable={flipCameraLock(call)}
           onPress={() => { call.flipCamera().catch(report); }} />
         <Control
           icon={sharing ? 'stop-screen-share' : 'screen-share'}

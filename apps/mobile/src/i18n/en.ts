@@ -136,6 +136,8 @@ export const en: TranslationMap = {
   'call.cameraOn': 'Turn camera on',
   'call.cameraOff': 'Turn camera off',
   'call.flipCamera': 'Flip camera',
+  'call.flipCameraOff': 'Turn the camera on to switch between front and back.',
+  'call.pushToTalkMuted': 'Turn the microphone on to talk while holding this button.',
   'call.title': 'Call',
   'call.you': 'You',
   'call.connecting': 'Joining the call…',
