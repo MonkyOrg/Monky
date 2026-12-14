@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EventBus } from '@monky/client-core';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
@@ -34,12 +34,14 @@ export function reportNotice(notice: {
 }
 
 const VISIBLE_MS = 4500;
+const MAX_WIDTH = 520;
 
 /** The balloons, above every screen; each fades in, stays, and fades away. */
 export function Toasts() {
   const [toast, setToast] = useState<Toast | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
   useEffect(() => toastEvents.on('show', next => {
     setToast(next);
@@ -67,7 +69,9 @@ export function Toasts() {
         pointerEvents={actions.length ? 'auto' : 'none'}
         accessibilityRole="alert"
         accessibilityLiveRegion="assertive"
-        style={[styles.toast, actions.length > 1 && styles.toastStacked, { opacity, borderColor: tone.border }]}
+        style={[styles.toast, actions.length > 1 && styles.toastStacked,
+          // As the web's balloon: never closer than 16 pt to the screen's edges.
+          { opacity, borderColor: tone.border, maxWidth: Math.min(MAX_WIDTH, width - spacing.lg * 2) }]}
       >
         <View style={styles.row}>
           <Icon name={toast.icon ?? tone.icon} color={tone.text} />
@@ -103,10 +107,11 @@ const TONES: Record<Tone, { border: string; text: string; icon: IconName }> = {
 };
 
 const styles = StyleSheet.create({
-  host: { position: 'absolute', left: spacing.lg, right: spacing.lg, alignItems: 'center' },
+  host: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   toast: {
-    gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
-    borderRadius: radius.md, borderWidth: 1, maxWidth: 520, backgroundColor: colors.bgCard,
+    gap: spacing.xs, paddingHorizontal: spacing.lg, paddingVertical: 10,
+    borderRadius: radius.md, borderWidth: 1, backgroundColor: colors.bgCard,
+    shadowColor: colors.bgApp, shadowOpacity: 0.3, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 8,
   },
   toastStacked: { alignSelf: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

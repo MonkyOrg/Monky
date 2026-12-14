@@ -413,7 +413,8 @@ const styles = StyleSheet.create({
   callStrip: { backgroundColor: colors.bgPanel },
   list: { paddingVertical: spacing.sm, flexGrow: 1 },
   center: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl },
-  empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl, transform: [{ scaleY: -1 }] },
+  // No transform of its own: the inverted list already turns its empty state right side up.
+  empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl },
   latest: {
     position: 'absolute', zIndex: 1, top: spacing.sm, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
     paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.full, backgroundColor: colors.accentPrimary,

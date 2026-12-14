@@ -515,7 +515,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   center: { alignItems: 'center', justifyContent: 'center' },
   list: { paddingVertical: spacing.sm, flexGrow: 1 },
-  empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl, transform: [{ scaleY: -1 }] },
+  // No transform of its own: the inverted list already turns its empty state right side up.
+  empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl },
   emptyLoading: { marginTop: spacing.xl, alignItems: 'center' },
   message: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   highlighted: { backgroundColor: translucent(colors.accentPrimary, 15) },
