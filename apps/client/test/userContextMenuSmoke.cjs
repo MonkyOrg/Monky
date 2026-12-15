@@ -722,6 +722,46 @@ async function runUserContextMenuSmoke() {
     await open(user);
     check(!button('toggle-admin') && !!button('toggle-role'), 'Owner keeps roles but not redundant administrator toggle');
 
+    // "Gerenciar cargos" stays open for what opened it: the mouse hovered in and then clicks the row;
+    // a finger's tap fires enter, press, lift (leave) and click at once, with no hover.
+    const rolesTrigger = button('toggle-role').closest('.ctx-submenu-wrap').querySelector('.ctx-submenu-trigger');
+    const rolesWrapFor = () => rolesTrigger.closest('.ctx-submenu-wrap');
+    const pointer = (target, type, pointerType) => target.dispatchEvent(new PointerEvent(type, { bubbles: type !== 'pointerenter' && type !== 'pointerleave', pointerType }));
+    const tap = (target, pointerType) => {
+      pointer(target, 'pointerenter', pointerType);
+      pointer(target, 'pointerdown', pointerType);
+      pointer(target, 'pointerup', pointerType);
+      pointer(target, 'pointerleave', pointerType);
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    };
+    const afterCloseDelay = () => new Promise(resolve => setTimeout(resolve, 250));
+    pointer(rolesWrapFor(), 'pointerenter', 'mouse');
+    pointer(rolesTrigger, 'pointerdown', 'mouse');
+    rolesTrigger.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await afterCloseDelay();
+    check(rolesWrapFor().classList.contains('open'), 'Clicking the roles row the mouse already opened keeps its submenu open');
+    menu.close();
+    await open(user);
+    const touchTrigger = button('toggle-role').closest('.ctx-submenu-wrap').querySelector('.ctx-submenu-trigger');
+    const touchWrap = touchTrigger.closest('.ctx-submenu-wrap');
+    const touchSubmenu = touchWrap.querySelector('.ctx-submenu');
+    pointer(touchWrap, 'pointerenter', 'touch');
+    pointer(touchTrigger, 'pointerdown', 'touch');
+    pointer(touchTrigger, 'pointerup', 'touch');
+    pointer(touchWrap, 'pointerleave', 'touch');
+    touchTrigger.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await afterCloseDelay();
+    check(touchWrap.classList.contains('open') && !touchSubmenu.hidden, 'A tap on the roles row opens its submenu and it stays open');
+    // Smaller rows let the browser's touch adjustment aim the tap at the list instead of the role.
+    check(window.innerWidth <= 960 && touchSubmenu.querySelector('[data-action="toggle-role"]').getBoundingClientRect().height >= 44,
+      'On a narrow or touch screen each role in the submenu is a full 44 px touch target');
+    tap(touchSubmenu.querySelector('[data-action="toggle-role"]'), 'touch');
+    await afterCloseDelay();
+    check(touchWrap.classList.contains('open'), 'Tapping a role keeps the submenu open for the next one');
+    tap(touchTrigger, 'touch');
+    await afterCloseDelay();
+    check(!touchWrap.classList.contains('open'), 'A second tap on the roles row closes its submenu');
+    menu.close();
     // Layout: every action is the same icon + label row, red only when destructive,
     // and the header names the member's highest role instead of "Audio settings".
     const memberRoles = server.userRoles;
@@ -803,6 +843,11 @@ async function runUserContextMenuSmoke() {
       memberAction(language.t('userMenu.rolesSubmenu')).click();
       const roleOption = [...document.querySelectorAll('.floating-context-submenu:not([data-ui-closing]) button')]
         .find(action => action.textContent.includes('Custom'));
+      // A long role list scrolls inside its submenu; scrolling it must not dismiss the menu.
+      roleOption.closest('.floating-context-submenu').dispatchEvent(new Event('scroll'));
+      check(!!document.querySelector('.floating-context-submenu:not([data-ui-closing])')
+        && !!document.querySelector('.floating-context-menu:not(.floating-context-submenu):not([data-ui-closing])'),
+        'Scrolling the roles list of the Members tab keeps the menu and its roles open');
       check(memberAction(language.t('userMenu.rolesSubmenu'))?.querySelector('.material-symbols-outlined')?.textContent === 'admin_panel_settings'
         && !!roleOption?.querySelector('.role-option-dot') && roleOption.getAttribute('role') === 'menuitemcheckbox'
         && roleOption.getAttribute('aria-checked') === 'false',

@@ -236,6 +236,13 @@ export class ContextMenu {
       }
     };
     const handleResize = () => this.close();
+    // A long list scrolling inside the menu or its submenu (many roles) does not move them;
+    // the menu's own scroll only takes away a submenu that would drift off its row.
+    const handleScroll = (e: Event) => {
+      if (e.target instanceof Node && this.submenuEl?.contains(e.target)) return;
+      if (e.target instanceof Node && this.menuEl?.contains(e.target)) { this.closeSubmenu(); return; }
+      this.close();
+    };
 
     // Opening happens after pointerdown/capture; no delayed callback may
     // install listeners after a menu has already been destroyed.
@@ -243,14 +250,14 @@ export class ContextMenu {
     document.addEventListener('contextmenu', handleOutsideClick, true);
     window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('resize', handleResize);
-    window.addEventListener('scroll', handleResize, true);
+    window.addEventListener('scroll', handleScroll, true);
 
     this.unbindGlobalListeners.push(() => {
       document.removeEventListener('pointerdown', handleOutsideClick, true);
       document.removeEventListener('contextmenu', handleOutsideClick, true);
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('resize', handleResize);
-      window.removeEventListener('scroll', handleResize, true);
+      window.removeEventListener('scroll', handleScroll, true);
     },
     appEvents.on('network.disconnected', () => {
       // A server in the background dropping changes nothing on screen.

@@ -1329,8 +1329,9 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   :root .emoji-picker input.emoji-picker-search-input { height: 44px; font-size: 16px; }
   :root .emoji-picker-tab,
   :root .floating-context-menu .server-dropdown-item,
+  :root .ctx-submenu-item,
   :root .audio-device-popover button { min-height: 44px; }
-  :root .floating-context-menu .server-dropdown-item { gap: 12px; font-size: 14px; padding: 10px 12px; }
+  :root :is(.floating-context-menu .server-dropdown-item, .ctx-submenu-item) { gap: 12px; font-size: 14px; padding: 10px 12px; }
 }
 
 /* A phone on its side (ResponsiveShell sets data-compact-split): the server
@@ -2225,7 +2226,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     pointer-events: auto;
   }
 
-  :root :is(.channel-item, .home-dm-open, .home-nav-entry, .server-dropdown-item, .monky-select-option) {
+  :root :is(.channel-item, .home-dm-open, .home-nav-entry, .server-dropdown-item, .ctx-submenu-item, .monky-select-option) {
     min-height: 44px;
   }
 
