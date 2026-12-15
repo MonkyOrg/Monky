@@ -499,6 +499,11 @@ export class SfuCallSession implements VoiceTransport {
     return sender ? [sender] : [];
   }
 
+  public microphoneSenders(): RTCRtpSender[] {
+    const sender = this.engine.getMicrophoneSender();
+    return sender ? [sender] : [];
+  }
+
   public receiverForTrack(_peerSessionId: string, trackId: string): RTCRtpReceiver | null {
     return this.engine.getReceiverForTrack(trackId);
   }

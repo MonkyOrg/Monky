@@ -984,6 +984,14 @@ for (const [mode, open] of [['p2p', meshUnderTest], ['sfu', sfuUnderTest]] as co
     assert.equal(subject.transport.receiverForTrack(peerSessionId, trackId), receiver);
     assert.equal(subject.transport.receiverForTrack(peerSessionId, 'unknown'), null);
   });
+
+  test(`VoiceTransport (${mode}): the microphone is reported on the sender that publishes it, so its level can be read`, async t => {
+    const subject = await open(t, track('microphone', 'audio'));
+    assert.deepEqual(subject.transport.microphoneSenders(), [subject.microphoneSender()]);
+    assert.equal(subject.transport.microphoneSenders()[0]?.track?.id, 'microphone');
+    await subject.transport.setCamera(track('camera', 'video'), live);
+    assert.ok(subject.transport.microphoneSenders().every(sender => sender.track?.kind === 'audio'), 'never the camera');
+  });
 }
 
 /** An SFU call joining its room, whose room and microphone publication the test releases by hand. */

@@ -40,6 +40,8 @@ export interface VoiceTransport {
   sampleStats(): Promise<CallStatsSample>;
   /** Every sender of the local camera (#493). */
   cameraSenders(): RTCRtpSender[];
+  /** Every sender of the local microphone: its `media-source` stats measure what the microphone hears. */
+  microphoneSenders(): RTCRtpSender[];
   /** The receiver of one remote track, for its inbound stats (#340). */
   receiverForTrack(peerSessionId: string, trackId: string): RTCRtpReceiver | null;
 }

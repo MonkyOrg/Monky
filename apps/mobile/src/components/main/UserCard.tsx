@@ -193,7 +193,9 @@ export function UserCard({ session, onOpenCall, onProfile, onSettings }: {
       <View style={styles.user}>
         <Pressable ref={status.ref} accessibilityRole="button" accessibilityLabel={t('main.changeStatusAria', { status: presence.text })}
           onPress={status.open} style={styles.avatarButton}>
-          <Avatar name={nickname || '?'} uri={avatar} size={36} />
+          <View style={[styles.avatarRing, call?.speaking && styles.avatarSpeaking]}>
+            <Avatar name={nickname || '?'} uri={avatar} size={36} />
+          </View>
           <View style={styles.dot}><PresenceDot presence={presence} /></View>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`${nickname}, ${t('main.profileSettings')}`} onPress={onProfile}
@@ -241,6 +243,9 @@ const styles = StyleSheet.create({
   stripWarning: { color: colors.warning },
   user: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: spacing.sm, paddingRight: spacing.xs, gap: 2 },
   avatarButton: { padding: 2 },
+  /** Lit while this person speaks in the call, as the desktop's footer picture. */
+  avatarRing: { borderRadius: radius.full, borderWidth: 2, borderColor: 'transparent' },
+  avatarSpeaking: { borderColor: colors.success },
   dot: { position: 'absolute', right: 0, bottom: 0, padding: 2, borderRadius: radius.full, backgroundColor: colors.bgSidebar },
   profile: { flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.lg },
   name: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary },

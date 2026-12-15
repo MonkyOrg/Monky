@@ -785,6 +785,11 @@ export class SfuClientEngine {
     return producer?.rtpSender ?? null;
   }
 
+  public getMicrophoneSender(): RTCRtpSender | null {
+    const producer = this.producers.get('mic');
+    return producer && !producer.closed ? producer.rtpSender ?? null : null;
+  }
+
   public getCameraTrack(): MediaStreamTrack | null {
     return this.producers.get('camera')?.track ?? null;
   }
