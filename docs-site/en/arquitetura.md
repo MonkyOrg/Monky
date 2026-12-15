@@ -48,13 +48,22 @@ The repository is a monorepo with npm workspaces:
 |---|---|
 | `apps/client` | The Electron app — the interface, and also the host when you host from the app itself. The same renderer builds the web version (`npm run build:web`) |
 | `apps/server` | The server: WebSocket, SQLite and the [Monky CLI](/en/cli) |
+| `apps/mobile` | The Android and iOS app, in React Native (Expo). It has its own lockfile and stays outside the root workspaces |
 | `apps/light` | Native headless core under development; not the published desktop client covered by the user guides |
 | `packages/shared` | The contract between the two: protocol types, validators, limits and quality profiles |
-| `packages/dm` | Friends and direct messages: the same engine on the desktop and in the web version, with crypto and storage supplied by each |
+| `packages/client-core` | The client core, without DOM, Electron or Node: connection, sessions, server and chat state, the message rules (composing, editing, deleting, forwarding, mentions, Markdown, emojis and polls), the community feed, identity, the voice transports (P2P and SFU), the reception of shared screens, the app sounds (synthesized cues, servers' sound packs and the soundboard rules) and the direct messages transport and store. The desktop, the web version and the phone use the same one |
+| `packages/dm` | Friends and direct messages: the same engine on the desktop, in the web version and on the phone, with storage supplied by each. The desktop uses Node's crypto; the web and the phone use `@monky/dm/noble` |
 | `packages/bot-sdk` | SDK, bot contracts, voice connection, local execution and bot CLI packaging |
 
 `packages/shared` is what stops client and server from drifting apart: both
 import the **same** types and the **same** validators.
+
+`packages/client-core` does the same between the clients. Each app hands the core
+what only it has (the log, the storage, how to sign with the identity, how to open
+a WebSocket) and the core does the rest, so a connection, chat or call rule is
+written once. A test of the package refuses any use of `window`, `document` or
+`localStorage` in it. The mobile app draws its own interface in React Native on
+top of it; Light keeps its C++ core.
 
 Light's implementation and current limitations live in its
 [own README](https://github.com/MonkyOrg/Monky/blob/main/apps/light/README.en.md).
@@ -276,7 +285,7 @@ carry a second implementation of capture, quality preferences or codec rules.
 | Serialized RTP parameter changes | `webrtc/rtpSenderParameters.ts`: overlapping updates do not overwrite each other's transaction |
 | Receiving and associating remote media with the UI | `webrtc/RemoteMediaRouter`, shared by both modes |
 | Native capture/encoding/transport and Main-process ownership | `nativeScreenSharing.ts` and `native/screen-share` |
-| Native-screen subscriptions/presentation or compatible Chromium reception | `webrtc/nativeScreen/RemoteScreenPresentations.ts` (automatic reconnection in `RewatchPolicy.ts`) and `webrtc/BrowserScreenSubscription.ts` |
+| Native-screen subscriptions/presentation or compatible Chromium reception | `webrtc/nativeScreen/RemoteScreenPresentations.ts` (automatic reconnection in `RewatchPolicy.ts`) and `BrowserScreenSubscription` (`packages/client-core/src/voice/screen`, the same receiver as the web version and the phone) |
 
 The renderer does not publish screens: the voice connection carries only the
 microphone and camera. Each screen is captured, encoded and sent by its native
@@ -285,7 +294,8 @@ as an optional receiver of those screens, when selected in settings
 (`BrowserScreenSubscription`, over P2P or SFU).
 
 In the web version, the same command and event contract as the native source
-is answered by `src/renderer/platform/web/webScreen`: the capture comes from
+is answered by `src/renderer/platform/web/webScreen`, over the publisher in
+`packages/client-core/src/voice/screen` (`WebScreenPublisher`): the capture comes from
 the browser's own dialog (`getDisplayMedia`), each requested profile is a copy
 of the capture scaled down by the browser, and it is sent as H.264 over a
 connection of its own per viewer in P2P or through a pair of screen producers
@@ -310,6 +320,15 @@ dialog (`views/screenShare/BrowserScreenSharePicker.ts`), and the web version
 always watches with the browser's receiver. A browser without the share's
 profile or codec (Firefox facing H.264 Main or AV1) gets a message naming the
 format, not the generic connection failure.
+
+On Android phones, `apps/mobile/src/app/call/screenShare.ts` publishes the
+screen through the same `WebScreenPublisher`. The capture comes from Android's
+MediaProjection, through react-native-webrtc, which cannot copy tracks: every
+rendition sends the capture itself, scaled down by its own encoder
+(`copiesCapture: false`). The format is always Compatible, the H.264
+Constrained Baseline phones' hardware encoders produce. A device without that
+encoder, and the iPhone, which would need a ReplayKit extension, show the
+button disabled with the reason.
 
 The desktop app offers the same pair of formats in Quality & sharing, with
 Better quality as its default. The format is an H.264 profile and does not
@@ -979,8 +998,12 @@ apps/
     src/application/         business rules (services)
     src/infrastructure/      WebSocket, database, security, logs
     src/cli/                 the Monky CLI
+  mobile/
+    src/                     screens, call and platform of the mobile app
+    modules/monky-call/      call audio and background service (Kotlin/Swift)
 packages/
   shared/                    protocol, validators, limits, profiles
+  client-core/               connection, sessions, state and voice of the clients
   dm/                        friends and direct messages (desktop and web)
 ```
 

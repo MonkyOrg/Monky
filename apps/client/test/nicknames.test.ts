@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS, ProtocolErrorCode } from '@monky/shared';
 import { setLanguage, t } from '../src/renderer/i18n';
-import { translateProtocolError } from '../src/renderer/i18n/protocolErrors';
+import { translateProtocolError } from '@monky/client-core';
 import { nicknameError } from '../src/renderer/utils/nickname';
 
 test('nickname problems are explained in the app language before anything is saved or sent (#567)', () => {

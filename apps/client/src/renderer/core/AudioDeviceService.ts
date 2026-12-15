@@ -7,9 +7,9 @@ import { routeAudioOutputs } from './audioOutputRouting';
 import { currentDefaultInput, defaultInputAtCapture, refreshSavedMediaDevices } from './mediaDeviceRecovery';
 import { clientLog } from './ClientLogService';
 import { appEvents } from './EventBus';
+import type { NoiseSuppressionMode } from '@monky/client-core';
 import {
-  AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, resolveAudioOutput,
-  type AudioOutputPreferences, type NoiseSuppressionMode,
+  AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, resolveAudioOutput, type AudioOutputPreferences,
 } from '../utils/audioPreferences';
 
 export type AudioDeviceKind = 'input' | 'output';

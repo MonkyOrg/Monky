@@ -83,7 +83,7 @@ function fixture(language = 'en') {
   const modules = new Map();
   const allowed = new Set([
     'views/settings/tabs/LocalToolsTab', 'i18n/index', 'i18n/locales/en',
-    'i18n/locales/pt-BR', 'i18n/locales/community', 'i18n/locales/serverAudit', 'i18n/locales/botStorage', 'i18n/locales/browserHome', 'i18n/locales/discordWeb', 'i18n/locales/automation', 'i18n/locales/accessibility', 'i18n/messageSearch',
+    'i18n/locales/pt-BR', 'i18n/locales/browserHome', 'i18n/locales/discordWeb', 'i18n/locales/automation',
     'utils/html', 'utils/attachment', 'utils/loadingIndicator', 'utils/loadingSkeleton', 'utils/storageUsage', 'views/settings/BotDeviceStorageList',
     'utils/feedback', 'utils/viewport', 'views/settings/settingsLayout',
   ]);
@@ -110,6 +110,8 @@ function fixture(language = 'en') {
         if (request.endsWith('/utils/surfaceVisibility')) return { setSurfaceVisible() {} };
         // The desktop's local tools: here the platform has them (#858).
         if (request.endsWith('/utils/desktopOnly')) return { isDesktopOnly: () => false, desktopOnlyBadge: () => '' };
+        // The client core: the texts and rules every Monky client shares.
+        if (request === '@monky/client-core') return require('@monky/client-core');
         if (!request.startsWith('.')) throw new Error(`Unexpected IPC or network dependency: ${request}`);
         let resolved = path.posix.normalize(path.posix.join(path.posix.dirname(name), request));
         if (resolved === 'i18n') resolved = 'i18n/index';

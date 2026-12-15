@@ -1,14 +1,8 @@
+import { chatSoundChoices } from '@monky/client-core';
 import { t } from '../i18n';
 import { settingsStore, type ChatSoundMode } from '../stores/settingsStore';
 import type { ContextMenuItem } from './ContextMenu';
 import { showErrorToast } from './CopyToast';
-
-const NOTIFICATION_MODES: ReadonlyArray<{ mode: ChatSoundMode; label: 'chatSound.inheritGeneral' | 'chatSound.all' | 'chatSound.mentions' | 'chatSound.none' }> = [
-  { mode: 'inherit', label: 'chatSound.inheritGeneral' },
-  { mode: 'all', label: 'chatSound.all' },
-  { mode: 'mentions', label: 'chatSound.mentions' },
-  { mode: 'none', label: 'chatSound.none' },
-];
 
 /**
  * Which messages of a server play a sound on this device. It is the person's
@@ -27,8 +21,8 @@ export function setServerNotifications(serverId: string, mode: ChatSoundMode): v
 /** The choices of that sound, the current one checked. */
 export function serverNotificationChoices(serverId: string): ContextMenuItem[] {
   const current = settingsStore.getServerChatSoundOverride(serverId);
-  return NOTIFICATION_MODES.map((option) => ({
-    label: t(option.label),
+  return chatSoundChoices('server').map((option) => ({
+    label: option.label,
     checked: option.mode === current,
     onClick: () => setServerNotifications(serverId, option.mode),
   }));

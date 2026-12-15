@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { UserActivity } from '@monky/shared';
 import {
   canAskToWatchGame, gameSessionKey, shouldSuggestGameShare, type AskToWatchContext, type SuggestShareContext,
-} from '../src/renderer/core/gameShareEligibility';
+} from '@monky/client-core';
 import { gameWindowIds, type ListedWindow } from '../src/main/gameWindows';
 
 const game: UserActivity = { source: 'steam', appId: 606150, name: 'Moonlighter', startedAt: 1 };

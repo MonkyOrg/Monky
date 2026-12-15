@@ -1,11 +1,5 @@
-import {
-  MessageType,
-  nativePollSchema,
-  nativePollVotersSchema,
-  type NativePoll,
-  type NativePollVoter,
-  type NativePollVoters,
-} from '@monky/shared';
+import type { NativePoll, NativePollVoter, NativePollVoters } from '@monky/shared';
+import { fetchNativePollVoters, isNativePollClosed, type NativePollVoterProfile } from '@monky/client-core';
 import type { NetworkClient } from '../core/NetworkClient';
 import { t } from '../i18n';
 import { getAvatarUrl } from '../utils/avatar';
@@ -18,24 +12,12 @@ import { renderImageCarousel } from './ImageCarousel';
 
 const VISIBLE_VOTER_AVATARS = 3;
 
-/** Resolves a voter's current name and picture; the payload keeps them as of the last poll update. */
-export type NativePollVoterProfile = (voter: NativePollVoter) => NativePollVoter;
-
 export interface NativePollRenderOptions {
   /** Answers chosen while the vote is in flight. The card ignores further votes until it settles. */
   pendingSelection?: readonly string[];
   /** Creation preview: the votes list cannot be opened. */
   preview?: boolean;
   profile?: NativePollVoterProfile;
-}
-
-export function nativePollVoterProfile(
-  members: ReadonlyMap<string, { nickname: string; avatarUrl?: string | null }>,
-): NativePollVoterProfile {
-  return voter => {
-    const member = members.get(voter.userId);
-    return member ? { ...voter, userNickname: member.nickname, userAvatarUrl: member.avatarUrl ?? null } : voter;
-  };
 }
 
 const sameVoter: NativePollVoterProfile = voter => voter;
@@ -45,10 +27,6 @@ function votersTooltip(option: NativePoll['options'][number], profile: NativePol
   const names = (option.voters ?? []).map(voter => voterName(profile(voter))).join(', ');
   const remaining = option.votes - (option.voters?.length ?? 0);
   return `${option.label}\n${remaining > 0 ? t('poll.votersAndMore', { names, count: remaining }) : names}`;
-}
-
-export function isNativePollClosed(poll: Pick<NativePoll, 'closedAt' | 'closesAt'>, now = Date.now()): boolean {
-  return poll.closedAt !== null || (poll.closesAt !== null && poll.closesAt <= now);
 }
 
 export function renderNativePoll(
@@ -114,32 +92,6 @@ export function renderNativePoll(
       </span>
     </footer>
   </section>`;
-}
-
-/**
- * Clicking an answer adds it to the member's vote and clicking it again removes it.
- * Single-answer polls swap to the newly clicked answer.
- */
-export function nextNativePollSelection(poll: NativePoll, optionId: string): string[] {
-  const current = poll.myVoteOptionIds ?? [];
-  if (current.includes(optionId)) return current.filter(id => id !== optionId);
-  return poll.allowMultiple ? [...current, optionId] : [optionId];
-}
-
-export async function submitNativePollVote(
-  client: NetworkClient,
-  pollId: string,
-  optionIds: string[],
-  requestId?: string,
-): Promise<NativePoll> {
-  const result: unknown = await client.sendRequest(MessageType.POLL_VOTE, { id: pollId, optionIds }, requestId);
-  return nativePollSchema.parse(result);
-}
-
-/** The requester's current view of a poll, including the audience they are allowed to see. */
-export async function fetchNativePoll(client: NetworkClient, pollId: string, requestId?: string): Promise<NativePoll> {
-  const result: unknown = await client.sendRequest(MessageType.POLL_GET, { id: pollId }, requestId);
-  return nativePollSchema.parse(result);
 }
 
 /** Re-rendering a poll replaces its buttons; this keeps keyboard focus on the same control. */
@@ -224,10 +176,10 @@ export function openNativePollVoters(
   const load = (initial: boolean) => {
     const id = ++request;
     if (initial) modal.content.innerHTML = renderLoadingSkeleton('lines', 4);
-    void client.sendRequest(MessageType.POLL_VOTERS, { id: current.id })
-      .then((result: unknown) => {
+    void fetchNativePollVoters(client, current.id)
+      .then(result => {
         if (modal.signal.aborted || id !== request) return;
-        render(nativePollVotersSchema.parse(result));
+        render(result);
         const target = initial && config.optionId ? modal.content.querySelector<HTMLElement>(
           `[data-native-poll-voters-group="${CSS.escape(config.optionId)}"]`) : null;
         if (card && target) scrollWithin(card, target, 12);

@@ -1,0 +1,14 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "lib": ["ES2022", "DOM"],
+    "paths": {
+      "@monky/shared": ["../../packages/shared/dist/index.d.ts"],
+      "@monky/client-core": ["../../packages/client-core/dist/index.d.ts"],
+      "@monky/dm": ["../../packages/dm/dist/index.d.ts"],
+      "@monky/dm/noble": ["../../packages/dm/dist/noble.d.ts"]
+    }
+  },
+  "include": ["index.ts", "src/**/*.ts", "src/**/*.tsx"]
+}

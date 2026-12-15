@@ -141,9 +141,9 @@ exportado antes. Sem ele, não há como recuperar: nenhuma empresa guarda a sua
 conta. Uma identidade nova é uma pessoa nova para os servidores, e os cargos e
 amigos da anterior não voltam.
 
-### Posso usar o Monky em mais de um computador?
+### Posso usar o Monky em mais de um dispositivo?
 
-Sim. Importe a mesma identidade em cada computador. Você pode ficar conectado ao
+Sim. Importe a mesma identidade em cada computador ou celular. Você pode ficar conectado ao
 mesmo servidor por até 3 dispositivos ao mesmo tempo. Veja
 [Vários dispositivos ao mesmo tempo](/entrar-em-um-servidor#varios-dispositivos-ao-mesmo-tempo).
 
@@ -171,14 +171,24 @@ custo do provedor que você escolher.
 
 ### Em quais sistemas o Monky funciona?
 
-O aplicativo está disponível para Windows e macOS. Veja o [Download](/download).
+O aplicativo está disponível para Windows, macOS, Android e iPhone. Veja o
+[Download](/download).
+
+No celular, o Monky usa a mesma identidade do computador (importe o arquivo
+exportado) e entra em qualquer servidor, inclusive os sem conexão segura. A
+tela segue o layout da versão web no celular. O que depende do computador, como
+criar o próprio servidor, overlay, atalhos globais, servidores na rede local,
+ferramentas locais de bots e o som do sistema na tela compartilhada, aparece
+desativado, com o motivo. No iPhone, o app ainda é instalado pelo computador,
+fora da App Store, e não compartilha a tela; veja
+[iPhone e iPad](/download#iphone-e-ipad).
 
 Também existe a versão web, em
 [monkyweb.vercel.app](https://monkyweb.vercel.app/), que roda no navegador sem
 instalar nada. Ela só entra em servidores com conexão segura (`wss://`), como
-os que ativaram a [conexão segura automática](/cli#monky-tls). Criar o próprio
-servidor, overlay, push-to-talk, atalhos globais e servidores na rede local
-continuam só no aplicativo.
+os que ativaram a [conexão segura automática](/cli#monky-tls). Push-to-talk
+só existe nos aplicativos; criar o próprio servidor, overlay, atalhos globais e
+servidores na rede local, só no aplicativo para computador.
 
 ### Onde peço ajuda ou relato um problema?
 

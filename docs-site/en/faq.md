@@ -140,9 +140,9 @@ exported beforehand. Without it, there is no way to recover it: no company
 keeps your account. A new identity is a new person to servers, and the roles
 and friends of the old one don't come back.
 
-### Can I use Monky on more than one computer?
+### Can I use Monky on more than one device?
 
-Yes. Import the same identity on each computer. You can be connected to the
+Yes. Import the same identity on each computer or phone. You can be connected to the
 same server from up to 3 devices at once. See
 [Several devices at once](/en/entrar-em-um-servidor#several-devices-at-once).
 
@@ -170,15 +170,25 @@ chosen provider charges.
 
 ### Which systems does Monky run on?
 
-The app is available for Windows and macOS. See [Download](/en/download).
+The app is available for Windows, macOS, Android and iPhone. See
+[Download](/en/download).
+
+On a phone, Monky uses the same identity as your computer (import the exported
+file) and joins any server, including those without a secure connection. The
+screens follow the web version's layout on a phone. What depends on a computer,
+such as creating your own server, the overlay, global shortcuts, local network
+servers, local bot tools and system sound in a shared screen, shows disabled,
+with the reason. On the iPhone, the app is still installed from a computer,
+outside the App Store, and does not share the screen; see
+[iPhone and iPad](/en/download#iphone-and-ipad).
 
 There is also the web version, at
 [monkyweb.vercel.app](https://monkyweb.vercel.app/), which runs in the browser
 with nothing to install. It only joins servers with a secure connection
 (`wss://`), such as those that turned on the
-[automatic secure connection](/en/cli#monky-tls). Creating your own server,
-the overlay, push-to-talk, global shortcuts and local network servers stay in
-the app.
+[automatic secure connection](/en/cli#monky-tls). Push-to-talk only exists in
+the apps; creating your own server, the overlay, global shortcuts and local
+network servers, only in the desktop app.
 
 ### Where can I get help or report a problem?
 

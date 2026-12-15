@@ -1,6 +1,5 @@
 import {
   MessageType,
-  Permission,
   serverSoundPackUpdatedSchema,
   type AuthSuccessPayload,
   type CategoriesUpdatedPayload,
@@ -16,6 +15,7 @@ import {
   type UserLeftPayload,
   type UserUpdatedPayload,
 } from '@monky/shared';
+import { adoptOwnPresence, hydrateServerSession as hydrateSessionStores, reconcileChannelAccess as reconcileSessionAccess } from '@monky/client-core';
 import { appEvents } from './EventBus';
 import { networkClient } from './NetworkClient';
 import { participantManager } from './ParticipantManager';
@@ -36,45 +36,20 @@ export interface ServerStateHost {
   readonly reconnect: Pick<VoiceModeReconnect, 'settingsUpdated'>;
 }
 
-/**
- * Fills the stores of the server that just signed this user in: the server,
- * its members and who is in each voice room. The stores resolve to that
- * server while its event is handled, in the background too (#400).
- */
-export function hydrateServerSession(payload: AuthSuccessPayload): void {
-  chatStore.setCommandUsageScope({ serverId: payload.server.id, callerId: payload.currentUser.id });
-  serverStore.setServerDetails(payload.server, payload.currentUser);
-  serverStore.updateVoiceRestrictions(payload.currentUser.id, payload.voiceRestrictions);
-  // Seed unread @-mention badges, including mentions received while this
-  // user was offline (#14).
-  chatStore.setMentions(payload.server.mentionedChannelIds ?? []);
-  participantManager.clear();
-  participantManager.setUsers(payload.server.members);
-  const knownVoiceUsers = new Map(payload.server.knownMembers?.map((user) => [user.id, user]));
-  for (const state of Object.values(payload.server.voiceStates)) {
-    // Invisible users are absent from the online member list, but their
-    // physical voice session still exists and can still carry media.
-    if (!participantManager.get(state.sessionId)) {
-      const user = knownVoiceUsers.get(state.userId);
-      if (user) participantManager.addUser({ ...user, sessionId: state.sessionId });
-    }
-    participantManager.updateVoiceState(state);
-  }
-}
+/** The stores of the server whose event is being handled (#400). */
+const routedStores = { server: serverStore, chat: chatStore, participants: participantManager };
 
 /**
- * Applies an access change to the chat: a channel that can no longer be read
- * leaves the chat, and one where the member can no longer write or use bots
- * finishes the commands still running there. Without channels, every channel
- * of the server is checked.
+ * Fills the stores of the server that just signed this user in. The stores
+ * resolve to that server while its event is handled, in the background too (#400).
  */
+export function hydrateServerSession(payload: AuthSuccessPayload): void {
+  hydrateSessionStores(routedStores, payload);
+}
+
+/** Applies an access change to the chat of the server whose event is being handled. */
 export function reconcileChannelAccess(channelIds?: readonly string[]): void {
-  const ids = channelIds ?? (serverStore.serverDetails?.channels ?? []).map((channel) => channel.id);
-  for (const channelId of ids) {
-    if (!serverStore.hasPermission(Permission.READ_MESSAGES, channelId)) chatStore.revokeChannel(channelId);
-    else if (!serverStore.hasPermission(Permission.SEND_MESSAGES, channelId)
-      || !serverStore.hasPermission(Permission.USE_BOT_COMMANDS, channelId)) chatStore.finishChannelInvocations(channelId);
-  }
+  reconcileSessionAccess(routedStores, channelIds);
 }
 
 /** Members, roles, channels and settings of every connected server. */
@@ -150,22 +125,13 @@ export function bindServerStateEvents(host: ServerStateHost): () => void {
       participantManager.updateUser(payload.user);
       if (payload.user.id !== serverStore.currentUser?.id) return;
       serverStore.updateCurrentUser(payload.user);
-      const invisible = payload.user.invisible;
-      // Another device changed the status: only servers that know "Volto já"
-      // say anything about it, so the others must not clear it here.
-      const brb = serverStore.serverDetails?.protocol?.features.includes('user-brb') ? payload.user.brb === true : undefined;
-      if (typeof invisible !== 'boolean' && brb === undefined) return;
+      // Another device changed the status: only servers that know "Volto já" say anything about it.
+      const next = adoptOwnPresence(settingsStore, payload.user, serverStore.serverDetails?.protocol?.features);
+      if (!next) return;
       emitOutsideRouting(() => {
-        let changed = false;
-        if (typeof invisible === 'boolean' && settingsStore.appearOffline !== invisible) {
-          settingsStore.appearOffline = invisible;
-          changed = true;
-        }
-        if (brb !== undefined && !settingsStore.appearOffline && settingsStore.brb !== brb) {
-          settingsStore.brb = brb;
-          changed = true;
-        }
-        if (changed) settingsStore.save();
+        settingsStore.appearOffline = next.appearOffline;
+        settingsStore.brb = next.brb;
+        settingsStore.save();
       });
     }),
 

@@ -301,8 +301,17 @@ console.log('✔ Limite de pessoas e canal AFK verificados');
   for (const emoji of ['👍🏽', '👨‍👩‍👧', '🇧🇷', '1️⃣', '❤️']) {
     assert.equal(customStatusSchema.safeParse({ ...status, emoji }).success, true, `emoji ${emoji}`);
   }
-  for (const emoji of ['a', '1', '#', '😀😀', '<b>', '🍔 ']) {
+  for (const emoji of ['a', '1', '#', '😀😀', '<b>', '🍔 ', '🇧🇷🇧', '👍🏽👍']) {
     assert.equal(customStatusSchema.safeParse({ ...status, emoji }).success, false, `não é um único emoji: ${emoji}`);
+  }
+  // O app de celular roda no Hermes, que não tem Intl.Segmenter: a mesma regra vale lá.
+  const segmenter = Object.getOwnPropertyDescriptor(Intl, 'Segmenter');
+  Reflect.deleteProperty(Intl, 'Segmenter');
+  try {
+    assert.equal(customStatusSchema.safeParse({ ...status, emoji: '👨‍👩‍👧' }).success, true, 'um emoji sem Intl.Segmenter');
+    assert.equal(customStatusSchema.safeParse({ ...status, emoji: '😀😀' }).success, false, 'dois emojis sem Intl.Segmenter');
+  } finally {
+    if (segmenter) Object.defineProperty(Intl, 'Segmenter', segmenter);
   }
   for (const invalid of [
     { ...status, color: 'red' },

@@ -2,8 +2,7 @@ import {
   AUTOMATION_TOOLS, AutomationError, MessageType, Permission, communitySnapshotSchema, eventResultSchema, nativePollCreateSchema,
   type AutomationCommand, type AutomationData, type ChatMessage, type ForumListResult, type ForumPostSaved,
 } from '@monky/shared';
-import { saveCommunityEvent } from '../communityEvents';
-import { fetchNativePoll, submitNativePollVote } from '../../views/nativePoll';
+import { fetchNativePoll, saveCommunityEvent, submitNativePollVote } from '@monky/client-core';
 import { automationForumPost, automationMessage, automationPoll } from './automationProjection';
 import type { AutomationSession } from './automationSession';
 

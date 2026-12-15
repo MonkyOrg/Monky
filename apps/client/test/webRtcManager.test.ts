@@ -7,12 +7,10 @@ import { getActiveNetworkClient, NetworkClient, setActiveNetworkClient } from '.
 import { ParticipantManager } from '../src/renderer/core/ParticipantManager';
 import { SessionManager, sessionManager } from '../src/renderer/core/SessionManager';
 import { WebRtcManager } from '../src/renderer/core/WebRtcManager';
-import type { PeerLink } from '../src/renderer/core/webrtc/p2p/PeerLink';
-import type { RemoteMediaKind, RemoteTrack } from '../src/renderer/core/webrtc/RemoteMediaSink';
-import { RtcDiagnosticsCollector } from '../src/renderer/core/webrtc/RtcDiagnosticsCollector';
-import { averageRoundTrip, candidateRoute, diagnosticCandidateRoute } from '../src/renderer/core/webrtc/rtcStats';
-import type { VoiceTransport } from '../src/renderer/core/webrtc/VoiceTransport';
-import { VoiceQualityMonitor } from '../src/renderer/core/webrtc/voiceQuality';
+import {
+  RtcDiagnosticsCollector, VoiceQualityMonitor, averageRoundTrip, candidateRoute, diagnosticCandidateRoute,
+  type PeerLink, type RemoteMediaKind, type RemoteTrack, type VoiceTransport,
+} from '@monky/client-core';
 import { voiceStore } from '../src/renderer/stores/voiceStore';
 import { voiceConnectionIndicator } from '../src/renderer/utils/voiceConnection';
 

@@ -5,22 +5,20 @@ import { createChatStore } from '../src/renderer/stores/chatStore';
 import { createServerStore, setActiveServerStore } from '../src/renderer/stores/serverStore';
 import { EventBus } from '../src/renderer/core/EventBus';
 import {
-  COMMAND_USAGE_STORAGE_KEY, MAX_COMMAND_USAGE_ENTRIES, MAX_COMMAND_USAGE_SCOPES,
-  filterCommands, findCommandsByInputName, groupCommands, incrementCommandUsage, readCommandUsage, writeCommandUsage,
-  type CommandUsage, type CommandUsageStorage,
-} from '../src/renderer/utils/commandCatalog';
-import {
-  botCommandMessage, commandInputFields, commandValuesFromInputs, formatCommandContext,
-  parseTypedCommand, visibleCommandFields, visibleCommandValues,
-} from '../src/renderer/utils/botInputs';
+  COMMAND_USAGE_STORAGE_KEY, MAX_COMMAND_USAGE_ENTRIES, MAX_COMMAND_USAGE_SCOPES, filterCommands,
+  findCommandsByInputName, groupCommands, incrementCommandUsage, readCommandUsage, writeCommandUsage,
+  botCommandMessage, commandInputFields, commandValuesFromInputs, formatCommandContext, parseTypedCommand,
+  visibleCommandFields, visibleCommandValues, translateProtocolError, type CommandUsage,
+  type CommandUsageStorage,
+} from '@monky/client-core';
 import { renderCommandCatalog, renderCommandParameters, renderEmptyCommandCatalog } from '../src/renderer/views/commandCatalog';
-import { commandParameterChoices, commandParameterError, renderCompactCommand, renderParameterChoices } from '../src/renderer/views/commandComposer';
+import { commandParameterChoices, renderCompactCommand, renderParameterChoices } from '../src/renderer/views/commandComposer';
+import { commandParameterError } from '@monky/client-core';
 import { renderBotCommandContext } from '../src/renderer/views/botResponse';
 import { renderBotFields } from '../src/renderer/views/botFields';
 import { renderBotInvocation } from '../src/renderer/views/BotChatView';
 import { getLanguage, setLanguage, t } from '../src/renderer/i18n';
 import { commandPreviewVolumeScope, type SelectionChoice } from '../src/renderer/utils/selectionChoices';
-import { translateProtocolError } from '../src/renderer/i18n/protocolErrors';
 
 class MemoryUsageStorage implements CommandUsageStorage {
   public values = new Map<string, string>();

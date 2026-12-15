@@ -8,7 +8,7 @@ import { currentEventOrigin } from '../core/sessionRouting';
 import { t } from '../i18n';
 import type { ServerStore } from '../stores/serverStore';
 import { formatBytes } from '../utils/attachment';
-import { botRequestError } from '../utils/botInputs';
+import { botRequestError } from '@monky/client-core';
 import { escapeHtml } from '../utils/html';
 import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import { storageUsageHtml } from '../utils/storageUsage';

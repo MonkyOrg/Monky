@@ -11,10 +11,8 @@ import {
   OverlayPosition,
   OverlayBounds,
   OverlayConfig,
-  botSettingsValuesSchema,
   customStatusSchema,
   type CustomStatus,
-  normalizeBotLocale,
   type BotFormValues,
   type BotLocale,
   type ScreenEncodingMode,
@@ -22,39 +20,32 @@ import {
   type ScreenCaptureGpuPriority, screenCaptureGpuPrioritySchema,
 } from '@monky/shared';
 import { appEvents } from '../core/EventBus';
+import { isNoiseSuppressionMode, restoreNoiseSuppressionMode, type NoiseSuppressionMode } from '@monky/client-core';
 import {
-  isNoiseSuppressionMode, resolveAudioOutput, restoreAudioOutputDevices, restoreNoiseSuppressionMode,
-  type AudioOutputCategory, type AudioOutputDevices, type NoiseSuppressionMode,
+  resolveAudioOutput, restoreAudioOutputDevices, type AudioOutputCategory, type AudioOutputDevices,
 } from '../utils/audioPreferences';
 import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
-import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '../utils/accessibilityPreferences';
+import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '@monky/client-core';
+import {
+  MAX_BOT_PREFERENCE_SCOPES, botLocalePreference, botUserPreference, restoreBotLocalePreferences, restoreBotUserPreferences,
+  updateBotPreferences,
+} from '@monky/client-core';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
+import { chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode, type ChatSoundMode, type ResolvedChatSoundMode } from '@monky/client-core';
 import {
   SERVER_SOUND_PACK_MODES, readMutedSoundPackOffers, readPinnedSoundPack, type PinnedSoundPack, type ServerSoundPackMode,
-} from '../core/serverSoundPackSources';
+} from '@monky/client-core';
 
 const DEFAULT_SCREEN_FORMAT: ScreenFormat = 'main';
 
-/**
- * Chat-notification-sound mode for the 3-level configuration (#153).
- * - `inherit`: fall back to the next level up (channel → server → global).
- * - `all`: play the cue for every message.
- * - `mentions`: play the cue only when the current user is @-mentioned.
- * - `none`: never play the cue.
- */
-export type ChatSoundMode = 'inherit' | 'all' | 'mentions' | 'none';
-
-/** The resolved (effective) mode, after `inherit` has been resolved away. */
-export type ResolvedChatSoundMode = 'all' | 'mentions' | 'none';
+export type { ChatSoundMode, ResolvedChatSoundMode };
 export type ScreenShareReceiver = 'native' | 'chromium';
 
 /** When a whole screen carrying the sound stops: ask, always hand the sound to what stays on air, or let it end. */
 export const SCREEN_AUDIO_HANDOFFS = ['ask', 'always', 'never'] as const;
 export type ScreenAudioHandoff = typeof SCREEN_AUDIO_HANDOFFS[number];
-const CHAT_SOUND_MODES: ChatSoundMode[] = ['inherit', 'all', 'mentions', 'none'];
-const MAX_BOT_PREFERENCE_SCOPES = 256;
 const STORAGE_KEY = 'monky_settings';
 /** How long a grouped save waits after the last change before writing. */
 const SAVE_DELAY_MS = 300;
@@ -230,24 +221,6 @@ function storedFields(): Map<string, string | undefined> {
   return new Map();
 }
 
-function restoreBotLocalePreferences(value: unknown): Record<string, BotLocale> {
-  if (value === undefined) return {};
-  const entries = value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null;
-  if (entries && entries.length <= MAX_BOT_PREFERENCE_SCOPES) {
-    const locales = new Map<string, BotLocale>();
-    for (const [key, raw] of entries) {
-      const locale = normalizeBotLocale(raw);
-      if (!key || key.length > 2048 || !locale) {
-        console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
-        return {};
-      }
-      locales.set(key, locale);
-    }
-    return Object.fromEntries(locales);
-  }
-  console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
-  return {};
-}
 
 export class SettingsStore {
   public speechDetectionEnabled = false;
@@ -496,7 +469,9 @@ export class SettingsStore {
         }
         this.screenShareReceiver = parsed.screenShareReceiver === 'chromium' ? 'chromium' : 'native';
         this.autoEntryServerKeys = restoreAutoEntryServerKeys(parsed.autoEntryServerKeys);
-        this.botLocalePreferences = restoreBotLocalePreferences(parsed.botLocalePreferences);
+        const botLocales = restoreBotLocalePreferences(parsed.botLocalePreferences);
+        if (!botLocales) console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
+        this.botLocalePreferences = botLocales ?? {};
         if (!this.userVolumes || typeof this.userVolumes !== 'object') {
           this.userVolumes = {};
         }
@@ -524,13 +499,9 @@ export class SettingsStore {
           console.warn('[Settings] Invalid bot download confirmations; confirmation is required again.');
           this.botDownloadConfirmationExceptions = [];
         }
-        if (!this.botUserPreferences || typeof this.botUserPreferences !== 'object' || Array.isArray(this.botUserPreferences) ||
-            Object.keys(this.botUserPreferences).length > MAX_BOT_PREFERENCE_SCOPES ||
-            Object.entries(this.botUserPreferences).some(([key, values]) => !key || key.length > 2048 ||
-              !botSettingsValuesSchema.safeParse(values).success)) {
-          console.warn('[Settings] Invalid individual bot preferences; saved overrides were discarded.');
-          this.botUserPreferences = {};
-        }
+        const botPreferences = restoreBotUserPreferences(this.botUserPreferences);
+        if (!botPreferences) console.warn('[Settings] Invalid individual bot preferences; saved overrides were discarded.');
+        this.botUserPreferences = botPreferences ?? {};
         if (typeof this.stickersFolderPath !== 'string') {
           this.stickersFolderPath = '';
         }
@@ -659,8 +630,8 @@ export class SettingsStore {
         this.serverSoundPackPinned = readPinnedSoundPack(parsed.serverSoundPackPinned);
         if (!SERVER_SOUND_PACK_MODES.includes(this.serverSoundPackMode) || !this.serverSoundPackPinned) this.serverSoundPackMode = 'off';
         this.serverSoundPackOfferMuted = readMutedSoundPackOffers(parsed.serverSoundPackOfferMuted);
-        this.chatSoundServerOverrides = this.sanitizeModeMap(parsed.chatSoundServerOverrides);
-        this.chatSoundChannelOverrides = this.sanitizeModeMap(this.chatSoundChannelOverrides);
+        this.chatSoundServerOverrides = chatSoundModeMap(parsed.chatSoundServerOverrides);
+        this.chatSoundChannelOverrides = chatSoundModeMap(this.chatSoundChannelOverrides);
         if (typeof this.onboardingCompleted !== 'boolean') {
           this.onboardingCompleted = false;
         }
@@ -946,23 +917,9 @@ export class SettingsStore {
     appEvents.emit('miniapp_volume.changed', { botId, volume: clamped });
   }
 
-  /** Keep only valid { id: ChatSoundMode } entries, dropping 'inherit'/garbage (#153). */
-  private sanitizeModeMap(map: unknown): Record<string, ChatSoundMode> {
-    const result: Record<string, ChatSoundMode> = {};
-    if (map && typeof map === 'object') {
-      for (const [key, value] of Object.entries(map as Record<string, unknown>)) {
-        if (typeof value === 'string' && CHAT_SOUND_MODES.includes(value as ChatSoundMode) && value !== 'inherit') {
-          result[key] = value as ChatSoundMode;
-        }
-      }
-    }
-    return result;
-  }
-
   /** The global (GERAL) chat-sound mode, derived from the app-wide toggles (#153). */
   public getGlobalChatSoundMode(): ResolvedChatSoundMode {
-    if (!this.chatMessageSoundEnabled) return 'none';
-    return this.chatMessageSoundMentionsOnly ? 'mentions' : 'all';
+    return globalChatSoundMode(this.chatMessageSoundEnabled, this.chatMessageSoundMentionsOnly);
   }
 
   public getServerChatSoundOverride(serverId: string | undefined): ChatSoundMode {
@@ -1005,11 +962,9 @@ export class SettingsStore {
     serverId: string | undefined,
     channelId: string | undefined
   ): ResolvedChatSoundMode {
-    const channelMode = this.getChannelChatSoundOverride(channelId);
-    if (channelMode !== 'inherit') return channelMode;
-    const serverMode = this.getServerChatSoundOverride(serverId);
-    if (serverMode !== 'inherit') return serverMode;
-    return this.getGlobalChatSoundMode();
+    return resolveChatSoundMode(
+      this.getChannelChatSoundOverride(channelId), this.getServerChatSoundOverride(serverId), this.getGlobalChatSoundMode(),
+    );
   }
 
   public suppressBotDownloadConfirmation(key: string): void {
@@ -1017,39 +972,29 @@ export class SettingsStore {
   }
 
   public getBotUserSettings(key: string): BotFormValues {
-    return Object.hasOwn(this.botUserPreferences, key) ? structuredClone(this.botUserPreferences[key]) : {};
+    return structuredClone(botUserPreference({ user: this.botUserPreferences, locales: this.botLocalePreferences }, key));
   }
 
   public getBotLocalePreference(key: string): BotLocale | 'auto' {
-    return Object.hasOwn(this.botLocalePreferences, key) ? this.botLocalePreferences[key] : 'auto';
+    return botLocalePreference({ user: this.botUserPreferences, locales: this.botLocalePreferences }, key);
   }
 
   public saveBotPreferences(key: string, values: BotFormValues, confirmFileName?: boolean, locale?: BotLocale | 'auto'): void {
-    if (!key || key.length > 2048 || (confirmFileName !== undefined && typeof confirmFileName !== 'boolean')) {
+    if (confirmFileName !== undefined && typeof confirmFileName !== 'boolean') {
       throw new Error('Invalid individual bot preference scope.');
     }
-    const parsed = botSettingsValuesSchema.safeParse(values);
-    if (!parsed.success) throw new Error('Invalid individual bot preferences.');
-    const previousLocale = this.getBotLocalePreference(key);
-    const nextLocale = locale === undefined ? previousLocale : locale === 'auto' ? 'auto' : normalizeBotLocale(locale);
-    if (!nextLocale) throw new Error('Invalid individual bot language preference.');
     const previousPreferences = this.botUserPreferences;
     const previousConfirmations = this.botDownloadConfirmationExceptions;
     const previousLocales = this.botLocalePreferences;
-    const customChanged = previousLocale !== nextLocale || JSON.stringify(this.getBotUserSettings(key)) !== JSON.stringify(parsed.data);
-    const entries = Object.entries(previousPreferences).filter(([scope]) => scope !== key);
-    if (Object.keys(parsed.data).length) entries.push([key, structuredClone(parsed.data)]);
-    this.botUserPreferences = Object.fromEntries(entries.slice(-MAX_BOT_PREFERENCE_SCOPES));
+    const next = updateBotPreferences({ user: previousPreferences, locales: previousLocales }, key, values, locale);
+    const customChanged = next.customChanged;
+    this.botUserPreferences = next.user;
     if (confirmFileName !== undefined) {
       const confirmations = previousConfirmations.filter((scope) => scope !== key);
       if (!confirmFileName) confirmations.push(key);
       this.botDownloadConfirmationExceptions = confirmations.slice(-MAX_BOT_PREFERENCE_SCOPES);
     }
-    if (locale !== undefined) {
-      const locales = Object.entries(previousLocales).filter(([scope]) => scope !== key);
-      if (nextLocale !== 'auto') locales.push([key, nextLocale]);
-      this.botLocalePreferences = Object.fromEntries(locales.slice(-MAX_BOT_PREFERENCE_SCOPES));
-    }
+    this.botLocalePreferences = next.locales;
     try {
       this.save();
     } catch (error) {

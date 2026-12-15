@@ -85,7 +85,9 @@ O mega code review (#490) dividiu os arquivos gigantes em módulos com uma respo
 | **Renderer:** redesenhar uma lista sem perder foco ou rolagem | `utils/preserveViewState.ts`, com `itemKeys`. |
 | **Renderer:** evento interno | `EventBus` tipado. O evento novo entra em `core/appEventMap.ts`. |
 | **Renderer:** chat, shell e tela nativa | `views/chat/*` (feed, composer, bandeja, ações), `views/main/*` (cabeçalho, canais, membros, rodapé) e `core/webrtc/nativeScreen/*`. |
-| **Texto visível ao usuário** | Chave nos dois locales (`i18n/locales/pt-BR.ts` e `en.ts`; o `en` é tipado, então faltar uma chave quebra o build). Nunca texto fixo no código. |
+| **Cliente:** regra de conexão, sessão, estado, chat ou chamada que o desktop, a web e o celular seguem | `packages/client-core` (inclusive os transportes de voz em `voice/`). Sem DOM, Electron ou Node: o que é da plataforma chega pelo host (`ProtocolClientHost`, `VoiceEnv`), e `test/portability.test.ts` recusa `window`, `document`, `localStorage`. |
+| **App móvel:** tela, chamada ou recurso nativo do celular | `apps/mobile` (React Native/Expo, lockfile próprio). A interface segue os tokens de `src/theme.ts`, conferidos contra `base.css` por `test/theme.test.cjs`; código nativo em `modules/monky-call`. |
+| **Texto visível ao usuário** | Chave nos dois locales (`i18n/locales/pt-BR.ts` e `en.ts`; o `en` é tipado, então faltar uma chave quebra o build). Texto do núcleo em `packages/client-core/src/i18n`; do celular em `apps/mobile/src/i18n`. Nunca texto fixo no código. |
 | **SDK de bots** | `packages/bot-sdk/src/client/*`. Ao mudar um export público, regenere a referência com `node docs-site/scripts/generate-bot-reference.mjs`. |
 | **Runtime nativo de tela** | Prazos e observadores com `runtime/asyncTools.cjs` (`within`, `notifyObserver`). |
 

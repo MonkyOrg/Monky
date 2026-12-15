@@ -1,4 +1,5 @@
 import { Permission, type UserSummary } from '@monky/shared';
+import { memberPresenceKind, memberPresenceText } from '@monky/client-core';
 import { html, trustedHtml } from '../../utils/html';
 import { participantManager } from '../../core/ParticipantManager';
 import { isViewingCallServer } from '../../core/voiceControls';
@@ -94,12 +95,7 @@ export class MemberList {
       if (countEl.textContent !== count) countEl.textContent = count;
     }
 
-    // With public badges off, a role tag is only rendered for members who hold
-    // that same role — except for admins, who moderate the server and therefore
-    // always see every badge (#530).
-    const badgesArePublic = serverStore.serverDetails.showRoleBadgesToEveryone !== false;
-    const canSeeAllBadges = badgesArePublic || serverStore.hasPermission(Permission.ADMINISTRATOR);
-    const myRoleIds = canSeeAllBadges ? [] : serverStore.getUserRoleIds(serverStore.currentUser?.id || '');
+    const badgeRoles = serverStore.badgeRoles();
     const liveMembers = new Set<string>();
     const renderMemberItem = (m: UserSummary, isOffline: boolean): KeyedItem => {
       const isLocal = m.id === serverStore.currentUser?.id;
@@ -122,17 +118,10 @@ export class MemberList {
       const isLive = !effectiveOffline && !!voiceState?.isScreenSharing;
       if (isLive) liveMembers.add(m.id);
       const livePulseStyle = isLive ? html` style="animation-delay: ${this.livePulse.delay(m.id)}"` : '';
-      const isBrb = !effectiveOffline && !m.invisible && m.brb === true;
       const customStatus = effectiveOffline ? null : visibleCustomStatus(m);
-      const statusClass = m.invisible ? 'invisible' : (isReconnecting ? 'reconnecting' : (isBrb ? 'brb' : customStatus ? 'custom'
-        : (inVoice ? 'voice' : (effectiveOffline ? 'offline' : 'online'))));
-      const statusText = m.invisible ? t('main.statusInvisible') : isReconnecting
-        ? t('main.reconnecting')
-        : (isBrb ? t('main.statusBrb') : customStatus?.text ?? (inVoice ? t('main.inVoiceChannel')
-          : (effectiveOffline ? t('main.statusOffline') : t('main.statusOnline'))));
-      const userRoles = serverStore
-        .getUserRoles(m.id)
-        .filter((r) => !r.isDefault && (canSeeAllBadges || myRoleIds.includes(r.id)));
+      const statusClass = memberPresenceKind(m, { offline: !!effectiveOffline, inVoice, reconnecting: isReconnecting });
+      const statusText = memberPresenceText(statusClass, customStatus, inVoice);
+      const userRoles = badgeRoles(m.id);
       const watchLabel = t('main.watchLiveAria', { name: m.nickname });
       const muteState = { ...voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted };
       const showMicrophone = inVoice || isServerMuted || isPermissionMuted;

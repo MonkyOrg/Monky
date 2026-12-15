@@ -14,7 +14,7 @@ import { settingsStore } from '../stores/settingsStore';
 import { voiceStore, VoiceStore } from '../stores/voiceStore';
 import { videoService } from '../core/VideoService';
 import { webRtcManager } from '../core/WebRtcManager';
-import { browserScreenRefusal } from '../core/webrtc/browserScreenCodecs';
+import { browserScreenRefusal } from '@monky/client-core';
 import type { NativeScreenWatchState } from '../core/webrtc/NativeScreenController';
 import { getAvatarUrl } from '../utils/avatar';
 import { screenShareFailureMessage } from '../utils/screenShareFailure';

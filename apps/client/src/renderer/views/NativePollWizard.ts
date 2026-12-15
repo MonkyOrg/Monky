@@ -25,7 +25,8 @@ import { contextMenu } from './ContextMenu';
 import { showConfirm } from './Dialog';
 import { EmojiPicker } from './EmojiPicker';
 import { cropDroppedImages, pickAndCropImages } from './ImageCropModal';
-import { fetchNativePoll, renderNativePoll } from './nativePoll';
+import { fetchNativePoll, nativePollEditLosses, nativePollEditWarning, remainingDuration } from '@monky/client-core';
+import { renderNativePoll } from './nativePoll';
 import {
   bindImageDropzone, editCarouselList, imageCarouselNavigationButton, moveImageCarousel, renderImageCarouselEditor,
   renderImageDropzone,
@@ -41,15 +42,6 @@ import {
 type PollOption = NativePollCreate['options'][number] & { id?: string };
 /** A kept image is its URL, a new upload its staged reference; the preview is what the editor shows. */
 interface PollImage { source: string; preview: string }
-
-/** Remaining time in the largest unit that keeps it readable; untouched, the deadline itself is kept. */
-function remainingDuration(closesAt: number | null, now = Date.now()): { duration: string; unit: DurationUnit } {
-  if (closesAt === null) return { duration: '', unit: 'hours' };
-  const minutes = Math.max(1, Math.ceil((closesAt - now) / 60_000));
-  if (minutes >= 2 * 1440) return { duration: String(Math.ceil(minutes / 1440)), unit: 'days' };
-  if (minutes >= 120) return { duration: String(Math.ceil(minutes / 60)), unit: 'hours' };
-  return { duration: String(minutes), unit: 'minutes' };
-}
 
 function editableAudience(audience: NativePoll['audience']): ResourceAudience {
   return audience.visibility === 'private'
@@ -151,42 +143,10 @@ export function openNativePollWizard(
       normalized.every(label => label.length >= 1 && label.length <= 80) &&
       new Set(normalized.map(label => label.toLocaleLowerCase())).size === normalized.length;
   };
-  const editPlan = () => edit ? planNativePollEdit(edit, { question, allowMultiple, anonymousVotes, options }) : null;
+  const draft = () => ({ question, allowMultiple, anonymousVotes, options, maxVoters });
   /** What saving discards, as the editor must be told before it happens. */
-  const warningText = (key: string): string | null => {
-    const plan = editPlan();
-    if (!edit || !plan) return null;
-    const hasVotes = edit.totalVotes > 0;
-    if (key === 'question') return plan.resetAll === 'question' && hasVotes ? t('poll.editWarnQuestion') : null;
-    if (key === 'anonymity') return plan.resetAll === 'anonymity' && hasVotes ? t('poll.editWarnAnonymity') : null;
-    if (key === 'single') return plan.resetAll === null && plan.singleAnswer && hasVotes ? t('poll.editWarnSingle') : null;
-    if (key === 'limit') {
-      const voters = plan.resetAll ? 0 : edit.totalVotes;
-      return maxVoters.trim() && Number(maxVoters) <= voters ? t('poll.editWarnLimit', { count: voters }) : null;
-    }
-    const option = key.startsWith('option-') ? options[Number(key.slice('option-'.length))] : undefined;
-    const original = option?.id ? edit.options.find(entry => entry.id === option.id) : undefined;
-    return original && original.votes > 0 && plan.resetAll === null && plan.relabeledOptionIds.includes(original.id)
-      ? t(original.votes === 1 ? 'poll.editWarnOptionOne' : 'poll.editWarnOption', { count: original.votes }) : null;
-  };
-  const editLosses = (): string[] => {
-    const plan = editPlan();
-    if (!edit || !plan) return [];
-    const losses = [warningText('question'), warningText('anonymity')];
-    if (plan.resetAll === null) {
-      for (const option of edit.options) {
-        if (option.votes === 0) continue;
-        if (plan.relabeledOptionIds.includes(option.id)) {
-          losses.push(t('poll.editLossChanged', { option: option.label, count: option.votes }));
-        } else if (plan.removedOptionIds.includes(option.id)) {
-          losses.push(t('poll.editLossRemoved', { option: option.label, count: option.votes }));
-        }
-      }
-      losses.push(warningText('single'));
-    }
-    losses.push(warningText('limit'));
-    return losses.filter((loss): loss is string => loss !== null);
-  };
+  const warningText = (key: string): string | null => edit ? nativePollEditWarning(edit, draft(), key) : null;
+  const editLosses = (): string[] => edit ? nativePollEditLosses(edit, draft()) : [];
   const warning = (key: string) => {
     const text = warningText(key);
     return `<p class="native-poll-edit-warning" data-poll-warning="${escapeHtml(key)}" role="status" ${text ? '' : 'hidden'}>
@@ -288,7 +248,7 @@ export function openNativePollWizard(
   </section>`;
 
   const previewPoll = (): NativePoll => {
-    const plan = editPlan();
+    const plan = edit ? planNativePollEdit(edit, draft()) : null;
     // Answers whose votes survive the edit keep their counts in the preview.
     const surviving = (id: string | undefined) => edit && plan && id && plan.resetAll === null &&
       !plan.relabeledOptionIds.includes(id) ? edit.options.find(option => option.id === id) : undefined;

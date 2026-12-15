@@ -6,7 +6,9 @@ description: "Chat, voice, video, screen sharing, soundboard, self-hosted server
 
 Monky is a communication app with servers you can host yourself. The user
 guides and screenshots on this site describe the desktop client for Windows
-and macOS; you do not need to program or install a bot to talk.
+and macOS. The Android and iPhone app follows the web version's layout on a
+phone, and what depends on a computer shows there disabled, with the reason.
+You do not need to program or install a bot to talk.
 
 ## Conversations and media
 

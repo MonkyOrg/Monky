@@ -5,25 +5,19 @@ import { screenShareIdSchema,
   type NativeScreenP2pControl,
 } from '@monky/shared';
 import {
+  aliasH264MainOffer, browserAliasesH264Main, browserReceivesH264Main, browserReceivesScreenCodec, browserScreenRefusal,
   browserScreenFormats, browserScreenProfile, browserSourceProfile, encoderScaleDown, h264Level31Profile, isScreenCodec,
-  screenSenderCodecs, sfuScreenProfileLevelId,
-} from '../src/renderer/platform/web/webScreen/browserScreenProfile';
-import { sameMediaBinding, sentMediaBinding, withScreenStreamId, withoutVideoOrientation } from '../src/renderer/platform/web/webScreen/screenSdp';
-import { renditionConstraints } from '../src/renderer/platform/web/webScreen/renditionGeometry';
-import {
-  SCREEN_P2P_LIMITS, ScreenP2pPublisherPeer,
-  type ScreenIceCandidate, type ScreenMediaKind, type ScreenPeerPort,
-} from '../src/renderer/platform/web/webScreen/screenP2pPublisherPeer';
-import type { ScreenMediaBinding } from '../src/renderer/platform/web/webScreen/screenSdp';
+  renditionConstraints, restoreH264MainAnswer, sameMediaBinding, screenSenderCodecs, sentMediaBinding, sfuScreenProfileLevelId,
+  withScreenStreamId, withoutVideoOrientation, SCREEN_P2P_LIMITS, ScreenP2pPublisherPeer,
+  type ScreenIceCandidate, type ScreenMediaBinding, type ScreenMediaKind, type ScreenPeerPort,
+} from '@monky/client-core';
+import { declareReceivableSpsOn } from '../src/renderer/platform/web/webScreen/receivableSps';
+import { runsOnWebKit } from '../src/renderer/utils/browserEngine';
 import { planBrowserAudio, type LiveScreens } from '../src/renderer/views/screenShare/captureRules';
 import { browserScreenUnavailableKey } from '../src/renderer/views/screenShare/browserScreenAvailability';
 import { createScreenShareStream } from '../src/renderer/core/screenShareStream';
 import { webScreenCapabilities } from '../src/renderer/platform/web/webScreen/webScreenRuntime';
 import { webCapabilities } from '../src/renderer/platform/web/webPlatform';
-import {
-  aliasH264MainOffer, browserAliasesH264Main, browserReceivesH264Main, browserReceivesScreenCodec, browserScreenRefusal,
-  restoreH264MainAnswer,
-} from '../src/renderer/core/webrtc/browserScreenCodecs';
 
 const INSTANCE = '3dfbff6f-6556-49cb-be32-1a6699d242a1';
 const CONNECTION = '74439c45-0865-42d3-9577-d4e451504e8c';
@@ -351,12 +345,12 @@ test('Safari, and every browser on the iPhone, publishes screens its level 3.1 e
   const requested = { width: 1920, height: 1080, fps: 60, maxBitrateKbps: 8000 };
   const display = { width: 2560, height: 1440, frameRate: 60 };
   as('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.3 Safari/605.1.15');
-  assert.deepEqual({ ...browserSourceProfile(requested, display, 'compatible') }, { width: 1272, height: 716, fps: 30, maxBitrateKbps: 8000 });
+  assert.deepEqual({ ...browserSourceProfile(requested, display, 'compatible', runsOnWebKit()) }, { width: 1272, height: 716, fps: 30, maxBitrateKbps: 8000 });
   as('Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/146.0.0.0 Mobile/15E148 Safari/604.1');
-  assert.deepEqual({ ...browserSourceProfile(requested, display, 'compatible') }, { width: 1272, height: 716, fps: 30, maxBitrateKbps: 8000 });
+  assert.deepEqual({ ...browserSourceProfile(requested, display, 'compatible', runsOnWebKit()) }, { width: 1272, height: 716, fps: 30, maxBitrateKbps: 8000 });
   as('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36');
-  assert.deepEqual({ ...browserSourceProfile(requested, display, 'compatible') }, requested);
-  assert.deepEqual({ ...browserSourceProfile(requested, display, 'main') }, requested);
+  assert.deepEqual({ ...browserSourceProfile(requested, display, 'compatible', runsOnWebKit()) }, requested);
+  assert.deepEqual({ ...browserSourceProfile(requested, display, 'main', runsOnWebKit()) }, requested);
 });
 
 test('the encoder shrinks a copy the browser did not resize to its rendition, never enlarging it', () => {
@@ -639,7 +633,7 @@ test('Safari answers a desktop viewer whose renegotiation offers H.264 at Level 
   });
   Object.defineProperty(globalThis, 'RTCPeerConnection', { value: FakePeer, configurable: true, writable: true });
   Object.defineProperty(globalThis, 'MediaStream', { value: class { id = 'stream'; }, configurable: true, writable: true });
-  const { BrowserScreenPeer } = await import('../src/renderer/platform/web/webScreen/browserScreenPeer');
+  const { BrowserScreenPeer } = await import('@monky/client-core');
   const offer = ['v=0', 'm=video 9 UDP/TLS/RTP/SAVPF 98 96 35', 'a=mid:0', 'a=recvonly', 'a=rtpmap:98 H264/90000',
     'a=fmtp:98 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e03c', 'a=rtpmap:96 H264/90000',
     'a=fmtp:96 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d0033', 'a=rtpmap:35 AV1/90000',
@@ -681,14 +675,14 @@ test('every browser screen passes through the transform that declares the SPS th
   define('MediaStream', class { id = 'stream'; });
   define('Worker', class { onerror: unknown = null; constructor(url: string) { workers.push(url); } terminate() {} });
   define('RTCRtpScriptTransform', class { constructor(public readonly worker: unknown) {} });
-  const { BrowserScreenPeer } = await import('../src/renderer/platform/web/webScreen/browserScreenPeer');
+  const { BrowserScreenPeer } = await import('@monky/client-core');
   const open = (userAgent: string) => inBrowser(t, SAFARI_VIDEO_CODECS, () => {
     define('navigator', { userAgent });
     sender.transform = null;
     new BrowserScreenPeer({
       iceServers: [], format: 'compatible', streamId: INSTANCE, video: {} as MediaStreamTrack, audio: null,
       maxBitrateBps: 2_500_000, maxFramerate: 30, scaleResolutionDownBy: 1, audioBitrateBps: 128_000,
-      onCandidate: () => {}, onState: () => {},
+      declareSps: declareReceivableSpsOn, onCandidate: () => {}, onState: () => {},
     }).close();
   });
   // Chromium sends a small screen below Level 3.1, which the desktop refused as it refused WebKit's Baseline.

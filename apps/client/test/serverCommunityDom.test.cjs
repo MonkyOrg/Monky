@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '..');
 if (!process.versions.electron) {
   const { test } = require('node:test');
   const assert = require('node:assert/strict');
-  test('events, native actions, forums and banner cropping work in both locales', { timeout: 240000 }, async () => {
+  test('events, native actions, forums and banner cropping work in both locales', { timeout: 330000 }, async () => {
     const profile = path.join(root, 'dist-test', `community-profile-${process.pid}`);
     fs.mkdirSync(profile, { recursive: true });
     const env = { ...process.env, MONKY_COMMUNITY_PROFILE: profile };
@@ -67,7 +67,8 @@ if (!process.versions.electron) {
     browser = new BrowserWindow({ show: false, width: 800, height: 600,
       webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, offscreen: true } });
     browser.webContents.debugger.attach('1.3');
-    timeout = setTimeout(() => { console.error('Community DOM timeout'); void finish(1); }, 210000);
+    // A watchdog against a hang, not a speed check: both locales take about 205 s on the macOS runner.
+    timeout = setTimeout(() => { console.error('Community DOM timeout'); void finish(1); }, 300000);
     for (const locale of ['pt-BR', 'en']) {
       await browser.loadURL(`http://127.0.0.1:${vite.httpServer.address().port}/__community__`);
       await browser.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
@@ -77,8 +78,9 @@ if (!process.versions.electron) {
         features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
       });
       const inviteModule = '/@fs/' + path.resolve(root, '..', '..', 'packages', 'shared', 'src', 'serverInvites.ts').replaceAll('\\', '/');
+      const coreModule = '/@fs/' + path.resolve(root, '..', '..', 'packages', 'client-core', 'src', 'index.ts').replaceAll('\\', '/');
       await browser.webContents.executeJavaScript(`window.recordFeed = ${recordFeed}; void 0`);
-      await browser.webContents.executeJavaScript(`window.communityRegression = (${regression.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(inviteModule)}); void 0`);
+      await browser.webContents.executeJavaScript(`window.communityRegression = (${regression.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(inviteModule)}, ${JSON.stringify(coreModule)}); void 0`);
       for (;;) {
         const step = await browser.webContents.executeJavaScript('window.communityRegression.next().catch(error => ({ failure: error.stack || String(error) }))', true);
         if (step.failure) throw new Error(step.failure);
@@ -295,12 +297,12 @@ if (!process.versions.electron) {
   }).catch(error => { console.error(error); void finish(1); });
 }
 
-async function* regression(locale, inviteModule) {
+async function* regression(locale, inviteModule, coreModule) {
   const { selectEnhancer } = await import('/core/SelectEnhancer.ts');
   selectEnhancer.init();
   const { dateTimeControls } = await import('/core/DateTimeControls.ts');
   dateTimeControls.init();
-  const { CommunityFeed } = await import('/core/CommunityFeed.ts');
+  const { createCommunityFeed } = await import('/core/CommunityFeed.ts');
   const { ServerCommunityView } = await import('/views/ServerCommunityView.ts');
   const { openNativePollWizard } = await import('/views/NativePollWizard.ts');
   const { imageCarouselNavigationButton, moveImageCarousel, renderImageCarouselEditor } = await import('/views/ImageCarousel.ts');
@@ -314,7 +316,7 @@ async function* regression(locale, inviteModule) {
   const { ProtocolRequestError, RequestTimeoutError, getActiveNetworkClient, setActiveNetworkClient } = await import('/core/NetworkClient.ts');
   const { appEvents } = await import('/core/EventBus.ts');
   const { setLanguage, t } = await import('/i18n/index.ts');
-  const { translateProtocolError } = await import('/i18n/protocolErrors.ts');
+  const { translateProtocolError } = await import(coreModule);
   const { parseServerInviteLink } = await import(inviteModule);
   setLanguage(locale);
   localStorage.clear();
@@ -841,7 +843,7 @@ async function* regression(locale, inviteModule) {
   };
   const emit = (type, payload, requestId) => { for (const listener of listeners) listener(type, payload, requestId); };
   const root = document.getElementById('root');
-  const feed = new CommunityFeed(client, server);
+  const feed = createCommunityFeed(client, server);
   await feed.load();
   const notices = [];
   const offNotice = appEvents.on('community.event_started', notice => notices.push(notice));
@@ -3186,7 +3188,7 @@ async function* regression(locale, inviteModule) {
   emit('message.COMMUNITY_SNAPSHOT', structuredClone(snapshot));
   restored.destroy();
   feed.dispose();
-  const pendingFeed = new CommunityFeed(client, server);
+  const pendingFeed = createCommunityFeed(client, server);
   pendingFeed.requestOpenEvent('historic');
   const pendingView = new ServerCommunityView(root, pendingFeed, async () => {});
   await flush();
@@ -4224,7 +4226,7 @@ async function* regression(locale, inviteModule) {
     const sidebarMain = new MainView(sidebar);
     sidebarMain.renderChannels();
     sidebarMain.attachEvents();
-    const sidebarFeed = new CommunityFeed(client, chatServer);
+    const sidebarFeed = createCommunityFeed(client, chatServer);
     sidebarFeed.snapshot = {
       settings: { eventsEnabled: true, bannerUrl: '/avatars/cover.png' },
       events: [], liveActions: [action],
@@ -4391,7 +4393,7 @@ async function* regression(locale, inviteModule) {
   const raceListeners = new Set();
   const delayed = { ...client, onEvent: listener => { raceListeners.add(listener); return () => raceListeners.delete(listener); },
     sendRequest: () => new Promise(resolve => pending.push(resolve)) };
-  const racing = new CommunityFeed(delayed, server);
+  const racing = createCommunityFeed(delayed, server);
   const first = racing.load();
   for (const listener of raceListeners) listener('message.CHANNEL_UPDATED', {});
   pending[0](snapshot);
@@ -4402,7 +4404,7 @@ async function* regression(locale, inviteModule) {
   check(racing.snapshot.events.length === 0, 'Stale private snapshots are not restored');
   racing.dispose();
   const keptListeners = new Set(), keptPending = [];
-  const kept = new CommunityFeed({ ...client,
+  const kept = createCommunityFeed({ ...client,
     onEvent: listener => { keptListeners.add(listener); return () => keptListeners.delete(listener); },
     sendRequest: () => new Promise(resolve => keptPending.push(resolve)) }, server);
   const keptLoad = kept.load();

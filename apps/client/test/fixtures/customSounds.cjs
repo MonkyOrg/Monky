@@ -27,11 +27,8 @@ async function runCustomSoundsSmoke(base64) {
     settingsStore.save();
     manager = new SoundEffectManager();
     manager.init();
-    manager.playTone = rising => synthetic.push(rising ? 'screen_share_start' : 'screen_share_stop');
-    manager.playChatCue = () => synthetic.push('chat_message');
-    manager.playPttCue = active => synthetic.push(active ? 'ptt_press' : 'ptt_release');
-    manager.playReconnectCue = () => synthetic.push('reconnecting');
-    manager.playAttentionCue = () => synthetic.push('attention');
+    // Every synthesized cue (SYNTH_CUES, shared with the phone) goes through one method.
+    manager.playSynthesized = key => synthetic.push(key);
     check(SOUND_EFFECT_TYPES.length === 13 && Object.keys(getSoundLabels()).length === 13,
       'One complete catalogue covers all built-in, chat, screen-share, PTT, reconnection and attention cues');
     for (const key of SOUND_EFFECT_TYPES) {

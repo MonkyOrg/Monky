@@ -2,11 +2,7 @@ import { getCommandPresentation, localizeCommand, type BotLocale, type BotSettin
 import { getLanguage, t } from '../i18n';
 import { getAvatarUrl } from '../utils/avatar';
 import { escapeHtml } from '../utils/html';
-import type { CommandGroup } from '../utils/commandCatalog';
-
-export function optionalParameterLabel(count: number): string {
-  return t(count === 1 ? 'botChat.optionalCountOne' : 'botChat.optionalCountMany', { count });
-}
+import { commandsUnavailableReason, optionalParameterLabel, type CommandGroup } from '@monky/client-core';
 
 export function renderCommandParameters(command: SlashCommand): string {
   const required = (command.options ?? []).filter((option) => option.required);
@@ -23,14 +19,9 @@ export function renderEmptyCommandCatalog(bots: readonly BotSettingsSummary[] | 
   const online = bots.filter(bot => bot.online);
   if (online.length === 0) return `<p class="command-empty-frequency">${t('botChat.noOnlineBots')}</p>`;
   return online.map(bot => {
-    const permissions = bot.permissions;
-    const reason = permissions?.requested === null ? 'botChat.commandsUndeclared'
-      : permissions?.reviewRequired ? 'botChat.commandsReviewRequired'
-        : permissions && !permissions.granted.includes('commands') ? 'botChat.commandsNotGranted'
-          : 'botChat.commandsUnavailable';
     return `<section class="command-group">
       <h3>${escapeHtml(bot.name)}</h3>
-      <p class="command-empty-frequency">${t(reason)}</p>
+      <p class="command-empty-frequency">${escapeHtml(commandsUnavailableReason(bot))}</p>
       ${bot.canManage ? `<button type="button" class="btn btn-secondary"
         data-command-bot-configure="${escapeHtml(bot.botId)}">${t('bots.configure')}</button>` : ''}
     </section>`;

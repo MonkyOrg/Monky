@@ -4,44 +4,23 @@ import {
   Permission,
   nativeLiveFormCreateSchema,
   type NativeLiveFormCreate,
-  type NativeLiveFormField,
 } from '@monky/shared';
 import type { NetworkClient } from '../core/NetworkClient';
 import type { ServerStore } from '../stores/serverStore';
 import { t } from '../i18n';
 import { escapeHtml } from '../utils/html';
-import { initialBotInputValues } from '../utils/botInputs';
+import {
+  NATIVE_FORM_DRAFT_TYPES, initialBotInputValues, isNativeFormDraftType, nativeFormCreatePayload, nativeFormDetailsValid,
+  nativeFormDraftHasChoices, nativeFormFieldsValid, newNativeFormDraftField, type NativeFormDraftField,
+} from '@monky/client-core';
 import { openCommunityModal, type CommunityModal } from './CommunityModal';
 import { renderBotFields } from './botFields';
 import { ResourceAudiencePicker } from './ResourceAudiencePicker';
 import { mountWizard } from './community/wizardShell';
 import {
-  durationMinutes, isDurationUnit, longestDuration, renderDurationUnit, renderNumberControl, stepNumberControl,
+  isDurationUnit, longestDuration, renderDurationUnit, renderNumberControl, stepNumberControl,
   type DurationUnit,
 } from './community/durationField';
-
-type DraftType =
-  | 'short_text'
-  | 'long_text'
-  | 'integer'
-  | 'boolean'
-  | 'select'
-  | 'multi_select'
-  | 'dropdown'
-  | 'rating';
-interface DraftField {
-  id: string;
-  label: string;
-  type: DraftType;
-  required: boolean;
-  choices: string[];
-}
-
-const DRAFT_TYPES: readonly DraftType[] = ['short_text', 'long_text', 'integer', 'boolean', 'select', 'multi_select', 'dropdown', 'rating'];
-
-function isDraftType(value: string | undefined): value is DraftType {
-  return DRAFT_TYPES.some(type => type === value);
-}
 
 export function openNativeLiveFormWizard(
   client: NetworkClient,
@@ -58,57 +37,16 @@ export function openNativeLiveFormWizard(
   let unit: DurationUnit = 'hours';
   let anonymous = false;
   let nextField = 2;
-  let fields: DraftField[] = [{
-    id: 'field_1',
-    label: '',
-    type: 'short_text',
-    required: true,
-    choices: [t('liveForm.defaultChoice', { number: 1 }), t('liveForm.defaultChoice', { number: 2 })],
-  }];
+  let fields: NativeFormDraftField[] = [newNativeFormDraftField(1)];
   let pending = false;
   const audience = new ResourceAudiencePicker(server, 'live-form-audience');
   const fieldSelector = (id: string, control: string) => `[data-live-form-field="${CSS.escape(id)}"] ${control}`;
 
-  const normalizedFields = (): NativeLiveFormField[] => fields.map((field) => {
-    const common = { name: field.id, label: field.label.trim(), required: field.required };
-    if (field.type === 'short_text') return { ...common, type: 'text', multiline: false, maxLength: 500 };
-    if (field.type === 'long_text') return { ...common, type: 'text', multiline: true, maxLength: 4000 };
-    if (field.type === 'integer') return { ...common, type: 'integer' };
-    if (field.type === 'boolean') return { ...common, type: 'boolean' };
-    if (field.type === 'rating') return { ...common, type: 'rating' };
-    const choices = field.choices.map((label, index) => ({ value: `choice_${index + 1}`, label: label.trim() }));
-    if (field.type === 'select') return {
-      ...common,
-      type: 'select',
-      presentation: 'buttons',
-      choices,
-    };
-    if (field.type === 'dropdown') return { ...common, type: 'select', presentation: 'dropdown', choices };
-    return { ...common, type: 'multi-select', choices };
+  const payload = (): NativeLiveFormCreate => nativeFormCreatePayload({
+    channelId, title, description, duration, unit, anonymous, fields, audience: audience.value(),
   });
-  const payload = (): NativeLiveFormCreate => ({
-    channelId,
-    durationMinutes: durationMinutes(duration, unit),
-    form: {
-      title: title.trim(),
-      description: description.trim() || undefined,
-      fields: normalizedFields(),
-      submitLabel: t('liveForm.submit'),
-      anonymous,
-    },
-    audience: audience.value(),
-  });
-  const detailsValid = () => {
-    const minutes = durationMinutes(duration, unit);
-    return title.trim().length >= 1 && title.trim().length <= 100 && description.length <= 1000 &&
-      Number.isInteger(minutes) && minutes >= 1 && minutes <= 43_200 && audience.isValid();
-  };
-  const fieldsValid = () => fields.length >= 1 && fields.length <= LIMITS.MAX_BOT_FORM_FIELDS &&
-    fields.every(field => field.label.trim().length >= 1 && field.label.trim().length <= 100 &&
-      (!['select', 'multi_select', 'dropdown'].includes(field.type) || (field.choices.length >= 2 &&
-        field.choices.length <= LIMITS.MAX_BOT_FORM_CHOICES &&
-        field.choices.every(choice => choice.trim().length >= 1 && choice.trim().length <= 80) &&
-        new Set(field.choices.map(choice => choice.trim().toLocaleLowerCase())).size === field.choices.length)));
+  const detailsValid = () => nativeFormDetailsValid({ title, description, duration, unit }) && audience.isValid();
+  const fieldsValid = () => nativeFormFieldsValid(fields);
 
   const detailsStep = () => `<section class="native-poll-step" data-live-form-step="0">
     <div class="native-poll-step-heading"><span class="material-symbols-outlined" aria-hidden="true">description</span>
@@ -137,7 +75,7 @@ export function openNativeLiveFormWizard(
     ${audience.render(pending)}
   </section>`;
 
-  const fieldCard = (field: DraftField, index: number) => `<article class="native-live-form-field" data-live-form-field="${escapeHtml(field.id)}">
+  const fieldCard = (field: NativeFormDraftField, index: number) => `<article class="native-live-form-field" data-live-form-field="${escapeHtml(field.id)}">
     <header><strong>${t('liveForm.fieldNumber', { number: index + 1 })}</strong>
       <button type="button" class="btn bot-field-icon native-live-form-remove-button" data-live-form-remove-field="${escapeHtml(field.id)}"
         aria-label="${escapeHtml(t('liveForm.removeField'))}" ${fields.length <= 1 ? 'disabled' : ''}>
@@ -146,11 +84,11 @@ export function openNativeLiveFormWizard(
       <label>${t('liveForm.fieldLabel')}<input class="input-field" data-live-form-field-label maxlength="100"
         value="${escapeHtml(field.label)}" placeholder="${escapeHtml(t('liveForm.fieldLabelPlaceholder'))}"></label>
       <label>${t('liveForm.fieldType')}<select class="input-field" data-live-form-field-type>
-        ${DRAFT_TYPES.map(type =>
+        ${NATIVE_FORM_DRAFT_TYPES.map(type =>
           `<option value="${type}" ${field.type === type ? 'selected' : ''}>${t(`liveForm.fieldType.${type}`)}</option>`).join('')}
       </select></label>
     </div>
-    ${['select', 'multi_select', 'dropdown'].includes(field.type) ? `<fieldset
+    ${nativeFormDraftHasChoices(field.type) ? `<fieldset
       class="native-poll-option-editor native-live-form-choice-editor native-live-form-choice-editor--${field.type === 'select' ? 'single' : field.type === 'dropdown' ? 'dropdown' : 'multiple'}">
       <legend>${t('liveForm.choices')}</legend>
       ${field.choices.map((choice, choiceIndex) => `
@@ -248,7 +186,7 @@ export function openNativeLiveFormWizard(
       return [{
         id: previous.id,
         label: element.querySelector<HTMLInputElement>('[data-live-form-field-label]')?.value ?? previous.label,
-        type: isDraftType(type) ? type : previous.type,
+        type: isNativeFormDraftType(type) ? type : previous.type,
         required: element.querySelector<HTMLInputElement>('[data-live-form-field-required]')?.checked ?? previous.required,
         choices: choiceInputs.length > 0 ? choiceInputs.map(input => input.value) : previous.choices,
       }];
@@ -291,15 +229,9 @@ export function openNativeLiveFormWizard(
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest('[data-live-form-add-field]') && fields.length < LIMITS.MAX_BOT_FORM_FIELDS) {
       capture();
-      const id = `field_${nextField++}`;
-      fields.push({
-        id,
-        label: '',
-        type: 'short_text',
-        required: true,
-        choices: [t('liveForm.defaultChoice', { number: 1 }), t('liveForm.defaultChoice', { number: 2 })],
-      });
-      wizard.redraw(fieldSelector(id, '[data-live-form-field-label]'));
+      const field = newNativeFormDraftField(nextField++);
+      fields.push(field);
+      wizard.redraw(fieldSelector(field.id, '[data-live-form-field-label]'));
       return;
     }
     const removeId = target?.closest<HTMLElement>('[data-live-form-remove-field]')?.dataset.liveFormRemoveField;

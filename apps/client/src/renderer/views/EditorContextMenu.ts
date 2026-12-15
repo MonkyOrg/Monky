@@ -1,6 +1,6 @@
 import type { EditorCommand } from '@monky/shared';
 import { t } from '../i18n';
-import { findAutomaticLinks } from '../utils/markdown';
+import { findAutomaticLinks } from '@monky/client-core';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 import { MarkdownInput } from './MarkdownInput';
 import { editEditorLink } from './LinkPopover';

@@ -1,4 +1,5 @@
-import { MAX_IDENTITY_BAN_DURATION_SECONDS, MessageType, identityBanSchema } from '@monky/shared';
+import { MAX_IDENTITY_BAN_DURATION_SECONDS, MessageType } from '@monky/shared';
+import { identityBanRequest, longestIdentityBan } from '@monky/client-core';
 import { getActiveNetworkClient } from '../core/NetworkClient';
 import { getActiveServerStore } from '../stores/serverStore';
 import { BoundRequests, SessionBinding } from '../core/sessionBinding';
@@ -10,7 +11,7 @@ import { reportError, validateForm } from '../utils/feedback';
 import { setButtonLoading } from '../utils/buttonLoading';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { bindIdentityBanAccess, canBanIdentity } from '../utils/identityBan';
-import { durationMinutes, isDurationUnit, renderDurationUnit } from './community/durationField';
+import { isDurationUnit, renderDurationUnit } from './community/durationField';
 import '../styles/identityBan.css';
 
 export { openIdentityBansDialog } from './IdentityBansDialog';
@@ -81,26 +82,22 @@ export function openIdentityBanDialog(userId: string): void {
       reportError(t('identity.banInvalid'), { field: unit, focus: true });
       return;
     }
-    duration.max = String(Math.floor(MAX_IDENTITY_BAN_DURATION_SECONDS / (durationMinutes('1', unit.value) * 60)));
+    duration.max = String(longestIdentityBan(unit.value));
   }, { signal: shell.signal });
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (busy || !current()) return;
     if (!validateForm(form)) return;
-    let durationSeconds: number | null = null;
-    if (!permanent) {
-      if (!isDurationUnit(unit.value)) {
-        reportError(t('identity.banInvalid'), { field: unit, focus: true });
-        return;
-      }
-      durationSeconds = durationMinutes(duration.value, unit.value) * 60;
+    if (!permanent && !isDurationUnit(unit.value)) {
+      reportError(t('identity.banInvalid'), { field: unit, focus: true });
+      return;
     }
-    const input = identityBanSchema.safeParse({ targetUserId: userId, reason: reason.value, showReason: show.checked,
-      durationSeconds });
-    if (!input.success) { reportError(t('identity.banInvalid'), { field: permanent ? reason : duration, focus: true }); return; }
+    const input = identityBanRequest({ targetUserId: userId, reason: reason.value, showReason: show.checked, permanent,
+      duration: duration.value, unit: isDurationUnit(unit.value) ? unit.value : 'minutes' });
+    if (!input) { reportError(t('identity.banInvalid'), { field: permanent ? reason : duration, focus: true }); return; }
     busy = true;
     setButtonLoading(button, true);
-    void requests.send(id => client.sendRequest(MessageType.IDENTITY_BAN, input.data, id)).then(() => {
+    void requests.send(id => client.sendRequest(MessageType.IDENTITY_BAN, input, id)).then(() => {
       busy = false;
       if (!shell.closed && current()) shell.close('api');
     }).catch(error => {

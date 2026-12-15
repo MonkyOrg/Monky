@@ -9,7 +9,7 @@ import { getActiveServerStore, serverStore } from '../../stores/serverStore';
 import { reportError } from '../../utils/feedback';
 import { escapeHtml } from '../../utils/html';
 import { renderLoadingSkeleton } from '../../utils/loadingSkeleton';
-import { serverMentionMatcher } from '../../utils/mentions';
+import { serverMentionMatcher } from '@monky/client-core';
 import { animateEnter } from '../../utils/surfaceMotion';
 import { initializeCustomMediaPlayers } from '../../utils/videoPlayer';
 import { renderBotInvocation } from '../BotChatView';

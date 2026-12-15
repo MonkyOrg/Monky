@@ -1,11 +1,10 @@
 import { escapeHtml } from '../utils/html';
 import { enterModal, exitModal, handlesModalKey } from '../utils/modalSurface';
-import { Permission } from '@monky/shared';
+import { soundboardRestriction } from '@monky/client-core';
 import { soundboardService, SoundItem } from '../core/SoundboardService';
 import { settingsStore } from '../stores/settingsStore';
 import { serverStore } from '../stores/serverStore';
 import { voiceStore } from '../stores/voiceStore';
-import { isCallInAfkChannel } from '../core/voiceControls';
 import { sessionManager } from '../core/SessionManager';
 import { favoritesStore, soundFavoriteKey } from '../stores/favoritesStore';
 import { appEvents } from '../core/EventBus';
@@ -54,13 +53,10 @@ export class SoundboardModal {
     const voiceServer = voiceStore.voiceSessionKey ? sessionManager.get(voiceStore.voiceSessionKey)?.serverStore : undefined;
     const permissionStore = voiceServer ?? serverStore;
     const voiceChannelId = voiceServer ? voiceStore.currentVoiceChannelId : null;
-    const serverGrantsSoundboard = permissionStore.hasPermission(Permission.USE_SOUNDBOARD);
     // A channel can deny the soundboard on its own; the notice names where the
     // denial comes from, and SPEAK also keeps sounds out of the call.
-    const restriction = permissionStore.serverDetails?.allowSoundboard === false ? 'soundboard.disabledByAdmin'
-      : !(voiceChannelId ? permissionStore.hasPermission(Permission.USE_SOUNDBOARD, voiceChannelId) : serverGrantsSoundboard)
-        ? (voiceChannelId && serverGrantsSoundboard ? 'soundboard.noChannelPermission' : 'soundboard.noPermission')
-        : voiceChannelId && voiceStore.permissionMuted ? (isCallInAfkChannel() ? 'afk.muted' : 'soundboard.noSpeakPermission') : null;
+    const restriction = soundboardRestriction(permissionStore,
+      voiceChannelId ? { channelId: voiceChannelId, permissionMuted: voiceStore.permissionMuted } : null);
 
     this.modalEl = document.createElement('div');
     this.modalEl.className = 'modal-backdrop';

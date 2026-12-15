@@ -2,18 +2,20 @@ import { MessageType, Permission, isInviteChannelId, type ChannelSummary, type C
 import { categoryModal } from '../CategoryModal';
 import '../channelCategories.css';
 import { html, trustedHtml } from '../../utils/html';
-import { activityIconSrc } from '../../utils/activityIcon';
+import {
+  activityIconSrc, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings, chatSoundChoices, deleteChannelPrompt,
+  markChannelsRead, type ChannelTreeTarget,
+} from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { networkClient } from '../../core/NetworkClient';
 import { sessionManager } from '../../core/SessionManager';
 import { participantManager, type ParticipantViewModel } from '../../core/ParticipantManager';
-import { markChannelsRead } from '../../core/readState';
 import { serverLink } from '../../core/serverLinks';
 import { isViewingCallServer } from '../../core/voiceControls';
 import { serverStore } from '../../stores/serverStore';
 import { voiceStore } from '../../stores/voiceStore';
 import { chatStore } from '../../stores/chatStore';
-import { settingsStore, type ChatSoundMode } from '../../stores/settingsStore';
+import { settingsStore } from '../../stores/settingsStore';
 import { createChannelModal } from '../CreateChannelModal';
 import { editChannelModal } from '../EditChannelModal';
 import { showInfoToast } from '../CopyToast';
@@ -41,7 +43,6 @@ import { t, tCount } from '../../i18n';
 const TREE_ROWS = '.category-collapse-btn, .channel-item[data-channel-id], .voice-participant-mini[data-session-id]';
 
 /** A loose channel or a category, the two kinds of entries at the sidebar root. */
-type ChannelTreeTarget = { kind: 'channel' | 'category'; id: string };
 
 /** Where a dragged channel would land, and what shows it. */
 type ChannelDrop = {
@@ -819,40 +820,10 @@ export class ChannelSidebar {
     return end ? { target: null, after: true, indicator: end, indicatorClass: 'channel-category-drop-target' } : null;
   }
 
-  /** The sidebar root with one entry moved next to `target`, or to the end without one. */
-  private rootOrderWith(item: ChannelTreeTarget, target: ChannelTreeTarget | null, after: boolean): ChannelTreeTarget[] | null {
-    const root: ChannelTreeTarget[] = serverStore.getChannelTreeRoot()
-      .map(({ kind, id }) => ({ kind, id }))
-      .filter((entry) => entry.kind !== item.kind || entry.id !== item.id);
-    let index = root.length;
-    if (target) {
-      const at = root.findIndex((entry) => entry.kind === target.kind && entry.id === target.id);
-      if (at < 0) return null;
-      index = after ? at + 1 : at;
-    }
-    root.splice(index, 0, item);
-    return root;
-  }
-
-  /**
-   * Sends a new root order. Servers with a shared root take it whole; older
-   * ones order loose channels and categories separately, so only the kind that
-   * moved is sent and the other keeps its place.
-   */
-  private sendRootOrder(root: ChannelTreeTarget[], moved: ChannelTreeTarget['kind']): Promise<unknown> {
-    if (serverStore.hasChannelTreeOrder) {
-      return networkClient.sendRequest(MessageType.CHANNEL_REORDER, { categoryId: null, orderedIds: root.map((entry) => entry.id) });
-    }
-    const orderedIds = root.filter((entry) => entry.kind === moved).map((entry) => entry.id);
-    return moved === 'category'
-      ? networkClient.sendRequest(MessageType.CATEGORY_REORDER, { orderedIds })
-      : networkClient.sendRequest(MessageType.CHANNEL_REORDER, { categoryId: null, orderedIds });
-  }
-
   private commitCategoryOrder(draggedId: string, target: ChannelTreeTarget | null, after: boolean): void {
-    const root = this.rootOrderWith({ kind: 'category', id: draggedId }, target, after);
-    if (!root) return;
-    void this.sendRootOrder(root, 'category').catch((error: unknown) => {
+    const request = categoryOrderRequest(serverStore, draggedId, target, after);
+    if (!request) return;
+    void networkClient.sendRequest(...request).catch((error: unknown) => {
       reportError(errorMessage(error, t('categories.error')));
     });
   }
@@ -869,33 +840,10 @@ export class ChannelSidebar {
     target: ChannelTreeTarget | null,
     after: boolean
   ): Promise<void> {
-    const dragged = serverStore.getChannel(draggedId);
-    if (!dragged) return;
-    let reorder: () => Promise<unknown>;
-    if (categoryId === null) {
-      // Outside every category the channel takes a slot in the shared root.
-      const root = this.rootOrderWith({ kind: 'channel', id: draggedId }, target, after);
-      if (!root) return;
-      reorder = () => this.sendRootOrder(root, 'channel');
-    } else {
-      const channels = serverStore.serverDetails?.channels.filter((c) =>
-        !c.forumId && (c.categoryId ?? null) === categoryId) ?? [];
-      const ids = channels.map((c) => c.id).filter((id) => id !== draggedId);
-      let index = ids.length;
-      if (target) {
-        const at = target.kind === 'channel' ? ids.indexOf(target.id) : -1;
-        if (at === -1) return;
-        index = after ? at + 1 : at;
-      }
-      ids.splice(index, 0, draggedId);
-      reorder = () => networkClient.sendRequest(MessageType.CHANNEL_REORDER, { categoryId, orderedIds: ids });
-    }
-
+    const requests = channelOrderRequests(serverStore, categoryId, draggedId, target, after);
+    if (!requests) return;
     try {
-      if ((dragged.categoryId ?? null) !== categoryId) {
-        await networkClient.sendRequest(MessageType.CHANNEL_UPDATE, { channelId: draggedId, categoryId });
-      }
-      await reorder();
+      for (const request of requests) await networkClient.sendRequest(...request);
     } catch (err: unknown) {
       reportError(errorMessage(err, t('main.channelReorderFailed')));
       this.render();
@@ -918,7 +866,7 @@ export class ChannelSidebar {
 
   /** Clears the unread dot and, on the server too, any pending mention (#263, #14). */
   private markChannelsRead(channelIds: readonly string[]): void {
-    markChannelsRead({ chatStore, client: networkClient }, channelIds);
+    markChannelsRead({ chat: chatStore, client: networkClient }, channelIds);
   }
 
   /**
@@ -943,9 +891,7 @@ export class ChannelSidebar {
     }
     // A category steps past its root neighbour, loose channels included when
     // the server shares one root order.
-    const siblings = serverStore.getChannelTreeRoot()
-      .filter((item) => serverStore.hasChannelTreeOrder || item.kind === 'category');
-    const position = siblings.findIndex((item) => item.kind === 'category' && item.id === categoryId);
+    const { siblings, index: position } = categorySiblings(serverStore, categoryId);
     const move = (delta: number) => {
       const neighbor = siblings[position + delta];
       if (neighbor) this.commitCategoryOrder(categoryId, { kind: neighbor.kind, id: neighbor.id }, delta > 0);
@@ -1017,16 +963,9 @@ export class ChannelSidebar {
 
     if (serverStore.hasPermission(Permission.MANAGE_CHANNELS)) {
       if (channel && serverStore.hasPermission(Permission.MANAGE_CHANNELS)) {
-        const categoryId = channel.categoryId && serverStore.serverDetails?.categories?.some((item) => item.id === channel.categoryId)
-          ? channel.categoryId : null;
         // Inside a category a channel moves among its siblings; at the root it
         // steps past loose channels and, with a shared root, categories too.
-        const siblings: ChannelTreeTarget[] = categoryId
-          ? (serverStore.serverDetails?.channels ?? []).filter((item) => !item.forumId && item.categoryId === categoryId)
-            .map((item) => ({ kind: 'channel', id: item.id }))
-          : serverStore.getChannelTreeRoot().filter((item) => serverStore.hasChannelTreeOrder || item.kind === 'channel')
-            .map(({ kind, id }) => ({ kind, id }));
-        const at = siblings.findIndex((item) => item.kind === 'channel' && item.id === channelId);
+        const { categoryId, siblings, index: at } = channelSiblings(serverStore, channelId);
         items.push({
           label: t('categories.moveTo'), icon: 'drive_file_move',
           submenu: [
@@ -1072,17 +1011,11 @@ export class ChannelSidebar {
   /** Submenu to pick the per-channel chat-sound mode, overriding server/global (#153). */
   private openChannelNotificationMenu(channelId: string, x: number, y: number): void {
     const current = settingsStore.getChannelChatSoundOverride(channelId);
-    const item = (mode: ChatSoundMode, label: string) => ({
+    contextMenu.open(x, y, chatSoundChoices('channel').map(({ mode, label }) => ({
       label,
       icon: current === mode ? 'check' : undefined,
       onClick: () => settingsStore.setChannelChatSoundOverride(channelId, mode),
-    });
-    contextMenu.open(x, y, [
-      item('inherit', t('chatSound.inheritServer')),
-      item('all', t('chatSound.all')),
-      item('mentions', t('chatSound.mentions')),
-      item('none', t('chatSound.none')),
-    ]);
+    })));
   }
 
   /**
@@ -1096,12 +1029,10 @@ export class ChannelSidebar {
     const channel = serverStore.serverDetails?.channels.find((c) => c.id === channelId);
     if (!channel) return;
 
-    const isText = channel.type === 'TEXT';
+    const prompt = deleteChannelPrompt(channel);
     const confirmed = await showConfirm({
-      title: isText ? t('main.deleteTextChannelTitle') : t('main.deleteVoiceChannelTitle'),
-      message: isText
-        ? t('main.deleteTextChannelMessage', { name: channel.name })
-        : t('main.deleteVoiceChannelMessage', { name: channel.name }),
+      title: t(prompt.title),
+      message: t(prompt.message, { name: channel.name }),
       confirmLabel: t('main.delete'),
       variant: 'danger',
     });

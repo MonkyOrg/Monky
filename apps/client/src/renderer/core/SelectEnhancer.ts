@@ -1,5 +1,5 @@
 import { animateEnter, ownSurface, positionAnchoredSurface, removeWithMotion } from '../utils/surfaceMotion';
-import { normalizeSearchString } from '../utils/search';
+import { normalizeSearchString } from '@monky/client-core';
 import { smoothScrollIntoView } from '../utils/scroll';
 import { initialPicture } from '../utils/initialPicture';
 

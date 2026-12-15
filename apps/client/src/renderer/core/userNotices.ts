@@ -4,7 +4,7 @@ import type { LocalExecutionTaskNotice } from './LocalExecutionController';
 import { presentServerShutdownNotice } from './serverShutdownNotice';
 import { sessionManager } from './SessionManager';
 import { soundEffects } from './SoundEffects';
-import { translateProtocolError } from '../i18n/protocolErrors';
+import { translateProtocolError } from '@monky/client-core';
 import { cameraEffectErrorMessage } from '../utils/cameraEffectErrors';
 import { showErrorNotice, showInfoToast, type ToastAction } from '../views/CopyToast';
 import { showAlert } from '../views/Dialog';

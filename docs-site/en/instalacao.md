@@ -1,5 +1,5 @@
 ---
-description: "Download the latest Monky for Windows or macOS, pick the right file and learn how to install and update it."
+description: "Download the latest Monky for Windows, macOS, Android or iPhone, pick the right file and learn how to install and update it."
 title: Installation
 search: false
 aside: false

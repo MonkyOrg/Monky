@@ -37,7 +37,11 @@ AV1 uses Main, 8-bit 4:2:0, limited-range BT.709 and L1T1. AV1 profile widths
 are aligned to eight pixels before probing and announcement (480p uses 848×480),
 avoiding visible AMF padding; H.264 retains its existing profiles. Receivers
 without the required codec/level receive an explicit error directing them to
-H.264; Automatic does not promise per-viewer transcoding. Actual keyframe
+H.264; Automatic does not promise per-viewer transcoding. An AV1 receiver may
+answer with a `level-idx` below the offer's 23 (Chromium and the phone answer the
+level their decoder accepts); it is served whenever that level covers the actual
+sequence. Because WebRTC picks a send codec only when the `level-idx` matches,
+the external encoder lists one AV1 implementation per level. Actual keyframe
 sequence headers are authoritative because pre-frame AMF extradata may be stale.
 
 ## Native RTC process isolation

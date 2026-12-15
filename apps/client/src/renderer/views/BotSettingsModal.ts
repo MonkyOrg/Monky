@@ -1,8 +1,8 @@
 import {
-  MessageType, Permission, botSettingsListResponseSchema, botSettingsSnapshotSchema, localizeBotSettingsForm,
+  MessageType, botSettingsListResponseSchema, botSettingsSnapshotSchema, localizeBotSettingsForm,
   normalizeBotLocale, resolveBotLocale, resolveBotSettingsValues, type BotLocale,
   botPermissionsSnapshotSchema, isBotStorageCapability, unreviewedBotPermissions, type BotCapability,
-  type BotForm, type BotFormValues, type BotSettingsDefinition, type BotSettingsPatch, type BotSettingsSnapshot, type BotSettingsSummary,
+  type BotForm, type BotFormValues, type BotSettingsDefinition, type BotSettingsSnapshot, type BotSettingsSummary,
   type ClientMessageArgs,
 } from '@monky/shared';
 import { v4 as uuidv4 } from 'uuid';
@@ -18,9 +18,11 @@ import { openModal, type ModalShell } from '../utils/modalShell';
 import { reportError } from '../utils/feedback';
 import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import { getAvatarUrl } from '../utils/avatar';
-import { botPreferenceScope } from '../utils/botPreferenceScope';
+import { botPreferenceScope } from '@monky/client-core';
 import { botPreferenceScopeFor } from '../utils/botSettingsContext';
-import { botInputError, botRequestError, convertBotInputValues, initialBotInputValues } from '../utils/botInputs';
+import {
+  botRequestError, botSettingsDraft, botSettingsSave, canConfigureBot, canManageBot, convertBotInputValues, resetBotSettingsDraft,
+} from '@monky/client-core';
 import { applyBotFieldAction, readBotFieldChange, renderBotFields, type BotFieldContext } from './botFields';
 import { showAlert } from './Dialog';
 import { showCopyToast, showErrorToast } from './CopyToast';
@@ -61,10 +63,6 @@ function validSession(session: SettingsSession): boolean {
     session.serverUrl === session.client.getCurrentServerUrl() &&
     session.serverId === session.server.serverDetails?.id && session.userId === session.server.currentUser?.id &&
     botPreferenceScope({ ...session, invokerId: session.userId, botId: 'catalog' }) !== null;
-}
-
-function sameValue(a: BotFormValues[string] | undefined, b: BotFormValues[string] | undefined): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 export class BotSettingsModal {
@@ -270,21 +268,17 @@ export class BotSettingsModal {
   private initializeUserDraft(): void {
     if (!this.session || !this.snapshot) return;
     const key = botPreferenceScopeFor(this.session.client, this.session.server, this.snapshot.bot.botId);
-    const overrides = settingsStore.getBotUserSettings(key);
-    const form = this.snapshot.definition.user;
-    const resolved = resolveBotSettingsValues(form, overrides);
-    const values = resolved.success ? resolved.values : { ...initialBotInputValues(form?.fields ?? []), ...overrides };
-    this.drafts.user = { values, initial: structuredClone(values), overrides, dirty: false, reset: false };
+    this.drafts.user = { ...botSettingsDraft(this.snapshot.definition.user, settingsStore.getBotUserSettings(key)), dirty: false };
     this.confirmFileName = !settingsStore.botDownloadConfirmationExceptions.includes(key);
     this.localePreference = settingsStore.getBotLocalePreference(key);
   }
 
   private canConfigure(): boolean {
-    return !!this.snapshot?.bot.canConfigure && !!this.session?.server.hasPermission(Permission.CONFIGURE_BOTS);
+    return !!this.snapshot && !!this.session && canConfigureBot(this.snapshot.bot, this.session.server);
   }
 
   private canManage(): boolean {
-    return this.snapshot?.bot.canManage === true && this.session?.server.hasPermission(Permission.MANAGE_BOTS) === true;
+    return !!this.snapshot && !!this.session && canManageBot(this.snapshot.bot, this.session.server);
   }
 
   private hasScope(scope: Scope): boolean {
@@ -631,9 +625,9 @@ export class BotSettingsModal {
     const form = this.form();
     if (!draft) return;
     if (target.closest('[data-settings-defaults]')) {
-      const defaults = resolveBotSettingsValues(form, {});
-      if (!defaults.success) { this.fail(t('botSettings.invalidResponse')); return; }
-      draft.values = defaults.values;
+      const reset = resetBotSettingsDraft(form, draft);
+      if (!reset) { this.fail(t('botSettings.invalidResponse')); return; }
+      draft.values = reset.values;
       draft.reset = true;
       draft.dirty = true;
       if (this.scope === 'user') {
@@ -702,28 +696,17 @@ export class BotSettingsModal {
     if (!this.isCurrent(session)) { this.revoke(); return; }
     if (scope === 'server' && !this.canConfigure()) { this.fail(t('botSettings.permissionDenied')); return; }
     const form = this.form();
-    const inputs = convertBotInputValues(form?.fields ?? [], draft.values);
-    const resolved = resolveBotSettingsValues(form, inputs);
-    if (!resolved.success) {
-      this.fail(botInputError(form?.fields ?? [], resolved.field, resolved.reason));
-      const field = [...(this.root?.querySelectorAll<HTMLElement>('[data-field-name]') ?? [])].find((entry) => entry.dataset.fieldName === resolved.field);
+    const changes = botSettingsSave(form, draft, t('botSettings.invalidResponse'));
+    if (!changes.success) {
+      this.fail(changes.message);
+      const field = changes.field
+        ? [...(this.root?.querySelectorAll<HTMLElement>('[data-field-name]') ?? [])].find((entry) => entry.dataset.fieldName === changes.field)
+        : undefined;
       field?.setAttribute('aria-invalid', 'true');
       field?.querySelector<HTMLElement>('input, select, textarea, [tabindex]')?.focus();
       return;
     }
-    const defaults = resolveBotSettingsValues(form, {});
-    if (!defaults.success) { this.fail(t('botSettings.invalidResponse')); return; }
-    const patch: BotSettingsPatch = {};
-    const overrides: BotFormValues = draft.reset ? {} : structuredClone(draft.overrides);
-    // Untouched defaults stay implicit; resetting removes overrides instead of pinning today's defaults.
-    for (const field of form?.fields ?? []) {
-      const value = inputs[field.name];
-      if (!draft.reset && sameValue(value, draft.initial[field.name])) continue;
-      const reset = value === undefined || (draft.reset && sameValue(value, defaults.values[field.name]));
-      patch[field.name] = reset ? null : value;
-      if (reset) delete overrides[field.name];
-      else overrides[field.name] = value;
-    }
+    const { patch, overrides } = changes;
     this.saving = true;
     this.message = '';
     this.render();

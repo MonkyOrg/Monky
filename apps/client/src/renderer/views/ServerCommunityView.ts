@@ -1,4 +1,3 @@
-import type { LiveAction, NativeLiveForm, NativePoll, ServerEventPublic } from '@monky/shared';
 import type { CommunityFeed } from '../core/CommunityFeed';
 import { appEvents } from '../core/EventBus';
 import { t } from '../i18n';
@@ -7,7 +6,9 @@ import { accountStorage } from '../utils/accountStorage';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { openCommunityModal, type CommunityModal } from './CommunityModal';
 import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarousel';
-import { canCreateLiveAction } from './community/communityAccess';
+import {
+  canCreateLiveAction, communityBannerItems, communityBannerTitle, communityLiveCount, communityUpcomingCount, type CommunityBannerItem,
+} from '@monky/client-core';
 import { assetUrl, type CommunityContext } from './community/communityContext';
 import { locationIcon } from './community/communityMarkup';
 import { getEvent, locationName, openEvent, openEvents } from './community/eventModals';
@@ -75,22 +76,8 @@ export class ServerCommunityView {
     modal.signal.addEventListener('abort', () => this.modals.delete(modal.close), { once: true });
   }
 
-  private items(): Array<{
-    key: string;
-    event?: ServerEventPublic;
-    action?: LiveAction;
-    poll?: NativePoll;
-    form?: NativeLiveForm;
-  }> {
-    const snapshot = this.feed.snapshot;
-    if (!snapshot) return [];
-    return [
-      ...snapshot.events.filter((event) => event.status === 'active')
-        .map((event) => ({ key: `event:${event.id}:${event.occurrence}`, event })),
-      ...snapshot.liveActions.map((action) => ({ key: `action:${action.id}:${action.createdAt}`, action })),
-      ...(snapshot.polls ?? []).map((poll) => ({ key: `poll:${poll.id}:${poll.createdAt}`, poll })),
-      ...(snapshot.nativeForms ?? []).map((form) => ({ key: `form:${form.id}:${form.createdAt}`, form })),
-    ].filter((item) => !this.dismissed.has(item.key));
+  private items(): CommunityBannerItem[] {
+    return communityBannerItems(this.feed.snapshot, this.dismissed);
   }
 
   private render(animateBanner = false): void {
@@ -119,15 +106,14 @@ export class ServerCommunityView {
     const items = this.items();
     this.index = items.length ? Math.min(this.index, items.length - 1) : 0;
     const item = items[this.index];
-    const title = item?.event?.title ?? item?.action?.title ?? item?.poll?.question ?? item?.form?.form.title;
+    const title = item ? communityBannerTitle(item) : undefined;
     const image = snapshot.settings.bannerUrl;
     this.setHeaderImage(snapshot.settings.bannerUrl);
-    const liveActionCount = snapshot.liveActions.length + (snapshot.polls?.length ?? 0) +
-      (snapshot.nativeForms?.length ?? 0);
+    const liveActionCount = communityLiveCount(snapshot);
     const canCreate = snapshot.settings.eventsEnabled && canCreateLiveAction(this.feed.server);
     const showToolbar = snapshot.settings.eventsEnabled || liveActionCount > 0 || canCreate;
     const hasActiveEvent = snapshot.events.some(event => event.status === 'active');
-    const eventCount = snapshot.events.filter(event => event.status === 'scheduled' || event.status === 'active').length;
+    const eventCount = communityUpcomingCount(snapshot);
     const eventLabel = eventCount === 0 ? t('community.events') : eventCount === 1
       ? t('community.sidebarOneEvent') : t('community.sidebarEventCount', { count: eventCount });
     this.root.hidden = (!image || !!this.header) && !item && !showToolbar;

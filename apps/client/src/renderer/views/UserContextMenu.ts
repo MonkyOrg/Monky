@@ -1,8 +1,9 @@
-import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload, MessageType, normalizePublicKeyHex, Permission, UserSummary, voiceRestrictionsUpdatedSchema, type SoftMuteAction } from '@monky/shared';
+import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload, MessageType, normalizePublicKeyHex, UserSummary, voiceRestrictionsUpdatedSchema, type SoftMuteAction } from '@monky/shared';
 import { openIdentityBanDialog } from './IdentityBanDialog';
-import { canBanIdentity } from '../utils/identityBan';
 import { escapeHtml, html, trustedHtml, type SafeHtml } from '../utils/html';
-import { activityIconSrc } from '../utils/activityIcon';
+import {
+  activityIconSrc, changeMemberRole, formatElapsed, memberAdminActions, memberRoleChangedMessage, type SoftMuteOption,
+} from '@monky/client-core';
 import { getAvatarUrl } from '../utils/avatar';
 import { renderRoleOption } from '../utils/roleOption';
 import { settingsStore, type SaveTiming } from '../stores/settingsStore';
@@ -16,10 +17,9 @@ import { participantManager, ParticipantViewModel } from '../core/ParticipantMan
 import { getActiveNetworkClient, networkClient } from '../core/NetworkClient';
 import { errorMessage, reportError } from '../utils/feedback';
 import { showErrorToast, showSuccessToast } from './CopyToast';
-import { canManageAdmins, changeMemberRole, isKickProtected, kickMember, memberRoleChangedMessage } from './memberActions';
+import { kickMember } from './memberActions';
 import { openAvatarViewer } from './avatarViewer';
 import { warnIfMoveBlocked } from '../utils/channelAccess';
-import { afkChannelIdOf } from '../utils/voiceRooms';
 import { t } from '../i18n';
 import { animateEnter, ownSurface, ownsSurface, removeWithMotion, topModal } from '../utils/surfaceMotion';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
@@ -27,11 +27,10 @@ import { nextIndex } from '../utils/rovingFocus';
 import { botSettingsMenuItem } from './BotSettingsModal';
 import { dmStore } from '../stores/dmStore';
 import { gameShareRequests } from '../core/GameShareRequests';
-import { canAskToWatchGame } from '../core/gameShareEligibility';
+import { canAskToWatchGame } from '@monky/client-core';
 import { voiceAttention } from '../core/VoiceAttention';
 import { voiceSoftMute } from '../core/VoiceSoftMute';
-import { softMuteOption } from '../core/voiceSoftMuteEligibility';
-import { canCallAttention as canCallAttentionOf } from '../core/voiceAttentionEligibility';
+import { canCallAttention as canCallAttentionOf } from '@monky/client-core';
 import { confirmBlock, openDirectMessage, reportDmFailure, sendFriendRequest } from './home/friendActions';
 
 const VOLUME_PRESETS = [0, 25, 50, 100, 200] as const;
@@ -66,40 +65,15 @@ export class UserContextMenu {
     const avatarSrc = getAvatarUrl(user.avatarUrl);
     // Sem foto o que se abriria é o logo padrão, então o olho não aparece (#406).
     const hasAvatar = !!user.avatarUrl;
-    // Kick and move still require a live voice connection; mute/deafen target the identity.
     const targetState = this.resolveVoiceTarget(user)?.voiceState;
     const targetPermissionMuted = !!targetState?.permissionMuted;
-    // Nobody is brought to the AFK room by hand: it only receives idle members.
-    const afkChannelId = afkChannelIdOf(serverStore.serverDetails);
-    const voiceChannels = (serverStore.serverDetails?.channels ?? []).filter((channel) =>
-      channel.type === 'VOICE' && channel.id !== afkChannelId && serverStore.hasPermission(Permission.MOVE_MEMBERS));
     const roleIds = new Set(serverStore.getUserRoleIds(user.id));
-    const manageableRoles = serverStore.roles
-      .filter((role) => !role.isDefault && !serverStore.isAdminRole(role))
-      .sort((a, b) => b.position - a.position);
-
-    const canMuteMembers = serverStore.hasPermission(Permission.MUTE_MEMBERS);
-    const canDeafenMembers = serverStore.hasPermission(Permission.DEAFEN_MEMBERS);
-    const softMuteContext = {
-      isSelf,
-      isBot: !!user.isBot,
-      features: serverStore.serverDetails?.protocol?.features,
-      targetVoiceStates: participantManager.getSessionsOfUser(user.id)
+    // The same moderation the phone's member card offers, by the same rules.
+    const admin = memberAdminActions(serverStore, {
+      user, isSelf, voiceState: targetState,
+      voiceStates: participantManager.getSessionsOfUser(user.id)
         .flatMap(participant => participant.voiceState ? [participant.voiceState] : []),
-    };
-    const softMute = softMuteOption('mute', { ...softMuteContext, permitted: canMuteMembers });
-    const softDeafen = softMuteOption('deafen', { ...softMuteContext, permitted: canDeafenMembers });
-    const canKickMembers = !!targetState && serverStore.hasPermission(Permission.KICK_MEMBERS);
-    // Removing someone from the server, unlike the voice kick, needs no live call.
-    const canKickMember = !user.isBot && serverStore.hasPermission(Permission.KICK_MEMBERS) && !isKickProtected(serverStore, user.id);
-    const canMoveMembers = !!targetState && serverStore.hasPermission(Permission.MOVE_MEMBERS) && voiceChannels.length > 0;
-    const canManageRoles = !user.isBot && serverStore.hasPermission(Permission.MANAGE_ROLES) && manageableRoles.length > 0;
-    // Promoting/demoting admins is also available straight from the member list (#273).
-    const adminRole = serverStore.getAdminRole();
-    const isTargetAdmin = !!adminRole && roleIds.has(adminRole.id);
-    const canManageAdmin = !user.isBot && user.id !== serverStore.ownerId && canManageAdmins(serverStore);
-    const canBan = canBanIdentity(serverStore, user.id);
-    const showAdminSection = canBan || canKickMember || canMuteMembers || canDeafenMembers || canKickMembers || canMoveMembers || canManageRoles || canManageAdmin;
+    });
 
     // Jogo em andamento (#675) e o pedido para ver a partida (#763).
     const targetActivity = user.activity ?? null;
@@ -215,19 +189,19 @@ export class UserContextMenu {
       </div>
       `}
 
-      ${showAdminSection ? `
+      ${admin.any ? `
       <div class="context-menu-divider"></div>
       <div class="context-menu-section-label">${t('userMenu.adminActions')}</div>
       <div class="context-menu-actions">
-        ${this.renderSoftMuteRow('mute', softMute)}
-        ${this.renderSoftMuteRow('deafen', softDeafen)}
-        ${canMuteMembers ? renderMenuRow({ action: 'server-mute', icon: 'mic_off', label: t('userMenu.loadingRestrictions'), loading: true }) : ''}
-        ${canDeafenMembers ? renderMenuRow({ action: 'server-deafen', icon: 'headset_off', label: t('userMenu.loadingRestrictions'), loading: true }) : ''}
-        ${canMoveMembers ? html`
+        ${this.renderSoftMuteRow('mute', admin.softMute)}
+        ${this.renderSoftMuteRow('deafen', admin.softDeafen)}
+        ${admin.serverMute ? renderMenuRow({ action: 'server-mute', icon: 'mic_off', label: t('userMenu.loadingRestrictions'), loading: true }) : ''}
+        ${admin.serverDeafen ? renderMenuRow({ action: 'server-deafen', icon: 'headset_off', label: t('userMenu.loadingRestrictions'), loading: true }) : ''}
+        ${admin.moveTargets.length ? html`
           <div class="ctx-submenu-wrap">
             ${renderMenuRow({ icon: 'move_down', label: t('userMenu.moveToChannel'), submenu: true })}
             <div class="ctx-submenu" role="menu">
-              ${voiceChannels.map((channel) => html`
+              ${admin.moveTargets.map((channel) => html`
                 <button type="button" class="ctx-submenu-item" data-action="move-user" data-channel-id="${channel.id}">
                   <span class="material-symbols-outlined md-16" aria-hidden="true">volume_up</span>
                   <span>${channel.name}</span>
@@ -236,11 +210,11 @@ export class UserContextMenu {
             </div>
           </div>
         ` : ''}
-        ${canManageRoles ? html`
+        ${admin.roles.length ? html`
           <div class="ctx-submenu-wrap">
             ${renderMenuRow({ icon: 'admin_panel_settings', label: t('userMenu.manageRoles'), submenu: true })}
             <div class="ctx-submenu" role="menu">
-              ${manageableRoles.map((role) => html`
+              ${admin.roles.map((role) => html`
                 <button type="button" class="ctx-submenu-item" data-action="toggle-role" data-role-id="${role.id}">
                   ${trustedHtml(renderRoleOption(role, roleIds.has(role.id)))}
                 </button>
@@ -248,15 +222,15 @@ export class UserContextMenu {
             </div>
           </div>
         ` : ''}
-        ${canManageAdmin ? renderMenuRow({
+        ${admin.adminRole ? renderMenuRow({
           action: 'toggle-admin',
-          roleId: adminRole?.id,
-          icon: isTargetAdmin ? 'remove_moderator' : 'shield_person',
-          label: isTargetAdmin ? t('userMenu.removeAdmin') : t('userMenu.promoteToAdmin'),
+          roleId: admin.adminRole.id,
+          icon: admin.isAdmin ? 'remove_moderator' : 'shield_person',
+          label: admin.isAdmin ? t('userMenu.removeAdmin') : t('userMenu.promoteToAdmin'),
         }) : ''}
-        ${canKickMembers ? renderMenuRow({ action: 'kick-voice', icon: 'logout', label: t('userMenu.kickFromVoice'), danger: true }) : ''}
-        ${canKickMember ? renderMenuRow({ action: 'kick-member', icon: 'person_remove', label: t('userMenu.kickMember'), danger: true }) : ''}
-        ${canBan ? renderMenuRow({ action: 'ban-identity', icon: 'gavel', label: t('identity.banAction'), danger: true }) : ''}
+        ${admin.kickVoice ? renderMenuRow({ action: 'kick-voice', icon: 'logout', label: t('userMenu.kickFromVoice'), danger: true }) : ''}
+        ${admin.kickMember ? renderMenuRow({ action: 'kick-member', icon: 'person_remove', label: t('userMenu.kickMember'), danger: true }) : ''}
+        ${admin.ban ? renderMenuRow({ action: 'ban-identity', icon: 'gavel', label: t('identity.banAction'), danger: true }) : ''}
       </div>
       ` : ''}
     `;
@@ -549,7 +523,7 @@ export class UserContextMenu {
   }
 
   /** "Mutar microfone" or "Ensurdecer": the person's own mute or deafen, which they can undo (voice-soft-mute). */
-  private renderSoftMuteRow(action: SoftMuteAction, option: ReturnType<typeof softMuteOption>): SafeHtml | string {
+  private renderSoftMuteRow(action: SoftMuteAction, option: SoftMuteOption): SafeHtml | string {
     if (option === 'hidden') return '';
     const deafen = action === 'deafen';
     const label = option === 'already'
@@ -935,15 +909,6 @@ export class UserContextMenu {
  * Time since the match began, clamped at zero: `startedAt` comes from the other
  * person's clock, and a skewed one must not render a negative counter.
  */
-function formatElapsed(startedAt: number): string {
-  const total = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const pad = (value: number): string => String(value).padStart(2, '0');
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
-}
-
 export const userContextMenu = new UserContextMenu();
 
 interface MenuRow {

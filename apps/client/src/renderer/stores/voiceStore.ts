@@ -3,6 +3,7 @@ import { emitOutsideRouting } from '../core/sessionRouting';
 import { settingsStore } from './settingsStore';
 import { clientLog } from '../core/ClientLogService';
 import { screenShareQualitySchema, type ScreenShareQuality, type VoiceConnectionHealth } from '@monky/shared';
+import { isMicrophoneSilenced, withDeafen } from '@monky/client-core';
 
 /** Restrictions the call's server imposes on this member. */
 export interface VoiceModeration {
@@ -265,17 +266,10 @@ export class VoiceStore {
 
   public setDeafened(deafened: boolean): void {
     clientLog.info('AUDIO', `Deafened: ${deafened}`);
-    if (deafened && !this.isDeafened) {
-      // Entering deafen: remember whether the mic was already muted, then mute it.
-      this.micMutedBeforeDeafen = this.isMuted;
-      this.isMuted = true;
-    } else if (!deafened && this.isDeafened) {
-      // Leaving deafen: restore the mic only if it wasn't muted before deafening (#74).
-      if (!this.micMutedBeforeDeafen) {
-        this.isMuted = false;
-      }
-    }
-    this.isDeafened = deafened;
+    const next = withDeafen({ isMuted: this.isMuted, isDeafened: this.isDeafened, mutedBeforeDeafen: this.micMutedBeforeDeafen }, deafened);
+    this.isMuted = next.isMuted;
+    this.isDeafened = next.isDeafened;
+    this.micMutedBeforeDeafen = next.mutedBeforeDeafen;
     settingsStore.isDeafened = deafened;
     settingsStore.isMuted = this.isMuted;
     if (this.getEffectiveMuted()) this.setSpeaking(false);
@@ -309,7 +303,7 @@ export class VoiceStore {
   }
 
   public getEffectiveMuted(): boolean {
-    return this.isMuted || this.serverMuted || this.permissionMuted || this.isDeafened || this.serverDeafened;
+    return isMicrophoneSilenced(this, this);
   }
 
   public getEffectiveDeafened(): boolean {

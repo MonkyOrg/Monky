@@ -1,0 +1,163 @@
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useState } from 'react';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { AttachmentMeta } from '@monky/shared';
+import { formatBytes, resolveAttachmentUrl } from '@monky/client-core';
+import { t } from '../../i18n';
+import { shareRemoteFile } from '../../platform/remoteFiles';
+import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+import { reportError } from '../feedback';
+import type { MediaItem } from '../MediaViewer';
+import { Icon } from '../ui';
+
+const clock = (seconds: number) => {
+  const whole = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+};
+
+function AudioAttachment({ url, name }: { url: string; name: string }) {
+  const player = useAudioPlayer(url);
+  const status = useAudioPlayerStatus(player);
+  const toggle = () => {
+    if (status.playing) player.pause();
+    else {
+      if (status.duration > 0 && status.currentTime >= status.duration - 0.25) void player.seekTo(0);
+      player.play();
+    }
+  };
+  const share = status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0;
+  return (
+    <View style={styles.file}>
+      <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? t('common.pause') : t('common.play')}
+        onPress={toggle} style={styles.play} hitSlop={6}>
+        <Icon name={status.playing ? 'pause' : 'play-arrow'} size={22} color={colors.textPrimary} />
+      </Pressable>
+      <View style={styles.audioBody}>
+        <Text style={styles.fileName} numberOfLines={1}>{name}</Text>
+        <View style={styles.track} accessibilityRole="progressbar" accessibilityLabel={t('chat.audioSeek')}
+          accessibilityValue={{ min: 0, max: Math.round(status.duration), now: Math.round(status.currentTime) }}>
+          <View style={[styles.trackFill, { width: `${share * 100}%` }]} />
+        </View>
+        <Text style={styles.fileSize}>{clock(status.currentTime)} / {clock(status.duration)}</Text>
+      </View>
+    </View>
+  );
+}
+
+function FileAttachment({ attachment, url }: { attachment: AttachmentMeta; url: string }) {
+  const [busy, setBusy] = useState(false);
+  const open = async () => {
+    setBusy(true);
+    try {
+      await shareRemoteFile(url, attachment.originalName, attachment.mimeType);
+    } catch (error) {
+      reportError(null, t('chat.downloadFailedMessage', { error: error instanceof Error ? error.message : '' }));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${attachment.originalName}, ${formatBytes(attachment.sizeBytes)}. ${t('common.download')}`}
+      accessibilityState={{ busy }} disabled={busy} onPress={() => void open()}
+      style={({ pressed }) => [styles.file, pressed && styles.filePressed]}>
+      <Icon name="insert-drive-file" size={22} color={colors.accentPrimary} />
+      <View style={styles.fileText}>
+        <Text style={styles.fileName} numberOfLines={1}>{attachment.originalName}</Text>
+        <Text style={styles.fileSize}>{formatBytes(attachment.sizeBytes)}</Text>
+      </View>
+      {busy ? <ActivityIndicator color={colors.textSecondary} /> : <Icon name="file-download" size={20} />}
+    </Pressable>
+  );
+}
+
+/** The photos, videos and files below a message; a tap on a photo or video opens it in full screen. */
+export function Attachments({ attachments, baseUrl, caption, onOpenMedia }: {
+  attachments: readonly AttachmentMeta[];
+  baseUrl: string;
+  caption: string;
+  onOpenMedia: (items: MediaItem[], index: number) => void;
+}) {
+  const media: MediaItem[] = attachments.flatMap(attachment => {
+    const url = resolveAttachmentUrl(attachment.url, baseUrl);
+    return url && (attachment.kind === 'image' || attachment.kind === 'video')
+      ? [{ key: attachment.id, kind: attachment.kind, url, name: attachment.originalName, mime: attachment.mimeType, caption }]
+      : [];
+  });
+  return (
+    <View style={styles.attachments}>
+      {attachments.map(attachment => {
+        const url = resolveAttachmentUrl(attachment.url, baseUrl);
+        if (!url) {
+          return (
+            <View key={attachment.id} style={styles.file}>
+              <Icon name="hide-source" size={18} color={colors.textMuted} />
+              <Text style={styles.evicted}>{t('chat.attachmentEvicted')}</Text>
+            </View>
+          );
+        }
+        const mediaIndex = media.findIndex(item => item.key === attachment.id);
+        if (attachment.kind === 'image' || attachment.kind === 'video') {
+          // Without the size the server measured, the whole picture shows in a 4:3 box instead of a cropped part.
+          const known = !!attachment.width && !!attachment.height;
+          const ratio = known && attachment.width && attachment.height ? attachment.width / attachment.height : 4 / 3;
+          return (
+            <Pressable key={attachment.id} accessibilityRole="imagebutton" accessibilityLabel={`${attachment.originalName}. ${t('chat.openMediaViewer')}`}
+              onPress={() => onOpenMedia(media, mediaIndex)} style={[styles.media, { aspectRatio: Math.max(0.5, Math.min(2.4, ratio)) }]}>
+              {attachment.kind === 'image'
+                ? <Image source={{ uri: url }} style={styles.mediaImage} resizeMode={known ? 'cover' : 'contain'} />
+                : (
+                  <View style={styles.video}>
+                    <Icon name="play-circle-filled" size={56} color={colors.textPrimary} />
+                    <Text style={styles.fileName} numberOfLines={1}>{attachment.originalName}</Text>
+                  </View>
+                )}
+            </Pressable>
+          );
+        }
+        if (attachment.mimeType.startsWith('audio/')) return <AudioAttachment key={attachment.id} url={url} name={attachment.originalName} />;
+        return <FileAttachment key={attachment.id} attachment={attachment} url={url} />;
+      })}
+    </View>
+  );
+}
+
+/** Stickers are drawn as fixed squares, like a large emoji, without the viewer or download (#356). */
+export function Stickers({ stickers, baseUrl }: { stickers: readonly AttachmentMeta[]; baseUrl: string }) {
+  return (
+    <View style={styles.stickers}>
+      {stickers.map(sticker => {
+        const url = resolveAttachmentUrl(sticker.url, baseUrl);
+        return url
+          ? <Image key={sticker.id} source={{ uri: url }} style={styles.sticker} accessibilityLabel={sticker.originalName} />
+          : (
+            <View key={sticker.id} style={[styles.sticker, styles.stickerEvicted]} accessibilityLabel={t('chat.attachmentEvicted')}>
+              <Icon name="hide-source" size={24} color={colors.textMuted} />
+            </View>
+          );
+      })}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  attachments: { gap: spacing.sm, marginTop: spacing.xs },
+  media: { width: '100%', maxWidth: 320, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.bgCard },
+  mediaImage: { width: '100%', height: '100%' },
+  video: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, backgroundColor: colors.bgPanel },
+  file: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.md,
+    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor, maxWidth: 320,
+  },
+  filePressed: { backgroundColor: colors.bgCardHover },
+  fileText: { flex: 1, gap: 2 },
+  fileName: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },
+  fileSize: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
+  evicted: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+  play: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: colors.accentPrimary, alignItems: 'center', justifyContent: 'center' },
+  audioBody: { flex: 1, gap: 4 },
+  track: { height: 4, borderRadius: radius.full, backgroundColor: colors.bgActive, overflow: 'hidden' },
+  trackFill: { height: 4, backgroundColor: colors.accentPrimary },
+  stickers: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
+  sticker: { width: 128, height: 128, borderRadius: radius.md },
+  stickerEvicted: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgCard },
+});

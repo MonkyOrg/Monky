@@ -5,6 +5,7 @@ import { getAvatarUrl } from '../../../utils/avatar';
 import { serverStore } from '../../../stores/serverStore';
 import { t } from '../../../i18n';
 import { LIMITS, Permission } from '@monky/shared';
+import { registeredMemberCount } from '@monky/client-core';
 import type { ServerCommunitySettings } from '../ServerCommunitySettings';
 import { bindVersionCopyButton, renderVersionCopyButton } from '../../VersionCopyButton';
 import logoUrl from '../../../assets/Logo.png';
@@ -16,23 +17,11 @@ import {
 } from '../../../utils/voiceModeInfo';
 
 export class ServerGeneralTab {
-  /**
-   * Registered members, which is what the cap counts (#403).
-   *
-   * The store's known-member map also receives people who joined after login;
-   * the live list alone would count devices rather than registered people.
-   */
-  private getMemberCount(): number {
-    const s = serverStore.serverDetails;
-    if (!s) return 0;
-    return Math.max(serverStore.knownMembers.size, new Set(s.members.map((m) => m.id)).size);
-  }
-
   public renderHtml(community: ServerCommunitySettings | null = null): string {
     const s = serverStore.serverDetails;
     if (!s) return '';
 
-    const memberCount = this.getMemberCount();
+    const memberCount = registeredMemberCount(serverStore);
     const hasLimit = (s.maxUsers ?? LIMITS.MAX_USERS_UNLIMITED) > LIMITS.MAX_USERS_UNLIMITED;
     // The field starts from a sensible number even when the limit is off, so
     // turning the switch on never shows an empty or invalid box.

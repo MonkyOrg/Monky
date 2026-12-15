@@ -3,7 +3,7 @@ import {
 } from '@monky/shared';
 import { appEvents } from './EventBus';
 import type { NetworkClient } from './NetworkClient';
-import { isAboutCurrentCall } from './currentCallEvent';
+import { isAboutCurrentCall } from '@monky/client-core';
 import { currentEventOrigin, emitOutsideRouting } from './sessionRouting';
 import { getVoiceControlModeration, toggleAudioDeafen, toggleMicrophoneMute } from './voiceControls';
 import { voiceStore } from '../stores/voiceStore';

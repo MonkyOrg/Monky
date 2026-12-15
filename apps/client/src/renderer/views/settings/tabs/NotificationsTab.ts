@@ -4,7 +4,7 @@ import { sessionManager } from '../../../core/SessionManager';
 import { soundEffects, getSoundLabels, isSoundEffectType, SOUND_EFFECT_TYPES } from '../../../core/SoundEffects';
 import { appEvents } from '../../../core/EventBus';
 import { serverSoundPack } from '../../../core/serverSoundPack';
-import type { ServerSoundPackMode } from '../../../core/serverSoundPackSources';
+import type { ServerSoundPackMode } from '@monky/client-core';
 import { t } from '../../../i18n';
 import { escapeHtml } from '../../../utils/html';
 import { pictureOption, showFieldPicture } from '../../../utils/serverPicture';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isVoiceActive, speechLevel, vadSensitivity, voiceActivityLevel } from '../src/renderer/audio/voiceActivity';
-import { microphoneConstraints } from '../src/renderer/utils/audioPreferences';
+import { microphoneConstraints } from '@monky/client-core';
 
 /** A 128-bin snapshot (fftSize 256) with `speech` in the speech band, one `peak` bin and loud bins above it. */
 function snapshot(speech: number, peak: number): Uint8Array {

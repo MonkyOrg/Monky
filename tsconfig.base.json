@@ -18,6 +18,7 @@
     "paths": {
       "@monky/shared": ["packages/shared/dist/index.d.ts"],
       "@monky/dm": ["packages/dm/dist/index.d.ts"],
+      "@monky/client-core": ["packages/client-core/dist/index.d.ts"],
       "@monky/server": ["apps/server/dist/index.d.ts"]
     }
   }

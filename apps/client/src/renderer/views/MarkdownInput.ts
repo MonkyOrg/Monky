@@ -5,7 +5,7 @@ import { markdown, markdownKeymap } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
 import { Strikethrough } from '@lezer/markdown';
 import { markdownMessageClipboard, setMessageClipboardData, writeMessageClipboard } from '../utils/messageClipboard';
-import { findAutomaticLinks } from '../utils/markdown';
+import { findAutomaticLinks } from '@monky/client-core';
 import { bindCodeComposer, renderCodeComposer, type CodeComposerValue } from './CodeComposer';
 import { showAlert } from './Dialog';
 import { t } from '../i18n';

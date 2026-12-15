@@ -11,7 +11,6 @@ import { t, type TranslationKey } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
 import { reportError } from '../utils/feedback';
-import { canManageIdentityBans } from '../utils/identityBan';
 import { selectChoiceCard } from '../utils/formControls';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { getAvatarUrl } from '../utils/avatar';
@@ -35,7 +34,10 @@ import { SettingsSectionNavigation } from './settings/SettingsSectionNavigation'
 import { renderSettingsTabButtons, renderSettingsTabLabel, selectSettingsTab, type SettingsTabEntry } from './settings/settingsLayout';
 import { ServerSettingsOperations, type ServerSettingsFailure } from './serverSettings/ServerSettingsOperations';
 import type { ServerSettingsContext } from './serverSettings/ServerSettingsContext';
-import { serverSettingsValidationError } from './serverSettings/serverSettingsValidation';
+import {
+  megabytesToBytes, memberLimitPatch, memberLimitValue, messageLengthPatch, serverSettingsTabVisible, serverSettingsValidationError,
+  settingsConfirmation, storageLimitsMb,
+} from '@monky/client-core';
 import './serverSettings/serverSettingsImmediate.css';
 
 interface FieldBinding {
@@ -203,11 +205,9 @@ export class ServerSettingsModal {
       button.addEventListener('click', () => this.switchTab(button.dataset.tab ?? 'general'), options);
     });
     const details = () => context.store.serverDetails;
-    const messageLimitPatch = (): ServerUpdateSettingsPayload => {
-      const value = Number(root.querySelector<HTMLInputElement>('#input-message-limit')?.value);
-      return { maxMessageLength: root.querySelector<HTMLInputElement>('#toggle-message-limit')?.checked
-        ? value >= 1 ? value : Number.NaN : 0 };
-    };
+    const messageLimitPatch = (): ServerUpdateSettingsPayload => messageLengthPatch(
+      !!root.querySelector<HTMLInputElement>('#toggle-message-limit')?.checked,
+      root.querySelector<HTMLInputElement>('#input-message-limit')?.value ?? '');
     this.bindSetting('#toggle-message-limit', 'messageLength', 'serverSettings.messageLimit',
       () => String((details()?.maxMessageLength ?? LIMITS.MAX_MESSAGE_LENGTH) > 0), messageLimitPatch);
     this.bindSetting('#input-message-limit', 'messageLength', 'serverSettings.messageLimit',
@@ -216,23 +216,19 @@ export class ServerSettingsModal {
       () => details()?.name ?? '', (value) => ({ name: value.trim() }));
     this.securityTab.attach(root, context,
       (password) => this.applyPatch('password', t('serverSettings.passwordSection'), { password }), this.domEvents.signal);
-    const memberPatch = (): ServerUpdateSettingsPayload => {
-      const limited = root.querySelector<HTMLInputElement>('#checkbox-limit-members')?.checked;
-      const value = Number(root.querySelector<HTMLInputElement>('#input-max-users')?.value);
-      return { maxUsers: limited ? (value >= 1 ? value : Number.NaN) : LIMITS.MAX_USERS_UNLIMITED };
-    };
+    const memberPatch = (): ServerUpdateSettingsPayload => memberLimitPatch(
+      !!root.querySelector<HTMLInputElement>('#checkbox-limit-members')?.checked,
+      root.querySelector<HTMLInputElement>('#input-max-users')?.value ?? '');
     this.bindSetting('#checkbox-limit-members', 'maxUsers', 'serverSettings.memberLimitLabel',
       () => String((details()?.maxUsers ?? 0) > 0), memberPatch);
     this.bindSetting('#input-max-users', 'maxUsers', 'serverSettings.memberLimitLabel',
-      () => String((details()?.maxUsers ?? 0) > 0 ? details()?.maxUsers : Math.max(
-        context.store.knownMembers.size, LIMITS.MAX_USERS_DEFAULT,
-      )), memberPatch);
+      () => String(memberLimitValue(context.store)), memberPatch);
     this.bindSetting('#input-attach-file-mb', 'fileLimit', 'serverSettings.limitPerFile',
-      () => String((details()?.attachmentStorage?.maxFileBytes ?? LIMITS.MAX_ATTACHMENT_FILE_SIZE_DEFAULT) / (1024 * 1024)),
-      (value) => ({ maxAttachmentFileBytes: Math.round(Number(value) * 1024 * 1024) }));
+      () => String(storageLimitsMb(details()).file),
+      (value) => ({ maxAttachmentFileBytes: megabytesToBytes(value) }));
     this.bindSetting('#input-attach-total-mb', 'storageLimit', 'serverSettings.limitTotal',
-      () => String((details()?.attachmentStorage?.maxTotalBytes ?? LIMITS.MAX_ATTACHMENT_STORAGE_TOTAL_DEFAULT) / (1024 * 1024)),
-      (value) => ({ maxAttachmentStorageBytes: Math.round(Number(value) * 1024 * 1024) }));
+      () => String(storageLimitsMb(details()).total),
+      (value) => ({ maxAttachmentStorageBytes: megabytesToBytes(value) }));
     this.bindSetting('#checkbox-allow-soundboard', 'soundboard', 'serverSettings.allowSoundboard',
       () => String(details()?.allowSoundboard !== false), (value) => ({ allowSoundboard: value === 'true' }));
     this.bindSetting('#checkbox-recent-sounds', 'recentSounds', 'serverSettings.recentSounds',
@@ -364,32 +360,11 @@ export class ServerSettingsModal {
       if (!persisted) throw new Error(t('serverSettings.sessionChanged'));
       const error = serverSettingsValidationError(patch, persisted, context.store.knownMembers.size);
       if (error) throw new Error(t(error));
-      if (patch.voiceMode === 'p2p' && persisted.voiceMode === 'sfu') {
+      const question = settingsConfirmation(patch, context.store);
+      if (question) {
         const confirmed = await showConfirm({
-          title: t('serverSettings.voiceModeDisconnectTitle'),
-          message: t('serverSettings.voiceModeDisconnectMessage'),
-          confirmLabel: t('serverSettings.voiceModeDisconnectConfirm'),
-          cancelLabel: t('common.cancel'), variant: 'warning',
-        });
-        if (!confirmed) return false;
-      }
-      // Turning the AFK channel off deletes the room and drops whoever is in it.
-      if (patch.afkChannelEnabled === false && afkChannelIdOf(persisted)) {
-        const confirmed = await showConfirm({
-          title: t('serverSettings.afkDisableTitle'),
-          message: t('serverSettings.afkDisableMessage', { name: afkChannelName() }),
-          confirmLabel: t('serverSettings.afkDisableConfirm'),
-          cancelLabel: t('common.cancel'), variant: 'danger',
-        });
-        if (!confirmed) return false;
-      }
-      // Removing the password lets anyone with the address in.
-      if (patch.password === null && persisted.hasPassword) {
-        const confirmed = await showConfirm({
-          title: t('serverSettings.removePasswordTitle'),
-          message: t('serverSettings.removePasswordMessage'),
-          confirmLabel: t('serverSettings.removePassword'),
-          cancelLabel: t('common.cancel'), variant: 'danger',
+          title: t(question.title), message: t(question.message, question.params),
+          confirmLabel: t(question.confirm), cancelLabel: t('common.cancel'), variant: question.variant,
         });
         if (!confirmed) return false;
       }
@@ -440,11 +415,9 @@ export class ServerSettingsModal {
     if (recentSounds) recentSounds.disabled = pending || !allowSoundboard;
     const recentLimit = root.querySelector<HTMLInputElement>('#input-recent-sounds-limit');
     if (recentLimit) recentLimit.disabled = pending || !allowSoundboard || !recentSounds?.checked;
-    for (const [tab, permission] of [['members', Permission.MANAGE_ROLES], ['roles', Permission.MANAGE_ROLES], ['bots', Permission.MANAGE_BOTS]] as const) {
+    for (const tab of ['members', 'roles', 'bots'] as const) {
       const button = root.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`);
-      if (button) button.hidden = !store.hasPermission(permission)
-        && !(tab === 'roles' && store.hasPermission(Permission.MANAGE_SERVER))
-        && !(tab === 'members' && canManageIdentityBans(store));
+      if (button) button.hidden = !serverSettingsTabVisible(store, tab);
       if (button?.hidden && this.activeTab === tab) this.switchTab('general');
     }
     if (this.invalidated || !context.isCurrent()) {

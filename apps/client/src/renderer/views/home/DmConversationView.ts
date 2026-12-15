@@ -8,6 +8,7 @@ import {
   type DmPeerView,
   type MessageReply,
 } from '@monky/shared';
+import { dmFailureMessage } from '@monky/client-core';
 import { getLanguage, t, tCount } from '../../i18n';
 import { dmStore, type DmComposerDraft, type DmConversationState } from '../../stores/dmStore';
 import { ownAvatarSource } from '../../core/profileSync';
@@ -16,7 +17,7 @@ import { formatBytes, fileIconName } from '../../utils/attachment';
 import { getAvatarUrl } from '../../utils/avatar';
 import { openFileInputPicker } from '../../utils/buttonLoading';
 import { escapeHtml, html, htmlElement, trustedHtml, type SafeHtml } from '../../utils/html';
-import { renderMarkdown } from '../../utils/markdown';
+import { renderMarkdown } from '@monky/client-core';
 import type { MessageClipboardContent } from '../../utils/messageClipboard';
 import { formatMessageClock, formatMessageTime, renderReplyPreview } from '../../utils/messageReply';
 import { setSurfaceVisible } from '../../utils/surfaceVisibility';
@@ -33,10 +34,9 @@ import { bindCodeBlockCopyButtons, MessageCopy, messageClipboardContent } from '
 import { bindMessageLinks, mountServerInviteCards } from '../ServerInviteCard';
 import type { MarkdownInput } from '../MarkdownInput';
 import '../MarkdownInput';
-import { dmFailureMessage } from './dmErrors';
 import { MessageSelection, type MessageSelectionAction } from '../MessageSelection';
 import { forwardDestinations, openForwardModal } from '../ForwardMessagesModal';
-import type { ForwardItem } from '../../core/MessageForwarder';
+import type { ForwardItem } from '@monky/client-core';
 import { downloadFilesWithChoice, type DownloadableFile } from '../../utils/fileDownloads';
 import { archiveDate, renderForwardedBadge } from '../../utils/messageForward';
 import { AttachmentTray, listFileNames } from '../chat/AttachmentTray';

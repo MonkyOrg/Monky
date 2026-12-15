@@ -1,8 +1,8 @@
 import { Permission } from '@monky/shared';
+import { canBanIdentity, canManageAdmins, manageableRoles } from '@monky/client-core';
 import { t } from '../../i18n';
 import { ContextMenu, type ContextMenuEntry } from '../ContextMenu';
-import { canManageAdmins, kickMember } from '../memberActions';
-import { canBanIdentity } from '../../utils/identityBan';
+import { kickMember } from '../memberActions';
 import { trustedHtml } from '../../utils/html';
 import { renderRoleOption } from '../../utils/roleOption';
 import { openIdentityBanDialog } from '../IdentityBanDialog';
@@ -50,8 +50,7 @@ export class ServerMemberMenu {
       });
     }
     if (store.hasPermission(Permission.MANAGE_ROLES)) {
-      const roles = [...store.roles].filter(role => !role.isDefault && !store.isAdminRole(role))
-        .sort((a, b) => b.position - a.position);
+      const roles = manageableRoles(store);
       if (roles.length) {
         items.push({
           label: t('userMenu.rolesSubmenu'), icon: 'admin_panel_settings',

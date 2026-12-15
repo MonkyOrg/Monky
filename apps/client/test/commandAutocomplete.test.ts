@@ -2,14 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LIMITS, MessageType, ProtocolErrorCode, type SlashCommand } from '@monky/shared';
 import {
-  AUTOCOMPLETE_REQUEST_INTERVAL_MS, CommandAutocomplete, runInCommandLane, type AutocompleteState, type PreparedAutocompleteRequest,
-} from '../src/renderer/utils/commandAutocomplete';
-import { commandValuesFromInputs } from '../src/renderer/utils/botInputs';
+  AUTOCOMPLETE_REQUEST_INTERVAL_MS, CommandAutocomplete, runInCommandLane, commandValuesFromInputs,
+  translateProtocolError, type AutocompleteState, type PreparedAutocompleteRequest,
+} from '@monky/client-core';
 import { createChatStore } from '../src/renderer/stores/chatStore';
 import { EventBus, appEvents } from '../src/renderer/core/EventBus';
 import { createNetworkClient } from '../src/renderer/core/NetworkClient';
 import { renderCompactCommand } from '../src/renderer/views/commandComposer';
-import { translateProtocolError } from '../src/renderer/i18n/protocolErrors';
 
 const flush = async () => { for (let count = 0; count < 6; count++) await Promise.resolve(); };
 

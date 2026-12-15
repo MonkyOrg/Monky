@@ -11,9 +11,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 const shared = require('@monky/shared');
+const clientCore = require('@monky/client-core');
 const rendererRoot = path.resolve(__dirname, '..', 'src', 'renderer');
 // The controller and its parts under nativeScreen/ run for real; every other renderer module must be modeled.
-const realModules = ['core/webrtc/NativeScreenController', 'core/webrtc/nativeScreen/', 'core/webrtc/browserScreenCodecs', 'utils/qualityProfileLimits', 'utils/inlineVideo'];
+const realModules = ['core/webrtc/NativeScreenController', 'core/webrtc/nativeScreen/', 'core/webrtc/browserScreenDecoding', 'utils/qualityProfileLimits', 'utils/inlineVideo'];
 const compiledModules = new Map();
 function compileRendererModule(filename) {
   let run = compiledModules.get(filename);
@@ -199,7 +200,8 @@ function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false
   let visibleContext = context;
   const dependencies = {
     '@monky/shared': shared,
-    'core/webrtc/BrowserScreenSubscription': { BrowserScreenSubscription: class {
+    // The core runs for real, but for the browser receiver, which these scenarios model.
+    '@monky/client-core': { ...clientCore, BrowserScreenSubscription: class {
       starts = 0;
       closes = 0;
       constructor(options) {

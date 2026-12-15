@@ -4,8 +4,7 @@ import {
   DEFAULT_CUSTOM_PROFILE, QUALITY_PRESETS, type DesktopSource, type NativeScreenCapabilities, type NativeScreenCaptureKind,
   type QualityPresetType,
 } from '@monky/shared';
-import { applyMediaEncodingPolicy, getMediaEncodingPolicy } from '../src/renderer/core/webrtc/mediaEncodingPolicy';
-import { updateRtpSenderParameters } from '../src/renderer/core/webrtc/rtpSenderParameters';
+import { applyMediaEncodingPolicy, getMediaEncodingPolicy, updateRtpSenderParameters } from '@monky/client-core';
 import {
   canCaptureNatively, captureUnavailableMessage, carriesSystemAudio, planAudio, planAudioHandoff, sourceMatchesTab,
   supportsCaptureKind, supportsTab,

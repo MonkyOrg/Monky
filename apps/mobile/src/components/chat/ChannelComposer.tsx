@@ -1,0 +1,372 @@
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { MessageType, Permission, type ChatMessage, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
+import {
+  applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText,
+  parseTypedCommand, queueChatMessage, replyPreviewText, resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
+} from '@monky/client-core';
+import { useAttachmentTray, type PickedFile } from '../../app/attachmentTray';
+import { botLocaleFor } from '../../app/bots';
+import { selectCommand } from '../../app/commandInvocation';
+import type { MobileSession } from '../../app/monky';
+import { useBus } from '../../app/useBus';
+import { getLanguage, t } from '../../i18n';
+import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { composerPill } from './composerPill';
+import { EmojiPicker } from '../EmojiPicker';
+import { reportError } from '../feedback';
+import { Sheet, SheetAction } from '../Sheet';
+import { Avatar, Icon, StatusDot } from '../ui';
+import { CommandComposer } from './CommandComposer';
+import { CommandPicker } from './CommandPicker';
+
+export interface ComposerHandle {
+  /** Quotes `message` in the next message: one quote per block where the server has blocks. */
+  startReply(message: ChatMessage): void;
+  startEdit(message: ChatMessage): void;
+}
+
+/**
+ * A channel's composer, with what the desktop's has: replies, editing, @-mentions, emoji, files, photos,
+ * camera and polls. Sending follows the same composition rule (`composeChatMessage`).
+ */
+export function ChannelComposer({ session, channelId, channelName, onCreatePoll, onConfigureBot, bottomInset, ref }: {
+  session: MobileSession;
+  channelId: string;
+  channelName: string;
+  onCreatePoll: () => void;
+  /** Opens a bot's settings, from the commands list of a bot that offers none. */
+  onConfigureBot: (botId: string) => void;
+  bottomInset: number;
+  ref?: Ref<ComposerHandle>;
+}) {
+  const { client, stores: { server, chat } } = session;
+  useBus(session.bus, ['chat.message_edit_updated', 'server.updated', 'server.roles_updated', 'chat.command_draft_updated',
+    'chat.commands_updated']);
+  /** Typed text that names several bots' commands: the list asks which one. */
+  const [ambiguous, setAmbiguous] = useState<SlashCommand[] | null>(null);
+  const [text, setText] = useState(() => chat.getDraft(channelId));
+  const [selection, setSelection] = useState({ start: 0, end: 0 });
+  /** A caret the app moved (after a mention or emoji); the input's own moves are only read, never forced. */
+  const [forced, setForced] = useState<{ start: number; end: number } | undefined>(undefined);
+  const [, setVersion] = useState(0);
+  const [emoji, setEmoji] = useState(false);
+  const [attachMenu, setAttachMenu] = useState(false);
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  const tray = useAttachmentTray(session, channelId);
+  const edit = chat.getMessageEdit(channelId);
+  const connected = client.getStatus() === 'CONNECTED';
+  const blocker = connected ? channelSendBlocker(server, channelId) : t('server.offline');
+  const canSend = !blocker;
+  const canAttach = canSend && server.hasPermission(Permission.ATTACH_FILES, channelId);
+  const features = server.serverDetails?.protocol?.features ?? [];
+  const blocks = chat.getBlockDraft(channelId);
+  const reply = chat.getReplyDraft(channelId);
+  const shown = edit ? edit.content : text;
+
+  useEffect(() => () => { chat.setDraft(channelId, text); }, [chat, channelId, text]);
+
+  useImperativeHandle(ref, () => ({
+    startReply(message) {
+      if (edit || !canSend || message.deletedAt || message.isSystem || message.isEphemeral || chat.getOutgoing(message.id)) return;
+      if (features.includes('chat-blocks')) {
+        chat.setBlockDraft(channelId, [...chat.getBlockDraft(channelId), { type: 'reply', messageId: message.id, reply: chat.messageReply(message) }]);
+      } else chat.setReplyDraft(channelId, message);
+      setVersion(value => value + 1);
+      input.current?.focus();
+    },
+    startEdit(message) {
+      const previous = chat.getMessageEdit(channelId);
+      if (previous) {
+        if (previous.message.id !== message.id && !previous.pending) chat.setMessageEditPending(channelId, previous, false, 'in-progress');
+        reportError(null, t('chat.editInProgress'));
+        return;
+      }
+      chat.setDraft(channelId, text);
+      chat.beginMessageEdit(message);
+      input.current?.focus();
+    },
+  }), [edit, canSend, chat, channelId, features, text]);
+
+  const mention: MentionQuery | null = !edit && selection.start === selection.end ? mentionQueryAt(shown, selection.start) : null;
+  const suggestions: MentionCandidate[] = mention ? mentionCandidates(server, channelId, mention.query, t('chat.everyoneMentionToken')) : [];
+
+  const moveCaret = (caret: number) => {
+    setSelection({ start: caret, end: caret });
+    setForced({ start: caret, end: caret });
+  };
+
+  const change = (value: string) => {
+    if (edit) chat.setMessageEditContent(channelId, value);
+    else setText(value);
+    setAmbiguous(null);
+  };
+
+  const pickCommand = (command: SlashCommand) => {
+    const typed = parseTypedCommand(text, chat.getCommands(), entry => botLocaleFor(session, entry.botId));
+    setAmbiguous(null);
+    if (selectCommand(session, channelId, command, typed.kind === 'command' || typed.kind === 'ambiguous' ? typed.text : '')) {
+      setText('');
+      moveCaret(0);
+    }
+  };
+
+  const pickMention = (candidate: MentionCandidate) => {
+    if (!mention) return;
+    const applied = applyMention(shown, selection.start, mention, candidate);
+    change(applied.text);
+    moveCaret(applied.caret);
+  };
+
+  const insert = (value: string) => {
+    const at = Math.min(selection.start, shown.length);
+    change(`${shown.slice(0, at)}${value}${shown.slice(selection.end)}`);
+    moveCaret(at + value.length);
+  };
+
+  const removeBlock = (index: number) => {
+    chat.setBlockDraft(channelId, blocks.filter((_, at) => at !== index));
+    setVersion(value => value + 1);
+  };
+
+  const cancelReply = () => {
+    chat.setReplyDraft(channelId);
+    setVersion(value => value + 1);
+  };
+
+  const cancelEdit = () => {
+    if (edit && !edit.pending) chat.finishMessageEdit(channelId, edit);
+  };
+
+  const send = async () => {
+    if (edit) {
+      const result = await saveMessageEdit({ client, server, chat }, channelId);
+      if (result.kind === 'denied') reportError(null, result.reason);
+      else if (result.kind === 'refused') reportError(null, messageEditErrorText(result.error, server));
+      return;
+    }
+    if (!canSend) return;
+    // A message that starts with a command's name runs the command instead; nothing goes to the chat.
+    const typed = parseTypedCommand(blocks.length ? '' : text, chat.getCommands(), command => botLocaleFor(session, command.botId));
+    if (typed.kind !== 'chat') {
+      const denied = commandDeniedReason(server, channelId);
+      if (denied) reportError(null, denied);
+      else if (typed.kind === 'command') pickCommand(typed.command);
+      else if (typed.kind === 'ambiguous') {
+        setAmbiguous(typed.commands);
+        reportError(null, t('botChat.commandAmbiguous'));
+      } else reportError(null, t('botChat.commandUnavailable'));
+      return;
+    }
+    if (tray.uploading) return;
+    const outcome = composeChatMessage({ channelId, typed: text, blockDraft: blocks, reply, attachments: tray.uploaded, server });
+    if (outcome.kind === 'empty') return;
+    if (outcome.kind === 'refused') {
+      reportError(null, outcome.error);
+      return;
+    }
+    try {
+      if (outcome.payload.clientMessageId) queueChatMessage({ client, server, chat }, outcome.payload, outcome.preview);
+      else if (outcome.payload.blocks) await client.sendRequest<ChatMessage>(MessageType.CHAT_SEND, outcome.payload);
+      else client.send(MessageType.CHAT_SEND, outcome.payload);
+    } catch (error) {
+      reportError(error, t('chat.deliveryFailed'));
+      return;
+    }
+    chat.setBlockDraft(channelId, []);
+    chat.setReplyDraft(channelId);
+    chat.clearDraft(channelId);
+    tray.clear();
+    setText('');
+    moveCaret(0);
+  };
+
+  const pickFiles = async () => {
+    setAttachMenu(false);
+    const picked = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true });
+    if (!picked.canceled) void tray.add(picked.assets.map((asset): PickedFile => ({ uri: asset.uri, name: asset.name, size: asset.size })));
+  };
+
+  const pickMedia = async (camera: boolean) => {
+    setAttachMenu(false);
+    const permission = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      reportError(null, t(camera ? 'media.cameraDenied' : 'media.photosDenied'));
+      return;
+    }
+    const options: ImagePicker.ImagePickerOptions = { mediaTypes: camera ? ['images'] : ['images', 'videos'], quality: 0.9, allowsMultipleSelection: !camera };
+    const picked = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+    if (picked.canceled) return;
+    void tray.add(picked.assets.map((asset, index): PickedFile => ({
+      uri: asset.uri,
+      name: asset.fileName ?? `${asset.type === 'video' ? 'video' : 'foto'}-${Date.now()}-${index}.${asset.type === 'video' ? 'mp4' : 'jpg'}`,
+      size: asset.fileSize,
+    })));
+  };
+
+  if (!canSend) {
+    return (
+      <View style={[styles.composer, { paddingBottom: bottomInset }]}>
+        <Text style={styles.readOnly}>{blocker}</Text>
+      </View>
+    );
+  }
+  if (!edit && chat.getCommandDraft(channelId)) return <CommandComposer session={session} channelId={channelId} bottomInset={bottomInset} />;
+  // A "/" at the very start, then the command's name so far, opens the bots' commands.
+  const commandQuery = !edit && !blocks.length ? /^\/([a-z0-9_-]*)$/i.exec(shown.slice(0, selection.start))?.[1]?.toLowerCase() : undefined;
+
+  const quotes = blocks.flatMap((block, index): Array<{ index: number; block: Extract<ResolvedMessageBlock, { type: 'reply' }> }> =>
+    block.type === 'reply' ? [{ index, block }] : []);
+  const canSendNow = !!(shown.trim() || tray.uploaded.length || quotes.length) && !tray.uploading && !edit?.pending;
+
+  return (
+    <View style={[styles.composer, { paddingBottom: bottomInset }]}>
+      {commandQuery !== undefined || ambiguous ? (
+        <CommandPicker session={session} channelId={channelId} query={commandQuery ?? ''} only={ambiguous ?? undefined}
+          onPick={pickCommand} onConfigureBot={onConfigureBot} />
+      ) : null}
+      {suggestions.length ? (
+        <ScrollView style={styles.suggestions} keyboardShouldPersistTaps="always">
+          {suggestions.map(candidate => (
+            <Pressable key={candidate.kind === 'user' ? candidate.user.id : candidate.token} accessibilityRole="button"
+              accessibilityLabel={candidate.kind === 'user' ? candidate.user.nickname : `@${candidate.token}`}
+              onPress={() => pickMention(candidate)} style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}>
+              {candidate.kind === 'user' ? (
+                <>
+                  <Avatar name={candidate.user.nickname} uri={resolveImageUrl(candidate.user.avatarUrl, client.getHttpBaseUrl())} size={24} />
+                  <Text style={styles.suggestionName} numberOfLines={1}>{candidate.user.nickname}</Text>
+                  <StatusDot tone={candidate.user.status === 'DISCONNECTED' ? 'offline' : 'online'} />
+                </>
+              ) : (
+                <>
+                  <Icon name="campaign" size={20} color={colors.accentPrimary} />
+                  <Text style={styles.suggestionName}>@{candidate.token}</Text>
+                  <Text style={styles.suggestionHint} numberOfLines={1}>{t('chat.everyoneMentionHint')}</Text>
+                </>
+              )}
+            </Pressable>
+          ))}
+        </ScrollView>
+      ) : null}
+      {edit ? (
+        <Banner icon="edit" title={t('chat.editingMessage')} onCancel={cancelEdit} cancelLabel={t('common.cancel')} busy={edit.pending} />
+      ) : null}
+      {!edit && reply ? (
+        <Banner icon="reply" title={t('chat.replyingTo', { user: reply.userNickname })} detail={replyPreviewText(reply, getLanguage())}
+          onCancel={cancelReply} cancelLabel={t('chat.cancelReply')} />
+      ) : null}
+      {!edit ? quotes.map(({ index, block }) => (
+        <Banner key={`${block.messageId}-${index}`} icon="reply" title={t('chat.replyingTo', { user: block.reply.userNickname })}
+          detail={replyPreviewText(block.reply, getLanguage())} onCancel={() => removeBlock(index)} cancelLabel={t('chat.cancelReply')} />
+      )) : null}
+      {!edit && blocks.some(block => block.type !== 'reply') ? (
+        <Text style={styles.blocksNote}>{t('chat.composerBlocksKept', { count: blocks.filter(block => block.type !== 'reply').length })}</Text>
+      ) : null}
+      {!edit && tray.items.length ? (
+        <ScrollView horizontal contentContainerStyle={styles.tray} keyboardShouldPersistTaps="always">
+          {tray.items.map(item => (
+            <View key={item.key} style={styles.chip}>
+              {item.meta ? <Icon name="check-circle" size={16} color={colors.success} />
+                : <Text style={styles.chipProgress}>{Math.round(item.progress * 100)}%</Text>}
+              <Text style={styles.chipName} numberOfLines={1}>{item.name}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('dm.removeFile', { name: item.name })} onPress={() => tray.remove(item.key)} hitSlop={8}>
+                <Icon name="close" size={16} />
+              </Pressable>
+            </View>
+          ))}
+        </ScrollView>
+      ) : null}
+      <View style={styles.row}>
+        {!edit ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('chat.attach')} onPress={() => setAttachMenu(true)}
+            style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+            <Icon name="add" size={24} color={colors.textSecondary} />
+          </Pressable>
+        ) : null}
+        <TextInput
+          ref={input}
+          style={styles.input}
+          value={shown}
+          onChangeText={change}
+          selection={forced}
+          onSelectionChange={event => {
+            setSelection(event.nativeEvent.selection);
+            setForced(undefined);
+          }}
+          placeholder={t('chat.compactInputPlaceholder')}
+          placeholderTextColor={colors.textMuted}
+          selectionColor={colors.accentPrimary}
+          multiline
+          editable={!edit?.pending}
+          accessibilityLabel={edit ? t('chat.editingMessage') : t('chat.placeholder', { channel: channelName })}
+        />
+        <Pressable accessibilityRole="button" accessibilityLabel={t('chat.emojiAction')} onPress={() => setEmoji(true)}
+          style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+          <Icon name="mood" size={24} color={colors.textSecondary} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={edit ? t('common.save') : t('chat.send')}
+          accessibilityState={{ disabled: !canSendNow, busy: edit?.pending }} disabled={!canSendNow} onPress={() => void send()}
+          style={({ pressed }) => [styles.send, !canSendNow && styles.disabled, pressed && styles.sendPressed]}>
+          {edit?.pending ? <ActivityIndicator color={colors.textPrimary} /> : <Icon name={edit ? 'check' : 'send'} size={20} color={colors.textPrimary} />}
+        </Pressable>
+      </View>
+      <EmojiPicker visible={emoji} title={t('chat.emojiAction')} onClose={() => setEmoji(false)} onPick={value => { insert(value); setEmoji(false); }} />
+      <Sheet visible={attachMenu} onClose={() => setAttachMenu(false)} title={t('chat.attach')}>
+        <SheetAction icon="photo-library" label={t('chat.attachGallery')} onPress={() => void pickMedia(false)}
+          disabledReason={canAttach ? undefined : t('chat.attachDenied')} />
+        <SheetAction icon="photo-camera" label={t('chat.attachCamera')} onPress={() => void pickMedia(true)}
+          disabledReason={canAttach ? undefined : t('chat.attachDenied')} />
+        <SheetAction icon="attach-file" label={t('chat.attachFile')} onPress={() => void pickFiles()}
+          disabledReason={canAttach ? undefined : t('chat.attachDenied')} />
+        <SheetAction icon="poll" label={t('poll.create')} onPress={() => { setAttachMenu(false); onCreatePoll(); }}
+          disabledReason={features.includes('native-polls') ? undefined : t('chat.featureUpdateRequired')} />
+      </Sheet>
+    </View>
+  );
+}
+
+function Banner({ icon, title, detail, onCancel, cancelLabel, busy = false }: {
+  icon: 'edit' | 'reply'; title: string; detail?: string; onCancel: () => void; cancelLabel: string; busy?: boolean;
+}) {
+  return (
+    <View style={styles.banner}>
+      <Icon name={icon} size={18} color={colors.accentPrimary} />
+      <View style={styles.bannerText}>
+        <Text style={styles.bannerTitle} numberOfLines={1}>{title}</Text>
+        {detail ? <Text style={styles.bannerDetail} numberOfLines={1}>{detail}</Text> : null}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={cancelLabel} disabled={busy} onPress={onCancel} hitSlop={8}>
+        <Icon name="close" size={20} />
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  ...composerPill,
+  pressed: { backgroundColor: colors.bgCardHover },
+  sendPressed: { backgroundColor: colors.accentActive },
+  disabled: { opacity: 0.4 },
+  readOnly: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textMuted, paddingVertical: spacing.md, textAlign: 'center' },
+  banner: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
+    borderRadius: radius.md, backgroundColor: translucent(colors.accentPrimary, 15),
+  },
+  bannerText: { flex: 1 },
+  bannerTitle: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textPrimary },
+  bannerDetail: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
+  blocksNote: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
+  tray: { gap: spacing.xs },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.xs, maxWidth: 220, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
+    borderRadius: radius.full, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
+  },
+  chipProgress: { fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.accentPrimary },
+  chipName: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textPrimary },
+  suggestions: { maxHeight: 220, borderRadius: radius.md, backgroundColor: colors.bgPanel, borderWidth: 1, borderColor: colors.borderColor },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md },
+  suggestionName: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
+  suggestionHint: { flex: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+});

@@ -1,5 +1,5 @@
 ---
-description: "Baixe a versão mais recente do Monky para Windows ou macOS, escolha o arquivo certo e veja como instalar e atualizar."
+description: "Baixe a versão mais recente do Monky para Windows, macOS, Android ou iPhone, escolha o arquivo certo e veja como instalar e atualizar."
 title: Download
 ---
 
@@ -16,6 +16,8 @@ Os botões abaixo apontam direto para os arquivos da última release — não é
 | Windows 10/11 (x64) | `Monky-<versão>-win-x64-setup.exe` | Instalador — permite escolher a pasta |
 | Windows 10/11 (x64) | `Monky-<versão>-win-x64-portable.exe` | Não instala nada, é só executar |
 | macOS (Intel / Apple Silicon) | `Monky-<versão>-mac-<arch>.dmg` | Escolha `x64` (Intel) ou `arm64` (M1/M2/M3+) |
+| Android 7.0 ou mais novo | `Monky-<versão>-android.apk` | Instale direto no celular |
+| iPhone e iPad (iOS 16.4 ou mais novo) | `Monky-<versão>-ios.ipa` | Sem assinatura da Apple: veja [iPhone e iPad](#iphone-e-ipad) |
 
 ## Depois de baixar
 
@@ -45,6 +47,24 @@ xattr -dr com.apple.quarantine /Applications/Monky.app
 Tente abrir novamente. Se continuar bloqueado, preserve a mensagem de erro
 e confira a compatibilidade do sistema. Não desative o Gatekeeper globalmente
 nem remova proteções de outras pastas para tentar resolver.
+
+### Android
+
+Abra o `.apk` no celular. Na primeira vez, o Android pede para permitir que o
+navegador (ou o gerenciador de arquivos) instale apps: permita só para ele.
+Uma versão nova instala por cima da anterior e mantém a identidade e as
+configurações.
+
+### iPhone e iPad
+
+O `.ipa` ainda não tem a assinatura da Apple, que só a conta de desenvolvedor
+da Apple dá. Por isso o iPhone não o instala pelo navegador: instale pelo
+computador com o [AltStore](https://altstore.io) ou o
+[Sideloadly](https://sideloadly.io), que assinam o app com o seu Apple ID.
+
+- Com um Apple ID gratuito, essa assinatura vale 7 dias. O AltStore a renova
+  sozinho enquanto o computador está na mesma rede; no Sideloadly, instale de novo.
+- Ainda não dá para instalar pelo TestFlight nem pela App Store.
 
 ## Atualizações
 

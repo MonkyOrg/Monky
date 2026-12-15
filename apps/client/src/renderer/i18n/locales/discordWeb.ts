@@ -1,5 +1,4 @@
 export const discordWebPtBR = {
-  'desktopOnly.feature.discordWeb': 'Discord oficial dentro do Monky',
   'discordWeb.railOpen': 'Abrir o Discord oficial',
   'discordWeb.railHide': 'Voltar ao Monky',
   'discordWeb.regionLabel': 'Discord oficial',
@@ -27,7 +26,6 @@ export const discordWebPtBR = {
 };
 
 export const discordWebEn: Record<keyof typeof discordWebPtBR, string> = {
-  'desktopOnly.feature.discordWeb': 'Official Discord inside Monky',
   'discordWeb.railOpen': 'Open the official Discord',
   'discordWeb.railHide': 'Back to Monky',
   'discordWeb.regionLabel': 'Official Discord',

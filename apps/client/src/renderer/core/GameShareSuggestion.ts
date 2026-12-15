@@ -1,7 +1,7 @@
 import type { UserActivity } from '@monky/shared';
 import { appEvents } from './EventBus';
 import { gamePresence } from './GamePresenceController';
-import { gameSessionKey, shouldSuggestGameShare } from './gameShareEligibility';
+import { gameSessionKey, shouldSuggestGameShare } from '@monky/client-core';
 import { gameShareRequests, type PendingGameShareRequest } from './GameShareRequests';
 import { startGameShare } from './gameShareStart';
 import { stopLocalScreenShares } from './screenShareControls';
@@ -10,7 +10,7 @@ import { voiceStore } from '../stores/voiceStore';
 import { settingsStore } from '../stores/settingsStore';
 import { showErrorToast } from '../views/CopyToast';
 import { showConfirm } from '../views/Dialog';
-import { activityIconSrc } from '../utils/activityIcon';
+import { activityIconSrc } from '@monky/client-core';
 import { setButtonLoading } from '../utils/buttonLoading';
 import { escapeHtml } from '../utils/html';
 import { screenShareFailureMessage } from '../utils/screenShareFailure';

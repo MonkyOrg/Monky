@@ -927,7 +927,7 @@ async function runSettingsNavigationSmoke() {
     import('/views/settings/SettingsSectionNavigation.ts'), import('/views/SettingsModal.ts'),
     import('/views/ServerSettingsModal.ts'), import('/views/EmojiPicker.ts'),
     import('/stores/serverStore.ts'),
-    import('/i18n/index.ts'), import('/emoji/emojiCatalog.ts'),
+    import('/i18n/index.ts'), import('/@id/@monky/client-core'),
   ]);
   let checks = 0;
   const check = (value, message) => { if (!value) throw new Error(message); checks++; };

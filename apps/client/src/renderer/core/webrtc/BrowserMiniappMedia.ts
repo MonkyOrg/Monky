@@ -3,10 +3,11 @@ import {
   nativeScreenSourceSchema, nativeScreenSignalSchema, nativeScreenRpcMethodSchema,
   type BotScreen, type NativeScreenCall, type NativeScreenSignalPayload, type NativeScreenSource, type NativeScreenRpcMethod,
 } from '@monky/shared';
-import { BrowserScreenSubscription } from './BrowserScreenSubscription';
+import { BrowserScreenSubscription, WebScreenPublisher, browserSourceProfile } from '@monky/client-core';
+import { browserDecodesScreen } from './browserScreenDecoding';
 import { createNativeScreenCallConfig, type NativeScreenCallContext } from './nativeScreen/NativeScreenCall';
-import { browserSourceProfile } from '../../platform/web/webScreen/browserScreenProfile';
-import { WebScreenPublisher } from '../../platform/web/webScreen/webScreenPublisher';
+import { declareReceivableSpsOn } from '../../platform/web/webScreen/receivableSps';
+import { runsOnWebKit } from '../../utils/browserEngine';
 import { clientLog } from '../ClientLogService';
 
 declare const MediaStreamTrackProcessor: {
@@ -148,13 +149,12 @@ export class BrowserMiniappMedia {
         shareId: `browser-${screen.instanceId}`, instanceId: screen.instanceId, audio: false, codec: 'h264',
         video: browserSourceProfile({
           width: 1920, height: 1080, fps: 30, maxBitrateKbps: 6000,
-        }, video.getSettings(), 'compatible'),
+        }, video.getSettings(), 'compatible', runsOnWebKit()),
       });
       entry.source = source;
       entry.publisher = new WebScreenPublisher({
-        call: entry.config, source, format: 'compatible', audioBitrateKbps: 128,
-        capture: { sourceId: source.shareId, label: 'Browser', captureKind: 'window', audio: false,
-          video, audioTrack: null, ended: false },
+        call: entry.config, source, format: 'compatible', audioBitrateKbps: 128, declareSps: declareReceivableSpsOn,
+        capture: { video, audioTrack: null, ended: false },
         signal: signal => this.send(entry, signal), rpc: (method, payload) => this.rpc(entry, method, payload),
         onError: error => this.fail(entry, error),
       });
@@ -190,7 +190,7 @@ export class BrowserMiniappMedia {
       if (entry.config.sessionId === screen.hostSessionId) throw new Error('The host cannot subscribe as a viewer.');
       entry.receiver = new BrowserScreenSubscription({
         call: entry.config, publisherSessionId: screen.hostSessionId, source: screen.broadcastSource,
-        quality: 'source', muted: true, send: signal => this.send(entry, signal),
+        quality: 'source', muted: true, send: signal => this.send(entry, signal), decodes: browserDecodesScreen,
         rpc: <T>(method: NativeScreenRpcMethod, payload: Record<string, unknown>) => this.rpc<T>(entry, method, payload),
         onTrack: track => {
           if (entry.retired || !entry.context.isCurrent()) { track.stop(); return; }

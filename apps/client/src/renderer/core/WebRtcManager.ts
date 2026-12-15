@@ -28,11 +28,10 @@ import { voiceStore } from '../stores/voiceStore';
 import { videoService } from './VideoService';
 import { RemoteMediaRouter } from './webrtc/RemoteMediaRouter';
 import { RemoteMediaSink } from './webrtc/RemoteMediaSink';
-import { RemoteVadMonitor } from './webrtc/RemoteVadMonitor';
-import { P2pMeshTransport } from './webrtc/p2p/P2pMeshTransport';
-import { SfuCallSession } from './webrtc/sfu/SfuCallSession';
-import type { VoiceTransport } from './webrtc/VoiceTransport';
-import { VoiceQualityMonitor } from './webrtc/voiceQuality';
+import {
+  P2pMeshTransport, RemoteVadMonitor, SfuCallSession, VoiceQualityMonitor, isOwnOtherDevice, isPeerInCall, type VoiceTransport,
+} from '@monky/client-core';
+import { rendererVoiceEnv } from './webrtc/voiceEnv';
 import { cameraEffectsStore } from '../stores/cameraEffectsStore';
 import { t } from '../i18n';
 import { ScreenShareUserError } from '../utils/screenShareFailure';
@@ -125,6 +124,7 @@ export class WebRtcManager {
       linkConnected: () => this.startCallStats(),
       reconnect: (peerSessionId, initiator) => this.connectToPeer(peerSessionId, initiator),
       removePeer: peerSessionId => this.removePeer(peerSessionId),
+      env: rendererVoiceEnv,
     });
     this.sfu = new SfuCallSession({
       client: () => this.signalClient,
@@ -140,6 +140,14 @@ export class WebRtcManager {
       cameraFailed: (track, error) => this.dropFailedCamera(track, error),
       applyQuality: () => this.applyBitrateConstraints(),
       mediaFlowing: () => this.startCallStats(),
+      voice: {
+        channelId: () => voiceStore.currentVoiceChannelId,
+        permissionMuted: () => voiceStore.permissionMuted,
+        isReconnecting: () => voiceStore.isReconnecting,
+        setReconnecting: reconnecting => voiceStore.setReconnecting(reconnecting),
+        setConnectionHealth: health => voiceStore.setConnectionHealth(health),
+      },
+      env: rendererVoiceEnv,
     });
     this.nativeScreens = new NativeScreenController(
       () => this.nativeScreenContext(), stream => overlayBridgeService.retireScreenStream(stream), this.mediaRouter,
@@ -601,32 +609,14 @@ export class WebRtcManager {
     emitOutsideRouting(() => appEvents.emit('voice.ping_updated', ping));
   }
 
-  /**
-   * Whether this peer is in the very call we are in right now (#466).
-   *
-   * The server relays RTC signals by session id alone, without checking voice
-   * channels, so this is the only place that can tell an offer belonging to our
-   * call apart from one left over from a call that has already moved on.
-   * Requiring a known voice state on our own channel is safe because the join
-   * broadcast always reaches us before any signal from that peer: both travel
-   * the same socket, and the server queues the broadcast while handling the
-   * join, before the peer could even send its first offer.
-   */
+  /** Whether this peer is in the very call we are in right now (#466). */
   private isPeerInOurCall(peerSessionId: string): boolean {
-    const channelId = voiceStore.currentVoiceChannelId;
-    if (!channelId) return false;
-    return this.voiceParticipants.get(peerSessionId)?.voiceState?.channelId === channelId;
+    return isPeerInCall(this.voiceParticipants, voiceStore.currentVoiceChannelId, peerSessionId);
   }
 
-  /**
-   * Another device of our own in the same call. We still link up with it so its
-   * camera works — only the microphone is dropped, since playing it would feed
-   * the speakers of one device into the microphone of the other (#309).
-   */
+  /** Another device of our own in the same call: linked for its camera, its microphone never played (#309). */
   private isOwnOtherDevice(peerSessionId: string): boolean {
-    const myUserId = this.voiceServerStore.currentUser?.id;
-    if (!myUserId || peerSessionId === this.currentSessionId) return false;
-    return this.voiceParticipants.get(peerSessionId)?.user.id === myUserId;
+    return isOwnOtherDevice(this.voiceParticipants, { userId: this.voiceServerStore.currentUser?.id, sessionId: this.currentSessionId }, peerSessionId);
   }
 
   public syncBotVoiceReception(peerSessionId: string): void {

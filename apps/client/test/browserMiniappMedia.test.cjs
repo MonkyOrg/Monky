@@ -125,12 +125,16 @@ function fixture(t, { sessionId = 'host', current = true, ice = [] } = {}) {
     run(module.exports, request => request === '@monky/shared' ? shared : imports(request), module);
     return module.exports;
   };
-  const config = compile(path.join('core', 'webrtc', 'nativeScreen', 'NativeScreenCall.ts'), () => ({}));
+  const config = compile(path.join('core', 'webrtc', 'nativeScreen', 'NativeScreenCall.ts'),
+    request => request === '@monky/client-core' ? require('@monky/client-core') : {});
   const { BrowserMiniappMedia } = compile(path.join('core', 'webrtc', 'BrowserMiniappMedia.ts'), request => {
-    if (request === './BrowserScreenSubscription') return { BrowserScreenSubscription: Receiver };
+    if (request === '@monky/client-core') {
+      return { BrowserScreenSubscription: Receiver, WebScreenPublisher: Publisher, browserSourceProfile: value => value };
+    }
+    if (request === './browserScreenDecoding') return { browserDecodesScreen: async () => true };
     if (request === './nativeScreen/NativeScreenCall') return config;
-    if (request.endsWith('browserScreenProfile')) return { browserSourceProfile: value => value };
-    if (request.endsWith('webScreenPublisher')) return { WebScreenPublisher: Publisher };
+    if (request.endsWith('receivableSps')) return { declareReceivableSpsOn: () => null };
+    if (request.endsWith('browserEngine')) return { runsOnWebKit: () => false };
     if (request === '../ClientLogService') return { clientLog: { logError: (...args) => logs.push(args) } };
     throw new Error(`Unexpected import: ${request}`);
   });

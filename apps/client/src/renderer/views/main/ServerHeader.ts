@@ -2,7 +2,7 @@ import { Permission, type ServerDetails } from '@monky/shared';
 import { appEvents } from '../../core/EventBus';
 import { sessionManager } from '../../core/SessionManager';
 import { isForegroundEvent } from '../../core/sessionRouting';
-import { canOpenServerAudit } from '../../core/ServerAuditSource';
+import { canOpenServerAudit, canOpenServerSettings, showsRecentSounds } from '@monky/client-core';
 import { serverStore } from '../../stores/serverStore';
 import { html, type SafeHtml } from '../../utils/html';
 import { getAvatarUrl } from '../../utils/avatar';
@@ -69,14 +69,11 @@ export class ServerHeader {
     const store = session?.serverStore ?? serverStore;
     const connected = session?.client.getStatus() === 'CONNECTED';
     const user = session?.serverStore.currentUser;
-    show('btn-server-settings', store.hasPermission(Permission.MANAGE_SERVER)
-      || store.hasPermission(Permission.MANAGE_ROLES) || store.hasPermission(Permission.MANAGE_BOTS)
-      || store.hasPermission(Permission.MANAGE_EVENTS));
+    show('btn-server-settings', canOpenServerSettings(store));
     show('btn-server-monitor', !!(connected && user && !user.isBot
       && session.serverStore.hasPermission(Permission.VIEW_SERVER_MONITOR)));
     show('btn-server-audit', !!session && canOpenServerAudit(session.serverStore, connected));
-    show('btn-recent-sounds', !!store.serverDetails?.recentSoundCacheEnabled
-      && !!store.serverDetails.protocol?.features.includes('recent-sounds'));
+    show('btn-recent-sounds', showsRecentSounds(store.serverDetails));
     show('btn-server-notifications', !!store.serverDetails?.id);
     show('btn-invite-friends', true);
   }

@@ -8,7 +8,7 @@ import speexWorkletUrl from '@sapphi-red/web-noise-suppressor/speexWorklet.js?ur
 import speexWasmUrl from '@sapphi-red/web-noise-suppressor/speex.wasm?url';
 import gtcrnWorkletUrl from '@sapphi-red/web-noise-suppressor/gtcrnWorklet.js?url';
 import gtcrnWasmUrl from '@sapphi-red/web-noise-suppressor/gtcrn.wasm?url';
-import type { NoiseSuppressionMode, WorkletNoiseSuppressionMode } from '../utils/audioPreferences';
+import type { NoiseSuppressionMode, WorkletNoiseSuppressionMode } from '@monky/client-core';
 import type { SuppressionAssets } from './voiceCapture/voiceCaptureProtocol';
 
 export type NoiseSuppressorNode = RnnoiseWorkletNode | SpeexWorkletNode | GtcrnWorkletNode;

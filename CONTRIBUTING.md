@@ -161,6 +161,38 @@ Para experimentar o CLI sem mexer nos seus servidores reais, aponte a variável
 `MONKY_HOME` para uma pasta descartável — é lá que fica o registro de servidores
 da máquina.
 
+### App móvel (Android e iOS)
+
+O app do celular fica em `apps/mobile`, em React Native (Expo SDK 58), sobre o
+núcleo compartilhado `packages/client-core`. Ele tem `package-lock.json`
+próprio e fica fora dos workspaces da raiz, então o `npm ci` do desktop não
+baixa nada dele. Para gerar o APK você precisa de **JDK 17** e do **Android SDK**
+(com `ANDROID_HOME` apontando para ele); no Windows, instale também o CMake
+3.31 do SDK (`cmake;3.31.6`), cujo ninja aceita os caminhos longos do build.
+
+```bash
+npm run build:mobile-deps        # compila shared, dm e client-core, que o app importa
+cd apps/mobile
+npm ci
+npm test                         # tipos e testes do app
+npm run android                  # gera apps/mobile/dist/Monky-<versão>-android.apk
+npm run ios                      # só no macOS: gera apps/mobile/dist/Monky-<versão>-ios.ipa, sem assinatura
+```
+
+`npm run android -- --arch=x86_64` gera só para o emulador, bem mais rápido. O
+APK sai assinado com a chave de depuração, bom para testar; a release assina
+com a chave das variáveis `MONKY_ANDROID_*` (veja `scripts/buildAndroid.cjs`).
+No emulador, o computador é `10.0.2.2`: um servidor de teste em
+`--port 3917` aparece no celular como `10.0.2.2:3917`. O compartilhamento de
+tela do celular usa o encoder H.264 de hardware, que o emulador não tem: lá o
+botão aparece desativado com o motivo, e o envio só se testa num aparelho
+físico. Notificações push ainda não existem: dependem das credenciais do
+Firebase (Android) e da Apple (iOS). O iOS só compila no
+macOS, com Xcode 26.4 ou mais novo e CocoaPods. O `.ipa` sai sem assinatura da Apple: o iPhone o
+instala pelo AltStore ou pelo Sideloadly; TestFlight e App Store exigem o Apple
+Developer Program. O CI gera o APK e o `.ipa` a cada PR (artefatos do job), e a
+release publica os dois.
+
 ### QA preparado, sem pular o alvo do teste
 
 Use `npm run qa -- <cenário>` para compilar esta branch e abrir **o aplicativo real**
@@ -563,6 +595,33 @@ gh secret set MAC_CSC_KEY_PASSWORD < ~/Monky-mac-signing/monky-mac-signing-passw
   [Download](docs-site/download.md#depois-de-baixar). Só um Apple Developer ID
   com notarização muda isso. Sem ele, a assinatura dispensa o carimbo de tempo
   da Apple, que só a notarização exige e que somaria vários minutos à release.
+
+### Chave de assinatura do Android
+
+O Android só instala uma versão por cima da anterior quando as duas têm a mesma
+assinatura. Uma release com outra chave obrigaria todo mundo a desinstalar o
+app, perdendo a identidade e as configurações do celular. Por isso a release do
+Android assina com a chave dos secrets `MONKY_ANDROID_*` do ambiente `release`,
+sempre a mesma.
+
+Para criá-la, uma única vez, com o JDK 17:
+
+```bash
+node scripts/create-android-signing-key.js --out ~/Monky-android-signing
+gh secret set MONKY_ANDROID_KEYSTORE_BASE64 --env release < ~/Monky-android-signing/monky-android-release.keystore.base64
+gh secret set MONKY_ANDROID_KEYSTORE_PASSWORD --env release < ~/Monky-android-signing/monky-android-keystore-password.txt
+gh secret set MONKY_ANDROID_KEY_PASSWORD --env release < ~/Monky-android-signing/monky-android-keystore-password.txt
+gh secret set MONKY_ANDROID_KEY_ALIAS --env release --body monky
+```
+
+- Guarde o keystore e a senha num gerenciador de senhas e apague a pasta. A chave
+  vale por 30 anos; perdê-la impede qualquer atualização de instalar por cima.
+- Trate-a como credencial: quem tiver a chave consegue publicar um APK que o
+  Android aceita como atualização do Monky.
+- No PowerShell, passe os arquivos com `cmd /c "gh secret set ... < arquivo"`: o
+  pipe do PowerShell acrescenta uma quebra de linha, que entraria na senha.
+- Sem os secrets, a release sai sem APK, com um aviso no workflow: um APK com a
+  chave de depuração nunca poderia ser atualizado.
 
 > 🤖 Se você é um agente de IA trabalhando neste repositório, o fluxo completo e
 > obrigatório está em [`AGENTS.md`](AGENTS.md).

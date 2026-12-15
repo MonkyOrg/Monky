@@ -1,6 +1,6 @@
 import { LIMITS, type BotFormValues, type UserSummary } from '@monky/shared';
 import { escapeHtml } from '../utils/html';
-import { type BotInputField } from '../utils/botInputs';
+import { type BotInputField } from '@monky/client-core';
 import { t } from '../i18n';
 import { choicesHaveAudio, renderAudioPreviewVolume, renderSelectionChoiceList } from '../utils/selectionChoices';
 import type { NetworkClient } from '../core/NetworkClient';

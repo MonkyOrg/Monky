@@ -1,4 +1,4 @@
-import { LIMITS, MessageType, Permission, ProtocolErrorCode, forumCursorSchema, type AttachmentMeta, type ForumCursor, type ForumListResult,
+import { LIMITS, MessageType, Permission, ProtocolErrorCode, type AttachmentMeta, type ForumCursor, type ForumListResult,
   type ForumPost, type ForumPostSaved } from '@monky/shared';
 import { ProtocolRequestError, type NetworkClient } from '../core/NetworkClient';
 import { accessSignature, type ServerStore } from '../stores/serverStore';
@@ -6,7 +6,8 @@ import { t, getLanguage } from '../i18n';
 import { escapeHtml, html } from '../utils/html';
 import { openCommunityModal } from './CommunityModal';
 import { attachInputEmojiPicker } from '../utils/inputEmojiPicker';
-import { uploadAttachment, type UploadHandle } from '../core/AttachmentUploader';
+import { forumListResult, forumPostRules, forumPostSavedOf, type UploadHandle } from '@monky/client-core';
+import { uploadAttachment } from '../core/AttachmentUploader';
 import { contextMenu, type ContextMenuEntry } from './ContextMenu';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { showConfirm } from './Dialog';
@@ -15,7 +16,7 @@ import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarouse
 import { showErrorToast } from './CopyToast';
 import { useAppValidation } from '../utils/feedback';
 import { openFileInputPicker } from '../utils/buttonLoading';
-import { isServerTime, serverTimeHtml } from '../utils/serverTime';
+import { serverTimeHtml } from '../utils/serverTime';
 import { prefersReducedMotion } from '../utils/motionPreference';
 
 interface ForumAttachmentSelection {
@@ -32,26 +33,6 @@ function wholeNumber(value: unknown): number {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** A post as the server lists it; dates must be real so the list can show them. */
-function isForumPost(value: unknown): value is ForumPost {
-  return isRecord(value) && typeof value.channelId === 'string' && typeof value.forumId === 'string'
-    && typeof value.title === 'string' && typeof value.authorId === 'string' && typeof value.preview === 'string'
-    && isServerTime(value.createdAt) && isServerTime(value.updatedAt)
-    && typeof value.pinned === 'boolean' && typeof value.locked === 'boolean' && typeof value.closed === 'boolean';
-}
-
-/**
- * A page as the server sent it, or null when it is not one. A post the list could not show is
- * left out instead of taking the others down with it.
- */
-function forumListResult(value: unknown): ForumListResult | null {
-  if (!isRecord(value) || !Array.isArray(value.posts) || typeof value.hasMore !== 'boolean'
-    || typeof value.channelId !== 'string' || typeof value.nextOffset !== 'number' || !Number.isSafeInteger(value.nextOffset)) return null;
-  const cursor = forumCursorSchema.safeParse(value.nextCursor);
-  return { channelId: value.channelId, posts: value.posts.filter(isForumPost), hasMore: value.hasMore,
-    nextOffset: Math.max(0, value.nextOffset), ...(cursor.success ? { nextCursor: cursor.data } : {}) };
 }
 
 /** Events where the forum may read something else; the server sends the role list whenever anyone logs in. */
@@ -220,8 +201,9 @@ export class ForumView {
       }
       // Only activity in this forum's posts changes the list; the rest of the server does not.
       if (event === `message.${MessageType.FORUM_POST_SAVED}`) {
-        if (!isRecord(payload) || !isForumPost(payload.post) || payload.post.forumId !== channelId) return;
-        this.applySavedPost(payload.post, payload.deleted === true);
+        const saved = forumPostSavedOf(payload);
+        if (!saved || saved.post.forumId !== channelId) return;
+        this.applySavedPost(saved.post, saved.deleted);
       } else {
         const post = eventChannelId(event, payload);
         if (!post || !this.isPost(post)) return;
@@ -564,8 +546,8 @@ export class ForumView {
 
   private openPostMenu(post: ForumPost, anchor: HTMLElement, x: number, y: number): void {
     const items: ContextMenuEntry[] = [{ label: t('community.open'), icon: 'forum', onClick: () => this.openPost(post.channelId) }];
-    const manager = this.server.hasPermission(Permission.MANAGE_CHANNELS);
-    if (manager || post.authorId === this.server.currentUser?.id) items.push({
+    const rules = forumPostRules(post, this.server);
+    if (rules.rename) items.push({
       label: t('forum.rename'), icon: 'edit', onClick: () => this.rename(post),
     });
     const update = (change: { pinned?: boolean; locked?: boolean; closed?: boolean }) => {
@@ -574,17 +556,14 @@ export class ForumView {
         showErrorToast(error instanceof Error ? error.message : t('community.actionFailed'));
       });
     };
-    if (manager) items.push(
-      { label: t(post.pinned ? 'forum.unpin' : 'forum.pin'), icon: 'keep', onClick: () => update({ pinned: !post.pinned }) },
-      { label: t(post.locked ? 'forum.unlock' : 'forum.lock'), icon: 'lock', onClick: () => update({ locked: !post.locked }) },
-    );
-    const author = post.authorId === this.server.currentUser?.id;
-    if (author) items.push({
+    if (rules.pin) items.push({ label: t(post.pinned ? 'forum.unpin' : 'forum.pin'), icon: 'keep', onClick: () => update({ pinned: !post.pinned }) });
+    if (rules.lock) items.push({ label: t(post.locked ? 'forum.unlock' : 'forum.lock'), icon: 'lock', onClick: () => update({ locked: !post.locked }) });
+    if (rules.close) items.push({
       label: t(post.closed ? 'forum.reopen' : 'forum.close'),
       icon: post.closed ? 'lock_open' : 'check_circle',
       onClick: () => update({ closed: !post.closed }),
     });
-    if (manager || author) items.push({
+    if (rules.delete) items.push({
       label: t('forum.delete'),
       icon: 'delete',
       danger: true,

@@ -1,10 +1,11 @@
-import micUnmuteUrl from '../assets/sounds/Desmutando_Mic.wav';
-import micMuteUrl from '../assets/sounds/Mutando_Mic.wav';
-import deafenUrl from '../assets/sounds/Mutar_Auto-Falante.wav';
-import undeafenUrl from '../assets/sounds/Desmutar_Auto-Falante.wav';
-import joinVoiceUrl from '../assets/sounds/Entrando_Na_Call.wav';
-import leaveVoiceUrl from '../assets/sounds/Saindo_Da_Call.wav';
+import micUnmuteUrl from '@monky/client-core/assets/sounds/Desmutando_Mic.wav';
+import micMuteUrl from '@monky/client-core/assets/sounds/Mutando_Mic.wav';
+import deafenUrl from '@monky/client-core/assets/sounds/Mutar_Auto-Falante.wav';
+import undeafenUrl from '@monky/client-core/assets/sounds/Desmutar_Auto-Falante.wav';
+import joinVoiceUrl from '@monky/client-core/assets/sounds/Entrando_Na_Call.wav';
+import leaveVoiceUrl from '@monky/client-core/assets/sounds/Saindo_Da_Call.wav';
 import { APP_SOUND_KEYS, isAppSoundKey, type AppSoundKey } from '@monky/shared';
+import { CUE_FLOOR, SYNTH_CUES, cueRings, type SynthCue } from '@monky/client-core';
 import { settingsStore } from '../stores/settingsStore';
 export { getSoundLabels } from './soundLabels';
 import { effectiveAudioOutput, registerAudioOutputConsumer, routeToOutput } from './audioOutputRouting';
@@ -19,9 +20,6 @@ export type PackSoundResolver = (key: SoundEffectType) => HTMLAudioElement | nul
 export function isSoundEffectType(value: unknown): value is SoundEffectType {
   return isAppSoundKey(value);
 }
-
-/** How long the "Chamar a atenção" chime rings. */
-export const ATTENTION_CUE_MS = 2700;
 
 const DEFAULT_URLS: Partial<Record<SoundEffectType, string>> = {
   mic_unmute: micUnmuteUrl,
@@ -154,64 +152,6 @@ export class SoundEffectManager {
   }
 
   /**
-   * Synthesizes a short two-note cue for screen-share start/stop using the Web
-   * Audio API, so no extra binary assets are needed. A rising interval signals
-   * "start" and a falling interval signals "stop".
-   */
-  private playTone(rising: boolean): void {
-    try {
-      this.withRunningToneCtx((ctx, now) => {
-        const freqs = rising ? [523.25, 783.99] : [783.99, 523.25];
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.25, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-        gain.connect(ctx.destination);
-
-        freqs.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.13);
-          osc.connect(gain);
-          osc.start(now + i * 0.13);
-          osc.stop(now + i * 0.13 + 0.16);
-        });
-      });
-    } catch (e) {
-      console.debug('[SoundEffects] Tone synthesis failed:', e);
-    }
-  }
-
-  /**
-   * Synthesizes a soft, quick two-note "pop" used to signal an incoming chat
-   * message (#152). Kept lighter and shorter than the screen-share cue so the
-   * two are easy to tell apart.
-   */
-  private playChatCue(): void {
-    try {
-      this.withRunningToneCtx((ctx, now) => {
-        const freqs = [659.25, 987.77]; // E5 -> B5, a light ascending blip
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.18, now + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
-        gain.connect(ctx.destination);
-
-        freqs.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.07);
-          osc.connect(gain);
-          osc.start(now + i * 0.07);
-          osc.stop(now + i * 0.07 + 0.1);
-        });
-      });
-    } catch (e) {
-      console.debug('[SoundEffects] Chat cue synthesis failed:', e);
-    }
-  }
-
-  /**
    * Synthesizes a subtle, pleasant PTT key press/release cue.
    */
   public playPttTone(activate: boolean): void {
@@ -219,91 +159,42 @@ export class SoundEffectManager {
     this.play(activate ? 'ptt_press' : 'ptt_release');
   }
 
-  private playPttCue(activate: boolean): void {
-    try {
-      this.withRunningToneCtx((ctx, now) => {
-        const freq = activate ? 620 : 440;
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.12, now + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-        gain.connect(ctx.destination);
-
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.connect(gain);
-        osc.start(now);
-        osc.stop(now + 0.08);
-      });
-    } catch (e) {
-      console.debug('[SoundEffects] PTT tone synthesis failed:', e);
-    }
-  }
-
   /**
-   * Soft descending two-note cue (A4 -> F4) played while a voice call is
-   * reconnecting (#553). The gentle falling minor third reads as "trouble" and
-   * is intentionally distinct from the chat and screen-share cues.
+   * Plays one of the cues the app synthesizes (`SYNTH_CUES`, shared with the
+   * phone) through the Web Audio API, so no extra binary assets are needed.
    */
-  private playReconnectCue(): void {
+  private playSynth(cue: SynthCue): void {
     try {
       this.withRunningToneCtx((ctx, now) => {
-        const freqs = [440, 349.23]; // A4 -> F4, a gentle falling minor third
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
-        gain.connect(ctx.destination);
-
-        freqs.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.16);
-          osc.connect(gain);
-          osc.start(now + i * 0.16);
-          osc.stop(now + i * 0.16 + 0.2);
-        });
-      });
-    } catch (e) {
-      console.debug('[SoundEffects] Reconnect cue synthesis failed:', e);
-    }
-  }
-
-  /**
-   * "Chamar a atenção": a bright rising chime rung three times over about
-   * ATTENTION_CUE_MS, louder and longer than every other cue so it is heard
-   * over a game, yet still a chime rather than an alarm.
-   */
-  private playAttentionCue(): void {
-    try {
-      this.withRunningToneCtx((ctx, now) => {
-        const ring = ATTENTION_CUE_MS / 1000 / 3;
-        for (let repeat = 0; repeat < 3; repeat++) {
-          [880, 1174.66].forEach((freq, i) => { // A5 -> D6
-            const start = now + repeat * ring + i * 0.16;
-            const gain = ctx.createGain();
-            gain.gain.setValueAtTime(0.0001, start);
-            gain.gain.exponentialRampToValueAtTime(0.3, start + 0.015);
-            gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.6);
-            gain.connect(ctx.destination);
-            // A quieter octave above gives the sine the shimmer of a bell.
-            for (const [multiple, level] of [[1, 1], [2, 0.25]] as const) {
+        const envelope = (start: number): GainNode => {
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(CUE_FLOOR, start);
+          gain.gain.exponentialRampToValueAtTime(cue.envelope.peak, start + cue.envelope.attack);
+          gain.gain.exponentialRampToValueAtTime(CUE_FLOOR, start + cue.envelope.release);
+          gain.connect(ctx.destination);
+          return gain;
+        };
+        for (const ring of cueRings(cue)) {
+          const shared = cue.envelopePerVoice ? null : envelope(now + ring);
+          for (const voice of cue.voices) {
+            const start = now + ring + voice.at;
+            const gain = shared ?? envelope(start);
+            for (const [multiple, level] of cue.partials) {
               const partial = ctx.createGain();
               partial.gain.value = level;
               partial.connect(gain);
               const osc = ctx.createOscillator();
               osc.type = 'sine';
-              osc.frequency.setValueAtTime(freq * multiple, start);
+              osc.frequency.setValueAtTime(voice.freq * multiple, start);
               osc.connect(partial);
               osc.start(start);
-              osc.stop(start + 0.62);
+              osc.stop(start + voice.length);
             }
-          });
+          }
         }
       });
     } catch (e) {
-      console.debug('[SoundEffects] Attention cue synthesis failed:', e);
+      console.debug('[SoundEffects] Cue synthesis failed:', e);
     }
   }
 
@@ -386,13 +277,15 @@ export class SoundEffectManager {
 
   private playSynthesized(key: SoundEffectType): void {
     switch (key) {
-      case 'screen_share_start': this.playTone(true); return;
-      case 'screen_share_stop': this.playTone(false); return;
-      case 'chat_message': this.playChatCue(); return;
-      case 'ptt_press': this.playPttCue(true); return;
-      case 'ptt_release': this.playPttCue(false); return;
-      case 'reconnecting': this.playReconnectCue(); return;
-      case 'attention': this.playAttentionCue(); return;
+      case 'screen_share_start':
+      case 'screen_share_stop':
+      case 'chat_message':
+      case 'ptt_press':
+      case 'ptt_release':
+      case 'reconnecting':
+      case 'attention':
+        this.playSynth(SYNTH_CUES[key]);
+        return;
       case 'mic_mute':
       case 'mic_unmute':
       case 'deafen':

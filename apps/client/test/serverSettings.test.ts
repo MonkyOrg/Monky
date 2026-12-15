@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Permission, PROTOCOL_VERSION, MIN_CLIENT_PROTOCOL, type ServerDetails } from '@monky/shared';
-import { ServerSettingsOperations } from '../src/renderer/views/serverSettings/ServerSettingsOperations';
-import { serverSettingsValidationError } from '../src/renderer/views/serverSettings/serverSettingsValidation';
+import { ServerSettingsOperations, serverSettingsValidationError } from '@monky/client-core';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

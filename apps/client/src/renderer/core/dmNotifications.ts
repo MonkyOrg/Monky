@@ -1,8 +1,8 @@
+import { DmIncomingBurst } from '@monky/client-core';
 import { t } from '../i18n';
 import { dmStore } from '../stores/dmStore';
 import { showInfoToast } from '../views/CopyToast';
 import { serverRailView } from '../views/ServerRailView';
-import { DmIncomingBurst } from './dmIncomingBurst';
 import { soundEffects } from './SoundEffects';
 import { announceDirectMessage } from './screenReaderAnnouncements';
 

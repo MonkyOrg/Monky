@@ -643,7 +643,7 @@ async function runLiveMarkdownSmoke(window) {
       await click(`[data-format="${format}"]`);
       await insert('plain');
       const formatted = await evaluate(`(async () => {
-        const {renderMarkdown}=await import('/utils/markdown.ts');
+        const {renderMarkdown}=await import('/@id/@monky/client-core');
         const template=document.createElement('template'); template.innerHTML=renderMarkdown(document.getElementById('chat-message-input').value);
         return {text:template.content.textContent, styled:[...template.content.querySelectorAll('${tag}')].map(node=>node.textContent).join(''),
           pressed:document.querySelector('[data-format="${format}"]').getAttribute('aria-pressed')};
@@ -701,7 +701,7 @@ async function runLiveMarkdownSmoke(window) {
       && document.querySelector('.md-editor-separator').getBoundingClientRect().height >= 16`),
     'Separators preview as horizontal rules while preserving their source');
     check(await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const rendered=document.createElement('div'); rendered.className='chat-message-text'; rendered.innerHTML=renderMarkdown('---');
       document.body.appendChild(rendered);
       const rule=getComputedStyle(rendered.querySelector('hr'));
@@ -715,7 +715,7 @@ async function runLiveMarkdownSmoke(window) {
     const dividerMessage = 'Before\n\n---\n\nAfter';
     await draft(dividerMessage, dividerMessage.length, dividerMessage.length);
     check(await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const input=document.getElementById('chat-message-input');
       const sent=document.createElement('div'); sent.className='chat-message-text'; sent.innerHTML=renderMarkdown(input.value);
       sent.style.width=input.getBoundingClientRect().width+'px'; document.body.appendChild(sent);
@@ -796,7 +796,7 @@ async function runLiveMarkdownSmoke(window) {
     await insert('two');
     check((await fixture('state()')).value === 'one\n\n\ntwo', 'Native text insertion preserves each authored blank line');
     const spacing = await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const {markdownMessageClipboard}=await import('/utils/messageClipboard.ts');
       const value=document.getElementById('chat-message-input').value;
       const rendered=document.createElement('div'); rendered.className='chat-message-text'; rendered.innerHTML=renderMarkdown(value);
@@ -814,7 +814,7 @@ async function runLiveMarkdownSmoke(window) {
     await fixture('shiftEnter()');
     check((await fixture('state()')).value === '4. Four\n5. ', 'Shift+Enter continues the authored numbered list');
     result = await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const {renderReplyPreview}=await import('/utils/messageReply.ts');
       const template=document.createElement('template');
       template.innerHTML=renderMarkdown('4. Four\\n5. Five');
@@ -828,7 +828,7 @@ async function runLiveMarkdownSmoke(window) {
     check(result.replyBold === 'Reply' && result.replyCode && result.replyButtons === 0, 'Replies render emphasis and highlighted code without nested interactive controls');
     for (const start of [0, 2, 99]) {
       check(await evaluate(`(async () => {
-        const {renderMarkdown}=await import('/utils/markdown.ts');
+        const {renderMarkdown}=await import('/@id/@monky/client-core');
         const template=document.createElement('template'); template.innerHTML=renderMarkdown('${start}. Item\\n${start + 1}. Next');
         return template.content.querySelector('ol')?.start === ${start};
       })()`), `Published lists retain their explicit starting number ${start}`);
@@ -993,7 +993,7 @@ async function runLiveMarkdownSmoke(window) {
     await evaluate(`document.getElementById('chat-message-input').blur()`);
     await fixture('settle()');
     check(await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const input=document.getElementById('chat-message-input');
       const template=document.createElement('template');template.innerHTML=renderMarkdown(input.value);
       return input.value===${JSON.stringify(autoLinks)}
@@ -1155,7 +1155,7 @@ async function runEditorContextSmoke(window, locale) {
       await click(link, 'right');
       await click(item(4));
       check(await evaluate(`(async () => {
-        const {renderMarkdown}=await import('/utils/markdown.ts');
+        const {renderMarkdown}=await import('/@id/@monky/client-core');
         const input=document.getElementById('chat-message-input'); const node=document.createElement('div');node.innerHTML=renderMarkdown(input.value);
         return !input.querySelector('.md-editor-link') && !node.querySelector('a') && node.textContent===${JSON.stringify(url)}
           && input.querySelector('.cm-content').textContent.replace(/[\\u200b\\ufeff]/g,'')===${JSON.stringify(url)};

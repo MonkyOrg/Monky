@@ -9,8 +9,8 @@ import { voiceStore } from '../../../stores/voiceStore';
 import { resolveAudioOutput } from '../../../utils/audioPreferences';
 import { onPresentedFrame } from '../../../utils/inlineVideo';
 import { showInfoToast } from '../../../views/CopyToast';
-import { BrowserScreenSubscription } from '../BrowserScreenSubscription';
-import { browserScreenFailureReason } from '../browserScreenCodecs';
+import { BrowserScreenSubscription, browserScreenFailureReason } from '@monky/client-core';
+import { browserDecodesScreen } from '../browserScreenDecoding';
 import type { RemoteMediaRouter } from '../RemoteMediaRouter';
 import {
   announceScreenChange, cancelled, keyOf, messageOf, reportScreenError,
@@ -278,6 +278,7 @@ export class RemoteScreenPresentations {
       call: call.config, publisherSessionId: entry.publisherSessionId, source: entry.source, quality: entry.quality,
       muted: this.audioPreferences(call, entry).muted,
       send: signal => this.calls.sendSignal(call, signal),
+      decodes: browserDecodesScreen,
       rpc: async <T>(method: NativeScreenRpcMethod, payload: Record<string, unknown>): Promise<T> => {
         if (!this.calls.networkCurrent(call)) throw new Error('The original screen SFU connection is unavailable.');
         const response = await call.context.client.relayRequest<T>(method, payload);

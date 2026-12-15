@@ -146,7 +146,7 @@ não impede uma nova conexão. Uma falha parcial é avisada e a lista pode ser
 atualizada. Dispositivos sem servidor em comum não podem ser vistos ou
 desconectados por esta tela.
 
-Você pode entrar no mesmo servidor a partir de mais de um computador usando a mesma identidade — por exemplo, o desktop e o notebook. Cada dispositivo aparece como uma entrada própria na lista de voz, com um sufixo `(2)`, `(3)` para diferenciar, mas continua sendo uma única pessoa na lista de membros e ocupa apenas uma vaga do servidor.
+Você pode entrar no mesmo servidor a partir de mais de um dispositivo usando a mesma identidade — por exemplo, o desktop, o notebook e o celular. Cada dispositivo aparece como uma entrada própria na lista de voz, com um sufixo `(2)`, `(3)` para diferenciar, mas continua sendo uma única pessoa na lista de membros e ocupa apenas uma vaga do servidor.
 
 Alguns detalhes que valem saber:
 

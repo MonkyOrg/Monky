@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isNoiseSuppressionMode, restoreNoiseSuppressionMode } from '@monky/client-core';
 import {
-  AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, isNoiseSuppressionMode,
-  resolveAudioOutput, restoreAudioOutputDevices, restoreNoiseSuppressionMode,
+  AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, resolveAudioOutput, restoreAudioOutputDevices,
   type AudioOutputPreferences,
 } from '../src/renderer/utils/audioPreferences';
 import { SettingsStore, settingsStore } from '../src/renderer/stores/settingsStore';

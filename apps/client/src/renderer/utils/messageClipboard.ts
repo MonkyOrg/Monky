@@ -1,5 +1,5 @@
 import { LIMITS } from '@monky/shared';
-import { renderMarkdown } from './markdown';
+import { renderMarkdown } from '@monky/client-core';
 
 export type MessageCopyMode = 'formatted' | 'markdown' | 'plain';
 
