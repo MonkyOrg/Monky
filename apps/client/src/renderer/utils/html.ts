@@ -1,6 +1,8 @@
-import { escapeHtml } from '@monky/client-core';
+import { escapeHtml } from '@monky/shared';
 
-// The one escaping rule every client uses, also for the Markdown the core renders.
+// The one escaping rule every client uses, also for the Markdown the core renders. It lives in
+// @monky/shared because the main process renders pages with this module, and only @monky/shared
+// ships with the desktop application.
 export { escapeHtml };
 
 /**

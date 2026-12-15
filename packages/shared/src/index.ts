@@ -95,3 +95,4 @@ export * from './directMessages.js';
 export * from './secretEnvelope.js';
 export * from './identityAccess.js';
 export * from './automation.js';
+export * from './html.js';

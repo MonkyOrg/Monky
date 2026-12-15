@@ -28,8 +28,7 @@ function write(root, relative, contents = 'fixture') {
   fs.writeFileSync(file, contents);
 }
 
-function packagedApplication(t, platform) {
-  const app = temporary(t, 'monky-packaged-app-');
+function packagedApplication(t, platform, app = temporary(t, 'monky-packaged-app-')) {
   for (const relative of requiredApplicationFiles(platform)) write(app, relative);
   write(app, 'dist/THIRD_PARTY_NOTICES.txt', RENDERER_ONLY_PACKAGES.map(name => `${name} 1.0.0\nLicense: MIT\n`).join('\n'));
   return app;
@@ -254,6 +253,33 @@ test('the afterPack guard rejects returning renderer packages, missing runtime f
   }
   write(app, 'dist/THIRD_PARTY_NOTICES.txt', 'qrcode-terminal 1.0.0\n@tensorflow/tfjs-core-extra 1.0.0\n');
   assert.throws(() => verifyApplicationContents(app, 'win32'), /notices omit @codemirror\/commands/);
+});
+
+test('the afterPack guard rejects packaged code that loads a module only the checkout has', t => {
+  // Packaged inside the checkout, as in CI: Node finds the checkout's workspace links by walking up.
+  const checkout = temporary(t, 'monky-checkout-');
+  write(checkout, 'node_modules/@monky/client-core/package.json', '{ "name": "@monky/client-core" }');
+  write(checkout, 'node_modules/@monky/client-core/index.js', '');
+  const app = packagedApplication(t, 'win32', path.join(checkout, 'apps', 'client', 'release', 'win-unpacked', 'resources', 'app'));
+  write(app, 'dist-electron/main/main.js', [
+    'const { app } = require("electron");', 'require("node:fs"); require("path");',
+    'require("../renderer/utils/html"); require("@monky/shared");',
+  ].join('\n'));
+  write(app, 'dist-electron/renderer/utils/html.js', 'const client_core_1 = require("@monky/client-core");');
+  write(app, 'node_modules/@monky/shared/package.json', '{ "name": "@monky/shared", "main": "dist/index.js" }');
+  write(app, 'node_modules/@monky/shared/dist/index.js', 'require("./html.js");');
+  write(app, 'node_modules/@monky/shared/dist/html.js', '');
+  assert.throws(() => verifyApplicationContents(app, 'win32'),
+    /would fail to start; .*: dist-electron\/renderer\/utils\/html\.js requires @monky\/client-core$/);
+
+  write(app, 'dist-electron/renderer/utils/html.js', 'require("@monky/shared");');
+  write(app, 'node_modules/@monky/server/dist/index.js', 'require("ws"); require("./gone");');
+  assert.throws(() => verifyApplicationContents(app, 'win32'),
+    /: node_modules\/@monky\/server\/dist\/index\.js requires ws, node_modules\/@monky\/server\/dist\/index\.js requires \.\/gone$/);
+
+  write(app, 'node_modules/ws/index.js', '');
+  write(app, 'node_modules/@monky/server/dist/gone.js', '');
+  verifyApplicationContents(app, 'win32');
 });
 
 /** A minimal PE32+ image whose import directory names the given libraries. */
