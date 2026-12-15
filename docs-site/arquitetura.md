@@ -834,6 +834,19 @@ incluindo o visualizador ampliado, aplicam a saída de mídias antes de reproduz
 Mudo e ensurdecer desabilitam a track (`enabled = false`) em vez de removê-la.
 Assim não é preciso renegociar a conexão a cada clique no botão de mudo.
 
+No celular não há grafo de áudio para analisar:
+`apps/mobile/src/app/call/voiceActivity.ts` lê, a cada 50 ms, a energia que o
+WebRTC mede do microfone nas estatísticas `media-source` do envio, medida antes
+do mudo. Com o microfone aberto, a voz só sai enquanto a pessoa fala, como no
+desktop, e a mesma leitura acende o anel de quem fala. O áudio da chamada sai
+e entra pelo mesmo aparelho (alto-falante, telefone, fone com fio, USB ou
+Bluetooth), escolhido pelo módulo nativo `monky-call`. O Android só leva uma
+chamada ao Bluetooth quando ele é escolhido como dispositivo de comunicação,
+por isso o Padrão do sistema do app o escolhe sempre que está conectado. Microfone e saída
+aparecem em listas separadas, como no desktop, mas escolher um muda o outro:
+numa chamada, o Android e o iPhone ouvem e tocam pelo mesmo aparelho. A escolha
+fica salva para as próximas chamadas.
+
 ### Vídeo e compartilhamento de tela
 
 A câmera segue as dimensões e o FPS do perfil de qualidade escolhido.
@@ -1011,6 +1024,7 @@ apps/
   mobile/
     src/                     telas, chamada e plataforma do app móvel
     modules/monky-call/      áudio de chamada e serviço em segundo plano (Kotlin/Swift)
+    modules/monky-sound/     limitador da soundboard, o mesmo do desktop (Kotlin/Swift)
 packages/
   shared/                    protocolo, validadores, limites, perfis
   client-core/               conexão, sessões, estado e voz dos clientes

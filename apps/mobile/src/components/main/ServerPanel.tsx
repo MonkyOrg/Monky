@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRef, useState } from 'react';
-import { Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { MessageType, Permission, type ChannelCategory, type ChannelSummary, type ClientMessageArgs } from '@monky/shared';
 import {
   afkChannelIdOf, canOpenServerAudit, canOpenServerSettings, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings,
@@ -86,6 +86,8 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
   const [menu, setMenu] = useState<{ target: MenuTarget; anchor: AnchorRect | null } | null>(null);
   const [memberCard, setMemberCard] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
+  /** The voice room being joined: its row spins until the call is in or failed. */
+  const [joining, setJoining] = useState<string | null>(null);
   const [, setFolds] = useState(0);
   const header = useRef<ViewHandle>(null);
   const menuButtons = useRef(new Map<string, ViewHandle>());
@@ -159,8 +161,22 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
     Clipboard.setStringAsync(serverLink(session, { channelId: channel.id }))
       .then(() => reportSuccess(t('channelMenu.linkCopied')), (error: unknown) => reportError(error, t('channelMenu.linkCopyFailed')));
   };
+  /**
+   * A tap on a voice room joins it and opens the call, as the desktop shows its stage; the room
+   * shows a spinner while the join happens (#48). A tap on the room of the call opens it again.
+   */
   const joinVoice = (channelId: string) => {
-    monky.joinVoice(session.key, channelId).catch((error: unknown) => reportError(error, t('call.joinFailed')));
+    const call = monky.call;
+    if (call?.session === session && call.channelId === channelId && !call.isEnded) {
+      navigation.navigate('Call');
+      return;
+    }
+    if (joining) return;
+    setJoining(channelId);
+    monky.joinVoice(session.key, channelId).then(() => {
+      const joined = monky.call;
+      if (joined?.session === session && joined.channelId === channelId && !joined.isEnded && navigation.isFocused()) navigation.navigate('Call');
+    }, (error: unknown) => reportError(error, t('call.joinFailed'))).finally(() => setJoining(current => current === channelId ? null : current));
   };
   const openChannel = (channel: ChannelSummary) => {
     if (channel.type === 'TEXT') navigation.navigate('Chat', { key: session.key, channelId: channel.id });
@@ -383,14 +399,17 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={channel.name}
-                accessibilityState={{ selected: active }}
-                accessibilityHint={channel.type === 'VOICE' && inCallHere !== channel.id ? t('server.joinVoiceHint') : t('server.channelMenuHint')}
+                accessibilityState={{ selected: active, busy: joining === channel.id }}
+                accessibilityHint={channel.type === 'VOICE' && inCallHere !== channel.id ? t('server.joinVoiceHint')
+                  : channel.type === 'VOICE' ? t('server.openCallHint') : t('server.channelMenuHint')}
                 onLongPress={() => openMenu({ kind: 'channel', channel }, menuButtons.current.get(menuKey))}
                 onPress={() => openChannel(channel)}
                 style={({ pressed }) => [styles.channel, active && styles.channelActive, pressed && styles.pressed]}
               >
-                <Icon name={CHANNEL_ICONS[channel.type]} size={20}
-                  color={channel.id === inCallHere ? colors.success : unread || mention || active ? colors.textPrimary : colors.textMuted} />
+                {joining === channel.id ? <ActivityIndicator size="small" color={colors.textMuted} style={styles.channelSpinner} /> : (
+                  <Icon name={CHANNEL_ICONS[channel.type]} size={20}
+                    color={channel.id === inCallHere ? colors.success : unread || mention || active ? colors.textPrimary : colors.textMuted} />
+                )}
                 <Text style={[styles.channelName, (unread || mention || active) && styles.channelUnread]} numberOfLines={1}>{channel.name}</Text>
                 {mention ? <View style={styles.mention}><Text style={styles.mentionText}>@</Text></View> : unread ? <View style={styles.unreadDot} /> : null}
                 {channel.type === 'VOICE' ? (
@@ -465,6 +484,7 @@ const styles = StyleSheet.create({
   categoryAdd: { width: 36, height: 36, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   categoryEmpty: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted, paddingHorizontal: spacing.md, paddingBottom: spacing.xs },
   channel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingLeft: 10, borderRadius: radius.lg },
+  channelSpinner: { width: 20, height: 20 },
   channelActive: { backgroundColor: colors.bgCard },
   channelName: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.title, color: colors.textSecondary },
   channelUnread: { color: colors.textPrimary },

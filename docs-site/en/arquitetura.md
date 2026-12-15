@@ -826,6 +826,19 @@ Mute and deafen disable the track (`enabled = false`) instead of removing it. Th
 way there is no need to renegotiate the connection on every click of the mute
 button.
 
+The phone has no audio graph to analyse:
+`apps/mobile/src/app/call/voiceActivity.ts` reads, every 50 ms, the energy
+WebRTC measures from the microphone in the sender's `media-source` stats,
+measured before muting. With an open microphone, the voice only goes out while
+the person speaks, as on the desktop, and the same reading lights the speaker's
+ring. The call audio goes out and comes in through the same device (speaker,
+earpiece, wired, USB or Bluetooth headset), chosen by the native `monky-call`
+module. Android only takes a call to Bluetooth when it is chosen as the
+communication device, so the app's System default picks it whenever it is connected. Microphone and
+output are separate lists, as on the desktop, but picking one changes the other:
+in a call, Android and iPhone listen and play through the same device. The
+choice is kept for the next calls.
+
 ### Video and screen sharing
 
 The camera follows the resolution and FPS of the selected quality profile.
@@ -1001,6 +1014,7 @@ apps/
   mobile/
     src/                     screens, call and platform of the mobile app
     modules/monky-call/      call audio and background service (Kotlin/Swift)
+    modules/monky-sound/     soundboard limiter, the desktop's (Kotlin/Swift)
 packages/
   shared/                    protocol, validators, limits, profiles
   client-core/               connection, sessions, state and voice of the clients

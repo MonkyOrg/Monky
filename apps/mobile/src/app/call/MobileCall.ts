@@ -8,18 +8,20 @@ import {
   isOwnOtherDevice, isPeerInCall, isVoiceAdmissionFor, microphoneConstraints, withDeafen, withMute,
   type CallEvent, type CoreLogger, type LocalVoiceSwitches, type VoiceEnv, type VoiceModeration,
 } from '@monky/client-core';
-import MonkyCall, { type CallRoute, type CallRouteChange } from '../../../modules/monky-call';
+import MonkyCall, { type CallAudio } from '../../../modules/monky-call';
 import { t } from '../../i18n';
 import { releaseTrack } from '../../platform/media';
 import type { MobileSession } from '../monky';
 import { announceCallEvent } from '../announcements';
-import { preferenceEvents, preferences } from '../preferences';
+import { preferenceEvents, preferences, updateVoice } from '../preferences';
 import { playCue, setReconnectingCue } from '../sounds';
 import { soundboardPlayer } from '../soundboard/playback';
+import { NO_CALL_AUDIO, findSavedDevice, readCallAudio, savedCallDevice } from './callAudio';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
 import { MobileScreenWatches } from './screenWatches';
 import { MobileScreenShare } from './screenShare';
+import { VOICE_POLL_MS, VoiceActivityDetector, levelBetween, microphoneEnergy, type EnergyReading } from './voiceActivity';
 
 export type CallEndReason = 'left' | 'kicked' | 'removed' | 'unavailable' | 'failed';
 
@@ -32,6 +34,11 @@ export interface CallEvents {
 
 /** How long a voice-mode switch may take before the call gives up on it (as the desktop, VoiceModeReconnect). */
 const MODE_SWITCH_TIMEOUT_MS = 15_000;
+/**
+ * Readings in a row with not a trace of sound while voice activity holds the microphone closed. A microphone
+ * always hears some noise; total silence means this phone measures after muting, so it could never reopen.
+ */
+const SILENT_WHILE_CLOSED = 10;
 
 class Superseded extends Error {
   constructor() {
@@ -55,9 +62,10 @@ export class MobileCall {
   public reconnecting = false;
   /** The microphone could not be opened, or ended: the call goes on listening only. */
   public microphoneMissing = false;
-  public route: CallRoute = 'speaker';
-  /** Whether the call can sound anywhere but the speaker: a phone without an earpiece or headset can't. */
-  public canLeaveSpeaker = true;
+  /** Where the call sounds and which microphone it hears, and the devices it could use instead. */
+  public audio: CallAudio = NO_CALL_AUDIO;
+  /** The saved device was applied when the call first started; re-admissions keep what is in use. */
+  private audioRestored = false;
   /** The camera the call publishes, and which side of the phone it films. */
   public camera: MediaStreamTrack | null = null;
   public facing: 'user' | 'environment' = 'user';
@@ -71,6 +79,15 @@ export class MobileCall {
   /** Push to talk: the button is held (or was let go less than the release delay ago). */
   private pttHeld = false;
   private pttRelease: ReturnType<typeof setTimeout> | null = null;
+  /** Whether the person is speaking, by voice activity; null while the microphone can't be measured. */
+  private voice: boolean | null = null;
+  private readonly detector = new VoiceActivityDetector();
+  private voiceTimer: ReturnType<typeof setInterval> | null = null;
+  private voiceReading: { sender: RTCRtpSender; reading: EnergyReading } | null = null;
+  private voiceSampling = false;
+  private silentWhileClosed = 0;
+  /** This phone measures the microphone after muting it: voice activity can't gate what is sent. */
+  private voiceGateBlind = false;
   /** The screens of the room this phone watches. */
   public readonly screens: MobileScreenWatches;
   /** This phone's own screen, while it shares it. */
@@ -252,6 +269,7 @@ export class MobileCall {
     this.suspended = false;
     this.update(() => { this.reconnecting = false; });
     this.listenToRoom();
+    this.startVoiceActivity();
     this.transport = this.isSfuMode() ? 'sfu' : 'p2p';
     this.screens.start(me.sessionId, this.transport);
     this.share.start(me.sessionId, this.transport);
@@ -301,7 +319,12 @@ export class MobileCall {
     holdCallKeepAlive();
     MonkyCall.start(t('call.notificationChannel'), t('call.notificationTitle', { channel: channel?.name ?? '' }),
       server.serverDetails?.name ?? '');
-    this.update(() => { this.readRoute(); });
+    const audio = readCallAudio(MonkyCall.audio());
+    // The device picked in an earlier call, as the desktop keeps its microphone; a re-admission keeps today's.
+    const saved = this.audioRestored ? null : findSavedDevice(audio, preferences().voice.audioDevice);
+    this.audioRestored = true;
+    if (saved) MonkyCall.selectDevice(saved.id);
+    this.update(() => { this.audio = saved ? readCallAudio(MonkyCall.audio()) : audio; });
   }
 
   /** What the call's server imposes on this member, on the microphone and the voices at once. */
@@ -320,9 +343,21 @@ export class MobileCall {
     }
   }
 
-  /** Whether the voice goes out now: always with an open microphone, only while held with push to talk. */
+  /**
+   * Whether the voice goes out now. Push to talk: while held. An open microphone: while the person
+   * speaks, as the desktop's gate, so the others hear (and see lit) only the voice, never the room;
+   * a microphone the phone can't measure stays open.
+   */
   public get transmitting(): boolean {
-    return !this.isMuted && (preferences().voice.inputMode === 'voice_activity' || this.pttHeld);
+    if (this.isMuted) return false;
+    if (preferences().voice.inputMode === 'push_to_talk') return this.pttHeld;
+    return this.voice !== false || this.voiceGateBlind;
+  }
+
+  /** Whether this person's ring is lit: speaking with the microphone on, or holding push to talk. */
+  public get speaking(): boolean {
+    if (this.isMuted || this.suspended) return false;
+    return preferences().voice.inputMode === 'push_to_talk' ? this.pttHeld : this.voice === true;
   }
 
   /**
@@ -348,6 +383,84 @@ export class MobileCall {
     this.media.setDeafened(this.isDeafened);
     this.screens.setMuted(this.isDeafened);
     soundboardPlayer.setDeafened(this.isDeafened);
+    this.showSpeaking();
+  }
+
+  /** Lights this person's ring in the room, as the others see it, from what is said on this phone. */
+  private showSpeaking(): void {
+    const me = this.me();
+    if (!me) return;
+    this.session.stores.participants.setSpeaking(me.sessionId, this.speaking, {
+      isMuted: this.switches.isMuted, isDeafened: this.switches.isDeafened, ...this.moderation,
+    });
+  }
+
+  /** The microphone's sender whose stats measure it: any one of them, they all carry the same capture. */
+  private microphoneSender(): RTCRtpSender | null {
+    const microphone = this.microphone;
+    if (!microphone || this.suspended) return null;
+    const senders = this.transport === 'sfu' ? this.sfu.microphoneSenders() : this.transport === 'p2p' ? this.p2p.microphoneSenders() : [];
+    return senders.find(sender => sender.track?.id === microphone.id) ?? null;
+  }
+
+  private startVoiceActivity(): void {
+    if (this.voiceTimer) return;
+    this.voiceTimer = setInterval(() => { void this.sampleVoice(); }, VOICE_POLL_MS);
+  }
+
+  private stopVoiceActivity(): void {
+    if (this.voiceTimer) clearInterval(this.voiceTimer);
+    this.voiceTimer = null;
+    this.voiceReading = null;
+    this.silentWhileClosed = 0;
+    this.detector.reset();
+    this.setVoice(null);
+  }
+
+  private setVoice(voice: boolean | null): void {
+    if (this.voice === voice) return;
+    this.update(() => { this.voice = voice; });
+    this.applyLocalAudio();
+  }
+
+  /** One reading of the microphone: voice activity decides from the level heard since the previous one. */
+  private async sampleVoice(): Promise<void> {
+    if (this.voiceSampling) return;
+    // Muted or on push to talk, nothing depends on it: the next reading starts over.
+    const sender = this.isMuted || preferences().voice.inputMode !== 'voice_activity' ? null : this.microphoneSender();
+    if (!sender) {
+      this.voiceReading = null;
+      this.detector.reset();
+      this.setVoice(null);
+      // A server echo may have turned the ring off; it shows what this phone knows.
+      this.showSpeaking();
+      return;
+    }
+    this.voiceSampling = true;
+    try {
+      const reading = microphoneEnergy((await sender.getStats()).values());
+      if (this.ended || this.microphoneSender() !== sender) return;
+      const previous = this.voiceReading?.sender === sender ? this.voiceReading.reading : null;
+      this.voiceReading = reading ? { sender, reading } : null;
+      if (!reading) return this.setVoice(null);
+      const level = previous ? levelBetween(previous, reading) : null;
+      if (level === null) return;
+      this.watchGateBlindness(level);
+      this.setVoice(this.detector.update(level, Date.now()));
+      this.showSpeaking();
+    } catch {
+      if (!this.ended) this.setVoice(null);
+    } finally {
+      this.voiceSampling = false;
+    }
+  }
+
+  private watchGateBlindness(level: number): void {
+    if (this.voiceGateBlind) return;
+    this.silentWhileClosed = this.voice === false && level === 0 ? this.silentWhileClosed + 1 : 0;
+    if (this.silentWhileClosed < SILENT_WHILE_CLOSED) return;
+    this.voiceGateBlind = true;
+    this.applyLocalAudio();
   }
 
   public setMuted(muted: boolean): void {
@@ -440,15 +553,17 @@ export class MobileCall {
     }
   }
 
-  public setSpeaker(on: boolean): void {
-    MonkyCall.setSpeaker(on);
+  /**
+   * Plays and hears the call on that device; null follows the system default (a headset when there is
+   * one). The choice is kept for the next calls, as the desktop keeps its devices.
+   */
+  public selectAudioDevice(id: string | null): void {
+    const device = id === null ? null : this.audio.devices.find(entry => entry.id === id) ?? null;
+    if (id !== null && !device) return;
+    MonkyCall.selectDevice(id);
+    updateVoice({ audioDevice: device ? savedCallDevice(device) : null });
     // Android 12+ answers later, through onRouteChange; older versions already switched.
-    this.update(() => { this.readRoute(); });
-  }
-
-  private readRoute(): void {
-    this.route = MonkyCall.route();
-    this.canLeaveSpeaker = MonkyCall.canLeaveSpeaker();
+    this.update(() => { this.audio = readCallAudio(MonkyCall.audio()); });
   }
 
   /** Hanging up: the server is told, the room forgets us at once. */
@@ -494,6 +609,7 @@ export class MobileCall {
   private suspendMedia(): void {
     this.suspended = true;
     this.transport = null;
+    this.stopVoiceActivity();
     this.screens.suspend();
     this.share.suspend();
     this.sfu.close();
@@ -656,18 +772,20 @@ export class MobileCall {
       events.on('network.disposed', () => this.end('unavailable')),
       // Switching between an open microphone and push to talk applies to the call going on.
       preferenceEvents.on('changed', () => this.update(() => this.applyLocalAudio())),
-      routeChanges(change => this.update(() => {
-        this.route = change.route;
-        this.canLeaveSpeaker = change.canLeaveSpeaker;
-      })),
+      routeChanges(audio => this.update(() => { this.audio = readCallAudio(audio); })),
     ];
     return () => unbind.forEach(off => off());
   }
 }
 
-function routeChanges(listener: (change: CallRouteChange) => void): () => void {
+function routeChanges(listener: (audio: CallAudio) => void): () => void {
   const subscription = MonkyCall.addListener('onRouteChange', listener);
   return () => subscription.remove();
+}
+
+/** The devices a call could use, outside a call: what the settings list before a call picks one. */
+export function idleCallAudio(): CallAudio {
+  return { ...readCallAudio(MonkyCall.audio()), current: null, chosen: null };
 }
 
 /** Android 13 asks before showing the call's notification; the call goes on either way. */
