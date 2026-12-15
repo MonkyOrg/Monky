@@ -574,6 +574,13 @@ The ceiling applies after mixing soundboard clips, including local library
 previews, and after your selected volume: simultaneous sounds also respect
 the limit. Voice, music and what other participants hear do not change.
 
+In the Android and iPhone app, the same limiter is on the **Soundboard** screen,
+under **Soundboard settings**, with the same ceiling, scale and meter. The phone
+does not play sounds through an audio graph, so each sound goes through the
+ceiling before it starts: a new ceiling applies from the next sound, and
+simultaneous sounds are limited one by one. On iPhone, OGG and WebM sounds play
+without the limit, as the system does not decode them.
+
 The decision considers frequency-weighted audio energy over time, rather
 than just the highest peak. Separate protection prevents excessive digital
 peaks. Processing looks ahead by approximately 100 ms to reduce loud sounds

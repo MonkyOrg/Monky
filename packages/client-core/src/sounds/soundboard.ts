@@ -43,3 +43,16 @@ export function recordsLocalPreview(store: SoundboardStore): boolean {
   return store.serverDetails?.allowSoundboard !== false && showsRecentSounds(store.serverDetails)
     && store.hasPermission(Permission.USE_SOUNDBOARD);
 }
+
+/** The soundboard limiter's ceiling when none was saved: levels go from 1 (most reduction) to 10. */
+export const SOUNDBOARD_DEFAULT_LIMIT = 6;
+
+/** Whether a saved ceiling is one of the limiter's levels, a whole number from 1 to 10. */
+export function isSoundboardLimitLevel(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 10;
+}
+
+/** Where a clip's intensity before the limit stands against the ceiling, as the limiter's meter tells it. */
+export function soundboardIntensityState(intensity: number, limit: number): 'below' | 'near' | 'above' {
+  return intensity > limit ? 'above' : intensity >= limit - 1 ? 'near' : 'below';
+}

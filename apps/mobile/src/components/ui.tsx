@@ -239,6 +239,24 @@ export function ChoiceCards<T extends string>({ value, options, onChange }: {
   );
 }
 
+/** A number set in steps a finger hits (− value +), read and set as one adjustable control. */
+export function Stepper({ value, min, max, step = 1, text, label, lessLabel, moreLabel, disabled = false, onChange }: {
+  value: number; min: number; max: number; step?: number; text: string; label: string; lessLabel: string; moreLabel: string;
+  disabled?: boolean; onChange: (value: number) => void;
+}) {
+  const set = (next: number) => onChange(Math.max(min, Math.min(max, next)));
+  return (
+    <View style={styles.stepper} accessible accessibilityRole="adjustable" accessibilityLabel={label} accessibilityState={{ disabled }}
+      accessibilityValue={{ min, max, now: value, text }}
+      accessibilityActions={disabled ? [] : [{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={event => set(value + (event.nativeEvent.actionName === 'increment' ? step : -step))}>
+      <IconButton icon="remove" label={lessLabel} disabled={disabled || value <= min} onPress={() => set(value - step)} />
+      <Text style={[styles.stepperValue, disabled && styles.disabled]}>{text}</Text>
+      <IconButton icon="add" label={moreLabel} disabled={disabled || value >= max} onPress={() => set(value + step)} />
+    </View>
+  );
+}
+
 /** A round button with only an icon, named for screen readers; `busy` shows it working. */
 export function IconButton({ icon, label, onPress, disabled = false, busy = false, active = false }: {
   icon: IconName; label: string; onPress: () => void; disabled?: boolean; busy?: boolean; active?: boolean;
@@ -332,24 +350,6 @@ export const styles = StyleSheet.create({
   inputMultiline: { minHeight: 96, paddingVertical: spacing.sm, textAlignVertical: 'top' },
   inputInvalid: { borderColor: colors.danger },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
-  section: { gap: spacing.sm },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  sectionTitle: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary },
-  sectionDescription: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
-  sectionBody: { gap: spacing.sm },
-  card: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md,
-    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
-  },
-  cardPressed: { backgroundColor: colors.bgCardHover },
-  cardText: { flex: 1, gap: 2 },
-  cardTitle: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
-  cardDescription: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  choices: { gap: spacing.sm },
-  choice: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
-  },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.md,
     borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgInput,
@@ -364,6 +364,26 @@ export const styles = StyleSheet.create({
     borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden',
   },
   badgeDanger: { color: colors.dangerText, backgroundColor: translucent(colors.danger, 15) },
+  section: { gap: spacing.sm },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  sectionTitle: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary },
+  sectionDescription: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
+  sectionBody: { gap: spacing.sm },
+  card: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md,
+    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
+  },
+  cardPressed: { backgroundColor: colors.bgCardHover },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  stepperValue: { minWidth: 44, textAlign: 'center', fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
+  cardText: { flex: 1, gap: 2 },
+  cardTitle: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
+  cardDescription: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
+  choices: { gap: spacing.sm },
+  choice: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md,
+    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
+  },
   choiceSelected: { borderColor: colors.accentPrimary, backgroundColor: translucent(colors.accentPrimary, 15) },
   choiceText: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
   choiceTextSelected: { color: colors.textPrimary },

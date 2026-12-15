@@ -1,124 +1,86 @@
-import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { createAudioPlayer } from 'expo-audio';
 import { Directory, File, Paths } from 'expo-file-system';
 import { RECENT_SOUND_EXTENSIONS, recentSoundMimeTypeSchema } from '@monky/shared';
-import { EventBus } from '@monky/client-core';
+import MonkySound from '../../../modules/monky-sound';
 import { mobileLog } from '../../platform/log';
 import { preferenceEvents, preferences } from '../preferences';
+import { SoundboardPlayer, type ScratchFile, type SoundboardPlayback } from './player';
 
-/** Where clips received as base64 wait while they play; each file goes when its clip ends. */
+export type { SoundboardPlayback } from './player';
+
+/** Where clips received as base64, and clips through the limiter, wait while they play; each goes when its clip ends. */
 const PLAYING = new Directory(Paths.cache, 'soundboard-playing');
 
-/** One clip sounding on this phone: someone's in the call, or a preview only this person hears. */
-export interface SoundboardPlayback {
-  /** Whose clip: a call participant's user id, or `local` / `recent-preview` for previews. */
-  userId: string;
-  userName: string;
-  soundName: string;
+function warn(message: string, error: unknown): void {
+  mobileLog.warn('AUDIO', message, { error: error instanceof Error ? error.message : String(error) });
 }
 
-interface Active extends SoundboardPlayback {
-  player: AudioPlayer;
-  stop: () => void;
+function scratch(extension: string): File {
+  if (!PLAYING.exists) PLAYING.create({ intermediates: true });
+  return new File(PLAYING, `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`);
 }
 
-/**
- * Plays soundboard clips as the desktop does: a newer clip of the same person replaces theirs,
- * different people play at the same time, the soundboard volume and mute apply (only for this
- * person), and a deafened call silences them without stopping them.
- */
-class SoundboardPlayer {
-  public readonly events = new EventBus<{ changed: void }>();
-  private readonly playbacks = new Map<string, Active>();
-  private deafened = false;
-
-  constructor() {
-    preferenceEvents.on('changed', () => this.applyVolume());
-    // Clips an earlier run left when it stopped mid-play.
-    try {
-      if (PLAYING.exists) PLAYING.delete();
-    } catch (error) {
-      mobileLog.warn('AUDIO', 'Old soundboard clips could not be cleared', { error: error instanceof Error ? error.message : String(error) });
-    }
-  }
-
-  public list(): SoundboardPlayback[] {
-    return [...this.playbacks.values()].map(({ userId, userName, soundName }) => ({ userId, userName, soundName }));
-  }
-
-  public isPlaying(userId: string): boolean {
-    return this.playbacks.has(userId);
-  }
-
-  /** Plays the file at `uri`; `release` runs once the clip no longer plays, however it ended. */
-  public play(clip: SoundboardPlayback & { uri: string; release?: () => void }): void {
-    this.stop(clip.userId);
-    let player: AudioPlayer;
-    try {
-      player = createAudioPlayer({ uri: clip.uri });
-    } catch (error) {
-      clip.release?.();
-      mobileLog.warn('AUDIO', 'A soundboard clip could not play', { error: error instanceof Error ? error.message : String(error) });
-      return;
-    }
-    let stopped = false;
-    const subscription = player.addListener('playbackStatusUpdate', status => { if (status.didJustFinish) stop(); });
-    const stop = () => {
-      if (stopped) return;
-      stopped = true;
-      subscription.remove();
-      player.remove();
-      clip.release?.();
-      if (this.playbacks.get(clip.userId)?.player === player) {
-        this.playbacks.delete(clip.userId);
-        this.events.emit('changed');
+function removable(file: File): ScratchFile {
+  return {
+    uri: file.uri,
+    remove: () => {
+      try {
+        if (file.exists) file.delete();
+      } catch (error) {
+        warn('A soundboard clip could not be deleted', error);
       }
-    };
-    this.playbacks.set(clip.userId, { userId: clip.userId, userName: clip.userName, soundName: clip.soundName, player, stop });
-    player.volume = this.volume();
-    player.play();
-    this.events.emit('changed');
-  }
+    },
+  };
+}
 
+class PhoneSoundboardPlayer extends SoundboardPlayer {
   /** Plays a clip that arrived as base64, written aside in the cache until it ends. */
   public playBytes(clip: SoundboardPlayback & { base64: string; mimeType?: string }): void {
     const mimeType = recentSoundMimeTypeSchema.safeParse(clip.mimeType ?? 'audio/mpeg');
-    const extension = RECENT_SOUND_EXTENSIONS[mimeType.success ? mimeType.data : 'audio/mpeg'];
     let file: File;
     try {
-      if (!PLAYING.exists) PLAYING.create({ intermediates: true });
-      file = new File(PLAYING, `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`);
+      file = scratch(RECENT_SOUND_EXTENSIONS[mimeType.success ? mimeType.data : 'audio/mpeg']);
       file.writeSync(clip.base64, { encoding: 'base64' });
     } catch (error) {
-      mobileLog.warn('AUDIO', 'A soundboard clip could not be written', { error: error instanceof Error ? error.message : String(error) });
+      warn('A soundboard clip could not be written', error);
       return;
     }
-    this.play({ ...clip, uri: file.uri, release: () => { if (file.exists) file.delete(); } });
-  }
-
-  public stop(userId: string): void {
-    this.playbacks.get(userId)?.stop();
-  }
-
-  public stopAll(): void {
-    for (const playback of [...this.playbacks.values()]) playback.stop();
-  }
-
-  /** The call's deafen: clips go on, silent, as on the desktop. */
-  public setDeafened(deafened: boolean): void {
-    if (this.deafened === deafened) return;
-    this.deafened = deafened;
-    this.applyVolume();
-  }
-
-  private volume(): number {
-    const { soundboardMuted, soundboardVolume } = preferences();
-    return this.deafened || soundboardMuted ? 0 : Math.max(0, Math.min(1, soundboardVolume / 100));
-  }
-
-  private applyVolume(): void {
-    const volume = this.volume();
-    for (const playback of this.playbacks.values()) playback.player.volume = volume;
+    this.play({ ...clip, uri: file.uri, release: removable(file).remove });
   }
 }
 
-export const soundboardPlayer = new SoundboardPlayer();
+export const soundboardPlayer = new PhoneSoundboardPlayer({
+  open(uri, ended) {
+    const player = createAudioPlayer({ uri });
+    const subscription = player.addListener('playbackStatusUpdate', status => { if (status.didJustFinish) ended(); });
+    return {
+      get volume() { return player.volume; },
+      set volume(volume: number) { player.volume = volume; },
+      get currentTime() { return player.currentTime; },
+      play: () => player.play(),
+      remove: () => {
+        subscription.remove();
+        player.remove();
+      },
+    };
+  },
+  limit: (input, output, level) => MonkySound.limit(input, output, level),
+  scratch: () => removable(scratch('wav')),
+  settings() {
+    const { soundboardMuted, soundboardVolume, soundboardLimiterEnabled, soundboardLoudnessLimit } = preferences();
+    return {
+      volume: soundboardMuted ? 0 : Math.max(0, Math.min(1, soundboardVolume / 100)),
+      limit: soundboardLimiterEnabled ? soundboardLoudnessLimit : null,
+    };
+  },
+  warn,
+});
+
+preferenceEvents.on('changed', () => soundboardPlayer.applyVolume());
+
+// Clips an earlier run left when it stopped mid-play.
+try {
+  if (PLAYING.exists) PLAYING.delete();
+} catch (error) {
+  warn('Old soundboard clips could not be cleared', error);
+}

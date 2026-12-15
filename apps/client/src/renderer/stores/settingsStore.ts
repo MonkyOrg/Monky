@@ -26,6 +26,7 @@ import {
 } from '../utils/audioPreferences';
 import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
 import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '@monky/client-core';
+import { SOUNDBOARD_DEFAULT_LIMIT, isSoundboardLimitLevel } from '@monky/client-core';
 import {
   MAX_BOT_PREFERENCE_SCOPES, botLocalePreference, botUserPreference, restoreBotLocalePreferences, restoreBotUserPreferences,
   updateBotPreferences,
@@ -292,7 +293,7 @@ export class SettingsStore {
   public soundboardVolume: number = 80; // 0 - 100
   public soundboardMuted: boolean = false;
   public soundboardLimiterEnabled: boolean = false;
-  public soundboardLoudnessLimit: number = 6;
+  public soundboardLoudnessLimit: number = SOUNDBOARD_DEFAULT_LIMIT;
   /** Folder the user picked for custom chat stickers (#356). */
   public stickersFolderPath: string = '';
   public screenAudioVolumes: Record<string, number> = {}; // per-connection screen audio volume (#75), keyed by sessionId (#363)
@@ -429,7 +430,7 @@ export class SettingsStore {
     this.screenCaptureGpuPriority = 'default';
     this.screenShareReceiver = 'native';
     this.soundboardLimiterEnabled = false;
-    this.soundboardLoudnessLimit = 6;
+    this.soundboardLoudnessLimit = SOUNDBOARD_DEFAULT_LIMIT;
     this.botDownloadConfirmationExceptions = [];
     this.botUserPreferences = {};
     this.botLocalePreferences = {};
@@ -515,11 +516,9 @@ export class SettingsStore {
           console.warn('[Settings] Invalid soundboard limiter state; the limiter remains disabled.');
         }
         this.soundboardLimiterEnabled = parsed.soundboardLimiterEnabled === true;
-        if (parsed.soundboardLoudnessLimit !== undefined &&
-            (typeof parsed.soundboardLoudnessLimit !== 'number' || !Number.isInteger(parsed.soundboardLoudnessLimit)
-              || parsed.soundboardLoudnessLimit < 1 || parsed.soundboardLoudnessLimit > 10)) {
-          console.warn('[Settings] Invalid soundboard loudness limit; using level 6.');
-          this.soundboardLoudnessLimit = 6;
+        if (parsed.soundboardLoudnessLimit !== undefined && !isSoundboardLimitLevel(parsed.soundboardLoudnessLimit)) {
+          console.warn(`[Settings] Invalid soundboard loudness limit; using level ${SOUNDBOARD_DEFAULT_LIMIT}.`);
+          this.soundboardLoudnessLimit = SOUNDBOARD_DEFAULT_LIMIT;
         }
         if (!this.screenAudioVolumes || typeof this.screenAudioVolumes !== 'object') {
           this.screenAudioVolumes = {};

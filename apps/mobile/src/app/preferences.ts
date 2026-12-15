@@ -1,7 +1,7 @@
 import { isAppSoundKey, type AppSoundKey } from '@monky/shared';
 import {
   DEFAULT_ACCESSIBILITY, EventBus, SERVER_SOUND_PACK_MODES, chatSoundModeMap, globalChatSoundMode, readMutedSoundPackOffers,
-  readPinnedSoundPack, resolveChatSoundMode, restoreAccessibility,
+  SOUNDBOARD_DEFAULT_LIMIT, isSoundboardLimitLevel, readPinnedSoundPack, resolveChatSoundMode, restoreAccessibility,
   type AccessibilityPreferences, type ChatSoundMode, type PinnedSoundPack, type ResolvedChatSoundMode, type ServerSoundPackMode,
 } from '@monky/client-core';
 import { DEFAULT_VOICE, restoreVoice, type VoicePreferences } from './voicePreferences';
@@ -34,6 +34,9 @@ export interface AppPreferences {
   /** How loud the soundboard plays here, 0 to 100, and whether it is silenced (only for this person). */
   soundboardVolume: number;
   soundboardMuted: boolean;
+  /** The soundboard limiter (the desktop's): it holds clips under a ceiling, 1 (most reduction) to 10. */
+  soundboardLimiterEnabled: boolean;
+  soundboardLoudnessLimit: number;
   /** Sounds of this phone's soundboard marked as favorites, by file name. */
   soundboardFavorites: string[];
 }
@@ -69,6 +72,8 @@ const DEFAULTS: AppPreferences = {
   customSounds: {},
   soundboardVolume: 80,
   soundboardMuted: false,
+  soundboardLimiterEnabled: false,
+  soundboardLoudnessLimit: SOUNDBOARD_DEFAULT_LIMIT,
   soundboardFavorites: [],
 };
 
@@ -79,7 +84,7 @@ let cached: AppPreferences | null = null;
 function read(): AppPreferences {
   const stored = readJson(PREFERENCES_KEY);
   if (typeof stored !== 'object' || stored === null) return DEFAULTS;
-  const flag = (key: 'chatSound' | 'chatSoundMentionsOnly' | 'haptics' | 'voiceAttention' | 'soundboardMuted'): boolean => {
+  const flag = (key: 'chatSound' | 'chatSoundMentionsOnly' | 'haptics' | 'voiceAttention' | 'soundboardMuted' | 'soundboardLimiterEnabled'): boolean => {
     const value: unknown = key in stored ? Reflect.get(stored, key) : undefined;
     return typeof value === 'boolean' ? value : DEFAULTS[key];
   };
@@ -87,6 +92,7 @@ function read(): AppPreferences {
   const pinned = readPinnedSoundPack(field('serverSoundPackPinned'));
   const mode = SERVER_SOUND_PACK_MODES.find(own => own === field('serverSoundPackMode'));
   const volume = field('soundboardVolume');
+  const limit = field('soundboardLoudnessLimit');
   return {
     chatSound: flag('chatSound'),
     chatSoundMentionsOnly: flag('chatSoundMentionsOnly'),
@@ -103,6 +109,8 @@ function read(): AppPreferences {
     customSounds: readCustomSounds(field('customSounds')),
     soundboardVolume: typeof volume === 'number' && Number.isFinite(volume) ? Math.max(0, Math.min(100, Math.round(volume))) : DEFAULTS.soundboardVolume,
     soundboardMuted: flag('soundboardMuted'),
+    soundboardLimiterEnabled: flag('soundboardLimiterEnabled'),
+    soundboardLoudnessLimit: isSoundboardLimitLevel(limit) ? limit : SOUNDBOARD_DEFAULT_LIMIT,
     soundboardFavorites: readNames(field('soundboardFavorites')),
   };
 }
