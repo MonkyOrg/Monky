@@ -572,8 +572,13 @@ async function runRegression(language) {
     'A failed scope change never presents stale records or a success-shaped empty history');
   invalidHistory = false;
   await dismissToast();
-  management.querySelector('[data-refresh]').click();
+  const retry = management.querySelector('[data-retry]');
+  check(!management.querySelector('[data-refresh]') && !retry.hidden && !retry.disabled,
+    'A list that failed to load offers Try again; one that loaded never shows a refresh button');
+  retry.click();
   await waitFor(() => management.querySelectorAll('[data-ban-key]').length === 50, () => 'History did not recover after malformed data');
+  check(retry.hidden && !management.querySelector('[data-bans-footer]').hidden && !management.querySelector('[data-load-more]').hidden,
+    'Once the list loads, Try again goes away and the next page can be loaded');
   management.querySelector('[data-modal-close]').click();
   await waitFor(() => !dialog(), () => 'Ban list did not close');
   delayedBans = true;

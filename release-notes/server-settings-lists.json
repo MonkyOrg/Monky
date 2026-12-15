@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Nas configurações do servidor, membros e cargos viraram listas que cabem no celular, a busca de membros ocupa a linha inteira e os cargos podem ser reordenados pelo menu de cada um. Os banimentos seguem o visual do app, sem o botão Atualizar.",
+  "en": "In the server settings, members and roles are now lists that fit a phone screen, the member search fills its row and roles can be reordered from each role's menu. Bans follow the app's look, without the Refresh button."
+}

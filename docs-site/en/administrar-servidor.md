@@ -39,12 +39,16 @@ Administrators can still inspect it.
 The ban immediately disconnects every device of that identity, ends its
 voice session and revokes delivered access. Reconnecting shows a notice
 with its expiry and, only when authorized, its reason, without delivering
-server content. Under **Members → Bans**, switch between **Active** and
+server content. Under **Members → Bans → View bans**, switch between **Active** and
 **Full history**. Records preserve the identity, reason, reason visibility,
 dates and moderators responsible for banning and unbanning. **Unban** requires
 confirmation and allows entry without deleting the record. Timed bans stop
 blocking entry at their exact expiry and remain in history as expired. Load more
-records on demand without discarding earlier pages.
+records on demand without discarding earlier pages. The list reloads on its own
+after each unban and when switching between Active and Full history; if it
+cannot load, **Try again** appears. Without the **Manage server** permission,
+or on a server that needs an update, the card stays visible with its button
+disabled and the reason in place of its description.
 
 History requires server support; older servers still allow inspecting and
 unbanning active bans. Upgrading preserves bans still stored in the database,
@@ -424,9 +428,10 @@ people. Disconnecting does not remove a person
 from the list; roles and access remain manageable according to your permissions.
 Bots are managed separately in the **Bots** tab.
 
-Use **More options** on a person's row to open their actions. The menu remains
-visible even when search shows a single member, without being clipped by the
-table. Removing someone from the server requires confirmation: it ends their
+Use **More options** on a person's card to open their actions. The search above
+the list filters by name, ignoring case and accents; the **X** or `Esc` clears
+it. The menu remains visible even when search shows a single member. Removing
+someone from the server requires confirmation: it ends their
 connections and removes their roles, but is not a ban and does not prevent
 them from joining again. Cancelling leaves the member unchanged; losing access
 to the action cancels the confirmation.
@@ -443,7 +448,7 @@ The **General** tab contains name, color, auto-assignment and a separate
 always asks for confirmation before removing the role from all members.
 
 The editor's **Members** tab lists only people who have the role, including
-offline members. Use **Remove from role** on a person's row to remove it.
+offline members. Use **Remove from role** on a person's card to remove it.
 **Add to members** opens another searchable dialog containing only people who
 do not have the role; **Add** assigns it to the chosen person. The lists update
 after the server confirms each change, preserving the search.
@@ -452,7 +457,8 @@ the footer. Failures preserve the acknowledged state and allow a retry.
 
 <AppScreenshot src="/screenshots/cargos-en.png" alt="A demo server's role list, showing the default roles and a facilitators role." caption="Separate ordinary use from administration. Avoid granting Administrator when a specific permission is enough." />
 
-Drag to reorder roles. Hierarchy limits who may manage roles and members;
+Drag a role to reorder it or, on a phone and from the keyboard, use **Move up**
+and **Move down** in its three-dot menu. Hierarchy limits who may manage roles and members;
 do not treat a color or visual position as proof of permission. A member
 can have more than one role.
 
