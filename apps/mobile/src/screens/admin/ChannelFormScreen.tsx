@@ -14,7 +14,7 @@ import { monky, type MobileSession } from '../../app/monky';
 import { bindSession, confirmAction, useLeave } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
 import { reportError } from '../../components/feedback';
-import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, PillChoices, Section, Toggle, type IconName } from '../../components/ui';
+import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, PillChoices, SearchField, Section, Toggle, type IconName } from '../../components/ui';
 import { i18nEvents, t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
@@ -278,8 +278,8 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
               <View style={styles.group}>
                 <Text style={styles.label}>{t('channelModal.allowedRolesLabel').toUpperCase()}</Text>
                 {roles.length ? roles.map(role => (
-                  <Card key={role.id} title={role.name}>
-                    <View style={[styles.dot, { backgroundColor: isHexColor(role.color) ? role.color : colors.textMuted }]} />
+                  <Card key={role.id} title={role.name}
+                    leading={<View style={[styles.dot, { backgroundColor: isHexColor(role.color) ? role.color : colors.textMuted }]} />}>
                     <Toggle value={allowedRoleIds.includes(role.id)} label={role.name} onChange={value =>
                       setAllowedRoleIds(value ? [...allowedRoleIds, role.id] : allowedRoleIds.filter(roleId => roleId !== role.id))} />
                   </Card>
@@ -321,11 +321,11 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
             </View>
             {adding ? (
               <View style={styles.group}>
-                <Field label={t('channelPermissions.targets')} value={query} onChangeText={setQuery} placeholder={t('roles.searchMembersPlaceholder')} />
+                <SearchField label={t('channelPermissions.targets')} placeholder={t('roles.searchMembersPlaceholder')} value={query} onChangeText={setQuery} />
                 {candidates.slice(0, CANDIDATES_SHOWN).map(item => (
-                  <Card key={channelPermissionTargetKey(item.rule)} title={item.name} onPress={() => addTarget(item.rule)}>
-                    {item.member ? <Avatar name={item.name} size={24} />
-                      : <View style={[styles.dot, { backgroundColor: isHexColor(item.color) ? item.color : colors.textMuted }]} />}
+                  <Card key={channelPermissionTargetKey(item.rule)} title={item.name} onPress={() => addTarget(item.rule)}
+                    leading={item.member ? <Avatar name={item.name} size={24} />
+                      : <View style={[styles.dot, { backgroundColor: isHexColor(item.color) ? item.color : colors.textMuted }]} />}>
                     <Icon name="add" />
                   </Card>
                 ))}

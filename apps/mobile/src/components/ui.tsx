@@ -9,6 +9,7 @@ import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme'
 import { haptic } from '../app/haptics';
 import { preferenceEvents, preferences } from '../app/preferences';
 import { useBus } from '../app/useBus';
+import { t } from '../i18n';
 
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
@@ -93,6 +94,61 @@ export function Field({ label, hint, invalid = false, ...input }: TextInputProps
   );
 }
 
+/**
+ * A search box, as the desktop's: the magnifier, the text and, once something is typed, an "x" that clears it.
+ * Every search that narrows a list on the phone is this one, so they all look and behave alike.
+ */
+export function SearchField({ value, onChangeText, label, placeholder, style, editable = true, ...input }:
+  Omit<TextInputProps, 'value' | 'onChangeText' | 'style' | 'accessibilityLabel'> & {
+    value: string;
+    onChangeText: (value: string) => void;
+    /** What the screen reader calls the field; also the placeholder when there is none. */
+    label: string;
+    style?: StyleProp<ViewStyle>;
+  }) {
+  return (
+    <View style={[styles.search, !editable && styles.disabled, style]}>
+      <Icon name="search" size={20} color={colors.textMuted} />
+      <TextInput
+        placeholderTextColor={colors.textMuted}
+        selectionColor={colors.accentPrimary}
+        autoCorrect={false}
+        autoCapitalize="none"
+        returnKeyType="search"
+        {...input}
+        value={value}
+        onChangeText={onChangeText}
+        editable={editable}
+        placeholder={placeholder ?? label}
+        accessibilityLabel={label}
+        style={styles.searchInput}
+      />
+      {value ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('common.clearSearch')} accessibilityState={{ disabled: !editable }}
+          disabled={!editable} hitSlop={8} onPress={() => onChangeText('')} style={({ pressed }) => [styles.searchClear, pressed && styles.cardPressed]}>
+          <Icon name="close" size={18} color={colors.textMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** What an empty list shows: an icon, and why it is empty or what to do about it. */
+export function EmptyState({ icon, title, text }: { icon: IconName; title?: string; text: string }) {
+  return (
+    <View style={styles.empty}>
+      <Icon name={icon} size={32} color={colors.textMuted} />
+      {title ? <Text style={styles.emptyTitle}>{title}</Text> : null}
+      <Text style={styles.emptyText}>{text}</Text>
+    </View>
+  );
+}
+
+/** A short tag beside a name ("You", "Owner", a ban's state); `danger` marks one in force against someone. */
+export function Badge({ label, tone = 'neutral' }: { label: string; tone?: 'neutral' | 'danger' }) {
+  return <Text style={[styles.badge, tone === 'danger' && styles.badgeDanger]}>{label}</Text>;
+}
+
 /** A settings section: icon, title and description, then its cards. */
 export function Section({ icon, title, description, children }: { icon: IconName; title: string; description?: string; children: ReactNode }) {
   return (
@@ -107,8 +163,10 @@ export function Section({ icon, title, description, children }: { icon: IconName
   );
 }
 
-/** One option of a settings section: title and description, the control on the right. */
-export function Card({ title, description, children, onPress }: { title: string; description?: string; children?: ReactNode; onPress?: () => void }) {
+/** One option of a settings section: title and description, the control on the right; `leading` (a picture, a colour) on the left. */
+export function Card({ title, description, children, onPress, leading }: {
+  title: string; description?: string; children?: ReactNode; onPress?: () => void; leading?: ReactNode;
+}) {
   return (
     <Pressable
       disabled={!onPress}
@@ -117,6 +175,7 @@ export function Card({ title, description, children, onPress }: { title: string;
       accessibilityLabel={description ? `${title}, ${description}` : title}
       style={({ pressed }) => [styles.card, pressed && onPress ? styles.cardPressed : null]}
     >
+      {leading}
       <View style={styles.cardText}>
         <Text style={styles.cardTitle}>{title}</Text>
         {description ? <Text style={styles.cardDescription}>{description}</Text> : null}
@@ -291,6 +350,20 @@ export const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
   },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgInput,
+  },
+  searchInput: { flex: 1, minHeight: 44, paddingVertical: 0, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.lg },
+  searchClear: { width: 28, height: 28, marginRight: -spacing.xs, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  empty: { alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
+  emptyTitle: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary, textAlign: 'center' },
+  emptyText: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary, textAlign: 'center' },
+  badge: {
+    fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textSecondary, backgroundColor: colors.bgActive,
+    borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden',
+  },
+  badgeDanger: { color: colors.dangerText, backgroundColor: translucent(colors.danger, 15) },
   choiceSelected: { borderColor: colors.accentPrimary, backgroundColor: translucent(colors.accentPrimary, 15) },
   choiceText: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
   choiceTextSelected: { color: colors.textPrimary },

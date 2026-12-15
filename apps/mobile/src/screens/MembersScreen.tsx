@@ -7,7 +7,7 @@ import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { identityOf, MemberSheet, RoleTags } from '../components/MemberSheet';
 import { memberPresence, PresenceDot, PresenceTag } from '../components/MemberPresence';
-import { Avatar, Icon } from '../components/ui';
+import { Avatar, Badge, Icon } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
@@ -68,9 +68,9 @@ export function MembersScreen({ navigation, route }: ScreenProps<'Members'>) {
                 <View style={styles.nameRow}>
                   <Text style={styles.name} numberOfLines={1}>{member.nickname}</Text>
                   <PresenceTag member={member} presence={presence} />
-                  {me ? <Text style={styles.badge}>{t('common.you')}</Text> : null}
-                  {member.id === server.ownerId ? <Text style={styles.badge}>{t('roles.ownerBadge')}</Text> : null}
-                  {member.isBot ? <Text style={styles.badge}>BOT</Text> : null}
+                  {me ? <Badge label={t('common.you')} /> : null}
+                  {member.id === server.ownerId ? <Badge label={t('roles.ownerBadge')} /> : null}
+                  {member.isBot ? <Badge label={t('botChat.badge')} /> : null}
                 </View>
                 {roles.length > 0 ? <RoleTags roles={roles} max={SIDEBAR_ROLE_TAGS} /> : null}
                 <Text style={styles.status} numberOfLines={1}>{presence.text}</Text>
@@ -104,9 +104,5 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   name: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
-  badge: {
-    fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textSecondary, backgroundColor: colors.bgActive,
-    borderRadius: radius.sm, paddingHorizontal: 4, overflow: 'hidden',
-  },
   status: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
 });

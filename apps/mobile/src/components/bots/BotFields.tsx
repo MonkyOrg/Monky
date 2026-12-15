@@ -8,7 +8,7 @@ import type { MobileSession } from '../../app/monky';
 import { t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
 import { reportError } from '../feedback';
-import { Avatar, Icon, Toggle } from '../ui';
+import { Avatar, Icon, SearchField, Toggle } from '../ui';
 
 type Value = BotFormValues[string] | undefined;
 
@@ -195,8 +195,7 @@ export function Dropdown({ label, placeholder, value, choices, onValue, disabled
       {open ? (
         <View style={styles.menu}>
           {choices.length > 8 ? (
-            <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder={t('common.search')}
-              placeholderTextColor={colors.textMuted} selectionColor={colors.accentPrimary} accessibilityLabel={t('common.search')} />
+            <SearchField label={t('common.search')} value={query} onChangeText={setQuery} style={styles.menuSearch} />
           ) : null}
           {!required && value !== undefined ? (
             <MenuRow label={t('botChat.clear')} icon="backspace" onPress={() => { onValue(undefined); setOpen(false); }} />
@@ -337,10 +336,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor,
     backgroundColor: colors.bgPanel, paddingVertical: spacing.xs,
   },
-  search: {
-    minHeight: 40, marginHorizontal: spacing.sm, marginBottom: spacing.xs, paddingHorizontal: spacing.md, borderRadius: radius.md,
-    backgroundColor: colors.bgInput, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.md,
-  },
+  menuSearch: { marginHorizontal: spacing.sm, marginBottom: spacing.xs },
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md },
   menuRowSelected: { backgroundColor: translucent(colors.accentPrimary, 15) },
   menuText: { flex: 1 },

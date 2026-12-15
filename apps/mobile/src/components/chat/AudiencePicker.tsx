@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AUDIENCE_LIMITS, PUBLIC_AUDIENCE, type NativePoll, type ResourceAudience } from '@monky/shared';
 import { matchesSearch, type ServerStore } from '@monky/client-core';
 import { t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
-import { Card, Icon, Toggle } from '../ui';
+import { Card, Icon, SearchField, Toggle } from '../ui';
 
 /** A resource's shown audience as the picker edits it. */
 export function editableAudience(audience: NativePoll['audience']): ResourceAudience {
@@ -64,11 +64,7 @@ export function AudiencePicker({ server, value, onChange, disabled = false }: {
       {isPrivate ? (
         <View style={styles.panel}>
           <Text style={styles.heading}>{t('audience.who')} · {t('audience.selected', { count })}</Text>
-          <View style={styles.search}>
-            <Icon name="search" size={18} color={colors.textMuted} />
-            <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder={t('audience.search')}
-              placeholderTextColor={colors.textMuted} selectionColor={colors.accentPrimary} accessibilityLabel={t('audience.search')} />
-          </View>
+          <SearchField label={t('audience.search')} value={query} onChangeText={setQuery} />
           <Text style={styles.heading}>{t('audience.roles')}</Text>
           {roles.length ? roles.map(role => row('roleIds', role.id, role.name)) : <Text style={styles.empty}>{t('audience.noResults')}</Text>}
           <Text style={styles.heading}>{t('audience.members')}</Text>
@@ -84,11 +80,6 @@ const styles = StyleSheet.create({
   root: { gap: spacing.sm },
   panel: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard },
   heading: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase', marginTop: spacing.xs },
-  search: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgInput,
-  },
-  searchInput: { flex: 1, minHeight: 40, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.xs, borderRadius: radius.md },
   rowPressed: { backgroundColor: colors.bgCardHover },
   rowText: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },

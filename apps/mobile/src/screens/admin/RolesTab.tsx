@@ -3,7 +3,7 @@ import { EVERYONE_ROLE_ID, Permission } from '@monky/shared';
 import { describeRolePermissions, isHexColor, roleOrderRequests, type ServerSettingsOperations } from '@monky/client-core';
 import type { MobileSession } from '../../app/monky';
 import { applySettings } from '../../app/serverAdmin';
-import { Button, Card, Icon, Section, Toggle } from '../../components/ui';
+import { Badge, Button, Card, Icon, IconButton, Section, Toggle } from '../../components/ui';
 import { t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
 import { PendingNotice, ReadOnlyNotice } from './settingControls';
@@ -45,11 +45,10 @@ export function RolesTab({ session, operations, canManage, onEdit }: {
         </Card>
       </Section>
       <Section icon="admin-panel-settings" title={t('roles.rolesList')} description={t('serverAdmin.roleOrderHint')}>
-        {!canManageRoles ? <ReadOnlyNotice text={t('serverAdmin.rolesReadOnly')} /> : (
-          <Button label={t('roles.createRole')} icon="add" onPress={() => onEdit()} />
-        )}
-        <Card title={t('roles.everyone')} description={t('roles.everyoneSummary')} onPress={canManageRoles ? () => onEdit(EVERYONE_ROLE_ID) : undefined}>
-          <Icon name="groups" />
+        {!canManageRoles ? <ReadOnlyNotice text={t('serverAdmin.rolesReadOnly')} /> : null}
+        <Button label={t('roles.createRole')} icon="add" disabled={!canManageRoles} onPress={() => onEdit()} />
+        <Card title={t('roles.everyone')} description={t('roles.everyoneSummary')} onPress={canManageRoles ? () => onEdit(EVERYONE_ROLE_ID) : undefined}
+          leading={<Icon name="groups" />}>
           {canManageRoles ? <Icon name="chevron-right" /> : null}
         </Card>
         {roles.map((role, index) => {
@@ -63,24 +62,18 @@ export function RolesTab({ session, operations, canManage, onEdit }: {
                 <View style={styles.roleText}>
                   <View style={styles.nameRow}>
                     <Text style={styles.name} numberOfLines={1}>{role.name}</Text>
-                    {role.isDefault ? <Text style={styles.badge}>{t('roles.autoBadge')}</Text> : null}
+                    {role.isDefault ? <Badge label={t('roles.autoBadge')} /> : null}
                   </View>
                   <Text style={styles.hint} numberOfLines={2}>{describeRolePermissions(role, features)}</Text>
                   <Text style={styles.hint}>{t('roles.membersColumn')}: {count}</Text>
                 </View>
               </Pressable>
-              {canManageRoles ? (
-                <View style={styles.arrows}>
-                  <Pressable accessibilityRole="button" accessibilityLabel={t('categories.moveUp')} disabled={index === 0 || ordering} hitSlop={6}
-                    onPress={() => move(index, -1)} style={({ pressed }) => [styles.arrow, (index === 0 || ordering) && styles.disabled, pressed && styles.pressed]}>
-                    <Icon name="arrow-upward" size={18} />
-                  </Pressable>
-                  <Pressable accessibilityRole="button" accessibilityLabel={t('categories.moveDown')} disabled={index === roles.length - 1 || ordering} hitSlop={6}
-                    onPress={() => move(index, 1)} style={({ pressed }) => [styles.arrow, (index === roles.length - 1 || ordering) && styles.disabled, pressed && styles.pressed]}>
-                    <Icon name="arrow-downward" size={18} />
-                  </Pressable>
-                </View>
-              ) : null}
+              <View style={styles.arrows}>
+                <IconButton icon="arrow-upward" label={t('categories.moveUp')} disabled={!canManageRoles || index === 0 || ordering}
+                  onPress={() => move(index, -1)} />
+                <IconButton icon="arrow-downward" label={t('categories.moveDown')} disabled={!canManageRoles || index === roles.length - 1 || ordering}
+                  onPress={() => move(index, 1)} />
+              </View>
             </View>
           );
         })}
@@ -99,15 +92,9 @@ const styles = StyleSheet.create({
   roleBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md },
   roleText: { flex: 1, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  name: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
-  badge: {
-    fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textSecondary, backgroundColor: colors.bgActive,
-    borderRadius: radius.sm, paddingHorizontal: 4, overflow: 'hidden',
-  },
+  name: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   dot: { width: 12, height: 12, borderRadius: radius.full },
-  arrows: { paddingRight: spacing.sm, gap: spacing.xs },
-  arrow: { width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  arrows: { paddingRight: spacing.md, gap: spacing.sm },
   pressed: { backgroundColor: colors.bgCardHover },
-  disabled: { opacity: 0.4 },
 });

@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   MessageType, Permission, messageLengthLimitFor, type ForumCursor, type ForumPost, type ForumPostSaved,
@@ -13,7 +13,7 @@ import { useBus } from '../app/useBus';
 import { formatDateTime } from '../components/chat/ChannelMessage';
 import { reportError } from '../components/feedback';
 import { Sheet, SheetAction } from '../components/Sheet';
-import { Button, Field, Icon, PillChoices } from '../components/ui';
+import { Button, EmptyState, Field, Icon, PillChoices, SearchField } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
@@ -147,35 +147,16 @@ export function ForumScreen({ navigation, route }: ScreenProps<'Forum'>) {
         onEndReached={() => { if (more && !loading) void load(more); }}
         ListHeaderComponent={(
           <View style={styles.header}>
-            <View style={styles.search}>
-              <Icon name="search" size={20} color={colors.textMuted} />
-              <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} maxLength={200}
-                placeholder={t('forum.search')} placeholderTextColor={colors.textMuted} selectionColor={colors.accentPrimary}
-                accessibilityLabel={t('forum.search')} />
-            </View>
+            <SearchField label={t('forum.search')} value={query} onChangeText={setQuery} maxLength={200} />
             <PillChoices label={t('forum.order')} value={sort} onChange={setSort} options={[
               { value: 'latest', label: t('forum.latest') }, { value: 'newest', label: t('forum.newest') }, { value: 'oldest', label: t('forum.oldest') },
             ]} />
           </View>
         )}
-        ListEmptyComponent={!canRead ? (
-          <View style={styles.empty}>
-            <Icon name="lock" size={32} color={colors.textMuted} />
-            <Text style={styles.emptyTitle}>{t('channelPermissions.readDeniedTitle')}</Text>
-            <Text style={styles.emptyText}>{t('channelPermissions.readDenied')}</Text>
-          </View>
-        ) : loading ? <ActivityIndicator style={styles.loading} color={colors.accentPrimary} /> : query.trim() ? (
-          <View style={styles.empty}>
-            <Icon name="search-off" size={32} color={colors.textMuted} />
-            <Text style={styles.emptyText}>{t('forum.noResults')}</Text>
-          </View>
-        ) : (
-          <View style={styles.empty}>
-            <Icon name="forum" size={32} color={colors.textMuted} />
-            <Text style={styles.emptyTitle}>{t('forum.emptyTitle')}</Text>
-            <Text style={styles.emptyText}>{t('forum.emptyDescription', { channel: channel.name })}</Text>
-          </View>
-        )}
+        ListEmptyComponent={!canRead ? <EmptyState icon="lock" title={t('channelPermissions.readDeniedTitle')} text={t('channelPermissions.readDenied')} />
+          : loading ? <ActivityIndicator style={styles.loading} color={colors.accentPrimary} />
+            : query.trim() ? <EmptyState icon="search-off" text={t('forum.noResults')} />
+              : <EmptyState icon="forum" title={t('forum.emptyTitle')} text={t('forum.emptyDescription', { channel: channel.name })} />}
         ListFooterComponent={more ? <ActivityIndicator style={styles.loading} color={colors.accentPrimary} /> : undefined}
         renderItem={({ item: post }) => {
           const author = server.knownMembers.get(post.authorId)?.nickname;
@@ -339,15 +320,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   list: { flexGrow: 1 },
   header: { gap: spacing.md, padding: spacing.lg },
-  search: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgInput,
-  },
-  searchInput: { flex: 1, minHeight: 44, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.lg },
   loading: { margin: spacing.xl },
-  empty: { alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
-  emptyTitle: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary, textAlign: 'center' },
-  emptyText: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary, textAlign: 'center' },
   post: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginHorizontal: spacing.lg, marginBottom: spacing.sm, padding: spacing.md,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,

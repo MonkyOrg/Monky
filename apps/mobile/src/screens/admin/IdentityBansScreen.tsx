@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import {
   BoundRequests, canManageIdentityBans, listedBanKey, listedBanStatus, readIdentityBans, unbanRequest,
   type IdentityBanScope, type ListedIdentityBan,
@@ -8,14 +8,24 @@ import { monky } from '../../app/monky';
 import { bindSession, confirmAction, useLeave } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
 import { reportError } from '../../components/feedback';
-import { Button, ChoiceCards } from '../../components/ui';
+import { Badge, Button, ChoiceCards, EmptyState, Icon } from '../../components/ui';
 import { getLanguage, i18nEvents, t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
-import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+
+/** One fact of a ban, as the audit log writes them: the name of the fact, then its value. */
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <Text style={styles.detail}>
+      <Text style={styles.detailLabel}>{label}: </Text>{value}
+    </Text>
+  );
+}
 
 /**
  * The server's identity bans, as the desktop's list: the ones in force or, on
  * servers that keep it, the whole history with who banned and who lifted each.
+ * The list reads itself again after an unban and when the scope changes.
  */
 export function IdentityBansScreen({ navigation, route }: ScreenProps<'IdentityBans'>) {
   const session = monky.session(route.params.key);
@@ -28,6 +38,7 @@ export function IdentityBansScreen({ navigation, route }: ScreenProps<'IdentityB
   const [cursor, setCursor] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const loads = useRef(0);
   const server = session?.stores.server;
   const allowed = !!server && session?.client.getStatus() === 'CONNECTED' && canManageIdentityBans(server);
@@ -42,6 +53,7 @@ export function IdentityBansScreen({ navigation, route }: ScreenProps<'IdentityB
     const binding = bindSession(session);
     const requests = new BoundRequests(session.client);
     setBusy(true);
+    setFailed(false);
     readIdentityBans((...message) => requests.send(id => session.client.sendRequest(...message, id)),
       { history, scope, before }).then(page => {
       if (load !== loads.current || binding.failure()) return;
@@ -49,7 +61,9 @@ export function IdentityBansScreen({ navigation, route }: ScreenProps<'IdentityB
       setCursor(page.nextCursor);
       setLoaded(true);
     }, (error: unknown) => {
-      if (load === loads.current && !binding.failure()) reportError(error, t('identity.banFailed'));
+      if (load !== loads.current || binding.failure()) return;
+      setFailed(true);
+      reportError(error, t('serverAdmin.bansLoadFailed'));
     }).finally(() => { if (load === loads.current) setBusy(false); });
   }, [session, history, scope]);
   // A new scope starts the list again; leaving drops whatever is still on its way.
@@ -63,6 +77,7 @@ export function IdentityBansScreen({ navigation, route }: ScreenProps<'IdentityB
 
   if (!session || !allowed) return null;
   const time = (value: number) => new Date(value).toLocaleString(getLanguage());
+  const moderator = (person: { nickname: string } | null | undefined) => person?.nickname ?? t('identity.banUnknownModerator');
   const unban = async (row: ListedIdentityBan) => {
     if (busy) return;
     const confirmed = await confirmAction({
@@ -73,11 +88,15 @@ export function IdentityBansScreen({ navigation, route }: ScreenProps<'IdentityB
     setBusy(true);
     try {
       await session.client.sendRequest(...unbanRequest(row));
-      if (!binding.failure()) load(null);
     } catch (error) {
-      if (!binding.failure()) reportError(error, t('identity.banFailed'));
-      setBusy(false);
+      if (binding.failure()) {
+        setBusy(false);
+        return;
+      }
+      reportError(error, t('serverAdmin.unbanFailed'));
     }
+    // After an unban, or a refusal that may mean the list is stale, it is read again.
+    if (!binding.failure()) load(null);
   };
 
   return (
@@ -94,37 +113,43 @@ export function IdentityBansScreen({ navigation, route }: ScreenProps<'IdentityB
             { value: 'all', label: t('identity.bansHistory'), icon: 'history', disabled: !history || busy,
               description: history ? t('identity.bansHistoryDescription') : t('identity.banHistoryRequiresUpdate') },
           ]} />
-          <Button label={t('common.refresh')} icon="refresh" variant="secondary" busy={busy} onPress={() => load(null)} />
         </View>
       )}
-      ListEmptyComponent={loaded ? <Text style={styles.hint}>{t(scope === 'active' ? 'identity.noBans' : 'identity.noBanHistory')}</Text> : undefined}
+      ListEmptyComponent={busy ? <ActivityIndicator style={styles.loading} color={colors.accentPrimary} />
+        : failed ? <Button label={t('common.retry')} icon="refresh" variant="secondary" onPress={() => load(null)} />
+          : loaded ? <EmptyState icon={scope === 'active' ? 'gavel' : 'history'} text={t(scope === 'active' ? 'identity.noBans' : 'identity.noBanHistory')} />
+            : undefined}
       ListFooterComponent={cursor !== null ? (
         <Button label={t('identity.bansLoadMore')} variant="secondary" busy={busy} onPress={() => load(cursor)} />
       ) : undefined}
       renderItem={({ item: row }) => {
         const status = listedBanStatus(row);
+        const active = status === 'active';
         const { ban, history: entry } = row;
         return (
           <View style={styles.record}>
-            <View style={styles.recordHeader}>
-              <Text style={styles.name} numberOfLines={1}>{ban.nickname}</Text>
-              <Text style={[styles.status, status === 'active' && styles.statusActive]}>{t(`identity.banStatus.${status}`)}</Text>
+            <Icon name="gavel" color={active ? colors.accentPrimary : colors.textMuted} />
+            <View style={styles.recordBody}>
+              <View style={styles.recordHeader}>
+                <Text style={styles.name} numberOfLines={1}>{ban.nickname}</Text>
+                <Badge label={t(`identity.banStatus.${status}`)} tone={active ? 'danger' : 'neutral'} />
+              </View>
+              <Text style={styles.detail}>{ban.expiresAt === null ? t('identity.banPermanent') : t('identity.banUntil', { time: time(ban.expiresAt) })}</Text>
+              <Detail label={t('identity.banCreatedAt')} value={time(ban.createdAt)} />
+              <Detail label={t('identity.banCreatedBy')} value={moderator(entry?.createdBy)} />
+              {entry && entry.endedAt !== null ? (
+                <>
+                  <Detail label={t('identity.banEndedAt')} value={time(entry.endedAt)} />
+                  <Detail label={t('identity.banEndedBy')} value={moderator(entry.endedBy)} />
+                </>
+              ) : null}
+              <Detail label={t('identity.banReason')} value={ban.reason} />
+              <Text style={styles.note}>{t(ban.showReason ? 'identity.banReasonVisible' : 'identity.banReasonHidden')}</Text>
+              {active ? (
+                <Button label={t('identity.unban')} variant="secondary" icon="lock-open" disabled={busy} style={styles.unban}
+                  onPress={() => void unban(row)} />
+              ) : null}
             </View>
-            <Text style={styles.detail}>{ban.expiresAt === null ? t('identity.banPermanent') : t('identity.banUntil', { time: time(ban.expiresAt) })}</Text>
-            <Text style={styles.detail}>{t('identity.banCreatedAt')}: {time(ban.createdAt)}</Text>
-            <Text style={styles.detail}>{t('identity.banCreatedBy')}: {entry?.createdBy?.nickname ?? t('identity.banUnknownModerator')}</Text>
-            {entry && entry.endedAt !== null ? (
-              <>
-                <Text style={styles.detail}>{t('identity.banEndedAt')}: {time(entry.endedAt)}</Text>
-                <Text style={styles.detail}>{t('identity.banEndedBy')}: {entry.endedBy?.nickname ?? t('identity.banUnknownModerator')}</Text>
-              </>
-            ) : null}
-            <Text style={styles.reasonLabel}>{t('identity.banReason')}</Text>
-            <Text style={styles.reason}>{ban.reason}</Text>
-            <Text style={styles.detail}>{t(ban.showReason ? 'identity.banReasonVisible' : 'identity.banReasonHidden')}</Text>
-            {status === 'active' ? (
-              <Button label={t('identity.unban')} variant="secondary" icon="lock-open" disabled={busy} onPress={() => void unban(row)} />
-            ) : null}
           </View>
         );
       }}
@@ -134,18 +159,19 @@ export function IdentityBansScreen({ navigation, route }: ScreenProps<'IdentityB
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
+  content: { padding: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xl * 2 },
   header: { gap: spacing.md, paddingBottom: spacing.sm },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  record: { gap: 4, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard },
-  recordHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  name: { flex: 1, fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
-  status: {
-    fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textSecondary, backgroundColor: colors.bgActive,
-    borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2, overflow: 'hidden',
+  loading: { margin: spacing.xl },
+  record: {
+    flexDirection: 'row', gap: spacing.md, padding: spacing.md, borderRadius: radius.md,
+    borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
   },
-  statusActive: { color: colors.dangerText, backgroundColor: translucent(colors.danger, 15) },
+  recordBody: { flex: 1, gap: 4 },
+  recordHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  name: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
   detail: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  reasonLabel: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textPrimary, marginTop: spacing.xs },
-  reason: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textPrimary },
+  detailLabel: { fontFamily: fonts.semibold },
+  note: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
+  unban: { alignSelf: 'flex-start', marginTop: spacing.xs },
 });
