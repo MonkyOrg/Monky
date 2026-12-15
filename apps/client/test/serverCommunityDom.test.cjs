@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '..');
 if (!process.versions.electron) {
   const { test } = require('node:test');
   const assert = require('node:assert/strict');
-  test('events, native actions, forums and banner cropping work in both locales', { timeout: 240000 }, async () => {
+  test('events, native actions, forums and banner cropping work in both locales', { timeout: 330000 }, async () => {
     const profile = path.join(root, 'dist-test', `community-profile-${process.pid}`);
     fs.mkdirSync(profile, { recursive: true });
     const env = { ...process.env, MONKY_COMMUNITY_PROFILE: profile };
@@ -67,7 +67,8 @@ if (!process.versions.electron) {
     browser = new BrowserWindow({ show: false, width: 800, height: 600,
       webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, offscreen: true } });
     browser.webContents.debugger.attach('1.3');
-    timeout = setTimeout(() => { console.error('Community DOM timeout'); void finish(1); }, 210000);
+    // A watchdog against a hang, not a speed check: both locales take about 205 s on the macOS runner.
+    timeout = setTimeout(() => { console.error('Community DOM timeout'); void finish(1); }, 300000);
     for (const locale of ['pt-BR', 'en']) {
       await browser.loadURL(`http://127.0.0.1:${vite.httpServer.address().port}/__community__`);
       await browser.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
