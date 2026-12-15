@@ -5,6 +5,7 @@
   "description": "Client logic shared by the desktop, web and mobile apps: connection, sessions, state and calls, without DOM, Electron or Node.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "sideEffects": false,
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
