@@ -29,7 +29,6 @@ export * from './chat/attachmentUpload';
 export * from './chat/messageRules';
 export * from './chat/stickers';
 export * from './chat/polls';
-export * from './text/html';
 export * from './chat/codeHighlight';
 export * from './chat/markdown';
 export * from './chat/emojiCatalog';

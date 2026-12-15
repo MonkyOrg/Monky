@@ -110,8 +110,8 @@ function fixture(language = 'en') {
         if (request.endsWith('/utils/surfaceVisibility')) return { setSurfaceVisible() {} };
         // The desktop's local tools: here the platform has them (#858).
         if (request.endsWith('/utils/desktopOnly')) return { isDesktopOnly: () => false, desktopOnlyBadge: () => '' };
-        // The client core: the texts and rules every Monky client shares.
-        if (request === '@monky/client-core') return require('@monky/client-core');
+        // The client core and the shared package: the texts and rules every Monky client shares.
+        if (request === '@monky/client-core' || request === '@monky/shared') return require(request);
         if (!request.startsWith('.')) throw new Error(`Unexpected IPC or network dependency: ${request}`);
         let resolved = path.posix.normalize(path.posix.join(path.posix.dirname(name), request));
         if (resolved === 'i18n') resolved = 'i18n/index';

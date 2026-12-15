@@ -1,7 +1,6 @@
-import { MentionMatcher } from '@monky/shared';
+import { MentionMatcher, escapeHtml } from '@monky/shared';
 import { parser, Strikethrough } from '@lezer/markdown';
 import { coreText } from '../i18n/text';
-import { escapeHtml } from '../text/html';
 import { codeLanguageLabel, codeLineNumbers, highlightCode, resolveCodeLanguage } from './codeHighlight';
 
 const inlineParser = parser.configure(Strikethrough);

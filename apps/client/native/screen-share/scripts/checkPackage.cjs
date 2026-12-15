@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createRequire } = require('node:module');
+const { createRequire, isBuiltin } = require('node:module');
 const { root, digest, regularFiles, verify } = require('./buildTools.cjs');
 const { verifiedFile } = require('../runtime/runtimeFiles.cjs');
 const { copyMonkyLicenses } = require('../../../../../scripts/legal.cjs');
@@ -22,8 +22,13 @@ const RENDERER_ONLY_PACKAGES = [
  */
 const NODE_GYP_ADDONS = Object.freeze({ '@monky/screen-audio': 'screen_audio.node', 'uiohook-napi': 'uiohook_napi.node' });
 
+/** Modules Electron itself provides to the main process, outside any node_modules. */
+const ELECTRON_MODULES = new Set(['electron', 'electron/main', 'electron/common', 'electron/renderer', 'original-fs']);
+
 function requiredApplicationFiles(platform) {
   return [
+    // The main process entry (package.json "main").
+    'dist-electron/main/main.js',
     // The hosted server's database engine and SFU worker.
     'node_modules/sql.js/dist/sql-wasm.js',
     'node_modules/sql.js/dist/sql-wasm.wasm',
@@ -66,13 +71,48 @@ function verifyNativeAddonBuilds(app) {
   }
 }
 
-/** Fails when renderer-only weight returns to the package or a runtime file or notice goes missing. */
+/**
+ * Every require in the application's own code (the compiled main process and Monky's packages) must
+ * resolve inside the package. The checkout resolves workspace and devDependency packages from its own
+ * node_modules, so a module the package lacks passes every test there and only breaks the installed
+ * app, on its first launch.
+ */
+function verifyApplicationRequires(app) {
+  const inside = fs.realpathSync(app) + path.sep;
+  const monky = path.join(app, 'node_modules', '@monky');
+  const directories = [path.join(app, 'dist-electron'),
+    ...(fs.existsSync(monky) ? fs.readdirSync(monky).map(name => path.join(monky, name)) : [])];
+  const missing = [];
+  for (const directory of directories) {
+    for (const relative of fs.readdirSync(directory, { recursive: true }).map(String)) {
+      const file = path.join(directory, relative);
+      if (!/\.c?js$/.test(file) || !fs.statSync(file).isFile()) continue;
+      const load = createRequire(file);
+      for (const [, , request] of fs.readFileSync(file, 'utf8').matchAll(/\brequire\(\s*(["'])([^"']+)\1\s*\)/g)) {
+        if (isBuiltin(request) || ELECTRON_MODULES.has(request)) continue;
+        let resolved = null;
+        try {
+          resolved = load.resolve(request);
+        } catch {
+          // Reported below, like a module that resolves only outside the package.
+        }
+        if (!resolved?.startsWith(inside)) missing.push(`${path.relative(app, file).split(path.sep).join('/')} requires ${request}`);
+      }
+    }
+  }
+  assert.ok(!missing.length, 'The packaged application lacks modules its code loads, so it would fail to start; '
+    + 'list them in the dependencies of the package that needs them: '
+    + missing.slice(0, 6).join(', ') + (missing.length > 6 ? ` and ${missing.length - 6} more` : ''));
+}
+
+/** Fails when renderer-only weight returns to the package or a runtime file, module or notice goes missing. */
 function verifyApplicationContents(app, platform) {
   for (const name of RENDERER_ONLY_PACKAGES)
     assert.ok(!fs.existsSync(path.join(app, 'node_modules', name)),
       `${name} is bundled into the renderer; keep it in devDependencies instead of packaging it.`);
   for (const relative of requiredApplicationFiles(platform))
     assert.ok(fs.statSync(path.join(app, relative), { throwIfNoEntry: false })?.isFile(), `Missing packaged file: ${relative}`);
+  verifyApplicationRequires(app);
   verifyNativeAddonBuilds(app);
   const notices = fs.readFileSync(path.join(app, 'dist', 'THIRD_PARTY_NOTICES.txt'), 'utf8');
   for (const name of RENDERER_ONLY_PACKAGES)
