@@ -1,8 +1,13 @@
+import { useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { NOISE_SUPPRESSION_MODES, type NoiseSuppressionMode } from '@monky/client-core';
+import { callDeviceState } from '../app/call/callDeviceState';
+import { monky } from '../app/monky';
 import { preferenceEvents, preferences, updateVoice } from '../app/preferences';
 import { useBus } from '../app/useBus';
 import { PHONE_NOISE_MODES, PTT_RELEASE_DELAYS, type PhoneNoiseMode, type VoiceInputMode } from '../app/voicePreferences';
+import { CallDeviceSheet } from '../components/CallDeviceSheet';
+import { choiceSummary } from '../components/CallDevicePicker';
 import { Card, ChoiceCards, Icon, PillChoices, Section, Toggle, type IconName } from '../components/ui';
 import { i18nEvents, t, type TranslationKey } from '../i18n';
 import type { ScreenProps } from '../navigation';
@@ -18,11 +23,15 @@ const NOISE_TEXT: Record<NoiseSuppressionMode, { label: TranslationKey; descript
 
 const isPhoneNoiseMode = (mode: NoiseSuppressionMode): mode is PhoneNoiseMode => PHONE_NOISE_MODES.some(own => own === mode);
 
-/** The desktop's Voice tab, on the phone: how the microphone sends and cleans the voice, and what only the desktop does. */
+/** The desktop's Voice tab, on the phone: the microphone and output, how the microphone sends and cleans the voice, and what only the desktop does. */
 export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
   useBus(i18nEvents, ['language.changed']);
   useBus(preferenceEvents, ['changed']);
+  useBus(monky.bus, ['call.changed']);
+  const [picking, setPicking] = useState<'microphone' | 'output' | null>(null);
   const voice = preferences().voice;
+  const call = monky.call;
+  const devices = callDeviceState(call);
   const pushToTalk = voice.inputMode === 'push_to_talk';
   const desktopOnly = (title: TranslationKey, icon: IconName, reason: TranslationKey = 'voice.desktopAudio') => (
     <Card title={t(title)} description={t(reason)}>
@@ -33,9 +42,17 @@ export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Section icon="settings-voice" title={t('settings.devicesSection')}>
-        {desktopOnly('settings.microphone', 'mic', 'voice.devicesPhone')}
-        {desktopOnly('settings.inputVolume', 'tune')}
+        <Card title={t('settings.microphone')} description={choiceSummary('microphone', devices)} onPress={() => setPicking('microphone')}
+          leading={<Icon name="mic" color={colors.accentPrimary} />}>
+          <Icon name="chevron-right" />
+        </Card>
+        {desktopOnly('settings.inputVolume', 'tune', 'voice.inputVolumePhone')}
         {desktopOnly('settings.microphoneTestStart', 'graphic-eq')}
+        <Card title={t('callAudio.outputDevice')} description={choiceSummary('output', devices)} onPress={() => setPicking('output')}
+          leading={<Icon name="headphones" color={colors.accentPrimary} />}>
+          <Icon name="chevron-right" />
+        </Card>
+        <Text style={styles.hint}>{t('callAudio.coupled')}</Text>
       </Section>
 
       <Section icon="record-voice-over" title={t('settings.inputMode')}>
@@ -68,6 +85,7 @@ export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
       <Section icon="hearing" title={t('settings.speechDetectionSection')}>
         {desktopOnly('settings.speechDetection', 'hearing')}
       </Section>
+      <CallDeviceSheet kind={picking} call={call} onClose={() => setPicking(null)} />
     </ScrollView>
   );
 }

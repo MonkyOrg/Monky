@@ -9,7 +9,7 @@ import { monky } from '../../app/monky';
 import { confirmAction, useLeave, useSettingsOperations } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
 import { reportError, reportSuccess } from '../../components/feedback';
-import { Avatar, Button, Card, Field, Icon, KeyboardScreen, Section, Toggle } from '../../components/ui';
+import { Avatar, Button, Card, Field, Icon, IconButton, KeyboardScreen, SearchField, Section, Toggle } from '../../components/ui';
 import { i18nEvents, t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
@@ -166,24 +166,22 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
         {role && !everyone ? (
           <Section icon="group" title={t('roles.membersTab')} description={t('roles.membersEditorHint')}>
             {holders.length ? holders.slice(0, MEMBERS_SHOWN).map(member => (
-              <Card key={member.id} title={member.nickname}>
-                <Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} size={28} />
-                <Button label={t('roles.removeMember')} variant="danger" disabled={operations.isPending(`assignment:${member.id}:${role.id}`)}
-                  onPress={() => assign(member.id, false)} />
+              <Card key={member.id} title={member.nickname} leading={<Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
+                <IconButton icon="person-remove" label={t('roles.removeMemberLabel', { name: member.nickname })}
+                  busy={operations.isPending(`assignment:${member.id}:${role.id}`)} onPress={() => assign(member.id, false)} />
               </Card>
             )) : <Text style={styles.hint}>{t('roles.noAssignedMembers')}</Text>}
             <Button label={t('roles.addMembers')} icon={adding ? 'close' : 'person-add'} variant="secondary" onPress={() => setAdding(!adding)} />
             {adding ? (
               <View style={styles.group}>
                 <Text style={styles.hint}>{t('roles.addMembersHint')}</Text>
-                <Field label={t('roles.addMembers')} value={query} onChangeText={setQuery} placeholder={t('roles.searchMembersPlaceholder')} />
+                <SearchField label={t('roles.searchMembersPlaceholder')} value={query} onChangeText={setQuery} />
                 {candidates.length ? candidates.slice(0, MEMBERS_SHOWN).map(member => (
-                  <Card key={member.id} title={member.nickname}>
-                    <Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} size={28} />
-                    <Button label={t('roles.addMember')} variant="secondary" disabled={operations.isPending(`assignment:${member.id}:${role.id}`)}
-                      onPress={() => assign(member.id, true)} />
+                  <Card key={member.id} title={member.nickname} leading={<Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
+                    <IconButton icon="person-add" label={t('roles.addMemberLabel', { name: member.nickname })}
+                      busy={operations.isPending(`assignment:${member.id}:${role.id}`)} onPress={() => assign(member.id, true)} />
                   </Card>
-                )) : <Text style={styles.hint}>{t('roles.noAvailableMembers')}</Text>}
+                )) : <Text style={styles.hint}>{t(query.trim() ? 'roles.noMatchingMembers' : 'roles.noAvailableMembers')}</Text>}
               </View>
             ) : null}
           </Section>

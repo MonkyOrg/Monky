@@ -75,6 +75,7 @@ O mega code review (#490) dividiu os arquivos gigantes em módulos com uma respo
 | **Renderer:** cor, fonte, canto | Tokens de `styles/base.css`. `node scripts/check-ui-identity.js` confere. |
 | **Renderer:** erro, aviso ou validação | `utils/feedback.ts` (`reportError`, `validateForm`, `markFieldInvalid`). |
 | **Renderer:** liga/desliga ou escolha exclusiva | `utils/formControls.ts` (`renderSwitch`, `renderChoiceCards`). |
+| **Renderer:** busca que filtra uma lista | `utils/formControls.ts` (`renderSearchField`, com `bindSearchFields` para o botão de limpar). |
 | **Renderer:** abas de configurações | `views/settings/settingsLayout.ts`: seções com `renderSettingsSection` e opções ou itens com `renderSettingsCard`. |
 | **Renderer:** assistente em etapas | `views/community/wizardShell.ts` (`mountWizard`). |
 | **Renderer:** lista cujas linhas não são botões (canais, membros, pessoas na chamada) | `utils/rovingFocus.ts` (`bindRovingList`): um só Tab para a lista, setas entre as linhas, Enter faz o que o clique faz e Shift+F10 ou a tecla Menu abrem o menu do botão direito. |

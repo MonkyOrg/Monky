@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { RTCView } from 'react-native-webrtc';
 import { browserScreenRefusal, type ParticipantViewModel } from '@monky/client-core';
@@ -13,8 +13,11 @@ import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { haptic } from '../app/haptics';
 import { BotScreensNotice } from '../components/BotScreensNotice';
+import { callDeviceIcon } from '../components/CallDevicePicker';
+import { CallDeviceSheet } from '../components/CallDeviceSheet';
 import { PushToTalkButton } from '../components/main/UserCard';
-import { flipCameraLock, headphonesLock, microphoneLock, speakerLock } from '../app/call/voiceLocks';
+import { currentCallDevice } from '../app/call/callAudio';
+import { audioDeviceLock, flipCameraLock, headphonesLock, microphoneLock } from '../app/call/voiceLocks';
 import { preferenceEvents, preferences } from '../app/preferences';
 
 /** react-native-webrtc's streams name themselves to the native video view through `toURL()`. */
@@ -141,6 +144,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   useBus(i18nEvents, ['language.changed']);
   useBus(preferenceEvents, ['changed']);
   const call = monky.call;
+  const [audioOpen, setAudioOpen] = useState(false);
   const channelName = call?.session.stores.server.getChannel(call.channelId)?.name ?? '';
   const camera = call?.camera ?? null;
   const preview = useMemo(() => camera ? new MediaStream([camera]) : null, [camera]);
@@ -164,7 +168,6 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
     publisher: person.user.sessionId ?? person.user.id, name: participants.displayName(person), source,
   })));
   const report = (error: unknown) => reportError(error, t('call.cameraUnavailable'));
-  const speaker = call.route === 'speaker';
   const shareUnavailable = shareAvailability === 'ios' ? t('call.screenShareIos')
     : shareAvailability === 'encoder' ? t('call.screenShareEncoder') : undefined;
   const sharing = call.share.sharing;
@@ -201,7 +204,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           return (
             <Tile
               name={mine ? `${item.user.nickname} (${t('call.you')})` : participants.displayName(item)}
-              speaking={item.isSpeaking}
+              speaking={mine ? call.speaking : item.isSpeaking}
               muted={muted}
               url={mine ? streamUrl(preview) : remote}
               mirror={mine && call.facing === 'user'}
@@ -243,15 +246,16 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           }}
         />
         <Control
-          icon={speaker ? 'volume-up' : call.route === 'headset' ? 'headset-mic' : 'phone-in-talk'}
-          label={speaker ? t('call.speakerOff') : t('call.speakerOn')}
-          unavailable={speakerLock(call)}
-          onPress={() => call.setSpeaker(!speaker)}
+          icon={callDeviceIcon(currentCallDevice(call.audio))}
+          label={t('callAudio.title')}
+          unavailable={audioDeviceLock(call)}
+          onPress={() => setAudioOpen(true)}
         />
         <Control icon="library-music" label={t('main.openSoundboard')}
           onPress={() => navigation.navigate('Soundboard', { key: call.session.key })} />
         <Control icon="call-end" label={t('call.leave')} danger onPress={() => monky.leaveCall()} />
       </View>
+      <CallDeviceSheet kind={audioOpen ? 'both' : null} call={call} onClose={() => setAudioOpen(false)} />
     </View>
   );
 }

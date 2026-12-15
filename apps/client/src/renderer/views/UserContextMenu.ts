@@ -733,8 +733,9 @@ export class UserContextMenu {
     this.menuEl.querySelectorAll<HTMLButtonElement>('.btn-ctx-quick[data-volume]').forEach((button) => {
       button.addEventListener('click', () => this.applyVolume(user, Number(button.dataset.volume)));
     });
-    // A click toggles a submenu for keyboard and touch; hovering opens it and
-    // leaving closes it after a short delay, so the pointer can reach it (#258).
+    // A click toggles a submenu for keyboard and touch; a mouse opens it by hovering and
+    // leaving closes it after a short delay, so the pointer can reach it (#258). Touch has
+    // no hover: its tap fires enter and, on lifting, leave, which would close what it opened.
     this.menuEl.querySelectorAll<HTMLElement>('.ctx-submenu-wrap').forEach((wrap) => {
       const trigger = wrap.querySelector<HTMLButtonElement>('.ctx-submenu-trigger');
       const submenu = wrap.querySelector<HTMLElement>('.ctx-submenu');
@@ -743,18 +744,24 @@ export class UserContextMenu {
       submenu.style.display = 'flex';
       this.submenus.set(wrap, submenu);
       this.unbindGlobalListeners.push(ownSurface(submenu, wrap));
+      let pressedWith = '';
+      trigger?.addEventListener('pointerdown', (e) => { pressedWith = e.pointerType; });
       trigger?.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const opening = !wrap.classList.contains('open');
+        // The mouse already opened it on its way in: its click keeps it open instead of closing it.
+        const hovered = e.detail !== 0 && pressedWith === 'mouse';
+        pressedWith = '';
+        const opening = hovered || !wrap.classList.contains('open');
         this.openOnlySubmenu(opening ? wrap : null);
         // From the keyboard (no pointer, detail 0) the opened list takes the focus.
         if (opening && e.detail === 0) this.focusables(submenu)[0]?.focus({ preventScroll: true });
       });
-      wrap.addEventListener('pointerenter', () => this.openOnlySubmenu(wrap));
-      wrap.addEventListener('pointerleave', () => this.closeSubmenuSoon(wrap));
-      submenu.addEventListener('pointerenter', () => window.clearTimeout(this.submenuCloseTimer));
-      submenu.addEventListener('pointerleave', () => this.closeSubmenuSoon(wrap));
+      const hovering = (e: PointerEvent) => e.pointerType === 'mouse';
+      wrap.addEventListener('pointerenter', (e) => { if (hovering(e)) this.openOnlySubmenu(wrap); });
+      wrap.addEventListener('pointerleave', (e) => { if (hovering(e)) this.closeSubmenuSoon(wrap); });
+      submenu.addEventListener('pointerenter', (e) => { if (hovering(e)) window.clearTimeout(this.submenuCloseTimer); });
+      submenu.addEventListener('pointerleave', (e) => { if (hovering(e)) this.closeSubmenuSoon(wrap); });
     });
     // An open submenu is placed against the viewport, so it would drift off its row.
     this.menuEl.addEventListener('scroll', () => this.openOnlySubmenu(null), { passive: true });

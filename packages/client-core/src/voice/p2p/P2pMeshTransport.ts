@@ -776,6 +776,16 @@ export class P2pMeshTransport implements VoiceTransport {
     return senders;
   }
 
+  /** Every sender publishing the local microphone — one per peer. */
+  public microphoneSenders(): RTCRtpSender[] {
+    const senders: RTCRtpSender[] = [];
+    for (const link of this.peers.values()) {
+      const sender = link.audioSender ?? microphoneTransceiver(link)?.sender;
+      if (sender?.track) senders.push(sender);
+    }
+    return senders;
+  }
+
   public receiverForTrack(peerSessionId: string, trackId: string): RTCRtpReceiver | null {
     const link = this.peers.get(peerSessionId);
     if (!link) return null;

@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { EMOJI_CATALOG, EMOJI_GROUP_ICONS, searchEmojis, type EmojiGroupId } from '@monky/client-core';
 import { useReducedMotion } from '../app/motion';
 import { recentEmojis } from '../app/recentEmojis';
 import { t, type TranslationKey } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
 import { Sheet } from './Sheet';
-import { Icon } from './ui';
+import { Icon, SearchField } from './ui';
 
 type GroupId = EmojiGroupId | 'recent';
 type Row =
@@ -96,19 +96,7 @@ export function EmojiPicker({ visible, onClose, onPick, title }: {
 
   return (
     <Sheet visible={visible} onClose={close} title={title ?? t('chat.addReaction')} fill>
-      <View style={styles.search}>
-        <Icon name="search" size={18} color={colors.textMuted} />
-        <TextInput
-          style={styles.searchInput}
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('emojiPicker.searchEmojis')}
-          placeholderTextColor={colors.textMuted}
-          selectionColor={colors.accentPrimary}
-          accessibilityLabel={t('emojiPicker.searchEmojis')}
-          autoCorrect={false}
-        />
-      </View>
+      <SearchField label={t('emojiPicker.searchEmojis')} value={query} onChangeText={setQuery} style={styles.search} />
       {!query.trim() ? (
         <View style={styles.tabs} accessibilityRole="tablist">
           {(['recent', ...EMOJI_CATALOG.map(group => group.id)] as GroupId[]).map(group => (
@@ -147,11 +135,7 @@ export function EmojiPicker({ visible, onClose, onPick, title }: {
 }
 
 const styles = StyleSheet.create({
-  search: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, paddingHorizontal: spacing.md,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgInput,
-  },
-  searchInput: { flex: 1, minHeight: 40, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.lg },
+  search: { marginHorizontal: spacing.lg },
   tabs: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   tab: { width: 32, height: 32, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },
   tabEmoji: { fontSize: 18 },

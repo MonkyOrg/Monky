@@ -205,12 +205,18 @@
   white-space: pre-line;
 }
 
-.role-members-toolbar {
+/* A section whose controls share one permission: its list and actions keep the section's spacing. */
+.server-settings-modal-card .settings-group > .server-settings-fieldset {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 12px 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.role-members {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .role-members-heading,
@@ -239,56 +245,8 @@
   color: var(--danger);
 }
 
-.role-actions-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
-}
-
-.role-actions-trigger:hover,
-.role-actions-trigger[aria-expanded="true"] {
-  background: var(--bg-card-hover);
-  color: var(--text-primary);
-}
-
-.role-actions-trigger:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.role-dialog-card .settings-data-table {
-  min-width: 0;
-}
-
-.role-dialog-card .role-member-action-cell {
-  text-align: right;
-  width: 1%;
-  white-space: nowrap;
-}
-
-.role-dialog-card .role-member-action {
-  font-size: 12px;
-  cursor: pointer;
-}
-
 .role-dialog-card .role-member-action:disabled {
   cursor: wait;
-}
-
-.role-members-empty {
-  padding: 24px 12px;
-  margin: 0;
-  text-align: center;
-  color: var(--text-muted);
-  font-size: 13px;
 }
 
 @media (max-width: 480px) {
@@ -305,15 +263,4 @@
     align-items: flex-start;
     flex-direction: column;
   }
-}
-.role-everyone-name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.role-everyone-row td {
-  font-size: 12px;
 }

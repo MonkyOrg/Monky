@@ -254,7 +254,7 @@ async function runRendererSecurity() {
   } finally {
     memberMenu.dispose();
   }
-  check([...settingsRoot.querySelectorAll('.role-table-row')].some(row => row.dataset.roleId === HOSTILE),
+  check([...settingsRoot.querySelectorAll('#roles-list [data-role-id]')].some(row => row.dataset.roleId === HOSTILE),
     'Role rows keep hostile ids as text');
   check(![...settingsRoot.querySelectorAll('[style]')].some(node => node.getAttribute('style').includes('red;')),
     'A role color that is not hex never reaches a style');

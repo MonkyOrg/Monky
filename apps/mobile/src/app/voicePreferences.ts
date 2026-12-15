@@ -1,4 +1,5 @@
 import type { NoiseSuppressionMode } from '@monky/client-core';
+import { restoreSavedCallDevice, type SavedCallDevice } from './call/callAudio';
 
 /** Open microphone, or held while a button is pressed (push to talk), as the desktop names them. */
 export const VOICE_INPUT_MODES = ['voice_activity', 'push_to_talk'] as const;
@@ -19,6 +20,8 @@ export interface VoicePreferences {
   pttReleaseDelay: number;
   pttSoundCue: boolean;
   noiseSuppression: PhoneNoiseMode;
+  /** The microphone and output picked for calls; null follows the system default. */
+  audioDevice: SavedCallDevice | null;
 }
 
 export const DEFAULT_VOICE: Readonly<VoicePreferences> = {
@@ -26,6 +29,7 @@ export const DEFAULT_VOICE: Readonly<VoicePreferences> = {
   pttReleaseDelay: 200,
   pttSoundCue: true,
   noiseSuppression: 'browser',
+  audioDevice: null,
 };
 
 /** A saved choice, value by value: anything damaged or unknown falls back to the default. */
@@ -41,5 +45,6 @@ export function restoreVoice(value: unknown): VoicePreferences {
     pttReleaseDelay: delay ?? DEFAULT_VOICE.pttReleaseDelay,
     pttSoundCue: typeof cue === 'boolean' ? cue : DEFAULT_VOICE.pttSoundCue,
     noiseSuppression: noise ?? DEFAULT_VOICE.noiseSuppression,
+    audioDevice: restoreSavedCallDevice(read('audioDevice')),
   };
 }

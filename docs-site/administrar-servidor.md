@@ -39,13 +39,17 @@ pessoa banida poderá vê-la. Administradores continuam podendo consultá-la.
 O banimento desconecta imediatamente todos os dispositivos daquela
 identidade, encerra sua voz e revoga os acessos entregues. A tentativa de
 reconexão mostra um aviso, com o prazo e a justificativa somente quando
-autorizada, sem entregar o conteúdo do servidor. Em **Membros → Banimentos**,
-alterne entre **Ativos** e **Histórico completo**. Os registros conservam a
+autorizada, sem entregar o conteúdo do servidor. Em **Membros → Banimentos →
+Ver banimentos**, alterne entre **Ativos** e **Histórico completo**. Os registros conservam a
 identidade, justificativa, visibilidade do motivo, datas e responsáveis pelo
 banimento e pelo desbanimento. **Desbanir** exige confirmação e libera a entrada,
 sem apagar o registro. Banimentos temporários deixam de bloquear a entrada no
 prazo exato e permanecem no histórico como expirados. A lista carrega mais
-registros sob demanda, sem descartar os anteriores.
+registros sob demanda, sem descartar os anteriores. Ela se recarrega sozinha
+depois de cada desbanimento e ao trocar entre Ativos e Histórico completo; se
+não conseguir carregar, aparece **Tentar novamente**. Sem a permissão
+**Gerenciar servidor**, ou num servidor que precisa ser atualizado, o cartão
+continua visível, com o botão desativado e o motivo no lugar da descrição.
 
 O histórico exige suporte do servidor; versões anteriores continuam permitindo
 consultar e desbanir os ativos. Ao atualizar, banimentos ainda armazenados são
@@ -437,9 +441,10 @@ as offline. Desconectar não remove ninguém
 da lista; cargos e acessos continuam administráveis conforme suas permissões.
 Bots são administrados separadamente na aba **Bots**.
 
-Use **Mais opções** na linha da pessoa para abrir suas ações. O menu permanece
-visível mesmo quando a busca mostra um único membro, sem ficar preso à área da
-tabela. Remover alguém do servidor exige confirmação: encerra suas conexões e
+Use **Mais opções** no cartão da pessoa para abrir suas ações. A busca acima da
+lista filtra pelo nome, sem diferenciar maiúsculas nem acentos; o **X** ou `Esc`
+a limpa. O menu permanece visível mesmo quando a busca mostra um único membro.
+Remover alguém do servidor exige confirmação: encerra suas conexões e
 remove seus cargos, mas não é um banimento e não impede uma nova entrada.
 Cancelar não altera o membro; perder o acesso à ação cancela a confirmação.
 
@@ -456,7 +461,7 @@ A aba **Geral** reúne nome, cor, autoatribuição e uma seção separada para
 confirmação antes de remover o cargo de todos os membros.
 
 Na aba **Membros** do editor aparecem apenas as pessoas que possuem o cargo,
-inclusive offline. Use **Remover do cargo** na linha da pessoa para retirá-lo.
+inclusive offline. Use **Remover do cargo** no cartão da pessoa para retirá-lo.
 **Adicionar aos membros** abre outro modal com busca e somente pessoas que
 ainda não possuem o cargo; **Adicionar** aplica o cargo à pessoa escolhida.
 A lista é atualizada após a confirmação do servidor, preservando a busca.
@@ -465,7 +470,9 @@ no rodapé. Falhas mantêm o estado confirmado e permitem tentar novamente.
 
 <AppScreenshot src="/screenshots/cargos-pt.png" alt="Lista de cargos de um servidor demonstrativo, mostrando os cargos padrão e um cargo de facilitadores." caption="Separe permissões de uso e de administração. Evite conceder Administrador quando um acesso específico basta." />
 
-Arrastar reordena os cargos. A hierarquia limita quem pode gerenciar cargos e
+Arraste um cargo para reordená-lo ou, no celular e pelo teclado, use **Mover
+para cima** e **Mover para baixo** no menu de três pontos dele. A hierarquia
+limita quem pode gerenciar cargos e
 membros; não trate a cor ou a posição visual como prova de uma permissão.
 Um membro pode ter mais de um cargo.
 

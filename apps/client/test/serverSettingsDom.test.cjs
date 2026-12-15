@@ -111,25 +111,25 @@ if (!process.versions.electron) {
           })()`);
           browser.webContents.sendInputEvent({ type: 'mouseMove', ...point });
           browser.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaX: 0, deltaY: -420 });
-        } else if (step.value === 'role-dialog-narrow') {
+        } else if (step.value === 'viewport-narrow') {
           browser.setSize(360, 680);
-        } else if (step.value === 'role-dialog-normal') {
+        } else if (step.value === 'viewport-normal') {
           browser.setSize(1100, 850);
         }
-        if (step.value === 'role-dialog-normal' || step.value === 'role-dialog-narrow') {
-          const width = step.value === 'role-dialog-normal' ? 1100 : 360;
+        if (step.value === 'viewport-normal' || step.value === 'viewport-narrow') {
+          const width = step.value === 'viewport-normal' ? 1100 : 360;
           await browser.webContents.executeJavaScript(`new Promise((resolve, reject) => {
             let frames = 0;
             const wait = () => {
               if (innerWidth === ${width}) return requestAnimationFrame(() => requestAnimationFrame(resolve));
-              if (++frames > 120) return reject(new Error('Role dialog viewport did not resize'));
+              if (++frames > 120) return reject(new Error('Settings viewport did not resize'));
               requestAnimationFrame(wait);
             };
             wait();
           })`);
         }
         await browser.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-        if (process.env.MONKY_COMMUNITY_SCREENSHOTS && !['role-dialog-normal', 'role-dialog-narrow'].includes(step.value)) {
+        if (process.env.MONKY_COMMUNITY_SCREENSHOTS && !['viewport-normal', 'viewport-narrow'].includes(step.value)) {
           await browser.webContents.executeJavaScript('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
           fs.writeFileSync(path.join(process.env.MONKY_COMMUNITY_SCREENSHOTS, `727-${language}-${step.value}.png`),
             (await browser.webContents.capturePage()).toPNG());
@@ -412,7 +412,7 @@ async function* runRegression(language, sharedModule) {
     'Removing the banner clears its preview and disables a second removal');
   tab('members');
   const memberIds = () => [...document.querySelectorAll('#tab-panel-members .member-actions-trigger')].map(button => button.dataset.userId);
-  const memberRow = id => field(`#tab-panel-members .member-actions-trigger[data-user-id="${id}"]`)?.closest('tr');
+  const memberRow = id => field(`#tab-panel-members .member-actions-trigger[data-user-id="${id}"]`)?.closest('[data-member-id]');
   const memberMenu = () => field('.floating-context-menu:not([data-ui-closing])');
   const memberMenuItem = label => [...memberMenu().querySelectorAll('button')].find(button => button.textContent.includes(label));
   const openMemberMenu = id => field(`.member-actions-trigger[data-user-id="${id}"]`).click();
@@ -492,15 +492,26 @@ async function* runRegression(language, sharedModule) {
   await flush();
   check(memberIds().join() === 'admin,bob', 'An expelled offline member disappears immediately');
   const search = () => field('#server-members-search');
+  const searchClear = () => search().closest('.search-field').querySelector('.search-field-clear');
   const shownIds = () => memberIds().filter(id => !memberRow(id).hidden);
   check(search() && !document.getElementById('members-search-input'), 'Member search lives in Server settings > Members');
+  check(!document.querySelector('#tab-panel-members table, #tab-panel-roles table'),
+    'Members and roles are lists of cards, never tables that scroll sideways on a phone');
   const searchBox = search().getBoundingClientRect();
+  const memberListBox = field('#server-members-list').getBoundingClientRect();
   check(searchBox.left + parseFloat(getComputedStyle(search()).paddingLeft)
-    >= field('.members-search-icon').getBoundingClientRect().right, 'The search text starts after its icon');
+    >= field('#tab-panel-members .search-field-icon').getBoundingClientRect().right, 'The search text starts after its icon');
+  check(Math.abs(searchBox.width - memberListBox.width) < 1 && Math.abs(searchBox.left - memberListBox.left) < 1,
+    'The member search fills its row, as wide as the list it filters');
   change('#server-members-search', 'BÓB');
-  check(shownIds().join() === 'bob' && !field('#server-members-search-clear').hidden
+  check(shownIds().join() === 'bob' && !searchClear().hidden
     && field('[data-server-members-count]').textContent === t('roles.membersShown', { shown: 1, total: 2 }),
     'Member search ignores case and accents and reports how many rows match');
+  searchClear().click();
+  check(search().value === '' && shownIds().join() === 'admin,bob' && searchClear().hidden
+    && field('[data-server-members-count]').hidden && document.activeElement === search(),
+    'The clear button empties the search, lists everyone again and leaves the focus in the field');
+  change('#server-members-search', 'BÓB');
   search().focus();
   const rolesBeforeSearch = store.roles;
   const extraRole = (id, name, position) => ({ ...role, id, name, position });
@@ -519,12 +530,12 @@ async function* runRegression(language, sharedModule) {
   check(shownIds().length === 1 && visibleMemberMenu.parentElement === document.body
     && menuRect.left >= 0 && menuRect.right <= innerWidth && menuRect.top >= 0 && menuRect.bottom <= innerHeight
     && (hit === kickButton || kickButton.contains(hit)),
-    'With exactly one visible member, the floating actions remain on screen and actually clickable outside the table clipping');
+    'With exactly one visible member, the floating actions remain on screen and actually clickable');
   check(bobTrigger.getAttribute('aria-expanded') === 'true' && visibleMemberMenu.contains(document.activeElement),
     'Opening the member menu exposes its state and focuses an action');
-  bobTrigger.closest('.settings-table-wrap').dispatchEvent(new Event('scroll'));
+  bobTrigger.closest('.settings-content-body').dispatchEvent(new Event('scroll'));
   check(!memberMenu() && bobTrigger.getAttribute('aria-expanded') === 'false',
-    'Scrolling the table closes its floating member menu');
+    'Scrolling the settings closes the floating member menu');
   const bobTags = [...memberRow('bob').querySelectorAll('.member-role-tag')].map(tag => tag.textContent);
   const more = memberRow('bob').querySelector('.member-role-more');
   check(bobTags.join() === 'Mods,VIP' && more?.textContent === '+2' && more.dataset.tooltip === 'DJs\nEditors'
@@ -533,8 +544,26 @@ async function* runRegression(language, sharedModule) {
   check(shownIds().length === 0 && !field('[data-server-members-empty]').hidden, 'A search without matches says so');
   search().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
   check(search().value === '' && shownIds().join() === 'admin,bob' && field('[data-server-members-empty]').hidden
-    && field('#server-members-search-clear').hidden && field('[data-server-members-count]').hidden && mainBackdrop(),
+    && searchClear().hidden && field('[data-server-members-count]').hidden && mainBackdrop(),
     'Escape clears a typed search before it may close the settings');
+  yield 'viewport-narrow';
+  tab('members');
+  await flush();
+  const nameField = field('#input-server-name');
+  const narrowSearch = getComputedStyle(search());
+  const narrowSearchBox = search().getBoundingClientRect();
+  const narrowListBox = field('#server-members-list').getBoundingClientRect();
+  check(narrowSearchBox.width > 0 && Math.abs(narrowSearchBox.width - narrowListBox.width) < 1
+    && narrowSearch.fontSize === '16px' && narrowSearch.fontSize === getComputedStyle(nameField).fontSize
+    && narrowSearch.paddingTop === getComputedStyle(nameField).paddingTop,
+    'On a phone the member search fills its row with the same text size as every other field');
+  const narrowBody = field('#tab-panel-members').closest('.settings-content-body');
+  check(narrowBody.scrollWidth <= narrowBody.clientWidth + 1 && [...document.querySelectorAll('#tab-panel-members .member-actions-trigger')]
+    .every(button => button.getBoundingClientRect().width > 0 && button.getBoundingClientRect().right <= innerWidth),
+    'On a phone every member, with its actions button, fits the screen without sideways scrolling');
+  yield 'viewport-normal';
+  tab('members');
+  await flush();
   store.updateRoles(rolesBeforeSearch, []);
   await flush();
   const memberPermissions = store.myPermissions;
@@ -547,6 +576,12 @@ async function* runRegression(language, sharedModule) {
     'Member updates still refresh for a server manager who cannot edit roles');
   check(field('[data-tab="members"]').hidden && memberRow('bob').querySelector('button').matches(':disabled'),
     'A legacy server does not offer identity bans or enable a member menu without any permitted actions');
+  const bansSection = () => field('#tab-panel-members [data-settings-section="identity-bans"]');
+  const bansReason = () => field('#tab-panel-members [data-bans-reason]');
+  check(!bansSection().hidden && field('#btn-identity-bans').disabled
+    && bansReason().textContent === t('chat.featureUpdateRequired')
+    && field('#btn-identity-bans').getAttribute('aria-describedby') === bansReason().id,
+    'On a server without identity bans the card stays listed, its button disabled, explaining that the server needs an update');
   store.serverDetails.protocol = { ...memberProtocol, version: PROTOCOL_VERSION,
     features: [...memberProtocol.features, 'identity-bans'] };
   appEvents.emit('server.updated');
@@ -557,7 +592,8 @@ async function* runRegression(language, sharedModule) {
     && memberRow('admin').querySelector('button').matches(':disabled'),
     'Identity moderation alone enables Members and the target menu, but protects owner and self');
   tab('members');
-  check(!field('#tab-panel-members #btn-identity-bans').hidden
+  check(!bansSection().hidden && bansSection().contains(field('#btn-identity-bans')) && !field('#btn-identity-bans').disabled
+    && bansReason().textContent === t('identity.bansDescription')
     && !document.querySelector('#tab-panel-roles #btn-identity-bans'),
     'Ban management belongs to Members, never Roles, and requires only server management');
   const listsBefore = requests.filter(request => request.type === 'IDENTITY_BANS_GET').length;
@@ -568,6 +604,15 @@ async function* runRegression(language, sharedModule) {
     'Refreshed Members opens exactly one ban list without duplicating its listener');
   acknowledge('IDENTITY_BANS_GET');
   await flush();
+  const bansCard = field('.identity-bans-card');
+  const noBans = bansCard.querySelector('[data-bans] .settings-group-empty');
+  check(!bansCard.querySelector('[data-refresh]')
+    && ![...bansCard.querySelectorAll('button')].some(button => button.textContent.trim() === t('common.refresh'))
+    && bansCard.querySelector('[data-bans-footer]').hidden,
+    'The ban list has no refresh button: it already reloads after an unban and on every scope change');
+  check(noBans?.textContent === t('identity.noBans')
+    && [noBans, bansCard.querySelector('.settings-group-desc')].every(text => parseFloat(getComputedStyle(text).fontSize) <= 13),
+    'The ban list hint and empty state use the app text sizes, never the browser default 16 px');
   field('.identity-bans-card').querySelector('[data-modal-close]').click();
   await flush();
   openMemberMenu('bob');
@@ -596,8 +641,9 @@ async function* runRegression(language, sharedModule) {
   await flush();
   store.serverDetails.protocol = memberProtocol;
   appEvents.emit('server.updated');
-  check(!field('[data-ban-form]') && field('[data-tab="members"]').hidden && field('#btn-identity-bans').hidden,
-    'Losing ban support immediately revokes its dialog and the manager-only Members tab');
+  check(!field('[data-ban-form]') && field('[data-tab="members"]').hidden && !bansSection().hidden
+    && field('#btn-identity-bans').disabled && bansReason().textContent === t('chat.featureUpdateRequired'),
+    'Losing ban support immediately revokes its dialog and the manager-only Members tab, and disables the bans button with its reason');
   await flush();
   store.serverDetails.protocol = { ...memberProtocol, version: PROTOCOL_VERSION,
     features: [...memberProtocol.features, 'identity-bans'] };
@@ -914,8 +960,8 @@ async function* runRegression(language, sharedModule) {
   check(!locked() && field('[data-mode="sfu"]').getAttribute('aria-pressed') === 'true', 'Declining a prerequisite never changes persisted mode');
   tab('roles');
   check(!field('#role-editor-name'), 'Role settings do not render an inline editor below the list');
-  const everyoneRow = field('[data-role-menu="@everyone"]').closest('tr');
-  check(everyoneRow === everyoneRow.parentElement.firstElementChild && !everyoneRow.classList.contains('role-table-row'),
+  const everyoneRow = field('[data-role-menu="@everyone"]').closest('[data-role-id]');
+  check(everyoneRow === everyoneRow.parentElement.firstElementChild && !everyoneRow.hasAttribute('draggable'),
     'Everyone is fixed first and cannot be reordered with real roles');
   check(!store.roles.some(role => role.id === '@everyone'), 'Everyone never enters assignable roles');
   openRoleEditor('@everyone');
@@ -944,10 +990,13 @@ async function* runRegression(language, sharedModule) {
   yield 'role-menu-open';
   await flush();
   const roleMenu = field('.floating-context-menu');
+  const roleMenuItem = label => [...roleMenu.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.includes(label));
   check(!field('[data-role-open]') && field('[data-role-menu="editors"]').getAttribute('aria-expanded') === 'true' &&
-    roleMenu.querySelectorAll('[role="menuitem"]').length === 2 &&
+    roleMenu.querySelectorAll('[role="menuitem"]').length === 4 &&
     roleMenu.textContent.includes(t('roles.editRole')) && roleMenu.textContent.includes(t('roles.deleteRole')),
-    'The role row uses a three-dot menu with Edit role and Delete role');
+    'The role row uses a three-dot menu with Edit role, Move up, Move down and Delete role');
+  check(roleMenuItem(t('categories.moveUp')).disabled && roleMenuItem(t('categories.moveDown')).disabled,
+    'The only role can move neither up nor down, and its menu says so instead of hiding the options');
   check(getComputedStyle(field('[data-role-menu="editors"]')).cursor === 'pointer',
     'The three-dot button has a clickable cursor');
   yield 'role-row-menu';
@@ -987,7 +1036,7 @@ async function* runRegression(language, sharedModule) {
     memberPicker.querySelector('[data-role-members-empty]').textContent === t('roles.noMatchingMembers'),
     'An unmatched candidate search has an explicit empty state');
   change('#role-add-members-search', 'BOB');
-  check([...memberPicker.querySelectorAll('.role-member-row')].filter(row => row.style.display !== 'none').length === 1 &&
+  check([...memberPicker.querySelectorAll('[data-role-members-list] [data-member-name]')].filter(row => !row.hidden).length === 1 &&
     memberPicker.querySelector('[data-role-members-count]').textContent === t('roles.membersShown', { shown: 1, total: 2 }),
   'Candidate search filters names case-insensitively with an accurate count');
   const addBob = () => field('[data-role-member-action="add"][data-user-id="bob"]').click();
@@ -1023,6 +1072,12 @@ async function* runRegression(language, sharedModule) {
     roleEditor.querySelector('[data-role-member-action="remove"][data-user-id="bob"]'),
   'Acknowledged additions leave the candidate list and appear in current membership');
   check(field('#role-add-members-search').value === 'BOB', 'Acknowledgements preserve the candidate search');
+  check(document.activeElement === field('#role-add-members-search'), 'The candidate search keeps the focus while people are added');
+  yield 'role-member-picker-escape';
+  await flush();
+  check(field('[data-role-member-picker]') === memberPicker && field('#role-add-members-search').value === ''
+    && memberPicker.querySelectorAll('[data-role-members-list] [data-member-name]:not([hidden])').length === 1,
+    'Like every search box in a dialog, a real Escape first empties the typed candidate search');
   yield 'role-member-picker-escape';
   await flush();
   check(!field('[data-role-member-picker]') && !roleEditor.inert && !!field('[data-role-editor]') &&
@@ -1149,7 +1204,7 @@ async function* runRegression(language, sharedModule) {
   }
   appEvents.emit('server.updated');
   await flush();
-  check(field('[data-role-member-action="add"][data-user-id="offline-0"]').closest('tr').querySelector('.member-badge-offline'),
+  check(field('[data-role-member-action="add"][data-user-id="offline-0"]').closest('[data-member-id]').querySelector('.member-badge-offline'),
     'The add dialog includes registered offline members');
   yield 'role-members-candidates';
   const candidateBody = field('[data-role-member-picker] .role-dialog-body');
@@ -1158,7 +1213,7 @@ async function* runRegression(language, sharedModule) {
   await settle(() => candidateBody.scrollTop > 0, 'Candidate wheel did not scroll the dialog');
   check(field('[data-role-member-picker]') && candidateBody.scrollTop > 0, 'A real wheel scrolls candidates without dismissing the modal');
   change('#role-add-members-search', 'joao 0');
-  check([...field('[data-role-member-picker]').querySelectorAll('.role-member-row')].filter(row => row.style.display !== 'none').length === 1,
+  check([...field('[data-role-member-picker]').querySelectorAll('[data-role-members-list] [data-member-name]')].filter(row => !row.hidden).length === 1,
     'Candidate search ignores accents in offline member names');
   field('[data-role-member-action="add"][data-user-id="offline-0"]').click();
   await flush();
@@ -1168,12 +1223,15 @@ async function* runRegression(language, sharedModule) {
     !field('[data-role-member-action="add"][data-user-id="offline-0"]') && field('#role-add-members-search').value === 'joao 0',
     'Offline assignment updates both lists without resetting the search');
   change('#role-add-members-search', '');
-  yield 'role-dialog-narrow';
+  yield 'viewport-narrow';
   await flush();
+  const candidateSearch = field('#role-add-members-search');
   check(field('[data-role-member-picker] .role-dialog-card').getBoundingClientRect().right <= innerWidth &&
-    candidateBody.scrollWidth <= candidateBody.clientWidth + 1,
-    'The candidate dialog fits a narrow window without horizontal overflow');
-  yield 'role-dialog-normal';
+    candidateBody.scrollWidth <= candidateBody.clientWidth + 1 && !field('[data-role-member-picker] table')
+    && Math.abs(candidateSearch.getBoundingClientRect().width - field('#role-add-members-search-list').getBoundingClientRect().width) < 1
+    && getComputedStyle(candidateSearch).fontSize === '16px',
+    'The candidate dialog fits a narrow window as a list of cards, its search as wide as the list and sized like every field');
+  yield 'viewport-normal';
   await flush();
   store.knownMembers = currentKnownMembers;
   store.updateRoles(store.roles, store.userRoles.filter(entry => !entry.userId.startsWith('offline-')));
@@ -1223,8 +1281,10 @@ async function* runRegression(language, sharedModule) {
   await flush();
   check(store.getRole('created-role') && field('[data-role-menu="created-role"]') && !field('[data-role-editor]') && !mainBackdrop().inert,
     'Successful creation closes its dialog and refreshes the existing settings list');
-  const dragged = field('.role-table-row[data-role-id="created-role"]');
-  const destination = field('.role-table-row[data-role-id="editors"]');
+  const roleCard = id => field(`#roles-list [data-role-id="${id}"]`);
+  const roleCardOrder = () => [...document.querySelectorAll('#roles-list [draggable="true"]')].map(card => card.dataset.roleId).join();
+  const dragged = roleCard('created-role');
+  const destination = roleCard('editors');
   dragged.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: new DataTransfer() }));
   destination.dispatchEvent(new DragEvent('dragover', { bubbles: true, clientY: destination.getBoundingClientRect().top + 1 }));
   dragged.dispatchEvent(new DragEvent('dragend', { bubbles: true }));
@@ -1235,7 +1295,24 @@ async function* runRegression(language, sharedModule) {
   check(locked(), 'Role reordering waits for every role position acknowledgement');
   acknowledge('ROLE_UPDATE');
   await flush();
-  check(!locked() && field('.role-table-row').dataset.roleId === 'created-role', 'Acknowledged role ordering is preserved');
+  check(!locked() && roleCardOrder() === 'created-role,editors', 'Acknowledged role ordering is preserved');
+  field('[data-role-menu="created-role"]').click();
+  const reorderMenu = field('.floating-context-menu');
+  const reorderItem = label => [...reorderMenu.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.includes(label));
+  check(reorderItem(t('categories.moveUp')).disabled && !reorderItem(t('categories.moveDown')).disabled,
+    'The highest role can only move down');
+  reorderItem(t('categories.moveDown')).click();
+  await flush();
+  check(locked() && roleCardOrder() === 'editors,created-role'
+    && pendingRequest('ROLE_UPDATE').payload.roleId === 'editors' && pendingRequest('ROLE_UPDATE').payload.position === 2,
+    'Move down in the role menu, the way to reorder without dragging, moves the card at once and saves the new order');
+  acknowledge('ROLE_UPDATE');
+  await flush();
+  acknowledge('ROLE_UPDATE');
+  await flush();
+  check(!locked() && roleCardOrder() === 'editors,created-role' && store.getRole('created-role').position === 1
+    && document.activeElement === field('[data-role-menu="created-role"]'),
+    'The acknowledged move keeps the new order and the focus on the moved role');
   openRoleEditor('created-role');
   field('#btn-role-delete').click();
   await flush();
@@ -1504,6 +1581,10 @@ async function* runRegression(language, sharedModule) {
   appEvents.emit('server.updated');
   check(field('#checkbox-show-role-badges').matches(':disabled') && !field('#btn-role-create-new').matches(':disabled'),
     'Role management does not grant server-wide settings permission');
+  tab('members');
+  check(!field('[data-tab="members"]').hidden && !bansSection().hidden && bansSection().checkVisibility()
+    && field('#btn-identity-bans').disabled && bansReason().textContent === t('identity.bansNoPermission'),
+    'Without Manage server the bans card stays visible, its button disabled with the missing permission in place');
   tab('roles');
   field('[data-role-menu="editors"]').click();
   check(field('.floating-context-menu .danger').disabled, 'The menu preserves protection of auto-assigned roles for non-owners');

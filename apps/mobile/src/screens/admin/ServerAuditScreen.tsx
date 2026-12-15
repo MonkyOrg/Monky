@@ -9,7 +9,7 @@ import { monky } from '../../app/monky';
 import { useLeave } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
 import { reportError } from '../../components/feedback';
-import { Button, Field, Icon, PillChoices, type IconName } from '../../components/ui';
+import { Button, Icon, PillChoices, SearchField, type IconName } from '../../components/ui';
 import { i18nEvents, t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
@@ -202,8 +202,8 @@ export function ServerAuditScreen({ navigation, route }: ScreenProps<'ServerAudi
           <PillChoices label={t('serverAudit.filterLabel')} value={filter} onChange={setFilter}
             options={[{ value: 'all', label: t('serverAudit.category.all') },
               ...SERVER_AUDIT_CATEGORIES.map(category => ({ value: category, label: t(AUDIT_CATEGORY_LABELS[category]) }))]} />
-          <Field label={t('serverAudit.searchLabel')} value={search} onChangeText={setSearch} placeholder={t('serverAudit.searchPlaceholder')}
-            maxLength={SERVER_AUDIT_LIMITS.MAX_QUERY_LENGTH} autoCorrect={false} />
+          <SearchField label={t('serverAudit.searchLabel')} value={search} onChangeText={setSearch} placeholder={t('serverAudit.searchPlaceholder')}
+            maxLength={SERVER_AUDIT_LIMITS.MAX_QUERY_LENGTH} />
         </View>
       )}
       ListEmptyComponent={!loading ? (

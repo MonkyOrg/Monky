@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   FORWARD_MAX_DESTINATIONS, channelForwardBlocker, dmForwardBlocker, forwardChannels, forwardFriends, forwardItemsToDm, forwardKey,
   resolveImageUrl, sendItemsToChannel, type ForwardDestination, type ForwardItem,
@@ -10,7 +10,7 @@ import { t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
 import { reportError, reportSuccess } from '../feedback';
 import { Sheet } from '../Sheet';
-import { Avatar, Button, Icon } from '../ui';
+import { Avatar, Button, Icon, SearchField } from '../ui';
 
 interface Option {
   destination: ForwardDestination;
@@ -105,12 +105,7 @@ export function ForwardSheet({ items, session, dms, source, onClose }: {
 
   return (
     <Sheet visible={!!items} onClose={() => { if (progress === null) close(false); }} title={items ? tCount('chat.forwardTitle', items.length) : ''} fill>
-      <View style={styles.search}>
-        <Icon name="search" size={18} color={colors.textMuted} />
-        <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder={t('chat.forwardSearch')}
-          placeholderTextColor={colors.textMuted} selectionColor={colors.accentPrimary} accessibilityLabel={t('chat.forwardSearch')}
-          editable={progress === null} />
-      </View>
+      <SearchField label={t('chat.forwardSearch')} value={query} onChangeText={setQuery} editable={progress === null} style={styles.search} />
       <FlatList
         data={shown}
         keyExtractor={option => forwardKey(option.destination)}
@@ -156,11 +151,7 @@ export function ForwardSheet({ items, session, dms, source, onClose }: {
 }
 
 const styles = StyleSheet.create({
-  search: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.lg, marginBottom: spacing.sm, paddingHorizontal: spacing.md,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgInput,
-  },
-  searchInput: { flex: 1, minHeight: 40, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.lg },
+  search: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
   list: { paddingBottom: spacing.md },
   empty: { margin: spacing.lg, fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textMuted },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 52, paddingHorizontal: spacing.lg },

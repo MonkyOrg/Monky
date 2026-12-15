@@ -12,7 +12,7 @@ import { MediaViewer } from './MediaViewer';
 import { memberPresence, PresenceDot, PresenceTag } from './MemberPresence';
 import { ModerationActions, ModerationPageView, moderationPageTitle, type ModerationPage } from './MemberModeration';
 import { Sheet, SheetAction } from './Sheet';
-import { Avatar, Button, Icon } from './ui';
+import { Avatar, Badge, Button, Icon } from './ui';
 
 /** The identity a member signs in with, for friends and DMs; bots and members without one have none. */
 export function identityOf(member: UserSummary): string | null {
@@ -130,9 +130,9 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
             <PresenceTag member={shown} presence={presence} />
           </View>
           <View style={styles.badges}>
-            {me ? <Text style={styles.badge}>{t('common.you')}</Text> : null}
-            {shown.id === server.ownerId ? <Text style={styles.badge}>{t('roles.ownerBadge')}</Text> : null}
-            {shown.isBot ? <Text style={styles.badge}>BOT</Text> : null}
+            {me ? <Badge label={t('common.you')} /> : null}
+            {shown.id === server.ownerId ? <Badge label={t('roles.ownerBadge')} /> : null}
+            {shown.isBot ? <Badge label={t('botChat.badge')} /> : null}
           </View>
           <Text style={styles.status} numberOfLines={2}>{presence.text}</Text>
         </View>
@@ -195,10 +195,6 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   name: { flexShrink: 1, fontFamily: fonts.bold, fontSize: fontSize.heading, color: colors.textPrimary },
   badges: { flexDirection: 'row', gap: spacing.xs },
-  badge: {
-    fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textSecondary, backgroundColor: colors.bgActive,
-    borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 1, overflow: 'hidden',
-  },
   status: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
   roles: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   roleList: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs },

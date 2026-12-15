@@ -585,6 +585,13 @@ O teto é aplicado depois de misturar os soundboards, inclusive suas prévias
 locais, e depois do volume escolhido: vários sons simultâneos também respeitam
 o limite. Voz, música e o áudio recebido pelos outros participantes não mudam.
 
+No app para Android e iPhone, o mesmo limitador fica na tela **Soundboard**, em
+**Ajustes da soundboard**, com o mesmo teto, a mesma escala e o mesmo medidor.
+O celular não toca os sons por um grafo de áudio, então cada som passa pelo teto
+antes de começar: um teto novo vale a partir do próximo som, e sons simultâneos
+são limitados um a um. No iPhone, sons OGG e WebM tocam sem o limite, porque o
+sistema não os decodifica.
+
 A decisão considera a energia do áudio ao longo do tempo, ponderada pela
 frequência, em vez de apenas seu maior pico. Uma proteção separada evita
 picos digitais excessivos. O processamento antecipa aproximadamente 100 ms

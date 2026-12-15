@@ -1,4 +1,5 @@
 import { t } from '../../i18n';
+import { hasCallDeviceChoice } from './callAudio';
 import type { MobileCall } from './MobileCall';
 
 /**
@@ -24,9 +25,9 @@ export function pushToTalkLock(call: MobileCall): string | undefined {
   return microphoneLock(call) ?? (call.isMuted ? t('call.pushToTalkMuted') : undefined);
 }
 
-/** Why the speaker can't be turned off: this phone has no earpiece (a tablet, the emulator) and no headset on. */
-export function speakerLock(call: MobileCall): string | undefined {
-  return call.route === 'speaker' && !call.canLeaveSpeaker ? t('call.speakerOnly') : undefined;
+/** Why there is no other device to choose: this phone has no earpiece (a tablet, the emulator) and no headset on. */
+export function audioDeviceLock(call: MobileCall): string | undefined {
+  return hasCallDeviceChoice(call.audio) ? undefined : t('call.speakerOnly');
 }
 
 /** Why the camera can't be flipped: there is no camera on to flip. */

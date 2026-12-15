@@ -1,23 +1,24 @@
-import { EVERYONE_ROLE_ID, Permission, MessageType, type Role, type RoleUpdatePayload, type RolesListPayload } from '@monky/shared';
+import { EVERYONE_ROLE_ID, Permission, MessageType, type Role, type RoleUpdatePayload, type RolesListPayload, type UserSummary } from '@monky/shared';
 import {
   canDeleteRole, changeMemberRole, describeRolePermissions, editableRole, isValidRoleName, memberRoleChangedMessage,
   roleCreateRequest, roleOrderRequests, rolePermissionItems, rolePermissionPayload,
 } from '@monky/client-core';
 import { serverStore } from '../../../stores/serverStore';
-import { getAvatarUrl } from '../../../utils/avatar';
-import { escapeHtml, html } from '../../../utils/html';
-import { renderSwitch } from '../../../utils/formControls';
+import { escapeHtml, html, trustedHtml, type SafeHtml } from '../../../utils/html';
+import { bindSearchFields, renderSearchField, renderSwitch } from '../../../utils/formControls';
 import { openModal } from '../../../utils/modalShell';
+import { preserveViewState } from '../../../utils/preserveViewState';
 import { removeOwnedSurfaces, showWithMotion } from '../../../utils/surfaceMotion';
 import { t } from '../../../i18n';
 import type { ServerSettingsContext } from '../ServerSettingsContext';
-import { filterServerMembers, ServerMembersTab } from './ServerMembersTab';
+import { filterServerMembers, normalizeMemberQuery, renderMemberCard, renderServerMemberCards } from './ServerMembersTab';
 import { ServerMemberMenu } from '../ServerMemberMenu';
 import { ColorPicker } from '../../ColorPicker';
 import { COLOR_PRESETS, isHexColor } from '../../../utils/colors';
 import { ContextMenu } from '../../ContextMenu';
 import { showConfirm } from '../../Dialog';
 import { showSuccessToast } from '../../CopyToast';
+import { renderSettingsCard, renderSettingsSection } from '../../settings/settingsLayout';
 import '../../channelSettings.css';
 
 interface RoleDialog {
@@ -43,51 +44,21 @@ export class ServerRolesTab {
   private readonly colorPicker = new ColorPicker({ id: 'role-editor-color', label: 'roles.roleColor' });
 
   public renderHtml(): string {
-    return `
-      <div style="display: flex; flex-direction: column; gap: 16px; width: 100%;">
-        <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">
-        <div class="settings-switch-row" data-settings-section="role-badges" data-settings-label="${escapeHtml(t('roles.badgeVisibility'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
-          <div>
-            <label for="checkbox-show-role-badges" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
-              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">visibility</span>
-              <span>${t('roles.badgeVisibility')}</span>
-            </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
-              ${t('roles.badgeVisibilityDesc')}
-            </div>
-          </div>
-          ${renderSwitch({ id: 'checkbox-show-role-badges', label: t('roles.badgeVisibility'), checked: serverStore.serverDetails?.showRoleBadgesToEveryone !== false })}
-        </div>
-        </fieldset>
-        <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_ROLES}" style="display: flex; flex-direction: column; gap: 16px;">
-        <div data-settings-section="roles" data-settings-label="${escapeHtml(t('roles.rolesList'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; display: flex; flex-direction: column; gap: 12px; overflow: visible;">
-          <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
-            <div>
-              <div style="font-size: 13px; font-weight: 700; margin-bottom: 4px;">${t('roles.rolesList')}</div>
-              <div style="font-size: 11px; color: var(--text-muted);">${t('roles.dragReorderHint')}</div>
-            </div>
-            <button type="button" id="btn-role-create-new" class="btn btn-primary">${t('roles.createRole')}</button>
-          </div>
-          <div class="settings-table-wrap">
-            <table id="roles-list" class="settings-data-table">
-              <thead>
-                <tr>
-                  <th>${t('roles.roleColumn')}</th>
-                  <th>${t('roles.permissionsColumn')}</th>
-                  <th style="width: 120px;">${t('roles.membersColumn')}</th>
-                  <th style="width: 110px; text-align: right;">${t('roles.actionsColumn')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${this.renderRoleRows()}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        </fieldset>
-      </div>
-    `;
+    return html`${renderSettingsSection({
+      id: 'role-badges', label: t('roles.badgesSection'), icon: 'sell',
+      content: html`<fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">${renderSettingsCard({
+        item: true, icon: 'visibility', title: t('roles.badgeVisibility'), titleId: 'role-badges-title', description: t('roles.badgeVisibilityDesc'),
+        control: renderSwitch({ id: 'checkbox-show-role-badges', labelledBy: 'role-badges-title',
+          checked: serverStore.serverDetails?.showRoleBadgesToEveryone !== false }),
+      })}</fieldset>`,
+    })}${renderSettingsSection({
+      id: 'roles', label: t('roles.rolesList'), icon: 'admin_panel_settings', description: t('roles.dragReorderHint'),
+      content: html`<fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_ROLES}">
+        <div class="settings-group-list" id="roles-list">${trustedHtml(this.renderRoleCards())}</div>
+        <div class="settings-group-actions"><button type="button" id="btn-role-create-new" class="btn btn-primary">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">add</span>${t('roles.createRole')}</button></div>
+      </fieldset>`,
+    })}`.toString();
   }
 
   private renderEditorHtml(everyone = false): string {
@@ -135,31 +106,38 @@ export class ServerRolesTab {
     `;
   }
 
-  private renderRoleRows(): string {
-    const roles = serverStore.getVisibleRoles().sort((a, b) => b.position - a.position);
-    const members = serverStore.getAllMembersInDisplayOrder().filter(member => !member.isBot);
-    const everyone = `<tr class="role-everyone-row" data-role-id="${EVERYONE_ROLE_ID}">
-      <td><div class="role-everyone-name"><span class="material-symbols-outlined md-18" aria-hidden="true">groups</span>
-        <span>${t('roles.everyone')}</span></div></td>
-      <td>${t('roles.everyoneSummary')}</td><td>—</td>
-      <td style="text-align: right;"><button type="button" class="role-actions-trigger" data-role-menu="${EVERYONE_ROLE_ID}"
-        aria-label="${escapeHtml(t('roles.roleActions', { name: t('roles.everyone') }))}" aria-haspopup="menu" aria-expanded="false">
-        <span class="material-symbols-outlined md-18" aria-hidden="true">more_horiz</span></button></td></tr>`;
-    return everyone + roles.map((role) => html`
-      <tr class="role-table-row" data-role-id="${role.id}" draggable="true">
-        <td><div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-          <span class="material-symbols-outlined md-16" title="${t('roles.dragReorderHint')}" style="color: var(--text-muted); cursor: grab;" role="img" aria-label="${t('roles.dragReorderHint')}">drag_indicator</span>
-          <span style="width: 12px; height: 12px; border-radius: 50%; background: ${isHexColor(role.color) ? role.color : 'var(--text-muted)'}; flex-shrink: 0;"></span>
-          <span style="font-size: 13px; font-weight: 600;">${role.name}</span>
-          ${role.isDefault ? html`<span class="member-badge-you">${t('roles.autoBadge')}</span>` : ''}
-        </div></td>
-        <td style="font-size: 12px;">${this.describeRolePermissions(role)}</td>
-        <td class="role-member-count" data-role-count="${role.id}">${members.filter((member) => serverStore.getUserRoleIds(member.id).includes(role.id)).length}</td>
-        <td style="text-align: right;"><button type="button" class="role-actions-trigger" data-role-menu="${role.id}"
-          title="${t('common.moreOptions')}" aria-label="${t('roles.roleActions', { name: role.name })}" aria-haspopup="menu" aria-expanded="false">
-          <span class="material-symbols-outlined md-18" aria-hidden="true">more_horiz</span>
-        </button></td>
-      </tr>`).join('');
+  /** Ids of the roles in the order they are listed, highest first; Everyone never moves. */
+  private roleOrder(): string[] {
+    return (this.context?.store ?? serverStore).getVisibleRoles().sort((a, b) => b.position - a.position).map(role => role.id);
+  }
+
+  private roleMenuButton(roleId: string, name: string): SafeHtml {
+    return html`<button type="button" class="btn btn-secondary" data-role-menu="${roleId}"
+      aria-label="${t('roles.roleActions', { name })}" data-tooltip="${t('common.moreOptions')}" aria-haspopup="menu" aria-expanded="false">
+      <span class="material-symbols-outlined md-18" aria-hidden="true">more_horiz</span></button>`;
+  }
+
+  /** Everyone first, fixed; then each role from the highest, dragged (or moved from its menu) to reorder. */
+  private renderRoleCards(): string {
+    const store = this.context?.store ?? serverStore;
+    const roles = store.getVisibleRoles().sort((a, b) => b.position - a.position);
+    const members = store.getAllMembersInDisplayOrder().filter(member => !member.isBot);
+    return html`${renderSettingsCard({
+      item: true, media: html`<span class="material-symbols-outlined md-18" aria-hidden="true">groups</span>`,
+      title: t('roles.everyone'), description: t('roles.everyoneSummary'),
+      control: this.roleMenuButton(EVERYONE_ROLE_ID, t('roles.everyone')),
+      attributes: html`data-role-id="${EVERYONE_ROLE_ID}"`,
+    })}${roles.map((role) => renderSettingsCard({
+      item: true,
+      media: html`<span class="role-option-dot"${isHexColor(role.color) ? html` style="--role-color: ${role.color};"` : null}></span>`,
+      title: role.name,
+      badges: role.isDefault ? html`<span class="member-badge-you">${t('roles.autoBadge')}</span>` : null,
+      description: `${this.describeRolePermissions(role)} · ${t('serverSettings.membersCount', {
+        count: members.filter((member) => store.getUserRoleIds(member.id).includes(role.id)).length,
+      })}`,
+      control: this.roleMenuButton(role.id, role.name),
+      attributes: html`data-role-id="${role.id}" draggable="true"`,
+    }))}`.toString();
   }
 
   private describeRolePermissions(role: Role): string {
@@ -190,76 +168,48 @@ export class ServerRolesTab {
   }
 
   public renderRoleMembersEditorPanel(roleId?: string): string {
-    if (!roleId) {
-      return `
-        <div style="padding: 16px; border: 1px dashed var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); font-size: 12px; color: var(--text-muted); text-align: center;">
-          ${t('roles.membersTabHint')}
-        </div>
-      `;
-    }
-
-    return `
+    if (!roleId) return html`<p class="settings-group-empty">${t('roles.membersTabHint')}</p>`.toString();
+    return html`
       <div class="role-members-heading">
         <p class="role-dialog-hint">${t('roles.membersEditorHint')}</p>
         <button type="button" id="btn-role-add-members" class="btn btn-primary">${t('roles.addMembers')}</button>
       </div>
       ${this.renderMemberList(roleId, false)}
-    `;
+    `.toString();
   }
 
-  private renderMemberList(roleId: string, adding: boolean): string {
+  /** The people who have the role, or with `adding` those who could get it. */
+  private roleMembers(roleId: string, adding: boolean): UserSummary[] {
     const store = this.context?.store ?? serverStore;
-    const members = store.getAllMembersInDisplayOrder().filter(member =>
+    return store.getAllMembersInDisplayOrder().filter(member =>
       !member.isBot && store.getUserRoleIds(member.id).includes(roleId) !== adding);
-    const searchId = adding ? 'role-add-members-search' : 'role-members-search';
-    return `
-      <div class="role-members-toolbar">
-        <input type="search" id="${searchId}" class="role-members-search" aria-label="${t('roles.searchMembersPlaceholder')}" placeholder="${t('roles.searchMembersPlaceholder')}" autocomplete="off">
-        <span data-role-members-count class="role-dialog-hint">${t('roles.membersShown', { shown: members.length, total: members.length })}</span>
-      </div>
-      <div class="settings-table-wrap">
-        <table class="settings-data-table">
-          <thead>
-            <tr>
-              <th>${t('roles.memberColumn')}</th>
-              <th class="role-member-action-cell">${t('roles.actionsColumn')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${members.map((member) => {
-              const offline = member.status === 'DISCONNECTED';
-              return html`
-                <tr class="role-member-row" data-member-name="${member.nickname}">
-                  <td>
-                    <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-                      <img src="${getAvatarUrl(member.avatarUrl)}" alt="${member.nickname}" data-fallback="avatar" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid var(--border-color); flex-shrink: 0; ${offline ? 'opacity: 0.5;' : ''}">
-                      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0;">
-                        <span style="font-size: 13px; font-weight: 600; color: var(--text-primary); min-width: 0; overflow: hidden; text-overflow: ellipsis;">${member.nickname}</span>
-                        ${member.id === serverStore.currentUser?.id ? html`<span class="member-badge-you">${t('common.you')}</span>` : ''}
-                        ${member.id === serverStore.ownerId ? html`<span class="member-badge-you">${t('roles.ownerBadge')}</span>` : ''}
-                        ${offline ? html`<span class="member-badge-offline">${t('roles.offlineBadge')}</span>` : ''}
-                      </div>
-                    </div>
-                  </td>
-                  <td class="role-member-action-cell">
-                    <button type="button" class="btn ${adding ? 'btn-secondary' : 'btn-danger'} role-member-action"
-                      data-role-member-action="${adding ? 'add' : 'remove'}" data-user-id="${member.id}" data-role-id="${roleId}"
-                      aria-label="${t(adding ? 'roles.addMemberLabel' : 'roles.removeMemberLabel', { name: member.nickname })}">
-                      ${t(adding ? 'roles.addMember' : 'roles.removeMember')}
-                    </button>
-                  </td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
-      <p data-role-members-empty class="role-members-empty" ${members.length ? 'hidden' : ''}>${t(adding ? 'roles.noAvailableMembers' : 'roles.noAssignedMembers')}</p>
-    `;
   }
 
-  private animateRoleRowsWhile(tbody: HTMLElement, mutate: () => void): void {
-    const rows = Array.from(tbody.querySelectorAll('.role-table-row')) as HTMLElement[];
+  /** A searchable list of member cards; a refresh redraws only the cards, keeping the search as typed. */
+  private renderMemberList(roleId: string, adding: boolean): SafeHtml {
+    const total = this.roleMembers(roleId, adding).length;
+    const searchId = adding ? 'role-add-members-search' : 'role-members-search';
+    return html`<div class="role-members" data-role-members>
+      ${renderSearchField({ id: searchId, label: t('roles.searchMembersPlaceholder'), controls: `${searchId}-list` })}
+      <p class="settings-group-desc" data-role-members-count role="status" aria-live="polite">${t('roles.membersShown', { shown: total, total })}</p>
+      <div class="settings-group-list" id="${searchId}-list" data-role-members-list>${this.renderMemberCards(roleId, adding)}</div>
+      <p class="settings-group-empty" data-role-members-empty${total ? html` hidden` : null}>${
+        t(adding ? 'roles.noAvailableMembers' : 'roles.noAssignedMembers')}</p>
+    </div>`;
+  }
+
+  private renderMemberCards(roleId: string, adding: boolean): SafeHtml {
+    const store = this.context?.store ?? serverStore;
+    return html`${this.roleMembers(roleId, adding).map((member) => renderMemberCard(store, member, {
+      control: html`<button type="button" class="btn ${adding ? 'btn-secondary' : 'btn-danger'} role-member-action"
+        data-role-member-action="${adding ? 'add' : 'remove'}" data-user-id="${member.id}" data-role-id="${roleId}"
+        aria-label="${t(adding ? 'roles.addMemberLabel' : 'roles.removeMemberLabel', { name: member.nickname })}">${
+        t(adding ? 'roles.addMember' : 'roles.removeMember')}</button>`,
+    }))}`;
+  }
+
+  private animateRoleRowsWhile(list: HTMLElement, mutate: () => void): void {
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-role-id][draggable="true"]'));
     const previousTops = new Map(rows.map((row) => [row, row.getBoundingClientRect().top]));
 
     mutate();
@@ -287,48 +237,78 @@ export class ServerRolesTab {
     this.cleanup.push(() => controller.abort());
     const options = { signal: controller.signal };
     this.attachControls(container, context, controller.signal);
-    const body = container.querySelector<HTMLElement>('#roles-list tbody');
+    const list = container.querySelector<HTMLElement>('#roles-list');
+    const draggable = '[data-role-id][draggable="true"]';
     let previousOrder: string[] = [];
-    const order = () => [...container.querySelectorAll<HTMLElement>('.role-table-row')].map((row) => row.dataset.roleId ?? '');
+    const order = () => [...(list?.querySelectorAll<HTMLElement>(draggable) ?? [])].map((card) => card.dataset.roleId ?? '');
     container.addEventListener('dragstart', (event) => {
-      const row = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.role-table-row') : null;
-      if (!row) return;
+      const card = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(draggable) : null;
+      if (!card || !list?.contains(card)) return;
       if (!context.isCurrent() || !context.store.hasPermission(Permission.MANAGE_ROLES) || context.operations.isPending('role-order')) {
         event.preventDefault();
         return;
       }
-      this.draggedRoleId = row.dataset.roleId ?? null;
+      this.draggedRoleId = card.dataset.roleId ?? null;
       previousOrder = order();
-      row.classList.add('role-row-dragging');
+      card.classList.add('role-card-dragging');
       event.dataTransfer?.setData('text/plain', this.draggedRoleId ?? '');
       if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
     }, options);
     container.addEventListener('dragover', (event) => {
-      const row = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('.role-table-row') : null;
-      if (!body || !row || !this.draggedRoleId) return;
-      const dragged = [...body.querySelectorAll<HTMLElement>('.role-table-row')].find((item) => item.dataset.roleId === this.draggedRoleId);
-      if (!dragged || dragged === row) return;
+      const card = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>(draggable) : null;
+      if (!list || !card || !list.contains(card) || !this.draggedRoleId) return;
+      const dragged = [...list.querySelectorAll<HTMLElement>(draggable)].find((item) => item.dataset.roleId === this.draggedRoleId);
+      if (!dragged || dragged === card) return;
       event.preventDefault();
-      const rect = row.getBoundingClientRect();
-      const reference = event.clientY > rect.top + rect.height / 2 ? row.nextElementSibling : row;
-      if (reference !== dragged) this.animateRoleRowsWhile(body, () => body.insertBefore(dragged, reference));
+      const rect = card.getBoundingClientRect();
+      const reference = event.clientY > rect.top + rect.height / 2 ? card.nextElementSibling : card;
+      if (reference !== dragged) this.animateRoleRowsWhile(list, () => list.insertBefore(dragged, reference));
     }, options);
     container.addEventListener('drop', (event) => { if (this.draggedRoleId) event.preventDefault(); }, options);
     container.addEventListener('dragend', () => {
       if (!this.draggedRoleId) return;
       this.draggedRoleId = null;
-      container.querySelector('.role-row-dragging')?.classList.remove('role-row-dragging');
+      container.querySelector('.role-card-dragging')?.classList.remove('role-card-dragging');
       const ordered = order();
-      this.stateSignature = '';
-      this.membersSignature = '';
-      if (ordered.join() === previousOrder.join()) { this.refreshState(); return; }
-      void context.operations.run('role-order', t('roles.dragReorderHint'), Permission.MANAGE_ROLES, async () => {
-        for (const request of roleOrderRequests(ordered)) {
-          await context.request<RolesListPayload>(request, Permission.MANAGE_ROLES);
-        }
-      });
+      if (ordered.join() === previousOrder.join()) {
+        this.stateSignature = '';
+        this.refreshState();
+        return;
+      }
+      this.applyRoleOrder(context, ordered);
     }, options);
     this.refreshState();
+  }
+
+  /** Saves the order the list shows now; until every position is acknowledged, the list keeps it as shown. */
+  private applyRoleOrder(context: ServerSettingsContext, ordered: readonly string[]): void {
+    this.stateSignature = '';
+    this.membersSignature = '';
+    void context.operations.run('role-order', t('roles.rolesList'), Permission.MANAGE_ROLES, async () => {
+      for (const request of roleOrderRequests(ordered)) {
+        await context.request<RolesListPayload>(request, Permission.MANAGE_ROLES);
+      }
+    });
+  }
+
+  /** Moves a role one place up or down, the way to reorder without dragging (touch, keyboard). */
+  private moveRole(roleId: string, delta: -1 | 1): void {
+    const context = this.context;
+    const list = this.root?.querySelector<HTMLElement>('#roles-list');
+    if (!context?.isCurrent() || !list || !context.store.hasPermission(Permission.MANAGE_ROLES)
+      || context.operations.isPending('role-order')) return;
+    const ordered = this.roleOrder();
+    const index = ordered.indexOf(roleId);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= ordered.length) return;
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+    const card = list.querySelector<HTMLElement>(`[data-role-id="${CSS.escape(roleId)}"]`);
+    const neighbor = list.querySelector<HTMLElement>(`[data-role-id="${CSS.escape(ordered[index])}"]`);
+    if (card && neighbor) {
+      // The neighbor moves around the card, so a focused menu button stays in the document and keeps the focus.
+      this.animateRoleRowsWhile(list, () => list.insertBefore(neighbor, delta < 0 ? card.nextElementSibling : card));
+    }
+    this.applyRoleOrder(context, ordered);
   }
 
   private attachControls(container: HTMLElement, context: ServerSettingsContext, signal: AbortSignal): void {
@@ -356,24 +336,19 @@ export class ServerRolesTab {
         this.openMemberPicker();
       } else if (target.dataset.roleMemberAction && target.dataset.roleId && target.dataset.userId) {
         this.assignRole(target.dataset.userId, target.dataset.roleId, target.dataset.roleMemberAction === 'add');
-      } else if (target.id === 'server-members-search-clear') {
-        const search = container.querySelector<HTMLInputElement>('#server-members-search');
-        if (search) {
-          search.value = '';
-          this.memberMenu.close();
-          filterServerMembers(container);
-          search.focus();
-        }
       } else if (target.classList.contains('member-actions-trigger')) {
         if (target.dataset.userId) {
           this.memberMenu.open(target, target.dataset.userId, context, (userId, roleId, assign) => this.assignRole(userId, roleId, assign));
         }
       }
     }, options);
+    bindSearchFields(container, signal);
     container.addEventListener('input', (event) => {
-      if (event.target instanceof HTMLInputElement && event.target.classList.contains('role-members-search')) {
-        this.filterMemberRows(container, event.target.value);
-      } else if (event.target instanceof HTMLInputElement && event.target.id === 'server-members-search') {
+      if (!(event.target instanceof HTMLInputElement)) return;
+      const members = event.target.closest<HTMLElement>('[data-role-members]');
+      if (members && event.target.classList.contains('search-field-input')) {
+        this.filterMemberRows(members, event.target.value);
+      } else if (event.target.id === 'server-members-search') {
         this.memberMenu.close();
         filterServerMembers(container);
       }
@@ -423,11 +398,19 @@ export class ServerRolesTab {
       return;
     }
     const rect = anchor.getBoundingClientRect();
+    const order = this.roleOrder();
+    const index = order.indexOf(roleId);
+    const ordering = context.operations.isPending('role-order');
     this.roleMenu.open(rect.right, rect.bottom + 6, [
       { label: t('roles.editRole'), icon: 'edit', onClick: () => this.openEditor(role) },
-      ...(roleId === EVERYONE_ROLE_ID ? [] : [{ label: t('roles.deleteRole'), icon: 'delete', danger: true,
-        disabled: !this.canDeleteRole(role) || context.operations.pendingCount > 0,
-        onClick: () => this.deleteRole(roleId) }]),
+      ...(roleId === EVERYONE_ROLE_ID ? [] : [
+        { label: t('categories.moveUp'), icon: 'arrow_upward', disabled: index <= 0 || ordering, onClick: () => this.moveRole(roleId, -1) },
+        { label: t('categories.moveDown'), icon: 'arrow_downward', disabled: index < 0 || index >= order.length - 1 || ordering,
+          onClick: () => this.moveRole(roleId, 1) },
+        { label: t('roles.deleteRole'), icon: 'delete', danger: true,
+          disabled: !this.canDeleteRole(role) || context.operations.pendingCount > 0,
+          onClick: () => this.deleteRole(roleId) },
+      ]),
     ], anchor);
   }
 
@@ -576,7 +559,7 @@ export class ServerRolesTab {
     this.memberPicker.element.dataset.roleMemberPicker = '';
     this.attachControls(this.memberPicker.element, context, this.memberPicker.signal);
     this.refreshState();
-    this.memberPicker.element.querySelector<HTMLInputElement>('.role-members-search')?.focus({ preventScroll: true });
+    this.memberPicker.element.querySelector<HTMLInputElement>('#role-add-members-search')?.focus({ preventScroll: true });
   }
 
   private syncColor(color: string): void {
@@ -656,11 +639,15 @@ export class ServerRolesTab {
       this.stateSignature = signature;
       this.roleMenu.close();
       this.memberMenu.close();
-      const body = root.querySelector('#roles-list tbody');
-      if (body) body.innerHTML = this.renderRoleRows();
-      const members = root.querySelector('#server-members-table tbody');
+      const roles = root.querySelector<HTMLElement>('#roles-list');
+      if (roles) {
+        preserveViewState(roles, () => { roles.innerHTML = this.renderRoleCards(); },
+          { scroller: null, itemKeys: ['data-role-id'], fallback: () => root.querySelector<HTMLElement>('#btn-role-create-new') });
+      }
+      const members = root.querySelector<HTMLElement>('#server-members-list');
       if (members) {
-        members.innerHTML = new ServerMembersTab().renderRows();
+        preserveViewState(members, () => { members.innerHTML = renderServerMemberCards(store); },
+          { scroller: null, itemKeys: ['data-member-id'], fallback: () => root.querySelector<HTMLElement>('#server-members-search') });
         filterServerMembers(root);
       }
     }
@@ -685,10 +672,8 @@ export class ServerRolesTab {
     }
     const memberSignature = `${roleId}:${signature}`;
     if (role && roleId !== EVERYONE_ROLE_ID && this.membersSignature !== memberSignature) {
-      this.refreshMembers(editor, '#role-editor-members-panel', this.renderRoleMembersEditorPanel(roleId));
-      if (this.memberPicker) {
-        this.refreshMembers(this.memberPicker.element, '[data-role-candidates]', this.renderMemberList(roleId, true));
-      }
+      this.refreshMembers(editor, roleId, false);
+      if (this.memberPicker) this.refreshMembers(this.memberPicker.element, roleId, true);
       this.membersSignature = memberSignature;
     }
     const save = editor.querySelector<HTMLButtonElement>('#btn-role-save');
@@ -724,33 +709,27 @@ export class ServerRolesTab {
     }
   }
 
-  private refreshMembers(container: HTMLElement, selector: string, html: string): void {
-    const panel = container.querySelector<HTMLElement>(selector);
-    if (!panel) return;
-    const search = panel.querySelector<HTMLInputElement>('.role-members-search');
-    const query = search?.value ?? '';
-    const focused = panel.contains(document.activeElement);
+  /** Redraws the member cards of a dialog's list, keeping its search, the focused card and the dialog's scroll. */
+  private refreshMembers(container: HTMLElement, roleId: string, adding: boolean): void {
+    const members = container.querySelector<HTMLElement>('[data-role-members]');
+    const list = members?.querySelector<HTMLElement>('[data-role-members-list]');
+    const search = members?.querySelector<HTMLInputElement>('.search-field-input');
+    if (!members || !list) return;
     const scroll = container.querySelector('.role-dialog-body');
     const scrollTop = scroll?.scrollTop ?? 0;
-    panel.innerHTML = html;
-    const nextSearch = panel.querySelector<HTMLInputElement>('.role-members-search');
-    if (nextSearch) {
-      nextSearch.value = query;
-      if (focused) nextSearch.focus({ preventScroll: true });
-    }
-    this.filterMemberRows(panel, query);
+    preserveViewState(list, () => { list.innerHTML = this.renderMemberCards(roleId, adding).toString(); },
+      { scroller: null, itemKeys: ['data-member-id'], fallback: () => search ?? null });
+    this.filterMemberRows(members, search?.value ?? '');
     if (scroll) scroll.scrollTop = scrollTop;
   }
 
   private filterMemberRows(container: HTMLElement, query: string): void {
-    const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-    const term = normalize(query.trim());
-    const rows = Array.from(container.querySelectorAll('.role-member-row')) as HTMLElement[];
+    const term = normalizeMemberQuery(query);
+    const rows = [...container.querySelectorAll<HTMLElement>('[data-role-members-list] [data-member-name]')];
     let shown = 0;
     rows.forEach((row) => {
-      const name = normalize(row.dataset.memberName ?? '');
-      const matches = term.length === 0 || name.includes(term);
-      row.style.display = matches ? '' : 'none';
+      const matches = !term || normalizeMemberQuery(row.dataset.memberName ?? '').includes(term);
+      row.hidden = !matches;
       if (matches) shown += 1;
     });
 

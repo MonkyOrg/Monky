@@ -11,27 +11,11 @@ import { currentRestriction, isSending, isOwnPlayback, playSound, soundboardEven
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
 import { Sheet, SheetAction } from '../components/Sheet';
-import { Button, Card, Field, Icon, IconButton, PillChoices, Section, Toggle } from '../components/ui';
+import { SoundboardLimiterPanel } from '../components/SoundboardLimiterPanel';
+import { Button, Card, EmptyState, Field, Icon, IconButton, PillChoices, SearchField, Section, Stepper, Toggle } from '../components/ui';
 import { getLanguage, i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
-
-const VOLUME_STEP = 10;
-
-/** The soundboard volume, 0 to 100, in steps a finger hits; read and set as one adjustable control. */
-function VolumeStepper({ value, onChange }: { value: number; onChange: (value: number) => void }) {
-  const set = (next: number) => onChange(Math.max(0, Math.min(100, next)));
-  return (
-    <View style={styles.stepper} accessible accessibilityRole="adjustable" accessibilityLabel={t('settings.soundboardVolume')}
-      accessibilityValue={{ min: 0, max: 100, now: value, text: `${value}%` }}
-      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-      onAccessibilityAction={event => set(value + (event.nativeEvent.actionName === 'increment' ? VOLUME_STEP : -VOLUME_STEP))}>
-      <IconButton icon="remove" label={t('soundboard.volumeDown')} disabled={value <= 0} onPress={() => set(value - VOLUME_STEP)} />
-      <Text style={styles.volume}>{value}%</Text>
-      <IconButton icon="add" label={t('soundboard.volumeUp')} disabled={value >= 100} onPress={() => set(value + VOLUME_STEP)} />
-    </View>
-  );
-}
 
 function Notice({ tone, icon, text }: { tone: 'danger' | 'warning'; icon: 'block' | 'info-outline'; text: string }) {
   const color = tone === 'danger' ? colors.danger : colors.warning;
@@ -134,14 +118,14 @@ export function SoundboardScreen({ navigation, route }: ScreenProps<'Soundboard'
 
         <Section icon="volume-up" title={t('soundboard.quickSettings')}>
           <Card title={t('settings.soundboardVolume')} description={t('settings.soundboardVolumeDesc')}>
-            <VolumeStepper value={prefs.soundboardVolume} onChange={soundboardVolume => updatePreferences({ soundboardVolume })} />
+            <Stepper value={prefs.soundboardVolume} min={0} max={100} step={10} text={`${prefs.soundboardVolume}%`} label={t('settings.soundboardVolume')}
+              lessLabel={t('soundboard.volumeDown')} moreLabel={t('soundboard.volumeUp')}
+              onChange={soundboardVolume => updatePreferences({ soundboardVolume })} />
           </Card>
           <Card title={t('settings.soundboardMute')} description={t('settings.soundboardMuteDesc')}>
             <Toggle value={prefs.soundboardMuted} label={t('settings.soundboardMute')} onChange={soundboardMuted => updatePreferences({ soundboardMuted })} />
           </Card>
-          <Card title={t('settings.soundboardLimiter')} description={t('soundboard.limiterPhone')}>
-            <Toggle value={false} label={t('settings.soundboardLimiter')} disabled onChange={() => {}} />
-          </Card>
+          <SoundboardLimiterPanel enabled={prefs.soundboardLimiterEnabled} limit={prefs.soundboardLoudnessLimit} />
         </Section>
 
         {restriction ? <Notice tone="danger" icon="block" text={t(restriction)} /> : null}
@@ -164,8 +148,7 @@ export function SoundboardScreen({ navigation, route }: ScreenProps<'Soundboard'
 
         <View style={styles.list}>
           <Text style={styles.hint}>{t('soundboard.footerHintTouch')}</Text>
-          <Field label={t('common.search')} placeholder={t('soundboard.searchPlaceholder')} value={query} onChangeText={setQuery}
-            autoCapitalize="none" autoCorrect={false} />
+          <SearchField label={t('soundboard.searchPlaceholder')} value={query} onChangeText={setQuery} />
           <PillChoices label={t('favorites.filterLabel')} value={favoritesOnly ? 'favorites' : 'all'}
             onChange={value => setFavoritesOnly(value === 'favorites')}
             options={[{ value: 'all', label: t('favorites.all') }, { value: 'favorites', label: t('favorites.only') }]} />
@@ -190,20 +173,12 @@ export function SoundboardScreen({ navigation, route }: ScreenProps<'Soundboard'
               </Pressable>
             );
           })}
-          {!sounds.length ? (
-            <View style={styles.empty}>
-              <Icon name="library-music" size={32} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>{t('soundboard.emptyTitle')}</Text>
-              <Text style={styles.hint}>{t('soundboard.emptyDesc')}</Text>
-            </View>
-          ) : !shown.length ? (
-            <View style={styles.empty}>
-              <Icon name="search-off" size={32} color={colors.textMuted} />
-              <Text style={styles.emptyTitle}>{favoritesOnly && !query.trim() ? t('favorites.emptySoundsTitle') : t('soundboard.noSearchResultsTitle')}</Text>
-              <Text style={styles.hint}>{favoritesOnly && !query.trim() ? t('favorites.emptySoundsDescription')
-                : t('soundboard.noSearchResultsDesc', { query: query.trim() })}</Text>
-            </View>
-          ) : null}
+          {!sounds.length ? <EmptyState icon="library-music" title={t('soundboard.emptyTitle')} text={t('soundboard.emptyDesc')} />
+            : !shown.length ? (
+              <EmptyState icon="search-off"
+                title={favoritesOnly && !query.trim() ? t('favorites.emptySoundsTitle') : t('soundboard.noSearchResultsTitle')}
+                text={favoritesOnly && !query.trim() ? t('favorites.emptySoundsDescription') : t('soundboard.noSearchResultsDesc', { query: query.trim() })} />
+            ) : null}
         </View>
       </ScrollView>
 
@@ -243,8 +218,6 @@ const styles = StyleSheet.create({
   list: { gap: spacing.sm },
   grow: { flex: 1 },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  volume: { minWidth: 44, textAlign: 'center', fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
   notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1 },
   noticeText: { flex: 1, fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textPrimary },
   sound: {
@@ -255,7 +228,5 @@ const styles = StyleSheet.create({
   soundSending: { borderColor: colors.accentPrimary },
   soundText: { flex: 1, gap: 2 },
   soundName: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
-  empty: { alignItems: 'center', gap: spacing.sm, padding: spacing.xl },
-  emptyTitle: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary, textAlign: 'center' },
   rename: { gap: spacing.md, paddingHorizontal: spacing.lg },
 });

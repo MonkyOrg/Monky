@@ -11,7 +11,7 @@ import { formatDateTime } from '../components/chat/ChannelMessage';
 import { reportError } from '../components/feedback';
 import { Markdown } from '../components/Markdown';
 import { Sheet } from '../components/Sheet';
-import { Avatar, Button, Icon, PillChoices } from '../components/ui';
+import { Avatar, Button, Icon, PillChoices, SearchField } from '../components/ui';
 import { getLanguage, i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
@@ -131,12 +131,8 @@ export function SearchScreen({ navigation, route }: ScreenProps<'Search'>) {
         contentContainerStyle={styles.content}
         ListHeaderComponent={(
           <View style={styles.form}>
-            <View style={styles.search}>
-              <Icon name="search" size={20} color={colors.textMuted} />
-              <TextInput style={styles.searchInput} value={query} onChangeText={setQuery} placeholder={t('messageSearch.placeholder')}
-                placeholderTextColor={colors.textMuted} selectionColor={colors.accentPrimary} returnKeyType="search"
-                onSubmitEditing={() => void search()} accessibilityLabel={t('messageSearch.query')} />
-            </View>
+            <SearchField label={t('messageSearch.query')} placeholder={t('messageSearch.placeholder')} value={query} onChangeText={setQuery}
+              onSubmitEditing={() => void search()} />
             <Text style={styles.hint}>{t('messageSearch.hint')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
               {chip(t('messageSearch.from'), authorIds.length ? names(authorIds, 'members') : t('messageSearch.any'), () => setPicker('authorIds'), authorIds.length > 0)}
@@ -228,11 +224,7 @@ export function SearchScreen({ navigation, route }: ScreenProps<'Search'>) {
       />
       <Sheet visible={picker !== null} onClose={() => { setPicker(null); setPickerQuery(''); }} fill
         title={picker === 'channelIds' ? t('messageSearch.chooseChannels') : t('messageSearch.chooseUsers')}>
-        <View style={[styles.search, styles.pickerSearch]}>
-          <Icon name="search" size={18} color={colors.textMuted} />
-          <TextInput style={styles.searchInput} value={pickerQuery} onChangeText={setPickerQuery} placeholder={t('messageSearch.filterOptions')}
-            placeholderTextColor={colors.textMuted} accessibilityLabel={t('messageSearch.filterOptions')} />
-        </View>
+        <SearchField label={t('messageSearch.filterOptions')} value={pickerQuery} onChangeText={setPickerQuery} style={styles.pickerSearch} />
         <FlatList
           data={pickerItems.filter(item => item.label.toLowerCase().includes(pickerQuery.trim().toLowerCase())).slice(0, 200)}
           keyExtractor={item => item.id}
@@ -262,12 +254,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   content: { paddingBottom: spacing.xl },
   form: { gap: spacing.sm, padding: spacing.lg },
-  search: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgInput,
-  },
   pickerSearch: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
-  searchInput: { flex: 1, minHeight: 44, color: colors.textPrimary, fontFamily: fonts.regular, fontSize: fontSize.lg },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
   label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase', marginTop: spacing.xs },
   chips: { gap: spacing.sm },

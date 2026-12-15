@@ -10491,56 +10491,6 @@
   gap: 4px;
 }
 
-/* Member search in Server settings > Members. */
-.members-search {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 0 1 280px;
-  min-width: 200px;
-}
-
-.members-search-icon {
-  position: absolute;
-  left: 10px;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
-/* Matches the global input rule's specificity so its padding cannot cover the icon. */
-.members-search input.members-search-input {
-  width: 100%;
-  height: 32px;
-  padding: 0 30px 0 34px;
-  font-size: 12px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-}
-
-.members-search-clear {
-  position: absolute;
-  right: 6px;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: var(--text-muted);
-}
-
-.members-search-count {
-  margin: -4px 0 8px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.members-search-empty {
-  padding: 16px 10px;
-  font-size: 12px;
-  color: var(--text-muted);
-  text-align: center;
-}
-
 .member-item {
   display: flex;
   align-items: center;
@@ -11239,23 +11189,6 @@ button[data-loading="1"]::after {
   padding: 1px 5px;
   border-radius: var(--radius-sm);
   flex-shrink: 0;
-}
-
-/* Search box above the role member list (#477). */
-.role-members-search {
-  flex: 1 1 180px;
-  min-width: 140px;
-  padding: 6px 10px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.role-members-search:focus {
-  outline: none;
-  border-color: var(--accent-primary);
 }
 
 .member-role-tags {
@@ -12301,12 +12234,99 @@ button.member-live-badge:focus-visible {
   gap: 6px;
 }
 
+/* A listed person or role leads with a picture instead of an icon: an avatar, a color. */
+.settings-card-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 20px;
+  color: var(--accent-primary);
+}
+
+.settings-card-media + .settings-card-info {
+  flex: 1;
+}
+
+.settings-card-avatar {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  object-fit: cover;
+}
+
+.settings-card-avatar[data-offline] {
+  opacity: 0.5;
+}
+
+/* Badges after a name ("You", "Owner") drop below it when the name is long. */
+.settings-card-title:has(> .settings-card-badges) {
+  flex-wrap: wrap;
+}
+
+.settings-card-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
 .settings-group .btn,
 .settings-content-body .btn:where(:not(.btn-icon)),
+.settings-card-control .btn,
 .camera-effects .btn {
   gap: 4px;
   padding: 6px 12px;
   font-size: 12px;
+}
+
+.settings-card-control .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The app's search box for a list (formControls.ts): a field like any other, the magnifier inside. */
+.search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.search-field-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+/* As specific as the global field rule, so its padding leaves room for the icon and the clear button. */
+.search-field input.search-field-input {
+  width: 100%;
+  min-width: 0;
+  padding-left: 38px;
+  padding-right: 40px;
+}
+
+.search-field-clear {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.search-field-clear:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
 }
 
 .settings-group-actions {
@@ -13693,7 +13713,7 @@ button.member-live-badge:focus-visible {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--role-color);
+  background: var(--role-color, var(--text-muted));
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
 }
 
@@ -14152,62 +14172,13 @@ button:hover .role-option-check:not(.checked) {
   border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 
-.settings-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: visible;
-  position: relative;
-}
-
-.settings-data-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 640px;
-  position: relative;
-}
-
-.settings-data-table thead {
-  position: relative;
-  z-index: 1;
-}
-
-.settings-data-table th {
-  text-align: left;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--text-muted);
-  padding: 0 12px 10px;
-}
-
-.settings-data-table td {
-  padding: 12px;
-  border-top: 1px solid var(--border-color);
-  vertical-align: middle;
-  font-size: 12px;
-}
-
-.settings-data-table tbody tr {
-  position: relative;
-  z-index: 2;
-}
-
-.settings-data-table tbody tr:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.settings-data-table tbody tr:focus-within {
-  z-index: 100;
-}
-
-/* Reorderable role rows: the row being dragged stays visible but dimmed while
-   the others glide to their new slot (#276). */
-.role-table-row {
+/* Reorderable role cards: the one being dragged stays visible but dimmed while
+   the others glide to their new place (#276). */
+#roles-list [draggable="true"] {
   cursor: grab;
 }
 
-.role-table-row.role-row-dragging {
+#roles-list .role-card-dragging {
   cursor: grabbing;
   opacity: 0.5;
   background: color-mix(in srgb, var(--accent-primary) 16%, transparent);
