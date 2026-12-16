@@ -8,8 +8,8 @@ import { ParticipantManager } from '../src/renderer/core/ParticipantManager';
 import { SessionManager, sessionManager } from '../src/renderer/core/SessionManager';
 import { WebRtcManager } from '../src/renderer/core/WebRtcManager';
 import {
-  RtcDiagnosticsCollector, VoiceQualityMonitor, averageRoundTrip, candidateRoute, diagnosticCandidateRoute,
-  type PeerLink, type RemoteMediaKind, type RemoteTrack, type VoiceTransport,
+  RtcDiagnosticsCollector, VoiceQualityMonitor, VoiceReceptionMonitor, averageRoundTrip, candidateRoute, diagnosticCandidateRoute,
+  type PeerLink, type RemoteMediaKind, type RemoteTrack, type VoiceTransport, type VoicePlaybackSnapshot,
 } from '@monky/client-core';
 import { voiceStore } from '../src/renderer/stores/voiceStore';
 import { voiceConnectionIndicator } from '../src/renderer/utils/voiceConnection';
@@ -1187,4 +1187,128 @@ test('Voice quality: received audio heard seconds late is degraded even with not
   const metrics = step({ received: 100, bufferedMs: 3000 });
   assert.equal(metrics?.jitterBufferMs, 3000);
   assert.deepEqual(logged.map(entry => [entry.message, entry.data.reasons]), [['Voice quality degraded', ['buffer-delay']]]);
+});
+
+function receptionFixture() {
+  let now = 0;
+  const logged: Record<string, unknown>[] = [];
+  const monitor = new VoiceReceptionMonitor(data => logged.push(data), () => ({ channelId: 'room', transport: 'sfu' }), () => now);
+  const playback: VoicePlaybackSnapshot = {
+    peerSessionId: 'alice', trackId: 'alice-mic', trackState: 'live', trackMuted: false, trackEnabled: true,
+    elementConnected: true, decoderMuted: false, paused: false, readyState: 4, playbackTime: 0, contextState: 'running',
+    output: 'default', gain: 1, deafened: false, senderMuted: false, preGainLevel: 0.1, preGainSampleAgeMs: 0,
+  };
+  const step = (at: number, packets: number | null, states: readonly VoicePlaybackSnapshot[] = [playback]) => {
+    now = at;
+    monitor.sample({ ping: 30, links: [{
+      link: 'recv',
+      stats: new Map(packets === null ? [] : [['in', {
+        id: 'in', type: 'inbound-rtp', kind: 'audio', trackIdentifier: 'alice-mic', timestamp: at,
+        packetsReceived: packets, bytesReceived: packets * 100, totalSamplesReceived: packets * 960,
+        concealedSamples: 0, totalAudioEnergy: packets * 0.01,
+      }]]),
+      senderOf: id => id === 'alice-mic' ? 'alice' : null,
+    }] }, states);
+  };
+  return { logged, monitor, playback, step };
+}
+
+test('Voice reception: missing RTP and a blocked speaker are logged separately even when there is no quality measurement', () => {
+  const f = receptionFixture();
+  const blocked = { ...f.playback, contextState: 'suspended', gain: 0, paused: true };
+  f.step(0, null, [blocked]);
+  assert.equal(f.logged.length, 0, 'admission gets a grace period');
+  f.step(6000, null, [blocked]);
+  assert.deepEqual(f.logged, [{
+    channelId: 'room', transport: 'sfu',
+    peers: [{
+      ...blocked, reason: 'initial',
+      rtp: { available: false, packetsReceived: null, intervalMs: null,
+        delta: { packetsReceived: null, bytesReceived: null, totalSamplesReceived: null,
+          concealedSamples: null, totalAudioEnergy: null }, lastPacketAgeMs: null, inactive: null },
+      playbackAdvanced: false, playbackStalled: false,
+    }],
+  }]);
+});
+
+test('Voice reception: packets, decoding counters and playback progress are correlated to the current track only', () => {
+  const f = receptionFixture();
+  f.step(0, 0);
+  f.step(4000, 100, [{ ...f.playback, playbackTime: 4 }]);
+  const playing = { ...f.playback, playbackTime: 6 };
+  f.step(6000, 200, [playing]);
+  assert.deepEqual(f.logged[0], {
+    channelId: 'room', transport: 'sfu',
+    peers: [{
+      ...playing, reason: 'initial',
+      rtp: { available: true, packetsReceived: 200, intervalMs: 2000,
+        delta: { packetsReceived: 100, bytesReceived: 10_000, totalSamplesReceived: 96_000,
+          concealedSamples: 0, totalAudioEnergy: 1 }, lastPacketAgeMs: 0, inactive: false },
+      playbackAdvanced: true, playbackStalled: false,
+    }],
+  });
+  const replacement = { ...f.playback, trackId: 'new-track' };
+  f.step(66_000, 300, [replacement]);
+  const entry = JSON.stringify(f.logged[1]);
+  assert.match(entry, /"available":false/, 'old track stats are not attributed to the replacement');
+  assert.match(entry, /"playbackAdvanced":null/, 'the new decoder gets a new baseline');
+  assert.match(entry, /"lastPacketAgeMs":null/);
+});
+
+test('Voice reception: speech and DTX do not trigger logs; changes are batched and throttled across all participants', () => {
+  const f = receptionFixture();
+  const peers = Array.from({ length: 40 }, (_, index) => ({ ...f.playback, peerSessionId: `peer-${index}` }));
+  f.step(0, 0, peers);
+  f.step(6000, 100, peers);
+  assert.equal(f.logged.length, 1, 'one batch, not forty IPC writes');
+  for (let at = 8000; at < 66_000; at += 2000) {
+    f.step(at, at % 4000 ? 100 : 200, peers.map(peer => ({ ...peer, playbackTime: at / 1000, paused: at % 4000 === 0 })));
+  }
+  assert.equal(f.logged.length, 1, 'even flapping every poll cannot exceed the global limit');
+  f.step(66_000, 100, peers.map(peer => ({ ...peer, paused: true })));
+  assert.equal(f.logged.length, 2, 'the latest state is eventually reported');
+
+  const quiet = receptionFixture();
+  quiet.step(0, 100);
+  quiet.step(6000, 200);
+  for (let at = 8000; at < 606_000; at += 2000) {
+    quiet.step(at, 200 + Math.floor(at / 4000), [{ ...quiet.playback, playbackTime: at / 1000, preGainLevel: at % 4000 ? 0 : 0.2 }]);
+  }
+  assert.equal(quiet.logged.length, 1, 'silence and speech do not produce per-interval disk writes');
+  quiet.step(606_000, 500);
+  assert.equal(quiet.logged.length, 2, 'a stable call gets a ten-minute summary');
+  assert.match(JSON.stringify(quiet.logged[1]), /"reason":"summary"/);
+});
+
+test('Voice reception: departed peers and ended calls release their state; restarted counters are unknown, not negative', () => {
+  const f = receptionFixture();
+  f.step(0, 100);
+  f.step(6000, 200);
+  f.step(66_000, 0, [{ ...f.playback, paused: true }]);
+  assert.match(JSON.stringify(f.logged[1]), /"packetsReceived":null/, 'a reset is not negative packet delivery');
+  f.step(68_000, null, []);
+  f.step(126_000, null);
+  assert.equal(f.logged.length, 2, 'a returning participant gets the startup grace again');
+  f.step(132_000, null);
+  assert.match(JSON.stringify(f.logged[2]), /"reason":"initial"/);
+  f.monitor.reset();
+  f.monitor.reset();
+  f.step(134_000, null);
+  f.step(140_000, null);
+  assert.equal(f.logged.length, 4, 'teardown clears the rate limit as well as the roster');
+});
+
+test('Voice reception: sustained packet or decoder inactivity is captured without waiting for the ten-minute summary', () => {
+  const f = receptionFixture();
+  f.step(0, 0);
+  f.step(6000, 100, [{ ...f.playback, playbackTime: 6 }]);
+  f.step(20_000, 100, [{ ...f.playback, playbackTime: 6 }]);
+  assert.equal(f.logged.length, 1, 'a brief silence is not a transition');
+  f.step(66_000, 100, [{ ...f.playback, playbackTime: 6 }]);
+  assert.equal(f.logged.length, 2);
+  assert.match(JSON.stringify(f.logged[1]), /"inactive":true/);
+  assert.match(JSON.stringify(f.logged[1]), /"playbackStalled":true/);
+  f.step(126_000, 200, [{ ...f.playback, playbackTime: 126 }]);
+  assert.match(JSON.stringify(f.logged[2]), /"inactive":false/);
+  assert.match(JSON.stringify(f.logged[2]), /"playbackStalled":false/);
 });

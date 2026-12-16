@@ -1,0 +1,5 @@
+{
+  "group": "outros",
+  "pt-BR": "Os logs ajudam a investigar quando uma pessoa fica sem som na chamada, distinguindo recepção e reprodução. Os diagnósticos reutilizam as medições existentes e limitam a frequência dos registros.",
+  "en": "Logs help investigate when one person cannot be heard in a call, distinguishing reception from playback. Diagnostics reuse existing measurements and limit how often entries are written."
+}

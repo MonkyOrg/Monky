@@ -30,6 +30,30 @@ voz e vídeo estejam passando; TURN não corrige o endereço de login.
 | Bot online, mas sem comandos | Confira capacidades aprovadas, permissão do cargo e switch do canal. Veja [Diagnóstico de bots](/bots#quando-algo-nao-funciona) |
 | Bot não inicia, a instalação por URL falha ou um recurso do bot (como jogos) não abre para os outros | Na máquina do bot, rode `<bot> requirements` para ver as portas e configurações e `<bot> doctor` para saber o que falta, inclusive se o servidor consegue acessar as portas públicas. Se a porta estiver com outro bot ou serviço, escolha outra refazendo o `<bot> setup` ou com `<bot> config env set`. Veja [Portas, configurações e verificação](/bots-distribuicao#portas-configuracoes-e-verificacao) e [Escolher as portas](/bots-distribuicao#escolher-as-portas) |
 
+## Uma pessoa fica sem som, mesmo com a chamada conectada
+
+Exporte os logs dos dois participantes em **Configurações › Logs**, de preferência
+antes de sair e entrar novamente. Anote quem não ouvia quem. A indicação
+“conectada” confirma o transporte, não que cada voz chegou aos alto-falantes.
+
+No desktop e na web, `Voice reception diagnostic` correlaciona cada sessão e
+trilha com pacotes e amostras recebidos, avanço do decodificador, estado do
+AudioContext, ganho, ensurdecimento e o último nível já medido antes do volume.
+`null` significa que a medição não está disponível, não zero. Ausência de pacotes
+pode ser silêncio/DTX ou mute; sozinha não comprova falha. Trinta segundos sem
+avanço dos pacotes ou do decodificador também contam como mudança de estado.
+Mesmo um gráfico ativo
+não comprova que o dispositivo físico está emitindo som. `Remote consumer created`
+confirma a criação do receptor SFU; `Voice playback failed` registra uma falha
+ao preparar a saída ou iniciar a reprodução.
+
+Esses diagnósticos reutilizam as estatísticas da chamada e o medidor de voz:
+não criam timers, consultas de rede, analisadores ou gravações. Após seis segundos
+de preparo, mudanças são agrupadas em **no máximo uma entrada por minuto para a
+chamada inteira**; sem mudanças, há um resumo a cada dez minutos. Criação e
+fechamento de receptores SFU e erros de reprodução são eventos separados.
+Áudio, nomes de dispositivos e identificadores de saída não são gravados.
+
 ## Antivírus: Avast e similares
 
 Sem uma assinatura de distribuição reconhecida, antivírus baseados em reputação

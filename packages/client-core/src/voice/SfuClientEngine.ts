@@ -684,6 +684,11 @@ export class SfuClientEngine {
       }
 
       console.log(`[SFU Client] Consumed producer ${producerId} successfully! Consumer track: (id=${consumer.track.id}, kind=${consumer.track.kind}, enabled=${consumer.track.enabled}, readyState=${consumer.track.readyState}, muted=${consumer.track.muted})`);
+      this.env.log.info('SFU', 'Remote consumer created', {
+        channelId, producerSessionId, producerId, consumerId: consumer.id,
+        mediaType: appData.mediaType, trackId: consumer.track.id, trackState: consumer.track.readyState,
+        trackEnabled: consumer.track.enabled, trackMuted: consumer.track.muted,
+      });
 
       this.consumers.set(producerId, consumer);
       this.consumerMeta.set(producerId, {
@@ -696,13 +701,13 @@ export class SfuClientEngine {
         if (epoch !== this.joinEpoch || this.consumers.get(producerId) !== consumer) return;
         console.log(`[SFU Client] Consumer track ended for producer ${producerId}`);
         this.consumerSetupFailed = true;
-        this.handleRemoteProducerClosed(producerId);
+        this.closeRemoteConsumer(producerId, 'track-ended');
       });
 
       consumer.on('transportclose', () => {
         if (epoch !== this.joinEpoch || this.consumers.get(producerId) !== consumer) return;
         console.log(`[SFU Client] Consumer transport closed for producer ${producerId}`);
-        this.handleRemoteProducerClosed(producerId);
+        this.closeRemoteConsumer(producerId, 'transport-closed');
       });
 
       this.callbacks.onConsumerTrack({
@@ -717,7 +722,7 @@ export class SfuClientEngine {
     } catch (err) {
       const reportFailure = isCurrent();
       if (reportFailure) this.consumerSetupFailed = true;
-      if (serverConsumerId && this.consumers.get(producerId)?.id === serverConsumerId) this.closeRemoteConsumer(producerId);
+      if (serverConsumerId && this.consumers.get(producerId)?.id === serverConsumerId) this.closeRemoteConsumer(producerId, 'setup-failed');
       else if (serverConsumerId) closeServerConsumer(serverConsumerId);
       if (!reportFailure || epoch !== this.joinEpoch) return;
       console.error(`[SFU Client] Error consuming remote producer ${producerId}:`, err);
@@ -734,7 +739,8 @@ export class SfuClientEngine {
     this.closeRemoteConsumer(producerId);
   }
 
-  private closeRemoteConsumer(producerId: string): void {
+  private closeRemoteConsumer(producerId: string,
+    reason: 'producer-closed' | 'track-ended' | 'transport-closed' | 'setup-failed' | 'leave' = 'producer-closed'): void {
     this.pendingConsumers.delete(producerId);
     const consumer = this.consumers.get(producerId);
     const meta = this.consumerMeta.get(producerId);
@@ -749,6 +755,10 @@ export class SfuClientEngine {
       } catch {}
     }
     if (meta) {
+      this.env.log.info('SFU', 'Remote consumer closed', {
+        producerSessionId: meta.producerSessionId, producerId, consumerId: meta.consumerId,
+        mediaType: meta.mediaType, trackId: consumer?.track.id ?? null, reason,
+      });
       this.callbacks.onConsumerClosed(meta.producerSessionId, meta.mediaType, consumer?.track);
     }
     if (this.channelId) this.notifyIfHealthy();
@@ -853,7 +863,7 @@ export class SfuClientEngine {
     this.producers.clear();
 
     for (const producerId of this.consumers.keys()) {
-      this.handleRemoteProducerClosed(producerId);
+      this.closeRemoteConsumer(producerId, 'leave');
     }
     this.consumers.clear();
     this.pendingConsumers.clear();
