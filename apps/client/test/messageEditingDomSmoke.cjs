@@ -162,6 +162,40 @@ async function runNativeSmoke(window) {
     console.log('Validating staged composer locale map; run without --locale-map after integration.');
   }
   try {
+    if (!process.argv.includes('--markdown-preview')) {
+      await fixture('prepare("pt-BR")');
+      await fixture('setupTyping()');
+      await insert('Rascunho privado');
+      check(await fixture('typingSent(true)'), 'Native typing publishes an activity update without the draft text');
+      await fixture('showTyping(["Ana", "Bia"])');
+      check(await evaluate(`document.querySelector('[data-channel-typing]').textContent === 'Ana e Bia estão digitando…'`),
+        'The channel groups people in the selected language');
+      const feedHeight = await evaluate(`document.querySelector('#chat-messages-feed').getBoundingClientRect().height`);
+      await captureScreenshot(window, 'channel-typing-pt-BR.png');
+      await fixture('showTyping([])');
+      check(await evaluate(`document.querySelector('[data-channel-typing]').textContent === ''
+        && document.querySelector('#chat-messages-feed').getBoundingClientRect().height === ${feedHeight}`),
+        'Clearing the indicator never moves the feed or composer');
+      await fixture('showTyping(["<img src=x onerror=alert(1)>"])');
+      check(await evaluate(`!document.querySelector('[data-channel-typing] img')
+        && document.querySelector('[data-channel-typing]').textContent.includes('<img')`),
+        'Untrusted nicknames are text, never executable HTML');
+      await enter();
+      check(await fixture('typingSent(false)'), 'Sending clears local typing');
+      await fixture('prepare("en")');
+      await fixture('setupTyping()');
+      await fixture('showTyping(["Ana"])');
+      check(await evaluate(`document.querySelector('[data-channel-typing]').textContent === 'Ana is typing…'
+        && document.querySelector('[data-channel-typing]').getAttribute('role') === 'status'`),
+        'English and accessible live status share the same rendering');
+      await captureScreenshot(window, 'channel-typing-en.png');
+      await insert('Draft');
+      await fixture('startEdit()');
+      await insert('edited');
+      check(await fixture('typingStopped()'), 'Editing an existing message never advertises typing');
+      await fixture('showTyping([])');
+      if (process.argv.includes('--typing')) return checks;
+    }
     if (process.argv.includes('--markdown-preview')) return await runLiveMarkdownSmoke(window);
     for (const locale of ['pt-BR', 'en']) {
       await fixture(`prepare(${JSON.stringify(locale)})`);
@@ -1344,6 +1378,30 @@ async function installFixture() {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   };
   window.messageEditingFixture = {
+    setupTyping() {
+      const state = active;
+      state.typing = [];
+      state.session.serverStore.serverDetails.protocol = { version: 42, minimumVersion: 35, features: ['channel-typing'] };
+      const send = state.session.client.send;
+      state.session.client.send = (...args) => {
+        if (args[0] === 'CHAT_TYPING') state.typing.push(args[1]);
+        return send(...args);
+      };
+    },
+    typingSent(typing) {
+      const packet = active.typing.at(-1);
+      return packet?.typing === typing && packet.channelId === 'chat' && Object.keys(packet).length === 2;
+    },
+    typingStopped() { return active.typing.at(-1)?.typing === false; },
+    showTyping(names) {
+      const { chatStore, serverStore } = active.session;
+      chatStore.typing.clear();
+      for (const [index, nickname] of names.entries()) {
+        const id = `typing-${index}`;
+        serverStore.knownMembers.set(id, { ...user, id, nickname });
+        chatStore.typing.update({ channelId: 'chat', userId: id, sessionId: id, typing: true });
+      }
+    },
     async referenceLayout(empty = false) {
       const store = active.session.chatStore;
       const server = active.session.serverStore;

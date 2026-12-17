@@ -112,6 +112,7 @@ export interface ClientToServerPayloads {
 
   // Chat
   [MessageType.CHAT_SEND]: ChatSendPayload;
+  [MessageType.CHAT_TYPING]: { channelId: string; typing: boolean };
   [MessageType.CHAT_REACTION_ADD]: ChatReactionPayload;
   [MessageType.CHAT_REACTION_REMOVE]: ChatReactionPayload;
   [MessageType.CHAT_LOAD_HISTORY]: ChatLoadHistoryPayload;
@@ -298,6 +299,7 @@ export interface ServerToClientPayloads {
 
   // Chat
   [MessageType.CHAT_MESSAGE]: ChatMessage;
+  [MessageType.CHAT_TYPING]: { channelId: string; userId: string; sessionId: string; typing: boolean };
   [MessageType.CHAT_HISTORY]: ChatHistoryPayload;
   [MessageType.CHAT_MESSAGE_UPDATED]: ChatMessageUpdatedPayload;
   [MessageType.CHAT_UPLOAD_TOKEN]: ChatUploadTokenPayload;

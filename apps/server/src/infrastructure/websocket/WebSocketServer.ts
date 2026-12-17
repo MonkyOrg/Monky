@@ -1267,6 +1267,8 @@ export class WebSocketServer {
    * Returns whether the connection was still registered.
    */
   private releaseConnection(session: ClientSession): boolean {
+    void this.chatHandler?.typing.stop(session)
+      .catch(error => Logger.error('NETWORK', 'Failed to clear channel typing.', error));
     this.settleAnonymous(session);
     session.botVoiceJoinAttempt = undefined;
     session.botVoiceGrant = undefined;
@@ -1519,6 +1521,8 @@ export class WebSocketServer {
    */
   public send(ws: WebSocket, message: ServerMessage, frames?: FanOutFrames): void {
     const session = this.sessions.get(ws);
+    if (message.type === MessageType.CHAT_TYPING &&
+        (session?.isBot || !session?.protocol?.features.includes('channel-typing'))) return;
     if (ws.readyState === WebSocket.OPEN && (!session || this.canDeliverBotEvent(session, message))) {
       // A recipient that stopped reading would make the server hold everything
       // sent to it in memory. It is dropped instead, and resynchronizes when it

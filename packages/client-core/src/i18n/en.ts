@@ -6,6 +6,10 @@ import { botStorageEn } from './botStorage';
 import type { CoreTextMap } from './text';
 
 export const coreTextsEn: CoreTextMap = {
+  'chat.typingOne': '{name} is typing…',
+  'chat.typingTwo': '{first} and {second} are typing…',
+  'chat.typingThree': '{first}, {second} and one other person are typing…',
+  'chat.typingMany': '{first}, {second} and {count} others are typing…',
   ...communityEn,
   ...messageSearchEn,
   ...accessibilityEn,

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  MessageType, Permission,
+  MessageType, Permission, CHAT_TYPING_TTL_MS, CHAT_TYPING_INTERVAL_MS,
   type AuthSuccessPayload, type ChannelSummary, type ChatMessage, type UserSummary, type VoiceParticipantState,
 } from '@monky/shared';
 import {
-  ChatStore, EventBus, ParticipantManager, ServerStore, bindServerSessionState,
+  ChatStore, ChannelTypingSender, ChannelTypingStore, channelTypingText, EventBus, ParticipantManager, ServerStore, bindServerSessionState,
   type ParticipantEvents, type ProtocolClientEvents, type ServerStoreEvents, type ChatEvents,
 } from '../src';
 
@@ -57,6 +57,90 @@ test('a connection fills its own session: channels, members and the conversation
   s.unbind();
   s.events.emit(`message.${MessageType.CHAT_MESSAGE}`, message('m2', 'friend', 'depois'));
   assert.equal(s.stores.chat.getMessages('general').length, 1, 'an unbound session hears nothing more');
+});
+
+test('typing is throttled, stops on empty input and expires after inactivity without transmitting text', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000 });
+  const sent: unknown[] = [];
+  let available = true;
+  const sender = new ChannelTypingSender({ send: (...[type, payload]) => { sent.push({ type, payload }); } }, 'general', () => available);
+  sender.input(true);
+  sender.input(true);
+  assert.deepEqual(sent, [{ type: MessageType.CHAT_TYPING, payload: { channelId: 'general', typing: true } }]);
+  t.mock.timers.tick(CHAT_TYPING_INTERVAL_MS);
+  sender.input(true);
+  assert.equal(sent.length, 2);
+  t.mock.timers.tick(CHAT_TYPING_INTERVAL_MS * 2);
+  assert.deepEqual(sent.at(-1), { type: MessageType.CHAT_TYPING, payload: { channelId: 'general', typing: false } });
+  sender.input(true);
+  sender.input(false);
+  assert.equal(sent.length, 5);
+  sender.input(true);
+  available = false;
+  sender.stop();
+  t.mock.timers.tick(CHAT_TYPING_TTL_MS);
+  assert.equal(sent.length, 6, 'disconnect clears the timer without sending to a new session');
+  sender.input(true);
+  assert.equal(sent.length, 6, 'unsupported or blocked channels send nothing');
+});
+
+test('typing is deduplicated by person, renewed per device and bounded by its lifetime', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const typing = new ChannelTypingStore(() => {});
+  const event = { channelId: 'general', userId: 'friend', sessionId: 'desk', typing: true };
+  typing.update(event);
+  typing.update({ ...event, sessionId: 'phone' });
+  assert.deepEqual(typing.users('general'), ['friend']);
+  typing.update({ ...event, typing: false });
+  assert.deepEqual(typing.users('general'), ['friend'], 'another device is still typing');
+  t.mock.timers.tick(CHAT_TYPING_TTL_MS - 1);
+  typing.update({ ...event, sessionId: 'phone' });
+  t.mock.timers.tick(1);
+  assert.deepEqual(typing.users('general'), ['friend'], 'renewing cancels the old expiry');
+  t.mock.timers.tick(CHAT_TYPING_TTL_MS);
+  assert.deepEqual(typing.users('general'), []);
+  typing.update(event);
+  typing.update({ ...event, channelId: 'other' });
+  typing.update({ ...event, typing: false });
+  assert.deepEqual(typing.users('other'), ['friend'], 'a late stop from the old channel cannot clear the new one');
+  typing.clearChannel('other');
+  assert.deepEqual(typing.users('other'), []);
+  typing.update(event);
+  typing.clear();
+  t.mock.timers.tick(CHAT_TYPING_TTL_MS);
+  assert.deepEqual(typing.users('general'), []);
+  assert.equal(channelTypingText([]), '');
+  assert.match(channelTypingText(['Ana', 'Bia']), /Ana.*Bia/);
+  assert.match(channelTypingText(['Ana', 'Bia', 'Cris', 'Dani']), /2/);
+});
+
+test('typing follows channel access, messages, devices and session lifecycle', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const s = session();
+  const server = s.stores.server.serverDetails;
+  assert.ok(server);
+  server.protocol = { version: 42, minimumVersion: 35, features: ['channel-typing'] };
+  const event = { channelId: 'general', userId: 'friend', sessionId: 'desk', typing: true };
+  const emit = (payload = event) => s.events.emit(`message.${MessageType.CHAT_TYPING}`, payload);
+  emit();
+  assert.deepEqual(s.stores.chat.typing.users('general'), ['friend']);
+  emit({ ...event, userId: 'me' });
+  assert.deepEqual(s.stores.chat.typing.users('general'), ['friend']);
+  s.events.emit(`message.${MessageType.CHAT_MESSAGE}`, message('typing-message', 'friend', 'sent'));
+  assert.deepEqual(s.stores.chat.typing.users('general'), []);
+  emit();
+  s.events.emit(`message.${MessageType.USER_CONNECTION_STATE}`, { userId: 'friend', nickname: 'Bia', sessionId: 'desk', status: 'reconnecting' });
+  assert.deepEqual(s.stores.chat.typing.users('general'), []);
+  emit();
+  s.stores.chat.revokeChannel('general');
+  assert.deepEqual(s.stores.chat.typing.users('general'), []);
+  emit();
+  s.events.emit('network.status', 'DISCONNECTED');
+  assert.deepEqual(s.stores.chat.typing.users('general'), []);
+  server.protocol.features = [];
+  emit();
+  assert.deepEqual(s.stores.chat.typing.users('general'), []);
+  s.unbind();
 });
 
 test('a mention on screen is read at once; one off screen keeps its badge', () => {

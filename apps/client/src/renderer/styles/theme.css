@@ -1956,6 +1956,15 @@
   color: var(--text-muted);
 }
 
+.channel-typing {
+  min-height: 20px;
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .dm-banner {
   justify-content: space-between;
 }

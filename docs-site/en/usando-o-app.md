@@ -294,6 +294,13 @@ action, not a native creator type.
 
 Each text channel has history saved on the server, avatars, timestamps, basic formatting and an anti-flood limit of 10 messages every 5 seconds.
 
+When both the app and server support typing indicators, names appear above the
+message field, including in voice-channel chats and forum discussions. Multiple
+people are grouped together, and only members who can read the channel receive
+the indicator. It clears when someone sends, leaves the field or stops typing.
+No draft text is transmitted by the indicator or saved in history. Invisible
+members do not appear as typing.
+
 On compatible servers, your messages show **Sending**, **Sent to server**, or
 **Failed to send** beside their timestamp. Confirmation means the server received
 the message, not that someone read it. **Try again** retries the same message

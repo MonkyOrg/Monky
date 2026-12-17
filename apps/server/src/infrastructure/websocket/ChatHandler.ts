@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws';
 import {
-  LIMITS, MessageType, Permission, ProtocolErrorCode, chatHistoryRequestSchema, chatMentionsReadSchema, chatReactionSchema,
+  LIMITS, MessageType, Permission, ProtocolErrorCode, chatHistoryRequestSchema, chatMentionsReadSchema, chatReactionSchema, chatTypingSchema,
   type BotCommandMessagePayload, type ChatDeletePayload,   type ChatEditPayload, type ChatHistoryPayload,
   type ChatMessage, type ChatReactionPayload, type ChatRequestUploadTokenPayload, type ChatRestorePayload, type ChatSendPayload,
   type ServerMessage,
@@ -17,6 +17,7 @@ import type { BotInteractionSession } from './BotInteractionHandler';
 import type { ClientSession, SignedInSession } from './ClientSession';
 import type { CommunityHandler } from './CommunityHandler';
 import { channelIdOf, route, type Route } from './routing/MessageRouter';
+import { ChatTyping } from './ChatTyping';
 
 export interface ChatHost {
   readonly chat: ChatService;
@@ -42,10 +43,20 @@ export interface ChatHost {
  * field with its own refusal.
  */
 export class ChatHandler {
-  constructor(private readonly host: ChatHost) {}
+  readonly typing: ChatTyping;
+  constructor(private readonly host: ChatHost) {
+    this.typing = new ChatTyping(host);
+  }
 
   routes(): Route[] {
     return [
+      route({
+        types: [MessageType.CHAT_TYPING],
+        unavailable: { when: session => !session.protocol?.features.includes('channel-typing'), message: 'Atualize para usar o indicador de digitação.' },
+        schema: { type: chatTypingSchema, message: 'Indicador de digitação inválido.' },
+        channel: { id: payload => payload.channelId, permissions: [Permission.SEND_MESSAGES, Permission.READ_MESSAGES] },
+        handle: ({ session, payload }) => this.typing.update(session, payload.channelId, payload.typing),
+      }),
       route({
         types: [MessageType.CHAT_REACTION_ADD, MessageType.CHAT_REACTION_REMOVE],
         schema: { type: chatReactionSchema, message: 'Reação inválida.' },
@@ -178,6 +189,7 @@ export class ChatHandler {
       return;
     }
 
+    await this.typing.stop(session, payload.channelId);
     // Writers (including approved bots) may lack history access, but still need their own acknowledgement.
     if (this.host.isCurrentSession(session)) this.host.send(session.ws, { type: MessageType.CHAT_MESSAGE, requestId, payload: result.message });
     if ('replayed' in result && result.replayed) return;

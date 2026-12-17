@@ -1,10 +1,10 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { useEffect, useImperativeHandle, useRef, useState, type ComponentRef, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MessageType, Permission, type ChatMessage, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
 import {
-  applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText,
+  ChannelTypingSender, applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText,
   parseTypedCommand, queueChatMessage, replyPreviewText, resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
 } from '@monky/client-core';
 import { useAttachmentTray, type PickedFile } from '../../app/attachmentTray';
@@ -65,7 +65,12 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   const blocks = chat.getBlockDraft(channelId);
   const reply = chat.getReplyDraft(channelId);
   const shown = edit ? edit.content : text;
+  const typing = useMemo(() => new ChannelTypingSender(client, channelId, () =>
+    client.getStatus() === 'CONNECTED' && !!server.serverDetails?.protocol?.features.includes('channel-typing') &&
+    !channelSendBlocker(server, channelId)), [client, server, channelId]);
 
+  useEffect(() => () => typing.stop(), [typing]);
+  useEffect(() => { if (!canSend || edit) typing.stop(); }, [typing, canSend, edit]);
   useEffect(() => () => { chat.setDraft(channelId, text); }, [chat, channelId, text]);
 
   useImperativeHandle(ref, () => ({
@@ -99,6 +104,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   };
 
   const change = (value: string) => {
+    typing.input(!edit && !!value.trim());
     if (edit) chat.setMessageEditContent(channelId, value);
     else setText(value);
     setAmbiguous(null);
@@ -168,6 +174,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
       return;
     }
     try {
+      typing.stop();
       if (outcome.payload.clientMessageId) queueChatMessage({ client, server, chat }, outcome.payload, outcome.preview);
       else if (outcome.payload.blocks) await client.sendRequest<ChatMessage>(MessageType.CHAT_SEND, outcome.payload);
       else client.send(MessageType.CHAT_SEND, outcome.payload);
@@ -286,6 +293,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
           </Pressable>
         ) : null}
         <TextInput
+          onBlur={() => typing.stop()}
           ref={input}
           style={styles.input}
           value={shown}

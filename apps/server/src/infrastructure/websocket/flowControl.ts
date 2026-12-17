@@ -73,6 +73,7 @@ export interface MessageBudget {
 }
 
 export const MESSAGE_BUDGETS: ReadonlyMap<MessageType, MessageBudget> = new Map<MessageType, MessageBudget>([
+  [MessageType.CHAT_TYPING, { max: 30, windowMs: 10_000, silent: true }],
   // Every play sends the whole clip (up to ~4 MB of base64) to each participant.
   [MessageType.SOUNDBOARD_PLAY, { max: 5, windowMs: 10_000 }],
   // Sent once a peer link is given up on; each one is a warning in the log.

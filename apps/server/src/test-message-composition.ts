@@ -11,8 +11,106 @@ import {
 import { createApprovedBotFixture, createFixture, identity, record, records, text } from './testFixtures/bots';
 import { SqliteMentionRepository, SqliteMessageRepository } from './infrastructure/database/SqliteRepositories';
 import { DatabaseConnection } from './infrastructure/database/DatabaseConnection';
+import { ChatTyping } from './infrastructure/websocket/ChatTyping';
+import type { SignedInSession } from './infrastructure/websocket/ClientSession';
 
 const PNG_DATA = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+test('a late stop from a replaced socket cannot erase the returning device typing', async t => {
+  const f = await createFixture();
+  t.after(() => f.dispose());
+  const originalPeer = await f.human('Original socket');
+  const replacementPeer = await f.human('Replacement socket');
+  const session: SignedInSession = {
+    ws: originalPeer.peer.ws, messageQueue: Promise.resolve(), lastSeenAt: 1, ip: '127.0.0.1',
+    sessionId: 'member:device', user: { id: 'member', clientId: 'device', nickname: 'Member', status: 'ONLINE', joinedAt: 1 },
+  };
+  const returning = { ...session, ws: replacementPeer.peer.ws };
+  let release: () => void = () => { throw new Error('Missing stop barrier'); };
+  const pendingStop = new Promise<void>(resolve => { release = resolve; });
+  const delivered: boolean[] = [];
+  const typing = new ChatTyping({
+    isCurrentSession: () => true,
+    captureChannelOperation: () => () => true,
+    broadcastToChannel: async (_channel, message, _ignore, canSend) => {
+      if (message.type !== MessageType.CHAT_TYPING) throw new Error('Unexpected message');
+      if (!message.payload.typing) await pendingStop;
+      if (canSend?.()) delivered.push(message.payload.typing);
+    },
+  });
+  await typing.update(session, 'general', true);
+  const stopping = typing.stop(session);
+  await typing.update(returning, 'general', true);
+  release();
+  await stopping;
+  assert.deepEqual(delivered, [true, true]);
+  await typing.stop(session);
+  assert.deepEqual(delivered, [true, true], 'tearing down the old socket twice leaves the new one intact');
+  await typing.stop(returning);
+  assert.deepEqual(delivered, [true, true, false]);
+});
+
+test('channel typing is authenticated, negotiated, transient and stops on send or disconnect', async t => {
+  const f = await createFixture();
+  t.after(() => f.dispose());
+  const owner = await f.human('Typing owner');
+  const reader = await f.human('Typing reader');
+  const legacy = await f.human('Legacy reader', undefined, undefined, false, PROTOCOL_VERSION,
+    { minimumVersion: MIN_CLIENT_PROTOCOL, features: [] });
+  const channelId = text(records(record(owner.auth.payload.server).channels).find(channel => channel.type === 'TEXT')?.id);
+  const sessionId = text(record(owner.auth.payload.currentUser).sessionId);
+  const start = reader.peer.messages.length;
+  owner.peer.send(MessageType.CHAT_TYPING, { channelId, typing: true });
+  const event = await reader.peer.wait(message => message.type === MessageType.CHAT_TYPING, start);
+  assert.deepEqual(event.payload, { channelId, userId: owner.id, sessionId, typing: true });
+  owner.peer.send(MessageType.CHAT_TYPING, { channelId, typing: true });
+  await owner.peer.request(MessageType.CHAT_SEND, { channelId, content: 'Finished typing' });
+  await reader.peer.wait(message => message.type === MessageType.CHAT_MESSAGE && message.payload.content === 'Finished typing', start);
+  await legacy.peer.wait(message => message.type === MessageType.CHAT_MESSAGE && message.payload.content === 'Finished typing');
+  assert.deepEqual(reader.peer.messages.slice(start).filter(message => message.type === MessageType.CHAT_TYPING).map(message => message.payload.typing),
+    [true, false], 'repeated starts are throttled and a successful send clears typing');
+  assert.equal(legacy.peer.messages.some(message => message.type === MessageType.CHAT_TYPING), false);
+  await legacy.peer.error(MessageType.CHAT_TYPING, { channelId, typing: true }, ProtocolErrorCode.FEATURE_REQUIRES_UPDATE);
+  await owner.peer.error(MessageType.CHAT_TYPING, { channelId, typing: true, userId: reader.id }, ProtocolErrorCode.BAD_REQUEST);
+  await owner.peer.error(MessageType.CHAT_TYPING, { channelId, typing: 'true' }, ProtocolErrorCode.BAD_REQUEST);
+  const closing = reader.peer.messages.length;
+  owner.peer.send(MessageType.CHAT_TYPING, { channelId, typing: true });
+  await reader.peer.wait(message => message.type === MessageType.CHAT_TYPING && message.payload.typing === true, closing);
+  await owner.peer.close();
+  await reader.peer.wait(message => message.type === MessageType.CHAT_TYPING && message.payload.typing === false, closing);
+  assert.equal((await f.chatService.loadHistory(channelId)).length, 1, 'typing never becomes history');
+});
+
+test('typing never reaches private-channel outsiders, members without read access or invisible senders', async t => {
+  const f = await createFixture();
+  t.after(() => f.dispose());
+  const owner = await f.human('Private typing owner');
+  const reader = await f.human('Private typing reader');
+  const hidden = await f.human('Invisible typing', undefined, undefined, true);
+  const created = await owner.peer.request(MessageType.CHANNEL_CREATE, {
+    name: 'No history', type: 'TEXT',
+    permissionOverwrites: [{ roleId: null, allow: 0, deny: Permission.READ_MESSAGES }],
+  });
+  const channelId = text(record(created.payload.channel).id);
+  const start = reader.peer.messages.length;
+  owner.peer.send(MessageType.CHAT_TYPING, { channelId, typing: true });
+  await owner.peer.request(MessageType.CHAT_SEND, { channelId, content: 'Private history' });
+  await reader.peer.barrier();
+  assert.equal(reader.peer.messages.slice(start).some(message => message.type === MessageType.CHAT_TYPING), false);
+  await reader.peer.error(MessageType.CHAT_TYPING, { channelId, typing: true }, ProtocolErrorCode.PERMISSION_DENIED);
+  const privateChannel = await owner.peer.request(MessageType.CHANNEL_CREATE, { name: 'Private typing', type: 'TEXT', isPrivate: true });
+  const privateId = text(record(privateChannel.payload.channel).id);
+  owner.peer.send(MessageType.CHAT_TYPING, { channelId: privateId, typing: true });
+  await owner.peer.request(MessageType.CHAT_SEND, { channelId: privateId, content: 'Private channel' });
+  await reader.peer.barrier();
+  assert.equal(reader.peer.messages.slice(start).some(message => message.type === MessageType.CHAT_TYPING), false);
+  await reader.peer.error(MessageType.CHAT_TYPING, { channelId: privateId, typing: true }, ProtocolErrorCode.CHANNEL_NOT_FOUND);
+  const general = text(records(record(owner.auth.payload.server).channels).find(channel => channel.type === 'TEXT')?.id);
+  hidden.peer.send(MessageType.CHAT_TYPING, { channelId: general, typing: true });
+  await hidden.peer.request(MessageType.CHAT_SEND, { channelId: general, content: 'Invisible marker' });
+  await reader.peer.wait(message => message.type === MessageType.CHAT_MESSAGE && message.payload.content === 'Invisible marker');
+  assert.equal(reader.peer.messages.slice(start).some(message => message.type === MessageType.CHAT_TYPING), false);
+});
 
 test('voice channels expose their persistent chat without requiring voice admission', async t => {
   const f = await createFixture();

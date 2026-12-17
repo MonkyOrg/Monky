@@ -11,6 +11,7 @@ import { cancelVisibilityMotion } from '../utils/surfaceVisibility';
 import { renderChatComposer, renderChatEditComposer } from './ChatComposer';
 import { ChatCommands } from './chat/ChatCommands';
 import { ChatComposerController } from './chat/ChatComposerController';
+import { bindChatTypingIndicator } from './chat/ChatTypingIndicator';
 import type { ChatContext } from './chat/chatContext';
 import { ChatFeedController } from './chat/ChatFeedController';
 import { ChatMessageActions } from './chat/ChatMessageActions';
@@ -134,6 +135,7 @@ export class ChatView implements ChatContext {
         <button type="button" id="chat-return-latest" class="btn btn-secondary" hidden>${t('chat.returnLatest')}</button>
 
         <div class="chat-input-container" ${readDenied ? 'hidden' : ''}>
+          <div class="channel-typing" data-channel-typing role="status" aria-live="polite" aria-atomic="true"></div>
           ${renderChatEditComposer()}
           <div id="mention-dropup" class="mention-dropup" style="display: none;"></div>
           <div id="command-dropup" class="command-dropup" style="display: none;"></div>
@@ -184,6 +186,7 @@ export class ChatView implements ChatContext {
     const refreshSettings = () => this.refreshSettings(input);
     this.unbindEvents.push(
       this.composer.bind(input),
+      bindChatTypingIndicator(this),
       this.feed.bindListeners(),
       this.actions.copy.bind(),
       this.commands.bindDropup(input),

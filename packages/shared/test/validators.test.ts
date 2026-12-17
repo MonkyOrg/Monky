@@ -3,6 +3,8 @@ import {
   ADMIN_PERMISSIONS,
   DEFAULT_PERMISSIONS,
   authConnectSchema,
+  chatTypingSchema,
+  chatTypingEventSchema,
   identityBanSchema,
   identityBanNoticeSchema,
   getNicknameIssue,
@@ -132,7 +134,13 @@ assert.deepEqual(motion.filter(isMotionQualityPreset), motion);
 console.log('✔ Presets de Qualidade verificados');
 
 // Test Protocol Version
-assert.equal(PROTOCOL_VERSION, 41);
+assert.equal(PROTOCOL_VERSION, 42);
+assert.deepEqual(chatTypingSchema.parse({ channelId: 'chat', typing: false }), { channelId: 'chat', typing: false });
+for (const payload of [
+  { channelId: '', typing: true }, { channelId: 'chat', typing: 'true' },
+  { channelId: 'chat', typing: true, content: 'private draft' }, { channelId: 'chat', typing: true, userId: 'spoof' },
+]) assert.equal(chatTypingSchema.safeParse(payload).success, false);
+assert.equal(chatTypingEventSchema.safeParse({ channelId: 'chat', typing: true, userId: 'member', sessionId: 'device' }).success, true);
 const validBan = { targetUserId: 'member', reason: '  Required reason  ', showReason: false, durationSeconds: null };
 assert.equal(identityBanSchema.parse(validBan).reason, 'Required reason');
 assert.equal(identityBanSchema.safeParse({ ...validBan, reason: '  ' }).success, false);

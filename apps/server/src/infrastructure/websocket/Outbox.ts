@@ -173,7 +173,7 @@ export class Outbox {
     const version = this.host.channelAccessVersion();
     const roleVersion = this.host.permissions.getRoleAccessVersion();
     if (version === null || roleVersion === null) return;
-    const permission = BOT_CHAT_EVENTS.has(message.type) || message.type === MessageType.POLL_UPDATED
+    const permission = BOT_CHAT_EVENTS.has(message.type) || message.type === MessageType.POLL_UPDATED || message.type === MessageType.CHAT_TYPING
       ? Permission.READ_MESSAGES : Permission.VIEW_CHANNEL;
     const allowedUserIds = await this.channelAudience(channel, permission);
     if ((canSend && !canSend()) || version !== this.host.channelAccessVersion() ||

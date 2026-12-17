@@ -54,6 +54,7 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   [MessageType.CHAT_REACTION_ADD]: { schema: true, channel: [Permission.SEND_MESSAGES] },
   [MessageType.CHAT_REACTION_REMOVE]: { schema: true, channel: [Permission.SEND_MESSAGES] },
   [MessageType.CHAT_SEND]: { channel: [Permission.SEND_MESSAGES] },
+  [MessageType.CHAT_TYPING]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true, channel: [Permission.SEND_MESSAGES, Permission.READ_MESSAGES] },
   // A missing channel is CHANNEL_NOT_FOUND here; before the router it was the BAD_REQUEST of the history schema.
   [MessageType.CHAT_LOAD_HISTORY]: { channel: [Permission.READ_MESSAGES] },
   [MessageType.CHAT_EDIT]: { channel: [Permission.SEND_MESSAGES] },

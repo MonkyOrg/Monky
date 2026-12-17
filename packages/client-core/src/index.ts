@@ -15,6 +15,7 @@ export * from './state/events';
 export * from './state/ServerStore';
 export * from './state/ParticipantManager';
 export * from './chat/ChatStore';
+export * from './chat/typing';
 export * from './chat/botInputs';
 export * from './chat/commandCatalog';
 export * from './chat/commandAutocomplete';
