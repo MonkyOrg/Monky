@@ -11,20 +11,47 @@ import { stopShareHandingOffAudio } from './screenShare/audioHandoff';
 export type ScreenSharePurpose = 'stop' | 'switch';
 export type ScreenShareSelection = { readonly all: true } | { readonly shareId: string };
 
+/** One screen the dropdown offers, described by whoever lists it. */
+export interface ScreenChoice {
+  readonly shareId: string;
+  /** Whose screen it is, when someone else shares it. */
+  readonly sessionId?: string;
+  readonly name: string;
+  readonly audio: boolean;
+  readonly stream: MediaStream | null;
+  /** Stands in for the preview while the stream has no live picture. */
+  readonly icon: string;
+}
+
+/** What the dropdown asks: which of these screens a control acts on. */
+export interface ScreenChoiceMenu {
+  readonly purpose: ScreenSharePurpose;
+  readonly title: string;
+  readonly choices: readonly ScreenChoice[];
+  readonly itemLabel: (name: string) => string;
+  readonly actionIcon: string;
+  /** A last item that acts on every listed screen. */
+  readonly all?: { readonly label: string; readonly icon: string };
+  /** Subscribes to whatever makes the list stale; a stale list closes instead of acting on the wrong screen. */
+  readonly watchStale: (dismiss: () => void) => ReadonlyArray<() => void>;
+}
+
+export type ScreenChoiceResult = ScreenChoice | 'all' | null;
+
 const KIND_ICONS: Readonly<Record<NativeScreenCaptureKind, string>> = {
   monitor: 'desktop_windows', window: 'web_asset', game: 'sports_esports',
 };
 
 /**
- * Dropdown that asks which local screen share a control acts on, showing a
- * live preview of each one. With several shares, "stop" or "switch source"
+ * Dropdown that asks which screen a control acts on, showing a live preview of
+ * each one. With several screens, "stop", "switch source" or "stop watching"
  * is ambiguous: acting on all of them at once used to stop both screens when
  * the user only meant one.
  */
 class ScreenShareChooser {
   private surface: HTMLElement | null = null;
   private anchor: HTMLElement | null = null;
-  private resolve: ((selection: ScreenShareSelection | null) => void) | null = null;
+  private resolve: ((choice: ScreenChoiceResult) => void) | null = null;
   private readonly teardown: Array<() => void> = [];
 
   public isOpenFor(anchor: HTMLElement): boolean {
@@ -36,13 +63,41 @@ class ScreenShareChooser {
     return this.surface !== null && this.anchor !== null && root.contains(this.anchor);
   }
 
-  /** Resolves with the picked share, every share (stop only) or null when dismissed. */
-  public choose(anchor: HTMLElement, purpose: ScreenSharePurpose): Promise<ScreenShareSelection | null> {
+  /** Resolves with the picked local share, every share (stop only) or null when dismissed. */
+  public async choose(anchor: HTMLElement, purpose: ScreenSharePurpose): Promise<ScreenShareSelection | null> {
     this.close();
     const shareIds = listedScreenShares();
-    if (shareIds.length === 0) return Promise.resolve(null);
-    const result = new Promise<ScreenShareSelection | null>(resolve => { this.resolve = resolve; });
-    const surface = this.render(shareIds, purpose);
+    const stop = purpose === 'stop';
+    const choice = await this.chooseFrom(anchor, {
+      purpose,
+      title: t(stop ? 'screenShare.chooseStopTitle' : 'screenShare.chooseSwitchTitle'),
+      choices: shareIds.map((shareId, index) => ({
+        shareId,
+        name: videoService.getScreenShareLabel(shareId) ?? t('screenShare.screenNumber', { number: index + 1 }),
+        audio: voiceStore.screenAudioShareIds.includes(shareId),
+        stream: videoService.getScreenStream(shareId),
+        icon: KIND_ICONS[kindOf(shareId)],
+      })),
+      itemLabel: name => t(stop ? 'screenShare.chooseStopItem' : 'screenShare.chooseSwitchItem', { name }),
+      actionIcon: stop ? 'stop_circle' : 'swap_horiz',
+      all: stop ? { label: t('screenShare.stopAllScreens'), icon: 'stop_screen_share' } : undefined,
+      watchStale: dismiss => [
+        appEvents.on('local.screen_stopped', (shareId: unknown) => {
+          if (typeof shareId !== 'string' || shareIds.includes(shareId)) dismiss();
+        }),
+        appEvents.on('local.screen_started', dismiss),
+      ],
+    });
+    if (choice === null) return null;
+    return choice === 'all' ? { all: true } : { shareId: choice.shareId };
+  }
+
+  /** Resolves with the picked screen, "all" when the menu offers it, or null when dismissed. */
+  public chooseFrom(anchor: HTMLElement, menu: ScreenChoiceMenu): Promise<ScreenChoiceResult> {
+    this.close();
+    if (menu.choices.length === 0) return Promise.resolve(null);
+    const result = new Promise<ScreenChoiceResult>(resolve => { this.resolve = resolve; });
+    const surface = this.render(menu);
     document.body.appendChild(surface);
     this.surface = surface;
     this.anchor = anchor;
@@ -52,7 +107,7 @@ class ScreenShareChooser {
     });
     this.teardown.push(ownSurface(surface, anchor));
     animateEnter(surface, 'popover');
-    this.bindDismiss(surface, anchor, shareIds);
+    this.bindDismiss(surface, anchor, menu);
     surface.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus({ preventScroll: true });
     return result;
   }
@@ -61,14 +116,14 @@ class ScreenShareChooser {
     this.finish(null, false);
   }
 
-  private finish(selection: ScreenShareSelection | null, restoreFocus: boolean): void {
+  private finish(choice: ScreenChoiceResult, restoreFocus: boolean): void {
     const { surface, anchor, resolve } = this;
     this.surface = null;
     this.anchor = null;
     this.resolve = null;
     for (const off of this.teardown.splice(0)) off();
     if (surface) {
-      // The previews let go of the shares' streams right away; only the box animates out.
+      // The previews let go of the screens' streams right away; only the box animates out.
       for (const video of surface.querySelectorAll('video')) {
         video.pause();
         video.srcObject = null;
@@ -77,57 +132,53 @@ class ScreenShareChooser {
     }
     anchor?.setAttribute('aria-expanded', 'false');
     if (restoreFocus && anchor?.isConnected) anchor.focus({ preventScroll: true });
-    resolve?.(selection);
+    resolve?.(choice);
   }
 
-  private render(shareIds: readonly string[], purpose: ScreenSharePurpose): HTMLElement {
+  private render(menu: ScreenChoiceMenu): HTMLElement {
     const surface = document.createElement('div');
     surface.className = 'screen-share-chooser';
-    surface.dataset.purpose = purpose;
+    surface.dataset.purpose = menu.purpose;
     surface.setAttribute('role', 'menu');
-    const title = t(purpose === 'stop' ? 'screenShare.chooseStopTitle' : 'screenShare.chooseSwitchTitle');
-    surface.setAttribute('aria-label', title);
+    surface.setAttribute('aria-label', menu.title);
     const heading = document.createElement('div');
     heading.className = 'screen-share-chooser-title';
     heading.setAttribute('aria-hidden', 'true');
-    heading.textContent = title;
-    surface.append(heading, ...shareIds.map((shareId, index) => this.renderShare(shareId, index, purpose)));
-    if (purpose === 'stop') {
+    heading.textContent = menu.title;
+    surface.append(heading, ...menu.choices.map(choice => this.renderChoice(choice, menu)));
+    if (menu.all) {
       const separator = document.createElement('div');
       separator.className = 'screen-share-chooser-separator';
       separator.setAttribute('role', 'separator');
       const all = this.menuItem('screen-share-choice screen-share-choice--all');
-      all.append(icon('stop_screen_share', 'md-18'), text('span', '', t('screenShare.stopAllScreens')));
-      all.addEventListener('click', event => this.finish({ all: true }, event.detail === 0));
+      all.append(icon(menu.all.icon, 'md-18'), text('span', '', menu.all.label));
+      all.addEventListener('click', event => this.finish('all', event.detail === 0));
       surface.append(separator, all);
     }
     return surface;
   }
 
-  private renderShare(shareId: string, index: number, purpose: ScreenSharePurpose): HTMLButtonElement {
-    const name = videoService.getScreenShareLabel(shareId) ?? t('screenShare.screenNumber', { number: index + 1 });
-    const withAudio = voiceStore.screenAudioShareIds.includes(shareId);
+  private renderChoice(choice: ScreenChoice, menu: ScreenChoiceMenu): HTMLButtonElement {
     const button = this.menuItem('screen-share-choice');
-    button.dataset.shareId = shareId;
-    const action = t(purpose === 'stop' ? 'screenShare.chooseStopItem' : 'screenShare.chooseSwitchItem', { name });
-    button.setAttribute('aria-label', `${action}, ${t(withAudio ? 'screenShare.withAudio' : 'screenShare.withoutAudio')}`);
+    button.dataset.shareId = choice.shareId;
+    if (choice.sessionId !== undefined) button.dataset.sessionId = choice.sessionId;
+    const audio = t(choice.audio ? 'screenShare.withAudio' : 'screenShare.withoutAudio');
+    button.setAttribute('aria-label', `${menu.itemLabel(choice.name)}, ${audio}`);
     const details = text('span', 'screen-share-choice-text', '');
-    const label = text('span', 'screen-share-choice-name', name);
-    label.title = name;
+    const label = text('span', 'screen-share-choice-name', choice.name);
+    label.title = choice.name;
     const meta = text('span', 'screen-share-choice-meta', '');
-    if (withAudio) meta.dataset.audio = '';
-    meta.append(icon(withAudio ? 'volume_up' : 'volume_off', 'md-14'),
-      text('span', '', t(withAudio ? 'screenShare.withAudio' : 'screenShare.withoutAudio')));
+    if (choice.audio) meta.dataset.audio = '';
+    meta.append(icon(choice.audio ? 'volume_up' : 'volume_off', 'md-14'), text('span', '', audio));
     details.append(label, meta);
-    button.append(this.renderPreview(shareId), details,
-      icon(purpose === 'stop' ? 'stop_circle' : 'swap_horiz', 'md-20 screen-share-choice-action'));
-    button.addEventListener('click', event => this.finish({ shareId }, event.detail === 0));
+    button.append(this.renderPreview(choice), details, icon(menu.actionIcon, 'md-20 screen-share-choice-action'));
+    button.addEventListener('click', event => this.finish(choice, event.detail === 0));
     return button;
   }
 
-  private renderPreview(shareId: string): HTMLElement {
+  private renderPreview(choice: ScreenChoice): HTMLElement {
     const frame = text('span', 'screen-share-choice-preview', '');
-    const stream = videoService.getScreenStream(shareId);
+    const { stream } = choice;
     if (stream?.getVideoTracks().some(track => track.readyState === 'live')) {
       const video = document.createElement('video');
       video.muted = true;
@@ -140,16 +191,9 @@ class ScreenShareChooser {
     } else {
       frame.dataset.unavailable = '';
       frame.title = t('screenShare.previewUnavailable');
-      frame.append(icon(KIND_ICONS[this.kindOf(shareId)], 'md-24'));
+      frame.append(icon(choice.icon, 'md-24'));
     }
     return frame;
-  }
-
-  private kindOf(shareId: string): NativeScreenCaptureKind {
-    const native = videoService.getNativeScreenCapture(shareId);
-    if (native?.captureKind) return native.captureKind;
-    const sourceId = native?.desktopSourceId ?? videoService.getScreenSourceId(shareId);
-    return sourceId?.startsWith('window:') ? 'window' : 'monitor';
   }
 
   private menuItem(className: string): HTMLButtonElement {
@@ -161,7 +205,7 @@ class ScreenShareChooser {
     return button;
   }
 
-  private bindDismiss(surface: HTMLElement, anchor: HTMLElement, shareIds: readonly string[]): void {
+  private bindDismiss(surface: HTMLElement, anchor: HTMLElement, menu: ScreenChoiceMenu): void {
     const dismiss = () => this.finish(null, false);
     const outside = (event: Event) => {
       // The trigger toggles the dropdown itself, so pressing it must not reopen it.
@@ -187,9 +231,6 @@ class ScreenShareChooser {
       event.preventDefault();
       items[next].focus({ preventScroll: true });
     };
-    const sharesChanged = (shareId: unknown) => {
-      if (typeof shareId !== 'string' || shareIds.includes(shareId)) dismiss();
-    };
     document.addEventListener('pointerdown', outside, true);
     window.addEventListener('keydown', keydown, true);
     window.addEventListener('resize', dismiss);
@@ -201,12 +242,17 @@ class ScreenShareChooser {
         window.removeEventListener('resize', dismiss);
         window.removeEventListener('scroll', scrolled, true);
       },
-      // A list that no longer matches the live shares would act on the wrong one.
-      appEvents.on('local.screen_stopped', sharesChanged),
-      appEvents.on('local.screen_started', dismiss),
+      ...menu.watchStale(dismiss),
       appEvents.on('voice.channel_changed', dismiss),
     );
   }
+}
+
+function kindOf(shareId: string): NativeScreenCaptureKind {
+  const native = videoService.getNativeScreenCapture(shareId);
+  if (native?.captureKind) return native.captureKind;
+  const sourceId = native?.desktopSourceId ?? videoService.getScreenSourceId(shareId);
+  return sourceId?.startsWith('window:') ? 'window' : 'monitor';
 }
 
 function icon(name: string, size: string): HTMLElement {

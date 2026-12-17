@@ -48,7 +48,10 @@ import { bindCameraFlip, renderCameraFlipButton } from './stage/StageCameraFlip'
 import { bindScreenRotate, renderScreenRotateButton, syncScreenRotations } from './stage/StageScreenRotate';
 import { bindFocusedVideoFrame, syncFocusedVideoFrames } from './stage/FocusedVideoFrame';
 import { announceCompactFocus } from './stage/compactFocusHint';
-import { bindWatchControls, renderStopWatchingButton, renderWatchOverlay } from './stage/StageWatchControls';
+import {
+  bindWatchControls, renderStopWatchingButton, renderWatchOverlay, screenShareLabel,
+  stopWatchingFrom, stopWatchingScreens, watchedScreens, watchedTileKeys, type WatchedScreenSelection,
+} from './stage/StageWatchControls';
 import { closeStageSubmenuOf, renderStageCardMenu, renderStageSubmenu, renderTelemetryMenuItem, StageCardMenu, stageMenuItem, stageSubmenuChoice } from './stage/StageCardMenu';
 import { bindOwnCameraOptions, renderOwnCameraMenuItems } from './stage/StageCameraOptions';
 import { showErrorToast } from './CopyToast';
@@ -406,6 +409,10 @@ export class VoiceStageView {
             <span class="material-symbols-outlined md-18" style="margin-right: 4px;" aria-hidden="true">stop_screen_share</span>
             <span>${t('screenShare.stopSharing')}</span>
           </button>
+          <button id="stage-btn-stop-watch" data-haptic="impact" class="btn btn-secondary" style="margin-left: 12px; padding: 0 16px; height: 38px;" title="${t('stage.stopWatching')}"${watchedScreens().length > 0 ? '' : ' hidden'}>
+            <span class="material-symbols-outlined md-18" style="margin-right: 4px;" aria-hidden="true">visibility_off</span>
+            <span>${t('stage.stopWatching')}</span>
+          </button>
           <button id="stage-btn-leave" data-haptic="heavy" class="btn btn-danger" style="margin-left: 12px; padding: 0 16px; height: 38px;" title="${t('stage.leaveChannel')}">
             <span class="material-symbols-outlined md-18" style="margin-right: 4px;" aria-hidden="true">call_end</span>
             <span>${t('stage.leaveVoice')}</span>
@@ -503,6 +510,12 @@ export class VoiceStageView {
       btnStopShare.hidden = !voiceStore.isScreenSharing;
       btnStopShare.title = hasScreenAudio ? t('stage.stopScreenShareWithAudio') : t('stage.stopScreenShare');
       btnStopShare.setAttribute('aria-haspopup', voiceStore.screenShareIds.length > 1 ? 'menu' : 'false');
+    }
+    const btnStopWatch = this.container.querySelector<HTMLButtonElement>('#stage-btn-stop-watch');
+    if (btnStopWatch) {
+      const watching = watchedScreens().length;
+      btnStopWatch.setAttribute('aria-haspopup', watching > 1 ? 'menu' : 'false');
+      setSurfaceVisible(btnStopWatch, watching > 0, 'notice');
     }
     if (btnLeave) {
       btnLeave.style.marginLeft = '12px';
@@ -1513,11 +1526,8 @@ export class VoiceStageView {
     // Distinguish the two tiles of a camera + screen sharer with a "· Tela"
     // suffix on the screen tile label (#26); when the same person shares two
     // screens at once, number them so the tiles stay tellable apart (#253).
-    const shareIds = isScreenTile ? screenShareIds(p, isLocal ? voiceStore.screenShareIds : undefined) : [];
-    const shareIndex = isScreenTile ? shareIds.indexOf(tile.shareId!) : -1;
-    const screenLabel = shareIds.length > 1 && shareIndex >= 0
-      ? t('stage.screenLabelNumbered', { index: String(shareIndex + 1) })
-      : t('stage.screenLabel');
+    const screenLabel = isScreenTile
+      ? screenShareLabel(screenShareIds(p, isLocal ? voiceStore.screenShareIds : undefined), tile.shareId!) : '';
     // The name gives way first, so a long one never pushes the screen's number out of sight.
     const label = html`<span class="stage-badge-label" title="${participantManager.displayName(p)}${isScreenTile ? ` · ${screenLabel}` : ''}"><span
       class="stage-badge-name">${participantManager.displayName(p)}</span>${isScreenTile
@@ -1729,6 +1739,18 @@ export class VoiceStageView {
     this.setChannel(channelId);
   }
 
+  /**
+   * The call bar's "stop watching". The broadcasts stop first, so the stop can never be lost,
+   * then leave the focus as from their own tiles; both land before the next frame.
+   */
+  private stopWatching(selection: WatchedScreenSelection): void {
+    const stopped = new Set(watchedTileKeys(selection));
+    stopWatchingScreens(selection);
+    if (this.focusedTileKeys.some(key => stopped.has(key))) {
+      this.setFocusedTiles(this.focusedTileKeys.filter(key => !stopped.has(key)));
+    }
+  }
+
   private async handleStopStreaming(selection: ScreenShareSelection = { all: true }): Promise<void> {
     if (voiceStore.isScreenSharing) {
       try {
@@ -1854,6 +1876,9 @@ export class VoiceStageView {
       }
     });
 
+    const btnStopWatch = this.container.querySelector<HTMLButtonElement>('#stage-btn-stop-watch');
+    btnStopWatch?.addEventListener('click', () => stopWatchingFrom(btnStopWatch, selection => this.stopWatching(selection)));
+
     const btnOverlay = document.getElementById('stage-btn-overlay');
     btnOverlay?.addEventListener('click', () => {
       overlayConfigModal.open();
@@ -1941,7 +1966,10 @@ export class VoiceStageView {
     const u19 = appEvents.on('session.voice_context_updated', () => this.renderParticipants());
     const u20 = appEvents.on('server.updated', () => this.renderParticipants());
     const u21 = appEvents.on('server.roles_updated', () => this.renderParticipants());
-    const u22 = appEvents.on('voice.screen_watch_changed', () => this.renderParticipants());
+    const u22 = appEvents.on('voice.screen_watch_changed', () => {
+      this.updateControlsUI();
+      this.renderParticipants();
+    });
     const u29 = appEvents.on('voice.camera_watch_changed', () => this.renderParticipants());
     const u23 = appEvents.on('native_screen.updated', () => this.refreshNativeScreenState());
     const u24 = appEvents.on('local.screen_started', (start: { shareId: string; stream: MediaStream }) => this.queueScreenStartFocus(start));

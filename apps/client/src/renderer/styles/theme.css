@@ -3964,6 +3964,16 @@
   background-color: var(--danger-hover);
 }
 
+/* Stopping something that only concerns this person, such as watching: red stays for what ends it for others. */
+.screenshare-notice-btn--neutral {
+  background-color: var(--btn-tonal-bg);
+  color: var(--text-primary);
+}
+
+.screenshare-notice-btn--neutral:hover {
+  background-color: var(--btn-tonal-bg-hover);
+}
+
 .screenshare-notice--self .screenshare-notice-icon {
   color: var(--danger);
 }

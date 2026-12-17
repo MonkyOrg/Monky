@@ -602,6 +602,9 @@ export const en: TranslationMap = {
   'screenShare.chooseStopItem': 'Stop {name}',
   'screenShare.chooseSwitchItem': 'Switch the source of {name}',
   'screenShare.stopAllScreens': 'Stop all screens',
+  'screenShare.chooseUnwatchTitle': 'Which broadcast should you stop watching?',
+  'screenShare.chooseUnwatchItem': 'Stop watching {name}',
+  'screenShare.stopWatchingAll': 'Stop watching all',
   'screenShare.withAudio': 'With audio',
   'screenShare.withoutAudio': 'Without audio',
 

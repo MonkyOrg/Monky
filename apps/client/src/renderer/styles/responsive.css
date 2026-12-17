@@ -917,8 +917,8 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     border-radius: var(--radius-sheet);
   }
 
-  /* Shown while sharing; round here like the other call buttons. */
-  :root .stage-call-controls #stage-btn-stop-share {
+  /* Shown while sharing or watching; round here like the other call buttons. */
+  :root .stage-call-controls :is(#stage-btn-stop-share, #stage-btn-stop-watch) {
     flex-shrink: 0;
     width: 44px;
     min-width: 44px;
@@ -928,7 +928,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     border-radius: 50%;
   }
 
-  :root :is(#stage-btn-leave, #stage-btn-stop-share) > :not(.material-symbols-outlined) {
+  :root :is(#stage-btn-leave, #stage-btn-stop-share, #stage-btn-stop-watch) > :not(.material-symbols-outlined) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -936,7 +936,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     overflow: hidden;
   }
 
-  :root :is(#stage-btn-leave, #stage-btn-stop-share) .material-symbols-outlined {
+  :root :is(#stage-btn-leave, #stage-btn-stop-share, #stage-btn-stop-watch) .material-symbols-outlined {
     margin: 0 !important;
     font-size: 24px;
   }
@@ -1904,7 +1904,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   gap: 6px;
 }
 
-:root .main-layout[data-compact-chat-below] .stage-call-controls :is(.btn-icon, #stage-btn-leave, #stage-btn-stop-share) {
+:root .main-layout[data-compact-chat-below] .stage-call-controls :is(.btn-icon, #stage-btn-leave, #stage-btn-stop-share, #stage-btn-stop-watch) {
   width: 40px;
   min-width: 40px;
   height: 40px !important;
@@ -1982,9 +1982,14 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   --stage-controls-block: 240px;
 }
 
-:root .main-layout[data-compact-immersive]:where(:has(#stage-btn-stop-share:not([hidden]))) {
-  /* Stopping a share adds a sixth button to the column. */
+:root .main-layout[data-compact-immersive]:where(:has(:is(#stage-btn-stop-share, #stage-btn-stop-watch):not([hidden]))) {
+  /* Stopping a share or stopping watching adds a sixth button to the column. */
   --stage-controls-block: 288px;
+}
+
+:root .main-layout[data-compact-immersive]:where(:has(#stage-btn-stop-share:not([hidden]))):where(:has(#stage-btn-stop-watch:not([hidden]))) {
+  /* Both make it a seventh. */
+  --stage-controls-block: 336px;
 }
 
 /* ResponsiveShell sets data-compact-immersive on a phone on its side when the
@@ -2162,6 +2167,11 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   :root .main-layout[data-compact-immersive]:has(.stage-focused-main) {
     --stage-column: 92px;
     --stage-controls-block: 144px;
+  }
+
+  /* Stopping a share and stopping watching at once make a seventh button: a fourth pair. */
+  :root .main-layout[data-compact-immersive]:has(.stage-focused-main):has(#stage-btn-stop-share:not([hidden])):has(#stage-btn-stop-watch:not([hidden])) {
+    --stage-controls-block: 192px;
   }
 
   :root .main-layout[data-compact][data-compact-immersive]:has(.stage-focused-main) .stage-call-controls {
