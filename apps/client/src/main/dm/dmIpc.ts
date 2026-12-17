@@ -135,7 +135,17 @@ const DM_POLICY: { from: 'main'; refused: { ok: false; error: DmFailure } } = {
   refused: { ok: false, error: { code: 'forbidden', message: 'Forbidden', details: {} } },
 };
 
-export function registerDmIpc(registry: IpcRegistry, mainWindow: BrowserWindow, sanitizeFileName: (name: string) => string): void {
+/** A file saved from a direct message, for the list of downloads. */
+export interface SavedDmFile {
+  name: string;
+  path: string;
+  bytes: number;
+}
+
+export function registerDmIpc(
+  registry: IpcRegistry, mainWindow: BrowserWindow, sanitizeFileName: (name: string) => string,
+  saved: (file: SavedDmFile) => void = () => {},
+): void {
   eventSink = (event) => { registry.send('main', DM_EVENT, event); };
   registry.onDispose(() => {
     eventSink = null;
@@ -229,6 +239,7 @@ export function registerDmIpc(registry: IpcRegistry, mainWindow: BrowserWindow, 
     });
     if (result.canceled || !result.filePath) return false;
     await fs.writeFile(result.filePath, file.data);
+    saved({ name: path.basename(result.filePath), path: result.filePath, bytes: file.data.byteLength });
     return true;
   }));
 }

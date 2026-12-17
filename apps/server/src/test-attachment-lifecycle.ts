@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { MessageType } from '@monky/shared';
+import { DEFAULT_PERMISSIONS, MessageType, Permission, ProtocolErrorCode, SERVER_FILES_LIMITS } from '@monky/shared';
 import { AttachmentService } from './application/services/AttachmentService';
 import { createHttpRequestListener } from './infrastructure/http/HttpRouter';
 import { attachmentRoutes } from './infrastructure/http/attachmentRoutes';
@@ -23,14 +23,17 @@ interface StoredAttachment {
 const PNG_BYTES = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 
 /** What an upload leaves: the file under attachments/ and a pending row. */
-async function storeAttachment(f: Fixture, userId: string, channelId: string): Promise<StoredAttachment> {
+async function storeAttachment(
+  f: Fixture, userId: string, channelId: string,
+  { name = 'photo.png', sizeBytes = PNG_BYTES.length, createdAt = Date.now() }: { name?: string; sizeBytes?: number; createdAt?: number } = {},
+): Promise<StoredAttachment> {
   const id = randomUUID();
   const filename = `${randomUUID()}.png`;
   const filePath = path.join(f.dataDir, 'attachments', filename);
   fs.writeFileSync(filePath, PNG_BYTES);
   await f.attachmentRepo.create({
-    id, messageId: null, channelId, userId, kind: 'image', filename, originalName: 'photo.png', mimeType: 'image/png',
-    sizeBytes: PNG_BYTES.length, width: null, height: null, durationMs: null, evicted: false, createdAt: Date.now(),
+    id, messageId: null, channelId, userId, kind: 'image', filename, originalName: name, mimeType: 'image/png',
+    sizeBytes, width: null, height: null, durationMs: null, evicted: false, createdAt,
   });
   return { id, filename, filePath };
 }
@@ -203,4 +206,165 @@ test('the startup reconciliation removes the files earlier deletions left behind
   await assertRemoved(f, deletedLongAgo, undoExpired, goneMessage, gonePending, orphanTopic);
   await assertKept(f, live, recentUpload, undoable);
   assert.equal(fs.existsSync(strayFile), false, 'a file without a row is still collected');
+});
+
+/** Someone who manages the server without being an administrator: private channels stay closed to them. */
+async function serverManager(f: Fixture, nickname: string) {
+  const manager = await f.human(nickname);
+  await f.permissions.withRoleMutation(async () => {
+    await f.roleRepo.create({ id: 'file-manager', name: 'File manager', color: null, position: 1,
+      permissions: DEFAULT_PERMISSIONS | Permission.MANAGE_SERVER, isDefault: false, createdAt: 1 });
+    await f.roleRepo.assignRole(manager.id, 'file-manager');
+  });
+  return manager;
+}
+
+/** Sends a message carrying `attachment` and returns its id. */
+async function sendWith(owner: { peer: Fixture['peers'][number] }, channelId: string, ...attachments: StoredAttachment[]): Promise<string> {
+  const sent = await owner.peer.request(MessageType.CHAT_SEND, { channelId, content: 'file', attachmentIds: attachments.map((a) => a.id) });
+  assert.equal(sent.type, MessageType.CHAT_MESSAGE);
+  return text(sent.payload.id);
+}
+
+function fileIds(page: Record<string, unknown>): string[] {
+  return records(page.files).map((file) => text(file.id));
+}
+
+test('a manager lists the files kept in the channels they may read, by date, size or name, a page at a time (server-files)', async (t) => {
+  const f = await createApprovedBotFixture();
+  t.after(() => f.dispose());
+  const owner = await f.human('Files owner');
+  const manager = await serverManager(f, 'Files manager');
+  const member = await f.human('Files member');
+  const general = firstTextChannel(owner.auth);
+  const hidden = (await f.channelService.createChannel({ name: 'hidden', type: 'TEXT', isPrivate: true, allowedRoleIds: [] })).channel;
+  assert.ok(hidden);
+
+  const old = await storeAttachment(f, owner.id, general, { name: 'Relatório 100%.pdf', sizeBytes: 300, createdAt: 1000 });
+  const big = await storeAttachment(f, owner.id, general, { name: 'video.mp4', sizeBytes: 900, createdAt: 2000 });
+  const recent = await storeAttachment(f, owner.id, general, { name: 'foto.png', sizeBytes: 100, createdAt: 3000 });
+  const secret = await storeAttachment(f, owner.id, hidden.id, { name: 'secret.png', sizeBytes: 50, createdAt: 4000 });
+  const pending = await storeAttachment(f, owner.id, general, { name: 'pending.png', createdAt: 5000 });
+  await sendWith(owner, general, old);
+  await sendWith(owner, general, big, recent);
+  await sendWith(owner, hidden.id, secret);
+  const deletedMessage = await storeAttachment(f, owner.id, general, { name: 'deleted.png', createdAt: 6000 });
+  const deletedId = await sendWith(owner, general, deletedMessage);
+  await owner.peer.request(MessageType.CHAT_DELETE, { channelId: general, messageId: deletedId });
+
+  const newest = (await manager.peer.request(MessageType.SERVER_FILES_LIST, { sort: 'newest' })).payload;
+  assert.deepEqual(fileIds(newest), [recent.id, big.id, old.id], 'pending uploads, deleted messages and closed channels stay out');
+  assert.equal(newest.total, 3);
+  assert.equal(newest.totalBytes, 1300);
+  assert.equal(newest.next, undefined);
+  const first = records(newest.files)[0];
+  assert.equal(first.channelName, 'geral');
+  assert.equal(first.uploaderName, 'Files owner');
+  assert.match(text(first.url), /^\/attachments\//);
+  assert.deepEqual(fileIds((await manager.peer.request(MessageType.SERVER_FILES_LIST, { sort: 'largest' })).payload),
+    [big.id, old.id, recent.id]);
+  assert.deepEqual(fileIds((await manager.peer.request(MessageType.SERVER_FILES_LIST, { sort: 'oldest', query: 'RIO 100%' })).payload),
+    [old.id], 'the search ignores case and matches % literally');
+  assert.deepEqual(fileIds((await manager.peer.request(MessageType.SERVER_FILES_LIST, { sort: 'oldest', query: 'o%p' })).payload),
+    [], '% is not a wildcard: "foto.png" does not match');
+  assert.deepEqual(fileIds((await owner.peer.request(MessageType.SERVER_FILES_LIST, { sort: 'oldest' })).payload),
+    [old.id, big.id, recent.id, secret.id], 'who may read the closed channel lists its files');
+  await member.peer.error(MessageType.SERVER_FILES_LIST, { sort: 'newest' }, ProtocolErrorCode.PERMISSION_DENIED);
+
+  const messageId = text((await f.chatService.sendMessage(owner.id, general, 'many', [])).message?.id ?? randomUUID());
+  for (let index = 0; index < SERVER_FILES_LIMITS.PAGE_SIZE; index++) {
+    await f.attachmentRepo.create({
+      id: `bulk-${String(index).padStart(2, '0')}`, messageId, channelId: general, userId: owner.id, kind: 'file',
+      filename: `bulk-${index}.bin`, originalName: `bulk-${index}.bin`, mimeType: 'application/octet-stream',
+      sizeBytes: 10, width: null, height: null, durationMs: null, evicted: false, createdAt: 2500,
+    });
+  }
+  const pageOne = (await manager.peer.request(MessageType.SERVER_FILES_LIST, { sort: 'oldest' })).payload;
+  assert.equal(records(pageOne.files).length, SERVER_FILES_LIMITS.PAGE_SIZE);
+  assert.equal(pageOne.total, SERVER_FILES_LIMITS.PAGE_SIZE + 3);
+  const pageTwo = (await manager.peer.request(MessageType.SERVER_FILES_LIST, { sort: 'oldest', after: pageOne.next })).payload;
+  const listed = [...fileIds(pageOne), ...fileIds(pageTwo)];
+  assert.equal(new Set(listed).size, SERVER_FILES_LIMITS.PAGE_SIZE + 3, 'files sharing a date are neither repeated nor skipped');
+  assert.equal(listed.at(-1), recent.id);
+  assert.equal(pageTwo.next, undefined);
+  await assertKept(f, pending);
+});
+
+test('removing a file keeps its message with a placeholder that reaches whoever has it open (server-files)', async (t) => {
+  const f = await createApprovedBotFixture();
+  t.after(() => f.dispose());
+  const owner = await f.human('Removal owner');
+  const manager = await serverManager(f, 'Removal manager');
+  const member = await f.human('Removal reader');
+  const general = firstTextChannel(owner.auth);
+  const hidden = (await f.channelService.createChannel({ name: 'hidden', type: 'TEXT', isPrivate: true, allowedRoleIds: [] })).channel;
+  assert.ok(hidden);
+  const status = await attachmentUrls(t, f);
+  const removed = await storeAttachment(f, owner.id, general, { name: 'remove-me.png' });
+  const kept = await storeAttachment(f, owner.id, general, { name: 'keep-me.png' });
+  const secret = await storeAttachment(f, owner.id, hidden.id);
+  const messageId = await sendWith(owner, general, removed, kept);
+  await sendWith(owner, hidden.id, secret);
+  const before = (await f.chatService.loadHistory(general, 1, undefined, messageId))[0];
+  const since = member.peer.messages.length;
+
+  const answer = await manager.peer.request(MessageType.SERVER_FILES_DELETE, { ids: [removed.id, secret.id, 'missing'] });
+  assert.equal(answer.type, MessageType.SERVER_FILES_DELETED);
+  assert.deepEqual(answer.payload.removed, [removed.id], 'a file of a channel the manager may not read is left alone');
+  assert.equal(record(answer.payload.storage).usedBytes, PNG_BYTES.length * 2);
+  assert.equal(fs.existsSync(removed.filePath), false);
+  assert.equal(await status(removed.filename), 404);
+  await assertKept(f, kept, secret);
+
+  const update = await member.peer.wait((message) => message.type === MessageType.CHAT_MESSAGE_UPDATED
+    && record(message.payload.message).id === messageId, since);
+  const message = record(update.payload.message);
+  const [gone, still] = records(message.attachments);
+  assert.deepEqual([gone.id, gone.url, gone.evicted, gone.removedBy, gone.originalName], [removed.id, null, true, 'admin', 'remove-me.png']);
+  assert.deepEqual([still.id, still.evicted], [kept.id, false]);
+  assert.ok(Number(message.revision) > Number(before.revision), 'a client keeps this state over an older copy of the message');
+  assert.equal(message.content, 'file');
+
+  const again = await manager.peer.request(MessageType.SERVER_FILES_DELETE, { ids: [removed.id] });
+  assert.deepEqual(again.payload.removed, [], 'removing twice changes nothing');
+  await member.peer.error(MessageType.SERVER_FILES_DELETE, { ids: [kept.id] }, ProtocolErrorCode.PERMISSION_DENIED);
+  await assertKept(f, kept);
+});
+
+test('the list marks the files a full storage removes first, and the cleanup tells who has them open (server-files)', async (t) => {
+  const f = await createApprovedBotFixture();
+  t.after(() => f.dispose());
+  const owner = await f.human('Cleanup owner');
+  const member = await f.human('Cleanup reader');
+  const general = firstTextChannel(owner.auth);
+  await f.serverRepo.updateServer({ maxAttachmentStorageBytes: 1000 });
+  const oldest = await storeAttachment(f, owner.id, general, { sizeBytes: 100, createdAt: 1000 });
+  const second = await storeAttachment(f, owner.id, general, { sizeBytes: 100, createdAt: 2000 });
+  const third = await storeAttachment(f, owner.id, general, { sizeBytes: 300, createdAt: 3000 });
+  const oldestMessage = await sendWith(owner, general, oldest);
+  const secondMessage = await sendWith(owner, general, second);
+  await sendWith(owner, general, third);
+
+  const marks = async () => Object.fromEntries(records((await owner.peer.request(MessageType.SERVER_FILES_LIST, { sort: 'oldest' })).payload.files)
+    .map((file) => [text(file.id), file.nextToRemove]));
+  assert.deepEqual(await marks(), { [oldest.id]: false, [second.id]: false, [third.id]: false }, 'half full: nothing marked yet');
+  const fourth = await storeAttachment(f, owner.id, general, { sizeBytes: 300, createdAt: 4000 });
+  await sendWith(owner, general, fourth);
+  // 800 of 1000 bytes: the cleanup frees at least the 100 above the 90% watermark, the oldest file.
+  assert.deepEqual(await marks(), { [oldest.id]: true, [second.id]: false, [third.id]: false, [fourth.id]: false });
+
+  const since = member.peer.messages.length;
+  const storage = new AttachmentStorageService(f.dataDir);
+  const tempPath = storage.createTempPath();
+  fs.writeFileSync(tempPath, PNG_BYTES);
+  const upload = await f.attachmentService.finalizeUpload({ tempPath, sizeBytes: 250, userId: owner.id, channelId: general, originalName: 'new.png' });
+  assert.equal(upload.success, true);
+  for (const [attachment, messageId] of [[oldest, oldestMessage], [second, secondMessage]] as const) {
+    assert.equal(fs.existsSync(attachment.filePath), false);
+    const update = await member.peer.wait((message) => message.type === MessageType.CHAT_MESSAGE_UPDATED
+      && record(message.payload.message).id === messageId, since);
+    const [file] = records(record(update.payload.message).attachments);
+    assert.deepEqual([file.evicted, file.removedBy, file.url], [true, 'storage', null]);
+  }
+  await assertKept(f, third, fourth);
 });

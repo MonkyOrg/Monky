@@ -23,7 +23,7 @@ import type { ServerInviteResult } from './serverInvites.js';
 import type { ServerChallengeBinding, SignChallengeResult } from './serverAuth.js';
 import type { EventCalendarExport, EventCalendarSaveResult } from './serverEventCalendar.js';
 import type { HostingSkillId, HostingSkillSaveResult } from './hostingSkills.js';
-import type { FileBatchDownloadRequest, FileBatchDownloadResult } from './fileDownloads.js';
+import type { DownloadItem, DownloadOpenResult, FileBatchDownloadRequest, FileBatchDownloadResult } from './fileDownloads.js';
 import type { NativeScreenCommand, NativeScreenCommandResult, NativeScreenEvent, NativeScreenReply, BrowserOcclusionEngine } from './nativeScreenIpc.js';
 import type { NativeScreenCaptureMode } from './screenSharing.js';
 import type {
@@ -1090,6 +1090,15 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'app:set-minimize-to-tray': { args: [enabled: boolean]; returnType: void };
   'app:download-file': { args: [url: string, fileName: string]; returnType: { success: boolean; error?: string } };
   'app:download-files': { args: [request: FileBatchDownloadRequest]; returnType: FileBatchDownloadResult };
+  // Downloads the app saved, kept in a list with their progress (DOWNLOADS_IPC)
+  'downloads:list': { args: []; returnType: DownloadItem[] };
+  'downloads:cancel': { args: [id: string]; returnType: boolean };
+  /** Opens what was saved; a file that may run a program needs `confirmedRisky`. */
+  'downloads:open': { args: [id: string, confirmedRisky: boolean]; returnType: DownloadOpenResult };
+  'downloads:show': { args: [id: string]; returnType: DownloadOpenResult };
+  'downloads:remove': { args: [id: string]; returnType: void };
+  /** Forgets every finished download; the files stay where they were saved. */
+  'downloads:clear': { args: []; returnType: void };
   'app:save-csv-file': { args: [content: string, fileName: string]; returnType: { success: boolean; error?: string } };
   'app:save-recent-sound': { args: [input: RecentSoundSaveInput]; returnType: RecentSoundSaveResult };
   'community:save-event-calendar': { args: [input: EventCalendarExport]; returnType: EventCalendarSaveResult };
@@ -1262,6 +1271,8 @@ export interface IpcEvents {
   'lan:lost': [server: DiscoveredLanServer];
   'soundboard:shortcut-triggered': [soundName: string];
   'soundboard:download-progress': [progress: SoundboardDownloadProgress];
+  /** The list of downloads changed: one started, progressed, finished or was removed. */
+  'downloads:changed': [items: DownloadItem[]];
   'local-execution:changed': [snapshot: LocalExecutionSnapshot];
   'local-execution:task-failed': [failure: LocalTaskFailureEvent];
   /** Usage, preference or grants of one bot's storage on this computer changed. */

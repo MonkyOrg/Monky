@@ -1,22 +1,23 @@
 import { MessageType, Permission, getMessageText } from '@monky/shared';
 import type { ChatMessage, ChatMessageUpdatedPayload, NativePoll } from '@monky/shared';
 import {
-  canDeleteMessage, canUndoDeletion, deleteChannelMessages, extractStickerIds, restoreDeletedMessage, fetchNativePoll, forwardItemOf, forwardSourceLabel,
+  SERVER_FILES_FAILURE_KEYS, ServerFilesError, ServerFilesSource, canDeleteMessage, canUndoDeletion, deleteChannelMessages, extractStickerIds,
+  isAbortError, removableAttachments, restoreDeletedMessage, fetchNativePoll, forwardItemOf, forwardSourceLabel,
   isForwardableMessage, isNativePollClosed, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, stripStickerTokens, submitNativePollVote,
 } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { getLanguage, t, tCount } from '../../i18n';
 import { chatStore } from '../../stores/chatStore';
 import { serverStore } from '../../stores/serverStore';
-import { getAttachmentUrl } from '../../utils/attachment';
+import { fileIconName, formatBytes, getAttachmentUrl } from '../../utils/attachment';
 import { reportError } from '../../utils/feedback';
 import { downloadFilesWithChoice, type DownloadableFile } from '../../utils/fileDownloads';
 import type { MessageClipboardContent, MessageCopyMode } from '../../utils/messageClipboard';
 import { archiveDate } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
 import type { ContextMenuEntry } from '../ContextMenu';
-import { showErrorToast, showInfoToast } from '../CopyToast';
-import { showConfirm } from '../Dialog';
+import { showErrorToast, showInfoToast, showSuccessToast } from '../CopyToast';
+import { showConfirm, showConfirmWithChoice } from '../Dialog';
 import { forwardDestinations, openForwardModal } from '../ForwardMessagesModal';
 import { MessageCopy, messageClipboardContent } from '../MessageCopy';
 import { MessageSelection, type MessageSelectionAction } from '../MessageSelection';
@@ -98,6 +99,14 @@ export class ChatMessageActions {
         icon: 'delete',
         danger: true,
         onClick: () => void this.confirmDeleteMessage(message.id),
+      });
+    }
+    if (rules.deleteFiles) {
+      items.push({
+        label: t(removableAttachments(message).length > 1 ? 'chat.deleteFiles' : 'chat.deleteFile'),
+        icon: 'folder_delete',
+        danger: true,
+        onClick: () => void this.confirmDeleteFiles(message.id),
       });
     }
     return items;
@@ -325,6 +334,73 @@ export class ChatMessageActions {
       if (server.hasPermission(Permission.READ_MESSAGES, message.channelId)) store.updateMessage(result.message);
     } catch {
       if (this.ctx.isCurrentSession()) reportError(t('chat.deleteFailed'));
+    }
+  }
+
+  /**
+   * A server manager removes the files of a message, which stays with a
+   * placeholder for each (server-files). With several files, they pick which.
+   */
+  private async confirmDeleteFiles(messageId: string): Promise<void> {
+    const { client, server, store } = this.ctx;
+    const channelId = this.ctx.channelId;
+    if (!this.ctx.composer.isCurrent() || !channelId) return;
+    const message = store.getMessages(channelId).find((m) => m.id === messageId);
+    const files = message ? removableAttachments(message) : [];
+    if (files.length === 0) return;
+    const connectionId = client.getConnectionId();
+    let chosen = files;
+    if (files.length === 1) {
+      const [file] = files;
+      const confirmed = await showConfirm({
+        title: tCount('serverFiles.confirmTitle', 1),
+        message: tCount('serverFiles.confirmMessage', 1, { name: file.originalName, size: formatBytes(file.sizeBytes) }),
+        confirmLabel: t('serverFiles.delete'),
+        variant: 'danger',
+        focusCancel: true,
+      });
+      if (!confirmed) return;
+    } else {
+      const all = '*';
+      const { confirmed, choice } = await showConfirmWithChoice<string>({
+        title: t('chat.deleteFiles'),
+        message: t('chat.deleteFilesConfirm'),
+        confirmLabel: t('serverFiles.delete'),
+        variant: 'danger',
+        choices: {
+          legend: t('chat.deleteFilesLegend'),
+          selected: all,
+          options: [
+            { value: all, icon: 'select_all', label: t('chat.deleteFilesAll', { count: files.length }),
+              description: formatBytes(files.reduce((sum, file) => sum + file.sizeBytes, 0)) },
+            ...files.map((file) => ({
+              value: file.id, icon: fileIconName(file.kind, file.mimeType, file.originalName),
+              label: file.originalName, description: formatBytes(file.sizeBytes),
+            })),
+          ],
+        },
+      });
+      if (!confirmed || !choice) return;
+      chosen = choice === all ? files : files.filter((file) => file.id === choice);
+    }
+    if (chosen.length === 0 || !this.ctx.composer.isCurrent() || this.ctx.channelId !== channelId ||
+        client.getConnectionId() !== connectionId || client.getStatus() !== 'CONNECTED') return;
+    const source = new ServerFilesSource(client, server, () => this.ctx.isCurrentSession());
+    try {
+      // The message itself comes back changed to everyone in the channel, this member included.
+      const result = await source.remove(chosen.map((file) => file.id));
+      server.setAttachmentStorage(result.storage);
+      const removed = new Set(result.removed);
+      const freed = chosen.filter((file) => removed.has(file.id)).reduce((sum, file) => sum + file.sizeBytes, 0);
+      if (removed.size === 0) showInfoToast(t('serverFiles.nothingDeleted'));
+      else showSuccessToast(tCount('serverFiles.deleted', removed.size, { size: formatBytes(freed) }));
+    } catch (error) {
+      if (!isAbortError(error) && this.ctx.isCurrentSession()) {
+        reportError(error instanceof ServerFilesError ? t(SERVER_FILES_FAILURE_KEYS[error.reason])
+          : t('serverFiles.deleteFailed', { error: error instanceof Error ? error.message : '' }));
+      }
+    } finally {
+      source.dispose();
     }
   }
 

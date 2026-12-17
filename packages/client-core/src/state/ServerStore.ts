@@ -1,4 +1,4 @@
-import { ChannelSummary, DEFAULT_PERMISSIONS, Permission, Role, ServerDetails, SlashCommand, TurnAvailability, UserRoleSummary, UserSummary, VoiceRestrictions, hasPermission, type ServerSettingsUpdatedPayload, type ServerSoundPack } from '@monky/shared';
+import { ChannelSummary, DEFAULT_PERMISSIONS, Permission, Role, ServerDetails, SlashCommand, TurnAvailability, UserRoleSummary, UserSummary, VoiceRestrictions, hasPermission, type AttachmentStorageInfo, type ServerSettingsUpdatedPayload, type ServerSoundPack } from '@monky/shared';
 import type { ChannelCategory } from '@monky/shared';
 import { getChannelPermissions, hasChannelPermission, resolveLegacyMemberPermissions, resolveMemberPermissions, resolveRoleDenyMemberPermissions, resolveChannelPermissions, roleModelFor, withVoicePresence, channelTreeRoot, type ChannelAccessRules, type ChannelTreeRootItem, type RoleModel } from '@monky/shared';
 import { silentLogger, type CoreLogger } from '../log';
@@ -355,6 +355,17 @@ export class ServerStore {
     const details = this.serverDetails;
     if (!details) return;
     details.soundPack = soundPack;
+    this.bus.emit('server.updated');
+  }
+
+  /** How much of its storage the server's files use now, as a file list or a removal reported it (server-files). */
+  public setAttachmentStorage(storage: AttachmentStorageInfo): void {
+    const details = this.serverDetails;
+    if (!details) return;
+    const previous = details.attachmentStorage;
+    if (previous?.usedBytes === storage.usedBytes && previous.maxTotalBytes === storage.maxTotalBytes
+      && previous.maxFileBytes === storage.maxFileBytes) return;
+    details.attachmentStorage = storage;
     this.bus.emit('server.updated');
   }
 

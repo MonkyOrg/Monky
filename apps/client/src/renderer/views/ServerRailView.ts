@@ -40,6 +40,7 @@ import { markSessionRead } from '@monky/client-core';
 import { dmStore } from '../stores/dmStore';
 import type { HostServerStatus } from '@monky/shared';
 import { discordWeb } from './discord/DiscordWebView';
+import { downloadsRail } from './serverRail/DownloadsRail';
 import { serverNotificationChoices, setServerNotifications } from './serverNotifications';
 
 type RailUnread = 'mention' | 'unread' | null;
@@ -187,6 +188,7 @@ export class ServerRailView {
         ${this.homeBadgeCount > 0 ? `<span class="server-rail-home-badge">${this.homeBadgeCount}</span>` : ''}
       </button>
       ${discordWeb.railButtonMarkup()}
+      ${downloadsRail.markup()}
       <div class="server-rail-divider"></div>
       <div class="server-rail-list">
         ${nodesHtml}
@@ -215,6 +217,8 @@ export class ServerRailView {
       showHome();
     });
     railEl.querySelector('#server-rail-discord')?.addEventListener('click', () => discordWeb.toggle());
+    const downloads = railEl.querySelector<HTMLElement>('#server-rail-downloads');
+    if (downloads) downloadsRail.mount(downloads);
     railEl.querySelector('#server-rail-add')?.addEventListener('click', () => addServerModal.open());
 
     this.bindServerClicks();

@@ -104,6 +104,7 @@ export * from './admin/invite';
 export * from './admin/serverSettingsValidation';
 export * from './admin/ServerSettingsOperations';
 export * from './admin/ServerAuditSource';
+export * from './admin/ServerFilesSource';
 export * from './admin/serverAuditFormat';
 export * from './bots/botVoice';
 export * from './bots/botPreferences';

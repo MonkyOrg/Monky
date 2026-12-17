@@ -80,6 +80,9 @@ import type {
 import type { RecentSoundDownload, RecentSoundEntry, RecentSoundsList } from './recentSounds.js';
 import type { ServerSoundPackUpdatedPayload, ServerSoundRemovePayload, ServerSoundSetPayload } from './serverSoundPack.js';
 import type { ServerAuditGetPayload, ServerAuditPagePayload } from './serverAudit.js';
+import type {
+  ServerFilesDeletePayload, ServerFilesDeletedPayload, ServerFilesListPayload, ServerFilesPagePayload,
+} from './serverFiles.js';
 import type { BotDiagnosticRequest, BotDiagnosticResult } from './botDiagnostics.js';
 import type { BotPermissionsSnapshot, BotPermissionsUpdate, botPermissionsGetSchema } from './botPermissions.js';
 import type { ChatReactionEventPayload, ChatReactionPayload } from './reactions.js';
@@ -152,6 +155,8 @@ export interface ClientToServerPayloads {
   [MessageType.SERVER_GET_INVITE_INFO]: EmptyPayload;
   [MessageType.SERVER_MONITOR_GET]: ServerMonitorGetPayload;
   [MessageType.SERVER_AUDIT_GET]: ServerAuditGetPayload;
+  [MessageType.SERVER_FILES_LIST]: ServerFilesListPayload;
+  [MessageType.SERVER_FILES_DELETE]: ServerFilesDeletePayload;
   [MessageType.ROLE_CREATE]: RoleCreatePayload;
   [MessageType.ROLE_UPDATE]: RoleUpdatePayload;
   [MessageType.ROLE_DELETE]: RoleDeletePayload;
@@ -316,6 +321,8 @@ export interface ServerToClientPayloads {
   [MessageType.SERVER_INVITE_INFO]: ServerInviteInfoPayload;
   [MessageType.SERVER_MONITOR_SNAPSHOT]: ServerMonitorSnapshotPayload;
   [MessageType.SERVER_AUDIT_PAGE]: ServerAuditPagePayload;
+  [MessageType.SERVER_FILES_PAGE]: ServerFilesPagePayload;
+  [MessageType.SERVER_FILES_DELETED]: ServerFilesDeletedPayload;
   [MessageType.TURN_INSTALL_PROGRESS]: TurnInstallProgressPayload;
   [MessageType.ROLES_LIST]: RolesListPayload;
   [MessageType.USER_JOINED]: UserJoinedPayload;

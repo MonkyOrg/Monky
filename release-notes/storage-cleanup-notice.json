@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Quando o armazenamento do servidor enche e arquivos antigos são apagados, o chat de quem está online já mostra o aviso na hora, com o nome do arquivo, em vez de uma imagem quebrada.",
+  "en": "When the server storage fills up and old files are deleted, everyone online now sees the notice right away, with the file name, instead of a broken image."
+}

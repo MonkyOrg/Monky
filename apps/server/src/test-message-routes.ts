@@ -113,6 +113,9 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   // The server's sound pack (ServerSoundPackHandler).
   [MessageType.SERVER_SOUND_SET]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.INTERNAL_ERROR, schema: true, permission: Permission.MANAGE_SERVER },
   [MessageType.SERVER_SOUND_REMOVE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.INTERNAL_ERROR, schema: true, permission: Permission.MANAGE_SERVER },
+  // The chat files the server keeps (ServerFilesHandler); the handler keeps to channels the manager may read.
+  [MessageType.SERVER_FILES_LIST]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true, permission: Permission.MANAGE_SERVER },
+  [MessageType.SERVER_FILES_DELETE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true, permission: Permission.MANAGE_SERVER },
   // Bots as the server administers them (BotManagementHandler).
   [MessageType.BOT_SETTINGS_LIST]: {},
   [MessageType.BOT_SETTINGS_GET]: {},

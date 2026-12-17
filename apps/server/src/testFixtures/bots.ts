@@ -21,6 +21,7 @@ import { ChatService } from '../application/services/ChatService';
 import { CommunityService } from '../application/services/CommunityService';
 import { ForumService } from '../application/services/ForumService';
 import { MessageSearchService } from '../application/services/MessageSearchService';
+import { ServerFilesService } from '../application/services/ServerFilesService';
 import { NativePollService } from '../application/services/NativePollService';
 import { SqliteCommunityRepository } from '../infrastructure/database/SqliteCommunityRepository';
 import { SqliteForumRepository } from '../infrastructure/database/SqliteForumRepository';
@@ -284,6 +285,7 @@ export async function createFixture(options: {
     pollService,
     botStorageService: botStorage,
     serverSounds,
+    serverFiles: new ServerFilesService(attachmentService, attachmentRepo, channelService),
     trustedProxies: options.trustedProxies,
   });
   online = () => wsServer.getOnlineUsersMap();

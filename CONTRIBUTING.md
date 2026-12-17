@@ -225,6 +225,7 @@ npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
 npm run qa -- connected --in-voice --sfu
+npm run qa -- connected --two-clients --with-files
 ```
 
 `--bot=fixture` é uma fixture SDK claramente identificada, nunca substituição do
@@ -271,6 +272,13 @@ da versão web vista pelo receptor nativo do desktop. O **QA_READY** traz em `in
 um convite do servidor descartável: com `npm run dev:web --workspace=apps/client`
 rodando, abra o endereço da versão web seguido do fragmento do convite
 (`http://localhost:5174/#~...`) para entrar com um segundo participante.
+
+`--with-files` (só com `connected`) publica 17 arquivos no `qa-chat` por QA Ana,
+QA Bruno e QA Carla: gravações, imagens, um PDF, um ZIP, um `.exe` (que pede
+confirmação para abrir) e um backup de 400 MB. Os downloads desse servidor saem a
+20 MB/s, como numa conexão de verdade, para dar tempo de acompanhar o progresso. O limite de armazenamento fica com 93% em uso, acima dos
+75% em que a lista de arquivos das configurações do servidor marca os próximos a
+serem apagados; enviar um arquivo de uns 40 MB faz a limpeza automática apagá-los.
 
 Aguarde **QA_READY**, não apenas a abertura da janela. O launcher confere que a
 janela está visível no modo interativo e oculta em `--smoke`. Servidor, autenticação,

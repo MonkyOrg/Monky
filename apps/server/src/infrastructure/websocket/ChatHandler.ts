@@ -290,6 +290,13 @@ export class ChatHandler {
     }
   }
 
+  /** Sends the new state of messages something else changed, such as a file removed, to their channels. */
+  async publishMessages(messageIds: readonly string[]): Promise<void> {
+    for (const message of await this.host.chat.loadMessages(messageIds)) {
+      await this.broadcastMessageUpdated(message);
+    }
+  }
+
   private async broadcastMessageUpdated(message: ChatMessage, requestId?: string): Promise<void> {
     // The message was loaded for the actor: its poll must not carry their vote or revealed audience to everyone.
     const polls = this.host.pollService;

@@ -52,12 +52,26 @@ test('choosing a suggestion replaces what was typed with the full name and a spa
 
 test('message actions follow authorship, sending permission and what the server supports', () => {
   const mine = messageActionRules(message(), server(), 'general', false);
-  assert.deepEqual(mine, { react: true, reply: true, forward: true, edit: true, editPoll: false, delete: true });
+  assert.deepEqual(mine, { react: true, reply: true, forward: true, edit: true, editPoll: false, delete: true, deleteFiles: false });
   const theirs = messageActionRules(message({ userId: 'other' }), server({ send: false }), 'general', false);
-  assert.deepEqual(theirs, { react: false, reply: false, forward: true, edit: false, editPoll: false, delete: false });
+  assert.deepEqual(theirs, { react: false, reply: false, forward: true, edit: false, editPoll: false, delete: false, deleteFiles: false });
   assert.equal(messageActionRules(message(), server(), 'general', true), null, 'nothing to do before the server has it');
   assert.equal(messageActionRules(message({ content: '[[sticker:abc]]' }), server(), 'general', false)?.forward, false,
     'a sticker is sent from the picker, not forwarded');
+});
+
+test('a server manager removes the kept files of a message, where the server supports it (server-files)', () => {
+  const file = (id: string, removed = false) => ({
+    id, messageId: 'm1', kind: 'file' as const, url: removed ? null : `/attachments/${id}.bin`, originalName: `${id}.bin`,
+    mimeType: 'application/octet-stream', sizeBytes: 1, createdAt: 1, evicted: removed, ...(removed ? { removedBy: 'admin' as const } : {}),
+  });
+  const withFiles = message({ userId: 'other', attachments: [file('kept'), file('gone', true)] });
+  const rules = (options: Parameters<typeof server>[0]) => messageActionRules(withFiles, server(options), 'general', false)?.deleteFiles;
+  assert.equal(rules({ manage: true, features: ['server-files'] }), true);
+  assert.equal(rules({ manage: true }), false, 'an older server cannot remove them');
+  assert.equal(rules({ features: ['server-files'] }), false, 'only whoever manages the server');
+  assert.equal(messageActionRules(message({ attachments: [file('gone', true)] }), server({ manage: true, features: ['server-files'] }), 'general', false)?.deleteFiles,
+    false, 'nothing left to remove');
 });
 
 test('a deletion can be undone only by who deleted it, in time, where the server supports it', () => {

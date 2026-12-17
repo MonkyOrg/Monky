@@ -1,4 +1,4 @@
-import { ChannelType, UserStatus, VoiceMode } from '@monky/shared';
+import { ChannelType, UserStatus, VoiceMode, type AttachmentRemover, type ServerFilesCursor, type ServerFilesSort } from '@monky/shared';
 
 export type { VoiceRestrictions } from '@monky/shared';
 
@@ -156,7 +156,8 @@ export interface MessageReactionRecord {
 
 // A file attached to a chat message (#11). `messageId` is null while the upload
 // is pending (before the message is sent). `filename` is the on-disk name, empty
-// once the row has been evicted by the FIFO storage cleanup.
+// once the row has been evicted: by the FIFO storage cleanup or by a manager,
+// as `removedBy` says.
 export interface AttachmentRecord {
   id: string;
   messageId: string | null;
@@ -171,7 +172,23 @@ export interface AttachmentRecord {
   height?: number | null;
   durationMs?: number | null;
   evicted?: boolean;
+  removedBy?: AttachmentRemover | null;
   createdAt: number;
+}
+
+/** A file the server keeps, as its managers list it. */
+export interface StoredFileRecord extends AttachmentRecord {
+  messageId: string;
+  uploaderName: string | null;
+}
+
+/** How the managers' list is read: its order, a part of the name, where the page starts and which channels it covers. */
+export interface StoredFileQuery {
+  sort: ServerFilesSort;
+  query?: string;
+  after?: ServerFilesCursor;
+  channelIds: readonly string[];
+  limit: number;
 }
 
 export interface RoleRecord {

@@ -1,0 +1,251 @@
+/* The downloads (DownloadsRail.ts): a button in the server rail and the list it opens. */
+.server-rail-downloads {
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.server-rail-downloads[hidden] {
+  display: none;
+}
+
+.server-rail-downloads-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-radius 0.22s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s ease, color 0.15s ease;
+}
+
+.server-rail-downloads-btn:hover,
+.server-rail-downloads-btn[aria-expanded="true"] {
+  border-radius: var(--radius-xl);
+  background-color: var(--accent-primary);
+  color: var(--white);
+}
+
+.server-rail-downloads-btn[data-state="running"] {
+  color: var(--accent-primary);
+}
+
+.server-rail-downloads-btn[data-state="done"] {
+  color: var(--success);
+}
+
+.server-rail-downloads-btn[data-state="running"]:hover,
+.server-rail-downloads-btn[data-state="done"]:hover,
+.server-rail-downloads-btn[aria-expanded="true"] {
+  color: var(--white);
+}
+
+.downloads-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-popover-duration) var(--motion-easing);
+}
+
+.server-rail-downloads-btn[data-state="running"] .downloads-ring {
+  opacity: 1;
+}
+
+.downloads-ring-track,
+.downloads-ring-fill {
+  fill: none;
+  stroke-width: 3;
+}
+
+.downloads-ring-track {
+  stroke: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+}
+
+.downloads-ring-fill {
+  stroke: var(--accent-primary);
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--motion-panel-duration) var(--motion-easing);
+}
+
+/* Nothing told the size yet: a quarter of the ring turns instead of filling. */
+.server-rail-downloads-btn.is-indeterminate .downloads-ring {
+  animation: downloads-ring-spin 1.2s linear infinite;
+}
+
+@keyframes downloads-ring-spin {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(270deg); }
+}
+
+/* Reduced motion (system or "Always reduce"): a still mark instead of a loop. */
+:root[data-reduce-motion] .server-rail-downloads-btn.is-indeterminate .downloads-ring {
+  animation: none;
+}
+
+.downloads-panel {
+  position: fixed;
+  /* Over the app's panels and the user card, under dialogs: a confirmation it opens shows in front. */
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  overflow: hidden;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.downloads-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.downloads-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+}
+
+.downloads-panel-title > .material-symbols-outlined {
+  color: var(--accent-primary);
+}
+
+.downloads-panel .downloads-clear {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.downloads-panel-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.downloads-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.download-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.download-item-icon {
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.download-item[data-state="failed"] .download-item-icon {
+  color: var(--danger);
+}
+
+.download-item[data-state="cancelled"] .download-item-icon,
+.download-item[data-state="interrupted"] .download-item-icon {
+  color: var(--text-muted);
+}
+
+.download-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.download-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.download-item-status {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.download-item[data-state="failed"] .download-item-status {
+  color: var(--danger);
+}
+
+.download-item-bar {
+  height: 4px;
+  overflow: hidden;
+  background: var(--bg-input);
+  border-radius: var(--radius-full);
+}
+
+.download-item-fill {
+  height: 100%;
+  background: var(--accent-primary);
+  border-radius: var(--radius-full);
+  transition: width var(--motion-panel-duration) var(--motion-easing);
+}
+
+.download-item-bar.is-indeterminate .download-item-fill {
+  width: 30%;
+  animation: download-item-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes download-item-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}
+
+/* Reduced motion (system or "Always reduce"): a still mark instead of a loop. */
+:root[data-reduce-motion] .download-item-bar.is-indeterminate .download-item-fill {
+  animation: none;
+  width: 100%;
+  opacity: 0.5;
+}
+
+.download-item-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.download-action {
+  width: 30px;
+  height: 30px;
+}
+
+.download-action--danger:hover {
+  color: var(--danger);
+}

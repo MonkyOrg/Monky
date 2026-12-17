@@ -227,6 +227,7 @@ npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projects\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
 npm run qa -- connected --in-voice --sfu
+npm run qa -- connected --two-clients --with-files
 ```
 
 `--bot=fixture` is an explicitly labeled SDK fixture, never a MonkyBot substitute.
@@ -274,6 +275,13 @@ the SFU, such as a web version screen watched by the desktop's native receiver.
 `npm run dev:web --workspace=apps/client` running, open the web version's address
 followed by the invite's fragment (`http://localhost:5174/#~...`) to join as a
 second participant.
+
+`--with-files` (only with `connected`) posts 17 files in `qa-chat` from QA Ana,
+QA Bruno and QA Carla: recordings, images, a PDF, a ZIP, an `.exe` (which asks
+for confirmation before opening) and a 400 MB backup. Downloads from this server
+run at 20 MB/s, like a real link, so their progress can be followed. Storage is left 93% full, above the 75% at which the server
+settings file list marks the next files to be removed; uploading a file of about
+40 MB makes the automatic cleanup remove them.
 
 Wait for **QA_READY**, not merely a visible window. The launcher checks that the
 window is visible in interactive mode and hidden with `--smoke`. Server health, authentication,

@@ -3,6 +3,7 @@ import { messageSearchEn } from './messageSearch';
 import { accessibilityEn } from './accessibility';
 import { serverAuditEn } from './serverAudit';
 import { botStorageEn } from './botStorage';
+import { serverFilesEn } from './serverFiles';
 import type { CoreTextMap } from './text';
 
 export const coreTextsEn: CoreTextMap = {
@@ -15,6 +16,7 @@ export const coreTextsEn: CoreTextMap = {
   ...accessibilityEn,
   ...serverAuditEn,
   ...botStorageEn,
+  ...serverFilesEn,
   'botChat.parameters': 'Parameters',
   'botChat.requestFailed': 'Could not confirm the response. Check your connection before trying again.',
   'botChat.usedCommand': '{nickname} used /{command}',
@@ -305,7 +307,6 @@ export const coreTextsEn: CoreTextMap = {
   'chat.editHint': 'Enter to save • Esc to cancel',
   'chat.attachFile': 'Attach file',
   'chat.sendPermissionDenied': 'You don\'t have permission to send messages in this channel',
-  'chat.attachmentEvicted': 'Attachment expired (removed to free up space)',
   'chat.tooManyAttachments': 'Maximum of {max} files per message.',
   'chat.attachmentTooLarge': '"{name}" is over this server\'s {size} file limit.',
   'chat.selectMessages': 'Select messages',
@@ -448,6 +449,7 @@ export const coreTextsEn: CoreTextMap = {
   'desktopOnly.feature.screenAutoPip': 'Automatic PiP for shared screens',
   'desktopOnly.feature.mediaLibrary': 'Soundboard and stickers',
   'desktopOnly.feature.discordWeb': 'Official Discord inside Monky',
+  'desktopOnly.feature.openDownloads': 'Opening downloaded files',
   'desktopOnly.feature.directMessages': 'Friends and direct messages',
   'settings.tabVoiceVideo': 'Voice and Video',
   'settings.tabStickers': 'Stickers',
@@ -787,7 +789,7 @@ export const coreTextsEn: CoreTextMap = {
   'serverSettings.iconAlt': 'Server Icon',
   'serverSettings.storageSection': 'Attachment Storage',
   'serverSettings.storageUsed': '{used} of {total} used',
-  'serverSettings.storageHint': 'When the limit is reached, the oldest attachments are removed automatically to free up space.',
+  'serverSettings.storageHint': 'When the storage fills up, Monky deletes the oldest files on its own to make room. The messages stay in the chat, with a notice in place of the deleted file.',
   'serverSettings.limitPerFile': 'Per-file limit (MB)',
   'serverSettings.limitTotal': 'Total limit (MB)',
   'serverSettings.limitError': 'The per-file limit cannot be larger than the total limit.',

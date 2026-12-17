@@ -8637,14 +8637,40 @@
 .attachment-evicted {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: 10px;
+  width: 280px;
+  max-width: 100%;
   color: var(--text-muted);
   background: var(--bg-tertiary);
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-md);
   padding: 8px 12px;
-  font-style: italic;
+}
+
+.attachment-evicted > .material-symbols-outlined {
+  flex-shrink: 0;
+}
+
+.attachment-evicted-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.attachment-evicted-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attachment-evicted-reason {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 /* Full-size image lightbox */

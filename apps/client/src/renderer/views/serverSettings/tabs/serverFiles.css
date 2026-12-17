@@ -1,0 +1,227 @@
+/* The server's storage (ServerStorageTab.ts): its use, its limits and the files it keeps. */
+.server-storage-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  --storage-level: var(--accent-primary);
+}
+
+.server-storage-usage[data-level="warning"] {
+  --storage-level: var(--warning);
+}
+
+.server-storage-usage[data-level="danger"] {
+  --storage-level: var(--danger);
+}
+
+.server-storage-usage-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.server-storage-percent {
+  font-weight: 600;
+  color: var(--storage-level);
+}
+
+.server-storage-bar {
+  height: 8px;
+  overflow: hidden;
+  background: var(--bg-input);
+  border-radius: var(--radius-full);
+}
+
+.server-storage-fill {
+  height: 100%;
+  background: var(--storage-level);
+  border-radius: var(--radius-full);
+  transition: width var(--motion-panel-duration) var(--motion-easing), background var(--motion-panel-duration) var(--motion-easing);
+}
+
+.server-storage-limit {
+  width: 110px;
+}
+
+.server-files {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/*
+ * Two rows on one grid: the search, the order and the selection toggle, then the count with the
+ * choice's actions under the order and the toggle. Every row and column lines up at one height.
+ */
+.server-files-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-auto-rows: 1fr;
+  gap: 8px;
+}
+
+.server-files-head .search-field {
+  grid-area: 1 / 1;
+}
+
+.server-files-head .search-field-input {
+  height: 100%;
+}
+
+.server-files-sort {
+  grid-area: 1 / 2;
+  align-self: stretch;
+  min-width: 160px;
+}
+
+.server-files-bar {
+  display: contents;
+}
+
+.server-files-toggle {
+  grid-area: 1 / 3;
+}
+
+.server-files-summary {
+  grid-area: 2 / 1;
+  align-self: center;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.server-files-select-all {
+  grid-area: 2 / 2;
+}
+
+.server-files-delete-selected {
+  grid-area: 2 / 3;
+}
+
+.server-files-reserved {
+  visibility: hidden;
+}
+
+/* Like the cards' buttons (.settings-card-control): an action that cannot run yet looks it. */
+.server-files-head .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.server-files-next-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.server-files-next-hint > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--warning);
+}
+
+.server-files-next-hint[hidden] {
+  display: none;
+}
+
+
+.server-files-footer {
+  display: flex;
+  justify-content: center;
+}
+
+.server-files-footer:empty {
+  display: none;
+}
+
+.server-file-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  color: var(--accent-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.server-file-next {
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 15%, transparent);
+  border-radius: var(--radius-sm);
+}
+
+.server-file.is-selecting .settings-card {
+  cursor: pointer;
+  transition: border-color var(--motion-popover-duration) var(--motion-easing), background var(--motion-popover-duration) var(--motion-easing);
+}
+
+.server-file.is-selecting .settings-card:hover {
+  background: var(--bg-card-hover);
+}
+
+.server-file.is-selected .settings-card {
+  background: color-mix(in srgb, var(--accent-primary) 12%, var(--bg-card));
+  border-color: var(--accent-primary);
+}
+
+.server-file-pick {
+  color: var(--text-muted);
+}
+
+.server-file-pick[aria-pressed="true"] {
+  color: var(--accent-primary);
+}
+
+.server-file-delete:not(:disabled):hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+@media (max-width: 560px) {
+  .server-files-head {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .server-files-head .search-field {
+    grid-area: 1 / 1 / auto / -1;
+  }
+
+  .server-files-sort {
+    grid-area: 2 / 1;
+    min-width: 0;
+  }
+
+  .server-files-toggle {
+    grid-area: 2 / 2;
+  }
+
+  .server-files-summary {
+    grid-area: 3 / 1 / auto / -1;
+  }
+
+  .server-files-select-all {
+    grid-area: 4 / 1;
+  }
+
+  .server-files-delete-selected {
+    grid-area: 4 / 2;
+  }
+}

@@ -11,6 +11,7 @@ import { serverMentionMatcher } from '@monky/client-core';
 import { renderForwardedBadge } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
 import { extractStickerIds, stripStickerTokens } from '@monky/client-core';
+import { attachmentRemovalKey } from '@monky/client-core';
 import { renderBotCommandContext } from '../botResponse';
 import { renderImageCarousel } from '../ImageCarousel';
 import { nativePollVoterProfile } from '@monky/client-core';
@@ -211,7 +212,7 @@ function renderStickers(stickers: AttachmentMeta[]): string {
           </button>
         </div>
       ` : html`
-        <div class="chat-sticker chat-sticker--evicted" title="${t('chat.attachmentEvicted')}">
+        <div class="chat-sticker chat-sticker--evicted" title="${t(attachmentRemovalKey(a))}">
           <span class="material-symbols-outlined md-24" aria-hidden="true">hide_source</span>
         </div>
       `);
@@ -249,12 +250,16 @@ export function renderAttachments(attachments?: AttachmentMeta[], message?: Chat
 }
 
 function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
-  // FIFO eviction removed the binary: show a placeholder instead of a broken link.
+  // The file was removed while its message stays: say which file, and who removed it.
   if (!a.url) {
+    const reason = t(attachmentRemovalKey(a));
     return html`
-      <div class="attachment-evicted" title="${a.originalName}">
-        <span class="material-symbols-outlined md-18" aria-hidden="true">hide_source</span>
-        <span>${t('chat.attachmentEvicted')}</span>
+      <div class="attachment-evicted" role="note" aria-label="${a.originalName}: ${reason}">
+        <span class="material-symbols-outlined md-24" aria-hidden="true">${a.removedBy === 'admin' ? 'delete' : 'hide_source'}</span>
+        <span class="attachment-evicted-meta" aria-hidden="true">
+          <span class="attachment-evicted-name" title="${a.originalName}">${a.originalName}</span>
+          <span class="attachment-evicted-reason">${reason}</span>
+        </span>
       </div>
     `.toString();
   }

@@ -40,6 +40,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments([]).inVoice, false);
   assert.equal(parseQaArguments(['connected', '--sfu']).sfu, true);
   assert.equal(parseQaArguments([]).sfu, false);
+  assert.equal(parseQaArguments(['connected', '--with-files']).withFiles, true);
+  assert.equal(parseQaArguments([]).withFiles, false);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -54,7 +56,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice-receive', `--bot-root=${repoRoot}`],
     ['--smoke', '--real-media'], ['--real-media', '--smoke'],
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
-    ['voice', '--sfu'], ['home', '--sfu'],
+    ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
   assert.equal(shared.developmentQaConfigSchema.safeParse(valid).success, true);
@@ -455,6 +457,19 @@ test('SFU QA runs voice through the server and invites another participant into 
       assert.equal(invite.ok, true);
       assert.deepEqual([invite.invite.host, `ws://127.0.0.1:${invite.invite.port}`], ['127.0.0.1', state.serverUrl]);
       assert.ok(invite.invite.password);
+    },
+  });
+  assert.ok(result.pids.every(pid => !alive(pid)));
+  await assert.rejects(fs.access(result.root), /ENOENT/);
+});
+
+test('seeded chat files fill the storage past the share that marks the next ones to be removed', { timeout: 60_000 }, async () => {
+  const result = await runQa(parseQaArguments(['connected', '--with-files', '--smoke']), {
+    async onReady(state) {
+      assert.equal(state.stats.messages, 7, 'the owner seed and six messages with files');
+      const stored = await fs.readdir(path.join(state.root, 'server', 'attachments'), { withFileTypes: true });
+      assert.equal(stored.filter(entry => entry.isFile()).length, 17);
+      assert.ok(state.prepared.includes('storage 93% full'));
     },
   });
   assert.ok(result.pids.every(pid => !alive(pid)));
