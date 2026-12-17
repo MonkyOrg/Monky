@@ -164,6 +164,13 @@ async function runDropdownSmoke() {
   let checks = 0;
   const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
   const wait = () => new Promise(resolve => setTimeout(resolve, 30));
+  const until = async (condition, message) => {
+    const deadline = performance.now() + 3000;
+    while (!condition()) {
+      if (performance.now() >= deadline) throw new Error(message);
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    }
+  };
   const popup = () => document.querySelector('.monky-select-popup:not([data-ui-closing])');
   const rows = () => Array.from(document.querySelectorAll('.monky-select-popup:not([data-ui-closing]) .monky-select-option'));
   const key = (select, key, modifiers = {}) => select.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...modifiers }));
@@ -376,15 +383,20 @@ async function runDropdownSmoke() {
     await wait();
     check(popup().scrollTop > 0 && active(edge).textContent.startsWith('Device 099'), 'Keyboard scroll keeps final option visible');
     popup().scrollTop = popup().scrollHeight;
-    await wait();
+    await until(() => reachedEnd > 0, 'The list never announced reaching its end');
     check(reachedEnd > 0, 'Reaching the end of the list announces it, so a list loaded in pages brings its next one');
     key(edge, 'Home');
-    await new Promise(resolve => setTimeout(resolve, 400));
+    await until(() => {
+      const bounds = popup().getBoundingClientRect();
+      const first = rows()[0].getBoundingClientRect();
+      return first.top >= bounds.top && first.bottom <= bounds.bottom;
+    }, 'Home never revealed the first option');
     popup().scrollTop = popup().scrollHeight;
-    await wait();
+    await until(() => popup().scrollTop + popup().clientHeight >= popup().scrollHeight - 1,
+      'The list never scrolled back to its end');
     const scrolledTo = popup().scrollTop;
     edge.add(new Option('Device 100 loaded later', '100'));
-    await new Promise(resolve => setTimeout(resolve, 400));
+    await until(() => rows().length === 101, 'The next loaded option never appeared');
     check(popup().scrollTop >= scrolledTo, 'New options keep the list where it was scrolled, instead of jumping back to the active one');
     edge.options[edge.options.length - 1].remove();
     const pending = new Option('Loading older devices', '');

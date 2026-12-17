@@ -296,7 +296,8 @@ async function runSmoke(window) {
     const m6 = await point(row('m6'));
     await mouse({ type: 'mouseMoved', ...m6 });
     await mouse({ type: 'mousePressed', ...m6, button: 'left', buttons: 1, clickCount: 1 });
-    await wait(400);
+    await until('state().then(value => value.dragging && value.selected.includes("m6"))',
+      'Holding the button on a row starts a drag selection without moving');
     value = await state();
     check(value.dragging && value.selected.includes('m6'), 'Holding the button on a row starts a drag selection without moving');
     await mouse({ type: 'mouseReleased', ...m6, button: 'left', buttons: 0, clickCount: 1 });
