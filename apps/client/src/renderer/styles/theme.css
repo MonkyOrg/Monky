@@ -1959,7 +1959,9 @@
 }
 
 .channel-typing {
-  min-height: 20px;
+  flex: 0 1 20px;
+  min-height: 0;
+  padding: 0 20px;
   font-size: 12px;
   color: var(--text-muted);
   overflow: hidden;
