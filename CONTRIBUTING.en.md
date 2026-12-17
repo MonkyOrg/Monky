@@ -268,6 +268,9 @@ closing both or pressing `Ctrl+C` stops the server and bot and deletes both prof
 with its microphone muted before **QA_READY**, so call-only actions (disconnecting
 or moving a member, getting their attention, per-person volume) are ready to test
 right away. With `--two-clients`, owner and member are in the same call.
+Participants receive a sample status with an emoji and a `QA STATUS` tag.
+The member's window focuses its own card and leaves the owner in the thumbnail
+strip, ready to check the name and avatar, with the status in the thumbnail's hover tooltip.
 
 `--watching` (with `--two-clients --in-voice`) has **QA Host** share two screens
 without sound, its monitor and its own window, and **QA Espectador** watch both

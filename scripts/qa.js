@@ -314,7 +314,7 @@ export async function runQa(options, hooks = {}) {
         (options.scenario === 'connected' && !options.smoke
           ? ' Example forum opened with 200 seeded threads for lazy-loading checks.'
           : '') +
-        (options.inVoice ? ' Every QA client is in the first voice channel, microphone muted.' : '') +
+        (options.inVoice ? ' Every QA client is in the first voice channel, microphone muted, with an emoji and QA STATUS tag. The member focuses its own card, leaving the host in the thumbnail strip.' : '') +
         (options.watching ? ' QA Host shares two screens (its monitor and its own window) and QA Espectador watches both from the stage.' : '') +
         (options.sfu ? ' Voice and screens go through the server SFU.' : '') +
         (options.withFiles ? ' 17 chat files in qa-chat (images, PDF, .exe and a 400 MB backup downloaded at 20 MB/s), storage 93% full with the next files to be removed marked.' : ''),

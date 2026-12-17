@@ -359,11 +359,27 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       if (!document.querySelector('.server-settings-modal-card')) throw new Error('The real server-settings UI did not open.');
     }
     if (config.joinVoice) {
+      sessionManager.saveCustomStatus({ emoji: '💻', tag: 'QA STATUS', text: 'QA', color: '#FF0000', showEmoji: true, showTag: true });
+      await until(() => session.serverStore.currentUser?.customStatus?.tag === 'QA STATUS',
+        'custom status acknowledged by the QA server', owner.signal);
       await joinCallOnSession(session.key, voice.id);
       await until(() => voiceStore.currentVoiceChannelId === voice.id, 'prepared voice channel', owner.signal);
       report.voiceChannelId = voice.id;
       report.muted = voiceStore.isMuted;
       if (!report.muted) throw new Error('Prepared QA must join voice with its microphone muted.');
+      if (isMember) {
+        const voiceButton = document.querySelector<HTMLElement>(
+          `.channel-item[data-channel-id="${CSS.escape(voice.id)}"][data-channel-type="VOICE"]`,
+        );
+        if (!voiceButton || !auth.currentUser.sessionId) throw new Error('The prepared voice room or member session is unavailable.');
+        voiceButton.click();
+        const ownTile = `[data-kind="voice"][data-session-id="${CSS.escape(auth.currentUser.sessionId)}"]`;
+        await until(() => !!document.querySelector(`.stage-card${ownTile}`), 'member voice tile', owner.signal);
+        document.querySelector<HTMLElement>(`.stage-card${ownTile}`)?.click();
+        await until(() => !!document.querySelector(`.stage-focused-main${ownTile}`)
+          && document.querySelector<HTMLElement>('.stage-mini-card')?.dataset.tooltip?.includes('QA STATUS') === true,
+        'focused member and host thumbnail with custom status', owner.signal);
+      }
     }
     if (config.screens === 'share') report.screens = await sharePreparedScreens(owner.signal);
     if (config.screens === 'watch') {

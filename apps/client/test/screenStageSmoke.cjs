@@ -305,6 +305,51 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
         cameraTrack.stop();
       }
 
+      // Presence must not squeeze the name out of the small, unfocused voice tile.
+      {
+        stage.setFocusedTiles([`${remote.sessionId}:camera`]);
+        const wasMuted = voice.isMuted;
+        voice.isMuted = true;
+        const mini = root.querySelector(`[data-tile-key="${local.sessionId}:voice"]`);
+        for (const tag of ['TRABAIO', 'A'.repeat(12)]) {
+          participants.updateUser({ ...local, customStatus: {
+            emoji: '💻', tag, text: 'Working', color: '#FF0000', showEmoji: true, showTag: true,
+          } });
+          stage.renderParticipants();
+          await frame();
+          const name = mini.querySelector('.stage-badge-name').getBoundingClientRect();
+          const avatar = mini.querySelector('.stage-avatar-img').getBoundingClientRect();
+          check(name.width >= 24 && name.height > 0, 'A miniature with a custom status must retain a readable name');
+          check(!mini.querySelector('.presence-custom, .presence-brb-tag')
+            && mini.dataset.tooltip.includes('💻 Working') && mini.dataset.tooltip.includes(tag),
+          'A miniature keeps emoji, text and tag in its hover tooltip, not over the picture');
+          check(mini.isConnected && avatar.width === 44 && avatar.height === 44,
+            'Updating the status keeps the miniature and its original avatar size');
+        }
+        const { initTooltips } = await import('/core/TooltipService.ts');
+        const disposeTooltips = initTooltips();
+        try {
+          mini.tabIndex = 0;
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+          mini.focus();
+          await frame();
+          const tooltip = document.querySelector('[role="tooltip"]');
+          check(tooltip && !tooltip.hidden && tooltip.textContent.includes('Working')
+            && tooltip.textContent.includes('A'.repeat(12)),
+          'The shared tooltip exposes the full miniature status on keyboard focus');
+        } finally {
+          mini.removeAttribute('tabindex');
+          disposeTooltips();
+        }
+        voice.isMuted = wasMuted;
+        participants.updateUser(local);
+        stage.renderParticipants();
+        check(!mini.dataset.tooltip.includes('Working') && !mini.dataset.tooltip.includes('AAAA'),
+          'Removing a custom status clears the kept miniature tooltip');
+        stage.setFocusedTiles([]);
+        stage.renderParticipants();
+      }
+
       // Any number of tiles share the focus, in a grid past two, and the strip beside them fades after a pause.
       {
         const { FocusStripAutoHide } = await import('/views/stage/FocusStripAutoHide.ts');

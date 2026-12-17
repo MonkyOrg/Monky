@@ -422,7 +422,13 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
           assert.equal(envelope.ownerPid, process.pid);
           assert.equal(owner.ready.voiceChannelId !== undefined, inVoice);
           assert.equal(member.ready.voiceChannelId, owner.ready.voiceChannelId);
-          if (inVoice) assert.ok(owner.ready.muted && member.ready.muted);
+          if (inVoice) {
+            assert.ok(owner.ready.muted && member.ready.muted);
+            assert.deepEqual(state.stats.customStatuses.map(status => status.userId).sort(),
+              [owner.ready.userId, member.ready.userId].sort());
+            assert.ok(state.stats.customStatuses.every(status => status.emoji === '💻'
+              && status.tag === 'QA STATUS' && status.showEmoji && status.showTag));
+          }
           if (botArgs.includes('--bot=fixture')) assert.equal(owner.ready.botPermissions.reviewedBy, owner.ready.userId);
         },
       });

@@ -266,6 +266,9 @@ fechar ambas ou usar `Ctrl+C` encerra o servidor e o bot e apaga os dois perfis.
 com o microfone mutado, antes do **QA_READY**. Assim as ações que só existem na
 chamada (expulsar ou mover alguém, chamar a atenção, volume por pessoa) já ficam
 prontas para testar. Com `--two-clients`, dono e membro ficam na mesma chamada.
+Os participantes recebem um status de exemplo com emoji e tag `QA STATUS`.
+A janela do membro já abre com o próprio card em foco e o dono na miniatura,
+para conferir nome e avatar sem sobreposição, com o status no hover da miniatura.
 
 `--watching` (com `--two-clients --in-voice`) faz o **QA Host** compartilhar duas
 telas sem som, o monitor e a própria janela, e o **QA Espectador** assistir às duas

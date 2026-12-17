@@ -422,7 +422,12 @@ async function startServer() {
     };
     return {
       ready: { port, name: `Monky QA ${config.scenario}`, protocol: shared.PROTOCOL_VERSION },
-      snapshot: () => server.getStats(),
+      snapshot: async () => ({
+        ...await server.getStats(),
+        customStatuses: [...server.wsServer.getOnlineUsersMap().values()]
+          .filter(({ user }) => user.customStatus)
+          .map(({ user }) => ({ userId: user.id, ...user.customStatus })),
+      }),
       seedMembers,
       seedRoles,
       seedEmptyForum,

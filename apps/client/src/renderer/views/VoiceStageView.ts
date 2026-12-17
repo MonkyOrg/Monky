@@ -20,7 +20,7 @@ import { getAvatarUrl } from '../utils/avatar';
 import { screenShareFailureMessage } from '../utils/screenShareFailure';
 import { peerFailureTooltip } from '../utils/peerFailureHint';
 import { isParticipantSpeaking, participantConnectionIndicators, voiceConnectionIndicator } from '../utils/voiceConnection';
-import { renderPresenceTag } from '../utils/presenceTag';
+import { customStatusLabel, renderPresenceTag, visibleCustomStatus } from '../utils/presenceTag';
 import { getVoiceControlModeration, isViewingCallServer, leaveCall, toggleAudioDeafen, toggleMicrophoneMute } from '../core/voiceControls';
 import { renderAudioMuteIndicators, renderAudioStateIcon, updateAudioStateIcon } from './AudioStateIcon';
 import { bindStageControlsMotion } from './FooterControlsMotion';
@@ -942,8 +942,14 @@ export class VoiceStageView {
       `;
     }
     if (placement === 'strip') {
+      const user = tile.kind === 'miniapp' ? undefined : tile.p.user;
+      const status = visibleCustomStatus(user);
+      const presence = status
+        ? [customStatusLabel(status), status.text && status.tag].filter(Boolean).join(' · ')
+        : user?.brb && !user.invisible ? t('main.statusBrb') : '';
+      const hint = t('stage.focusOn', { name: tile.kind === 'miniapp' ? tile.screen.title : participantManager.displayName(tile.p) });
       return `
-        <div class="stage-mini-card ${tile.kind === 'voice' ? '' : 'stage-mini-card--video'} ${speaking}" ${this.tileAttributes(tile)} title="${t('stage.focusOn', { name: escapeHtml(tile.kind === 'miniapp' ? tile.screen.title : participantManager.displayName(tile.p)) })}">
+        <div class="stage-mini-card ${tile.kind === 'voice' ? '' : 'stage-mini-card--video'} ${speaking}" ${this.tileAttributes(tile)} title="${escapeHtml(hint)}" data-tooltip="${escapeHtml([hint, presence].filter(Boolean).join('\n'))}">
           ${this.renderCardContent(tile, false, true)}
         </div>
       `;
@@ -965,6 +971,7 @@ export class VoiceStageView {
     const normalized = element?.cloneNode(true);
     if (!(element instanceof HTMLElement) || !(normalized instanceof HTMLElement)) throw new Error('A stage tile rendered no card.');
     normalized.className = [...normalized.classList].filter((name) => name !== 'speaking').join(' ');
+    normalized.removeAttribute('data-tooltip');
     for (const badges of normalized.querySelectorAll('.stage-badges-overlay')) badges.replaceChildren();
     for (const overlay of normalized.querySelectorAll('.telemetry-overlay')) {
       overlay.className = 'telemetry-overlay';
@@ -986,6 +993,10 @@ export class VoiceStageView {
 
   /** Brings a kept card up to date without touching its video. */
   private syncStageCard(card: HTMLElement, fresh: HTMLElement): void {
+    if (card.dataset.tooltip !== fresh.dataset.tooltip) {
+      if (fresh.dataset.tooltip === undefined) delete card.dataset.tooltip;
+      else card.dataset.tooltip = fresh.dataset.tooltip;
+    }
     const badges = card.querySelector('.stage-badges-overlay');
     const freshBadges = fresh.querySelector('.stage-badges-overlay');
     if (badges && freshBadges && badges.innerHTML !== freshBadges.innerHTML) badges.innerHTML = freshBadges.innerHTML;
@@ -1529,7 +1540,7 @@ export class VoiceStageView {
     const screenLabel = isScreenTile
       ? screenShareLabel(screenShareIds(p, isLocal ? voiceStore.screenShareIds : undefined), tile.shareId!) : '';
     // The name gives way first, so a long one never pushes the screen's number out of sight.
-    const label = html`<span class="stage-badge-label" title="${participantManager.displayName(p)}${isScreenTile ? ` · ${screenLabel}` : ''}"><span
+    const label = html`<span class="stage-badge-label" ${isMini ? null : html`title="${participantManager.displayName(p)}${isScreenTile ? ` · ${screenLabel}` : ''}"`}><span
       class="stage-badge-name">${participantManager.displayName(p)}</span>${isScreenTile
       ? html`<span class="stage-badge-suffix">· ${screenLabel}</span>` : null}</span>`;
     // Which screen or application carries the sound, now that it can move between them.
@@ -1617,7 +1628,7 @@ export class VoiceStageView {
       <div class="stage-badges-overlay">
         ${label}
         ${audioBadge}
-        ${renderPresenceTag(p.user)}
+        ${isMini ? '' : renderPresenceTag(p.user)}
         ${isPeerFailed ? `<span class="material-symbols-outlined md-14 stage-peer-failed-icon" title="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}" role="img" aria-label="${isSfu ? t('main.sfuConnectionFailed') : peerFailureTooltip('stage.peerConnectionFailed')}">link_off</span>` : ''}
         ${isConnecting ? `<span class="material-symbols-outlined md-14 stage-peer-connecting-icon" title="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}" role="img" aria-label="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}">sync</span>` : ''}
         ${isRelayed ? `<span class="material-symbols-outlined md-14" style="color: var(--warning);" title="${t('stage.peerRelayed')}" role="img" aria-label="${t('stage.peerRelayed')}">swap_horiz</span>` : ''}
