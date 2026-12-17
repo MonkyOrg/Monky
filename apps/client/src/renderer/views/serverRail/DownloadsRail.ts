@@ -107,7 +107,7 @@ class DownloadsRail {
   private anchor: HTMLButtonElement | null = null;
   private readonly panelTeardown: Array<() => void> = [];
   private readonly states = new Map<string, DownloadItem['state']>();
-  private subscribed = false;
+  private readonly teardown: Array<() => void> = [];
 
   /** The rail's place for the button; `mount` fills it after the rail is drawn. */
   markup(): string {
@@ -116,16 +116,22 @@ class DownloadsRail {
 
   mount(container: HTMLElement): void {
     this.container = container;
-    if (!this.subscribed) {
-      this.subscribed = true;
-      appEvents.on('downloads.changed', (items) => {
+    if (this.teardown.length === 0) {
+      this.teardown.push(appEvents.on('downloads.changed', (items) => {
         this.announceChanges(items);
         this.refresh();
-      });
-      appEvents.on('i18n.language_changed', () => this.refresh());
+      }), appEvents.on('i18n.language_changed', () => this.refresh()));
       downloadsStore.start();
     }
     this.refresh(false);
+  }
+
+  unmount(): void {
+    for (const off of this.teardown.splice(0)) off();
+    this.closePanel(false, false);
+    downloadsStore.stop();
+    this.container = null;
+    this.states.clear();
   }
 
   private refresh(animate = true): void {
@@ -224,13 +230,14 @@ class DownloadsRail {
       ?.focus({ preventScroll: true });
   }
 
-  private closePanel(restoreFocus: boolean): void {
+  private closePanel(restoreFocus: boolean, animate = true): void {
     const { panel, anchor } = this;
     if (!panel) return;
     this.panel = null;
     this.anchor = null;
     for (const off of this.panelTeardown.splice(0)) off();
-    removeWithMotion(panel, 'popover');
+    if (animate) removeWithMotion(panel, 'popover');
+    else panel.remove();
     anchor?.setAttribute('aria-expanded', 'false');
     if (restoreFocus && anchor?.isConnected) anchor.focus({ preventScroll: true });
     // Looking at the list is what makes the finished downloads seen.

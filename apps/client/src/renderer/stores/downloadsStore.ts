@@ -39,18 +39,26 @@ class DownloadsStore {
   private items: readonly DownloadItem[] = [];
   private seenAt = readSeenAt();
   private unsubscribe: (() => void) | null = null;
+  private revision = 0;
 
   /** Starts following the platform's list; calling it again does nothing. */
   start(): void {
     const api = typeof window === 'undefined' ? undefined : window.api?.downloads;
     if (this.unsubscribe || !api) return;
-    this.unsubscribe = api.onChanged((items) => this.set(items));
-    void api.list().then((items) => this.set(items), (error: unknown) => {
+    const revision = ++this.revision;
+    this.unsubscribe = api.onChanged((items) => {
+      if (revision === this.revision) this.set(items);
+    });
+    void api.list().then((items) => {
+      if (revision === this.revision) this.set(items);
+    }, (error: unknown) => {
+      if (revision !== this.revision) return;
       console.warn('[Downloads] Could not read the list of downloads:', error);
     });
   }
 
   stop(): void {
+    this.revision++;
     this.unsubscribe?.();
     this.unsubscribe = null;
   }

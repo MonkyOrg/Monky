@@ -102,6 +102,10 @@ export class ServerRailView {
     });
   }
 
+  unmountDownloads(): void {
+    downloadsRail.unmount();
+  }
+
   private bindHostedStatus(): void {
     if (this.hostedStatusBound || !window.api?.hostServerStatus) return;
     this.hostedStatusBound = true;
