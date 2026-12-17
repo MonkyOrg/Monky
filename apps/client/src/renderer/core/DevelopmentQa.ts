@@ -8,6 +8,8 @@ import { settingsStore } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { sessionManager } from './SessionManager';
 import { joinCallOnSession, openServerSession } from './serverConnection';
+import { captureScreenShareCall } from './screenShareControls';
+import { startScreenShare } from './screenShareStart';
 import { addServerModal } from '../views/addServer/AddServerModal';
 import { webRtcManager } from './WebRtcManager';
 import { localExecutionFor } from './LocalExecutionController';
@@ -50,6 +52,49 @@ function qaToneBase64(frequency: number): string {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
+}
+
+/**
+ * The owner's prepared screens, started as the picker would: the monitor and the
+ * Monky window, both without sound. Only Monky's own window is chosen, so no other
+ * application is brought forward to be captured.
+ */
+async function sharePreparedScreens(signal: AbortSignal): Promise<number> {
+  const { sources } = await window.api.getDesktopSources({ metadataOnly: true });
+  const monitor = sources.find(source => source.type === 'screen' && !source.unidentified);
+  const ownWindow = sources.find(source => source.type === 'window' && source.isOwnWindow && !source.unidentified);
+  if (!monitor || !ownWindow) throw new Error('Prepared screens need a monitor and the Monky window to capture.');
+  const call = captureScreenShareCall();
+  for (const [index, source] of [monitor, ownWindow].entries()) {
+    signal.throwIfAborted();
+    await startScreenShare({
+      mode: index === 0 ? 'replace' : 'add', sourceId: source.id, label: source.name,
+      captureKind: source.type === 'screen' ? 'monitor' : 'window', audio: false, audioHandover: null,
+      macSystemMix: false, preserveAspectRatio: true,
+    }, {
+      call, isOpen: () => !signal.aborted, isSelected: () => !signal.aborted,
+      confirmExtraScreen: async () => true, confirmAudioTakeover: async () => false,
+      confirmMacSystemAudio: async () => false, captureBlocked: () => null,
+    });
+  }
+  await until(() => voiceStore.screenShareIds.length === 2, 'two prepared screens on air', signal);
+  return voiceStore.screenShareIds.length;
+}
+
+/** The member watches every screen the owner prepared, as a "Watch broadcast" click on each would. */
+async function watchPreparedScreens(sessionKey: string, channelId: string, signal: AbortSignal): Promise<number> {
+  const session = sessionManager.get(sessionKey);
+  if (!session) throw new Error('The prepared call session is gone.');
+  const sharer = () => session.participants.getInVoiceChannel(channelId).find(participant =>
+    !session.serverStore.isMySession(participant.user.sessionId) && (participant.voiceState?.screenShareIds?.length ?? 0) >= 2);
+  await until(() => !!sharer(), "the owner's two prepared screens", signal);
+  const state = sharer()?.voiceState;
+  const shareIds = state?.screenShareIds ?? [];
+  if (!state?.sessionId) throw new Error("The owner's prepared screens have no call session.");
+  for (const shareId of shareIds) webRtcManager.setRemoteScreenWatching(state.sessionId, shareId, true);
+  await until(() => shareIds.every(shareId => voiceStore.isWatchingScreen(state.sessionId, shareId)),
+    "watching the owner's prepared screens", signal);
+  return shareIds.length;
 }
 
 export async function prepareDevelopmentQaProfile(config: DevelopmentQaConfig): Promise<void> {
@@ -319,6 +364,13 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       report.voiceChannelId = voice.id;
       report.muted = voiceStore.isMuted;
       if (!report.muted) throw new Error('Prepared QA must join voice with its microphone muted.');
+    }
+    if (config.screens === 'share') report.screens = await sharePreparedScreens(owner.signal);
+    if (config.screens === 'watch') {
+      report.screens = await watchPreparedScreens(session.key, voice.id, owner.signal);
+      // The broadcasts and their controls are on the stage, where the person starts testing.
+      document.querySelector<HTMLButtonElement>(`[data-channel-id="${CSS.escape(voice.id)}"][data-channel-type="VOICE"]`)?.click();
+      await until(() => !!document.querySelector('.voice-stage-container .stage-call-controls'), 'stage of the prepared call', owner.signal);
     }
     if (session.client.getStatus() !== 'CONNECTED') throw new Error('The QA session disconnected during preparation.');
     if (config.scenario === 'voice' || config.scenario === 'voice-receive' || config.scenario === 'music') {

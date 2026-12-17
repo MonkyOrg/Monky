@@ -226,6 +226,7 @@ npm run qa -- connected --smoke
 npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projects\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
+npm run qa -- connected --two-clients --in-voice --watching
 npm run qa -- connected --in-voice --sfu
 npm run qa -- connected --two-clients --with-files
 ```
@@ -267,6 +268,12 @@ closing both or pressing `Ctrl+C` stops the server and bot and deletes both prof
 with its microphone muted before **QA_READY**, so call-only actions (disconnecting
 or moving a member, getting their attention, per-person volume) are ready to test
 right away. With `--two-clients`, owner and member are in the same call.
+
+`--watching` (with `--two-clients --in-voice`) has **QA Host** share two screens
+without sound, its monitor and its own window, and **QA Espectador** watch both
+from the stage before **QA_READY**. Use it for what only exists while watching
+broadcasts, such as stopping one of several. The launcher captures only the
+monitor and Monky's own window, never bringing another application forward.
 
 `--sfu` (only with `connected`) starts the server in SFU voice mode: voice and
 screens go through the server instead of P2P. Use it for what only happens on

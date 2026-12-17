@@ -42,6 +42,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments([]).sfu, false);
   assert.equal(parseQaArguments(['connected', '--with-files']).withFiles, true);
   assert.equal(parseQaArguments([]).withFiles, false);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching']).watching, true);
+  assert.equal(parseQaArguments([]).watching, false);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -57,12 +59,15 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['--smoke', '--real-media'], ['--real-media', '--smoke'],
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
     ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
+    ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
   assert.equal(shared.developmentQaConfigSchema.safeParse(valid).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, smoke: false, realMedia: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share' }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch' }).success, true);
   for (const config of [
     { ...valid, server: { ...valid.server, host: '0.0.0.0' } },
     { ...valid, server: { ...valid.server, password: 'short' } },
@@ -78,6 +83,9 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, role: 'administrator' },
     { ...valid, role: 'member', scenario: 'server-settings' },
     { ...valid, scenario: 'server-settings', joinVoice: true },
+    { ...valid, screens: 'share' },
+    { ...valid, joinVoice: true, screens: 'watch' },
+    { ...valid, role: 'member', joinVoice: true, screens: 'share' },
   ]) assert.equal(shared.developmentQaConfigSchema.safeParse(config).success, false);
 });
 
