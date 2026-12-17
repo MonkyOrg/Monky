@@ -533,6 +533,8 @@ export const UPDATER_IPC = {
   outcome: 'updater:outcome',
   releaseNotes: 'updater:release-notes',
   releaseHistory: 'updater:release-history',
+  previousVersions: 'updater:previous-versions',
+  selectVersion: 'updater:select-version',
 } as const satisfies Record<string, keyof IpcInvokeChannels>;
 
 export interface UpdateSimpleResult {
@@ -545,6 +547,36 @@ export interface HostedUpdateServer {
   serverId: string | null;
   serverName: string;
   bots: { id: string; name: string; protocolVersion: number | null }[];
+  /** Database migrations already applied: a version that lacks any of them cannot run this server. */
+  migrations: string[];
+}
+
+/** A published release older than the running app, and whether this computer can install it. */
+export interface PreviousVersion {
+  version: string;
+  publishedAt: string | null;
+  /**
+   * Why it cannot be installed here, when it cannot: there is no installer for
+   * this system, it can no longer join current servers, or it cannot open the
+   * data of a server hosted on this computer. It is still listed, disabled.
+   */
+  unavailable?: 'installer' | 'protocol' | 'hosted-data';
+}
+
+export interface PreviousVersionsResult {
+  ok: boolean;
+  error?: string;
+  /** One page of the releases, newest first. */
+  versions?: PreviousVersion[];
+  /** Whether older releases remain on later pages. */
+  hasMore?: boolean;
+  /** Newest published release of each update channel, on the first page: what the installed version will offer next. */
+  newest?: { stable: string | null; beta: string | null };
+}
+
+export interface SelectVersionResult extends UpdateSimpleResult {
+  /** Hosted servers whose database the chosen version does not know: going back to it is refused. */
+  blockedServers?: string[];
 }
 
 export interface HostedBotUpdateWarning {
@@ -1230,6 +1262,8 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'updater:outcome': { args: []; returnType: UpdateOutcome | null };
   'updater:release-notes': { args: [tag?: string]; returnType: ReleaseNotesResult };
   'updater:release-history': { args: [page: number, before?: string]; returnType: ReleaseHistoryResult };
+  'updater:previous-versions': { args: [page: number]; returnType: PreviousVersionsResult };
+  'updater:select-version': { args: [version: string, requestId: string]; returnType: SelectVersionResult };
 
   // Client Logging (#444)
   'client-log:write': { args: [entry: ClientLogEntry]; returnType: void };

@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { parseQaArguments, isolatedEnvironment, runQa, repoRoot, scenarios } from './qa.js';
+import { parseQaArguments, isolatedEnvironment, runQa, repoRoot, scenarios, simulatedBetaVersion } from './qa.js';
 import { startOwnedProcess } from './qa/process.js';
 
 const require = createRequire(import.meta.url);
@@ -60,9 +60,11 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
     ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
     ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
+    ['updates', '--bot=fixture'], ['updates', '--two-clients'], ['updates', '--in-voice'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
   assert.equal(shared.developmentQaConfigSchema.safeParse(valid).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, scenario: 'updates', hostedPort: 50_000 }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, smoke: false, realMedia: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true }).success, true);
@@ -86,7 +88,16 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, screens: 'share' },
     { ...valid, joinVoice: true, screens: 'watch' },
     { ...valid, role: 'member', joinVoice: true, screens: 'share' },
+    { ...valid, scenario: 'updates' },
+    { ...valid, hostedPort: 50_000 },
   ]) assert.equal(shared.developmentQaConfigSchema.safeParse(config).success, false);
+});
+
+test('the updates scenario runs as a beta just above every tagged release', () => {
+  const compare = shared.compareReleaseVersions;
+  assert.equal(simulatedBetaVersion(['v42.33.1', 'v42.33.1-beta', 'v42.34.0-beta', 'v3.1.0-beta004', 'nightly', ''], compare), '42.34.1-beta');
+  assert.equal(simulatedBetaVersion(['v42.33.1\r', 'v42.30.2'], compare), '42.33.2-beta');
+  assert.equal(simulatedBetaVersion([], compare), '0.0.1-beta', 'a checkout without tags still gets a valid version');
 });
 
 test('physical media is opt-in, keeps normal permissions and is forbidden in smoke', async () => {
@@ -336,7 +347,7 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
   const paths = new Set();
   for (const args of [
     ['home'], ['login'], ['connected'], ['server-settings'], ['connected', '--bot=fixture'],
-    ['bot-install', '--bot=fixture'], ['tool-consent', '--bot=fixture'], ['voice'], ['voice-receive'],
+    ['bot-install', '--bot=fixture'], ['tool-consent', '--bot=fixture'], ['voice'], ['voice-receive'], ['updates'],
   ]) {
     if (t.signal.aborted) break;
     await t.test(args.join(' '), async () => {
@@ -354,10 +365,15 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
           assert.ok(state.root.startsWith(path.join(repoRoot, '.qa', 'runs') + path.sep));
           assert.equal(paths.has(state.root), false);
           paths.add(state.root);
-          const unauthenticated = ['home', 'login'].includes(state.scenario);
+          const unauthenticated = ['home', 'login', 'updates'].includes(state.scenario);
           assert.equal(state.ready.connected, !unauthenticated);
           assert.equal(state.stats.members, unauthenticated ? 0 : state.scenario === 'connected' ? 100 + state.clients.length : 1);
           assert.equal(state.stats.messages, unauthenticated ? 0 : 1);
+          if (state.scenario === 'updates') {
+            assert.match(state.appVersion, /^\d+\.\d+\.\d+-beta$/);
+            assert.equal((await fs.stat(path.join(state.root, 'client', 'server-data', `qa-hosted-${state.runId.slice(0, 8)}`))).isDirectory(), true,
+              'the app hosts its own server, whose database decides which versions it can go back to');
+          }
           if (state.ready.userId) { assert.equal(ids.has(state.ready.userId), false); ids.add(state.ready.userId); }
           assert.equal(state.clients.length, 1);
           if (state.scenario === 'bot-install') {

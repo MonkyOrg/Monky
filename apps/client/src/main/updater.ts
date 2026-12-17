@@ -2,10 +2,11 @@ import { app, BrowserWindow, net, shell } from 'electron';
 import path from 'path';
 import type { CancellationToken } from 'electron-updater';
 import { UpdateOutcome, ReleaseNotesResult, ReleaseHistoryResult, UPDATER_IPC, fetchReleaseCompatibility, isReleaseVersion,
-  fetchReleaseHistory, fetchVersionReleaseNotes,
+  fetchReleaseHistory, fetchVersionReleaseNotes, compareReleaseVersions, OLDEST_CLIENT_RELEASE,
   type HostedBotUpdateWarning, type HostedUpdateServer, type IpcEventChannel, type IpcEvents, type UpdatePreflightResult,
-  type UpdateCheckResult } from '@monky/shared';
+  type PreviousVersion, type PreviousVersionsResult, type SelectVersionResult, type UpdateCheckResult } from '@monky/shared';
 import type { IpcRegistry } from './ipc/registry';
+import { appVersion } from './appVersion';
 import { downloadToFile } from './updateDownload';
 import { requestUpdateMetadata } from './updateMetadataRequest';
 import { mt } from './i18n';
@@ -15,11 +16,28 @@ import {
   cleanVer,
   feedUrlForTag,
   GithubRelease,
+  hasInstaller,
+  hasNextListingPage,
   isNewer,
+  knownHostedDataBounds,
+  newestReleases,
+  oldestAccepted,
+  parseGithubRelease,
   pickBestRelease,
+  pickMacDmg,
+  previousReleases,
+  serversBlockingVersion,
 } from './updateVersions';
 
 const GITHUB_REPO = 'MonkyOrg/Monky';
+const GITHUB_API = `https://api.github.com/repos/${GITHUB_REPO}`;
+const GITHUB_HEADERS = { Accept: 'application/vnd.github+json', 'User-Agent': 'Monky-App' };
+/** Where the server's migrations live in the repository, read at the tag of a version to go back to. */
+const MIGRATIONS_PATH = 'apps/server/src/infrastructure/database/migrations';
+/** Pages of 100 releases a request may ask for; the repository gains about 100 releases a month. */
+const MAX_LISTING_PAGE = 100;
+/** A page weighs megabytes (every release carries its changelog), so it is read again only after this. */
+const LISTING_TTL_MS = 10 * 60_000;
 
 type CheckResult = UpdateCheckResult;
 
@@ -40,6 +58,8 @@ type AutoUpdater = {
   logger: UpdaterLogger | null;
   on: (event: string, cb: (arg: unknown) => void) => void;
   setFeedURL: (options: { provider: 'generic'; url: string }) => void;
+  /** Lets `checkForUpdates` accept a release older than the running one, for going back to it. */
+  allowDowngrade: boolean;
   checkForUpdates: () => Promise<{ updateInfo?: { version: string } } | null>;
   downloadUpdate: (token: CancellationToken) => Promise<unknown>;
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void;
@@ -221,19 +241,92 @@ let pendingTag: string | null = null;
  * being looked for.
  */
 async function fetchTargetRelease(signal: AbortSignal): Promise<GithubRelease | null | { error: string }> {
-  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'Monky-App' };
-
   if (betaChannel) {
-    const res = await net.fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=100`, {
-      headers, signal,
-    });
+    const res = await net.fetch(`${GITHUB_API}/releases?per_page=100`, { headers: GITHUB_HEADERS, signal });
     if (!res.ok) return { error: `HTTP ${res.status}` };
     return pickBestRelease(await res.json());
   }
 
-  const res = await net.fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, { headers, signal });
+  const res = await net.fetch(`${GITHUB_API}/releases/latest`, { headers: GITHUB_HEADERS, signal });
   if (!res.ok) return { error: `HTTP ${res.status}` };
   return (await res.json()) as GithubRelease;
+}
+
+/**
+ * Makes `release` the one the download step fetches: its tag everywhere, plus
+ * the .dmg matching this Mac's processor on macOS.
+ */
+function targetRelease(release: GithubRelease, version: string): void {
+  pendingTag = release.tag_name ?? null;
+  const dmg = process.platform === 'darwin' ? pickMacDmg(release, process.arch) : null;
+  pendingMacAsset = dmg ? { version, name: dmg.name, url: dmg.browser_download_url } : null;
+}
+
+interface ListingPage {
+  releases: GithubRelease[];
+  hasMore: boolean;
+}
+
+/** Pages of the release listing already read, newest first, kept for a while. */
+const listingPages = new Map<number, { at: number; page: Promise<ListingPage> }>();
+
+/**
+ * One page of 100 published releases. Pages are read as the list of previous
+ * versions is scrolled, so opening it costs the same however many releases
+ * the repository has.
+ */
+function fetchListingPage(page: number, signal: AbortSignal): Promise<ListingPage> {
+  const cached = listingPages.get(page);
+  if (cached && Date.now() - cached.at < LISTING_TTL_MS) return cached.page;
+  const read = (async (): Promise<ListingPage> => {
+    const res = await net.fetch(`${GITHUB_API}/releases?per_page=100&page=${page}`, { headers: GITHUB_HEADERS, signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const list: unknown = await res.json();
+    if (!Array.isArray(list)) throw new Error('Unexpected GitHub release response');
+    return {
+      releases: list.flatMap((value: unknown) => parseGithubRelease(value) ?? []),
+      hasMore: hasNextListingPage(res.headers.get('link')),
+    };
+  })();
+  const entry = { at: Date.now(), page: read };
+  listingPages.set(page, entry);
+  read.catch(() => { if (listingPages.get(page) === entry) listingPages.delete(page); });
+  return read;
+}
+
+async function fetchReleaseByVersion(version: string, signal: AbortSignal): Promise<GithubRelease | null> {
+  const res = await net.fetch(`${GITHUB_API}/releases/tags/v${encodeURIComponent(version)}`, { headers: GITHUB_HEADERS, signal });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const release = parseGithubRelease(await res.json());
+  return release && cleanVer(release.tag_name) === version ? release : null;
+}
+
+/** Migrations of each tag already read: a tag never changes, and probing the hosted servers asks the same ones again. */
+const migrationsByTag = new Map<string, Promise<Set<string>>>();
+/** The same, once read: what later pages of previous versions learn from without asking GitHub again. */
+const knownMigrations = new Map<string, Set<string>>();
+
+/** The migrations a version ships, read from its tag; never empty, since every version has some. */
+function fetchMigrationsAt(tag: string, signal: AbortSignal): Promise<Set<string>> {
+  const cached = migrationsByTag.get(tag);
+  if (cached) return cached;
+  const migrations = (async () => {
+    const res = await net.fetch(`${GITHUB_API}/contents/${MIGRATIONS_PATH}?ref=${encodeURIComponent(tag)}`,
+      { headers: GITHUB_HEADERS, signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const entries: unknown = await res.json();
+    const names = Array.isArray(entries) ? entries.flatMap((entry: unknown) =>
+      entry && typeof entry === 'object' && 'name' in entry && typeof entry.name === 'string' && entry.name.endsWith('.sql')
+        ? [entry.name] : []) : [];
+    if (!names.length) throw new Error(`No migrations listed at ${tag}`);
+    const known = new Set(names);
+    knownMigrations.set(tag, known);
+    return known;
+  })();
+  migrationsByTag.set(tag, migrations);
+  migrations.catch(() => { if (migrationsByTag.get(tag) === migrations) migrationsByTag.delete(tag); });
+  return migrations;
 }
 
 /**
@@ -255,37 +348,24 @@ async function checkViaGitHub(signal: AbortSignal): Promise<CheckResult> {
     }
 
     const version = (rel.tag_name ?? '').replace(/^v/i, '');
-    if (!version || !isNewer(version, app.getVersion())) {
+    if (!version || !isNewer(version, appVersion())) {
       pendingTag = null;
       pendingMacAsset = null;
       updateLog('checkViaGitHub: no newer release', {
         candidate: version,
-        current: app.getVersion(),
+        current: appVersion(),
         beta: betaChannel,
       });
       return { ok: true, available: false, version };
     }
 
-    pendingTag = rel.tag_name ?? null;
-    pendingMacAsset = null;
+    targetRelease(rel, version);
     updateLog('checkViaGitHub: update available', {
       version,
       tag: pendingTag,
-      current: app.getVersion(),
+      current: appVersion(),
       beta: betaChannel,
     });
-
-    // On macOS, record the .dmg matching the current CPU architecture so the
-    // download step can fetch it directly.
-    if (process.platform === 'darwin') {
-      const wantArm = process.arch === 'arm64';
-      const dmgs = (rel.assets ?? []).filter((a) => a.name.endsWith('.dmg'));
-      const asset =
-        dmgs.find((a) => (wantArm ? /arm64/i.test(a.name) : !/arm64/i.test(a.name))) ?? dmgs[0];
-      if (asset && path.basename(asset.name) === asset.name && !asset.name.includes('\\')) {
-        pendingMacAsset = { version, name: asset.name, url: asset.browser_download_url };
-      }
-    }
 
     return { ok: true, available: true, version };
   } catch (e) {
@@ -339,7 +419,7 @@ async function downloadMacDmg(task: UpdateOperation): Promise<CheckResult> {
  * the GitHub call off the renderer.
  */
 async function fetchReleaseNotes(tag?: string): Promise<ReleaseNotesResult> {
-  const result = await fetchVersionReleaseNotes(app.getVersion(), tag, net.fetch);
+  const result = await fetchVersionReleaseNotes(appVersion(), tag, net.fetch);
   if (!result.ok) {
     updateLog('fetchReleaseNotes FAILED', { tag: result.version ?? tag, error: result.error });
   }
@@ -572,7 +652,9 @@ export function registerUpdaterIpc(registry: IpcRegistry, { window, getInventory
         return { ok: false, error: mt('error.noPendingUpdate') };
       }
       updater.setFeedURL({ provider: 'generic', url: feedUrlForTag(pendingTag) });
-      updateLog('updater:download', { tag: pendingTag, feedUrl: feedUrlForTag(pendingTag) });
+      // Only a version chosen in "Install a previous version" is older than this one.
+      updater.allowDowngrade = compareReleaseVersions(cleanVer(pendingTag), appVersion()) < 0;
+      updateLog('updater:download', { tag: pendingTag, feedUrl: feedUrlForTag(pendingTag), downgrade: updater.allowDowngrade });
       // electron-updater requires its own check before it can download.
       const detected = await updater.checkForUpdates();
       task.controller.signal.throwIfAborted();
@@ -654,8 +736,99 @@ export function registerUpdaterIpc(registry: IpcRegistry, { window, getInventory
     if (typeof page !== 'number' || (before !== undefined && typeof before !== 'string')) {
       return { ok: false, error: 'Invalid release history request' };
     }
-    const result = await fetchReleaseHistory(app.getVersion(), page, before, net.fetch);
+    const result = await fetchReleaseHistory(appVersion(), page, before, net.fetch);
     if (!result.ok) updateLog('fetchReleaseHistory FAILED', { page, error: result.error });
     return result;
+  });
+
+  // One page of the versions older than this one, those this computer cannot
+  // install included, for "Install a previous version".
+  registry.handle(UPDATER_IPC.previousVersions, 'main', async (_event, page): Promise<PreviousVersionsResult> => {
+    if (!Number.isSafeInteger(page) || page < 1 || page > MAX_LISTING_PAGE) return { ok: false, error: mt('error.invalidUpdateRequest') };
+    try {
+      const signal = AbortSignal.timeout(30_000);
+      const listing = await fetchListingPage(page, signal);
+      const current = appVersion();
+      const rules = {
+        oldest: OLDEST_CLIENT_RELEASE,
+        installable: (release: GithubRelease) => hasInstaller(release, process.platform, process.arch),
+      };
+      const versions = previousReleases(listing.releases, current, rules);
+      const hostedDataFrom = await hostedDataFloor(versions, signal);
+      return {
+        ok: true,
+        versions: hostedDataFrom === undefined ? versions : previousReleases(listing.releases, current, { ...rules, hostedDataFrom }),
+        hasMore: listing.hasMore,
+        // The newest releases are the latest published, so they are always on the first page.
+        ...(page === 1 ? { newest: newestReleases(listing.releases) } : {}),
+      };
+    } catch (error) {
+      updateLog('previousVersions FAILED', { page, error: msg(error) });
+      return { ok: false, error: msg(error) };
+    }
+  });
+
+  /**
+   * The oldest of the installable `versions` that opens the data of every
+   * server hosted here: null when none does, undefined when there is nothing
+   * to open or it could not be found out (choosing a version checks again).
+   * What earlier pages already learned decides most of a later page alone.
+   */
+  async function hostedDataFloor(versions: PreviousVersion[], signal: AbortSignal): Promise<string | null | undefined> {
+    try {
+      const required = [...new Set((await getInventory(signal)).flatMap((server) => server.migrations))];
+      if (!required.length) return undefined;
+      const opens = (known: Set<string>) => required.every((migration) => known.has(migration));
+      const { opensFrom, refusesThrough } = knownHostedDataBounds(
+        [...knownMigrations].map(([tag, known]) => [cleanVer(tag), opens(known)]));
+      const unknown = versions.filter((version) => !version.unavailable).map((version) => version.version).reverse()
+        .filter((version) => !(opensFrom && compareReleaseVersions(version, opensFrom) >= 0) &&
+          !(refusesThrough && compareReleaseVersions(version, refusesThrough) <= 0));
+      return await oldestAccepted(unknown, async (version) => opens(await fetchMigrationsAt(`v${version}`, signal))) ?? opensFrom;
+    } catch (error) {
+      updateLog('previousVersions: hosted servers could not be checked', { error: msg(error) });
+      return undefined;
+    }
+  }
+
+  // Makes an older version the one to download, after checking that every
+  // hosted server's database is one it knows: a server is never moved back
+  // onto a schema older than its data.
+  registry.handle(UPDATER_IPC.selectVersion, 'main', async (_event, version, requestId): Promise<SelectVersionResult> => {
+    if (!isReleaseVersion(version) || !validRequestId(requestId)) return { ok: false, error: mt('error.invalidUpdateRequest') };
+    if (compareReleaseVersions(version, appVersion()) >= 0 || compareReleaseVersions(version, OLDEST_CLIENT_RELEASE) < 0) {
+      return { ok: false, error: mt('error.previousVersionUnavailable') };
+    }
+    if (cancelledRequests.has(requestId)) return { ok: false, cancelled: true };
+    if (downloading || installing) return { ok: false, error: mt('error.updateBusy') };
+    checking?.controller.abort();
+    const task = operation(requestId, 'preflight');
+    checking = task;
+    try {
+      const signal = AbortSignal.any([task.controller.signal, AbortSignal.timeout(20_000)]);
+      const release = await fetchReleaseByVersion(version, signal);
+      task.controller.signal.throwIfAborted();
+      if (!release || !hasInstaller(release, process.platform, process.arch)) {
+        return { ok: false, error: mt('error.previousVersionUnavailable') };
+      }
+      const servers = await getInventory(task.controller.signal);
+      if (servers.length) {
+        const blockedServers = serversBlockingVersion(servers, await fetchMigrationsAt(`v${version}`, signal));
+        task.controller.signal.throwIfAborted();
+        if (blockedServers.length) {
+          updateLog('selectVersion: hosted servers block it', { version, servers: blockedServers.length });
+          return { ok: false, blockedServers };
+        }
+      }
+      targetRelease(release, version);
+      updateLog('selectVersion: previous version chosen', { version, current: appVersion() });
+      return { ok: true };
+    } catch (error) {
+      if (task.controller.signal.aborted) return { ok: false, cancelled: true };
+      updateLog('selectVersion FAILED', { version, error: msg(error) });
+      return { ok: false, error: mt('error.previousVersionCheckFailed') };
+    } finally {
+      if (checking === task) checking = null;
+    }
   });
 }

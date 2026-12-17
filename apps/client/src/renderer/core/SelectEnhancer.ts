@@ -5,6 +5,14 @@ import { initialPicture } from '../utils/initialPicture';
 
 const OPEN_ATTRIBUTES = ['aria-expanded', 'aria-controls', 'aria-activedescendant'] as const;
 
+/**
+ * Fired on a select whose open list was scrolled, by wheel or keyboard, to its
+ * last rows: a list loaded in pages brings its next one then.
+ */
+export const SELECT_REACHED_END = 'monky-select:reached-end';
+/** How close to the bottom the list counts as at its end: about two rows. */
+const END_THRESHOLD_PX = 72;
+
 interface OptionRow {
   option: HTMLOptionElement;
   element: HTMLDivElement;
@@ -280,7 +288,16 @@ export class SelectEnhancer {
       const row = this.rows.find(({ element }) => element.contains(event.target as Node));
       if (row && this.available(row.option)) this.setActive(row.option, false);
     });
-    this.optionObserver = new MutationObserver(() => this.render());
+    // Scrolling does not bubble: the capture phase hears the list, which may sit inside the popup.
+    popup.addEventListener('scroll', event => {
+      const list = event.target;
+      if (!(list instanceof HTMLElement) || this.popup !== popup) return;
+      if (list.scrollTop + list.clientHeight >= list.scrollHeight - END_THRESHOLD_PX) {
+        select.dispatchEvent(new CustomEvent(SELECT_REACHED_END));
+      }
+    }, { capture: true });
+    // Options that change on their own (a page loaded, a device plugged in) keep the list where it was scrolled.
+    this.optionObserver = new MutationObserver(() => this.render(false));
     this.optionObserver.observe(select, {
       childList: true, subtree: true, characterData: true, attributes: true,
       attributeFilter: ['disabled', 'hidden', 'label', 'value', 'selected', 'multiple', 'size', 'class', 'style'],
@@ -301,7 +318,8 @@ export class SelectEnhancer {
       && this.select.getBoundingClientRect().width > 0;
   }
 
-  private render(): void {
+  /** Draws the rows again; `followActive` scrolls the active one into view, for opening and typing. */
+  private render(followActive = true): void {
     const select = this.select;
     const popup = this.popup;
     if (!select || !popup) return;
@@ -339,7 +357,18 @@ export class SelectEnhancer {
       element.setAttribute('aria-selected', String(option.selected));
       element.setAttribute('aria-disabled', String(!this.available(option)));
       element.textContent = option.label;
-      if (option.dataset.initial) {
+      if (option.dataset.loading !== undefined) {
+        // Options still on their way (`data-loading`: how many): shimmering rows shaped like them, read as the label.
+        element.classList.add('monky-select-loading');
+        element.setAttribute('aria-label', option.label);
+        element.setAttribute('aria-busy', 'true');
+        element.replaceChildren(...Array.from({ length: Math.min(5, Math.max(1, Number(option.dataset.loading) || 3)) }, () => {
+          const line = document.createElement('span');
+          line.className = 'skeleton monky-select-loading-line';
+          line.setAttribute('aria-hidden', 'true');
+          return line;
+        }));
+      } else if (option.dataset.initial) {
         element.prepend(initialPicture(option.dataset.image ?? null, option.dataset.initial));
         element.classList.add('has-icon');
         element.setAttribute('aria-label', option.label);
@@ -369,7 +398,7 @@ export class SelectEnhancer {
     this.active = null;
     popup.scrollTop = scrollTop;
     this.position();
-    if (active) this.setActive(active);
+    if (active) this.setActive(active, followActive);
     else {
       select.removeAttribute('aria-activedescendant');
       this.filterInput?.removeAttribute('aria-activedescendant');

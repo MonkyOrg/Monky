@@ -200,7 +200,7 @@ export class SettingsModal {
   }
 
   public async open(
-    tab?: 'voice_video' | 'local_tools',
+    tab?: 'voice_video' | 'local_tools' | 'about',
     section?: 'camera' | 'noise-suppression' | 'local-tools-storage' | 'local-tools-tools' | 'local-tools-permissions' | 'local-tools-tasks',
   ): Promise<void> {
     this.close();

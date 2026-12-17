@@ -302,6 +302,8 @@ export interface PlatformApi {
   getUpdateOutcome: Invoke<'updater:outcome'>;
   getReleaseNotes: Invoke<'updater:release-notes'>;
   getReleaseHistory: Invoke<'updater:release-history'>;
+  listPreviousVersions: Invoke<'updater:previous-versions'>;
+  selectUpdateVersion: Invoke<'updater:select-version'>;
   onUpdateProgress: Subscribe<'updater:progress'>;
   onUpdateDownloaded: Subscribe<'updater:downloaded'>;
   onUpdateError: Subscribe<'updater:error'>;

@@ -372,6 +372,8 @@ export function createWebPlatformApi(): PlatformApi {
     getUpdateOutcome: () => Promise.resolve(null),
     getReleaseNotes: (tag) => fetchVersionReleaseNotes(__MONKY_VERSION__, tag, embeddedReleaseRequest),
     getReleaseHistory: (page, before) => fetchReleaseHistory(__MONKY_VERSION__, page, before, embeddedReleaseRequest),
+    listPreviousVersions: unsupported('App updates'),
+    selectUpdateVersion: unsupported('App updates'),
     onUpdateProgress: never,
     onUpdateDownloaded: never,
     onUpdateError: never,

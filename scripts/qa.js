@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import path from 'node:path';
 import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -8,7 +10,9 @@ import { startOwnedProcess } from './qa/process.js';
 
 const require = createRequire(import.meta.url);
 export const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const scenarios = ['connected', 'empty-forum', 'server-settings', 'voice', 'voice-receive', 'music', 'home', 'login', 'bot-install', 'tool-consent'];
+export const scenarios = ['connected', 'empty-forum', 'server-settings', 'voice', 'voice-receive', 'music', 'home', 'login', 'bot-install', 'tool-consent', 'updates'];
+/** Scenarios that stop before any login: the QA server stays empty. */
+const unauthenticatedScenarios = ['home', 'login', 'updates'];
 
 export function parseQaArguments(args) {
   const result = { scenario: 'connected', smoke: false, realMedia: false, twoClients: false, inVoice: false, sfu: false, withFiles: false, watching: false, bot: null, botRoot: null };
@@ -36,7 +40,7 @@ export function parseQaArguments(args) {
       selected = true;
     } else throw new Error(`Unknown QA argument/scenario: ${argument}. Use --help.`);
   }
-  if (['home', 'login'].includes(result.scenario) && result.bot) throw new Error('Home/login QA must not install a bot before the tested login.');
+  if (unauthenticatedScenarios.includes(result.scenario) && result.bot) throw new Error('Home, login and updates QA must not install a bot.');
   if (result.smoke && result.realMedia) throw new Error('--real-media requires interactive QA; it cannot be combined with --smoke.');
   if (result.twoClients && result.scenario !== 'connected') throw new Error('--two-clients requires the connected scenario.');
   if (result.inVoice && result.scenario !== 'connected') throw new Error('--in-voice requires the connected scenario; voice scenarios already join.');
@@ -79,7 +83,28 @@ export const scenarioPreparation = {
   login: 'Home with loopback address, nickname and test password filled; login is deliberately not submitted.',
   'bot-install': 'Connected owner and owned manifest URL filled in the real bot installation form; bot is deliberately not installed.',
   'tool-consent': 'Connected owner, installed bot and local command visible; permission and tool setup are deliberately untouched.',
+  updates: 'Fresh identity, the app reporting a beta newer than every tagged release with the beta channel on, and a server hosted by the app itself; Settings opens at About and Updates. Nothing is installed.',
 };
+
+/**
+ * A beta just above every release tagged in this checkout: the version the
+ * updates scenario runs as, so every published release counts as older.
+ */
+export function simulatedBetaVersion(tags, compareReleaseVersions) {
+  const newest = tags.map(tag => tag.trim().replace(/^v/, '')).filter(version => /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version))
+    .sort(compareReleaseVersions).at(-1) ?? '0.0.0';
+  const [major, minor, patch] = newest.split(/[.-]/).map(Number);
+  return `${major}.${minor}.${patch + 1}-beta`;
+}
+
+/** A loopback port nothing listens on right now, for the server the app hosts itself. */
+async function freePort() {
+  const probe = net.createServer();
+  await new Promise((resolve, reject) => { probe.once('error', reject); probe.listen(0, '127.0.0.1', resolve); });
+  const { port } = probe.address();
+  await new Promise(resolve => probe.close(resolve));
+  return port;
+}
 
 export async function runQa(options, hooks = {}) {
   if (!scenarios.includes(options.scenario)) throw new Error('Unsupported QA scenario.');
@@ -91,7 +116,7 @@ export async function runQa(options, hooks = {}) {
   if (options.watching && !(options.twoClients && options.inVoice)) throw new Error('Prepared screens require two QA clients in the call.');
   if (options.bot === 'production' ? !options.botRoot : options.botRoot) throw new Error('Production QA requires its explicit bot checkout; no fixture will be substituted.');
   const { developmentQaConfigSchema, developmentQaReportSchema, developmentQaRunName, botManifestSchema, PROTOCOL_VERSION,
-    createServerInviteAppLink } = require('../packages/shared/dist/index.js');
+    createServerInviteAppLink, compareReleaseVersions } = require('../packages/shared/dist/index.js');
   for (const filename of ['apps/client/dist/index.html', 'apps/client/dist-electron/main/main.js', 'apps/server/dist/server.js']) {
     await fs.access(path.join(repoRoot, ...filename.split('/'))).catch(() => { throw new Error(`Missing QA build: ${filename}. Run npm run qa (which builds first).`); });
   }
@@ -192,6 +217,10 @@ export async function runQa(options, hooks = {}) {
         throw new Error('The bot must register real commands and keep token registration inside its owned loopback endpoint.');
       }
     }
+    const hostedPort = options.scenario === 'updates' ? await freePort() : undefined;
+    const appVersion = options.scenario === 'updates'
+      ? simulatedBetaVersion(execFileSync('git', ['tag', '--list', 'v*'], { cwd: repoRoot, encoding: 'utf8' }).split('\n'), compareReleaseVersions)
+      : undefined;
     const config = developmentQaConfigSchema.parse({
       runId, scenario: options.scenario, smoke: options.smoke, nickname: options.twoClients ? 'QA Host' : 'QA Tester',
       realMedia: options.realMedia === true,
@@ -199,6 +228,7 @@ export async function runQa(options, hooks = {}) {
       ...(options.watching ? { screens: 'share' } : {}),
       server: { host: '127.0.0.1', port: serverReady.port, name: serverReady.name, password },
       ...(botReady ? { bot: botReady } : {}),
+      ...(hostedPort ? { hostedPort } : {}),
     });
     const configFile = path.join(root, 'launch.json');
     await fs.writeFile(configFile, JSON.stringify({ ownerPid: process.pid, config }), { flag: 'wx', mode: 0o600 });
@@ -206,7 +236,7 @@ export async function runQa(options, hooks = {}) {
     const client = spawn('QA client', require('electron'), [
       path.join(repoRoot, 'apps', 'client'), `--user-data-dir=${profile}`,
     ], path.join(repoRoot, 'apps', 'client'), isolatedEnvironment(
-      profile, { MONKY_QA_CONFIG: configFile }, { useSystemKeychain: true },
+      profile, { MONKY_QA_CONFIG: configFile, ...(appVersion ? { MONKY_SIM_VERSION: appVersion } : {}) }, { useSystemKeychain: true },
     ), message => {
       if (message.type !== 'qa-report') return;
       const report = developmentQaReportSchema.parse(message.report);
@@ -283,7 +313,7 @@ export async function runQa(options, hooks = {}) {
       }
     }
     const stats = await startup(server.call('qa-snapshot'));
-    const expectsLogin = !['home', 'login'].includes(options.scenario);
+    const expectsLogin = !unauthenticatedScenarios.includes(options.scenario);
     const expectedMembers = options.scenario === 'connected' ? 100 + clients.length : options.scenario === 'empty-forum' ? 20 : 1;
     const messagesReady = options.scenario === 'empty-forum' ? stats.messages === 0 : stats.messages >= 1;
     if (ready.connected !== expectsLogin || (expectsLogin &&
@@ -307,7 +337,7 @@ export async function runQa(options, hooks = {}) {
     result = { scenario: options.scenario, root, runId, serverUrl: `ws://127.0.0.1:${serverReady.port}`,
       // Another participant (a web version from `npm run dev:web`, at `#` plus the link's fragment) enters this disposable server.
       invite: createServerInviteAppLink({ v: 1, host: '127.0.0.1', port: serverReady.port, password }),
-      botManifestUrl: botReady?.manifestUrl, botKind: botReady?.kind, pids: children.map(child => child.child.pid),
+      botManifestUrl: botReady?.manifestUrl, botKind: botReady?.kind, appVersion, hostedPort, pids: children.map(child => child.child.pid),
       prepared: (options.realMedia
         ? `${scenarioPreparation[options.scenario].replace('synthetic input', 'real input')} Real capture devices enabled explicitly; camera starts only on user action.`
         : scenarioPreparation[options.scenario]) +

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { botPermissionsSchema } from './botPermissions.js';
 
-export const DEVELOPMENT_QA_SCENARIOS = ['connected', 'empty-forum', 'server-settings', 'voice', 'voice-receive', 'music', 'home', 'login', 'bot-install', 'tool-consent'] as const;
+export const DEVELOPMENT_QA_SCENARIOS = ['connected', 'empty-forum', 'server-settings', 'voice', 'voice-receive', 'music', 'home', 'login', 'bot-install', 'tool-consent', 'updates'] as const;
 export type DevelopmentQaScenario = typeof DEVELOPMENT_QA_SCENARIOS[number];
 
 const loopbackManifest = z.string().max(2048).refine((value) => {
@@ -33,6 +33,8 @@ export const developmentQaConfigSchema = z.object({
     kind: z.enum(['sdk-fixture', 'production']),
     manifestUrl: loopbackManifest,
   }).strict().optional(),
+  /** Port of the server the app itself hosts in the updates scenario, free when the launcher chose it. */
+  hostedPort: z.number().int().min(1024).max(65535).optional(),
 }).strict().superRefine((value, context) => {
   if (value.role === 'member' && value.scenario !== 'connected') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'A QA member may only join the prepared connected scenario.' });
@@ -55,8 +57,11 @@ export const developmentQaConfigSchema = z.object({
   if (value.scenario === 'voice-receive' && value.bot?.kind !== 'sdk-fixture') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Voice reception QA requires the explicit listening SDK fixture.' });
   }
-  if (['home', 'login'].includes(value.scenario) && value.bot) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Home/login QA must not install a bot before the tested login.' });
+  if (['home', 'login', 'updates'].includes(value.scenario) && value.bot) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Home, login and updates QA must not install a bot.' });
+  }
+  if ((value.scenario === 'updates') !== (value.hostedPort !== undefined)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Only the updates scenario hosts a server inside the app, on the port the launcher chose.' });
   }
 });
 export type DevelopmentQaConfig = z.infer<typeof developmentQaConfigSchema>;

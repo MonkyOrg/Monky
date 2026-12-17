@@ -1,0 +1,5 @@
+{
+  "group": "novidades",
+  "pt-BR": "Arrependeu-se de uma beta? Em Configurações › Sobre e Updates, escolha uma versão anterior e o Monky volta para ela. Se você hospeda servidores aqui, ele confere antes que a versão escolhida consegue abri-los.",
+  "en": "Regretting a beta? In Settings › About and Updates, pick a previous version and Monky goes back to it. If you host servers here, it first checks that the chosen version can open them."
+}

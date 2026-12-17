@@ -54,6 +54,11 @@ import type { UserActivity } from './models.js';
 // Protocol 42 adds channel-typing: transient CHAT_TYPING updates, only between
 // people who negotiated it; no message content is transmitted or persisted.
 export const MIN_CLIENT_PROTOCOL = 35;
+/**
+ * First release whose protocol reaches MIN_CLIENT_PROTOCOL. The app never offers to go back past it, since an older
+ * version can no longer join current servers. Raise it together with MIN_CLIENT_PROTOCOL.
+ */
+export const OLDEST_CLIENT_RELEASE = '35.0.8-beta';
 export const MIN_BOT_PROTOCOL = 24;
 export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host', 'voice-attention', 'voice-soft-mute', 'server-sound-pack', 'game-activity-detected', 'owner-claim', 'channel-typing', 'server-files'] as const;
 // identity-sessions: online sessions of one's own identity, with per-server disconnect.

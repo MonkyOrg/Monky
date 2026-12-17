@@ -113,7 +113,8 @@ function fixture(create, guest = false) {
     ['@monky/server', {
       readStoredUpdateInventory: async filename => {
         io.snapshots.push(filename);
-        return { serverName: 'Stored server', bots: [{ id: 'old', name: 'Offline bot', protocolVersion: 23 }] };
+        const bots = path.basename(path.dirname(filename)) === 'quiet' ? [] : [{ id: 'old', name: 'Offline bot', protocolVersion: 23 }];
+        return { serverName: 'Stored server', bots };
       },
       MonkyServer: { create: async config => { configCalls.push({ ...config }); return create(config); } },
       Logger: {
@@ -316,6 +317,11 @@ test('update inventory includes stopped and legacy servers but reads live in-mem
   result = await f.manager.getUpdateInventory();
   assert.equal(result.length, 3);
   assert.equal(result[0].serverId, null);
+  f.io.entries.push('quiet');
+  f.io.existing.add(path.join(base, 'quiet', 'server.db'));
+  result = await f.manager.getUpdateInventory();
+  assert.deepEqual(structuredClone(result.at(-1)), { serverId: 'quiet', serverName: 'Stored server', bots: [] },
+    'a server without bots still counts: its database decides which versions can open it');
   assert.equal(f.io.removed.length, 0);
 });
 

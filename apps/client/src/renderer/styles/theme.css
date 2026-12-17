@@ -352,7 +352,8 @@
   margin-bottom: 16px;
 }
 
-.form-group label {
+.form-group label,
+.form-group .form-group-label {
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -360,7 +361,8 @@
   letter-spacing: 0.5px;
 }
 
-.form-group input[aria-invalid="true"] {
+.form-group input[aria-invalid="true"],
+.form-group select[aria-invalid="true"] {
   border-color: var(--danger);
 }
 

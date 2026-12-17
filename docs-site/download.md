@@ -96,6 +96,31 @@ As betas saem antes da versão estável e servem para testar o que está por vir
 Dá para receber betas pelo próprio app, sem baixar nada à mão, em
 **Configurações › Sobre e Updates**.
 
+### Voltar para uma versão anterior
+
+Se uma versão nova trouxe um problema, ou você quer sair de uma beta, use
+**Instalar uma versão anterior**, também em **Configurações › Sobre e Updates**.
+Clique em **Escolher versão**, selecione a versão e confirme. O Monky baixa essa
+versão, fecha e abre de novo nela, como numa atualização. Todas as versões
+anteriores aparecem na lista, e as mais antigas vão sendo carregadas conforme
+você rola até o fim dela. As que não podem ser instaladas no seu computador
+ficam desativadas, com o motivo ao lado: sem instalador para o seu sistema,
+anteriores à v35.0.8-beta (já não entram nos servidores atuais) ou incapazes de
+abrir os dados dos servidores hospedados nele.
+
+- Saindo de uma beta para uma versão estável, o recebimento de betas é
+  desligado.
+- O Monky não volta a oferecer, sozinho, a versão de onde você saiu: ele só
+  avisa quando sair uma mais nova que ela. **Verificar atualizações** continua
+  mostrando o que houver.
+- Servidores nunca voltam de versão. Se você hospeda servidores neste
+  computador, as versões que não abrem os dados deles aparecem desativadas, e o
+  Monky confere de novo antes de instalar. Se algum já usa dados de uma versão
+  mais nova, a instalação é recusada e o aviso diz qual servidor impede.
+
+O CLI do servidor não faz esse caminho: `monky update` nunca instala uma versão
+mais antiga.
+
 ## Sobre o CLI
 
 O CLI serve para hospedar um servidor sem interface gráfica, como em uma VPS. A referência completa dos comandos está em [Monky CLI](/cli), e o guia de hospedagem em [Hospedar em VPS](/hospedar-em-vps).

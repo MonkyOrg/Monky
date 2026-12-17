@@ -210,6 +210,7 @@ instalação continuam inalterados. Nada é copiado do perfil instalado.
 | `login` | Home com endereço local, apelido e senha de teste preenchidos | Enviar o formulário e autenticar |
 | `bot-install` | Servidor conectado e URL do bot preenchida nas configurações | Instalar/vincular o bot |
 | `tool-consent` | Bot instalado, catálogo registrado e comando local preenchido | Escolher o comando, consentir e preparar ferramentas |
+| `updates` | Identidade nova, o app se apresentando como uma beta acima de todas as releases com tag (`MONKY_SIM_VERSION`), canal beta ligado, um servidor hospedado pelo próprio app (`QA Hospedado`) e Configurações abertas em **Sobre e Updates** | Escolher e instalar uma versão anterior. Em desenvolvimento a instalação para no download, com o aviso de que o app não é empacotado |
 | `music` | MonkyBot de produção, voz e preparação local real | Consentimento humano obrigatório; só fica pronto após autorização e ferramentas verificadas. A música não é executada automaticamente |
 
 ```powershell
@@ -219,6 +220,7 @@ npm run qa -- voice
 npm run qa -- voice-receive
 npm run qa -- bot-install --bot=fixture
 npm run qa -- tool-consent --bot=fixture
+npm run qa -- updates
 npm run qa -- music --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --smoke
 npm run qa -- connected --real-media

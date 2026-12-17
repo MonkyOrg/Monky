@@ -3,14 +3,16 @@ import {
   type BotInstalledPayload, type BotInstallPreview,
   type BotPermissionsSnapshot, type DevelopmentQaConfig, type DevelopmentQaReport,
 } from '@monky/shared';
-import { connectionStore } from '../stores/connectionStore';
+import { connectionStore, type CreatedServer } from '../stores/connectionStore';
 import { settingsStore } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { sessionManager } from './SessionManager';
 import { joinCallOnSession, openServerSession } from './serverConnection';
 import { captureScreenShareCall } from './screenShareControls';
 import { startScreenShare } from './screenShareStart';
+import { ensureHostedServerStarted } from './hostedServerStart';
 import { addServerModal } from '../views/addServer/AddServerModal';
+import { settingsModal } from '../views/SettingsModal';
 import { webRtcManager } from './WebRtcManager';
 import { localExecutionFor } from './LocalExecutionController';
 import { getCommandPresentation } from '@monky/shared';
@@ -131,6 +133,28 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
           input.value = value;
         }
       }
+      await publish('ready');
+      return;
+    }
+    if (config.scenario === 'updates') {
+      if (!config.hostedPort) throw new Error('The updates QA scenario needs the port of its hosted server.');
+      settingsStore.updateBetaChannel = true;
+      settingsStore.save();
+      const channel = await window.api.setUpdateChannel(true);
+      if (!channel.ok) throw new Error(channel.error || 'The beta update channel could not be selected.');
+      const now = Date.now();
+      const hosted: CreatedServer = {
+        id: `qa-hosted-${config.runId.slice(0, 8)}`, name: 'QA Hospedado', port: config.hostedPort,
+        textChannel: 'geral', voiceChannel: 'Geral', createdAt: now, lastStarted: now,
+      };
+      // The real start creates its database with every migration of this build.
+      await ensureHostedServerStarted(hosted);
+      const status = await window.api.hostServerStatus();
+      if (!status.servers.some((server) => server.serverId === hosted.id && server.port === hosted.port)) {
+        throw new Error('The server hosted by the QA app is not running.');
+      }
+      await settingsModal.open('about');
+      await until(() => !!document.querySelector('#btn-previous-version'), 'About and Updates settings', owner.signal);
       await publish('ready');
       return;
     }

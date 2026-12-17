@@ -212,6 +212,7 @@ and the installed application are unchanged. No installed profile is copied.
 | `login` | Home with loopback address, nickname and test password filled | Submitting the form and authenticating |
 | `bot-install` | Connected server and bot URL filled in settings | Installing/linking the bot |
 | `tool-consent` | Installed bot, registered catalog and local command filled | Selecting the command, consenting and preparing tools |
+| `updates` | Fresh identity, the app presenting itself as a beta above every tagged release (`MONKY_SIM_VERSION`), beta channel on, a server hosted by the app itself (`QA Hospedado`) and Settings open at **About and Updates** | Choosing and installing a previous version. In development the install stops at the download, with the notice that the app is not packaged |
 | `music` | Production MonkyBot, voice and real local preparation | Mandatory human consent; ready is reported only after authorization and verified tools. Playback is not invoked automatically |
 
 ```powershell
@@ -221,6 +222,7 @@ npm run qa -- voice
 npm run qa -- voice-receive
 npm run qa -- bot-install --bot=fixture
 npm run qa -- tool-consent --bot=fixture
+npm run qa -- updates
 npm run qa -- music --bot-root="C:\Projects\MonkyBot"
 npm run qa -- connected --smoke
 npm run qa -- connected --real-media

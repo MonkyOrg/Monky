@@ -154,7 +154,7 @@ if (!process.versions.electron) {
 }
 
 async function runDropdownSmoke() {
-  const [{ selectEnhancer: service }, { QualityTab }, { AccountTab }, { LogsTab }, { VoiceVideoTab },
+  const [{ selectEnhancer: service, SELECT_REACHED_END }, { QualityTab }, { AccountTab }, { LogsTab }, { VoiceVideoTab },
     { settingsStore: settings }, { webRtcManager: rtc }, language, devices] = await Promise.all([
     import('/core/SelectEnhancer.ts'), import('/views/settings/tabs/QualityTab.ts'),
     import('/views/settings/tabs/AccountTab.ts'), import('/views/settings/tabs/LogsTab.ts'),
@@ -363,13 +363,42 @@ async function runDropdownSmoke() {
     container.append(edge);
     edge.replaceChildren(...Array.from({ length: 100 }, (_, i) => new Option(`Device ${String(i).padStart(3, '0')} ${'long label '.repeat(7)}`, String(i))));
     edge.style.cssText = 'position:fixed;right:4px;bottom:4px;width:210px';
+    let reachedEnd = 0;
+    edge.addEventListener(SELECT_REACHED_END, () => { reachedEnd++; });
     open(edge);
     const bounds = popup().getBoundingClientRect();
     check(bounds.top >= 0 && bounds.left >= 0 && bounds.bottom <= innerHeight && bounds.right <= innerWidth, 'Long list stays within bottom/right viewport edges');
     check(bounds.bottom <= edge.getBoundingClientRect().top && popup().scrollHeight > popup().clientHeight, 'Bottom-edge list opens upward with internal scrolling');
+    popup().scrollTop = 40;
+    await wait();
+    check(reachedEnd === 0, 'Scrolling far from the end of a list announces nothing');
     key(edge, 'End');
     await wait();
     check(popup().scrollTop > 0 && active(edge).textContent.startsWith('Device 099'), 'Keyboard scroll keeps final option visible');
+    popup().scrollTop = popup().scrollHeight;
+    await wait();
+    check(reachedEnd > 0, 'Reaching the end of the list announces it, so a list loaded in pages brings its next one');
+    key(edge, 'Home');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    popup().scrollTop = popup().scrollHeight;
+    await wait();
+    const scrolledTo = popup().scrollTop;
+    edge.add(new Option('Device 100 loaded later', '100'));
+    await new Promise(resolve => setTimeout(resolve, 400));
+    check(popup().scrollTop >= scrolledTo, 'New options keep the list where it was scrolled, instead of jumping back to the active one');
+    edge.options[edge.options.length - 1].remove();
+    const pending = new Option('Loading older devices', '');
+    pending.disabled = true;
+    pending.dataset.loading = '3';
+    edge.add(pending);
+    await wait();
+    const loadingRow = rows().find(row => row.classList.contains('monky-select-loading'));
+    check(loadingRow?.querySelectorAll('.skeleton[aria-hidden="true"]').length === 3 &&
+      loadingRow.getAttribute('aria-label') === 'Loading older devices' && loadingRow.getAttribute('aria-busy') === 'true' &&
+      loadingRow.getAttribute('aria-disabled') === 'true', 'Options still loading shimmer like rows and are read as their label');
+    key(edge, 'End');
+    check(active(edge).textContent.startsWith('Device 099'), 'Keyboard navigation skips options still loading');
+    pending.remove();
     key(edge, 'Escape');
     edge.style.cssText = 'position:fixed;left:4px;top:4px;width:210px';
     open(edge);

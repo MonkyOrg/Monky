@@ -1,6 +1,7 @@
 import { app, powerMonitor, shell } from 'electron';
 import net from 'node:net';
 import { trayVoiceStatusSchema, type ServerProbeResult } from '@monky/shared';
+import { appVersion } from '../appVersion';
 import { setMainLanguage } from '../i18n';
 import { fetchLinkPreview } from '../linkPreview';
 import type { TaskbarCallControls } from '../taskbarCallControls';
@@ -62,7 +63,7 @@ function probeServer(host: unknown, port: number): Promise<ServerProbeResult> {
 export function registerAppIpc(registry: IpcRegistry, deps: AppIpcDeps): void {
   const { trayManager, taskbarCallControls, setMinimizeToTray } = deps;
   // App version (for update checks)
-  registry.handle('app:get-version', 'main', () => app.getVersion());
+  registry.handle('app:get-version', 'main', () => appVersion());
 
   // Accessibility tab: says whether its announcements can be heard right now.
   registry.handle('app:screen-reader-active', 'main', () => app.isAccessibilitySupportEnabled());
