@@ -600,6 +600,9 @@ export const ptBR = {
   'screenShare.chooseStopItem': 'Parar {name}',
   'screenShare.chooseSwitchItem': 'Trocar a fonte de {name}',
   'screenShare.stopAllScreens': 'Parar todas as telas',
+  'screenShare.chooseUnwatchTitle': 'Qual transmissão parar de assistir?',
+  'screenShare.chooseUnwatchItem': 'Parar de assistir {name}',
+  'screenShare.stopWatchingAll': 'Parar de assistir todas',
   'screenShare.withAudio': 'Com som',
   'screenShare.withoutAudio': 'Sem som',
 

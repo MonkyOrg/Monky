@@ -1,7 +1,105 @@
+import { appEvents } from '../../core/EventBus';
+import { sessionManager } from '../../core/SessionManager';
 import { webRtcManager } from '../../core/WebRtcManager';
 import { t } from '../../i18n';
+import { voiceStore } from '../../stores/voiceStore';
 import { html, type SafeHtml } from '../../utils/html';
-import { stageTileKey } from './stageTiles';
+import { screenShareChooser, type ScreenChoice } from '../ScreenShareChooser';
+import { screenShareIds, sidOf, stageTileKey } from './stageTiles';
+
+export interface WatchedScreen {
+  readonly sessionId: string;
+  readonly shareId: string;
+}
+
+export type WatchedScreenSelection = { readonly all: true } | WatchedScreen;
+
+/** A screen tile's label, numbered when the same person shares several so they stay tellable apart (#253). */
+export function screenShareLabel(shareIds: readonly string[], shareId: string): string {
+  const index = shareIds.indexOf(shareId);
+  return shareIds.length > 1 && index >= 0
+    ? t('stage.screenLabelNumbered', { index: String(index + 1) })
+    : t('stage.screenLabel');
+}
+
+function callSession() {
+  return voiceStore.voiceSessionKey ? sessionManager.get(voiceStore.voiceSessionKey) : undefined;
+}
+
+/** Other people's screens this call is watching, in the order the stage shows them. */
+export function watchedScreens(): WatchedScreen[] {
+  const channelId = voiceStore.currentVoiceChannelId;
+  const session = callSession();
+  if (!channelId || !session) return [];
+  return session.participants.getInVoiceChannel(channelId).flatMap(participant => {
+    if (session.serverStore.isMySession(participant.user.sessionId)) return [];
+    const sessionId = sidOf(participant);
+    return screenShareIds(participant)
+      .filter(shareId => voiceStore.isWatchingScreen(sessionId, shareId))
+      .map(shareId => ({ sessionId, shareId }));
+  });
+}
+
+function watchedScreenChoices(screens: readonly WatchedScreen[]): ScreenChoice[] {
+  const session = callSession();
+  if (!session) return [];
+  return screens.flatMap(({ sessionId, shareId }) => {
+    const participant = session.participants.get(sessionId);
+    if (!participant) return [];
+    const label = screenShareLabel(screenShareIds(participant), shareId);
+    const source = participant.voiceState?.nativeScreenShares?.find(share => share.shareId === shareId);
+    return [{
+      sessionId, shareId,
+      name: `${session.participants.displayName(participant)} · ${label}`,
+      audio: source?.audio === true,
+      stream: participant.remoteScreenStreams.get(shareId) ?? null,
+      icon: 'screen_share',
+    }];
+  });
+}
+
+/**
+ * A "stop watching" control. One broadcast stops at once; with several, the
+ * person picks one (or all) in the same dropdown that stops their own screens.
+ * A stop control must never be a no-op, so anything short of two listed
+ * broadcasts stops them all. Pressing it again with its dropdown open closes it.
+ */
+export function stopWatchingFrom(anchor: HTMLElement, stop: (selection: WatchedScreenSelection) => void): void {
+  if (screenShareChooser.isOpenFor(anchor)) {
+    screenShareChooser.close();
+    return;
+  }
+  const choices = watchedScreenChoices(watchedScreens());
+  if (choices.length < 2) {
+    stop({ all: true });
+    return;
+  }
+  void screenShareChooser.chooseFrom(anchor, {
+    purpose: 'stop',
+    title: t('screenShare.chooseUnwatchTitle'),
+    choices,
+    itemLabel: name => t('screenShare.chooseUnwatchItem', { name }),
+    actionIcon: 'visibility_off',
+    all: { label: t('screenShare.stopWatchingAll'), icon: 'visibility_off' },
+    watchStale: dismiss => [appEvents.on('voice.screen_watch_changed', dismiss)],
+  }).then(choice => {
+    if (choice === 'all') stop({ all: true });
+    else if (choice?.sessionId !== undefined) stop({ sessionId: choice.sessionId, shareId: choice.shareId });
+  });
+}
+
+/** The stage tiles a selection stops watching, so they can leave the focus together. */
+export function watchedTileKeys(selection: WatchedScreenSelection): string[] {
+  return ('all' in selection ? watchedScreens() : [selection])
+    .map(screen => stageTileKey.screen(screen.sessionId, screen.shareId));
+}
+
+export function stopWatchingScreens(selection: WatchedScreenSelection): void {
+  const screens = 'all' in selection
+    ? voiceStore.getScreenWatchers().flatMap(([sessionId, shareIds]) => shareIds.map(shareId => ({ sessionId, shareId })))
+    : [selection];
+  for (const { sessionId, shareId } of screens) webRtcManager.setRemoteScreenWatching(sessionId, shareId, false);
+}
 
 export function renderWatchOverlay(sessionId: string, shareId: string | undefined, name: string, mini: boolean): SafeHtml {
   const camera = shareId === undefined;
