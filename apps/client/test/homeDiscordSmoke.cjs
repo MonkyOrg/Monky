@@ -184,6 +184,7 @@ async function setupHomeDiscordSmoke() {
   ]);
   const { MessageType, PROTOCOL_VERSION } = shared;
   const payloadFor = port => {
+    const hosted = connection.createdServerOnPort(port);
     const user = {
       id: identity.clientId, sessionId: `${identity.clientId}:fixture-device-${port}`, clientId: identity.clientId,
       nickname: 'Fixture', status: 'ONLINE', joinedAt: 1,
@@ -192,7 +193,7 @@ async function setupHomeDiscordSmoke() {
       currentUser: user,
       voiceRestrictions: { serverMuted: false, serverDeafened: false },
       server: {
-        id: `server-${port}`, name: `Server ${port}`, createdAt: 1, maxUsers: 0, voiceMode: 'p2p',
+        id: hosted?.id ?? `server-${port}`, name: hosted?.name ?? `Server ${port}`, createdAt: 1, maxUsers: 0, voiceMode: 'p2p',
         channels: [
           { id: `text-${port}`, name: 'general', type: 'TEXT', position: 0, createdAt: 1 },
           { id: `voice-${port}`, name: 'Voice', type: 'VOICE', position: 1, createdAt: 2 },
