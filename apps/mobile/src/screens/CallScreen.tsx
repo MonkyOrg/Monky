@@ -4,6 +4,7 @@ import { RTCView } from 'react-native-webrtc';
 import { browserScreenRefusal, type ParticipantViewModel } from '@monky/client-core';
 import type { NativeScreenFailure, NativeScreenSource } from '@monky/shared';
 import type { MobileCall } from '../app/call/MobileCall';
+import { MAIN_UNDER_BASELINE } from '../app/call/screenWatches';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { reportError } from '../components/feedback';
@@ -49,7 +50,7 @@ function Tile({ name, speaking, muted, url, mirror }: {
 function screenFailureText(reason: NativeScreenFailure, source: NativeScreenSource): string {
   const failure = t(`screenShare.nativeFailure.${reason}`);
   if (reason !== 'unsupported') return failure;
-  switch (browserScreenRefusal(source.codec ?? 'h264')) {
+  switch (browserScreenRefusal(source.codec ?? 'h264', MAIN_UNDER_BASELINE)) {
     case 'unwatchable': return t('call.screenCannotWatch');
     case 'switch': return `${failure} ${t('call.screenCompatibleHint')}`;
     default: return failure;

@@ -1,9 +1,11 @@
+import { Platform } from 'react-native';
 import {
   MessageType, nativeScreenProducerSchema, nativeScreenSignalAckSchema, nativeScreenSignalSchema,
   type NativeScreenCall, type NativeScreenFailure, type NativeScreenRpcMethod, type NativeScreenSignalPayload,
   type NativeScreenSource, type ScreenShareQuality,
 } from '@monky/shared';
 import { BrowserScreenSubscription, browserScreenFailureReason, screenCallConfig, type CoreLogger } from '@monky/client-core';
+import { videoCodecs } from '../../platform/media';
 import type { MobileSession } from '../monky';
 
 /**
@@ -11,6 +13,12 @@ import type { MobileSession } from '../monky';
  * kinder to mobile data. A smaller screen is sent at its own size.
  */
 const PHONE_SCREEN_QUALITY: ScreenShareQuality = '720p60';
+
+/**
+ * Android's H.264 decoder (MediaCodec) plays Main under the Constrained Baseline receiver the phone's WebRTC
+ * lists (`h264MainAlias`), so the desktop's screens play there. The iPhone lists Constrained High, which covers Main.
+ */
+export const MAIN_UNDER_BASELINE = Platform.OS === 'android';
 
 export type ScreenWatchState =
   | { state: 'connecting' }
@@ -162,10 +170,15 @@ export class MobileScreenWatches {
     if (!config) return;
     const publisherSessionId = key.slice(0, key.indexOf('\n'));
     const { client } = this.session;
+    const details = {
+      shareId: source.shareId, codec: source.codec ?? 'h264', video: source.video, quality: PHONE_SCREEN_QUALITY, mode: config.mode,
+    };
+    this.log.info('VIDEO', 'Screen watch requested', { ...details, receiveCodecs: videoCodecs('receive') });
     const watch: Watch = {
       key, publisherSessionId, source, status: { state: 'connecting' }, tracks: [],
       subscription: new BrowserScreenSubscription({
         call: config, publisherSessionId, source, quality: PHONE_SCREEN_QUALITY, muted: this.muted,
+        mainUnderBaseline: MAIN_UNDER_BASELINE,
         send: signal => this.send(signal),
         rpc: async <T>(method: NativeScreenRpcMethod, payload: Record<string, unknown>): Promise<T> => {
           const response = await client.relayRequest<T>(method, payload);
@@ -185,18 +198,20 @@ export class MobileScreenWatches {
           const stream = new MediaStream([track]);
           watch.status = { state: 'playing', stream };
           watch.subscription.playing();
+          this.log.info('VIDEO', 'Screen watch playing', details);
           this.session.stores.participants.setRemoteScreenStream(publisherSessionId, source.shareId, stream);
           this.changed();
         },
         onCaptureMode: () => {},
         onUnavailable: reason => {
           if (this.watches.get(key) !== watch) return;
+          this.log.warn('VIDEO', 'Screen watch unavailable', { ...details, reason, receiveCodecs: videoCodecs('receive') });
           this.outcomes.set(key, { state: 'unavailable', reason });
           this.wanted.delete(key);
           this.retire(watch, false);
           this.changed();
         },
-        onError: error => this.log.warn('VIDEO', 'Screen watch failed', { error: error instanceof Error ? error.message : String(error) }),
+        onError: error => this.log.warn('VIDEO', 'Screen watch failed', { ...details, error: error instanceof Error ? error.message : String(error) }),
       }),
     };
     this.watches.set(key, watch);
@@ -218,7 +233,10 @@ export class MobileScreenWatches {
 
   private failed(watch: Watch, error: unknown): void {
     if (this.watches.get(watch.key) !== watch) return;
-    this.log.warn('VIDEO', 'Screen watch failed', { error: error instanceof Error ? error.message : String(error) });
+    this.log.warn('VIDEO', 'Screen watch failed', {
+      shareId: watch.source.shareId, codec: watch.source.codec ?? 'h264', error: error instanceof Error ? error.message : String(error),
+      receiveCodecs: videoCodecs('receive'),
+    });
     this.outcomes.set(watch.key, { state: 'unavailable', reason: browserScreenFailureReason(error) });
     this.wanted.delete(watch.key);
     this.retire(watch, true);

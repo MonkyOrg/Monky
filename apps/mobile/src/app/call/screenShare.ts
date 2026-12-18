@@ -7,7 +7,7 @@ import {
   WebScreenPublisher, browserScreenFormats, browserSourceProfile, screenCallConfig, type CoreLogger,
 } from '@monky/client-core';
 import { t } from '../../i18n';
-import { releaseTrack } from '../../platform/media';
+import { releaseTrack, videoCodecs } from '../../platform/media';
 import type { MobileSession } from '../monky';
 import { playCue } from '../sounds';
 
@@ -132,6 +132,9 @@ export class MobileScreenShare {
       shareId: crypto.randomUUID(), instanceId: crypto.randomUUID(), audio: false, codec: 'h264',
       video: browserSourceProfile(PHONE_SHARE_PROFILE, track.getSettings(), 'compatible', false),
     };
+    this.log.info('VIDEO', 'Screen share started', {
+      shareId: source.shareId, video: source.video, capture: track.getSettings(), mode: config.mode, sendCodecs: videoCodecs('send'),
+    });
     const share: Share = { track, source, capture: { video: track, audioTrack: null, ended: false }, publisher: null };
     this.share = share;
     // Android ends the capture itself when the person stops it from the system.

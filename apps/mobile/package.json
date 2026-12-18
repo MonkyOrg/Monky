@@ -10,7 +10,8 @@
     "android:debug": "node scripts/buildAndroid.cjs --debug",
     "ios": "node scripts/buildIos.cjs",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --noEmit && node --test test/*.test.cjs"
+    "test": "tsc --noEmit && node --test test/*.test.cjs",
+    "postinstall": "patch-package --error-on-fail"
   },
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",
@@ -57,6 +58,7 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
+    "patch-package": "8.0.1",
     "typescript": "~6.0.3"
   },
   "license": "GPL-3.0-or-later"

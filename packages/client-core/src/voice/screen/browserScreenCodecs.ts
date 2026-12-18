@@ -58,35 +58,55 @@ const h264Receiver = (codec: { mimeType: string; sdpFmtpLine?: string }, profile
   && profile.test(/(?:^|;)\s*profile-level-id=([0-9a-f]{6})(?:;|$)/i.exec(codec.sdpFmtpLine ?? '')?.[1] ?? '')
   && /(?:^|;)\s*packetization-mode=1(?:;|$)/.test(codec.sdpFmtpLine ?? '');
 
+/** The receiver a browser plays H.264 Main through when it lists no Main, by its `profile_idc` and `profile-iop`. */
+export type H264MainAlias = '640c' | '42e0';
+
 /**
- * Whether this browser plays H.264 Main through its Constrained High receiver. Safari, on the iPhone and iPad
- * included, lists Constrained High (`640c`) but not Main, although its hardware decoder plays Main. The Main
- * that screens send is real time, progressive and without B-frames (WebRTC, and the desktop's encoders with
- * frame reordering off), a stream Constrained High covers. Such a receiver negotiates the screen's Main
- * payloads under the Constrained High name and answers with the original profile (`aliasH264MainOffer`).
+ * Which receiver this browser plays H.264 Main through when it lists no Main; null when it receives Main as
+ * itself, or not at all.
+ *
+ * Safari, on the iPhone and iPad included, lists Constrained High (`640c`) but not Main, although its hardware
+ * decoder plays Main. The Main that screens send is real time, progressive and without B-frames (WebRTC, and
+ * the desktop's encoders with frame reordering off), a stream Constrained High covers.
+ *
+ * The phone's WebRTC (react-native-webrtc) decodes H.264 with Android's MediaCodec, which plays Main whatever
+ * the connection calls the stream (Android requires Main of every H.264 decoder), yet libwebrtc lists only
+ * Constrained Baseline 3.1 unless the decoder is named `OMX.qcom.` or `OMX.Exynos.`, which no phone with Codec2
+ * decoders is: every desktop screen was refused there. Its Constrained Baseline (`42e0`) receiver plays Main
+ * only where the platform says so (`mainUnderBaseline`): Firefox lists the same receiver and decodes no Main.
+ *
+ * Such a receiver negotiates the screen's Main payloads under the alias and answers with the original
+ * profile (`aliasH264MainOffer`).
  */
-export function browserAliasesH264Main(): boolean {
+export function h264MainAlias(mainUnderBaseline = false): H264MainAlias | null {
   const codecs = RTCRtpReceiver.getCapabilities('video')?.codecs ?? [];
-  return !codecs.some(codec => h264Receiver(codec, /^4d/i)) && codecs.some(codec => h264Receiver(codec, /^640c/i));
+  if (codecs.some(codec => h264Receiver(codec, /^4d/i))) return null;
+  if (codecs.some(codec => h264Receiver(codec, /^640c/i))) return '640c';
+  return mainUnderBaseline && codecs.some(codec => h264Receiver(codec, /^42e0/i)) ? '42e0' : null;
+}
+
+/** Whether this browser plays H.264 Main through another receiver it lists (`h264MainAlias`). */
+export function browserAliasesH264Main(mainUnderBaseline = false): boolean {
+  return h264MainAlias(mainUnderBaseline) !== null;
 }
 
 /** Whether this browser receives H.264 Main, what the desktop app and the web's better format send. */
-export function browserReceivesH264Main(): boolean {
+export function browserReceivesH264Main(mainUnderBaseline = false): boolean {
   return RTCRtpReceiver.getCapabilities('video')?.codecs.some(codec => h264Receiver(codec, /^4d/i))
-    || browserAliasesH264Main();
+    || browserAliasesH264Main(mainUnderBaseline);
 }
 
-/** The payload types renamed from H.264 Main to Constrained High, each with the Main `profile_idc` and `profile-iop` it had. */
+/** The payload types renamed from H.264 Main to its alias, each with the Main `profile_idc` and `profile-iop` it had. */
 export type H264MainAliases = ReadonlyMap<number, string>;
 
-/** A Main `profile-level-id` under the Constrained High name, at the same level; null when it is not Main. */
-export function aliasH264MainProfile(profileLevelId: unknown): string | null {
-  return typeof profileLevelId === 'string' && /^4d[0-9a-f]{4}$/i.test(profileLevelId) ? `640c${profileLevelId.slice(4)}` : null;
+/** A Main `profile-level-id` under the alias's name, at the same level; null when it is not Main. */
+export function aliasH264MainProfile(profileLevelId: unknown, alias: H264MainAlias = '640c'): string | null {
+  return typeof profileLevelId === 'string' && /^4d[0-9a-f]{4}$/i.test(profileLevelId) ? `${alias}${profileLevelId.slice(4)}` : null;
 }
 
-/** The Main `profile-level-id` back from its Constrained High alias, keeping the level the receiver chose. */
+/** The Main `profile-level-id` back from its alias, keeping the level the receiver chose. */
 export function restoreH264MainProfile(profileLevelId: unknown, main: string): string | null {
-  return typeof profileLevelId === 'string' && /^640c[0-9a-f]{2}$/i.test(profileLevelId)
+  return typeof profileLevelId === 'string' && /^(640c|42e0)[0-9a-f]{2}$/i.test(profileLevelId)
     ? `${main.slice(0, 4)}${profileLevelId.slice(4)}` : null;
 }
 
@@ -107,13 +127,13 @@ function rewriteH264Profiles(sdp: string, rewrite: (payload: number, profileLeve
   }).join('\r\n');
 }
 
-/** A screen offer whose H.264 Main payloads read as Constrained High, for a receiver that aliases Main. */
-export function aliasH264MainOffer(sdp: string): { sdp: string; aliases: H264MainAliases } {
+/** A screen offer whose H.264 Main payloads read as `alias`, for a receiver that aliases Main. */
+export function aliasH264MainOffer(sdp: string, alias: H264MainAlias = '640c'): { sdp: string; aliases: H264MainAliases } {
   const aliases = new Map<number, string>();
   const aliased = rewriteH264Profiles(sdp, (payload, profileLevelId) => {
-    const alias = aliasH264MainProfile(profileLevelId);
-    if (alias) aliases.set(payload, profileLevelId.slice(0, 4));
-    return alias;
+    const renamed = aliasH264MainProfile(profileLevelId, alias);
+    if (renamed) aliases.set(payload, profileLevelId.slice(0, 4));
+    return renamed;
   });
   return { sdp: aliased, aliases };
 }
@@ -158,8 +178,8 @@ export function browserReceivesScreenCodec(selected: ScreenCodec = 'h264'): bool
  * decode (Firefox facing H.264 Main or AV1), so it watches elsewhere or asks for the compatible
  * format; `switch`, another codec the publisher can change to the H.264 it receives; `null`, nothing codec-specific.
  */
-export function browserScreenRefusal(codec: ScreenCodec): 'unwatchable' | 'switch' | null {
-  const main = browserReceivesH264Main();
+export function browserScreenRefusal(codec: ScreenCodec, mainUnderBaseline = false): 'unwatchable' | 'switch' | null {
+  const main = browserReceivesH264Main(mainUnderBaseline);
   if (codec !== 'h264' && main) return 'switch';
   if (!main || !browserReceivesScreenCodec(codec)) return 'unwatchable';
   return null;
@@ -178,13 +198,14 @@ export interface ScreenDecodingQuery {
 export type ScreenDecodingProbe = (query: ScreenDecodingQuery) => Promise<boolean>;
 
 export async function supportsBrowserScreenCodec(
-  profile: Readonly<NativeScreenVideoProfile>, selected: ScreenCodec, decodes: ScreenDecodingProbe,
+  profile: Readonly<NativeScreenVideoProfile>, selected: ScreenCodec, decodes: ScreenDecodingProbe, mainUnderBaseline = false,
 ): Promise<boolean> {
   // For AV1 the advertised level is only a default: the decoder probe below decides.
   if (!browserReceivesScreenCodec(selected)) return false;
   // A browser without Main is probed with the profile it negotiates instead, at the same level.
   const h264 = getScreenH264ProfileLevelId(profile);
-  const profileLevelId = browserAliasesH264Main() ? `640c${h264.slice(4)}`
+  const alias = h264MainAlias(mainUnderBaseline);
+  const profileLevelId = alias ? `${alias}${h264.slice(4)}`
     : browserReceivesH264Main() ? h264 : `42e0${h264.slice(4)}`;
   return decodes({
     type: 'webrtc',
