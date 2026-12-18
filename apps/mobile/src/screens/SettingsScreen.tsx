@@ -4,16 +4,19 @@ import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
+import { formatBytes, secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
 import { exportDirectMessages, wipeDirectMessages } from '../app/directMessages';
 import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
+import { shareLogs } from '../app/sendLogs';
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
+import { SendLogsSheet } from '../components/SendLogsSheet';
 import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
 import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t, type TranslationKey } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { deleteIdentity, exportIdentity } from '../platform/identity';
+import { appLogs } from '../platform/log';
 import { colors, fontSize, fonts, spacing, translucent } from '../theme';
 
 /** What only the desktop app does, listed so it is found and its reason read, never hidden. */
@@ -36,6 +39,32 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   const [withHistory, setWithHistory] = useState(false);
   const identity = monky.identity.kind === 'ready' ? monky.identity.identity : null;
   const [autoConnect, setAutoConnect] = useState(monky.autoConnect);
+  const [logsEnabled, setLogsEnabled] = useState(appLogs.enabled);
+  const [logsUsed, setLogsUsed] = useState(() => appLogs.usedBytes());
+  const [sendingLogs, setSendingLogs] = useState(false);
+  const [sharingLogs, setSharingLogs] = useState(false);
+
+  const share = async () => {
+    if (sharingLogs) return;
+    setSharingLogs(true);
+    try {
+      await shareLogs();
+    } catch (error) {
+      reportError(error, t('settings.logsShareFailed'));
+    } finally {
+      setSharingLogs(false);
+    }
+  };
+
+  const clearLogs = () => {
+    try {
+      appLogs.clearOld();
+      setLogsUsed(appLogs.usedBytes());
+      reportSuccess(t('settings.logsClearSuccess'));
+    } catch (error) {
+      reportError(error, t('settings.logsClearFailed'));
+    }
+  };
 
   const exportCopy = async () => {
     const problem = secretPasswordMessage(password);
@@ -156,6 +185,26 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
             <Icon name="logout" color={colors.dangerText} />
           </Card>
         </Section>
+
+        <Section icon="bug-report" title={t('settings.logsSection')} description={t('settings.logsHint')}>
+          <Card title={t('settings.logsEnabled')} description={t('settings.logsEnabledHint')}>
+            <Toggle value={logsEnabled} label={t('settings.logsEnabled')} onChange={value => {
+              appLogs.setEnabled(value);
+              setLogsEnabled(value);
+            }} />
+          </Card>
+          <Card title={t('settings.logsSendToChannel')} description={t('settings.logsSendHint')} onPress={() => setSendingLogs(true)}>
+            <Icon name="send" />
+          </Card>
+          <Card title={t('settings.logsShare')} description={t('settings.logsShareHint')} onPress={() => void share()}>
+            <Icon name="ios-share" />
+          </Card>
+          <Card title={t('settings.logsCurrentSize')} description={formatBytes(logsUsed)} />
+          <Card title={t('settings.logsClear')} description={t('settings.logsClearHint')} onPress={clearLogs}>
+            <Icon name="delete-sweep" />
+          </Card>
+        </Section>
+        <SendLogsSheet visible={sendingLogs} onClose={() => setSendingLogs(false)} />
 
         <Section icon="desktop-windows" title={t('desktopOnly.title')} description={t('settings.desktopOnlyHint')}>
           {DESKTOP_ONLY.map(feature => (

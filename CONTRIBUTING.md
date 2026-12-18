@@ -284,6 +284,10 @@ Para testar a escolha de áudio ao adicionar um jogo, acrescente `--screen-audio
 o monitor passa a compartilhar também o som do computador com o espectador local,
 e o **QA_READY** confirma `ready.screenAudio: true`. Sem essa opção, as duas telas
 continuam sem som.
+O codec das telas segue a escolha automática do app; `--screen-codec=h264` (ou
+`av1`) escolhe outro nas configurações do **QA Host**, como alguém faria em
+Qualidade e compartilhamento, no encoder de hardware. Use `h264` para o que só
+acontece no H.264 Main, como um celular Android assistindo à tela do computador.
 
 `--sfu` (só com `connected`) sobe o servidor no modo de voz SFU: voz e telas
 passam pelo servidor, e não P2P. Use-o para o que só acontece no SFU, como a tela

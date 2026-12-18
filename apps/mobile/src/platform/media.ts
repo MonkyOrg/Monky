@@ -9,3 +9,15 @@ export function releaseTrack(track: MediaStreamTrack): void {
   const release: unknown = Reflect.get(track, 'release');
   if (typeof release === 'function') release.call(track);
 }
+
+/**
+ * The video codecs this phone's WebRTC lists for `direction`, as `H264 42e01f` or `VP8`: they come from the
+ * device's encoders and decoders and decide which screens it can share and watch, so the logs carry them.
+ */
+export function videoCodecs(direction: 'receive' | 'send'): string[] {
+  const capabilities = direction === 'receive' ? RTCRtpReceiver.getCapabilities('video') : RTCRtpSender.getCapabilities('video');
+  return (capabilities?.codecs ?? []).filter(codec => !/\/(rtx|red|ulpfec|flexfec)/i.test(codec.mimeType)).map(codec => {
+    const profile = /profile-level-id=([0-9a-f]{6})/i.exec(codec.sdpFmtpLine ?? '')?.[1];
+    return `${codec.mimeType.replace(/^video\//i, '')}${profile ? ` ${profile}` : ''}`;
+  });
+}

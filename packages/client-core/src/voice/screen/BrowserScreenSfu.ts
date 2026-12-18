@@ -6,8 +6,8 @@ import {
   type SfuProducersListPayload, type SfuRouterRtpCapabilitiesPayload, type SfuWebRtcTransportCreatedPayload,
 } from '@monky/shared';
 import {
-  BrowserScreenCodecError, aliasH264MainProfile, av1ReceiveLevel, browserAliasesH264Main, browserReceivesH264Main,
-  h264MaxReceiveLevel, restoreH264MainProfile, supportsBrowserAv1Level,
+  BrowserScreenCodecError, aliasH264MainProfile, av1ReceiveLevel, browserReceivesH264Main, h264MainAlias,
+  h264MaxReceiveLevel, restoreH264MainProfile, supportsBrowserAv1Level, type H264MainAlias,
 } from './browserScreenCodecs';
 
 export type BrowserScreenRpc = <T>(method: NativeScreenRpcMethod, payload: Record<string, unknown>) => Promise<T>;
@@ -24,6 +24,8 @@ export interface BrowserScreenSfuOptions {
   source: NativeScreenSource;
   profile: Readonly<NativeScreenVideoProfile>;
   muted: boolean;
+  /** This platform's H.264 decoder plays Main under its Constrained Baseline receiver (`h264MainAlias`). */
+  mainUnderBaseline?: boolean;
   rpc: BrowserScreenRpc;
   onTrack: (track: MediaStreamTrack, receiver?: RTCRtpReceiver) => void;
   onError: (error: unknown) => void;
@@ -34,8 +36,9 @@ export class BrowserScreenSfu {
   private readonly screenSessionId = crypto.randomUUID();
   private readonly producers = new Map<string, Producer>();
   private readonly serverConsumers = new Set<string>();
-  /** Router H.264 Main payload types this browser loaded as Constrained High, with their Main profile. */
+  /** Router H.264 Main payload types this browser loaded under its alias, with their Main profile. */
   private readonly mainAliases = new Map<number, string>();
+  private mainAlias: H264MainAlias | null = null;
   private transport: SfuTypes.Transport | null = null;
   private serverTransportId: string | null = null;
   private opening: Promise<void> | null = null;
@@ -66,15 +69,18 @@ export class BrowserScreenSfu {
     this.current();
     if (router.channelId !== call.channelId) throw new Error('Screen router capabilities belong to another channel.');
     const routerCapabilities = structuredClone(router.rtpCapabilities);
-    // A receiver that aliases Main matches the router's Main codecs under the Constrained High name it lists.
-    if (browserAliasesH264Main()) for (const codec of routerCapabilities.codecs ?? []) {
+    // A receiver that aliases Main matches the router's Main codecs under the name it lists.
+    const alias = this.mainAlias = h264MainAlias(this.options.mainUnderBaseline);
+    if (alias) for (const codec of routerCapabilities.codecs ?? []) {
       const profileLevelId = codec.parameters?.['profile-level-id'];
-      const alias = codec.mimeType.toLowerCase() === 'video/h264' ? aliasH264MainProfile(profileLevelId) : null;
-      if (!alias || typeof profileLevelId !== 'string') continue;
+      const renamed = codec.mimeType.toLowerCase() === 'video/h264' ? aliasH264MainProfile(profileLevelId, alias) : null;
+      if (!renamed || typeof profileLevelId !== 'string') continue;
       this.mainAliases.set(codec.preferredPayloadType, profileLevelId.slice(0, 4));
-      codec.parameters = { ...codec.parameters, 'profile-level-id': alias };
+      codec.parameters = { ...codec.parameters, 'profile-level-id': renamed };
     }
-    await this.device.load({ routerRtpCapabilities: routerCapabilities, preferLocalCodecsOrder: true });
+    // Matched in the device's order, one local codec takes one router codec. Under Constrained Baseline the
+    // phone's only H.264 receiver must take both the router's own Constrained Baseline and the renamed Main.
+    await this.device.load({ routerRtpCapabilities: routerCapabilities, preferLocalCodecsOrder: alias !== '42e0' });
     this.current();
     const created = await rpc<TransportResponse>(MessageType.SFU_CREATE_WEBRTC_TRANSPORT, {
       channelId: call.channelId, direction: 'recv', purpose: 'screen', screenSessionId: this.screenSessionId,
@@ -189,7 +195,7 @@ export class BrowserScreenSfu {
     // A screen nobody here can decode is refused when consuming: by the server (no common profile) or by
     // the browser's own description. Without an H.264 Main receiver that is the codec, not the network;
     // only a retirement (AbortError) stays what it is.
-    const codecRefusal = (error: unknown): unknown => producer.kind === 'video' && !browserReceivesH264Main()
+    const codecRefusal = (error: unknown): unknown => producer.kind === 'video' && !browserReceivesH264Main(this.options.mainUnderBaseline)
       && !(error instanceof Error && error.name === 'AbortError')
       ? new BrowserScreenCodecError(`This browser cannot consume the ${selectedMime} screen: ${String(error)}`) : error;
     const consumed = await rpc<ConsumerResponse | SfuProducerClosedPayload>(MessageType.SFU_CONSUME, {
@@ -226,7 +232,8 @@ export class BrowserScreenSfu {
       throw new BrowserScreenCodecError('The SFU AV1 consumer level is insufficient for the selected screen profile.');
     // The server consumes Main; this browser receives it under the alias it loaded.
     for (const codec of consumed.rtpParameters.codecs ?? []) {
-      const alias = this.mainAliases.has(codec.payloadType) ? aliasH264MainProfile(codec.parameters?.['profile-level-id']) : null;
+      const alias = this.mainAlias && this.mainAliases.has(codec.payloadType)
+        ? aliasH264MainProfile(codec.parameters?.['profile-level-id'], this.mainAlias) : null;
       if (alias) codec.parameters = { ...codec.parameters, 'profile-level-id': alias };
     }
     const consumer = await transport.consume({

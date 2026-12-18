@@ -15,7 +15,7 @@ export const scenarios = ['connected', 'empty-forum', 'server-settings', 'voice'
 const unauthenticatedScenarios = ['home', 'login', 'updates'];
 
 export function parseQaArguments(args) {
-  const result = { scenario: 'connected', smoke: false, realMedia: false, twoClients: false, inVoice: false, sfu: false, withFiles: false, watching: false, screenAudio: false, bot: null, botRoot: null };
+  const result = { scenario: 'connected', smoke: false, realMedia: false, twoClients: false, inVoice: false, sfu: false, withFiles: false, watching: false, screenAudio: false, screenCodec: null, bot: null, botRoot: null };
   let selected = false;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
@@ -27,6 +27,11 @@ export function parseQaArguments(args) {
     else if (argument === '--with-files') result.withFiles = true;
     else if (argument === '--watching') result.watching = true;
     else if (argument === '--screen-audio') result.screenAudio = true;
+    else if (argument.startsWith('--screen-codec=')) {
+      const codec = argument.slice('--screen-codec='.length);
+      if (codec !== 'h264' && codec !== 'av1') throw new Error('--screen-codec takes h264 or av1.');
+      result.screenCodec = codec;
+    }
     else if (argument === '--bot=fixture') {
       if (result.bot) throw new Error('Choose one explicit bot source.');
       result.bot = 'sdk-fixture';
@@ -47,6 +52,7 @@ export function parseQaArguments(args) {
   if (result.inVoice && result.scenario !== 'connected') throw new Error('--in-voice requires the connected scenario; voice scenarios already join.');
   if (result.watching && !(result.twoClients && result.inVoice)) throw new Error('--watching requires --two-clients --in-voice: the host shares two screens to the member in the call.');
   if (result.screenAudio && !result.watching) throw new Error('--screen-audio requires --watching and explicitly shares computer audio to the local QA member.');
+  if (result.screenCodec && !result.watching) throw new Error('--screen-codec requires --watching: it chooses the codec of the host\'s prepared screens.');
   // The voice scenarios' SDK fixture is a P2P peer.
   if (result.sfu && result.scenario !== 'connected') throw new Error('--sfu requires the connected scenario.');
   if (result.withFiles && result.scenario !== 'connected') throw new Error('--with-files requires the connected scenario.');
@@ -232,6 +238,7 @@ export async function runQa(options, hooks = {}) {
       ...(options.inVoice ? { joinVoice: true } : {}),
       ...(options.watching ? { screens: 'share' } : {}),
       ...(options.screenAudio ? { screenAudio: true } : {}),
+      ...(options.screenCodec ? { screenCodec: options.screenCodec } : {}),
       server: { host: '127.0.0.1', port: serverReady.port, name: serverReady.name, password },
       ...(botReady ? { bot: botReady } : {}),
       ...(hostedPort ? { hostedPort } : {}),
@@ -281,7 +288,7 @@ export async function runQa(options, hooks = {}) {
       const memberProfile = path.join(memberRoot, 'client');
       await createProfile(memberProfile);
       const memberConfig = developmentQaConfigSchema.parse({
-        ...config, runId: memberRunId, role: 'member', nickname: 'QA Espectador', screenAudio: false,
+        ...config, runId: memberRunId, role: 'member', nickname: 'QA Espectador', screenAudio: false, screenCodec: undefined,
         ...(options.watching ? { screens: 'watch' } : {}),
       });
       const memberFile = path.join(memberRoot, 'launch.json');
@@ -354,6 +361,7 @@ export async function runQa(options, hooks = {}) {
         (options.inVoice ? ' Every QA client is in the first voice channel, microphone muted, with an emoji and QA STATUS tag. The member focuses its own card, leaving the host in the thumbnail strip.' : '') +
         (options.watching ? ' QA Host shares two screens (its monitor and its own window) and QA Espectador watches both from the stage.' : '') +
         (options.screenAudio ? ' The monitor also shares computer audio, ready to test handing sound over to a game.' : '') +
+        (options.screenCodec ? ` The host's screens go out in ${options.screenCodec === 'h264' ? 'H.264' : 'AV1'}, chosen in its settings.` : '') +
         (options.sfu ? ' Voice and screens go through the server SFU.' : '') +
         (options.withFiles ? ' 17 chat files in qa-chat (images, PDF, .exe and a 400 MB backup downloaded at 20 MB/s), storage 93% full with the next files to be removed marked.' : ''),
       mediaDevices: options.realMedia ? 'real' : 'synthetic', windowVisible, ready, stats, reports, clients };
@@ -387,7 +395,7 @@ export async function runQa(options, hooks = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   if (process.argv.includes('--help')) {
-    console.log('Usage: npm run qa -- [scenario] [--two-clients] [--in-voice] [--watching] [--screen-audio] [--sfu] [--with-files] [--bot=fixture | --bot-root <absolute MonkyBot checkout>] [--smoke | --real-media]\n');
+    console.log('Usage: npm run qa -- [scenario] [--two-clients] [--in-voice] [--watching] [--screen-audio] [--screen-codec=h264|av1] [--sfu] [--with-files] [--bot=fixture | --bot-root <absolute MonkyBot checkout>] [--smoke | --real-media]\n');
     for (const scenario of scenarios) console.log(`${scenario}: ${scenarioPreparation[scenario]}`);
     console.log('\nFresh isolated data is removed on shutdown. Ctrl+C closes owned processes. Normal npm start is unchanged.');
     console.log('--real-media explicitly enables physical camera/microphone devices for interactive evaluation. Default and smoke use synthetic capture.');
@@ -397,6 +405,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log('--with-files posts 17 files in qa-chat (one of 400 MB, downloaded at 20 MB/s to watch its progress) and fills the storage to 93%, so the server files list marks the next ones to be removed.');
     console.log('--watching (with --two-clients --in-voice) has QA Host share two screens and QA Espectador watch both from the stage.');
     console.log('--screen-audio (with --watching) explicitly shares computer audio from the monitor to the local QA member.');
+    console.log('--screen-codec=h264|av1 (with --watching) chooses the codec of the host\'s screens in its settings, instead of the automatic choice.');
   } else {
     runQa(parseQaArguments(process.argv.slice(2)), { log: console.log })
       .catch(error => { console.error(error); process.exitCode = 1; });

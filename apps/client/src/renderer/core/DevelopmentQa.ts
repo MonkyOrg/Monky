@@ -407,6 +407,12 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       }
     }
     if (config.screens === 'share') {
+      if (config.screenCodec) {
+        // As choosing it in Settings → Quality and sharing: this codec, on the hardware encoder.
+        settingsStore.screenEncodingStrategy = 'manual';
+        settingsStore.preferredScreenCodec = config.screenCodec;
+        settingsStore.save();
+      }
       report.screens = await sharePreparedScreens(owner.signal, config.screenAudio === true);
       report.screenAudio = voiceStore.screenAudioShareIds.length > 0;
     }

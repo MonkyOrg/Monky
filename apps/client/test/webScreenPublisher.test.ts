@@ -6,7 +6,7 @@ import { screenShareIdSchema,
 } from '@monky/shared';
 import {
   aliasH264MainOffer, browserAliasesH264Main, browserReceivesH264Main, browserReceivesScreenCodec, browserScreenRefusal,
-  browserScreenFormats, browserScreenProfile, browserSourceProfile, encoderScaleDown, h264Level31Profile, isScreenCodec,
+  browserScreenFormats, browserScreenProfile, browserSourceProfile, encoderScaleDown, h264Level31Profile, h264MainAlias, isScreenCodec,
   renditionConstraints, restoreH264MainAnswer, sameMediaBinding, screenSenderCodecs, sentMediaBinding, sfuScreenProfileLevelId,
   withScreenStreamId, withoutVideoOrientation, SCREEN_P2P_LIMITS, ScreenP2pPublisherPeer,
   type ScreenIceCandidate, type ScreenMediaBinding, type ScreenMediaKind, type ScreenPeerPort,
@@ -527,6 +527,22 @@ test('Safari watches H.264 Main screens through its Constrained High receiver, n
   });
   for (const codecs of [CHROMIUM_VIDEO_CODECS, FIREFOX_VIDEO_CODECS, NO_H264_VIDEO_CODECS])
     inBrowser(t, codecs, () => assert.equal(browserAliasesH264Main(), false));
+});
+
+test('the phone watches H.264 Main screens through its Constrained Baseline receiver, as only its platform can say', (t: TestContext) => {
+  // react-native-webrtc on an Android phone whose decoder is not named OMX.qcom./OMX.Exynos.: Constrained Baseline only.
+  const phone = [
+    { mimeType: 'video/H264', sdpFmtpLine: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f' },
+    { mimeType: 'video/VP8' },
+    { mimeType: 'video/AV1', sdpFmtpLine: 'profile=0' },
+  ];
+  inBrowser(t, phone, () => {
+    assert.equal(h264MainAlias(true), '42e0');
+    assert.equal(browserScreenRefusal('h264', true), null, 'The desktop\'s screens play there.');
+    assert.equal(browserScreenRefusal('h264'), 'unwatchable', 'Firefox lists the same receiver and decodes no Main.');
+  });
+  inBrowser(t, SAFARI_VIDEO_CODECS, () => assert.equal(h264MainAlias(true), '640c', 'Constrained High covers Main first.'));
+  inBrowser(t, CHROMIUM_VIDEO_CODECS, () => assert.equal(h264MainAlias(true), null, 'Main is received as itself.'));
 });
 
 test('an aliased H.264 Main offer is answered back under the profile each payload had', () => {

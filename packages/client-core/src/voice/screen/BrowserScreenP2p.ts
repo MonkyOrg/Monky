@@ -3,7 +3,7 @@ import {
   type NativeScreenVideoProfile,
 } from '@monky/shared';
 import {
-  aliasH264MainOffer, assertBrowserScreenCodec, browserAliasesH264Main, restoreH264MainAnswer, withBrowserScreenReceiveParameters,
+  aliasH264MainOffer, assertBrowserScreenCodec, h264MainAlias, restoreH264MainAnswer, withBrowserScreenReceiveParameters,
   type H264MainAliases,
 } from './browserScreenCodecs';
 import { sentMediaBinding } from './screenSdp';
@@ -24,6 +24,8 @@ export interface BrowserScreenP2pOptions {
   subscriptionId: string;
   generation: number;
   muted: boolean;
+  /** This platform's H.264 decoder plays Main under its Constrained Baseline receiver (`h264MainAlias`). */
+  mainUnderBaseline?: boolean;
   send: (control: NativeScreenP2pControl) => Promise<void>;
   onTrack: (track: MediaStreamTrack, receiver: RTCRtpReceiver) => void;
   onError: (error: unknown) => void;
@@ -179,8 +181,9 @@ export class BrowserScreenP2p {
           throw new Error('The screen offer does not match its granted turn.');
         this.turn.phase = 'answering';
         const codec = this.options.source.codec ?? 'h264';
-        const offer: { sdp: string; aliases: H264MainAliases } = browserAliasesH264Main()
-          ? aliasH264MainOffer(control.sdp) : { sdp: control.sdp, aliases: new Map<number, string>() };
+        const alias = h264MainAlias(this.options.mainUnderBaseline);
+        const offer: { sdp: string; aliases: H264MainAliases } = alias
+          ? aliasH264MainOffer(control.sdp, alias) : { sdp: control.sdp, aliases: new Map<number, string>() };
         await this.peer.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
         this.current();
         this.remoteDescriptionTurn = control.turn;

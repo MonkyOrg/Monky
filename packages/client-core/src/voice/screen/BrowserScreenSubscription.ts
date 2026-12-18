@@ -19,6 +19,8 @@ export interface BrowserScreenSubscriptionOptions {
   rpc: BrowserScreenRpc;
   /** Whether this platform decodes the screen's video; asked before Watch. */
   decodes: ScreenDecodingProbe;
+  /** This platform's H.264 decoder plays Main under its Constrained Baseline receiver (`h264MainAlias`): the phone's. */
+  mainUnderBaseline?: boolean;
   onTrack: (track: MediaStreamTrack, receiver?: RTCRtpReceiver) => void;
   onCaptureMode: (mode: NativeScreenCaptureMode) => void;
   onUnavailable: (reason: NativeScreenFailure) => void;
@@ -77,7 +79,8 @@ export class BrowserScreenSubscription {
         if (report.type === 'candidate-pair' && report.state === 'succeeded' && report.bytesReceived > 0) connected = true;
       });
     } catch { /* The stats only refine the reason. */ }
-    const dropped = connected && videoPackets === 0 && browserScreenRefusal(this.options.source.codec ?? 'h264') === 'unwatchable';
+    const dropped = connected && videoPackets === 0
+      && browserScreenRefusal(this.options.source.codec ?? 'h264', this.options.mainUnderBaseline) === 'unwatchable';
     this.fail(undecoded || dropped ? new BrowserScreenCodecError(`${message} ${undecoded
       ? 'Its video arrived, but this browser decoded none of it.' : 'The connection works, but this browser kept none of its video.'}`)
       : new Error(message));
@@ -94,7 +97,7 @@ export class BrowserScreenSubscription {
       try {
         supported = await Promise.race([
           supportsBrowserScreenCodec(getScreenShareProfile(this.options.source.video, this.options.quality, this.options.source.codec),
-            this.options.source.codec ?? 'h264', this.options.decodes), cancelled,
+            this.options.source.codec ?? 'h264', this.options.decodes, this.options.mainUnderBaseline), cancelled,
         ]);
       } finally { this.cancelDiscovery = null; }
       if (!supported) {
@@ -140,14 +143,15 @@ export class BrowserScreenSubscription {
         this.p2p = new BrowserScreenP2p({
           call, publisherSessionId, source, profile: getScreenShareProfile(source.video, this.options.quality, source.codec),
           subscriptionId: this.subscriptionId,
-          generation: signal.generation, muted: this.muted,
+          generation: signal.generation, muted: this.muted, mainUnderBaseline: this.options.mainUnderBaseline,
           send: control => this.options.send(this.envelope({ action: 'control', control })),
           onTrack: this.options.onTrack, onError: error => this.fail(error),
         });
       } else {
         this.sfu = new BrowserScreenSfu({
           call, publisherSessionId, source, profile: getScreenShareProfile(source.video, this.options.quality, source.codec),
-          muted: this.muted, rpc: this.options.rpc, onTrack: this.options.onTrack, onError: error => this.fail(error),
+          muted: this.muted, mainUnderBaseline: this.options.mainUnderBaseline,
+          rpc: this.options.rpc, onTrack: this.options.onTrack, onError: error => this.fail(error),
         });
         const sfu = this.sfu;
         this.opening = (async () => {
