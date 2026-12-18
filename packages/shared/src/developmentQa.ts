@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { botPermissionsSchema } from './botPermissions.js';
+import { screenCodecSchema } from './screenSharing.js';
 
 export const DEVELOPMENT_QA_SCENARIOS = ['connected', 'empty-forum', 'server-settings', 'voice', 'voice-receive', 'music', 'home', 'login', 'bot-install', 'tool-consent', 'updates'] as const;
 export type DevelopmentQaScenario = typeof DEVELOPMENT_QA_SCENARIOS[number];
@@ -24,6 +25,8 @@ export const developmentQaConfigSchema = z.object({
   screens: z.enum(['share', 'watch']).optional(),
   /** Opts the owner's prepared monitor into sharing computer audio. */
   screenAudio: z.boolean().optional(),
+  /** The codec the owner's prepared screens go out in, chosen in its settings as a person would; absent keeps the automatic choice. */
+  screenCodec: screenCodecSchema.optional(),
   nickname: z.string().min(2).max(32),
   server: z.object({
     host: z.literal('127.0.0.1'),
@@ -49,6 +52,9 @@ export const developmentQaConfigSchema = z.object({
   }
   if (value.screenAudio && value.screens !== 'share') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Prepared computer audio requires the owner sharing screens.' });
+  }
+  if (value.screenCodec && value.screens !== 'share') {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'A prepared screen codec requires the owner sharing screens.' });
   }
   if (value.smoke && value.realMedia) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Real capture devices require interactive QA; smoke must remain synthetic.' });

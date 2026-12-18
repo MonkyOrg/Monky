@@ -46,6 +46,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments([]).watching, false);
   assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--screen-audio']).screenAudio, true);
   assert.equal(parseQaArguments([]).screenAudio, false);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--screen-codec=h264']).screenCodec, 'h264');
+  assert.equal(parseQaArguments([]).screenCodec, null);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -63,6 +65,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
     ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
     ['--screen-audio'], ['--two-clients', '--in-voice', '--screen-audio'],
+    ['--two-clients', '--in-voice', '--screen-codec=h264'], ['--two-clients', '--in-voice', '--watching', '--screen-codec=vp8'],
     ['updates', '--bot=fixture'], ['updates', '--two-clients'], ['updates', '--in-voice'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
@@ -73,6 +76,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', screenAudio: true }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', screenCodec: 'h264' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch' }).success, true);
   for (const config of [
     { ...valid, server: { ...valid.server, host: '0.0.0.0' } },
@@ -94,6 +98,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, role: 'member', joinVoice: true, screens: 'share' },
     { ...valid, screenAudio: true },
     { ...valid, role: 'member', joinVoice: true, screens: 'watch', screenAudio: true },
+    { ...valid, role: 'member', joinVoice: true, screens: 'watch', screenCodec: 'h264' },
     { ...valid, scenario: 'updates' },
     { ...valid, hostedPort: 50_000 },
   ]) assert.equal(shared.developmentQaConfigSchema.safeParse(config).success, false);

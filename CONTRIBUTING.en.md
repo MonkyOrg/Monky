@@ -285,6 +285,10 @@ monitor and Monky's own window, never bringing another application forward.
 To test the audio choice when adding a game, append `--screen-audio`: the monitor
 also shares computer audio with the local spectator, and **QA_READY** confirms
 `ready.screenAudio: true`. Without this option, both screens remain silent.
+The screens' codec follows the app's automatic choice; `--screen-codec=h264` (or
+`av1`) picks another one in **QA Host**'s settings, as someone would in Quality
+and sharing, on the hardware encoder. Use `h264` for what only happens with
+H.264 Main, such as an Android phone watching the desktop's screen.
 
 `--sfu` (only with `connected`) starts the server in SFU voice mode: voice and
 screens go through the server instead of P2P. Use it for what only happens on
