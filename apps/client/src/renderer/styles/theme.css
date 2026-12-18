@@ -1950,23 +1950,49 @@
   transition: width 0.2s ease;
 }
 
-.dm-typing {
-  min-height: 20px;
-  padding: 0 20px 2px;
-  font-size: 12px;
-  font-style: italic;
-  color: var(--text-muted);
-}
-
-.channel-typing {
-  flex: 0 1 20px;
+.typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 28px;
   min-height: 0;
-  padding: 0 20px;
+  padding: 2px 0;
   font-size: 12px;
   color: var(--text-muted);
   overflow: hidden;
+}
+
+.typing-indicator-label {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.typing-indicator-dots {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  height: 16px;
+}
+
+.typing-indicator-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  animation: typing-dot-wave calc(var(--motion-panel-duration) * 6) ease-in-out infinite;
+}
+
+.typing-indicator-dot:nth-child(2) { animation-delay: 150ms; }
+.typing-indicator-dot:nth-child(3) { animation-delay: 300ms; }
+.typing-indicator[data-typing-still] .typing-indicator-dot { animation: none; }
+
+@keyframes typing-dot-wave {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-3px); opacity: 1; }
 }
 
 .dm-banner {
@@ -9576,21 +9602,25 @@
   cursor: pointer;
 }
 
-.stage-viewers-avatars {
-  display: flex;
+.avatar-stack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
 }
 
-.stage-viewers-avatars img {
+.avatar-stack-pictures { display: flex; }
+
+.avatar-stack-pictures img {
   width: 22px;
   height: 22px;
   border: 2px solid var(--border-color);
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   object-fit: cover;
 }
 
-.stage-viewers-avatars img + img { margin-left: -7px; }
-.stage-viewers-more { flex-shrink: 0; font-weight: 600; }
+.avatar-stack-pictures img + img { margin-left: -7px; }
+.avatar-stack-more { flex-shrink: 0; font-weight: 600; }
 .stage-viewers-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .stage-viewers-popup {

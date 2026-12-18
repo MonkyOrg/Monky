@@ -11,7 +11,7 @@ import { appEvents } from './EventBus';
 import { networkClient, type ConnectionStatus } from './NetworkClient';
 import { isForegroundEvent } from './sessionRouting';
 import { soundEffects } from './SoundEffects';
-import { chatMessageNotice, mentionsMember } from '@monky/client-core';
+import { bindChannelTypingEvents, chatMessageNotice, mentionsMember } from '@monky/client-core';
 import { announceChatMessage } from './screenReaderAnnouncements';
 import { chatStore } from '../stores/chatStore';
 import { serverStore } from '../stores/serverStore';
@@ -29,6 +29,7 @@ export interface ChatEventsHost {
  */
 export function bindChatEvents(host: ChatEventsHost): () => void {
   const unbind = [
+    bindChannelTypingEvents(appEvents, { server: serverStore, chat: chatStore }),
     appEvents.on('network.status', (status: ConnectionStatus) => {
       if (status === 'CONNECTED') return;
       chatStore.finishAllInvocations('caller_disconnected');

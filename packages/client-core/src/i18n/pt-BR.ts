@@ -7,10 +7,10 @@ import { serverFilesPtBR } from './serverFiles';
 
 /** Texts the client core shows: every Monky client spreads them into its own catalog. */
 export const coreTextsPtBR = {
-  'chat.typingOne': '{name} está digitando…',
-  'chat.typingTwo': '{first} e {second} estão digitando…',
-  'chat.typingThree': '{first}, {second} e mais uma pessoa estão digitando…',
-  'chat.typingMany': '{first}, {second} e mais {count} pessoas estão digitando…',
+  'chat.typingOne': '{name} está escrevendo uma mensagem',
+  'chat.typingTwo': '{first} e {second} estão escrevendo uma mensagem',
+  'chat.typingThree': '{first}, {second} e mais uma pessoa estão escrevendo uma mensagem',
+  'chat.typingMany': '{first}, {second} e mais {count} pessoas estão escrevendo uma mensagem',
   ...communityPtBR,
   ...messageSearchPtBR,
   ...accessibilityPtBR,

@@ -741,7 +741,6 @@ export const en: TranslationMap = {
   'dm.blockedBanner': 'You blocked {nickname}. Unblock to chat.',
   'dm.readOnly': 'You are no longer friends. This conversation is read-only.',
   'dm.offlineHint': '{nickname} is not on any shared server right now. Messages will be delivered when you meet on a server.',
-  'dm.typing': '{nickname} is typing…',
   'dm.loadOlder': 'Load earlier messages',
   'dm.conversationStart': 'This is the beginning of your conversation with {nickname}.',
   'dm.conversationStartDesc': 'Messages are saved only on your two computers.',

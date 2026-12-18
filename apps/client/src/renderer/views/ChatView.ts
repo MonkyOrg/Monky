@@ -134,7 +134,7 @@ export class ChatView implements ChatContext {
         <div id="chat-messages-feed" class="chat-messages-feed"></div>
         <button type="button" id="chat-return-latest" class="btn btn-secondary" hidden>${t('chat.returnLatest')}</button>
 
-        <div class="channel-typing" data-channel-typing role="status" aria-live="polite" aria-atomic="true" ${readDenied ? 'hidden' : ''}></div>
+        <div class="channel-typing" data-channel-typing role="status" aria-live="polite" aria-atomic="true" hidden></div>
         <div class="chat-input-container" ${readDenied ? 'hidden' : ''}>
           ${renderChatEditComposer()}
           <div id="mention-dropup" class="mention-dropup" style="display: none;"></div>

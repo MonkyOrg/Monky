@@ -73,7 +73,7 @@ export function isolatedEnvironment(root, extra = {}, { useSystemKeychain = fals
 }
 
 export const scenarioPreparation = {
-  connected: 'Fresh identity, authenticated owner, 100 QA respondents, custom roles held by QA Ana and QA Bruno, seeded chat, and identified plus anonymous all-field QA forms with 100 varied responses each; no local consent, and voice only with --in-voice.',
+  connected: 'Fresh identity, authenticated owner, 100 QA respondents, custom roles held by QA Ana and QA Bruno, 60 sample chat messages for scrolling, and identified plus anonymous all-field QA forms with 100 varied responses each; no local consent, and voice only with --in-voice.',
   'empty-forum': 'Empty forum and chat, 20 members including the authenticated owner, 10 roles including built-in roles, and events enabled; no threads, messages or forms are seeded.',
   'server-settings': 'Connected owner and real General settings; no setting is edited for the test.',
   voice: 'Connected owner, muted synthetic input and real P2P SDK peer. The SDK fixture is not production music.',
@@ -190,6 +190,8 @@ export async function runQa(options, hooks = {}) {
       if (seeded.members !== 3) throw new Error('Connected QA member fixtures were not prepared.');
       const roles = await startup(server.call('qa-seed-roles'));
       if (roles.roles < 2) throw new Error('Connected QA custom roles were not prepared.');
+      const history = await startup(server.call('qa-seed-chat-history'));
+      if (history.messages !== 60) throw new Error('Connected QA scrollable chat history was not prepared.');
       if (!options.smoke) {
         const forum = await startup(server.call('qa-seed-forum', { count: 200 }));
         if (!forum.id || forum.threads !== 200) throw new Error('Connected QA forum fixture was not prepared.');
@@ -342,7 +344,7 @@ export async function runQa(options, hooks = {}) {
         ? `${scenarioPreparation[options.scenario].replace('synthetic input', 'real input')} Real capture devices enabled explicitly; camera starts only on user action.`
         : scenarioPreparation[options.scenario]) +
         (options.scenario === 'connected' && !options.smoke
-          ? ' Example forum opened with 200 seeded threads for lazy-loading checks.'
+          ? ' Example forum available with 200 seeded threads for lazy-loading checks.'
           : '') +
         (options.inVoice ? ' Every QA client is in the first voice channel, microphone muted, with an emoji and QA STATUS tag. The member focuses its own card, leaving the host in the thumbnail strip.' : '') +
         (options.watching ? ' QA Host shares two screens (its monitor and its own window) and QA Espectador watches both from the stage.' : '') +
