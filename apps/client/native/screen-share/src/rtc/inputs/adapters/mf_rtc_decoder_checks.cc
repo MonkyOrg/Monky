@@ -261,7 +261,7 @@ Bytes ParserPacket(bool main_profile = false) {
                                0, 0, 0, 1, 0x65, 0xbc});
   return packet;
 }
-enum class Packet { Full, Delta, IdrWithoutSps, MainProfile, Malformed };
+enum class Packet { Full, Delta, IdrWithoutSps, MainProfile, Malformed, PlainBaseline, LowLevel };
 enum class Storage { Normal, Missing, NullData, Empty, Oversized, Truncated };
 enum class TicketPath { None, Queued, NotQueued };
 
@@ -285,6 +285,9 @@ Bytes PacketBytes(const Input& input) {
     case Packet::Delta: bytes = {0, 0, 0, 1, 0x41, 0xf0}; break;
     case Packet::IdrWithoutSps: bytes = {0, 0, 0, 1, 0x65, 0xbc}; break;
     case Packet::Malformed: bytes = ParserPacket(); bytes[0] = 1; break;
+    // Android's MediaCodec Baseline, as the phone app shares its screen: constraint_set1 clear, or Level 3.0.
+    case Packet::PlainBaseline: bytes = ParserPacket(); bytes[6] = 0x80; break;
+    case Packet::LowLevel: bytes = ParserPacket(); bytes[7] = 30; break;
   }
   if (input.padded_size) {
     // Annex B filler exercises the byte cap only; it is not decodable media.
@@ -696,6 +699,23 @@ void RunSubmitBranches(Check check, const webrtc::Environment& env) {
                    "A real initial IDR without SPS was not counted solely as InitialSps");
     fixture.Error("ERR_RTC_INITIAL_SPS");
     fixture.Finish();
+  }
+  for (const auto packet : {Packet::PlainBaseline, Packet::LowLevel}) {
+    Fixture fixture(check, env);
+    fixture.Submit({.packet = packet}, Outcome::Queued, WEBRTC_VIDEO_CODEC_OK,
+                   "A phone's Baseline SPS was refused instead of declared Constrained Baseline at Level 3.1 or above");
+    fixture.Finish();
+  }
+  {
+    const auto plain = DeclareReceivedSps(PacketBytes({.packet = Packet::PlainBaseline}));
+    const auto low = DeclareReceivedSps(PacketBytes({.packet = Packet::LowLevel}));
+    auto grouped = PacketBytes({.packet = Packet::PlainBaseline});
+    grouped[19] = 0xc4;  // The PPS uses slice groups: Baseline, never Constrained Baseline.
+    check(plain.size() == PacketBytes({}).size() && plain[6] == 0xc0 && plain[7] == 0x33 &&
+          low.size() == plain.size() && low[6] == 0xc0 && low[7] == 31 &&
+          DeclareReceivedSps(PacketBytes({})).empty() && DeclareReceivedSps(PacketBytes({.packet = Packet::Delta})).empty() &&
+          DeclareReceivedSps(grouped).empty(),
+          "A received SPS was not declared by the senders' rule, or a declared or slice-group one was rewritten");
   }
 
   struct Invalid {
