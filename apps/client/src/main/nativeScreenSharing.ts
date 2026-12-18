@@ -35,7 +35,7 @@ type SourceRecord = {
   audioScope: AudioScope | null;
   monitor: CapturedSourceMonitor;
   preview: NativeScreenPreviewBridge | null;
-  previewMode: NativeScreenCaptureMode | null;
+  captureMode: NativeScreenCaptureMode | null;
   retirement: Promise<void> | null;
 };
 type SubscriptionRecord = { source: NativeScreenSource; publisherSessionId: string; subscription: NativeScreenSubscription };
@@ -230,7 +230,6 @@ class NativeScreenSharingService {
         if (entry.preview) throw new Error('This source already owns a local preview.');
         const info = { callId: call.config.callId, shareId: command.shareId,
           sourceInstanceId: command.sourceInstanceId, presentationId: command.presentationId };
-        entry.previewMode = null;
         let previousState: string | undefined;
         entry.preview = new (screenShareModule().NativeScreenPreviewBridge)({
           frame: call.frame, info, createMessageChannel: () => new MessageChannelMain(),
@@ -253,6 +252,7 @@ class NativeScreenSharingService {
               });
           },
         });
+        this.emitCaptureMode(call, entry);
         this.diagnostics.log('preview-start', { ...callContext(call, entry.source.shareId), state: 'waiting' });
         await this.refreshSourcePreview(call, entry);
         break;
@@ -331,6 +331,13 @@ class NativeScreenSharingService {
     return { kind: 'ok' };
   }
 
+  private emitCaptureMode(call: CallRecord, entry: SourceRecord): void {
+    if (entry.captureMode === null || !entry.preview) return;
+    this.bridge.emit(call, { type: 'capture-mode', callId: call.config.callId,
+      publisherSessionId: call.config.sessionId, shareId: entry.source.shareId,
+      sourceInstanceId: entry.source.instanceId, presentationId: entry.preview.info.presentationId, mode: entry.captureMode });
+  }
+
   private previewAllowed(call: CallRecord, entry: SourceRecord): boolean {
     if (call.stopping || !entry.preview || entry.preview.closed) return false;
     const focused = BrowserWindow.getFocusedWindow();
@@ -341,7 +348,9 @@ class NativeScreenSharingService {
     if (entry.publisher.snapshot().stopping) return;
     const enabled = this.previewAllowed(call, entry);
     if (!enabled) entry.preview?.reset('paused');
-    await entry.publisher.setPreviewEnabled(enabled);
+    // Let initial capture (including Game fallback) finish even if focus pauses local playback.
+    const verifying = !call.stopping && entry.captureMode === null && entry.preview !== null && !entry.preview.closed;
+    await entry.publisher.setPreviewEnabled(enabled || verifying);
   }
 
   private async refreshCallPreviews(call: CallRecord): Promise<void> {
@@ -511,9 +520,20 @@ class NativeScreenSharingService {
       const publisher = new NativeScreenPublisher({
         ...call.config, source, send: signal => this.bridge.send(call, signal), onError,
         onState: ({ state }) => {
+          if (state.type === 'capture-mode') {
+            if (state.capture.ready && entry.captureMode === null) {
+              entry.captureMode = state.capture.mode;
+              this.emitCaptureMode(call, entry);
+              void this.refreshSourcePreview(call, entry).catch(error => {
+                this.error(call, error, call.config.sessionId, source.shareId, undefined, source.instanceId);
+              });
+            }
+            return;
+          }
           if (state.type !== 'capture-fallback' || captureTarget.kind !== 'game') return;
           this.current(call);
           monitor.assertCurrent();
+          entry.captureMode = null;
           captureTarget = { ...captureTarget, kind: 'window' };
           this.diagnostics.log('capture-fallback', { ...callContext(call, source.shareId), from: 'game', to: 'window' }, 'WARN');
           this.bridge.emit(call, { type: 'capture-fallback', callId: call.config.callId,
@@ -522,11 +542,9 @@ class NativeScreenSharingService {
         onPreview: packet => {
           const enabled = !monitor.paused && this.previewAllowed(call, entry);
           if (packet && enabled && entry.preview) {
-            if (packet.captureMode && packet.captureMode !== entry.previewMode) {
-              entry.previewMode = packet.captureMode;
-              this.bridge.emit(call, { type: 'capture-mode', callId: call.config.callId,
-                publisherSessionId: call.config.sessionId, shareId: source.shareId, sourceInstanceId: source.instanceId,
-                presentationId: entry.preview.info.presentationId, mode: packet.captureMode });
+            if (packet.captureMode && packet.captureMode !== entry.captureMode) {
+              entry.captureMode = packet.captureMode;
+              this.emitCaptureMode(call, entry);
             }
             entry.preview.offer(packet.frame, packet.pipelineId, packet.video);
           }
@@ -569,7 +587,7 @@ class NativeScreenSharingService {
         },
       });
       const entry: SourceRecord = { desktopSourceId: command.desktopSourceId, source, publisher, captureHub, audioScope,
-        monitor, preview: null, previewMode: null, retirement: null };
+        monitor, preview: null, captureMode: null, retirement: null };
       call.sources.set(source.shareId, entry);
       // An announcement owns its exact target even without a capture pipeline.
       monitor.start({

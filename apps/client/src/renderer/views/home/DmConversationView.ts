@@ -8,7 +8,7 @@ import {
   type DmPeerView,
   type MessageReply,
 } from '@monky/shared';
-import { dmFailureMessage } from '@monky/client-core';
+import { channelTypingText, dmFailureMessage } from '@monky/client-core';
 import { getLanguage, t, tCount } from '../../i18n';
 import { dmStore, type DmComposerDraft, type DmConversationState } from '../../stores/dmStore';
 import { ownAvatarSource } from '../../core/profileSync';
@@ -41,6 +41,7 @@ import { downloadFilesWithChoice, type DownloadableFile } from '../../utils/file
 import { archiveDate, renderForwardedBadge } from '../../utils/messageForward';
 import { AttachmentTray, listFileNames } from '../chat/AttachmentTray';
 import { MessageFeed, type FeedEntry } from '../chat/MessageFeed';
+import { TypingIndicator } from '../chat/TypingIndicator';
 import {
   renderDeletedNotice,
   renderEditedBadge,
@@ -98,6 +99,7 @@ export class DmConversationView {
   private container: HTMLElement | null = null;
   private readonly unsubscribers: Array<() => void> = [];
   private listeners: AbortController | null = null;
+  private typingIndicator: TypingIndicator | null = null;
   private replyTo: string | null = null;
   private editing: string | null = null;
   /** Unsent text set aside while a sent message is being edited. */
@@ -147,6 +149,8 @@ export class DmConversationView {
     container.innerHTML = this.renderShell();
     const feedElement = this.query('[data-dm-feed]');
     this.feed = feedElement ? new MessageFeed(feedElement, { onCreate: (element) => this.bindRow(element) }) : null;
+    const typingElement = this.query('[data-dm-typing]');
+    if (typingElement && this.feed) this.typingIndicator = new TypingIndicator(typingElement, this.feed);
     this.tray.mount(this.query('#chat-attachment-tray'));
     this.bindEvents();
     this.renderHeader();
@@ -196,6 +200,8 @@ export class DmConversationView {
     this.unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
     this.listeners?.abort();
     this.listeners = null;
+    this.typingIndicator?.destroy();
+    this.typingIndicator = null;
     if (this.renderFrame !== null) cancelAnimationFrame(this.renderFrame);
     this.renderFrame = null;
     this.feed?.destroy();
@@ -283,7 +289,7 @@ export class DmConversationView {
         </div>
         <div class="content-header dm-header" data-dm-header></div>
         <div class="chat-messages-feed dm-messages-feed" data-dm-feed></div>
-        <div class="dm-typing" data-dm-typing aria-live="polite"></div>
+        <div class="dm-typing" data-dm-typing role="status" aria-live="polite" aria-atomic="true" hidden></div>
         <div class="chat-input-container">
           <div class="chat-permission-banner dm-banner" data-dm-banner hidden></div>
           ${renderChatEditComposer()}
@@ -389,9 +395,8 @@ export class DmConversationView {
   }
 
   private renderTyping(): void {
-    const typing = this.query('[data-dm-typing]');
-    if (!typing) return;
-    typing.textContent = dmStore.isTyping(this.peer) ? t('dm.typing', { nickname: this.nickname() }) : '';
+    const people = dmStore.isTyping(this.peer) ? [{ name: this.nickname(), avatarUrl: this.peerView()?.avatar }] : [];
+    this.typingIndicator?.update(people, channelTypingText(people.map(person => person.name)));
   }
 
   private scheduleMessages(): void {

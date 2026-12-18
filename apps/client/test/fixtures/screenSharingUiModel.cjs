@@ -652,7 +652,7 @@ function fixture(language = 'en') {
       showInfoToast: (message, durationMs) => traces.push(['info-toast', message, durationMs]),
     }),
     notifyCaptureFallback: appEventHandler('native_screen.capture_fallback', {
-      t: i18n.t, showInfoToast: (message, durationMs) => traces.push(['info-toast', message, durationMs]),
+      t: i18n.t, showWarningToast: (message, durationMs) => traces.push(['warning-toast', message, durationMs]),
       showAlert: stubs['views/Dialog'].showAlert,
     }),
     settingsStore, serverStore, voiceStore, streams, captures, labels, chooser, capabilities, createStream, traces, alerts, confirms, warnings, events, observers, mediaQuery,

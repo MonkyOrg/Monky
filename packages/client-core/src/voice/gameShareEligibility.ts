@@ -42,14 +42,14 @@ export interface SuggestShareContext {
   enabled: boolean;
   activity: UserActivity | null | undefined;
   inVoiceChannel: boolean;
-  isScreenSharing: boolean;
+  isSharingGame: boolean;
 }
 
 /**
  * Whether the sidebar suggests sharing the game you are playing (#763): only
  * in a call, since there is nobody to share with otherwise, and not while
- * already on screen.
+ * already sharing that game. An unrelated screen is not the game.
  */
 export function shouldSuggestGameShare(context: SuggestShareContext): boolean {
-  return context.enabled && !!context.activity && context.inVoiceChannel && !context.isScreenSharing;
+  return context.enabled && !!context.activity && context.inVoiceChannel && !context.isSharingGame;
 }

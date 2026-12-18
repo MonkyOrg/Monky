@@ -257,7 +257,10 @@ To test the bot's voice admission, use `connected --bot-root=...`, not
 
 `connected --two-clients` opens two real instances: **QA Host**, the server owner,
 and **QA Espectador**, an ordinary member. They use distinct profiles and identities
-on the same disposable server; the second does not gain administrative permissions,
+on the same disposable server, with 60 sample messages in `qa-chat` for scrolling
+and typing-indicator checks. Without `--in-voice`, both open at the end of that
+history; `QA_READY` waits until the chat scrolls and its newest message is visible.
+The second does not gain administrative permissions,
 repeat the sample data or reinstall the bot, and posts one message in the text
 channel so the owner has someone else's message to act on. With `--bot-root`, both receive the
 real catalog already installed by the owner. Manually join the same voice room in
@@ -279,6 +282,9 @@ without sound, its monitor and its own window, and **QA Espectador** watch both
 from the stage before **QA_READY**. Use it for what only exists while watching
 broadcasts, such as stopping one of several. The launcher captures only the
 monitor and Monky's own window, never bringing another application forward.
+To test the audio choice when adding a game, append `--screen-audio`: the monitor
+also shares computer audio with the local spectator, and **QA_READY** confirms
+`ready.screenAudio: true`. Without this option, both screens remain silent.
 
 `--sfu` (only with `connected`) starts the server in SFU voice mode: voice and
 screens go through the server instead of P2P. Use it for what only happens on

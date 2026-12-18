@@ -34,15 +34,15 @@ test('the ask shows only for a playing person in the same call who is not on scr
 });
 
 function suggestion(overrides: Partial<SuggestShareContext> = {}): SuggestShareContext {
-  return { enabled: true, activity: game, inVoiceChannel: true, isScreenSharing: false, ...overrides };
+  return { enabled: true, activity: game, inVoiceChannel: true, isSharingGame: false, ...overrides };
 }
 
-test('the voice panel offers to stream the game only in a call and off screen (#763)', () => {
+test('the voice panel offers the game in a call unless that game is already shared (#763)', () => {
   assert.equal(shouldSuggestGameShare(suggestion()), true);
   assert.equal(shouldSuggestGameShare(suggestion({ enabled: false })), false, 'turned off in the settings');
   assert.equal(shouldSuggestGameShare(suggestion({ activity: null })), false, 'no game, nothing to suggest');
   assert.equal(shouldSuggestGameShare(suggestion({ inVoiceChannel: false })), false, 'nobody to share with outside a call');
-  assert.equal(shouldSuggestGameShare(suggestion({ isScreenSharing: true })), false, 'already on screen');
+  assert.equal(shouldSuggestGameShare(suggestion({ isSharingGame: true })), false, 'the game is already shared');
   // The same game opened again is a new launch, so the row is rebuilt for it.
   assert.notEqual(gameSessionKey({ ...game, startedAt: 2 }), gameSessionKey(game));
 });

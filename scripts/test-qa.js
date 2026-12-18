@@ -44,6 +44,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments([]).withFiles, false);
   assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching']).watching, true);
   assert.equal(parseQaArguments([]).watching, false);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--screen-audio']).screenAudio, true);
+  assert.equal(parseQaArguments([]).screenAudio, false);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -60,6 +62,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
     ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
     ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
+    ['--screen-audio'], ['--two-clients', '--in-voice', '--screen-audio'],
     ['updates', '--bot=fixture'], ['updates', '--two-clients'], ['updates', '--in-voice'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
@@ -69,6 +72,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share' }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', screenAudio: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch' }).success, true);
   for (const config of [
     { ...valid, server: { ...valid.server, host: '0.0.0.0' } },
@@ -88,6 +92,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, screens: 'share' },
     { ...valid, joinVoice: true, screens: 'watch' },
     { ...valid, role: 'member', joinVoice: true, screens: 'share' },
+    { ...valid, screenAudio: true },
+    { ...valid, role: 'member', joinVoice: true, screens: 'watch', screenAudio: true },
     { ...valid, scenario: 'updates' },
     { ...valid, hostedPort: 50_000 },
   ]) assert.equal(shared.developmentQaConfigSchema.safeParse(config).success, false);
@@ -368,7 +374,7 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
           const unauthenticated = ['home', 'login', 'updates'].includes(state.scenario);
           assert.equal(state.ready.connected, !unauthenticated);
           assert.equal(state.stats.members, unauthenticated ? 0 : state.scenario === 'connected' ? 100 + state.clients.length : 1);
-          assert.equal(state.stats.messages, unauthenticated ? 0 : 1);
+          assert.equal(state.stats.messages, unauthenticated ? 0 : state.scenario === 'connected' ? 61 : 1);
           if (state.scenario === 'updates') {
             assert.match(state.appVersion, /^\d+\.\d+\.\d+-beta$/);
             assert.equal((await fs.stat(path.join(state.root, 'client', 'server-data', `qa-hosted-${state.runId.slice(0, 8)}`))).isDirectory(), true,
@@ -405,6 +411,19 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
   }
 });
 
+test('connected QA opens a scrollable chat history in both real clients', { timeout: 60_000 }, async () => {
+  const result = await runQa(parseQaArguments(['connected', '--two-clients', '--smoke']), {
+    onReady(state) {
+      assert.equal(state.stats.messages, 62);
+      assert.equal(state.clients.length, 2);
+      assert.ok(state.prepared.includes('60 sample chat messages'));
+      for (const client of state.clients) assert.equal(client.ready.phase, 'ready');
+    },
+  });
+  assert.ok(result.pids.every(pid => !alive(pid)));
+  for (const client of result.clients) await assert.rejects(fs.access(client.root), /ENOENT/);
+});
+
 test('two-client QA prepares distinct real owner/member profiles and the same installed bot', { timeout: 90_000 }, async t => {
   for (const botArgs of [['--in-voice'], ['--bot=fixture']]) {
     const inVoice = botArgs.includes('--in-voice');
@@ -416,7 +435,7 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
           assert.ok(state.pids.every(alive));
           assert.equal(state.stats.onlineUsers, 2);
           assert.equal(state.stats.members, 102);
-          assert.equal(state.stats.messages, 2, 'the owner seed and the member greeting');
+          assert.equal(state.stats.messages, 62, '60 history messages, the owner seed and the member greeting');
           const [owner, member] = state.clients;
           assert.equal(owner.root, state.root);
           assert.notEqual(member.runId, owner.runId);
@@ -496,7 +515,7 @@ test('SFU QA runs voice through the server and invites another participant into 
 test('seeded chat files fill the storage past the share that marks the next ones to be removed', { timeout: 60_000 }, async () => {
   const result = await runQa(parseQaArguments(['connected', '--with-files', '--smoke']), {
     async onReady(state) {
-      assert.equal(state.stats.messages, 7, 'the owner seed and six messages with files');
+      assert.equal(state.stats.messages, 67, '60 history messages, the owner seed and six messages with files');
       const stored = await fs.readdir(path.join(state.root, 'server', 'attachments'), { withFileTypes: true });
       assert.equal(stored.filter(entry => entry.isFile()).length, 17);
       assert.ok(state.prepared.includes('storage 93% full'));

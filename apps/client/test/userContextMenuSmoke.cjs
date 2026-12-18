@@ -71,13 +71,14 @@ async function runUserContextMenuSmoke() {
     { settingsStore: settings }, { networkClient: network }, { audioProcessor: audio },
     { webRtcManager: rtc }, { soundEffects: sounds }, { appEvents }, language,
     { connectionStore: connection }, { gameShareRequests: shares },
-    { gameShareSuggestion: suggestion, GAME_SHARE_SUGGESTION_SLOT: suggestionSlot }] = await Promise.all([
+    { gameShareSuggestion: suggestion, GAME_SHARE_SUGGESTION_SLOT: suggestionSlot }, { videoService: video }] = await Promise.all([
     import('/views/UserContextMenu.ts'), import('/stores/serverStore.ts'),
     import('/core/ParticipantManager.ts'), import('/stores/voiceStore.ts'),
     import('/stores/settingsStore.ts'), import('/core/NetworkClient.ts'),
     import('/core/AudioProcessor.ts'), import('/core/WebRtcManager.ts'),
     import('/core/SoundEffects.ts'), import('/core/EventBus.ts'), import('/i18n/index.ts'),
     import('/stores/connectionStore.ts'), import('/core/GameShareRequests.ts'), import('/core/GameShareSuggestion.ts'),
+    import('/core/VideoService.ts'),
   ]);
   let checks = 0;
   let lastClose;
@@ -259,7 +260,15 @@ async function runUserContextMenuSmoke() {
     document.body.appendChild(slot);
     const shared = [];
     const originalShare = suggestion.shareGame;
-    suggestion.shareGame = () => { shared.push(true); return Promise.resolve(); };
+    const originalSource = video.getScreenSourceId;
+    const originalCapture = video.getNativeScreenCapture;
+    const originalApi = window.api;
+    let audioCaptureKind = 'monitor';
+    video.getScreenSourceId = id => id === 'manual-game' ? 'window:game' : null;
+    video.getNativeScreenCapture = id => id === 'manual-share' || id === 'silent-screen'
+      ? { captureKind: id === 'silent-screen' ? 'monitor' : audioCaptureKind } : null;
+    window.api = { ...(originalApi ?? {}), platform: 'win32', findGameWindows: async () => ['window:game'] };
+    suggestion.shareGame = audio => { shared.push(audio); return Promise.resolve(); };
     const strip = () => slot.querySelector('.game-share-suggestion:not([data-ui-closing])');
     const cta = () => strip()?.querySelector('.game-share-suggestion-cta');
     const settle = () => new Promise(resolve => setTimeout(resolve, 300));
@@ -292,13 +301,25 @@ async function runUserContextMenuSmoke() {
       check(document.activeElement !== cta(), 'The strip does not steal focus');
       cta().focus();
       check(document.activeElement === cta(), 'The action is reachable by keyboard');
-      const sameStrip = strip();
+      let sameStrip = strip();
       appEvents.emit('voice.state_updated');
       check(strip() === sameStrip, 'Unrelated voice updates keep the same strip instead of rebuilding it');
       // One explicit yes before anything is captured.
       const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
       cta().click();
       await settle();
+      const spinner = getComputedStyle(cta(), '::after');
+      const spinnerHeight = parseFloat(spinner.height) + (spinner.boxSizing === 'border-box' ? 0
+        : parseFloat(spinner.borderTopWidth) + parseFloat(spinner.borderBottomWidth)
+          + parseFloat(spinner.paddingTop) + parseFloat(spinner.paddingBottom));
+      const spinnerWidth = parseFloat(spinner.width) + (spinner.boxSizing === 'border-box' ? 0
+        : parseFloat(spinner.borderLeftWidth) + parseFloat(spinner.borderRightWidth)
+          + parseFloat(spinner.paddingLeft) + parseFloat(spinner.paddingRight));
+      check(cta().getAttribute('aria-busy') === 'true' && cta().disabled,
+        'The game share action keeps its accessible loading state while confirmation is pending');
+      check(Math.abs(parseFloat(spinner.marginTop) + spinnerHeight / 2) <= 0.5
+        && Math.abs(parseFloat(spinner.marginLeft) + spinnerWidth / 2) <= 0.5,
+      `The loading spinner must be centered including its borders (${spinnerWidth}×${spinnerHeight})`);
       check(dialog()?.textContent.includes(language.t('gameShare.confirmTitle', { game: 'Moonlighter' })), 'Compartilhar asks for confirmation first');
       check(dialog().querySelector('[data-action="cancel"]')?.textContent === language.t('common.cancel'), 'The way out is Cancelar');
       check(shared.length === 0, 'Nothing is shared while the question is open');
@@ -312,6 +333,73 @@ async function runUserContextMenuSmoke() {
       dialog().querySelector('[data-action="confirm"]').click();
       await settle();
       check(shared.length === 1, 'Confirming starts the game share');
+      check(shared[0]?.choice === 'game' && shared[0].shareIds.length === 0,
+        'Without existing sound the normal confirmation shares the game audio');
+
+      setShares(['manual-share']);
+      voice.screenAudioShareIds = ['manual-share'];
+      for (const locale of ['pt-BR', 'en']) {
+        language.setLanguage(locale);
+        for (const kind of ['window', 'game']) {
+          audioCaptureKind = kind;
+          setShares(['manual-share', 'silent-screen']);
+          const beforeChoice = shared.length;
+          cta().click();
+          await settle();
+          check(!dialog().querySelector('[data-dialog-choice]'),
+            'Independent window sound and a silent monitor never trigger the system-audio question');
+          dialog().querySelector('[data-action="confirm"]').click();
+          await settle();
+          check(shared.length === beforeChoice + 1 && shared.at(-1)?.choice === 'game'
+            && shared.at(-1).shareIds.length === 0,
+          'The ordinary confirmation starts game audio without asking to take other application audio');
+          check(voice.screenAudioShareIds.join(',') === 'manual-share', 'Other window audio stays untouched');
+        }
+        window.api.platform = 'darwin';
+        cta().click();
+        await settle();
+        check(dialog().querySelector('[data-dialog-choice="game"]')?.textContent.includes(language.t('gameShare.audioGameMacHint')),
+          'On macOS, even window audio explains that it includes the whole system sound');
+        dialog().querySelector('[data-action="cancel"]').click();
+        await settle();
+        window.api.platform = 'win32';
+        audioCaptureKind = 'monitor';
+        setShares(['manual-share']);
+        for (const choice of ['cancel', 'current', 'game']) {
+          const beforeChoice = shared.length;
+          cta().click();
+          await settle();
+          check(dialog()?.textContent.includes(language.t('gameShare.audioLegend')),
+            'Existing whole-system audio asks which sound to keep in the current language');
+          const current = dialog().querySelector('[data-dialog-choice="current"]');
+          const game = dialog().querySelector('[data-dialog-choice="game"]');
+          check(current?.getAttribute('aria-pressed') === 'true' && game?.getAttribute('aria-pressed') === 'false',
+            'Keeping the current audio is the safe default');
+          check(current.textContent.includes(language.t('gameShare.audioCurrent')) &&
+            game.textContent.includes(language.t('gameShare.audioGame')), 'Both audio choices have translated labels');
+          check(!dialog().querySelector('input[type="radio"], input[type="checkbox"]'),
+            'Audio selection uses the app choice cards, not native radio buttons');
+          if (choice === 'game') {
+            game.focus();
+            const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+            game.dispatchEvent(event);
+            check(game.getAttribute('aria-pressed') === 'true' && current.getAttribute('aria-pressed') === 'false',
+              'The game sound card can be selected by keyboard without confirming');
+            check(shared.length === beforeChoice, 'Selecting an audio card never starts sharing');
+          }
+          dialog().querySelector(`[data-action="${choice === 'cancel' ? 'cancel' : 'confirm'}"]`).click();
+          await settle();
+          check(choice === 'cancel' ? shared.length === beforeChoice
+            : shared.length === beforeChoice + 1 && shared.at(-1)?.choice === choice &&
+              shared.at(-1).shareIds.join(',') === 'manual-share',
+          'Cancel leaves everything untouched; confirmation passes the chosen sound and its exact previous owner');
+          check(voice.screenAudioShareIds.join(',') === 'manual-share',
+            'The confirmation itself never changes existing audio');
+        }
+      }
+      voice.screenAudioShareIds = [];
+      setShares([]);
+      sameStrip = strip();
 
       // Live: the strip becomes the status and the action stops the game share.
       suggestion.claimShare('game-share');
@@ -329,9 +417,39 @@ async function runUserContextMenuSmoke() {
       check(strip()?.dataset.state === 'playing' && cta()?.textContent === language.t('gameShare.share'), 'Stopping returns the strip to Compartilhar');
       setShares(['manual-share']);
       await settle();
-      check(!strip(), 'Sharing something else by hand hides the strip');
+      check(strip()?.dataset.state === 'playing' && cta()?.dataset.gameShareSuggestion === 'share',
+        'Sharing something else keeps the game suggestion and its action available');
+      check(!suggestion.isLive(), 'An unrelated share never claims to be the game');
       setShares([]);
       check(strip()?.dataset.state === 'playing', 'The strip comes back once the manual share stops');
+      setShares(['manual-game']);
+      await settle();
+      check(strip()?.dataset.state === 'live', 'Sharing the actual game through the picker is recognised as live');
+      setShares([]);
+      check(strip()?.dataset.state === 'playing', 'Stopping the game chosen through the picker restores its suggestion');
+      const findGameWindows = window.api.findGameWindows;
+      try {
+        let resolveWindows;
+        window.api.findGameWindows = () => new Promise(resolve => { resolveWindows = resolve; });
+        setShares(['manual-game']);
+        setShares(['manual-share']);
+        resolveWindows(['window:game']);
+        await settle();
+        check(strip()?.dataset.state === 'playing' && !suggestion.isLive(),
+          'A late game-window lookup cannot claim a share that has already stopped');
+        window.api.findGameWindows = async () => [];
+        suggestion.claimShare('manual-share');
+        suggestion.render();
+        check(strip()?.dataset.state === 'live', 'The currently claimed game is live before changing games');
+        appEvents.emit('game_presence.changed', { ...activity, appId: 1, name: 'Another game' });
+        await settle();
+        check(strip()?.dataset.state === 'playing' && !suggestion.isLive(),
+          'Sharing the previous game does not hide the suggestion for a different game');
+      } finally {
+        window.api.findGameWindows = findGameWindows;
+        setShares([]);
+        appEvents.emit('game_presence.changed', activity);
+      }
 
       // Someone asked to watch (A3): the strip names them, counts down and answers.
       const answers = [];
@@ -342,8 +460,11 @@ async function runUserContextMenuSmoke() {
       shares.answer = (id, accepted) => { answers.push({ id, accepted }); pending = null; appEvents.emit('game_share.request_changed'); };
       try {
         const before = strip();
+        setShares(['manual-share']);
         appEvents.emit('game_share.request_changed');
         check(strip() === before && strip().dataset.state === 'request' && strip().dataset.request === 'ask-1', 'A request takes over the same strip');
+        check(voice.isScreenSharing, 'A request to share the game remains available beside an unrelated screen');
+        setShares([]);
         check(strip().textContent.includes(language.t('gameShare.wantsToWatch', { name: 'lucas' })), 'The strip says who wants to watch');
         check(strip().querySelector('.game-share-suggestion-avatar')?.textContent === 'L', 'The asker shows as an initial');
         const timer = strip().querySelector('.game-share-suggestion-timer');
@@ -432,8 +553,12 @@ async function runUserContextMenuSmoke() {
       offLive();
       suggestion.dispose();
       suggestion.shareGame = originalShare;
+      video.getScreenSourceId = originalSource;
+      video.getNativeScreenCapture = originalCapture;
+      window.api = originalApi;
       voice.currentVoiceChannelId = null;
       voice.screenShareIds = [];
+      voice.screenAudioShareIds = [];
       voice.isScreenSharing = false;
       slot.remove();
     }

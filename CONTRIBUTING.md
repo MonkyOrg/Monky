@@ -255,7 +255,10 @@ Para testar a admissão do bot na chamada, use `connected --bot-root=...`, não
 
 `connected --two-clients` abre duas instâncias reais: **QA Host**, dono do servidor,
 e **QA Espectador**, membro comum. Elas usam perfis e identidades distintos no mesmo
-servidor descartável; a segunda não ganha permissões administrativas, não repete os
+servidor descartável, com 60 mensagens de exemplo no `qa-chat` para testar rolagem e o aviso de
+digitação. Sem `--in-voice`, ambas abrem no fim desse histórico; `QA_READY` só sai
+depois de conferir que o chat tem rolagem e a última mensagem está visível.
+A segunda não ganha permissões administrativas, não repete os
 dados de exemplo e não reinstala o bot, e publica uma mensagem no canal de texto
 para o dono ter a mensagem de outra pessoa sobre a qual agir. Com `--bot-root`, ambas recebem o catálogo
 real já instalado pelo dono. Entre manualmente na mesma sala de voz nas duas
@@ -277,6 +280,10 @@ telas sem som, o monitor e a própria janela, e o **QA Espectador** assistir às
 no palco antes do **QA_READY**. Use-o para o que só existe assistindo transmissões,
 como parar de assistir uma entre várias. O launcher captura só o monitor e a janela
 do próprio Monky, sem trazer outro aplicativo para frente.
+Para testar a escolha de áudio ao adicionar um jogo, acrescente `--screen-audio`:
+o monitor passa a compartilhar também o som do computador com o espectador local,
+e o **QA_READY** confirma `ready.screenAudio: true`. Sem essa opção, as duas telas
+continuam sem som.
 
 `--sfu` (só com `connected`) sobe o servidor no modo de voz SFU: voz e telas
 passam pelo servidor, e não P2P. Use-o para o que só acontece no SFU, como a tela

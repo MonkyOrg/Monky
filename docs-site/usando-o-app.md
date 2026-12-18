@@ -205,9 +205,31 @@ mostrar uma contagem desatualizada. A prévia local não conta como espectador.
 
 No Windows, com um jogo reconhecido aberto e você em um canal de voz, o Monky
 mostra acima dos seus controles um atalho com o nome do jogo. **Compartilhar**
-pede uma confirmação e transmite só a janela do jogo, com o áudio dele, para
+pede uma confirmação e transmite só a janela do jogo usando **Captura de jogo**, para
 quem está no canal; **Parar** encerra. O atalho depende de **Sugerir compartilhar o jogo**, em
 [Meu Perfil → Atividade de jogo](/configuracoes#atividade-de-jogo).
+
+O atalho continua disponível quando você transmite outra tela ou aplicativo.
+Se uma tela já estiver levando o som do sistema inteiro, a confirmação pergunta
+se você quer mantê-lo ou passar o áudio para a janela do jogo, sem encerrar os
+vídeos. Janelas de aplicativos diferentes podem manter seus próprios áudios
+junto com o do jogo, sem essa pergunta extra.
+
+O indicador da transmissão mostra **Jogo** ou **Normal** somente depois que a
+captura nativa confirma o método produzindo imagens, sem depender de a prévia
+local exibi-las. A tentativa inicial continua ao voltar para o jogo, mesmo sem
+espectadores e com a prévia pausada por falta de foco. Depois da confirmação,
+essa pausa volta a liberar a captura quando ninguém está assistindo. Uma janela
+minimizada precisa ficar visível para produzir as primeiras imagens.
+Antes disso, a transmissão local mostra **Aguardando captura**,
+nunca o método apenas solicitado. O último método confirmado permanece com a
+prévia pausada ou a transmissão congelada. Se o backend
+precisar voltar à captura **Normal**, o Monky avisa e não a apresenta como
+Captura de jogo. Esse aviso tem ícone e destaque amarelos e desaparece após
+**10 segundos**. Você pode dispensá-lo antes pelo **X**; outro aviso pode
+substituí-lo no mesmo espaço. Se o dispositivo não oferecer
+Captura de jogo, o atalho informa a indisponibilidade antes de alterar as
+transmissões atuais.
 
 Se alguém na mesma chamada mostra o jogo que está jogando, o card dessa pessoa
 oferece **Pedir para ver a partida** enquanto ela não estiver transmitindo. Ela

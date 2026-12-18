@@ -15,7 +15,7 @@ export const scenarios = ['connected', 'empty-forum', 'server-settings', 'voice'
 const unauthenticatedScenarios = ['home', 'login', 'updates'];
 
 export function parseQaArguments(args) {
-  const result = { scenario: 'connected', smoke: false, realMedia: false, twoClients: false, inVoice: false, sfu: false, withFiles: false, watching: false, bot: null, botRoot: null };
+  const result = { scenario: 'connected', smoke: false, realMedia: false, twoClients: false, inVoice: false, sfu: false, withFiles: false, watching: false, screenAudio: false, bot: null, botRoot: null };
   let selected = false;
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
@@ -26,6 +26,7 @@ export function parseQaArguments(args) {
     else if (argument === '--sfu') result.sfu = true;
     else if (argument === '--with-files') result.withFiles = true;
     else if (argument === '--watching') result.watching = true;
+    else if (argument === '--screen-audio') result.screenAudio = true;
     else if (argument === '--bot=fixture') {
       if (result.bot) throw new Error('Choose one explicit bot source.');
       result.bot = 'sdk-fixture';
@@ -45,6 +46,7 @@ export function parseQaArguments(args) {
   if (result.twoClients && result.scenario !== 'connected') throw new Error('--two-clients requires the connected scenario.');
   if (result.inVoice && result.scenario !== 'connected') throw new Error('--in-voice requires the connected scenario; voice scenarios already join.');
   if (result.watching && !(result.twoClients && result.inVoice)) throw new Error('--watching requires --two-clients --in-voice: the host shares two screens to the member in the call.');
+  if (result.screenAudio && !result.watching) throw new Error('--screen-audio requires --watching and explicitly shares computer audio to the local QA member.');
   // The voice scenarios' SDK fixture is a P2P peer.
   if (result.sfu && result.scenario !== 'connected') throw new Error('--sfu requires the connected scenario.');
   if (result.withFiles && result.scenario !== 'connected') throw new Error('--with-files requires the connected scenario.');
@@ -73,7 +75,7 @@ export function isolatedEnvironment(root, extra = {}, { useSystemKeychain = fals
 }
 
 export const scenarioPreparation = {
-  connected: 'Fresh identity, authenticated owner, 100 QA respondents, custom roles held by QA Ana and QA Bruno, seeded chat, and identified plus anonymous all-field QA forms with 100 varied responses each; no local consent, and voice only with --in-voice.',
+  connected: 'Fresh identity, authenticated owner, 100 QA respondents, custom roles held by QA Ana and QA Bruno, 60 sample chat messages for scrolling, and identified plus anonymous all-field QA forms with 100 varied responses each; no local consent, and voice only with --in-voice.',
   'empty-forum': 'Empty forum and chat, 20 members including the authenticated owner, 10 roles including built-in roles, and events enabled; no threads, messages or forms are seeded.',
   'server-settings': 'Connected owner and real General settings; no setting is edited for the test.',
   voice: 'Connected owner, muted synthetic input and real P2P SDK peer. The SDK fixture is not production music.',
@@ -114,6 +116,7 @@ export async function runQa(options, hooks = {}) {
   if (options.sfu && options.scenario !== 'connected') throw new Error('The SFU voice mode requires the connected scenario.');
   if (options.withFiles && options.scenario !== 'connected') throw new Error('Seeded chat files require the connected scenario.');
   if (options.watching && !(options.twoClients && options.inVoice)) throw new Error('Prepared screens require two QA clients in the call.');
+  if (options.screenAudio && !options.watching) throw new Error('Prepared computer audio requires --watching.');
   if (options.bot === 'production' ? !options.botRoot : options.botRoot) throw new Error('Production QA requires its explicit bot checkout; no fixture will be substituted.');
   const { developmentQaConfigSchema, developmentQaReportSchema, developmentQaRunName, botManifestSchema, PROTOCOL_VERSION,
     createServerInviteAppLink, compareReleaseVersions } = require('../packages/shared/dist/index.js');
@@ -190,6 +193,8 @@ export async function runQa(options, hooks = {}) {
       if (seeded.members !== 3) throw new Error('Connected QA member fixtures were not prepared.');
       const roles = await startup(server.call('qa-seed-roles'));
       if (roles.roles < 2) throw new Error('Connected QA custom roles were not prepared.');
+      const history = await startup(server.call('qa-seed-chat-history'));
+      if (history.messages !== 60) throw new Error('Connected QA scrollable chat history was not prepared.');
       if (!options.smoke) {
         const forum = await startup(server.call('qa-seed-forum', { count: 200 }));
         if (!forum.id || forum.threads !== 200) throw new Error('Connected QA forum fixture was not prepared.');
@@ -226,6 +231,7 @@ export async function runQa(options, hooks = {}) {
       realMedia: options.realMedia === true,
       ...(options.inVoice ? { joinVoice: true } : {}),
       ...(options.watching ? { screens: 'share' } : {}),
+      ...(options.screenAudio ? { screenAudio: true } : {}),
       server: { host: '127.0.0.1', port: serverReady.port, name: serverReady.name, password },
       ...(botReady ? { bot: botReady } : {}),
       ...(hostedPort ? { hostedPort } : {}),
@@ -255,6 +261,7 @@ export async function runQa(options, hooks = {}) {
       throw new Error('The QA client did not join the prepared voice channel with its microphone muted.');
     }
     if (options.watching && ready.screens !== 2) throw new Error('The QA host did not put its two prepared screens on air.');
+    if (options.screenAudio && ready.screenAudio !== true) throw new Error('The QA host did not publish its prepared computer audio.');
     if (options.scenario === 'connected') {
       const form = await startup(server.call('qa-seed-live-form', {
         userId: ready.userId,
@@ -274,7 +281,7 @@ export async function runQa(options, hooks = {}) {
       const memberProfile = path.join(memberRoot, 'client');
       await createProfile(memberProfile);
       const memberConfig = developmentQaConfigSchema.parse({
-        ...config, runId: memberRunId, role: 'member', nickname: 'QA Espectador',
+        ...config, runId: memberRunId, role: 'member', nickname: 'QA Espectador', screenAudio: false,
         ...(options.watching ? { screens: 'watch' } : {}),
       });
       const memberFile = path.join(memberRoot, 'launch.json');
@@ -342,10 +349,11 @@ export async function runQa(options, hooks = {}) {
         ? `${scenarioPreparation[options.scenario].replace('synthetic input', 'real input')} Real capture devices enabled explicitly; camera starts only on user action.`
         : scenarioPreparation[options.scenario]) +
         (options.scenario === 'connected' && !options.smoke
-          ? ' Example forum opened with 200 seeded threads for lazy-loading checks.'
+          ? ' Example forum available with 200 seeded threads for lazy-loading checks.'
           : '') +
         (options.inVoice ? ' Every QA client is in the first voice channel, microphone muted, with an emoji and QA STATUS tag. The member focuses its own card, leaving the host in the thumbnail strip.' : '') +
         (options.watching ? ' QA Host shares two screens (its monitor and its own window) and QA Espectador watches both from the stage.' : '') +
+        (options.screenAudio ? ' The monitor also shares computer audio, ready to test handing sound over to a game.' : '') +
         (options.sfu ? ' Voice and screens go through the server SFU.' : '') +
         (options.withFiles ? ' 17 chat files in qa-chat (images, PDF, .exe and a 400 MB backup downloaded at 20 MB/s), storage 93% full with the next files to be removed marked.' : ''),
       mediaDevices: options.realMedia ? 'real' : 'synthetic', windowVisible, ready, stats, reports, clients };
@@ -379,7 +387,7 @@ export async function runQa(options, hooks = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   if (process.argv.includes('--help')) {
-    console.log('Usage: npm run qa -- [scenario] [--two-clients] [--in-voice] [--watching] [--sfu] [--with-files] [--bot=fixture | --bot-root <absolute MonkyBot checkout>] [--smoke | --real-media]\n');
+    console.log('Usage: npm run qa -- [scenario] [--two-clients] [--in-voice] [--watching] [--screen-audio] [--sfu] [--with-files] [--bot=fixture | --bot-root <absolute MonkyBot checkout>] [--smoke | --real-media]\n');
     for (const scenario of scenarios) console.log(`${scenario}: ${scenarioPreparation[scenario]}`);
     console.log('\nFresh isolated data is removed on shutdown. Ctrl+C closes owned processes. Normal npm start is unchanged.');
     console.log('--real-media explicitly enables physical camera/microphone devices for interactive evaluation. Default and smoke use synthetic capture.');
@@ -388,6 +396,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log('--sfu runs the connected server in SFU voice mode, so voice and screens go through the server instead of P2P.');
     console.log('--with-files posts 17 files in qa-chat (one of 400 MB, downloaded at 20 MB/s to watch its progress) and fills the storage to 93%, so the server files list marks the next ones to be removed.');
     console.log('--watching (with --two-clients --in-voice) has QA Host share two screens and QA Espectador watch both from the stage.');
+    console.log('--screen-audio (with --watching) explicitly shares computer audio from the monitor to the local QA member.');
   } else {
     runQa(parseQaArguments(process.argv.slice(2)), { log: console.log })
       .catch(error => { console.error(error); process.exitCode = 1; });

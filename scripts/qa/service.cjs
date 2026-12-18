@@ -188,6 +188,23 @@ async function startServer() {
       'QA Carla',
       ...Array.from({ length: 97 }, (_, index) => `QA Respondente ${String(index + 1).padStart(3, '0')}`),
     ];
+    const seedChatHistory = async () => {
+      assert.equal(config.scenario, 'connected');
+      await seedMembers(qaResponseNames.slice(0, 10));
+      const users = new SqliteUserRepository(server.dbConn.getDb());
+      const byName = new Map((await users.listAll()).map(user => [user.nickname, user]));
+      const authors = qaResponseNames.slice(0, 10).map(name => byName.get(name));
+      assert.ok(authors.every(Boolean), 'The QA chat authors are missing.');
+      const channel = (await server.wsServer.channelService.listChannels()).find(entry => entry.name === 'qa-chat');
+      assert.ok(channel, 'The QA text channel is missing.');
+      for (let index = 0; index < 60; index++) {
+        const number = String(index + 1).padStart(2, '0');
+        const sent = await server.wsServer.chatService.sendMessage(authors[index % authors.length].id, channel.id,
+          `Mensagem de exemplo ${number} / Sample message ${number}\nHistórico para testar rolagem e o aviso de digitação. / History for testing scrolling and the typing indicator.`);
+        assert.ok(sent.success, sent.errorMessage);
+      }
+      return { messages: 60 };
+    };
     const seedLiveForm = async value => {
       assert.ok(value && typeof value.userId === 'string' && typeof value.channelId === 'string');
       const community = server.wsServer.communityService;
@@ -433,6 +450,7 @@ async function startServer() {
       seedEmptyForum,
       seedForum,
       seedFiles,
+      seedChatHistory,
       seedLiveForm,
       close: () => server.stop(),
     };
@@ -580,6 +598,7 @@ process.on('message', message => {
     else if (message.type === 'qa-seed-empty-forum' && service?.seedEmptyForum) value = await service.seedEmptyForum();
     else if (message.type === 'qa-seed-forum' && service?.seedForum) value = await service.seedForum(message.value);
     else if (message.type === 'qa-seed-files' && service?.seedFiles) value = await service.seedFiles();
+    else if (message.type === 'qa-seed-chat-history' && service?.seedChatHistory) value = await service.seedChatHistory();
     else if (message.type === 'qa-seed-live-form' && service?.seedLiveForm) value = await service.seedLiveForm(message.value);
     else if (message.type === 'qa-join-voice' && service?.joinVoice) value = await service.joinVoice(message.value);
     else throw new Error('Unsupported QA service request.');

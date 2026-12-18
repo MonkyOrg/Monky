@@ -1,11 +1,44 @@
 import {
-  CHAT_TYPING_INTERVAL_MS, CHAT_TYPING_TTL_MS, MessageType,
+  CHAT_TYPING_INTERVAL_MS, CHAT_TYPING_TTL_MS, MessageType, Permission, chatTypingEventSchema,
   type ServerToClientPayloads,
 } from '@monky/shared';
 import type { ProtocolClient } from '../connection/ProtocolClient';
+import type { ProtocolClientEvents } from '../connection/events';
+import type { EventChannel } from '../events/EventBus';
 import { coreText } from '../i18n/text';
+import type { ServerStore } from '../state/ServerStore';
 
 type TypingEvent = ServerToClientPayloads[MessageType.CHAT_TYPING];
+
+/** Every client binds the same validated activity and device/disconnection cleanup. */
+export function bindChannelTypingEvents(
+  events: EventChannel<ProtocolClientEvents>,
+  stores: { server: ServerStore; chat: { typing: ChannelTypingStore } },
+): () => void {
+  const { server, chat } = stores;
+  const unbind = [
+    events.on(`message.${MessageType.CHAT_TYPING}`, (payload?: unknown) => {
+      const parsed = chatTypingEventSchema.safeParse(payload);
+      if (!parsed.success || !server.serverDetails?.protocol?.features.includes('channel-typing')) return;
+      const event = parsed.data;
+      if (event.userId === server.currentUser?.id || !server.getChannel(event.channelId)
+        || !server.hasPermission(Permission.READ_MESSAGES, event.channelId)) return;
+      chat.typing.update(event);
+    }),
+    events.on('network.status', status => {
+      if (status !== 'CONNECTED') chat.typing.clear();
+    }),
+    events.on(`message.${MessageType.USER_LEFT}`, payload => chat.typing.clearUser(payload.userId, payload.sessionId)),
+    events.on(`message.${MessageType.MEMBER_KICKED}`, payload => chat.typing.clearUser(payload.userId)),
+    events.on(`message.${MessageType.USER_CONNECTION_STATE}`, payload => {
+      if (payload.status === 'reconnecting') chat.typing.clearUser(payload.userId, payload.sessionId);
+    }),
+  ];
+  return () => {
+    unbind.forEach(off => off());
+    chat.typing.clear();
+  };
+}
 
 /** Remote activity belongs to a device, while the UI lists each person only once. */
 export class ChannelTypingStore {

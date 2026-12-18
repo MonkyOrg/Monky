@@ -3,13 +3,15 @@ import { appEvents } from './EventBus';
 import { gamePresence } from './GamePresenceController';
 import { gameSessionKey, shouldSuggestGameShare } from '@monky/client-core';
 import { gameShareRequests, type PendingGameShareRequest } from './GameShareRequests';
-import { startGameShare } from './gameShareStart';
-import { stopLocalScreenShares } from './screenShareControls';
+import { startGameShare, type GameShareAudioSelection } from './gameShareStart';
+import { captureScreenShareCall, stopLocalScreenShares } from './screenShareControls';
 import { videoService } from './VideoService';
 import { voiceStore } from '../stores/voiceStore';
 import { settingsStore } from '../stores/settingsStore';
 import { showErrorToast } from '../views/CopyToast';
-import { showConfirm } from '../views/Dialog';
+import { showConfirm, showConfirmWithChoice } from '../views/Dialog';
+import { isMacPlatform, systemAudioShareIds } from '../views/screenShare/captureRules';
+import { liveScreens } from '../views/screenShare/liveScreens';
 import { activityIconSrc } from '@monky/client-core';
 import { setButtonLoading } from '../utils/buttonLoading';
 import { escapeHtml } from '../utils/html';
@@ -35,20 +37,26 @@ type StripState = 'playing' | 'request' | 'live';
  * - live: the same strip says "Ao vivo" and the action becomes "Parar". It then
  *   owns the "you are sharing" status, so the panel does not stack two.
  *
- * Sharing anything else by hand hides it: the strip only speaks for the game.
+ * An unrelated share keeps the suggestion available; only the game's own
+ * share can take over the strip's live status.
  */
 export class GameShareSuggestion {
   private activity: UserActivity | null = null;
-  /** The share this strip started, while it is the only one being published. */
+  /** The share capturing the current game's window, including one chosen in the picker. */
   private liveShareId: string | null = null;
   private busy = false;
   private wasLive = false;
+  private sourceKey: string | null = null;
+  private sourceRequest = 0;
   private readonly unbind: Array<() => void> = [];
 
   public start(): void {
     this.activity = gamePresence.current;
     this.unbind.push(
       appEvents.on('game_presence.changed', (activity) => {
+        if (!activity || !this.activity || gameSessionKey(activity) !== gameSessionKey(this.activity)) {
+          this.liveShareId = null;
+        }
         this.activity = activity;
         this.render();
       }),
@@ -64,6 +72,8 @@ export class GameShareSuggestion {
     for (const off of this.unbind.splice(0)) off();
     this.liveShareId = null;
     this.wasLive = false;
+    this.sourceKey = null;
+    this.sourceRequest++;
     for (const strip of document.querySelectorAll<HTMLElement>(`#${GAME_SHARE_SUGGESTION_SLOT} .game-share-suggestion`)) {
       cancelSurfaceMotion(strip);
       strip.remove();
@@ -75,23 +85,43 @@ export class GameShareSuggestion {
     return this.state() === 'live';
   }
 
-  /** Called by startGameShare right before the share is published. */
+  /** Also called by startGameShare right before the share is published. */
   public claimShare(shareId: string): void {
     this.liveShareId = shareId;
     // Names the share after the game when it sits next to another screen.
     if (this.activity) videoService.setScreenShareLabel(shareId, this.activity.name);
   }
 
+  /** A game chosen in the regular picker is the same game, not another suggestion. */
+  private refreshSharedGame(): void {
+    const sources = voiceStore.screenShareIds.map(id => ({ id, source: videoService.getScreenSourceId(id) }));
+    const key = JSON.stringify([this.activity && gameSessionKey(this.activity), sources]);
+    if (this.sourceKey === key) return;
+    this.sourceKey = key;
+    const request = ++this.sourceRequest;
+    if (!this.activity || !sources.some(source => source.source !== null) || !window.api?.findGameWindows) return;
+    void window.api.findGameWindows().then(windows => {
+      if (request !== this.sourceRequest) return;
+      const shared = sources.find(source => source.source !== null && windows.includes(source.source));
+      if (shared) {
+        this.claimShare(shared.id);
+        this.render();
+      }
+    }).catch((error: unknown) => {
+      console.warn('[GameShare] Could not identify the shared game window', error);
+    });
+  }
+
   private state(): StripState | null {
     const ids = voiceStore.screenShareIds;
     if (this.liveShareId !== null && !ids.includes(this.liveShareId)) this.liveShareId = null;
     if (gameShareRequests.current() && this.activity && voiceStore.currentVoiceChannelId !== null
-      && !voiceStore.isScreenSharing) return 'request';
+      && this.liveShareId === null) return 'request';
     const visible = shouldSuggestGameShare({
       enabled: settingsStore.suggestGameShare,
       activity: this.activity,
       inVoiceChannel: voiceStore.currentVoiceChannelId !== null,
-      isScreenSharing: voiceStore.isScreenSharing,
+      isSharingGame: this.liveShareId !== null,
     });
     if (visible) return 'playing';
     const onlyTheGame = this.liveShareId !== null && ids.length === 1 && ids[0] === this.liveShareId;
@@ -105,6 +135,7 @@ export class GameShareSuggestion {
    * the entrance motion: nothing changed from the person's point of view.
    */
   public render(animate = true, rebuild = false): void {
+    this.refreshSharedGame();
     const slot = document.getElementById(GAME_SHARE_SUGGESTION_SLOT);
     const state = this.state();
     const live = state === 'live';
@@ -227,10 +258,15 @@ export class GameShareSuggestion {
       const request = action === 'accept' ? button.closest<HTMLElement>('.game-share-suggestion')?.dataset.request : undefined;
       if (action === 'stop') await this.stopGame();
       // "Cancelar" leaves everything as it was: nothing captured, a request still waiting.
-      else if (this.activity && await this.confirmShare(this.activity.name)) {
+      else if (this.activity) {
+        const activity = this.activity;
+        const call = captureScreenShareCall();
+        const audio = await this.confirmShare(activity.name);
+        if (!audio || !call.isCurrent() || !this.activity
+          || gameSessionKey(this.activity) !== gameSessionKey(activity)) return;
         // The asker hears back first; a request that expired meanwhile just has nobody to answer.
         if (request) gameShareRequests.answer(request, true);
-        await this.shareGame();
+        await this.shareGame(audio);
       }
     } finally {
       this.busy = false;
@@ -239,13 +275,31 @@ export class GameShareSuggestion {
   }
 
   /** One explicit yes before anything is captured; stopping never asks. */
-  public confirmShare(game: string): Promise<boolean> {
-    return showConfirm({
+  public async confirmShare(game: string): Promise<GameShareAudioSelection | null> {
+    const shareIds = systemAudioShareIds(liveScreens(), isMacPlatform());
+    const options = {
       title: t('gameShare.confirmTitle', { game }),
       message: t('gameShare.confirmMessage'),
       confirmLabel: t('gameShare.share'),
       cancelLabel: t('common.cancel'),
+    };
+    if (!shareIds.length) {
+      return await showConfirm(options) ? { choice: 'game', shareIds } : null;
+    }
+    const { confirmed, choice } = await showConfirmWithChoice<GameShareAudioSelection['choice']>({
+      ...options,
+      choices: {
+        legend: t('gameShare.audioLegend'),
+        selected: 'current',
+        options: [
+          { value: 'current', icon: 'volume_up', label: t('gameShare.audioCurrent'),
+            description: t('gameShare.audioCurrentHint') },
+          { value: 'game', icon: 'sports_esports', label: t(isMacPlatform() ? 'gameShare.audioGameMac' : 'gameShare.audioGame'),
+            description: t(isMacPlatform() ? 'gameShare.audioGameMacHint' : 'gameShare.audioGameHint') },
+        ],
+      },
     });
+    return confirmed ? { choice, shareIds } : null;
   }
 
   /**
@@ -253,14 +307,17 @@ export class GameShareSuggestion {
    * game window gone (closed, or not found among the open ones) it says so
    * instead of offering the screen or another app.
    */
-  public async shareGame(): Promise<void> {
+  public async shareGame(audio: GameShareAudioSelection): Promise<void> {
+    const call = captureScreenShareCall();
+    const activityKey = this.activity && gameSessionKey(this.activity);
     try {
       const [sourceId] = await window.api?.findGameWindows?.() ?? [];
+      if (!call.isCurrent() || (this.activity && gameSessionKey(this.activity)) !== activityKey) return;
       if (!sourceId) {
         showErrorToast(t('gameShare.windowNotFound'));
         return;
       }
-      await startGameShare(sourceId, shareId => this.claimShare(shareId));
+      await startGameShare(sourceId, shareId => this.claimShare(shareId), audio);
     } catch (error: unknown) {
       console.warn('[GameShare] Could not stream the game', error);
       showErrorToast(screenShareFailureMessage(error, 'game-start'), 7000);

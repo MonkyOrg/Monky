@@ -17,6 +17,7 @@ import { webRtcManager } from './WebRtcManager';
 import { localExecutionFor } from './LocalExecutionController';
 import { getCommandPresentation } from '@monky/shared';
 import { getLanguage } from '../i18n';
+import { restoreScrollWithMotion } from '../utils/scroll';
 
 async function until(check: () => boolean, description: string, signal: AbortSignal): Promise<void> {
   const deadline = performance.now() + 30_000;
@@ -58,10 +59,10 @@ function qaToneBase64(frequency: number): string {
 
 /**
  * The owner's prepared screens, started as the picker would: the monitor and the
- * Monky window, both without sound. Only Monky's own window is chosen, so no other
- * application is brought forward to be captured.
+ * Monky window. Computer audio is enabled only with the explicit QA option.
+ * Only Monky's own window is chosen, so no other application is brought forward.
  */
-async function sharePreparedScreens(signal: AbortSignal): Promise<number> {
+async function sharePreparedScreens(signal: AbortSignal, screenAudio: boolean): Promise<number> {
   const { sources } = await window.api.getDesktopSources({ metadataOnly: true });
   const monitor = sources.find(source => source.type === 'screen' && !source.unidentified);
   const ownWindow = sources.find(source => source.type === 'window' && source.isOwnWindow && !source.unidentified);
@@ -71,12 +72,12 @@ async function sharePreparedScreens(signal: AbortSignal): Promise<number> {
     signal.throwIfAborted();
     await startScreenShare({
       mode: index === 0 ? 'replace' : 'add', sourceId: source.id, label: source.name,
-      captureKind: source.type === 'screen' ? 'monitor' : 'window', audio: false, audioHandover: null,
-      macSystemMix: false, preserveAspectRatio: true,
+      captureKind: source.type === 'screen' ? 'monitor' : 'window', audio: screenAudio && index === 0, audioHandover: null,
+      macSystemMix: screenAudio, preserveAspectRatio: true,
     }, {
       call, isOpen: () => !signal.aborted, isSelected: () => !signal.aborted,
       confirmExtraScreen: async () => true, confirmAudioTakeover: async () => false,
-      confirmMacSystemAudio: async () => false, captureBlocked: () => null,
+      confirmMacSystemAudio: async () => screenAudio, captureBlocked: () => null,
     });
   }
   await until(() => voiceStore.screenShareIds.length === 2, 'two prepared screens on air', signal);
@@ -405,7 +406,10 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
         'focused member and host thumbnail with custom status', owner.signal);
       }
     }
-    if (config.screens === 'share') report.screens = await sharePreparedScreens(owner.signal);
+    if (config.screens === 'share') {
+      report.screens = await sharePreparedScreens(owner.signal, config.screenAudio === true);
+      report.screenAudio = voiceStore.screenAudioShareIds.length > 0;
+    }
     if (config.screens === 'watch') {
       report.screens = await watchPreparedScreens(session.key, voice.id, owner.signal);
       // The broadcasts and their controls are on the stage, where the person starts testing.
@@ -420,6 +424,25 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       }
       report.peers = current.connectedP2pPeers.length;
       report.muted = voiceStore.isMuted;
+    }
+    if (config.scenario === 'connected' && !config.joinVoice) {
+      const chatButton = document.querySelector<HTMLElement>(
+        `[data-channel-id="${CSS.escape(text.id)}"][data-channel-type="TEXT"]`,
+      );
+      if (!chatButton) throw new Error('The prepared chat channel control is unavailable.');
+      chatButton.click();
+      await until(() => {
+        const feed = document.querySelector<HTMLElement>('#chat-messages-feed');
+        return !!feed && feed.querySelectorAll('.chat-message-row').length >= 40 &&
+          feed.scrollHeight > feed.clientHeight;
+      }, 'scrollable chat history', owner.signal);
+      const feed = document.querySelector<HTMLElement>('#chat-messages-feed');
+      if (!feed) throw new Error('The prepared chat history is unavailable.');
+      // Hidden smoke windows restore fixture state; visible QA uses the normal animated reveal.
+      if (config.smoke) feed.scrollTo({ top: feed.scrollHeight, behavior: 'instant' });
+      else restoreScrollWithMotion(feed, feed.scrollHeight);
+      await until(() => feed.scrollHeight - feed.scrollTop - feed.clientHeight <= 1,
+        'newest message in the scrollable chat history', owner.signal);
     }
     await publish('ready');
   } catch (error: unknown) {

@@ -19,7 +19,7 @@ const root = path.resolve(__dirname, '..');
 if (!process.versions.electron) {
   const { test } = require('node:test');
   const assert = require('node:assert/strict');
-  test('the chat feed follows the store window, the shared mention rule and the newest message', { timeout: 120000 }, async () => {
+  test('the chat feed follows the store window, the shared mention rule and the newest message', { timeout: 210000 }, async () => {
     const profile = path.join(root, 'dist-test', `chat-feed-profile-${process.pid}`);
     fs.mkdirSync(profile, { recursive: true });
     const env = { ...process.env, MONKY_CHAT_FEED_PROFILE: profile };
@@ -41,6 +41,7 @@ if (!process.versions.electron) {
   app.setPath('userData', process.env.MONKY_CHAT_FEED_PROFILE);
   app.on('window-all-closed', () => {});
   let vite, browser, timeout;
+  let phase = 'initializing the feed';
   const finish = async (code) => {
     clearTimeout(timeout);
     if (browser && !browser.isDestroyed()) browser.destroy();
@@ -48,7 +49,7 @@ if (!process.versions.electron) {
     app.exit(code);
   };
   app.whenReady().then(async () => {
-    timeout = setTimeout(() => { console.error('Chat feed DOM timeout'); void finish(1); }, 100000);
+    timeout = setTimeout(() => { console.error(`Chat feed DOM timeout: ${phase}`); void finish(1); }, 180000);
     const { createServer } = await import('vite');
     vite = await createServer({
       configFile: path.join(root, 'vite.config.ts'), logLevel: 'error',
@@ -146,6 +147,56 @@ if (!process.versions.electron) {
         });
         for (const view of ['channel', 'dm']) {
           const label = `${view}, ${motion} motion`;
+          phase = `${label}: typing activity`;
+          await evaluate(`window.fixture.rest(${JSON.stringify(view)})`);
+          const idle = await evaluate(`window.fixture.typingState(${JSON.stringify(view)})`);
+          await check(idle.hidden && idle.height === 0 && Math.abs(idle.gap) <= 1,
+            `${label}: no space is reserved for an empty typing indicator (${JSON.stringify(idle)})`);
+          const opening = await evaluate(`window.fixture.type(${JSON.stringify(view)}, true)`);
+          await check(opening.insideFeed && Math.abs(opening.gap) <= 1,
+            `${label}: the indicator belongs to the scrolling content, without shortening the scrollbar (${JSON.stringify(opening)})`);
+          await check(!opening.hidden && opening.text.includes(view === 'channel' ? 'Lucas' : 'Friend')
+            && (motion === 'reduce' ? opening.animations === 0 : opening.expanding),
+            `${label}: typing reveals the indicator with the shared expansion, unless motion is reduced (${JSON.stringify(opening)})`);
+          if (motion !== 'reduce') {
+            const growth = await evaluate(`window.fixture.sampleTyping(${JSON.stringify(view)})`);
+            await check(growth.late > growth.early && growth.early > 0,
+              `${label}: the animated height actually expands the layout (${JSON.stringify(growth)})`);
+          }
+          const expanded = await evaluate(`window.fixture.finishTyping(${JSON.stringify(view)})`);
+          await check(expanded.height > 0 && expanded.distance <= 1 && expanded.lastVisible && expanded.following,
+            `${label}: expanding keeps the newest message in view (${JSON.stringify(expanded)})`);
+          await check(expanded.avatars === 1 && expanded.dots === 3,
+            `${label}: the person appears beside three activity dots (${JSON.stringify(expanded)})`);
+          const activity = await evaluate(`window.fixture.sampleActivity(${JSON.stringify(view)})`);
+          await check(activity.stable && (motion === 'reduce' ? activity.animations === 0 : activity.animations === 3 && activity.moves),
+            `${label}: the dots keep moving while typing, except with reduced motion (${JSON.stringify(activity)})`);
+          if (view === 'channel') {
+            const group = await evaluate(`window.fixture.type("channel", true, ["Lucas", "Ana <img onerror=bad()>", "Bia", "Caio"])`);
+            await check(group.avatars === 2 && group.more === '+2' && group.text.includes('Ana') && group.safe,
+              `${label}: groups use the same overlapping avatars and +N as viewers, with escaped names (${JSON.stringify(group)})`);
+            await evaluate('window.fixture.type("channel", true)');
+          }
+          const closing = await evaluate(`window.fixture.type(${JSON.stringify(view)}, false)`);
+          await check(motion === 'reduce' ? closing.hidden : closing.closing && closing.expanding,
+            `${label}: stopping typing collapses the indicator (${JSON.stringify(closing)})`);
+          // A new activity update can arrive before the previous exit has finished.
+          await evaluate(`window.fixture.type(${JSON.stringify(view)}, true)`);
+          const reopened = await evaluate(`window.fixture.finishTyping(${JSON.stringify(view)})`);
+          await check(!reopened.hidden && reopened.height > 0 && !reopened.closing,
+            `${label}: typing again reverses an exit without a stale hide (${JSON.stringify(reopened)})`);
+          await evaluate(`window.fixture.type(${JSON.stringify(view)}, false)`);
+          const collapsed = await evaluate(`window.fixture.finishTyping(${JSON.stringify(view)})`);
+          await check(collapsed.hidden && collapsed.height === 0 && Math.abs(collapsed.gap) <= 1,
+            `${label}: the indicator leaves no blank strip after closing (${JSON.stringify(collapsed)})`);
+          const reading = await evaluate(`window.fixture.typingWhileReading(${JSON.stringify(view)})`);
+          await check(reading.hidden && reading.stayedHidden && reading.returned && Math.abs(reading.shift) <= 1,
+            `${label}: typing disappears in history, preserves the reader's place and returns only at the end (${JSON.stringify(reading)})`);
+          const natural = await evaluate(`window.fixture.naturalTyping(${JSON.stringify(view)})`);
+          await check(natural.intact && natural.preserved && natural.distance <= 1 && natural.lastVisible
+            && natural.indicatorVisible && natural.insideFeed && Math.abs(natural.gap) <= 1,
+            `${label}: the real expansion never covers messages or shortens the scroller and settles at the complete footer (${JSON.stringify(natural)})`);
+          phase = `${label}: following newest messages`;
           const race = await evaluate(`window.fixture.arriveWhileScrolling(${JSON.stringify(view)})`);
           await check(race.reproduced, `${label}: the second message arrives before the scroll to the first one ends (${JSON.stringify(race)})`);
           await check(race.distance <= 1 && race.lastVisible && race.following,
@@ -324,9 +375,11 @@ if (!process.versions.electron) {
 
 async function setupFixture() {
   localStorage.clear();
-  const [{ ChatView }, { sessionManager }, language, { contextMenu }, { dmStore }, { DmConversationView }] = await Promise.all([
+  const [{ ChatView }, { sessionManager }, language, { contextMenu }, { dmStore }, { DmConversationView },
+    { appEvents }, { bindChatEvents }] = await Promise.all([
     import('/views/ChatView.ts'), import('/core/SessionManager.ts'), import('/i18n/index.ts'), import('/views/ContextMenu.ts'),
     import('/stores/dmStore.ts'), import('/views/home/DmConversationView.ts'),
+    import('/core/EventBus.ts'), import('/core/chatEvents.ts'),
   ]);
   language.setLanguage('en');
   const root = document.getElementById('app');
@@ -340,6 +393,7 @@ async function setupFixture() {
       isPrivate: false, allowedRoleIds: [], botCommandsEnabled: true }],
     members: [me, lucas], knownMembers: [me, lucas], roles: [], userRoles: [],
     myPermissions: 2147483647 & ~(1 << 11), ownerId: 'someone-else',
+    protocol: { version: 42, minimumVersion: 35, features: ['channel-typing'] },
   }, me);
   session.client.getStatus = () => 'CONNECTED';
   session.client.getCurrentServerUrl = () => session.key;
@@ -347,6 +401,7 @@ async function setupFixture() {
   session.client.send = () => {};
   session.client.sendRequest = () => Promise.resolve({ selectors: [] });
   sessionManager.activate(session.key);
+  bindChatEvents({ isViewingTextChannel: id => id === 'busy' });
   // The ten oldest messages belong to an earlier day than the rest.
   const message = (index, content = `Message ${index}`) => ({
     id: `busy-${index}`, channelId: 'busy', userId: lucas.id, userNickname: lucas.nickname, isSystem: false, content,
@@ -365,6 +420,7 @@ async function setupFixture() {
   // A direct conversation beside the channel, mounted for the follow checks only.
   const peer = 'a'.repeat(64);
   let deliverDm = () => {};
+  let deliverDmEvent = () => {};
   let dmView = null;
   let dmMessages = 0;
   const dmMessage = (content) => {
@@ -392,6 +448,7 @@ async function setupFixture() {
         return { ok: true, value: {} };
       },
       onEvent: (listener) => {
+        deliverDmEvent = listener;
         deliverDm = (message) => listener({ type: 'messages', peer, peerReadAt: 0, messages: [message] });
         return () => {};
       },
@@ -449,6 +506,25 @@ async function setupFixture() {
       last = element.scrollTop;
     }
     return measure(view);
+  };
+  const typingElement = view => views[view].feed().parentElement.querySelector(
+    view === 'channel' ? '[data-channel-typing]' : '[data-dm-typing]');
+  const typingState = view => {
+    const element = typingElement(view);
+    const feed = views[view].feed();
+    const animations = element.getAnimations();
+    return {
+      hidden: element.hidden, text: element.textContent, height: element.getBoundingClientRect().height,
+      avatars: element.querySelectorAll('.avatar-stack img').length,
+      more: element.querySelector('.avatar-stack-more')?.textContent ?? '',
+      dots: element.querySelectorAll('.typing-indicator-dot').length,
+      safe: !element.querySelector('[onerror], script'),
+      insideFeed: element.parentElement === feed,
+      gap: feed.closest('.chat-container').querySelector('.chat-input-container').getBoundingClientRect().top
+        - feed.getBoundingClientRect().bottom,
+      closing: element.hasAttribute('data-ui-closing'), animations: animations.length,
+      expanding: animations.some(animation => animation.effect.getKeyframes().some(frame => 'height' in frame)),
+    };
   };
   // The first row in view and where it sits.
   const place = (view) => {
@@ -567,6 +643,105 @@ async function setupFixture() {
   };
 
   window.fixture = {
+    typingState,
+    typingPeople: [],
+    type(view, typing, names = ['Lucas']) {
+      if (view === 'channel') {
+        const people = typing ? names.map((nickname, index) => {
+          const id = index === 0 ? lucas.id : `typing-person-${index}`;
+          session.serverStore.knownMembers.set(id, { ...lucas, id, nickname });
+          return id;
+        }) : [];
+        for (const id of this.typingPeople.filter(id => !people.includes(id))) {
+          appEvents.emit('message.CHAT_TYPING', { channelId: 'busy', userId: id, sessionId: `typing-${id}`, typing: false });
+        }
+        for (const id of people) {
+          appEvents.emit('message.CHAT_TYPING', { channelId: 'busy', userId: id, sessionId: `typing-${id}`, typing: true });
+        }
+        this.typingPeople = people;
+      } else {
+        deliverDmEvent(typing ? { type: 'typing', peer } : { type: 'incoming-message', peer, message: dmMessage('Sent') });
+      }
+      return typingState(view);
+    },
+    sampleActivity(view) {
+      const dots = [...typingElement(view).querySelectorAll('.typing-indicator-dot')];
+      const animations = dots.flatMap(dot => dot.getAnimations());
+      const first = animations[0];
+      this.type(view, true);
+      const stable = dots[0] === typingElement(view).querySelector('.typing-indicator-dot');
+      if (!first) return { animations: 0, moves: false, stable };
+      first.pause();
+      first.currentTime = 0;
+      const before = getComputedStyle(dots[0]).transform;
+      first.currentTime = Number(first.effect.getTiming().duration) * 0.3;
+      const after = getComputedStyle(dots[0]).transform;
+      first.play();
+      return { animations: animations.length, moves: before !== after, stable };
+    },
+    async finishTyping(view) {
+      for (const animation of typingElement(view).getAnimations()) animation.finish();
+      await frames();
+      return { ...typingState(view), ...await settle(view) };
+    },
+    sampleTyping(view) {
+      const element = typingElement(view);
+      const animations = element.getAnimations();
+      const at = progress => {
+        for (const animation of animations) {
+          animation.pause();
+          animation.currentTime = Number(animation.effect.getTiming().duration) * progress;
+        }
+        return element.getBoundingClientRect().height;
+      };
+      return { early: at(0.1), late: at(0.8) };
+    },
+    async typingWhileReading(view) {
+      this.type(view, true);
+      await this.finishTyping(view);
+      const element = views[view].feed();
+      element.scrollTop = Math.max(0, (element.scrollHeight - element.clientHeight) / 2);
+      await frames();
+      await this.finishTyping(view);
+      const hidden = typingState(view).hidden;
+      const before = place(view);
+      this.type(view, true);
+      await this.finishTyping(view);
+      const stayedHidden = typingState(view).hidden;
+      const row = element.querySelector('[data-message-id="' + before.id + '"]');
+      const shift = row.getBoundingClientRect().top - before.top;
+      element.scrollTop = element.scrollHeight;
+      await frames();
+      const returned = await this.finishTyping(view);
+      this.type(view, false);
+      await this.finishTyping(view);
+      return { hidden, stayedHidden, returned: !returned.hidden && returned.height > 0, shift };
+    },
+    async naturalTyping(view) {
+      const feed = views[view].feed();
+      const viewport = feed.getBoundingClientRect();
+      this.type(view, true);
+      const indicator = typingElement(view);
+      let intact = true;
+      for (let frame = 0; frame < 90; frame++) {
+        await frames();
+        const last = [...feed.querySelectorAll('.chat-message-row')].at(-1).getBoundingClientRect();
+        const box = indicator.getBoundingClientRect();
+        intact &&= !indicator.hidden && Math.abs(feed.getBoundingClientRect().height - viewport.height) <= 1
+          && last.bottom <= box.top + 1 && last.bottom <= feed.getBoundingClientRect().bottom + 1;
+        if (indicator.getAnimations().length === 0) break;
+      }
+      const settled = await settle(view);
+      const box = indicator.getBoundingClientRect();
+      const indicatorVisible = !indicator.hidden && box.top >= viewport.top && box.bottom <= viewport.bottom + 1;
+      if (view === 'channel') chat.feed.render();
+      else dmView.renderMessages(false);
+      const preserved = typingElement(view) === indicator && feed.lastElementChild === indicator;
+      const result = { ...typingState(view), ...settled, intact, preserved, indicatorVisible };
+      this.type(view, false);
+      await this.finishTyping(view);
+      return result;
+    },
     open: (count) => {
       chat.setChannel('busy');
       session.chatStore.setHistory('busy', Array.from({ length: count }, (_, index) => message(index)));
