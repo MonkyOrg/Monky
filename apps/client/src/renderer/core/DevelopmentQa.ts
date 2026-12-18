@@ -17,6 +17,7 @@ import { webRtcManager } from './WebRtcManager';
 import { localExecutionFor } from './LocalExecutionController';
 import { getCommandPresentation } from '@monky/shared';
 import { getLanguage } from '../i18n';
+import { restoreScrollWithMotion } from '../utils/scroll';
 
 async function until(check: () => boolean, description: string, signal: AbortSignal): Promise<void> {
   const deadline = performance.now() + 30_000;
@@ -420,6 +421,25 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       }
       report.peers = current.connectedP2pPeers.length;
       report.muted = voiceStore.isMuted;
+    }
+    if (config.scenario === 'connected' && !config.joinVoice) {
+      const chatButton = document.querySelector<HTMLElement>(
+        `[data-channel-id="${CSS.escape(text.id)}"][data-channel-type="TEXT"]`,
+      );
+      if (!chatButton) throw new Error('The prepared chat channel control is unavailable.');
+      chatButton.click();
+      await until(() => {
+        const feed = document.querySelector<HTMLElement>('#chat-messages-feed');
+        return !!feed && feed.querySelectorAll('.chat-message-row').length >= 40 &&
+          feed.scrollHeight > feed.clientHeight;
+      }, 'scrollable chat history', owner.signal);
+      const feed = document.querySelector<HTMLElement>('#chat-messages-feed');
+      if (!feed) throw new Error('The prepared chat history is unavailable.');
+      // Hidden smoke windows restore fixture state; visible QA uses the normal animated reveal.
+      if (config.smoke) feed.scrollTo({ top: feed.scrollHeight, behavior: 'instant' });
+      else restoreScrollWithMotion(feed, feed.scrollHeight);
+      await until(() => feed.scrollHeight - feed.scrollTop - feed.clientHeight <= 1,
+        'newest message in the scrollable chat history', owner.signal);
     }
     await publish('ready');
   } catch (error: unknown) {

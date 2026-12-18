@@ -739,7 +739,6 @@ export const ptBR = {
   'dm.blockedBanner': 'Você bloqueou {nickname}. Desbloqueie para conversar.',
   'dm.readOnly': 'Vocês não são mais amigos. Esta conversa fica somente para leitura.',
   'dm.offlineHint': '{nickname} não está em nenhum servidor em comum agora. As mensagens serão entregues quando vocês se encontrarem em um servidor.',
-  'dm.typing': '{nickname} está digitando…',
   'dm.loadOlder': 'Carregar mensagens anteriores',
   'dm.conversationStart': 'Este é o começo da sua conversa com {nickname}.',
   'dm.conversationStartDesc': 'As mensagens ficam salvas só nos computadores de vocês dois.',

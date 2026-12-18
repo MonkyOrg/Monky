@@ -2,13 +2,13 @@ import {
   MessageType,
   Permission,
   chatReactionEventSchema,
-  chatTypingEventSchema,
   nativePollSchema,
   serverSoundPackUpdatedSchema,
   type AuthSuccessPayload,
   type ChatMessage,
 } from '@monky/shared';
 import type { ChatStore } from '../chat/ChatStore';
+import { bindChannelTypingEvents } from '../chat/typing';
 import { serverMentionMatcher } from '../chat/mentions';
 import { chatMessageNotice, mentionsMember, type ResolvedChatSoundMode } from '../chat/notificationPolicy';
 import type { ProtocolClient } from '../connection/ProtocolClient';
@@ -94,10 +94,10 @@ export function bindServerSessionState(
   const { server, chat, participants } = stores;
   const reconcile = (channelIds?: readonly string[]) => reconcileChannelAccess(stores, channelIds);
   const unbind = [
+    bindChannelTypingEvents(events, stores),
     events.on('network.connected', payload => hydrateServerSession(stores, payload)),
     events.on('network.status', status => {
       if (status === 'CONNECTED') return;
-      chat.typing.clear();
       chat.finishAllInvocations('caller_disconnected');
       chat.setCommands([]);
     }),
@@ -118,7 +118,6 @@ export function bindServerSessionState(
       reconcile();
     }),
     events.on(`message.${MessageType.USER_LEFT}`, payload => {
-      chat.typing.clearUser(payload.userId, payload.sessionId);
       if (payload.sessionId) participants.removeUser(payload.sessionId);
       // Only drop the member row once the person has no device left online (#309).
       if (participants.getSessionsOfUser(payload.userId).length === 0) {
@@ -127,7 +126,6 @@ export function bindServerSessionState(
       }
     }),
     events.on(`message.${MessageType.MEMBER_KICKED}`, payload => {
-      chat.typing.clearUser(payload.userId);
       if (payload.userId === server.currentUser?.id) {
         hooks.kicked?.();
         return;
@@ -139,7 +137,6 @@ export function bindServerSessionState(
       }
     }),
     events.on(`message.${MessageType.USER_CONNECTION_STATE}`, payload => {
-      if (payload.status === 'reconnecting') chat.typing.clearUser(payload.userId, payload.sessionId);
       if (payload.sessionId) participants.setReconnecting(payload.sessionId, payload.status === 'reconnecting');
     }),
     events.on(`message.${MessageType.USER_UPDATED}`, payload => {
@@ -160,14 +157,6 @@ export function bindServerSessionState(
     events.on(`message.${MessageType.CATEGORIES_UPDATED}`, payload => {
       server.setCategories(payload.categories);
       reconcile();
-    }),
-    events.on(`message.${MessageType.CHAT_TYPING}`, (payload?: unknown) => {
-      const parsed = chatTypingEventSchema.safeParse(payload);
-      if (!parsed.success || !server.serverDetails?.protocol?.features.includes('channel-typing')) return;
-      const event = parsed.data;
-      if (event.userId === server.currentUser?.id || !server.getChannel(event.channelId) ||
-          !server.hasPermission(Permission.READ_MESSAGES, event.channelId)) return;
-      chat.typing.update(event);
     }),
     events.on(`message.${MessageType.CHAT_MESSAGE}`, message => {
       if (!server.hasPermission(Permission.READ_MESSAGES, message.channelId)) return;
@@ -218,6 +207,5 @@ export function bindServerSessionState(
   ];
   return () => {
     unbind.forEach(off => off());
-    chat.typing.clear();
   };
 }

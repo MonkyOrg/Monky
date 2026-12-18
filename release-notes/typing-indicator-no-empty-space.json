@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Avisos de digitação com avatares e pontinhos animados no fim do chat, sem cobrir mensagens, encurtar a barra de rolagem ou reservar espaço vazio, nos canais e DMs. Corrigido também o recebimento de digitação nos canais.",
+  "en": "Typing indicators show avatars and animated dots at the end of channels and DMs, without covering messages, shortening the scrollbar, or reserving empty space. Also fixed receiving typing activity in channels."
+}

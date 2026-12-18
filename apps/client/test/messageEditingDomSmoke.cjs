@@ -168,16 +168,19 @@ async function runNativeSmoke(window) {
       await insert('Rascunho privado');
       check(await fixture('typingSent(true)'), 'Native typing publishes an activity update without the draft text');
       await fixture('showTyping(["Ana", "Bia"])');
-      check(await evaluate(`document.querySelector('[data-channel-typing]').textContent === 'Ana e Bia estão digitando…'`),
+      check(await evaluate(`document.querySelector('[data-channel-typing] .typing-indicator-label')?.textContent === 'Ana e Bia estão escrevendo uma mensagem'`),
         'The channel groups people in the selected language');
       const feedHeight = await evaluate(`document.querySelector('#chat-messages-feed').getBoundingClientRect().height`);
       await captureScreenshot(window, 'channel-typing-pt-BR.png');
       await fixture('showTyping([])');
       check(await evaluate(`document.querySelector('[data-channel-typing]').textContent === ''
-        && document.querySelector('#chat-messages-feed').getBoundingClientRect().height === ${feedHeight}`),
-        'Clearing the indicator never moves the feed or composer');
+        && document.querySelector('[data-channel-typing]').hidden
+        && document.querySelector('[data-channel-typing]').parentElement.id === 'chat-messages-feed'
+        && Math.abs(document.querySelector('#chat-messages-feed').getBoundingClientRect().height - ${feedHeight}) <= 1`),
+        'Clearing the indicator leaves no reserved space and never changes the scroll viewport');
       await fixture('showTyping(["<img src=x onerror=alert(1)>"])');
-      check(await evaluate(`!document.querySelector('[data-channel-typing] img')
+      check(await evaluate(`!document.querySelector('[data-channel-typing] [onerror]')
+        && document.querySelectorAll('[data-channel-typing] img').length === 1
         && document.querySelector('[data-channel-typing]').textContent.includes('<img')`),
         'Untrusted nicknames are text, never executable HTML');
       await enter();
@@ -185,7 +188,7 @@ async function runNativeSmoke(window) {
       await fixture('prepare("en")');
       await fixture('setupTyping()');
       await fixture('showTyping(["Ana"])');
-      check(await evaluate(`document.querySelector('[data-channel-typing]').textContent === 'Ana is typing…'
+      check(await evaluate(`document.querySelector('[data-channel-typing] .typing-indicator-label')?.textContent === 'Ana is writing a message'
         && document.querySelector('[data-channel-typing]').getAttribute('role') === 'status'`),
         'English and accessible live status share the same rendering');
       await captureScreenshot(window, 'channel-typing-en.png');
@@ -1393,13 +1396,25 @@ async function installFixture() {
       return packet?.typing === typing && packet.channelId === 'chat' && Object.keys(packet).length === 2;
     },
     typingStopped() { return active.typing.at(-1)?.typing === false; },
-    showTyping(names) {
+    async showTyping(names) {
       const { chatStore, serverStore } = active.session;
+      if (names.length) {
+        const feed = view.feed.list;
+        feed.element.scrollTop = feed.element.scrollHeight;
+        feed.scrollToEnd({ reveal: true });
+        await settle();
+      }
       chatStore.typing.clear();
       for (const [index, nickname] of names.entries()) {
         const id = `typing-${index}`;
         serverStore.knownMembers.set(id, { ...user, id, nickname });
         chatStore.typing.update({ channelId: 'chat', userId: id, sessionId: id, typing: true });
+      }
+      await Promise.all(document.querySelector('[data-channel-typing]').getAnimations().map(animation => animation.finished));
+      await settle();
+      const element = view.feed.list.element;
+      for (let frame = 0; frame < 120 && element.scrollHeight - element.scrollTop - element.clientHeight > 1; frame++) {
+        await new Promise(requestAnimationFrame);
       }
     },
     async referenceLayout(empty = false) {
