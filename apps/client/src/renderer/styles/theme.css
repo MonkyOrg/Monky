@@ -4356,6 +4356,11 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--bg-secondary));
 }
 .chat-copy-toast--danger .material-symbols-outlined { color: var(--danger); }
+.chat-copy-toast--warning {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--border-color));
+  background: color-mix(in srgb, var(--warning) 12%, var(--bg-secondary));
+}
+.chat-copy-toast--warning .material-symbols-outlined { color: var(--warning); }
 .chat-copy-toast--attention {
   border-color: color-mix(in srgb, var(--accent-primary) 55%, var(--border-color));
   background: color-mix(in srgb, var(--accent-primary) 12%, var(--bg-secondary));
@@ -9660,6 +9665,11 @@
   display: none;
 }
 
+.stage-capture-mode-badge:not([data-capture-mode]) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .stage-capture-mode-badge:not([hidden]) ~ .telemetry-overlay.position-top-left {
   top: 40px;
 }
@@ -11046,6 +11056,7 @@ button[data-loading="1"] > * {
 
 button[data-loading="1"]::after {
   content: "";
+  box-sizing: border-box;
   position: absolute;
   top: 50%;
   left: 50%;

@@ -203,10 +203,31 @@ The local preview is not counted as a viewer.
 
 On Windows, with a recognized game open and you in a voice channel, Monky shows a
 shortcut with the game's name above your controls. **Share** asks for
-confirmation and streams only the game window, with its audio, to the people
+confirmation and streams only the game window using **Game Capture** to the people
 in the channel; **Stop** ends it.
 The shortcut depends on **Suggest sharing my game**, in
 [My Profile → Game activity](/en/configuracoes#game-activity).
+
+The shortcut stays available while you stream another screen or application.
+If a screen already carries the whole system sound, confirmation asks whether
+to keep it or move audio to the game window, without stopping any video.
+Windows from different applications can keep their own audio alongside the
+game's, without this extra question.
+
+The stream indicator shows **Game** or **Normal** only after native capture
+confirms the method by producing frames, without waiting for the local preview
+to display them. The initial attempt continues when you return to the game, even
+without spectators and with the local preview paused by loss of focus. After
+confirmation, this pause releases capture again when nobody is watching. A
+minimized window must become visible to produce its first frames.
+Until then, the local stream shows **Awaiting capture**, never
+just the requested method. The last confirmed method remains visible when the
+preview is paused or the stream is frozen. If the backend needs to
+fall back to **Normal** capture, Monky notifies you and does not label it as
+Game Capture. This notice has a yellow warning icon and highlight and disappears
+after **10 seconds**. Dismiss it earlier with **X**; another notice can replace it in the
+same slot. If the device does not offer
+Game Capture, the shortcut reports that before changing your current streams.
 
 If someone in the same call shows the game they are playing, their card offers
 **Ask to watch the match** while they are not streaming. They receive the

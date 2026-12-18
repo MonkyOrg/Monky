@@ -282,6 +282,9 @@ without sound, its monitor and its own window, and **QA Espectador** watch both
 from the stage before **QA_READY**. Use it for what only exists while watching
 broadcasts, such as stopping one of several. The launcher captures only the
 monitor and Monky's own window, never bringing another application forward.
+To test the audio choice when adding a game, append `--screen-audio`: the monitor
+also shares computer audio with the local spectator, and **QA_READY** confirms
+`ready.screenAudio: true`. Without this option, both screens remain silent.
 
 `--sfu` (only with `connected`) starts the server in SFU voice mode: voice and
 screens go through the server instead of P2P. Use it for what only happens on

@@ -7,7 +7,7 @@ import {
 import { applyMediaEncodingPolicy, getMediaEncodingPolicy, updateRtpSenderParameters } from '@monky/client-core';
 import {
   canCaptureNatively, captureUnavailableMessage, carriesSystemAudio, planAudio, planAudioHandoff, sourceMatchesTab,
-  supportsCaptureKind, supportsTab,
+  supportsCaptureKind, supportsTab, systemAudioShareIds,
   type CaptureContext, type LiveScreens,
 } from '../src/renderer/views/screenShare/captureRules';
 import { setLanguage, t } from '../src/renderer/i18n';
@@ -183,6 +183,18 @@ test('a new share starts silent only beside a whole screen\'s sound, which it co
   const app = live({ app: { kind: 'window', source: appWindow('a').id, audio: true } });
   assert.equal(carriesSystemAudio(app, false), false, 'Another application may still share its own sound');
   assert.equal(carriesSystemAudio(app, true), true, 'On macOS a window\'s sound is the whole computer\'s');
+});
+
+test('system audio choices name only live whole-computer owners, never independent application sound', () => {
+  const shares = live({
+    screen: { kind: 'monitor', source: monitor.id, audio: true },
+    silent: { kind: 'monitor', source: 'other-screen' },
+    app: { kind: 'window', source: appWindow('a').id, audio: true },
+    game: { kind: 'game', source: appWindow('b').id, audio: true },
+    pending: { kind: 'monitor', source: 'pending', audio: true, settingUp: true },
+  });
+  assert.deepEqual(systemAudioShareIds(shares, false), ['screen']);
+  assert.deepEqual(systemAudioShareIds(shares, true), ['screen', 'app', 'game']);
 });
 
 test('a stopped screen hands its sound to the oldest screen on air, else to the applications; an application\'s ends with it', () => {

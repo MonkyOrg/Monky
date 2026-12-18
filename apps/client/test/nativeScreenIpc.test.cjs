@@ -2602,6 +2602,8 @@ test('focused local preview starts without spectators, pauses on blur and honors
   assert.equal(f.endpoints[0].previewDemand, true);
   assert.equal(f.sent.some(event => event.type === 'signal' || event.type === 'rpc'), false);
   assert.equal(f.captures.length, 0, 'A local video preview never captures application audio.');
+  f.endpoints[0].options.onState({ type: 'capture-mode', capture: { mode: 'normal', ready: true } });
+  await tick();
   await f.focus(false);
   assert.equal(f.endpoints[0].closed, true);
   assert.equal(f.sent.findLast(event => event.type === 'preview-state').state, 'paused');
@@ -2620,6 +2622,91 @@ test('focused local preview starts without spectators, pauses on blur and honors
   assert.equal(f.endpoints[2].previewDemand, true);
 });
 
+for (const [kind, mode] of [['window', 'normal'], ['game', 'game'], ['game', 'normal']]) {
+  test(`initial ${kind} capture confirms ${mode} despite focus changes without spectators`, async t => {
+    const f = fixture(t);
+    await f.join();
+    const { source } = await f.addSource('initial-capture-verification', { captureKind: kind });
+    await f.focus(false);
+    const presentationId = randomUUID();
+    await f.command({ action: 'preview-start', shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId });
+    assert.equal(f.endpoints.length, 1, 'Starting a share must verify capture even while the local preview is paused');
+    const endpoint = f.endpoints[0];
+    assert.equal(endpoint.demand, 0, 'Capture verification must not manufacture a spectator');
+    assert.equal(f.sent.findLast(event => event.type === 'preview-state').state, 'paused');
+    endpoint.options.onState({ type: 'capture-mode', capture: { mode: kind === 'game' ? 'game' : 'normal', ready: false } });
+    for (let index = 0; index < 3; index++) {
+      await f.focus(true);
+      await f.focus(false);
+    }
+    assert.equal(f.endpoints.length, 1, 'Focus changes must not repeatedly restart capture verification');
+    assert.equal(endpoint.closed, false);
+    assert.equal(f.sent.some(event => event.type === 'capture-mode'), false, 'An attempt is still not a confirmed method');
+    if (kind === 'game' && mode === 'normal') endpoint.options.onState({ type: 'capture-fallback' });
+    endpoint.options.onState({ type: 'capture-mode', capture: { mode, ready: true } });
+    await tick();
+    assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode').map(event => event.mode), [mode]);
+    assert.equal(endpoint.closed, true, 'After confirmation, an unfocused preview without spectators releases capture');
+    assert.equal((await f.command({ action: 'stats' })).publishers.length, 1, 'Verification must not stop the share announcement');
+    assert.equal(f.sent.some(event => event.type === 'signal' || event.type === 'rpc'), false);
+    assert.equal(f.captures.length, 0, 'Verifying the video method must not capture application audio');
+    assert.equal(f.sent.findLast(event => event.type === 'preview-state').state, 'paused');
+  });
+}
+
+test('stopping an unconfirmed screen share cancels verification and ignores its late mode', async t => {
+  const f = fixture(t);
+  await f.join();
+  const { source } = await f.addSource('cancel-capture-verification', { captureKind: 'game' });
+  await f.focus(false);
+  const presentationId = randomUUID();
+  await f.command({ action: 'preview-start', shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId });
+  assert.equal(f.endpoints.length, 1);
+  const endpoint = f.endpoints[0];
+  await f.command({ action: 'source-remove', shareId: source.shareId });
+  assert.equal(endpoint.closed, true, 'Cancel must release an in-flight verification immediately');
+  const sent = f.sent.length;
+  endpoint.options.onState({ type: 'capture-mode', capture: { mode: 'game', ready: true } });
+  assert.equal(f.sent.length, sent, 'Retired verification must not confirm a mode in a different presentation');
+});
+
+for (const mode of ['normal', 'game']) {
+  for (const beforePreview of [false, true]) {
+    test(`confirmed native ${mode} method reaches a paused preview without preview frames (${beforePreview ? 'cached' : 'new'} metadata)`, async t => {
+      const f = fixture(t);
+      await f.join(); await f.participants();
+      const { source } = await f.addSource('paused-capture-method', { captureKind: mode === 'game' ? 'game' : 'window' });
+      await f.command({ action: 'signal', signal: {
+        fromSessionId: 'viewer', targetSessionId: 'publisher', publisherSessionId: 'publisher',
+        channelId: f.config.channelId, shareId: source.shareId, sourceInstanceId: source.instanceId,
+        subscriptionId: randomUUID(), action: 'watch', quality: 'source', backend: 'native',
+      } });
+      const endpoint = f.endpoints[0];
+      const notice = { type: 'capture-mode', capture: { mode, ready: true } };
+      endpoint.options.onState({ type: 'capture-mode', capture: { mode, ready: false } });
+      if (beforePreview) endpoint.options.onState(notice);
+      assert.equal(f.sent.some(event => event.type === 'capture-mode'), false, 'A mode requires its owned preview presentation.');
+      const presentationId = randomUUID();
+      await f.command({ action: 'preview-start', shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId });
+      await f.focus(false);
+      if (!beforePreview) {
+        assert.equal(f.sent.some(event => event.type === 'capture-mode'), false,
+          'An attempted mode must not be presented as confirmed, even when the preview is paused');
+        endpoint.options.onState(notice);
+      }
+      assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode'), [{
+        type: 'capture-mode', callId: f.config.callId, publisherSessionId: 'publisher',
+        shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId, mode,
+      }], 'The confirmed method must not depend on receiving or decoding a local preview frame.');
+      assert.equal(f.sent.findLast(event => event.type === 'preview-state').state, 'paused');
+      assert.equal(endpoint.previewDemand, false, 'Reporting metadata must not resume the paused preview.');
+      endpoint.options.onState(notice);
+      endpoint.options.onState({ type: 'capture-mode', capture: { mode: mode === 'game' ? 'normal' : 'game', ready: false } });
+      assert.equal(f.sent.filter(event => event.type === 'capture-mode').length, 1, 'Unchanged native metadata is emitted once.');
+    });
+  }
+}
+
 test('Game fallback emits one local notice, preserves its announcement/audio hub and starts future profiles in Normal', async t => {
   const f = fixture(t);
   await f.join(); await f.participants();
@@ -2628,19 +2715,24 @@ test('Game fallback emits one local notice, preserves its announcement/audio hub
   await f.command({ action: 'preview-start', shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId });
   const endpoint = f.endpoints[0];
   const original = endpoint.options.target;
+  endpoint.options.onState({ type: 'capture-mode', capture: { mode: 'game', ready: true } });
   endpoint.options.onState({ type: 'capture-fallback' });
   endpoint.options.onState({ type: 'capture-fallback' });
   assert.equal(f.sent.filter(event => event.type === 'capture-fallback').length, 1);
   assert.equal(f.sent.some(event => event.type === 'error'), false);
   assert.equal((await f.command({ action: 'stats' })).publishers[0].source.instanceId, source.instanceId);
-  assert.equal(f.sent.some(event => event.type === 'capture-mode'), false, 'A fallback attempt has not confirmed Normal yet.');
+  assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode').map(event => event.mode), ['game'],
+    'A fallback attempt must wait for the native Normal method report.');
+  endpoint.options.onState({ type: 'capture-mode', capture: { mode: 'normal', ready: false } });
+  assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode').map(event => event.mode), ['game'],
+    'Attempting Normal must not confirm a successful fallback');
   endpoint.options.onState({ type: 'capture-mode', capture: { mode: 'normal', ready: true } });
   for (let index = 0; index < 3; index++)
     endpoint.options.onPreview({ data: new Uint8Array([1]), timestampUs: 1000 + index, keyframe: true });
-  assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode'), [{
+  assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode'), ['game', 'normal'].map(mode => ({
     type: 'capture-mode', callId: f.config.callId, publisherSessionId: 'publisher',
-    shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId, mode: 'normal',
-  }]);
+    shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId, mode,
+  })));
   await f.command({ action: 'signal', signal: {
     fromSessionId: 'viewer', targetSessionId: 'publisher', publisherSessionId: 'publisher',
     channelId: f.config.channelId, shareId: source.shareId, sourceInstanceId: source.instanceId,
@@ -2667,6 +2759,8 @@ test('losing application focus pauses only the local preview while an opted-in s
   };
   await f.command({ action: 'signal', signal: watch });
   assert.equal(f.endpoints.length, 1);
+  f.endpoints[0].options.onState({ type: 'capture-mode', capture: { mode: 'normal', ready: true } });
+  await tick();
   await f.focus(false);
   assert.equal(f.endpoints[0].closed, false);
   assert.equal(f.endpoints[0].demand, 1);

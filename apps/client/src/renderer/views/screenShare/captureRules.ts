@@ -89,7 +89,12 @@ export function hasUnownedAudio(live: LiveScreens): boolean {
  * picker then offers a new share silent, since it can only be added that way.
  */
 export function carriesSystemAudio(live: LiveScreens, isMac: boolean): boolean {
-  return live.audioShareIds.some(shareId => live.shareIds.includes(shareId)
+  return systemAudioShareIds(live, isMac).length > 0;
+}
+
+/** Only whole-computer audio conflicts with the sound of another application. */
+export function systemAudioShareIds(live: LiveScreens, isMac: boolean): string[] {
+  return live.audioShareIds.filter(shareId => live.shareIds.includes(shareId)
     && isSystemAudio(live.capture(shareId)?.captureKind, isMac));
 }
 

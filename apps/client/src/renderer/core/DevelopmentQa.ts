@@ -59,10 +59,10 @@ function qaToneBase64(frequency: number): string {
 
 /**
  * The owner's prepared screens, started as the picker would: the monitor and the
- * Monky window, both without sound. Only Monky's own window is chosen, so no other
- * application is brought forward to be captured.
+ * Monky window. Computer audio is enabled only with the explicit QA option.
+ * Only Monky's own window is chosen, so no other application is brought forward.
  */
-async function sharePreparedScreens(signal: AbortSignal): Promise<number> {
+async function sharePreparedScreens(signal: AbortSignal, screenAudio: boolean): Promise<number> {
   const { sources } = await window.api.getDesktopSources({ metadataOnly: true });
   const monitor = sources.find(source => source.type === 'screen' && !source.unidentified);
   const ownWindow = sources.find(source => source.type === 'window' && source.isOwnWindow && !source.unidentified);
@@ -72,12 +72,12 @@ async function sharePreparedScreens(signal: AbortSignal): Promise<number> {
     signal.throwIfAborted();
     await startScreenShare({
       mode: index === 0 ? 'replace' : 'add', sourceId: source.id, label: source.name,
-      captureKind: source.type === 'screen' ? 'monitor' : 'window', audio: false, audioHandover: null,
-      macSystemMix: false, preserveAspectRatio: true,
+      captureKind: source.type === 'screen' ? 'monitor' : 'window', audio: screenAudio && index === 0, audioHandover: null,
+      macSystemMix: screenAudio, preserveAspectRatio: true,
     }, {
       call, isOpen: () => !signal.aborted, isSelected: () => !signal.aborted,
       confirmExtraScreen: async () => true, confirmAudioTakeover: async () => false,
-      confirmMacSystemAudio: async () => false, captureBlocked: () => null,
+      confirmMacSystemAudio: async () => screenAudio, captureBlocked: () => null,
     });
   }
   await until(() => voiceStore.screenShareIds.length === 2, 'two prepared screens on air', signal);
@@ -406,7 +406,10 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
         'focused member and host thumbnail with custom status', owner.signal);
       }
     }
-    if (config.screens === 'share') report.screens = await sharePreparedScreens(owner.signal);
+    if (config.screens === 'share') {
+      report.screens = await sharePreparedScreens(owner.signal, config.screenAudio === true);
+      report.screenAudio = voiceStore.screenAudioShareIds.length > 0;
+    }
     if (config.screens === 'watch') {
       report.screens = await watchPreparedScreens(session.key, voice.id, owner.signal);
       // The broadcasts and their controls are on the stage, where the person starts testing.

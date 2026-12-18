@@ -22,6 +22,8 @@ export const developmentQaConfigSchema = z.object({
   joinVoice: z.boolean().optional(),
   /** In the prepared call, the owner shares two screens and the member watches them. */
   screens: z.enum(['share', 'watch']).optional(),
+  /** Opts the owner's prepared monitor into sharing computer audio. */
+  screenAudio: z.boolean().optional(),
   nickname: z.string().min(2).max(32),
   server: z.object({
     host: z.literal('127.0.0.1'),
@@ -44,6 +46,9 @@ export const developmentQaConfigSchema = z.object({
   }
   if (value.screens && (!value.joinVoice || (value.screens === 'watch') !== (value.role === 'member'))) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Prepared screens are shared by the owner and watched by the member, both in the prepared call.' });
+  }
+  if (value.screenAudio && value.screens !== 'share') {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Prepared computer audio requires the owner sharing screens.' });
   }
   if (value.smoke && value.realMedia) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Real capture devices require interactive QA; smoke must remain synthetic.' });
@@ -93,6 +98,7 @@ export const developmentQaReportSchema = z.object({
   muted: z.boolean().optional(),
   /** Screens the client shares or watches in the prepared call. */
   screens: z.number().int().nonnegative().max(8).optional(),
+  screenAudio: z.boolean().optional(),
   localConsentCount: z.number().int().nonnegative().optional(),
   localToolStatus: z.enum(['absent', 'installing', 'ready', 'invalid', 'removing', 'failed']).optional(),
   error: z.string().max(2000).optional(),

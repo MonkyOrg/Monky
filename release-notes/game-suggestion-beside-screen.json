@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O atalho de jogos convive com outras transmissões e só pede escolha para som do sistema. A captura confirma o modo real ao voltar ao jogo e mantém o indicador com a prévia pausada ou congelada. O aviso amarelo de retorno ao Normal dura 10 segundos. Carregamento centralizado.",
+  "en": "Game sharing coexists with other streams and only asks about system-wide audio conflicts. Capture confirms its actual mode even after switching back to the game, retaining it on paused or frozen previews. The yellow fallback notice lasts 10 seconds. The spinner is centered."
+}

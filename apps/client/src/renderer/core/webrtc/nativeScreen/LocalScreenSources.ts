@@ -34,6 +34,7 @@ export interface LocalSource {
   reconfiguration?: { retired: boolean };
   retirement?: Promise<void>;
   previewState?: NativeScreenPreviewState;
+  /** Confirmed by native capture producing frames, independently of local preview playback. */
   captureMode?: NativeScreenCaptureMode;
   fallbackNotified?: boolean;
   sourceCovered?: boolean;
@@ -90,7 +91,7 @@ export class LocalScreenSources {
 
   public captureMode(call: Call, shareId: string): NativeScreenCaptureMode | null {
     const source = call.sources.get(shareId);
-    return source && !source.removing && source.previewState === 'playing' ? source.captureMode ?? null : null;
+    return source && !source.removing ? source.captureMode ?? null : null;
   }
 
   public async attachPreview(shareId: string): Promise<MediaStream> {
@@ -357,8 +358,10 @@ export class LocalScreenSources {
       const capture = videoService.getNativeScreenCapture(shareId);
       if (!capture || capture.source.instanceId !== source.instanceId || entry.fallbackNotified) return;
       entry.fallbackNotified = true;
+      entry.captureMode = undefined;
       videoService.updateNativeScreenCapture({ ...capture, captureKind: 'window' });
       emitOutsideRouting(() => appEvents.emit('native_screen.capture_fallback', { shareId }));
+      announceScreenChange();
     } else if (event.type === 'source-occlusion') {
       if ((entry.sourceCovered ?? false) === event.occluded) return;
       entry.sourceCovered = event.occluded;

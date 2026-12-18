@@ -634,13 +634,13 @@ for (const language of ['pt-BR', 'en']) {
     assert.equal(f.traces.length, 0, 'The terminal alert must not start Normal, retry Game Capture or change the selected source');
   });
 
-  test(`fallback reports an attempt through an informational toast, never a success or terminal modal (${language})`, t => {
+  test(`fallback reports an attempt through a warning toast, never a success or terminal modal (${language})`, t => {
     const f = fixture(language);
     t.after(() => f.close());
     f.notifyCaptureFallback({ shareId: '<img src=x onerror=bad()>' });
     assert.equal(f.alerts.length, 0);
     assert.equal(f.traces.length, 1);
-    assert.deepEqual(f.traces[0], ['info-toast', f.i18n.t('screenShare.gameFallback'), 8000]);
+    assert.deepEqual(f.traces[0], ['warning-toast', f.i18n.t('screenShare.gameFallback'), 10000]);
     assert.match(f.traces[0][1], language === 'en' ? /Trying Normal.*same window/ : /Tentando.*Normal.*mesma janela/);
     assert.doesNotMatch(f.traces[0][1], /<img|WGC|hook/i);
     f.notifyNativeFailure({ reason: 'capture-failed' });
@@ -649,19 +649,31 @@ for (const language of ['pt-BR', 'en']) {
   });
 }
 
-test('fallback toast lasts eight seconds without extending the default information and copy notices', t => {
+test('fallback toast expires after ten seconds, can be dismissed sooner, and preserves other toast defaults', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture(), clears = [];
   t.after(() => { for (const clear of clears) clear(); f.close(); });
-  const { showInfoToast, showCopyToast } = f.load('views/CopyToast');
-  clears.push(showInfoToast(f.i18n.t('screenShare.gameFallback'), 8000));
+  const { showWarningToast, showInfoToast, showCopyToast } = f.load('views/CopyToast');
+  const field = f.document.createElement('button');
+  f.document.body.appendChild(field);
+  field.focus();
+  f.notifyCaptureFallback({ shareId: 'game-share' });
+  const [, message, durationMs] = f.traces[0];
+  clears.push(showWarningToast(message, durationMs));
   const fallback = f.document.querySelector('.chat-copy-toast');
-  t.mock.timers.tick(3200);
-  assert.equal(fallback.isConnected, true, 'The fallback notice must outlast its previous timeout');
-  t.mock.timers.tick(4799);
-  assert.equal(fallback.isConnected, true, 'The fallback notice must remain until eight seconds');
+  assert.equal(fallback.classList.contains('chat-copy-toast--warning'), true);
+  assert.equal(fallback.querySelector('.material-symbols-outlined').textContent, 'warning');
+  t.mock.timers.tick(9999);
+  assert.equal(fallback.isConnected, true, 'The warning stays readable for the full ten seconds');
+  fallback.querySelector('.chat-copy-toast-close').focus();
   t.mock.timers.tick(1);
   assert.equal(fallback.isConnected, false);
+  assert.equal(f.document.activeElement, field, 'Automatic dismissal restores focus if it was in the warning');
+  clears.push(showWarningToast(message, durationMs));
+  const second = f.document.querySelector('.chat-copy-toast');
+  t.mock.timers.tick(1000);
+  second.querySelector('.chat-copy-toast-close').click();
+  assert.equal(second.isConnected, false, 'The X still dismisses the warning before the timeout');
   for (const [show, durationMs] of [[showInfoToast, 3200], [showCopyToast, 1600]]) {
     clears.push(show('Unchanged default'));
     const notice = f.document.querySelector('.chat-copy-toast');
@@ -677,10 +689,10 @@ for (const [language, label] of [['pt-BR', 'Fechar aviso'], ['en', 'Dismiss noti
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const f = fixture(language);
     t.after(() => f.close());
-    const { showErrorToast, showInfoToast, showCopyToast, showSuccessToast } = f.load('views/CopyToast');
+    const { showErrorToast, showWarningToast, showInfoToast, showCopyToast, showSuccessToast } = f.load('views/CopyToast');
     const field = f.document.createElement('button');
     f.document.body.appendChild(field);
-    for (const show of [showErrorToast, showInfoToast, showCopyToast, showSuccessToast]) {
+    for (const show of [showErrorToast, showWarningToast, showInfoToast, showCopyToast, showSuccessToast]) {
       field.focus();
       show('Covers the button I want');
       const toast = f.document.querySelector('.chat-copy-toast');
@@ -690,7 +702,7 @@ for (const [language, label] of [['pt-BR', 'Fechar aviso'], ['en', 'Dismiss noti
       assert.equal(close.getAttribute('aria-label'), label);
       assert.equal(close.getAttribute('title'), label);
       assert.equal(toast.querySelector('.material-symbols-outlined').textContent, show === showErrorToast ? 'error'
-        : show === showInfoToast ? 'info' : 'check_circle', 'The status icon still comes first');
+        : show === showWarningToast ? 'warning' : show === showInfoToast ? 'info' : 'check_circle', 'The status icon still comes first');
       close.focus();
       close.click();
       assert.equal(toast.isConnected, false, 'Closing does not wait for the timer');
@@ -2303,7 +2315,6 @@ test('new capture/codec/preview copy has matching translations and placeholders'
     for (const key of Object.keys(locale).filter(key => key.startsWith('screenShare.'))) {
       assert.doesNotMatch(locale[key], /\bWGC\b|\bhook\b/i, key);
     }
-    assert.equal(Object.hasOwn(locale, 'stage.captureModePending'), false);
     assert.equal(Object.hasOwn(locale, 'stage.captureModeUnconfirmed'), false);
   }
 });

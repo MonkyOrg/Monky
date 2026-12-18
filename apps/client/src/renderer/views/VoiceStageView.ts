@@ -1257,9 +1257,10 @@ export class VoiceStageView {
             : webRtcManager.getNativeScreenSource(sessionId, shareId)) !== null;
         if (native) badge.dataset.nativeScreen = 'true';
         const mode = native ? webRtcManager.getScreenCaptureMode(sessionId, shareId) : 'normal';
-        badge.hidden = mode === null;
-        const text = mode === null ? '' : t(mode === 'game' ? 'stage.captureModeGame' : 'stage.captureModeNormal');
-        const label = mode === null ? '' : t('stage.captureModeLabel', { mode: text });
+        badge.hidden = mode === null && !local;
+        const text = mode === null ? (local ? t('stage.captureModePending') : '')
+          : t(mode === 'game' ? 'stage.captureModeGame' : 'stage.captureModeNormal');
+        const label = text ? t('stage.captureModeLabel', { mode: text }) : '';
         if (mode === null) badge.removeAttribute('data-capture-mode');
         else if (badge.dataset.captureMode !== mode) badge.dataset.captureMode = mode;
         if (badge.textContent !== text) badge.textContent = text;

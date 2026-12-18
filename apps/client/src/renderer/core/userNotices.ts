@@ -6,7 +6,7 @@ import { sessionManager } from './SessionManager';
 import { soundEffects } from './SoundEffects';
 import { translateProtocolError } from '@monky/client-core';
 import { cameraEffectErrorMessage } from '../utils/cameraEffectErrors';
-import { showErrorNotice, showInfoToast, type ToastAction } from '../views/CopyToast';
+import { showErrorNotice, showInfoToast, showWarningToast, type ToastAction } from '../views/CopyToast';
 import { showAlert } from '../views/Dialog';
 import { reportError } from '../utils/feedback';
 import { COMPACT_VIEWPORT_QUERY } from '../utils/viewport';
@@ -96,7 +96,7 @@ export function bindUserNotices(): () => void {
     }),
 
     appEvents.on('native_screen.capture_fallback', (_payload: { shareId: string }) => {
-      showInfoToast(t('screenShare.gameFallback'), 8000);
+      showWarningToast(t('screenShare.gameFallback'), 10000);
     }),
     appEvents.on('native_screen.source_failed', (payload: Pick<Extract<NativeScreenEvent, { type: 'error' }>, 'reason' | 'code'>) => {
       if (payload.reason === 'source-unavailable') {

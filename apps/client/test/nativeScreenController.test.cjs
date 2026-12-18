@@ -723,6 +723,13 @@ test('a minimized shared window is exposed to its publisher stage and outranks a
 test('fallback notifies once and keeps Normal for quality/reconnect without replacing the current source or options', async t => {
   const f = fixture(t);
   const source = await f.local({ ...input, captureKind: 'game', preserveAspectRatio: true });
+  await f.controller.attachLocalPreview(source.shareId);
+  const preview = f.commands.findLast(command => command.action === 'preview-start');
+  f.emit({ type: 'capture-mode', publisherSessionId: 'self', shareId: source.shareId, sourceInstanceId: source.instanceId,
+    presentationId: preview.presentationId, mode: 'game' });
+  f.emit({ type: 'preview-state', publisherSessionId: 'self', shareId: source.shareId,
+    sourceInstanceId: source.instanceId, state: 'playing' });
+  assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game');
   const before = f.commands.length;
   const event = { type: 'capture-fallback', publisherSessionId: 'self', shareId: source.shareId, sourceInstanceId: source.instanceId };
   f.emit({ ...event, sourceInstanceId: randomUUID() });
@@ -739,7 +746,7 @@ test('fallback notifies once and keeps Normal for quality/reconnect without repl
   assert.equal(capture.desktopSourceId, input.desktopSourceId);
   assert.equal(capture.preserveAspectRatio, true);
   assert.equal(capture.audioBitrateKbps, input.audioBitrateKbps);
-  assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'Retrying Normal is not proof of frames.');
+  assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'A fallback attempt must await the native method report.');
   await f.controller.applyQuality(profile());
   const replacement = f.commands.findLast(command => command.action === 'source-add');
   assert.equal(replacement.captureKind, 'window');
@@ -756,7 +763,8 @@ test('capture badge updates are presentation/source scoped for local preview and
   f.emit({ ...local, presentationId: randomUUID() });
   assert.equal(f.controller.getCaptureMode('self', source.shareId), null);
   f.emit(local);
-  assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'A waiting preview must not advertise a retired pipeline.');
+  assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game',
+    'Main reports the native capture method independently of local preview playback.');
   f.emit({ type: 'preview-state', publisherSessionId: 'self', shareId: source.shareId,
     sourceInstanceId: source.instanceId, state: 'playing' });
   assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game');
@@ -774,7 +782,7 @@ test('capture badge updates are presentation/source scoped for local preview and
   assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game', 'Different renditions may use different methods.');
   f.emit({ type: 'preview-state', publisherSessionId: 'self', shareId: source.shareId,
     sourceInstanceId: source.instanceId, state: 'paused' });
-  assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'A paused preview has no current capture rendition.');
+  assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game', 'Pausing the preview does not change the confirmed capture method.');
   f.emit({ type: 'state', publisherSessionId: 'publisher', shareId: f.remote.shareId,
     sourceInstanceId: f.remote.instanceId, presentationId: watch.presentationId, state: 'closed' });
   f.emit(remote);
@@ -784,6 +792,34 @@ test('capture badge updates are presentation/source scoped for local preview and
   f.emit(remote);
   assert.equal(f.controller.getCaptureMode('publisher', f.remote.shareId), null);
 });
+
+for (const mode of ['normal', 'game']) {
+  test(`confirmed ${mode} capture mode survives paused or frozen previews but not a source replacement`, async t => {
+    const f = fixture(t);
+    const source = await f.local({ ...input, captureKind: mode === 'game' ? 'game' : 'window' });
+    await f.controller.attachLocalPreview(source.shareId);
+    const preview = f.commands.findLast(command => command.action === 'preview-start');
+    const scope = { publisherSessionId: 'self', shareId: source.shareId, sourceInstanceId: source.instanceId };
+    assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'The requested method is not a native confirmation.');
+    f.emit({ ...scope, type: 'preview-state', state: 'playing' });
+    f.emit({ ...scope, type: 'capture-mode', presentationId: preview.presentationId, mode });
+    for (const state of ['paused', 'waiting', 'unavailable', 'playing']) {
+      f.emit({ ...scope, type: 'preview-state', state });
+      f.emit({ ...scope, type: 'source-visibility', hidden: true });
+      assert.equal(f.controller.getCaptureMode('self', source.shareId), mode,
+        `A hidden source with a ${state} preview retains its confirmed method.`);
+      f.emit({ ...scope, type: 'source-visibility', hidden: false });
+      f.emit({ ...scope, type: 'source-occlusion', occluded: true, engine: 'chromium' });
+      assert.equal(f.controller.getCaptureMode('self', source.shareId), mode,
+        `A covered source with a ${state} preview retains its confirmed method.`);
+      f.emit({ ...scope, type: 'source-occlusion', occluded: false, engine: 'chromium' });
+    }
+    await f.controller.applyQuality(profile());
+    assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'A replacement must obtain its own native confirmation.');
+    f.emit({ ...scope, type: 'capture-mode', presentationId: preview.presentationId, mode });
+    assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'Late metadata cannot label a replacement source.');
+  });
+}
 
 for (const reason of ['capture-failed', 'source-unavailable', 'unsupported', 'capacity-exceeded']) {
   test(`remote ${reason} survives closure; retry starts a fresh presentation`, async t => {
