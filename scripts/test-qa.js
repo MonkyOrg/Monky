@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
-import { parseQaArguments, isolatedEnvironment, runQa, repoRoot, scenarios } from './qa.js';
+import { parseQaArguments, isolatedEnvironment, runQa, repoRoot, scenarios, simulatedBetaVersion } from './qa.js';
 import { startOwnedProcess } from './qa/process.js';
 
 const require = createRequire(import.meta.url);
@@ -40,6 +40,10 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments([]).inVoice, false);
   assert.equal(parseQaArguments(['connected', '--sfu']).sfu, true);
   assert.equal(parseQaArguments([]).sfu, false);
+  assert.equal(parseQaArguments(['connected', '--with-files']).withFiles, true);
+  assert.equal(parseQaArguments([]).withFiles, false);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching']).watching, true);
+  assert.equal(parseQaArguments([]).watching, false);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -54,13 +58,18 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice-receive', `--bot-root=${repoRoot}`],
     ['--smoke', '--real-media'], ['--real-media', '--smoke'],
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
-    ['voice', '--sfu'], ['home', '--sfu'],
+    ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
+    ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
+    ['updates', '--bot=fixture'], ['updates', '--two-clients'], ['updates', '--in-voice'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
   assert.equal(shared.developmentQaConfigSchema.safeParse(valid).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, scenario: 'updates', hostedPort: 50_000 }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, smoke: false, realMedia: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share' }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch' }).success, true);
   for (const config of [
     { ...valid, server: { ...valid.server, host: '0.0.0.0' } },
     { ...valid, server: { ...valid.server, password: 'short' } },
@@ -76,7 +85,19 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, role: 'administrator' },
     { ...valid, role: 'member', scenario: 'server-settings' },
     { ...valid, scenario: 'server-settings', joinVoice: true },
+    { ...valid, screens: 'share' },
+    { ...valid, joinVoice: true, screens: 'watch' },
+    { ...valid, role: 'member', joinVoice: true, screens: 'share' },
+    { ...valid, scenario: 'updates' },
+    { ...valid, hostedPort: 50_000 },
   ]) assert.equal(shared.developmentQaConfigSchema.safeParse(config).success, false);
+});
+
+test('the updates scenario runs as a beta just above every tagged release', () => {
+  const compare = shared.compareReleaseVersions;
+  assert.equal(simulatedBetaVersion(['v42.33.1', 'v42.33.1-beta', 'v42.34.0-beta', 'v3.1.0-beta004', 'nightly', ''], compare), '42.34.1-beta');
+  assert.equal(simulatedBetaVersion(['v42.33.1\r', 'v42.30.2'], compare), '42.33.2-beta');
+  assert.equal(simulatedBetaVersion([], compare), '0.0.1-beta', 'a checkout without tags still gets a valid version');
 });
 
 test('physical media is opt-in, keeps normal permissions and is forbidden in smoke', async () => {
@@ -326,7 +347,7 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
   const paths = new Set();
   for (const args of [
     ['home'], ['login'], ['connected'], ['server-settings'], ['connected', '--bot=fixture'],
-    ['bot-install', '--bot=fixture'], ['tool-consent', '--bot=fixture'], ['voice'], ['voice-receive'],
+    ['bot-install', '--bot=fixture'], ['tool-consent', '--bot=fixture'], ['voice'], ['voice-receive'], ['updates'],
   ]) {
     if (t.signal.aborted) break;
     await t.test(args.join(' '), async () => {
@@ -344,10 +365,15 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
           assert.ok(state.root.startsWith(path.join(repoRoot, '.qa', 'runs') + path.sep));
           assert.equal(paths.has(state.root), false);
           paths.add(state.root);
-          const unauthenticated = ['home', 'login'].includes(state.scenario);
+          const unauthenticated = ['home', 'login', 'updates'].includes(state.scenario);
           assert.equal(state.ready.connected, !unauthenticated);
           assert.equal(state.stats.members, unauthenticated ? 0 : state.scenario === 'connected' ? 100 + state.clients.length : 1);
           assert.equal(state.stats.messages, unauthenticated ? 0 : 1);
+          if (state.scenario === 'updates') {
+            assert.match(state.appVersion, /^\d+\.\d+\.\d+-beta$/);
+            assert.equal((await fs.stat(path.join(state.root, 'client', 'server-data', `qa-hosted-${state.runId.slice(0, 8)}`))).isDirectory(), true,
+              'the app hosts its own server, whose database decides which versions it can go back to');
+          }
           if (state.ready.userId) { assert.equal(ids.has(state.ready.userId), false); ids.add(state.ready.userId); }
           assert.equal(state.clients.length, 1);
           if (state.scenario === 'bot-install') {
@@ -412,7 +438,13 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
           assert.equal(envelope.ownerPid, process.pid);
           assert.equal(owner.ready.voiceChannelId !== undefined, inVoice);
           assert.equal(member.ready.voiceChannelId, owner.ready.voiceChannelId);
-          if (inVoice) assert.ok(owner.ready.muted && member.ready.muted);
+          if (inVoice) {
+            assert.ok(owner.ready.muted && member.ready.muted);
+            assert.deepEqual(state.stats.customStatuses.map(status => status.userId).sort(),
+              [owner.ready.userId, member.ready.userId].sort());
+            assert.ok(state.stats.customStatuses.every(status => status.emoji === '💻'
+              && status.tag === 'QA STATUS' && status.showEmoji && status.showTag));
+          }
           if (botArgs.includes('--bot=fixture')) assert.equal(owner.ready.botPermissions.reviewedBy, owner.ready.userId);
         },
       });
@@ -455,6 +487,19 @@ test('SFU QA runs voice through the server and invites another participant into 
       assert.equal(invite.ok, true);
       assert.deepEqual([invite.invite.host, `ws://127.0.0.1:${invite.invite.port}`], ['127.0.0.1', state.serverUrl]);
       assert.ok(invite.invite.password);
+    },
+  });
+  assert.ok(result.pids.every(pid => !alive(pid)));
+  await assert.rejects(fs.access(result.root), /ENOENT/);
+});
+
+test('seeded chat files fill the storage past the share that marks the next ones to be removed', { timeout: 60_000 }, async () => {
+  const result = await runQa(parseQaArguments(['connected', '--with-files', '--smoke']), {
+    async onReady(state) {
+      assert.equal(state.stats.messages, 7, 'the owner seed and six messages with files');
+      const stored = await fs.readdir(path.join(state.root, 'server', 'attachments'), { withFileTypes: true });
+      assert.equal(stored.filter(entry => entry.isFile()).length, 17);
+      assert.ok(state.prepared.includes('storage 93% full'));
     },
   });
   assert.ok(result.pids.every(pid => !alive(pid)));

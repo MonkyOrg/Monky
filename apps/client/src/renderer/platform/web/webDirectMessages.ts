@@ -4,6 +4,7 @@ import {
 import { nobleDmCrypto } from '@monky/dm/noble';
 import type { DmApi, DmEvent, DmExportMode, DmResult } from '@monky/shared';
 import { saveBlob } from './webFiles';
+import { webDownloads } from './webDownloads';
 import { WebDmStore } from './webDmStore';
 import { webIdentitySecret } from './webIdentity';
 import { deleteRecordsWithPrefix } from './webStorage';
@@ -93,7 +94,10 @@ export async function importWebDirectMessages(data: unknown): Promise<void> {
 
 export const webDirectMessages: DmApi = localDmApi({
   withDm,
-  saveFile: (file) => saveBlob(new Blob([new Uint8Array(file.data)], { type: file.mime || 'application/octet-stream' }), file.name || 'arquivo'),
+  saveFile: (file) => {
+    saveBlob(new Blob([new Uint8Array(file.data)], { type: file.mime || 'application/octet-stream' }), file.name || 'arquivo');
+    webDownloads.record(file.name || 'arquivo', file.data.byteLength);
+  },
   onEvent(callback) {
     listeners.add(callback);
     return () => listeners.delete(callback);

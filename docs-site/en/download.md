@@ -94,6 +94,28 @@ Betas ship ahead of the stable release so you can try what is coming next. They 
 
 You can receive betas through the app itself, without downloading anything by hand, under **Settings › About and Updates**.
 
+### Going back to a previous version
+
+If a new version brought a problem, or you want to leave a beta, use
+**Install a previous version**, also under **Settings › About and Updates**.
+Click **Choose version**, pick the version and confirm. Monky downloads that
+version, closes and opens again on it, like an update. Every previous version
+is listed, the older ones loading as you scroll to the end of the list. Those
+your computer cannot install appear disabled, with the reason
+next to them: no installer for your system, older than v35.0.8-beta (they can no
+longer join current servers) or unable to open the data of the servers hosted on it.
+
+- Leaving a beta for a stable version turns off receiving betas.
+- Monky does not offer the version you left again on its own: it only tells you
+  once a newer one comes out. **Check for updates** still shows whatever there is.
+- Servers never go back a version. If you host servers on this computer, the
+  versions that cannot open their data appear disabled, and Monky checks again
+  before installing. If one already uses data from a newer version, the install
+  is refused and the notice names the server in the way.
+
+The server CLI does not offer this: `monky update` never installs an older
+version.
+
 ## About the CLI
 
 The CLI is for hosting a server without a graphical interface, such as on a VPS. The full command reference is in [Monky CLI](/en/cli), and the hosting guide is in [Host on a VPS](/en/hospedar-em-vps).

@@ -14,6 +14,52 @@ assert.equal(fs.realpathSync(process.cwd()), fs.realpathSync(path.join(config.ro
 const shared = require(path.join(repo, 'packages', 'shared', 'dist', 'index.js'));
 let service, stopping, starting;
 
+/** A gradient picture of `width` by `height` in `color`, as a real PNG the chat previews. */
+function qaPng(width, height, [red, green, blue]) {
+  const zlib = require('node:zlib');
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const offset = y * (width * 3 + 1) + 1 + x * 3;
+      const shade = 0.45 + 0.55 * (x + y) / (width + height);
+      raw[offset] = red * shade;
+      raw[offset + 1] = green * shade;
+      raw[offset + 2] = blue * shade;
+    }
+  }
+  const chunk = (type, data) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(zlib.crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** A one-page PDF saying 	ext, so opening the downloaded file works. */
+function qaPdf(text) {
+  const stream = `BT /F1 24 Tf 72 720 Td (${text}) Tj ET`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let body = '%PDF-1.4\n';
+  const offsets = objects.map((object, index) => { const at = body.length; body += `${index + 1} 0 obj\n${object}\nendobj\n`; return at; });
+  const table = body.length;
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map(at => `${String(at).padStart(10, '0')} 00000 n \n`).join('')}`;
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${table}\n%%EOF\n`;
+  return Buffer.from(body, 'latin1');
+}
+
 async function freePort() {
   const probe = net.createServer();
   probe.listen(0, '127.0.0.1');
@@ -26,6 +72,7 @@ async function freePort() {
 async function startServer() {
   const { MonkyServer } = require(path.join(repo, 'apps', 'server', 'dist', 'server.js'));
   const {
+    SqliteAttachmentRepository,
     SqliteRoleRepository,
     SqliteServerRepository,
     SqliteUserRepository,
@@ -252,6 +299,102 @@ async function startServer() {
         responses: qaMembers.length,
       };
     };
+    const paceDownloads = bytesPerSecond => {
+      const listeners = server.httpServer.listeners('request');
+      server.httpServer.removeAllListeners('request');
+      server.httpServer.on('request', (req, res) => {
+        if (req.method === 'GET' && req.url?.startsWith('/attachments/')) {
+          const { write, emit } = res;
+          const started = performance.now();
+          let sent = 0, socketFull = false, held = false;
+          res.write = function(chunk, ...rest) {
+            socketFull = !write.call(this, chunk, ...rest);
+            sent += chunk.length;
+            const wait = sent * 1000 / bytesPerSecond - (performance.now() - started);
+            if (wait <= 0) return !socketFull;
+            held = true;
+            setTimeout(() => {
+              held = false;
+              if (!socketFull) emit.call(this, 'drain');
+            }, wait);
+            return false;
+          };
+          // The socket's own drain would resume the file before its time.
+          res.emit = function(event, ...args) {
+            if (event === 'drain') {
+              socketFull = false;
+              if (held) return true;
+            }
+            return emit.call(this, event, ...args);
+          };
+        }
+        for (const listener of listeners) listener.call(server.httpServer, req, res);
+      });
+    };
+    // Chat files of every kind, one of them large enough to watch a download progress, with the storage
+    // filled past the share where the list marks what the automatic cleanup takes first (server-files).
+    const seedFiles = async () => {
+      assert.equal(config.scenario, 'connected');
+      const db = server.dbConn.getDb();
+      const users = new SqliteUserRepository(db);
+      const attachments = new SqliteAttachmentRepository(db);
+      const [ana, bruno, carla] = await Promise.all(['QA Ana', 'QA Bruno', 'QA Carla'].map(name => users.findByNickname(name)));
+      assert.ok(ana && bruno && carla, 'Seed the QA members before their files.');
+      const channel = (await server.wsServer.channelService.listChannels()).find(entry => entry.name === 'qa-chat');
+      assert.ok(channel, 'The QA text channel is missing.');
+      const megabyte = 1024 * 1024;
+      const scale = config.smoke ? 1 / 50 : 1;
+      const sized = bytes => ({ bytes: Math.max(1024, Math.round(bytes * scale)) });
+      const messages = [
+        { sender: ana, caption: 'Gravações da call de ontem (1/2)', files: [1, 2, 3, 4].map(number =>
+          ({ name: `gravacao-da-call-0${number}.mp3`, kind: 'file', ...sized(10 * megabyte) })) },
+        { sender: bruno, caption: 'Gravações da call de ontem (2/2)', files: [5, 6, 7, 8].map(number =>
+          ({ name: `gravacao-da-call-0${number}.mp3`, kind: 'file', ...sized(10 * megabyte) })) },
+        { sender: carla, caption: 'Prints do jogo', files: [[88, 101, 242], [35, 165, 90], [240, 178, 50], [242, 63, 67], [181, 93, 214]]
+          .map((color, index) => ({ name: `print-0${index + 1}.png`, kind: 'image', data: qaPng(480, 270, color) })) },
+        { sender: ana, caption: 'Relatório do mês e as fotos', files: [
+          { name: 'relatorio-mensal.pdf', kind: 'file', data: qaPdf('Relatorio mensal do servidor de QA') },
+          { name: 'fotos-da-viagem.zip', kind: 'file', ...sized(2 * megabyte) },
+        ] },
+        { sender: bruno, caption: 'Instalador que pediram', files: [{ name: 'instalador-do-jogo.exe', kind: 'file', ...sized(megabyte) }] },
+        { sender: carla, caption: 'Backup completo do servidor', files: [{ name: 'backup-do-servidor.zip', kind: 'file', ...sized(400 * megabyte) }] },
+      ];
+      const all = messages.flatMap(message => message.files);
+      const used = all.reduce((sum, file) => sum + (file.data?.length ?? file.bytes), 0);
+      const biggest = Math.max(...all.map(file => file.data?.length ?? file.bytes));
+      // 93% used: past the 75% that marks the next files to go, and a 40 MB upload makes room by removing them.
+      const maxTotal = Math.ceil(used / 0.93 / megabyte) * megabyte;
+      await new SqliteServerRepository(db).updateServer({
+        maxAttachmentStorageBytes: maxTotal, maxAttachmentFileBytes: Math.ceil((biggest + 50 * megabyte) / megabyte) * megabyte,
+      });
+      const directory = path.join(process.cwd(), 'attachments');
+      let createdAt = Date.now() - all.length * 60_000;
+      for (const message of messages) {
+        const ids = [];
+        for (const file of message.files) {
+          const id = randomUUID();
+          const filename = `${randomUUID()}.${path.extname(file.name).slice(1)}`;
+          const target = path.join(directory, filename);
+          if (file.data) fs.writeFileSync(target, file.data);
+          else {
+            const handle = fs.openSync(target, 'w');
+            try { fs.ftruncateSync(handle, file.bytes); } finally { fs.closeSync(handle); }
+          }
+          await attachments.create({
+            id, messageId: null, channelId: channel.id, userId: message.sender.id, kind: file.kind, filename,
+            originalName: file.name, mimeType: file.kind === 'image' ? 'image/png' : file.name.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream',
+            sizeBytes: file.data?.length ?? file.bytes, width: null, height: null, durationMs: null, evicted: false, createdAt,
+          });
+          createdAt += 60_000;
+          ids.push(id);
+        }
+        const sent = await server.wsServer.chatService.sendMessage(message.sender.id, channel.id, message.caption, ids);
+        assert.ok(sent.success, sent.errorMessage);
+      }
+      // Over loopback the 400 MB arrive in about a second; at a link's pace the download's progress can be followed.
+      if (!config.smoke) paceDownloads(20 * megabyte);
+      return { files: all.length, usedBytes: used, maxTotalBytes: maxTotal };
+    };
     const seedForum = async value => {
       assert.ok(value && Number.isInteger(value.count) && value.count >= 1 && value.count <= 500);
       for (let index = 3; index < qaResponseNames.length; index += 10) {
@@ -279,11 +422,17 @@ async function startServer() {
     };
     return {
       ready: { port, name: `Monky QA ${config.scenario}`, protocol: shared.PROTOCOL_VERSION },
-      snapshot: () => server.getStats(),
+      snapshot: async () => ({
+        ...await server.getStats(),
+        customStatuses: [...server.wsServer.getOnlineUsersMap().values()]
+          .filter(({ user }) => user.customStatus)
+          .map(({ user }) => ({ userId: user.id, ...user.customStatus })),
+      }),
       seedMembers,
       seedRoles,
       seedEmptyForum,
       seedForum,
+      seedFiles,
       seedLiveForm,
       close: () => server.stop(),
     };
@@ -430,6 +579,7 @@ process.on('message', message => {
     else if (message.type === 'qa-seed-roles' && service?.seedRoles) value = await service.seedRoles();
     else if (message.type === 'qa-seed-empty-forum' && service?.seedEmptyForum) value = await service.seedEmptyForum();
     else if (message.type === 'qa-seed-forum' && service?.seedForum) value = await service.seedForum(message.value);
+    else if (message.type === 'qa-seed-files' && service?.seedFiles) value = await service.seedFiles();
     else if (message.type === 'qa-seed-live-form' && service?.seedLiveForm) value = await service.seedLiveForm(message.value);
     else if (message.type === 'qa-join-voice' && service?.joinVoice) value = await service.joinVoice(message.value);
     else throw new Error('Unsupported QA service request.');

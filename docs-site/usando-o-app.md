@@ -301,6 +301,13 @@ continua sendo uma ação oferecida por bot, não um tipo nativo do criador.
 
 Cada canal de texto tem histórico salvo no servidor, avatares, horários, formatação básica e limite anti-flood de 10 mensagens a cada 5 segundos.
 
+Quando o aplicativo e o servidor oferecem o indicador de digitação, os nomes
+aparecem acima do campo de mensagem, também no chat de voz e nas discussões de
+fórum. O aviso agrupa várias pessoas, respeita quem pode ler o canal e desaparece
+ao enviar, sair do campo ou parar de digitar. Nenhum texto do rascunho é
+transmitido por esse indicador, nem fica salvo no histórico. Quem está invisível
+não aparece digitando.
+
 Em servidores compatíveis, suas mensagens mostram **Enviando**, **Enviada ao
 servidor** ou **Falha ao enviar** junto ao horário. A confirmação é de recebimento
 pelo servidor, não de leitura. Em caso de falha, **Tentar novamente** reenvia a

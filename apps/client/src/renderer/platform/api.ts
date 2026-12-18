@@ -31,6 +31,17 @@ export interface BotStorageApi {
 }
 
 /** A capture the browser's own dialog handed over; `sourceId` names it in the screen commands. */
+/** The downloads the app saved and their progress (DOWNLOADS_IPC); on the web, the page keeps the list itself. */
+export interface DownloadsApi {
+  list: Invoke<'downloads:list'>;
+  cancel: Invoke<'downloads:cancel'>;
+  open: Invoke<'downloads:open'>;
+  show: Invoke<'downloads:show'>;
+  remove: Invoke<'downloads:remove'>;
+  clear: Invoke<'downloads:clear'>;
+  onChanged: Subscribe<'downloads:changed'>;
+}
+
 export interface BrowserDisplayCapture {
   sourceId: string;
   /** What the browser says was chosen (a tab title, a window, a screen). */
@@ -100,6 +111,8 @@ export interface PlatformCapabilities {
   mediaFolderPicker: boolean;
   /** Several files saved one by one into a chosen folder; otherwise they come together in a ZIP. */
   folderDownloads: boolean;
+  /** A finished download is opened, or shown in its folder, from the list of downloads; a browser keeps its own. */
+  openDownloads: boolean;
   /** Bots may save a sound into the soundboard folder (downloads from any https address). */
   botSoundDownloads: boolean;
   /**
@@ -289,6 +302,8 @@ export interface PlatformApi {
   getUpdateOutcome: Invoke<'updater:outcome'>;
   getReleaseNotes: Invoke<'updater:release-notes'>;
   getReleaseHistory: Invoke<'updater:release-history'>;
+  listPreviousVersions: Invoke<'updater:previous-versions'>;
+  selectUpdateVersion: Invoke<'updater:select-version'>;
   onUpdateProgress: Subscribe<'updater:progress'>;
   onUpdateDownloaded: Subscribe<'updater:downloaded'>;
   onUpdateError: Subscribe<'updater:error'>;
@@ -297,6 +312,7 @@ export interface PlatformApi {
   fetchLinkPreview: Invoke<'link-preview:fetch'>;
   downloadFile: Invoke<'app:download-file'>;
   downloadFiles: Invoke<'app:download-files'>;
+  downloads: DownloadsApi;
   saveRecentSound: Invoke<'app:save-recent-sound'>;
   saveCsvFile: Invoke<'app:save-csv-file'>;
   saveEventCalendar: Invoke<'community:save-event-calendar'>;

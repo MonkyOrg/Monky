@@ -179,6 +179,7 @@ export enum MessageType {
   AUTH_CONNECT = 'AUTH_CONNECT',
   AUTH_CHALLENGE_RESPONSE = 'AUTH_CHALLENGE_RESPONSE',
   CHAT_SEND = 'CHAT_SEND',
+  CHAT_TYPING = 'CHAT_TYPING',
   CHAT_REACTION_ADD = 'CHAT_REACTION_ADD',
   CHAT_REACTION_REMOVE = 'CHAT_REACTION_REMOVE',
   CHAT_REACTION_ADDED = 'CHAT_REACTION_ADDED',
@@ -385,6 +386,12 @@ export enum MessageType {
   /** Client -> server (`server-audit`): one page of the server audit log. */
   SERVER_AUDIT_GET = 'SERVER_AUDIT_GET',
   SERVER_AUDIT_PAGE = 'SERVER_AUDIT_PAGE',
+  /** Client -> server (`server-files`): one page of the chat files the server keeps. */
+  SERVER_FILES_LIST = 'SERVER_FILES_LIST',
+  SERVER_FILES_PAGE = 'SERVER_FILES_PAGE',
+  /** Client -> server (`server-files`): a manager removes files; their messages keep a placeholder. */
+  SERVER_FILES_DELETE = 'SERVER_FILES_DELETE',
+  SERVER_FILES_DELETED = 'SERVER_FILES_DELETED',
   /**
    * Server -> client, while coturn is being installed (#438). Purely
    * informational: a client that does not know it simply ignores it.

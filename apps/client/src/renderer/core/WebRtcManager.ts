@@ -29,7 +29,8 @@ import { videoService } from './VideoService';
 import { RemoteMediaRouter } from './webrtc/RemoteMediaRouter';
 import { RemoteMediaSink } from './webrtc/RemoteMediaSink';
 import {
-  P2pMeshTransport, RemoteVadMonitor, SfuCallSession, VoiceQualityMonitor, isOwnOtherDevice, isPeerInCall, type VoiceTransport,
+  P2pMeshTransport, RemoteVadMonitor, SfuCallSession, VoiceQualityMonitor, VoiceReceptionMonitor,
+  isOwnOtherDevice, isPeerInCall, type VoiceTransport,
 } from '@monky/client-core';
 import { rendererVoiceEnv } from './webrtc/voiceEnv';
 import { cameraEffectsStore } from '../stores/cameraEffectsStore';
@@ -77,6 +78,10 @@ export class WebRtcManager {
     warn: (message, data) => clientLog.warn('AUDIO', message, data),
     info: (message, data) => clientLog.info('AUDIO', message, data),
   }, () => this.voiceQualityContext());
+  private readonly voiceReception = new VoiceReceptionMonitor(
+    data => clientLog.info('AUDIO', 'Voice reception diagnostic', data),
+    () => ({ channelId: voiceStore.currentVoiceChannelId, transport: this.activeTransport }),
+  );
   private localAudioTrack: MediaStreamTrack | null = null;
   private localCameraTrack: MediaStreamTrack | null = null;
   private cameraTrackRevision = 0;
@@ -565,6 +570,7 @@ export class WebRtcManager {
     this.callStatsEpoch++;
     this.callStatsSampling = false;
     this.voiceQuality.reset();
+    this.voiceReception.reset();
     if (this.callPing !== null) this.publishCallPing(null);
   }
 
@@ -583,6 +589,17 @@ export class WebRtcManager {
       if (epoch !== this.callStatsEpoch) return;
       this.publishCallPing(sample.ping);
       this.voiceQuality.sample(sample);
+      if (clientLog.isEnabled()) {
+        const channelId = voiceStore.currentVoiceChannelId;
+        const peers = channelId ? this.voiceParticipants.getInVoiceChannel(channelId) : [];
+        this.voiceReception.sample(sample, peers.flatMap(peer => {
+          const sessionId = peer.voiceState?.sessionId;
+          return sessionId && sessionId !== this.currentSessionId && !this.isOwnOtherDevice(sessionId)
+            ? [this.mediaRouter.voicePlaybackSnapshot(sessionId)] : [];
+        }));
+      } else {
+        this.voiceReception.reset();
+      }
     } finally {
       if (epoch === this.callStatsEpoch) this.callStatsSampling = false;
     }

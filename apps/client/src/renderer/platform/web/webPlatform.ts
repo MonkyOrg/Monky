@@ -2,7 +2,7 @@ import {
   SERVER_INVITE_FRAGMENT_PREFIX, ZipTooLargeError, decodeServerInviteToken, eventCalendarExportSchema, fetchReleaseHistory,
   fetchVersionReleaseNotes, sanitizeDownloadFileName, storedZipParts, uniqueFileName,
   type AudioPreviewCancellation, type AudioPreviewInput, type AudioPreviewResult,
-  type EditorCommand, type FileBatchDownloadFile, type FileBatchDownloadRequest, type FileBatchDownloadResult,
+  type DownloadTask, type EditorCommand, type FileBatchDownloadFile, type FileBatchDownloadRequest, type FileBatchDownloadResult,
   type HostServerStatus, type LinkPreviewData, type ServerInviteResult,
 } from '@monky/shared';
 import type { PlatformApi, PlatformCapabilities } from '../api';
@@ -20,6 +20,7 @@ import { embeddedReleaseRequest } from './webReleases';
 import { createWebMediaLibrary, supportsDirectoryPicker } from './webMediaLibrary';
 import { createWebBotScreenDocument, removeWebBotScreenDocument, webBotScreenDocumentHost } from './webBotScreens';
 import { webBotStorage, wipeWebBotStorage } from './webBotStorage';
+import { fetchWithProgress, webDownloads } from './webDownloads';
 import { createEventCalendar } from '../../utils/eventCalendar';
 import { bundleWebLogs, clearWebLogs, exportWebLogs, getWebLogConfig, getWebLogSize, setWebLogConfig, writeWebLog } from './webClientLog';
 import { WebScreenRuntime, webScreenCapabilities } from './webScreen/webScreenRuntime';
@@ -63,6 +64,7 @@ export function webCapabilities(): PlatformCapabilities {
     mediaFolderPicker: supportsDirectoryPicker(),
     botSoundDownloads: false,
     folderDownloads: false,
+    openDownloads: false,
     durableIdentity: false,
     plainRemoteServers: false,
   };
@@ -98,24 +100,25 @@ function openExternal(url: string): Promise<{ success: boolean }> {
   return Promise.resolve({ success: true });
 }
 
+/** Downloads into the page, with its progress in the list of downloads, then hands the file to the browser. */
 async function downloadFromUrl(url: string, fileName: string): Promise<{ success: boolean; error?: string }> {
+  const task = webDownloads.start(fileName, 'file');
   try {
-    const response = await fetch(url);
-    if (!response.ok) return { success: false, error: `HTTP ${response.status}` };
-    saveBlob(await response.blob(), fileName);
+    const bytes = await fetchWithProgress(url, task);
+    saveBlob(new Blob([bytes]), fileName);
+    task.complete();
     return { success: true };
   } catch (error: unknown) {
+    task.fail(error);
+    // Cancelled from the list of downloads: nothing to report.
+    if (task.signal.aborted) return { success: false };
     return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
 /** The bytes of one file of a batch: a server attachment, or a DM attachment kept in this browser. */
-async function batchFileBytes(file: FileBatchDownloadFile): Promise<Uint8Array> {
-  if ('url' in file) {
-    const response = await fetch(file.url);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return new Uint8Array(await response.arrayBuffer());
-  }
+async function batchFileBytes(file: FileBatchDownloadFile, task: DownloadTask, base: number): Promise<Uint8Array> {
+  if ('url' in file) return fetchWithProgress(file.url, task, base);
   const result = await webDirectMessages.readAttachment(file.dm.peer, file.dm.messageId, file.dm.fileId);
   if (!result.ok) throw new Error(result.error.message);
   return new Uint8Array(result.value.data);
@@ -123,18 +126,29 @@ async function batchFileBytes(file: FileBatchDownloadFile): Promise<Uint8Array> 
 
 /** A browser saves one download per file, so a batch always arrives as one ZIP, named as on the desktop. */
 async function downloadBatchAsZip(request: FileBatchDownloadRequest): Promise<FileBatchDownloadResult> {
+  const archive = `${sanitizeDownloadFileName(request.archiveName).replace(/\.zip$/i, '')}.zip`;
+  const task = webDownloads.start(archive, 'zip', request.files.length);
   try {
     const used = new Set<string>();
     const entries: Array<{ name: string; data: Uint8Array }> = [];
+    let received = 0;
     for (const file of request.files) {
       const name = uniqueFileName(sanitizeDownloadFileName(file.fileName), (candidate) => used.has(candidate.toLowerCase()));
       used.add(name.toLowerCase());
-      entries.push({ name, data: await batchFileBytes(file) });
+      const data = await batchFileBytes(file, task, received);
+      received += data.length;
+      task.progress(received, null);
+      task.fileDone();
+      entries.push({ name, data });
     }
+    task.signal.throwIfAborted();
     const parts = storedZipParts(entries).map((part) => new Uint8Array(part));
-    saveBlob(new Blob(parts, { type: 'application/zip' }), `${sanitizeDownloadFileName(request.archiveName).replace(/\.zip$/i, '')}.zip`);
+    saveBlob(new Blob(parts, { type: 'application/zip' }), archive);
+    task.complete();
     return { status: 'saved', saved: entries.length };
   } catch (error: unknown) {
+    task.fail(error);
+    if (task.signal.aborted) return { status: 'cancelled' };
     // A ZIP missing some of the files would look complete; nothing is saved.
     return { status: 'failed', saved: 0, error: error instanceof ZipTooLargeError ? t('chat.zipTooLargeWeb')
       : error instanceof Error ? error.message : String(error) };
@@ -358,6 +372,8 @@ export function createWebPlatformApi(): PlatformApi {
     getUpdateOutcome: () => Promise.resolve(null),
     getReleaseNotes: (tag) => fetchVersionReleaseNotes(__MONKY_VERSION__, tag, embeddedReleaseRequest),
     getReleaseHistory: (page, before) => fetchReleaseHistory(__MONKY_VERSION__, page, before, embeddedReleaseRequest),
+    listPreviousVersions: unsupported('App updates'),
+    selectUpdateVersion: unsupported('App updates'),
     onUpdateProgress: never,
     onUpdateDownloaded: never,
     onUpdateError: never,
@@ -388,6 +404,7 @@ export function createWebPlatformApi(): PlatformApi {
     },
     downloadFile: downloadFromUrl,
     downloadFiles: downloadBatchAsZip,
+    downloads: webDownloads.api,
     saveRecentSound: (input) => {
       saveBlob(new Blob([base64ToBytes(input.base64)], { type: input.mimeType }), input.fileName);
       return Promise.resolve({ success: true });

@@ -1,5 +1,5 @@
 import type {
-  NativeScreenEvent, OverlayConfig, ScreenShareQuality, ServerDetails,
+  DownloadItem, NativeScreenEvent, OverlayConfig, ScreenShareQuality, ServerDetails,
   SoundboardPlayedPayload, UserActivity, UserSummary, VoiceMode,
 } from '@monky/shared';
 import type { ChatEvents, ParticipantEvents, ProtocolClientEvents, ServerStoreEvents } from '@monky/client-core';
@@ -150,6 +150,8 @@ export interface AppEvents extends ProtocolClientEvents, ServerStoreEvents, Part
 
   // App shell
   'settings.updated': SettingsUpdate;
+  /** The list of downloads changed: one started, progressed, finished or was removed. */
+  'downloads.changed': readonly DownloadItem[];
   'overlay_settings.updated': OverlayConfig;
   'overlay.state_changed': boolean;
   'i18n.language_changed': SupportedLanguage;

@@ -41,6 +41,7 @@ const FEATURE_NAMES = {
   miniappBrowser: 'desktopOnly.feature.miniappBrowser',
   discordWeb: 'desktopOnly.feature.discordWeb',
   interfaceZoom: 'desktopOnly.feature.interfaceZoom',
+  openDownloads: 'desktopOnly.feature.openDownloads',
 } as const satisfies Readonly<Record<string, TranslationKey>>;
 
 export type DesktopFeature = keyof typeof FEATURE_NAMES;

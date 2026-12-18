@@ -1,3 +1,6 @@
+import type { AttachmentMeta } from '@monky/shared';
+import type { CoreTextKey } from '../i18n/text';
+
 /** The only attachment address a server produces: `/attachments/<uuid>.<ext>` (#11). */
 const ATTACHMENT_PATH = /^\/attachments\/[A-Za-z0-9._-]+$/;
 
@@ -21,4 +24,13 @@ export function formatBytes(bytes: number): string {
   const value = bytes / Math.pow(1024, i);
   const rounded = value >= 100 || i === 0 ? Math.round(value) : Math.round(value * 10) / 10;
   return `${rounded} ${units[i]}`;
+}
+
+/**
+ * Why a file whose message stays is gone, as the chat says it: a manager
+ * removed it, or the cleanup of a full storage did. Servers before
+ * `server-files` only had the cleanup.
+ */
+export function attachmentRemovalKey(attachment: Pick<AttachmentMeta, 'removedBy'>): CoreTextKey {
+  return attachment.removedBy === 'admin' ? 'chat.attachmentRemovedByAdmin' : 'chat.attachmentRemovedByStorage';
 }

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { LIMITS } from '@monky/shared';
 import { DatabaseConnection } from '../infrastructure/database/DatabaseConnection';
+import { appliedMigrations, bundledMigrations } from '../infrastructure/database/schemaMigrations';
 import type { DatabaseOpenOptions, IDatabaseDriver } from '../infrastructure/database/SqliteWrapper';
 import {
   SqliteChannelRepository,
@@ -170,34 +171,6 @@ export async function withWritableContext<T>(dataDir: string, fn: (ctx: CliConte
   } finally {
     if (!saved) ctx.dbConn.close({ discardChanges: true });
   }
-}
-
-/** Migration files shipped with this build, found the way the server finds them. */
-function bundledMigrations(): string[] {
-  const databaseDir = path.join(__dirname, '..', 'infrastructure', 'database');
-  for (const directory of [
-    path.join(databaseDir, 'migrations'),
-    path.join(databaseDir, '..', '..', '..', 'src', 'infrastructure', 'database', 'migrations'),
-  ]) {
-    if (fs.existsSync(directory)) return fs.readdirSync(directory).filter((file) => file.endsWith('.sql'));
-  }
-  return [];
-}
-
-/** Versions in the migration ledger; empty when the database predates it. */
-export function appliedMigrations(db: IDatabaseDriver): Set<string> {
-  const applied = new Set<string>();
-  const ledger: unknown = db.prepare(
-    "SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'"
-  ).get();
-  if (!ledger) return applied;
-  for (const row of db.prepare('SELECT version FROM schema_migrations').all()) {
-    const entry: unknown = row;
-    if (entry && typeof entry === 'object' && 'version' in entry && typeof entry.version === 'string') {
-      applied.add(entry.version);
-    }
-  }
-  return applied;
 }
 
 function hasPendingMigrations(db: IDatabaseDriver): boolean {

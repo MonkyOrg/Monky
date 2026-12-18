@@ -1,4 +1,5 @@
-import { Permission, type ChatMessage } from '@monky/shared';
+import { Permission, type AttachmentMeta, type ChatMessage } from '@monky/shared';
+import { canManageServerFiles } from '../admin/ServerFilesSource';
 import { coreText } from '../i18n/text';
 import type { ServerStore } from '../state/ServerStore';
 import { isNativePollClosed } from './polls';
@@ -38,6 +39,13 @@ export interface MessageActionRules {
   /** A poll's creator or a server manager edits it while it is open, where the server supports it. */
   readonly editPoll: boolean;
   readonly delete: boolean;
+  /** A server manager removes its files while the message stays, where the server supports it (server-files). */
+  readonly deleteFiles: boolean;
+}
+
+/** The files of a message still kept by the server, which a manager may remove. */
+export function removableAttachments(message: ChatMessage): AttachmentMeta[] {
+  return message.attachments?.filter(attachment => !!attachment.url && !attachment.evicted) ?? [];
 }
 
 export function messageActionRules(message: ChatMessage, server: RuleServer, channelId: string, outgoing: boolean): MessageActionRules | null {
@@ -54,6 +62,7 @@ export function messageActionRules(message: ChatMessage, server: RuleServer, cha
     editPoll: !!poll && pollOpen && (isAuthor || server.hasPermission(Permission.MANAGE_SERVER))
       && !!server.serverDetails?.protocol?.features.includes('poll-edit'),
     delete: canDeleteMessage(message, server),
+    deleteFiles: removableAttachments(message).length > 0 && !!server.currentUser && canManageServerFiles(server),
   };
 }
 

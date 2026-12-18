@@ -16,7 +16,7 @@ import { chatStore, getActiveChatStore, type MessageEditDraft, type MessageEditE
 import { serverStore } from '../../stores/serverStore';
 import { formatBytes } from '../../utils/attachment';
 import {
-  channelSendBlocker, composeChatMessage, composerText, composerTextBlocker, messageEditDeniedReason, parseTypedCommand, queueChatMessage, saveMessageEdit,
+  ChannelTypingSender, channelSendBlocker, composeChatMessage, composerText, composerTextBlocker, messageEditDeniedReason, parseTypedCommand, queueChatMessage, saveMessageEdit,
   transmitChatMessage, type ChatDeliveryContext,
 } from '@monky/client-core';
 import { openFileInputPicker } from '../../utils/buttonLoading';
@@ -53,6 +53,7 @@ export class ChatComposerController {
   private emojiPicker: EmojiPicker | null = null;
   /** A message of blocks is on its way to a server that does not confirm deliveries one by one. */
   private blockSendPending = false;
+  private typing: ChannelTypingSender | null = null;
   /** The refusal last announced for each edit, so drawing the composer again does not repeat it. */
   private readonly announcedEditErrors = new WeakMap<MessageEditDraft, MessageEditError>();
 
@@ -101,6 +102,8 @@ export class ChatComposerController {
 
   /** The text box stops writing to the session: the view was rebuilt or the session's chat cleared. */
   public release(): void {
+    this.typing?.stop();
+    this.typing = null;
     this.input = null;
     this.channelId = null;
   }
@@ -143,6 +146,15 @@ export class ChatComposerController {
     const unbind: Array<() => void> = [];
     this.input = input;
     this.channelId = this.ctx.channelId;
+    const typing = this.channelId ? new ChannelTypingSender(this.ctx.client, this.channelId, () =>
+      this.ctx.client.getStatus() === 'CONNECTED' &&
+      !!this.ctx.server.serverDetails?.protocol?.features.includes('channel-typing') &&
+      !channelSendBlocker(this.ctx.server, this.channelId ?? '')) : null;
+    this.typing = typing;
+    unbind.push(() => {
+      typing?.stop();
+      if (this.typing === typing) this.typing = null;
+    });
     this.counter = container.querySelector<HTMLElement>('#chat-char-counter');
     const isCurrentInput = () => this.owns(input);
     if (input) {
@@ -166,6 +178,9 @@ export class ChatComposerController {
     unbind.push(() => linkPreview.destroy());
 
     if (input) {
+      const onBlur = () => typing?.stop();
+      input.addEventListener('blur', onBlur);
+      unbind.push(() => input.removeEventListener('blur', onBlur));
       input.addEventListener('input', (event) => this.handleInput(input, event));
       // Also detect URL on paste immediately
       input.addEventListener('paste', () => linkPreview.schedule('paste'));
@@ -342,6 +357,8 @@ export class ChatComposerController {
   }
 
   public syncPermissionState(): void {
+    if (this.messageEdit || this.ctx.client.getStatus() !== 'CONNECTED' ||
+        channelSendBlocker(this.ctx.server, this.ctx.channelId ?? '')) this.typing?.stop();
     if (!this.isCurrent()) return;
     const { container } = this.ctx;
     const channelId = this.ctx.channelId;
@@ -540,6 +557,7 @@ export class ChatComposerController {
 
   private handleInput(input: MarkdownInput, event: Event): void {
     if (!this.owns(input)) return;
+    this.typing?.input(!this.messageEdit && !!input.value.trim());
     if (event instanceof InputEvent && event.isComposing) {
       this.persistDraft(input.value);
       this.updateCounter();
@@ -833,6 +851,7 @@ export class ChatComposerController {
       return;
     }
     const { payload } = outcome;
+    this.typing?.stop();
     if (payload.clientMessageId) {
       try {
         this.queueMessage(payload, outcome.preview);

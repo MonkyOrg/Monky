@@ -210,6 +210,7 @@ instalação continuam inalterados. Nada é copiado do perfil instalado.
 | `login` | Home com endereço local, apelido e senha de teste preenchidos | Enviar o formulário e autenticar |
 | `bot-install` | Servidor conectado e URL do bot preenchida nas configurações | Instalar/vincular o bot |
 | `tool-consent` | Bot instalado, catálogo registrado e comando local preenchido | Escolher o comando, consentir e preparar ferramentas |
+| `updates` | Identidade nova, o app se apresentando como uma beta acima de todas as releases com tag (`MONKY_SIM_VERSION`), canal beta ligado, um servidor hospedado pelo próprio app (`QA Hospedado`) e Configurações abertas em **Sobre e Updates** | Escolher e instalar uma versão anterior. Em desenvolvimento a instalação para no download, com o aviso de que o app não é empacotado |
 | `music` | MonkyBot de produção, voz e preparação local real | Consentimento humano obrigatório; só fica pronto após autorização e ferramentas verificadas. A música não é executada automaticamente |
 
 ```powershell
@@ -219,12 +220,15 @@ npm run qa -- voice
 npm run qa -- voice-receive
 npm run qa -- bot-install --bot=fixture
 npm run qa -- tool-consent --bot=fixture
+npm run qa -- updates
 npm run qa -- music --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --smoke
 npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
+npm run qa -- connected --two-clients --in-voice --watching
 npm run qa -- connected --in-voice --sfu
+npm run qa -- connected --two-clients --with-files
 ```
 
 `--bot=fixture` é uma fixture SDK claramente identificada, nunca substituição do
@@ -264,6 +268,15 @@ fechar ambas ou usar `Ctrl+C` encerra o servidor e o bot e apaga os dois perfis.
 com o microfone mutado, antes do **QA_READY**. Assim as ações que só existem na
 chamada (expulsar ou mover alguém, chamar a atenção, volume por pessoa) já ficam
 prontas para testar. Com `--two-clients`, dono e membro ficam na mesma chamada.
+Os participantes recebem um status de exemplo com emoji e tag `QA STATUS`.
+A janela do membro já abre com o próprio card em foco e o dono na miniatura,
+para conferir nome e avatar sem sobreposição, com o status no hover da miniatura.
+
+`--watching` (com `--two-clients --in-voice`) faz o **QA Host** compartilhar duas
+telas sem som, o monitor e a própria janela, e o **QA Espectador** assistir às duas
+no palco antes do **QA_READY**. Use-o para o que só existe assistindo transmissões,
+como parar de assistir uma entre várias. O launcher captura só o monitor e a janela
+do próprio Monky, sem trazer outro aplicativo para frente.
 
 `--sfu` (só com `connected`) sobe o servidor no modo de voz SFU: voz e telas
 passam pelo servidor, e não P2P. Use-o para o que só acontece no SFU, como a tela
@@ -271,6 +284,13 @@ da versão web vista pelo receptor nativo do desktop. O **QA_READY** traz em `in
 um convite do servidor descartável: com `npm run dev:web --workspace=apps/client`
 rodando, abra o endereço da versão web seguido do fragmento do convite
 (`http://localhost:5174/#~...`) para entrar com um segundo participante.
+
+`--with-files` (só com `connected`) publica 17 arquivos no `qa-chat` por QA Ana,
+QA Bruno e QA Carla: gravações, imagens, um PDF, um ZIP, um `.exe` (que pede
+confirmação para abrir) e um backup de 400 MB. Os downloads desse servidor saem a
+20 MB/s, como numa conexão de verdade, para dar tempo de acompanhar o progresso. O limite de armazenamento fica com 93% em uso, acima dos
+75% em que a lista de arquivos das configurações do servidor marca os próximos a
+serem apagados; enviar um arquivo de uns 40 MB faz a limpeza automática apagá-los.
 
 Aguarde **QA_READY**, não apenas a abertura da janela. O launcher confere que a
 janela está visível no modo interativo e oculta em `--smoke`. Servidor, autenticação,

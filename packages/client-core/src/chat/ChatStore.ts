@@ -30,8 +30,10 @@ import {
 import type { AutocompleteInputs } from './commandAutocomplete';
 import { coreText as t } from '../i18n/text';
 import type { EventChannel } from '../events/EventBus';
+import { ChannelTypingStore } from './typing';
 
 export interface ChatEvents {
+  'chat.typing_updated': { channelId: string };
   'chat.message_added': ChatMessage;
   'chat.message_updated': ChatMessage;
   'chat.reactions_updated': ChatMessage;
@@ -121,6 +123,7 @@ export interface BotInvocation extends CommandInvokedPayload {
 }
 
 export class ChatStore {
+  public readonly typing = new ChannelTypingStore(channelId => this.bus.emit('chat.typing_updated', { channelId }));
   /** See ServerStore.bus: background servers get a silent bus (#400). */
   public bus: EventChannel<ChatEvents>;
   // Public history windows and private responses have separate bounded caches:
@@ -232,6 +235,7 @@ export class ChatStore {
   }
 
   public addMessage(message: ChatMessage): void {
+    this.typing.clearChannel(message.channelId, message.userId);
     const acknowledged = this.acknowledgeOutgoing(message);
     this.recordBotResponse(message);
     if (this.messages.get(message.channelId)?.some((entry) => entry.id === message.id) ||
@@ -940,6 +944,7 @@ export class ChatStore {
   }
 
   public revokeChannel(channelId: string): void {
+    this.typing.clearChannel(channelId);
     this.finishChannelInvocations(channelId);
     for (const [id, invocation] of this.invocations) {
       if (invocation.channelId === channelId) this.invocations.delete(id);
@@ -989,6 +994,7 @@ export class ChatStore {
   }
 
   public clear(): void {
+    this.typing.clear();
     this.retainDisconnectedComposer();
     this.outgoing.clear();
     this.finishAllInvocations('caller_disconnected');

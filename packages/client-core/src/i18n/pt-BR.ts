@@ -3,14 +3,20 @@ import { messageSearchPtBR } from './messageSearch';
 import { accessibilityPtBR } from './accessibility';
 import { serverAuditPtBR } from './serverAudit';
 import { botStoragePtBR } from './botStorage';
+import { serverFilesPtBR } from './serverFiles';
 
 /** Texts the client core shows: every Monky client spreads them into its own catalog. */
 export const coreTextsPtBR = {
+  'chat.typingOne': '{name} está digitando…',
+  'chat.typingTwo': '{first} e {second} estão digitando…',
+  'chat.typingThree': '{first}, {second} e mais uma pessoa estão digitando…',
+  'chat.typingMany': '{first}, {second} e mais {count} pessoas estão digitando…',
   ...communityPtBR,
   ...messageSearchPtBR,
   ...accessibilityPtBR,
   ...serverAuditPtBR,
   ...botStoragePtBR,
+  ...serverFilesPtBR,
   'botChat.parameters': 'Parâmetros',
   'botChat.requestFailed': 'Não foi possível confirmar a resposta. Confira sua conexão antes de tentar novamente.',
   'botChat.usedCommand': '{nickname} usou /{command}',
@@ -301,7 +307,6 @@ export const coreTextsPtBR = {
   'chat.editHint': 'Enter para salvar • Esc para cancelar',
   'chat.attachFile': 'Anexar arquivo',
   'chat.sendPermissionDenied': 'Você não tem permissão para enviar mensagens neste canal',
-  'chat.attachmentEvicted': 'Anexo expirado (removido para liberar espaço)',
   'chat.tooManyAttachments': 'Máximo de {max} arquivos por mensagem.',
   'chat.attachmentTooLarge': '"{name}" passa do limite de {size} por arquivo deste servidor.',
   'chat.selectMessages': 'Selecionar mensagens',
@@ -444,6 +449,7 @@ export const coreTextsPtBR = {
   'desktopOnly.feature.screenAutoPip': 'PiP automático da tela compartilhada',
   'desktopOnly.feature.mediaLibrary': 'Soundboard e figurinhas',
   'desktopOnly.feature.discordWeb': 'Discord oficial dentro do Monky',
+  'desktopOnly.feature.openDownloads': 'Abrir arquivos baixados',
   'desktopOnly.feature.directMessages': 'Amigos e mensagens diretas',
   'settings.tabVoiceVideo': 'Voz e Vídeo',
   'settings.tabStickers': 'Figurinhas',
@@ -751,7 +757,7 @@ export const coreTextsPtBR = {
   'serverSettings.iconAlt': 'Ícone do Servidor',
   'serverSettings.storageSection': 'Armazenamento de Anexos',
   'serverSettings.storageUsed': '{used} de {total} usados',
-  'serverSettings.storageHint': 'Quando o limite é atingido, os anexos mais antigos são removidos automaticamente para liberar espaço.',
+  'serverSettings.storageHint': 'Quando o armazenamento enche, o Monky apaga sozinho os arquivos mais antigos para abrir espaço. As mensagens continuam no chat, com um aviso no lugar do arquivo apagado.',
   'serverSettings.limitPerFile': 'Limite por arquivo (MB)',
   'serverSettings.limitTotal': 'Limite total (MB)',
   'serverSettings.limitError': 'O limite por arquivo não pode ser maior que o limite total.',

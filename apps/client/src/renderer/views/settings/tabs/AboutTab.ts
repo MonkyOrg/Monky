@@ -1,25 +1,36 @@
-import { BUG_REPORT_URL } from '@monky/shared';
+import { BUG_REPORT_URL, type PreviousVersion, type PreviousVersionsResult } from '@monky/shared';
 import { settingsStore } from '../../../stores/settingsStore';
 import { updateService } from '../../../core/UpdateService';
 import { changelogModal } from '../../ChangelogModal';
-import { t } from '../../../i18n';
+import { getLanguage, t, type TranslationKey } from '../../../i18n';
 import { escapeHtml } from '../../../utils/html';
 import { renderSwitch } from '../../../utils/formControls';
+import { setSurfaceVisible } from '../../../utils/surfaceVisibility';
+import { SELECT_REACHED_END } from '../../../core/SelectEnhancer';
 import { bindVersionCopyButton, renderVersionCopyButton, setVersionCopyButton } from '../../VersionCopyButton';
 import { showErrorToast } from '../../CopyToast';
-import { openExternalUrl } from '../../../utils/feedback';
+import { openExternalUrl, reportError } from '../../../utils/feedback';
 import { isDesktopOnly, lockedAttributes, lockedBadge } from '../../../utils/desktopOnly';
 import licenseText from '../../../../../../../LICENSE?raw';
+import '../updates.css';
 
 const SOURCE_URL = 'https://github.com/MonkyOrg/Monky';
 const IDEAS_URL = 'https://github.com/MonkyOrg/Monky/discussions/categories/ideas';
 const NEW_IDEA_URL = 'https://github.com/MonkyOrg/Monky/discussions/new?category=ideas';
 const DONATE_URL = 'https://buymeacoffee.com/monkyorg';
 
+/** Why a previous version is listed disabled. */
+const UNAVAILABLE_REASONS = {
+  installer: 'settings.previousVersionNoInstaller',
+  protocol: 'settings.previousVersionTooOld',
+  'hosted-data': 'settings.previousVersionHostedData',
+} as const satisfies Record<NonNullable<PreviousVersion['unavailable']>, TranslationKey>;
+
 export class AboutTab {
   private unbindVersionCopy: (() => void) | null = null;
   private unbindSourceLink: (() => void) | null = null;
   private unbindUpdateCheck: (() => void) | null = null;
+  private unbindPreviousVersion: (() => void) | null = null;
 
   public renderHtml(): string {
     // What a browser tab cannot do is shown locked (#858): updates, auto start, tray, hosting.
@@ -61,6 +72,41 @@ export class AboutTab {
             </div>
           </div>
           ${renderSwitch({ id: 'checkbox-update-beta', label: t('settings.betaChannel'), checked: settingsStore.updateBetaChannel })}
+        </div>
+        <div${lockedAttributes('autoUpdate', 'appUpdates')}>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
+            <div>
+              <div class="form-group-label" style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-weight: 600;">
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">history</span>
+                ${t('settings.previousVersion')}${lockedBadge('autoUpdate')}
+              </div>
+              <div style="font-size: 11px; color: var(--text-muted);">
+                ${t('settings.previousVersionDesc')}
+              </div>
+            </div>
+            <button type="button" id="btn-previous-version" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; flex-shrink: 0;" aria-expanded="false" aria-controls="previous-version-panel">
+              <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">settings_backup_restore</span>
+              ${t('settings.previousVersionChoose')}
+            </button>
+          </div>
+          <div id="previous-version-panel" class="previous-version-panel" hidden>
+            <div class="form-group">
+              <label for="select-previous-version">${t('settings.previousVersionLabel')}</label>
+              <div id="previous-version-field" class="previous-version-field" aria-busy="true">
+                <select id="select-previous-version" disabled>
+                  <option value="">${escapeHtml(t('settings.previousVersionLoading'))}</option>
+                </select>
+                <span id="previous-version-loading" class="skeleton previous-version-skeleton" role="status" aria-label="${escapeHtml(t('settings.previousVersionLoading'))}"></span>
+              </div>
+              <p class="previous-version-hint">${t('settings.previousVersionHint')}</p>
+            </div>
+            <div class="previous-version-actions">
+              <button type="button" id="btn-previous-version-cancel" class="btn btn-secondary">${t('common.cancel')}</button>
+              <button type="button" id="btn-previous-version-install" class="btn btn-primary" disabled>
+                <span class="material-symbols-outlined md-16" aria-hidden="true">download</span>${t('settings.previousVersionInstall')}
+              </button>
+            </div>
+          </div>
         </div>
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('autoStart', 'autoStart')}>
           <div>
@@ -231,6 +277,8 @@ export class AboutTab {
       void changelogModal.open({ celebrate: false });
     });
 
+    this.attachPreviousVersion(container);
+
     checkboxBeta?.addEventListener('change', async () => {
       const allowBeta = checkboxBeta.checked;
       settingsStore.updateBetaChannel = allowBeta;
@@ -302,9 +350,146 @@ export class AboutTab {
     btnReport?.addEventListener('click', () => openLink(BUG_REPORT_URL));
   }
 
+  /**
+   * "Install a previous version": the panel loads the first page of versions
+   * older than this one when it first opens and the next ones as its list is
+   * scrolled to the end, those this computer cannot install disabled with the
+   * reason; the update service takes the chosen one.
+   */
+  private attachPreviousVersion(container: HTMLElement): void {
+    const trigger = container.querySelector<HTMLButtonElement>('#btn-previous-version');
+    const panel = container.querySelector<HTMLElement>('#previous-version-panel');
+    const field = container.querySelector<HTMLElement>('#previous-version-field');
+    const skeleton = container.querySelector<HTMLElement>('#previous-version-loading');
+    const select = container.querySelector<HTMLSelectElement>('#select-previous-version');
+    const install = container.querySelector<HTMLButtonElement>('#btn-previous-version-install');
+    const cancel = container.querySelector<HTMLButtonElement>('#btn-previous-version-cancel');
+    if (!trigger || !panel || !field || !skeleton || !select || !install || !cancel || isDesktopOnly('autoUpdate')) return;
+    const lifetime = new AbortController();
+    const { signal } = lifetime;
+    let loaded = false;
+    let loading = false;
+    let newest: PreviousVersionsResult['newest'] = undefined;
+    /** The page to read when the list reaches its end; null once there is none. */
+    let nextPage: number | null = null;
+    /** A failed page is tried again on a later scroll, not on every scroll event. */
+    let retryAt = 0;
+    const date = new Intl.DateTimeFormat(getLanguage(), { dateStyle: 'medium' });
+
+    const chosen = (): HTMLOptionElement | null => select.selectedOptions[0] ?? null;
+    const syncInstall = (): void => {
+      const option = chosen();
+      install.disabled = select.disabled || !option?.value || option.disabled;
+    };
+    const optionFor = ({ value, label, disabled }: { value: string; label: string; disabled?: boolean }): HTMLOptionElement => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      option.disabled = disabled === true;
+      return option;
+    };
+    const versionOptions = (versions: readonly PreviousVersion[]): HTMLOptionElement[] =>
+      versions.map(({ version, publishedAt, unavailable }) => optionFor({
+        value: version,
+        label: [
+          publishedAt ? `v${version} · ${date.format(new Date(publishedAt))}` : `v${version}`,
+          unavailable ? t(UNAVAILABLE_REASONS[unavailable]) : null,
+        ].filter(Boolean).join(' — '),
+        disabled: unavailable !== undefined,
+      }));
+    /** The first version that can be installed is the suggestion; the others stay visible to read why not. */
+    const suggest = (): void => {
+      if (chosen()?.value && !chosen()?.disabled) return;
+      const suggested = [...select.options].find((option) => option.value && !option.disabled);
+      if (suggested) suggested.selected = true;
+    };
+    const setBusy = (busy: boolean): void => {
+      // The shimmer covers the field's own box while it loads, so nothing moves when the versions arrive.
+      field.setAttribute('aria-busy', String(busy));
+      skeleton.hidden = !busy;
+      select.disabled = busy || ![...select.options].some((option) => option.value);
+      syncInstall();
+    };
+    /** Pages from `from` on until one holds a previous version: a page of newer releases holds none. */
+    const fetchVersions = async (from: number): Promise<{ result: PreviousVersionsResult; page: number }> => {
+      for (let page = from; ; page++) {
+        let result: PreviousVersionsResult;
+        try {
+          result = await updateService.listPreviousVersions(page);
+        } catch (error) {
+          result = { ok: false, error: error instanceof Error ? error.message : String(error) };
+        }
+        if (page === 1 && result.ok) newest = result.newest;
+        if (!result.ok || result.versions?.length || !result.hasMore || signal.aborted) return { result, page };
+      }
+    };
+    const setOpen = (open: boolean): void => {
+      trigger.setAttribute('aria-expanded', String(open));
+      setSurfaceVisible(panel, open);
+      if (open) void load();
+    };
+    const load = async (): Promise<void> => {
+      if (loading || loaded) return;
+      loading = true;
+      select.replaceChildren(optionFor({ value: '', label: t('settings.previousVersionLoading') }));
+      setBusy(true);
+      const { result, page } = await fetchVersions(1);
+      loading = false;
+      if (signal.aborted) return;
+      if (!result.ok || !result.versions) {
+        reportError(t('settings.previousVersionsLoadFailed'), { log: 'UPDATE', error: result.error });
+        setOpen(false);
+        return;
+      }
+      loaded = true;
+      nextPage = result.hasMore ? page + 1 : null;
+      select.replaceChildren(...(result.versions.length ? versionOptions(result.versions)
+        : [optionFor({ value: '', label: t('settings.previousVersionNone') })]));
+      suggest();
+      setBusy(false);
+    };
+    const loadMore = async (): Promise<void> => {
+      const from = nextPage;
+      if (from === null || Date.now() < retryAt) return;
+      nextPage = null;
+      const placeholder = optionFor({ value: '', label: t('settings.previousVersionLoadingMore'), disabled: true });
+      placeholder.dataset.loading = '3';
+      select.append(placeholder);
+      const { result, page } = await fetchVersions(from);
+      placeholder.remove();
+      if (signal.aborted) return;
+      if (!result.ok || !result.versions) {
+        nextPage = page;
+        retryAt = Date.now() + 5_000;
+        reportError(t('settings.previousVersionsLoadFailed'), { log: 'UPDATE', error: result.error });
+        return;
+      }
+      nextPage = result.hasMore ? page + 1 : null;
+      select.append(...versionOptions(result.versions));
+      suggest();
+      syncInstall();
+    };
+
+    trigger.addEventListener('click', () => setOpen(panel.hidden || panel.hasAttribute('data-ui-closing')), { signal });
+    select.addEventListener('change', syncInstall, { signal });
+    select.addEventListener(SELECT_REACHED_END, () => { void loadMore(); }, { signal });
+    cancel.addEventListener('click', () => {
+      setOpen(false);
+      trigger.focus({ preventScroll: true });
+    }, { signal });
+    install.addEventListener('click', () => {
+      const option = chosen();
+      if (!loaded || !option?.value || option.disabled) return;
+      void updateService.installPreviousVersion(option.value, newest, select);
+    }, { signal });
+    this.unbindPreviousVersion = () => lifetime.abort();
+  }
+
   public cleanup(): void {
     this.unbindUpdateCheck?.();
     this.unbindUpdateCheck = null;
+    this.unbindPreviousVersion?.();
+    this.unbindPreviousVersion = null;
     this.unbindSourceLink?.();
     this.unbindSourceLink = null;
     this.unbindVersionCopy?.();

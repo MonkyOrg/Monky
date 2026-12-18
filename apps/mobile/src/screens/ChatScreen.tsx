@@ -4,7 +4,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LIMITS, MessageType, Permission, getMessageText, type ChatMessage, type NativePoll } from '@monky/shared';
 import {
-  canUndoDeletion, channelSendBlocker, commandDeniedReason, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage,
+  canUndoDeletion, channelSendBlocker, channelTypingText, commandDeniedReason, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage,
   isInvocationCardShown, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, resolveAttachmentUrl,
   restoreDeletedMessage, serverMentionMatcher, submitNativePollVote, transmitChatMessage, type BotInvocation, type ForwardItem,
 } from '@monky/client-core';
@@ -68,7 +68,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   const pendingJump = useRef<string | null>(null);
   useBus(session?.bus, ['chat.message_added', 'chat.message_updated', 'chat.reactions_updated', 'chat.history_loaded',
     'chat.cleared', 'server.updated', 'server.roles_updated', 'server.members_updated', 'chat.bot_interaction_updated',
-    'chat.command_draft_updated']);
+    'chat.command_draft_updated', 'chat.typing_updated']);
   const [, setFormVersion] = useState(0);
   const selectors = useChannelSelectors(session, channelId);
   useBus(session?.events, ['network.status']);
@@ -350,9 +350,18 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
             onPress={() => confirmDelete(selected.map(message => message.id))} />
         </View>
       ) : (
+        <>
+        <Text style={styles.typing}
+          numberOfLines={1} accessibilityLiveRegion="polite">
+          {server.hasPermission(Permission.READ_MESSAGES, channelId) ? channelTypingText(chat.typing.users(channelId).flatMap(id => {
+            const member = server.knownMembers.get(id);
+            return member ? [member.nickname] : [];
+          })) : ''}
+        </Text>
         <ChannelComposer ref={composer} session={session} channelId={channelId} channelName={channel.name} bottomInset={bottom}
           onConfigureBot={botId => navigation.navigate('BotSettings', { key, botId })}
           onCreatePoll={() => setPollWizard({})} />
+        </>
       )}
       {callStrip ? (
         <View style={[styles.callStrip, { paddingBottom: insets.bottom }]}><CallStrip onOpenCall={() => navigation.navigate('Call')} /></View>
@@ -424,6 +433,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-around', paddingTop: spacing.sm,
     backgroundColor: colors.bgSidebar, borderTopWidth: 1, borderTopColor: colors.borderColor,
   },
+  typing: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted, minHeight: spacing.lg, paddingHorizontal: spacing.md },
   selectionButton: { alignItems: 'center', gap: 2, minWidth: 64, paddingVertical: spacing.xs, borderRadius: radius.md },
   selectionLabel: { fontFamily: fonts.medium, fontSize: fontSize.xs, color: colors.textPrimary },
   pressed: { backgroundColor: colors.bgCardHover },

@@ -1,9 +1,11 @@
 import { app, ipcMain as electronIpcMain, type BrowserWindow } from 'electron';
+import path from 'node:path';
 import * as screenAudio from '@monky/screen-audio';
-import { sanitizeDownloadFileName } from '@monky/shared';
+import { DOWNLOADS_CHANGED, sanitizeDownloadFileName } from '@monky/shared';
 import { downloadToFile } from './attachmentDownload';
 import type { ClientLogger } from './clientLogger';
 import { readDmAttachment, registerDmIpc, writeDmAttachment } from './dm/dmIpc';
+import { DownloadManager } from './downloadManager';
 import { registerEditorCommands } from './editorCommands';
 import { registerFileBatchDownloadIpc } from './fileBatchDownloadIpc';
 import { registerHostingSkillIpc } from './hostingSkills';
@@ -37,6 +39,7 @@ import { registerStickersIpc } from './ipc/stickersIpc';
 import { registerWindowIpc } from './ipc/windowIpc';
 import { registerMiniappBrowserIpc } from './ipc/miniappBrowserIpc';
 import { registerDiscordWebIpc } from './ipc/discordWebIpc';
+import { registerDownloadsIpc } from './ipc/downloadsIpc';
 
 // Every channel registered here is checked against the contract in @monky/shared.
 const ipcMain: ContractIpcMain = electronIpcMain;
@@ -127,15 +130,21 @@ export function setupIpcHandlers(
     window: mainWindow, folders: mediaFolders, localTools: () => localTools, sanitizeFileName: sanitizeDownloadFileName,
   });
   registerStickersIpc(registry, mainWindow, mediaFolders);
-  registerFilesIpc(registry, mainWindow);
+  const downloads = new DownloadManager({
+    file: path.join(app.getPath('userData'), 'downloads.json'),
+    notify: items => registry.send('main', DOWNLOADS_CHANGED, items),
+  });
+  registry.onDispose(() => downloads.dispose());
+  registerDownloadsIpc(registry, downloads);
+  registerFilesIpc(registry, mainWindow, downloads);
   registerEditorCommands(registry, mainWindow);
   registerEventCalendarIpc(registry, mainWindow, sanitizeDownloadFileName);
   registerHostingSkillIpc(registry, mainWindow);
-  registerFileBatchDownloadIpc(registry, mainWindow, sanitizeDownloadFileName, async (file, destination) => {
-    if ('url' in file) await downloadToFile(file.url, destination);
+  registerFileBatchDownloadIpc(registry, mainWindow, sanitizeDownloadFileName, async (file, destination, progress) => {
+    if ('url' in file) await downloadToFile(file.url, destination, progress);
     else await writeDmAttachment(file.dm.peer, file.dm.messageId, file.dm.fileId, destination);
-  });
-  registerDmIpc(registry, mainWindow, sanitizeDownloadFileName);
+  }, downloads);
+  registerDmIpc(registry, mainWindow, sanitizeDownloadFileName, saved => downloads.record(saved));
 
   return {
     service: localExecution.service,

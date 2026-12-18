@@ -2,6 +2,7 @@ import {
   MessageType,
   Permission,
   chatReactionEventSchema,
+  chatTypingEventSchema,
   nativePollSchema,
   serverSoundPackUpdatedSchema,
   type AuthSuccessPayload,
@@ -29,6 +30,7 @@ export interface SessionStores {
  */
 export function hydrateServerSession(stores: SessionStores, payload: AuthSuccessPayload): void {
   const { server, chat, participants } = stores;
+  chat.typing.clear();
   chat.setCommandUsageScope({ serverId: payload.server.id, callerId: payload.currentUser.id });
   server.setServerDetails(payload.server, payload.currentUser);
   server.updateVoiceRestrictions(payload.currentUser.id, payload.voiceRestrictions);
@@ -95,6 +97,7 @@ export function bindServerSessionState(
     events.on('network.connected', payload => hydrateServerSession(stores, payload)),
     events.on('network.status', status => {
       if (status === 'CONNECTED') return;
+      chat.typing.clear();
       chat.finishAllInvocations('caller_disconnected');
       chat.setCommands([]);
     }),
@@ -115,6 +118,7 @@ export function bindServerSessionState(
       reconcile();
     }),
     events.on(`message.${MessageType.USER_LEFT}`, payload => {
+      chat.typing.clearUser(payload.userId, payload.sessionId);
       if (payload.sessionId) participants.removeUser(payload.sessionId);
       // Only drop the member row once the person has no device left online (#309).
       if (participants.getSessionsOfUser(payload.userId).length === 0) {
@@ -123,6 +127,7 @@ export function bindServerSessionState(
       }
     }),
     events.on(`message.${MessageType.MEMBER_KICKED}`, payload => {
+      chat.typing.clearUser(payload.userId);
       if (payload.userId === server.currentUser?.id) {
         hooks.kicked?.();
         return;
@@ -134,6 +139,7 @@ export function bindServerSessionState(
       }
     }),
     events.on(`message.${MessageType.USER_CONNECTION_STATE}`, payload => {
+      if (payload.status === 'reconnecting') chat.typing.clearUser(payload.userId, payload.sessionId);
       if (payload.sessionId) participants.setReconnecting(payload.sessionId, payload.status === 'reconnecting');
     }),
     events.on(`message.${MessageType.USER_UPDATED}`, payload => {
@@ -154,6 +160,14 @@ export function bindServerSessionState(
     events.on(`message.${MessageType.CATEGORIES_UPDATED}`, payload => {
       server.setCategories(payload.categories);
       reconcile();
+    }),
+    events.on(`message.${MessageType.CHAT_TYPING}`, (payload?: unknown) => {
+      const parsed = chatTypingEventSchema.safeParse(payload);
+      if (!parsed.success || !server.serverDetails?.protocol?.features.includes('channel-typing')) return;
+      const event = parsed.data;
+      if (event.userId === server.currentUser?.id || !server.getChannel(event.channelId) ||
+          !server.hasPermission(Permission.READ_MESSAGES, event.channelId)) return;
+      chat.typing.update(event);
     }),
     events.on(`message.${MessageType.CHAT_MESSAGE}`, message => {
       if (!server.hasPermission(Permission.READ_MESSAGES, message.channelId)) return;
@@ -202,5 +216,8 @@ export function bindServerSessionState(
     events.on(`message.${MessageType.VOICE_STATE_CHANGED}`, payload => participants.updateVoiceState(payload.voiceState)),
     events.on(`message.${MessageType.VOICE_RESTRICTIONS_UPDATED}`, payload => server.updateVoiceRestrictions(payload.userId, payload)),
   ];
-  return () => unbind.forEach(off => off());
+  return () => {
+    unbind.forEach(off => off());
+    chat.typing.clear();
+  };
 }

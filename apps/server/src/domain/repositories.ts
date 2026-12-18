@@ -1,5 +1,5 @@
-import { AttachmentRecord, BotRecord, ChannelRecord, MentionRecord, MessageRecord, NativePollRecord, NativePollVoterRecord, NewServerRecord, RoleRecord, ServerRecord, UserRecord, UserRoleRecord, VoiceRestrictions } from './entities';
-import type { BotSelector } from '@monky/shared';
+import { AttachmentRecord, BotRecord, ChannelRecord, MentionRecord, MessageRecord, NativePollRecord, NativePollVoterRecord, NewServerRecord, RoleRecord, ServerRecord, StoredFileQuery, StoredFileRecord, UserRecord, UserRoleRecord, VoiceRestrictions } from './entities';
+import type { AttachmentRemover, BotSelector, ServerFilesCursor } from '@monky/shared';
 import type { BotSettingsRecord } from './entities';
 
 export interface IBotPermissionRepository {
@@ -213,8 +213,23 @@ export interface IAttachmentRepository {
   sumActiveBytes(): Promise<number>;
   /** Oldest non-evicted attachments first, for FIFO eviction. */
   listOldestActive(limit: number): Promise<AttachmentRecord[]>;
-  /** Marks a row evicted: clears filename and sets evicted=1 (keeps the row). */
-  markEvicted(id: string): Promise<void>;
+  /**
+   * Removes files whose message stays: clears filename, sets evicted=1 and who
+   * removed them, and advances the revision of their messages, so a client
+   * keeps this state over an older copy of the message. Rows already evicted
+   * are left as they are. Returns the rows it changed, as they were.
+   */
+  markRemoved(ids: readonly string[], removedBy: AttachmentRemover): Promise<AttachmentRecord[]>;
+  /**
+   * Where, in the order of `listOldestActive`, the cleanup that has to free
+   * `bytes` stops: the date and id of the last file it would remove, or null
+   * when there is nothing to remove.
+   */
+  removalCutoff(bytes: number): Promise<ServerFilesCursor | null>;
+  /** A page of the files kept by sent messages that are not deleted, in the channels given. */
+  listStored(query: StoredFileQuery): Promise<StoredFileRecord[]>;
+  /** How many of those files match, and their size, regardless of the page. */
+  countStored(query: Omit<StoredFileQuery, 'after' | 'limit'>): Promise<{ count: number; bytes: number }>;
   /** Pending uploads (never linked to a message) older than a cutoff. */
   listPendingBefore(timestamp: number): Promise<AttachmentRecord[]>;
   /** Hard-deletes a row (used for pending uploads that were never linked). */

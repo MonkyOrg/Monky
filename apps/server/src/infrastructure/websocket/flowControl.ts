@@ -73,6 +73,7 @@ export interface MessageBudget {
 }
 
 export const MESSAGE_BUDGETS: ReadonlyMap<MessageType, MessageBudget> = new Map<MessageType, MessageBudget>([
+  [MessageType.CHAT_TYPING, { max: 30, windowMs: 10_000, silent: true }],
   // Every play sends the whole clip (up to ~4 MB of base64) to each participant.
   [MessageType.SOUNDBOARD_PLAY, { max: 5, windowMs: 10_000 }],
   // Sent once a peer link is given up on; each one is a warning in the log.
@@ -93,6 +94,10 @@ export const MESSAGE_BUDGETS: ReadonlyMap<MessageType, MessageBudget> = new Map<
   // Each writes a file of up to 1 MB and reaches every member online.
   [MessageType.SERVER_SOUND_SET, { max: 30, windowMs: 60_000 }],
   [MessageType.SERVER_SOUND_REMOVE, { max: 30, windowMs: 60_000 }],
+  // A page reads every channel's access and adds up the whole storage; the list asks again as the search is typed.
+  [MessageType.SERVER_FILES_LIST, { max: 30, windowMs: 10_000 }],
+  // Each removes up to a page of files and resends every message they were in.
+  [MessageType.SERVER_FILES_DELETE, { max: 20, windowMs: 60_000 }],
   // A page of history runs thousands of statements; a client asks for one per channel opened.
   [MessageType.CHAT_LOAD_HISTORY, { max: 30, windowMs: 10_000 }],
   // May look up the public address on an external service.

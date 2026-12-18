@@ -2,7 +2,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AttachmentMeta } from '@monky/shared';
-import { formatBytes, resolveAttachmentUrl } from '@monky/client-core';
+import { attachmentRemovalKey, formatBytes, resolveAttachmentUrl } from '@monky/client-core';
 import { t } from '../../i18n';
 import { shareRemoteFile } from '../../platform/remoteFiles';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
@@ -88,10 +88,15 @@ export function Attachments({ attachments, baseUrl, caption, onOpenMedia }: {
       {attachments.map(attachment => {
         const url = resolveAttachmentUrl(attachment.url, baseUrl);
         if (!url) {
+          // The file was removed while its message stays: which file, and who removed it.
+          const reason = t(attachmentRemovalKey(attachment));
           return (
-            <View key={attachment.id} style={styles.file}>
-              <Icon name="hide-source" size={18} color={colors.textMuted} />
-              <Text style={styles.evicted}>{t('chat.attachmentEvicted')}</Text>
+            <View key={attachment.id} style={[styles.file, styles.removed]} accessible accessibilityLabel={`${attachment.originalName}: ${reason}`}>
+              <Icon name={attachment.removedBy === 'admin' ? 'delete' : 'hide-source'} size={22} color={colors.textMuted} />
+              <View style={styles.fileText}>
+                <Text style={[styles.fileName, styles.removedName]} numberOfLines={1}>{attachment.originalName}</Text>
+                <Text style={styles.fileSize}>{reason}</Text>
+              </View>
             </View>
           );
         }
@@ -130,7 +135,7 @@ export function Stickers({ stickers, baseUrl }: { stickers: readonly AttachmentM
         return url
           ? <Image key={sticker.id} source={{ uri: url }} style={styles.sticker} accessibilityLabel={sticker.originalName} />
           : (
-            <View key={sticker.id} style={[styles.sticker, styles.stickerEvicted]} accessibilityLabel={t('chat.attachmentEvicted')}>
+            <View key={sticker.id} style={[styles.sticker, styles.stickerEvicted]} accessibilityLabel={t(attachmentRemovalKey(sticker))}>
               <Icon name="hide-source" size={24} color={colors.textMuted} />
             </View>
           );
@@ -152,7 +157,8 @@ const styles = StyleSheet.create({
   fileText: { flex: 1, gap: 2 },
   fileName: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },
   fileSize: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
-  evicted: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+  removed: { borderStyle: 'dashed' },
+  removedName: { color: colors.textSecondary, textDecorationLine: 'line-through' },
   play: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: colors.accentPrimary, alignItems: 'center', justifyContent: 'center' },
   audioBody: { flex: 1, gap: 4 },
   track: { height: 4, borderRadius: radius.full, backgroundColor: colors.bgActive, overflow: 'hidden' },

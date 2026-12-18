@@ -292,10 +292,12 @@ async function runSmoke(window) {
     await fixture('settle()');
     check(sameIds(await selectedIds(), ['m1', 'm4']), 'A drag that starts on a selected row deselects the range');
 
+    await fixture('centerRow("m6")');
     const m6 = await point(row('m6'));
     await mouse({ type: 'mouseMoved', ...m6 });
     await mouse({ type: 'mousePressed', ...m6, button: 'left', buttons: 1, clickCount: 1 });
-    await wait(400);
+    await until('state().then(value => value.dragging && value.selected.includes("m6"))',
+      'Holding the button on a row starts a drag selection without moving');
     value = await state();
     check(value.dragging && value.selected.includes('m6'), 'Holding the button on a row starts a drag selection without moving');
     await mouse({ type: 'mouseReleased', ...m6, button: 'left', buttons: 0, clickCount: 1 });
@@ -659,6 +661,14 @@ async function installFixture() {
     },
     focusRow(id) { find(`[data-message-id="${id}"].chat-message-row`).focus({ preventScroll: true }); },
     scrollFeedTop() { feed().scrollTop = 0; return settle(); },
+    centerRow(id) {
+      const container = feed();
+      const bounds = container.getBoundingClientRect();
+      const row = find(`[data-message-id="${id}"].chat-message-row`).getBoundingClientRect();
+      // A stationary hold must stay outside both auto-scroll edge zones.
+      container.scrollTop += (row.top + row.bottom - bounds.top - bounds.bottom) / 2;
+      return settle();
+    },
     feedRect() { return feed().getBoundingClientRect().toJSON(); },
     lastVisibleIndex() {
       const bottom = feed().getBoundingClientRect().bottom;

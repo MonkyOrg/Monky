@@ -188,6 +188,7 @@ export class ServerSettingsModal {
     const entry = this.tabs.find((tab) => tab.id === tabName);
     if (title && entry) title.innerHTML = renderSettingsTabLabel(entry).toString();
     this.sectionNavigation?.setTab(tabName);
+    if (tabName === 'storage') this.storageTab.activate();
   }
 
   private attachEvents(): void {
@@ -291,6 +292,7 @@ export class ServerSettingsModal {
         this.syncVoiceCards(mode);
       }, options);
     });
+    this.storageTab.attach(root, context, this.domEvents.signal);
     this.soundsTab.attach(root, context, this.domEvents.signal);
     this.rolesTab.attachEvents(root, context);
     this.membersTab.attachEvents(root, context, this.domEvents.signal);

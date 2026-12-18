@@ -634,6 +634,7 @@ export class MainView {
   }
 
   public destroy(): void {
+    serverRailView.unmountDownloads();
     this.displayedChannelId = this.navigationKey = null;
     this.forumView?.destroy();
     this.communityView?.destroy();

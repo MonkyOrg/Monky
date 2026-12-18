@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { AttachmentMeta, AttachmentStorageInfo, LIMITS, ProtocolErrorCode } from '@monky/shared';
+import { AttachmentMeta, AttachmentStorageInfo, LIMITS, ProtocolErrorCode, type AttachmentRemover } from '@monky/shared';
 import { AttachmentRecord } from '../../domain/entities';
 import { IAttachmentRepository, IServerRepository } from '../../domain/repositories';
 import { AttachmentStorageService } from '../../infrastructure/security/AttachmentStorageService';
@@ -34,11 +34,13 @@ const PENDING_TTL_MS = 60 * 60 * 1000; // 1 hour
  * Owns the chat-attachment lifecycle (#11): issuing single-use upload tokens,
  * finalizing streamed uploads (classify → enforce limits → FIFO-evict → persist),
  * linking uploads to their message, reporting storage usage, removing the files
- * of deleted messages and channels, and reconciling orphaned files. The binary
- * never lives in the DB — only metadata does.
+ * of deleted messages and channels, removing files whose message stays (the
+ * cleanup of a full storage or a server manager), and reconciling orphaned
+ * files. The binary never lives in the DB — only metadata does.
  */
 export class AttachmentService {
   private tokens: Map<string, UploadToken> = new Map();
+  private removalListener: ((messageIds: string[]) => void) | null = null;
 
   constructor(
     private attachmentRepo: IAttachmentRepository,
@@ -173,9 +175,9 @@ export class AttachmentService {
   }
 
   /**
-   * Evicts oldest attachments (deleting their disk file, tombstoning the row) until
-   * the incoming file fits under the low-watermark, reducing per-upload churn. The
-   * hard limit is always satisfied; the watermark is best-effort.
+   * Evicts oldest attachments (tombstoning the row, then deleting its disk file)
+   * until the incoming file fits under the low-watermark, reducing per-upload
+   * churn. The hard limit is always satisfied; the watermark is best-effort.
    */
   private async evictToFit(incomingBytes: number, maxTotalBytes: number): Promise<boolean> {
     let used = await this.attachmentRepo.sumActiveBytes();
@@ -186,15 +188,56 @@ export class AttachmentService {
     while (used > target) {
       const batch = await this.attachmentRepo.listOldestActive(100);
       if (batch.length === 0) break;
+      const chosen: AttachmentRecord[] = [];
       for (const att of batch) {
-        this.storage.delete(att.filename);
-        await this.attachmentRepo.markEvicted(att.id);
+        chosen.push(att);
         used -= att.sizeBytes;
-        Logger.info('ATTACHMENT', `Evicted attachment ${att.id} (${att.sizeBytes} bytes) to reclaim space`);
         if (used <= target) break;
+      }
+      const evicted = await this.removeFiles(chosen.map((att) => att.id), 'storage');
+      for (const att of evicted) {
+        Logger.info('ATTACHMENT', `Evicted attachment ${att.id} (${att.sizeBytes} bytes) to reclaim space`);
       }
     }
     return used + incomingBytes <= maxTotalBytes;
+  }
+
+  /**
+   * How many bytes the next automatic cleanup frees: down to the low-watermark
+   * from the full storage, or from the current use when a lowered limit left
+   * the storage above it.
+   */
+  public async nextRemovalBytes(): Promise<number> {
+    const { maxTotalBytes } = await this.resolveLimits();
+    const used = await this.attachmentRepo.sumActiveBytes();
+    return Math.max(used, maxTotalBytes) - Math.floor(maxTotalBytes * LIMITS.ATTACHMENT_EVICTION_LOW_WATERMARK);
+  }
+
+  // --- Removal while the message stays ------------------------------------
+
+  /** Told the messages whose files were removed, so whoever has them open sees the placeholder at once. */
+  public setRemovalListener(listener: ((messageIds: string[]) => void) | null): void {
+    this.removalListener = listener;
+  }
+
+  /**
+   * Removes files whose message stays, as `removedBy`: the row first, so a
+   * failure leaves an orphan file the next reconciliation collects, never a
+   * row pointing at nothing. Files already removed are skipped. Returns what
+   * it removed.
+   */
+  public async removeFiles(ids: readonly string[], removedBy: AttachmentRemover): Promise<AttachmentRecord[]> {
+    const removed = await this.attachmentRepo.markRemoved(ids, removedBy);
+    for (const record of removed) this.storage.delete(record.filename);
+    const messageIds = [...new Set(removed.flatMap((record) => record.messageId ? [record.messageId] : []))];
+    if (messageIds.length > 0) {
+      try {
+        this.removalListener?.(messageIds);
+      } catch (error) {
+        Logger.error('ATTACHMENT', 'Could not announce removed attachments.', error);
+      }
+    }
+    return removed;
   }
 
   // --- Linking + reads -----------------------------------------------------
@@ -270,6 +313,7 @@ export class AttachmentService {
       height: r.height ?? null,
       durationMs: r.durationMs ?? null,
       evicted: Boolean(r.evicted),
+      ...(r.evicted ? { removedBy: r.removedBy ?? 'storage' } : {}),
       createdAt: r.createdAt,
     };
   }

@@ -8,6 +8,16 @@ import { screenShareIdSchema, nativeScreenRenditionSchema } from './screenSharin
 export { screenShareIdSchema } from './screenSharing.js';
 
 export const messageReferenceSchema = z.string().min(1).max(128);
+export const chatTypingSchema = z.object({
+  channelId: messageReferenceSchema,
+  typing: z.boolean(),
+}).strict();
+export const chatTypingEventSchema = chatTypingSchema.extend({
+  userId: messageReferenceSchema,
+  sessionId: messageReferenceSchema,
+});
+export const CHAT_TYPING_INTERVAL_MS = 2_000;
+export const CHAT_TYPING_TTL_MS = 6_000;
 export const rtcTransportPurposeSchema = z.enum(['call', 'screen']);
 export const sfuCreateWebRtcTransportSchema = z.object({
   channelId: messageReferenceSchema,

@@ -756,6 +756,15 @@ export class ChatService {
     return this.hydrateVisible(await viewer.visible(rawMessages), viewerUserId, viewer);
   }
 
+  /**
+   * Messages that are not deleted, by id, as their channel sees them: for
+   * changes nobody made through the message itself, such as a file removed.
+   */
+  public async loadMessages(messageIds: readonly string[]): Promise<ChatMessage[]> {
+    const records = await Promise.all(messageIds.map((id) => this.messageRepo.findById(id)));
+    return this.hydrateMessages(records.filter((record): record is MessageRecord => record !== null && !record.deletedAt));
+  }
+
   private async hydrateVisible(
     visibleMessages: MessageRecord[], viewerUserId: string | undefined, viewer: MessageViewer,
   ): Promise<ChatMessage[]> {

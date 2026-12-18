@@ -29,6 +29,7 @@ import { ChatService } from './application/services/ChatService';
 import { PermissionService } from './application/services/PermissionService';
 import { ServerMonitorService } from './application/services/ServerMonitorService';
 import { ServerAuditService } from './application/services/ServerAuditService';
+import { ServerFilesService } from './application/services/ServerFilesService';
 import { SqliteServerAuditRepository } from './infrastructure/database/SqliteServerAuditRepository';
 import { RecentSoundCacheService } from './application/services/RecentSoundCacheService';
 import { ServerSoundPackService } from './application/services/ServerSoundPackService';
@@ -581,6 +582,7 @@ export class MonkyServer {
       recentSoundCache,
       serverSounds,
       audit: new ServerAuditService(serverRecord.id, new SqliteServerAuditRepository(db), rateLimiter),
+      serverFiles: new ServerFilesService(attachmentService, attachmentRepo, channelService),
       botStorageService: botStorage,
       trustedProxies: config.trustedProxies,
       inviteInfo: describeInvite,

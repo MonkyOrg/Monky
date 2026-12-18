@@ -1,15 +1,21 @@
+import type { PreviousVersionsResult } from '@monky/shared';
 import { escapeHtml } from '../utils/html';
-import { t } from '../i18n';
+import { t, tCount } from '../i18n';
 import { animateEnter, removeWithMotion } from '../utils/surfaceMotion';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
+import { reportError } from '../utils/feedback';
 import { settingsStore } from '../stores/settingsStore';
 import { changelogModal } from '../views/ChangelogModal';
 import { showUpdateCompatibility } from '../views/UpdateCompatibilityDialog';
 import { showErrorToast } from '../views/CopyToast';
+import { showConfirm } from '../views/Dialog';
 import { appEvents } from './EventBus';
 import { forgetCallForUpdate, rememberCallForUpdate } from './updateCallNote';
+import { planDowngrade, skipsAutomaticOffer, type DowngradePlan } from './downgradePlan';
 
 const DISMISSED_KEY = 'monky_dismissed_update';
+/** The version the user went back from: nothing up to it is offered again on its own. */
+const SKIP_THROUGH_KEY = 'monky_update_skip_through';
 const CHECK_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 const INSTALLED_BANNER_MS = 15000;
 const RELEASES_URL = 'https://github.com/MonkyOrg/Monky/releases/latest';
@@ -24,6 +30,13 @@ interface BannerAction {
 interface ActiveRequest {
   id: string;
   cancelled: boolean;
+}
+
+/** The update preferences a previous version installs with, and those it replaced, to restore if the install fails. */
+interface UpdatePreferences {
+  betaChannel: boolean;
+  dismissed: string | null;
+  skipThrough: string | null;
 }
 
 /**
@@ -48,6 +61,8 @@ class UpdateService {
   private activeCheck: ActiveRequest | null = null;
   private activeDownload: ActiveRequest | null = null;
   private installing = false;
+  /** A previous version being installed, and the preferences it replaced once its download finished. */
+  private downgrade: { plan: DowngradePlan; replaced: UpdatePreferences | null } | null = null;
 
   public async init(): Promise<void> {
     if (!window.api?.checkForUpdates) {
@@ -141,6 +156,7 @@ class UpdateService {
       this.installing = true;
       // The app closes on its own from here: the next launch returns to this call.
       rememberCallForUpdate();
+      this.applyDowngrade();
       if (info.manual) {
         // macOS: the .dmg is open and the app closes on its own so Finder can
         // replace the bundle (#377). Nothing left to click, same as Windows.
@@ -157,6 +173,7 @@ class UpdateService {
       if ((!this.activeDownload && !this.installing) || this.activeDownload?.cancelled) return;
       this.installing = false;
       forgetCallForUpdate();
+      this.revertDowngrade();
       this.setText(t('update.downloadFailed'));
       this.setActions([
         {
@@ -183,7 +200,7 @@ class UpdateService {
         return;
       }
 
-      if (localStorage.getItem(DISMISSED_KEY) === result.version) {
+      if (skipsAutomaticOffer(result.version, localStorage.getItem(DISMISSED_KEY), localStorage.getItem(SKIP_THROUGH_KEY))) {
         return;
       }
 
@@ -275,7 +292,121 @@ class UpdateService {
     ]);
   }
 
-  private async downloadConfirmedVersion(version: string): Promise<void> {
+  /** One page of the releases older than this one, newest first, for the choice in Settings. */
+  public listPreviousVersions(page: number): Promise<PreviousVersionsResult> {
+    return window.api.listPreviousVersions(page);
+  }
+
+  /**
+   * Goes back to `version`, a release older than this one. The main process
+   * first checks that every server hosted here can run on it; `field` is the
+   * control the choice came from, marked when that check refuses it.
+   */
+  public async installPreviousVersion(
+    version: string, newest: PreviousVersionsResult['newest'], field?: HTMLElement,
+  ): Promise<void> {
+    if (this.startingDownload || this.installing) {
+      showErrorToast(t('update.busy'));
+      return;
+    }
+    let current: string;
+    try {
+      current = await window.api.getAppVersion();
+    } catch (error) {
+      reportError(t('update.previousVersionFailed'), { log: 'UPDATE', error });
+      return;
+    }
+    const plan = planDowngrade({ current, target: version, betaChannel: settingsStore.updateBetaChannel, newest });
+    await this.downloadConfirmedVersion(version, { plan, field });
+  }
+
+  /**
+   * Chooses the previous version in the main process and asks before going
+   * back to it. False when it stops there: refused, declined or cancelled.
+   */
+  private async choosePreviousVersion(
+    version: string, plan: DowngradePlan, request: ActiveRequest, field?: HTMLElement,
+  ): Promise<boolean> {
+    this.setText(t('update.checkingPreviousVersion', { version: escapeHtml(version) }));
+    this.setActions(this.cancelActions(() => { void this.cancelDownload(); }));
+    const selected = await window.api.selectUpdateVersion(version, request.id);
+    if (request.cancelled || selected.cancelled) {
+      this.dismiss(false);
+      return false;
+    }
+    if (selected.blockedServers?.length) {
+      this.dismiss(false);
+      reportError(tCount('update.previousVersionBlocked', selected.blockedServers.length, {
+        version, servers: selected.blockedServers.join(', '),
+      }), { field });
+      return false;
+    }
+    if (!selected.ok) throw new Error(selected.error || t('update.previousVersionFailed'));
+    const banner = this.banner;
+    if (banner) setSurfaceVisible(banner, false, 'notice');
+    let confirmed: boolean;
+    try {
+      confirmed = await showConfirm({
+        title: t('update.previousVersionConfirmTitle', { version }),
+        message: t('update.previousVersionConfirmMessage', { version }),
+        note: [
+          t('update.previousVersionSkipNote', { version: plan.skipThrough }),
+          plan.betaChannel === settingsStore.updateBetaChannel ? '' : t('update.previousVersionStableNote'),
+        ].filter(Boolean).join(' '),
+        confirmLabel: t('update.previousVersionInstall'),
+        variant: 'warning',
+        focusCancel: true,
+      });
+    } finally {
+      if (banner?.isConnected) setSurfaceVisible(banner, true, 'notice');
+    }
+    if (!confirmed || request.cancelled) {
+      this.dismiss(false);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Once a previous version is downloaded the app is about to close, so its
+   * preferences are written now: the channel it should follow, and the
+   * versions not to offer again on its own.
+   */
+  private applyDowngrade(): void {
+    const downgrade = this.downgrade;
+    if (!downgrade || downgrade.replaced) return;
+    const replaced: UpdatePreferences = {
+      betaChannel: settingsStore.updateBetaChannel,
+      dismissed: localStorage.getItem(DISMISSED_KEY),
+      skipThrough: localStorage.getItem(SKIP_THROUGH_KEY),
+    };
+    downgrade.replaced = replaced;
+    this.storeUpdatePreferences({
+      betaChannel: downgrade.plan.betaChannel,
+      dismissed: downgrade.plan.dismissVersion ?? replaced.dismissed,
+      skipThrough: downgrade.plan.skipThrough,
+    });
+  }
+
+  /** The install did not happen: the app stays on this version, with the preferences it had. */
+  private revertDowngrade(): void {
+    const replaced = this.downgrade?.replaced;
+    this.downgrade = null;
+    if (replaced) this.storeUpdatePreferences(replaced);
+  }
+
+  private storeUpdatePreferences(preferences: UpdatePreferences): void {
+    settingsStore.updateBetaChannel = preferences.betaChannel;
+    settingsStore.save();
+    for (const [key, value] of [[DISMISSED_KEY, preferences.dismissed], [SKIP_THROUGH_KEY, preferences.skipThrough]] as const) {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    }
+  }
+
+  private async downloadConfirmedVersion(
+    version: string, previous?: { plan: DowngradePlan; field?: HTMLElement },
+  ): Promise<void> {
     if (this.startingDownload || this.installing) return;
     this.startingDownload = true;
     if (this.activeCheck) await this.cancelCheck();
@@ -283,6 +414,7 @@ class UpdateService {
     this.activeDownload = request;
     let downloaded = false;
     try {
+      if (previous && !await this.choosePreviousVersion(version, previous.plan, request, previous.field)) return;
       for (;;) {
         this.setText(t('update.checkingLocalBots'));
         this.setActions(this.cancelActions(() => { void this.cancelDownload(); }));
@@ -303,13 +435,15 @@ class UpdateService {
         }
         if (choice === 'retry') continue;
         if (choice === 'cancel') {
-          this.showAvailable(version);
+          if (previous) this.dismiss(false);
+          else this.showAvailable(version);
           return;
         }
         break;
       }
       this.setText(t('update.startingDownload'));
       this.setActions(this.cancelActions(() => { void this.cancelDownload(); }));
+      this.downgrade = previous ? { plan: previous.plan, replaced: null } : null;
       const result = await window.api.downloadUpdate(version, request.id);
       if (result.cancelled || request.cancelled) { this.dismiss(false); return; }
       if (!result.ok) throw new Error(result.error || t('update.downloadFailed'));
@@ -319,6 +453,11 @@ class UpdateService {
       console.warn('[UpdateService] Update failed', error);
       showErrorToast(error instanceof Error ? error.message : t('update.downloadFailed'));
       this.installing = false;
+      // Going back was asked for in Settings, where the choice stays to try again.
+      if (previous) {
+        this.dismiss(false);
+        return;
+      }
       this.setText(t('update.downloadFailed'));
       this.setActions([
         {
@@ -332,6 +471,7 @@ class UpdateService {
       // A finished download stays the active one: its "downloaded" and install
       // error events can arrive after this answer, and must not be dropped.
       if (this.activeDownload === request && !downloaded) this.activeDownload = null;
+      if (!downloaded && !this.installing) this.downgrade = null;
     }
   }
 
