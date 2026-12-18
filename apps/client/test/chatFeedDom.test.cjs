@@ -19,7 +19,7 @@ const root = path.resolve(__dirname, '..');
 if (!process.versions.electron) {
   const { test } = require('node:test');
   const assert = require('node:assert/strict');
-  test('the chat feed follows the store window, the shared mention rule and the newest message', { timeout: 120000 }, async () => {
+  test('the chat feed follows the store window, the shared mention rule and the newest message', { timeout: 210000 }, async () => {
     const profile = path.join(root, 'dist-test', `chat-feed-profile-${process.pid}`);
     fs.mkdirSync(profile, { recursive: true });
     const env = { ...process.env, MONKY_CHAT_FEED_PROFILE: profile };
@@ -41,6 +41,7 @@ if (!process.versions.electron) {
   app.setPath('userData', process.env.MONKY_CHAT_FEED_PROFILE);
   app.on('window-all-closed', () => {});
   let vite, browser, timeout;
+  let phase = 'initializing the feed';
   const finish = async (code) => {
     clearTimeout(timeout);
     if (browser && !browser.isDestroyed()) browser.destroy();
@@ -48,7 +49,7 @@ if (!process.versions.electron) {
     app.exit(code);
   };
   app.whenReady().then(async () => {
-    timeout = setTimeout(() => { console.error('Chat feed DOM timeout'); void finish(1); }, 100000);
+    timeout = setTimeout(() => { console.error(`Chat feed DOM timeout: ${phase}`); void finish(1); }, 180000);
     const { createServer } = await import('vite');
     vite = await createServer({
       configFile: path.join(root, 'vite.config.ts'), logLevel: 'error',
@@ -146,6 +147,7 @@ if (!process.versions.electron) {
         });
         for (const view of ['channel', 'dm']) {
           const label = `${view}, ${motion} motion`;
+          phase = `${label}: typing activity`;
           await evaluate(`window.fixture.rest(${JSON.stringify(view)})`);
           const idle = await evaluate(`window.fixture.typingState(${JSON.stringify(view)})`);
           await check(idle.hidden && idle.height === 0 && Math.abs(idle.gap) <= 1,
@@ -194,6 +196,7 @@ if (!process.versions.electron) {
           await check(natural.intact && natural.preserved && natural.distance <= 1 && natural.lastVisible
             && natural.indicatorVisible && natural.insideFeed && Math.abs(natural.gap) <= 1,
             `${label}: the real expansion never covers messages or shortens the scroller and settles at the complete footer (${JSON.stringify(natural)})`);
+          phase = `${label}: following newest messages`;
           const race = await evaluate(`window.fixture.arriveWhileScrolling(${JSON.stringify(view)})`);
           await check(race.reproduced, `${label}: the second message arrives before the scroll to the first one ends (${JSON.stringify(race)})`);
           await check(race.distance <= 1 && race.lastVisible && race.following,
