@@ -13,7 +13,7 @@ if (process.versions.electron) {
   void runBot().catch(error => { console.error(error); process.exitCode = 1; });
 } else {
   const { test } = require('node:test');
-  test('real app command publishes parked site pixels to another desktop and retires its session', { timeout: 180000 }, async () => {
+  test('real app command publishes parked site pixels to another desktop and retires its session', { timeout: 360000 }, async () => {
     const cp = require('node:child_process');
     const { syncBuiltinESMExports } = require('node:module');
     const http = require('node:http');
@@ -46,9 +46,9 @@ if (process.versions.electron) {
       return child;
     };
     syncBuiltinESMExports();
-    const call = (child, action, value) => new Promise((resolve, reject) => {
+    const call = (child, action, value, timeoutMs = 30000) => new Promise((resolve, reject) => {
       const cleanup = () => { clearTimeout(timer); child.removeListener('message', reply); child.removeListener('exit', exited); };
-      const timer = setTimeout(() => { cleanup(); reject(new Error(`Real app ${action} timed out.`)); }, 30000);
+      const timer = setTimeout(() => { cleanup(); reject(new Error(`Real app ${action} timed out.`)); }, timeoutMs);
       const exited = () => { cleanup(); reject(new Error(`Real app exited during ${action}.`)); };
       const reply = message => {
         if (message?.type !== 'browser-app-result' || message.action !== action) return;
@@ -82,7 +82,12 @@ if (process.versions.electron) {
             result.received = await call(clients[1], 'pixels', captured);
           };
           await Promise.all(clients.map(child => call(child, 'join')));
-          await call(clients[0], 'invoke');
+          // Opening the native browser chains its toolbar, blank page, home fonts, tab capture and the
+          // publication's negotiation: a loaded CI Mac needs more than the usual action budget.
+          const invoke = async () => {
+            console.log(`[browser app] publication confirmed ${await call(clients[0], 'invoke', undefined, 75000)} ms after the command`);
+          };
+          await invoke();
           await home('initial opaque home before the first website');
           await pixels('creation without ever presenting the stage', 'blue');
           await call(clients[0], 'stage');
@@ -101,13 +106,13 @@ if (process.versions.electron) {
           await call(clients[0], 'focus');
           await call(clients[0], 'close');
           await call(clients[1], 'retired');
-          await call(clients[0], 'invoke');
+          await invoke();
           await home('new instance returns to home after close');
           await pixels('new instance has its own source after close', 'green');
           await call(clients[0], 'stage');
           await call(clients[0], 'end');
           await call(clients[1], 'retired');
-          await call(clients[0], 'invoke');
+          await invoke();
           await home('new instance returns to home after ending the miniapp');
           await pixels('new instance before actual call leave', 'blue');
           await call(clients[0], 'leave');
@@ -207,8 +212,8 @@ function runClient() {
     });
   });
   const run = script => owner.webContents.executeJavaScript(script, true);
-  const until = async (condition, description) => {
-    const deadline = Date.now() + 20000;
+  const until = async (condition, description, timeoutMs = 20000) => {
+    const deadline = Date.now() + timeoutMs;
     while (!await condition()) {
       if (Date.now() >= deadline) throw new Error(description);
       await new Promise(resolve => setTimeout(resolve, 20));
@@ -265,11 +270,13 @@ function runClient() {
       await run(`document.querySelector('#chat-message-input').value='/browser';
         document.querySelector('#chat-message-input').dispatchEvent(new Event('input',{bubbles:true}));
         document.querySelector('#btn-send-message').click()`);
+      const sent = Date.now();
       await until(async () => {
         const alerts = await run(`[...document.querySelectorAll('[role="alert"]')].map(element=>element.textContent.trim()).filter(Boolean)`);
         assert.deepEqual(alerts, [], 'The real command must not report a broadcast failure');
         return manager?.entries.size === 1 && entry().broadcasting;
-      }, 'Real browser publication was not confirmed');
+      }, 'Real browser publication was not confirmed', 60000);
+      const elapsed = Date.now() - sent;
       assert.equal(entry().container.getVisible(), false, 'Publication starts before the stage is ever displayed');
       assert.equal(await run(`document.querySelector('.miniapp-browser-tile').closest('[hidden]') !== null`), true);
       assert.equal(await run(`document.querySelectorAll('.native-screen-presentation-owner').length`), 0);
@@ -282,6 +289,7 @@ function runClient() {
         assert.equal(current.root.isVisible(), false);
         assert.ok(current.root.contentView.children.includes(browser.view));
       }
+      return elapsed;
     } else if (name === 'home') {
       const browser = entry();
       assert.equal(browser.view.webContents.getURL(), 'about:blank');
@@ -454,6 +462,10 @@ function runClient() {
     } else if (name === 'state') {
       return {
         site: manager?.entries.size ? { url: entry().view.webContents.getURL(), background: entry().view.webContents.getBackgroundThrottling(),
+          // Where opening stopped: the toolbar loads first, then the site's blank page and its home.
+          loading: entry().view.webContents.isLoading(), failure: entry().failure,
+          toolbar: { url: entry().toolbar.webContents.getURL(), loading: entry().toolbar.webContents.isLoading(),
+            crashed: entry().toolbar.webContents.isCrashed() },
           bounds: entry().view.getBounds(), clip: entry().container.getBounds(), visible: entry().container.getVisible(),
           ready: entry().ready, requestedVisible: entry().visible, placementVisible: entry().placementVisible,
           requestedBounds: entry().bounds, requestedClip: entry().clip,

@@ -272,6 +272,22 @@ if (!process.versions.electron) {
       if (!await pageBecomes(`document.querySelector('[data-collapse-category="category"]')?.getAttribute('aria-expanded') === 'true'`)) {
         throw new Error('Space did not expand the focused category button');
       }
+      // The tree is one Tab stop: the arrows go from the category to its rooms,
+      // Shift+F10 opens a room's menu and Escape hands the focus back to the room.
+      await key('ArrowDown');
+      if (!await pageBecomes(`document.activeElement?.matches('.channel-item[data-channel-id]') && document.activeElement.tabIndex === 0
+        && [...document.querySelectorAll('#channel-categories-list [tabindex="0"]')].length === 1`)) {
+        throw new Error('The down arrow did not move to the first room as the tree\'s only Tab stop');
+      }
+      await key('F10', ['shift']);
+      if (!await pageBecomes(`document.querySelector('.floating-context-menu:not([data-ui-closing])')?.contains(document.activeElement)`)) {
+        throw new Error('Shift+F10 did not open the room\'s menu with the focus in it');
+      }
+      await key('Escape');
+      if (!await pageBecomes(`document.activeElement?.matches('.channel-item[data-channel-id]')
+        && !document.querySelector('.floating-context-menu:not([data-ui-closing])')`)) {
+        throw new Error('Escape did not give the focus back to the room');
+      }
       const points = await browser.webContents.executeJavaScript(`(() => {
         const point = (selector, yRatio = 0.5) => {
           const box = document.querySelector(selector).getBoundingClientRect();
@@ -388,7 +404,7 @@ if (!process.versions.electron) {
             body: body.scrollWidth - body.clientWidth, right: card.getBoundingClientRect().right,
             sync: sync.querySelector('[aria-hidden="true"]')?.textContent === 'sync' &&
               syncStyle.fontFamily === getComputedStyle(body).fontFamily &&
-              syncStyle.fontSize === '11px' && syncStyle.cursor === 'pointer' &&
+              syncStyle.fontSize === '12px' && syncStyle.cursor === 'pointer' &&
               sync.getBoundingClientRect().height >= 32 && sync.getBoundingClientRect().height <= 48 &&
               sync.getBoundingClientRect().right <= card.querySelector('.channel-sync-status').getBoundingClientRect().right,
             footer: footer.bottom <= innerHeight, icons: document.fonts.check('18px "Material Symbols Outlined"'),

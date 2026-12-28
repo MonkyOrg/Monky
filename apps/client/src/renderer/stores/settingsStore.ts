@@ -2,6 +2,8 @@ import {
   QualityPresetType,
   QualityProfile,
   DEFAULT_CUSTOM_PROFILE,
+  DEFAULT_QUALITY_PRESET,
+  QUALITY_PRESET_REVISION,
   restoreQualityPreset,
   PttKeyBinding,
   OverlayMode,
@@ -9,10 +11,8 @@ import {
   OverlayPosition,
   OverlayBounds,
   OverlayConfig,
-  botSettingsValuesSchema,
   customStatusSchema,
   type CustomStatus,
-  normalizeBotLocale,
   type BotFormValues,
   type BotLocale,
   type ScreenEncodingMode,
@@ -20,35 +20,33 @@ import {
   type ScreenCaptureGpuPriority, screenCaptureGpuPrioritySchema,
 } from '@monky/shared';
 import { appEvents } from '../core/EventBus';
+import { isNoiseSuppressionMode, restoreNoiseSuppressionMode, type NoiseSuppressionMode } from '@monky/client-core';
 import {
-  isNoiseSuppressionMode, resolveAudioOutput, restoreAudioOutputDevices, restoreNoiseSuppressionMode,
-  type AudioOutputCategory, type AudioOutputDevices, type NoiseSuppressionMode,
+  resolveAudioOutput, restoreAudioOutputDevices, type AudioOutputCategory, type AudioOutputDevices,
 } from '../utils/audioPreferences';
 import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
+import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '@monky/client-core';
+import { SOUNDBOARD_DEFAULT_LIMIT, isSoundboardLimitLevel } from '@monky/client-core';
+import {
+  MAX_BOT_PREFERENCE_SCOPES, botLocalePreference, botUserPreference, restoreBotLocalePreferences, restoreBotUserPreferences,
+  updateBotPreferences,
+} from '@monky/client-core';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
+import { chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode, type ChatSoundMode, type ResolvedChatSoundMode } from '@monky/client-core';
 import {
   SERVER_SOUND_PACK_MODES, readMutedSoundPackOffers, readPinnedSoundPack, type PinnedSoundPack, type ServerSoundPackMode,
-} from '../core/serverSoundPackSources';
+} from '@monky/client-core';
 
 const DEFAULT_SCREEN_FORMAT: ScreenFormat = 'main';
 
-/**
- * Chat-notification-sound mode for the 3-level configuration (#153).
- * - `inherit`: fall back to the next level up (channel → server → global).
- * - `all`: play the cue for every message.
- * - `mentions`: play the cue only when the current user is @-mentioned.
- * - `none`: never play the cue.
- */
-export type ChatSoundMode = 'inherit' | 'all' | 'mentions' | 'none';
-
-/** The resolved (effective) mode, after `inherit` has been resolved away. */
-export type ResolvedChatSoundMode = 'all' | 'mentions' | 'none';
+export type { ChatSoundMode, ResolvedChatSoundMode };
 export type ScreenShareReceiver = 'native' | 'chromium';
 
-const CHAT_SOUND_MODES: ChatSoundMode[] = ['inherit', 'all', 'mentions', 'none'];
-const MAX_BOT_PREFERENCE_SCOPES = 256;
+/** When a whole screen carrying the sound stops: ask, always hand the sound to what stays on air, or let it end. */
+export const SCREEN_AUDIO_HANDOFFS = ['ask', 'always', 'never'] as const;
+export type ScreenAudioHandoff = typeof SCREEN_AUDIO_HANDOFFS[number];
 const STORAGE_KEY = 'monky_settings';
 /** How long a grouped save waits after the last change before writing. */
 const SAVE_DELAY_MS = 300;
@@ -57,6 +55,7 @@ const SAVE_DELAY_MS = 300;
 function savedSettings(store: SettingsStore) {
   return {
     qualityPreset: store.qualityPreset,
+    qualityPresetRevision: store.qualityPresetRevision,
     screenEncodingMode: store.screenEncodingMode,
     screenEncodingStrategy: store.screenEncodingStrategy,
     preferredScreenCodec: store.preferredScreenCodec,
@@ -106,6 +105,7 @@ function savedSettings(store: SettingsStore) {
     screenShareAutoPictureInPicture: store.screenShareAutoPictureInPicture,
     screenShareTelemetryPosition: store.screenShareTelemetryPosition,
     screenShareTelemetryMode: store.screenShareTelemetryMode,
+    screenAudioHandoff: store.screenAudioHandoff,
     customProfile: store.customProfile,
     customSounds: store.customSounds,
     soundboardShortcuts: store.soundboardShortcuts,
@@ -114,6 +114,7 @@ function savedSettings(store: SettingsStore) {
     chatMessageSoundEnabled: store.chatMessageSoundEnabled,
     chatMessageSoundMentionsOnly: store.chatMessageSoundMentionsOnly,
     hapticsEnabled: store.hapticsEnabled,
+    accessibility: store.accessibility,
     updateBetaChannel: store.updateBetaChannel,
     minimizeToTrayOnClose: store.minimizeToTrayOnClose,
     askShutdownOnLastLeave: store.askShutdownOnLastLeave,
@@ -221,28 +222,12 @@ function storedFields(): Map<string, string | undefined> {
   return new Map();
 }
 
-function restoreBotLocalePreferences(value: unknown): Record<string, BotLocale> {
-  if (value === undefined) return {};
-  const entries = value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null;
-  if (entries && entries.length <= MAX_BOT_PREFERENCE_SCOPES) {
-    const locales = new Map<string, BotLocale>();
-    for (const [key, raw] of entries) {
-      const locale = normalizeBotLocale(raw);
-      if (!key || key.length > 2048 || !locale) {
-        console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
-        return {};
-      }
-      locales.set(key, locale);
-    }
-    return Object.fromEntries(locales);
-  }
-  console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
-  return {};
-}
 
 export class SettingsStore {
   public speechDetectionEnabled = false;
-  public qualityPreset: QualityPresetType = 'NORMAL';
+  public qualityPreset: QualityPresetType = DEFAULT_QUALITY_PRESET;
+  /** Saved next to the preset; always the current one once read (see `restoreQualityPreset`). */
+  public qualityPresetRevision = QUALITY_PRESET_REVISION;
   public screenEncodingMode: ScreenEncodingMode = 'hardware';
   public screenEncodingStrategy: ScreenEncodingStrategy = 'automatic';
   public preferredScreenCodec: ScreenCodec = 'h264';
@@ -308,7 +293,7 @@ export class SettingsStore {
   public soundboardVolume: number = 80; // 0 - 100
   public soundboardMuted: boolean = false;
   public soundboardLimiterEnabled: boolean = false;
-  public soundboardLoudnessLimit: number = 6;
+  public soundboardLoudnessLimit: number = SOUNDBOARD_DEFAULT_LIMIT;
   /** Folder the user picked for custom chat stickers (#356). */
   public stickersFolderPath: string = '';
   public screenAudioVolumes: Record<string, number> = {}; // per-connection screen audio volume (#75), keyed by sessionId (#363)
@@ -319,6 +304,8 @@ export class SettingsStore {
   public screenShareAutoPictureInPicture: boolean = true;
   public screenShareTelemetryPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' = 'top-right';
   public screenShareTelemetryMode: 'simple' | 'complete' = 'simple';
+  /** What happens to the sound of a whole screen that stops while other shares stay on air. */
+  public screenAudioHandoff: ScreenAudioHandoff = 'ask';
   public customSounds: Partial<Record<string, string>> = {}; // key → file path
   public soundboardShortcuts: Record<string, { accelerator: string; display: string }> = {};
   public soundboardViewMode: 'grid' | 'list' = 'grid'; // view mode in soundboard modal (#326)
@@ -326,6 +313,8 @@ export class SettingsStore {
   public chatMessageSoundEnabled: boolean = true; // play a cue when a chat message arrives (#152)
   public chatMessageSoundMentionsOnly: boolean = false; // only play the cue when you are mentioned (#153)
   public hapticsEnabled: boolean = true; // controls reply to the touch on phones (utils/haptics)
+  /** Interface size, motion, contrast and what screen readers are told (Accessibility tab). */
+  public accessibility: AccessibilityPreferences = { ...DEFAULT_ACCESSIBILITY };
   public updateBetaChannel: boolean = false; // opt into receiving beta (pre-release) updates
   public minimizeToTrayOnClose: boolean = true; // minimize to tray when closing window (#256)
   // Ask whether to shut the local server down when its owner is the last one
@@ -342,9 +331,8 @@ export class SettingsStore {
   public customStatus: CustomStatus | null = null;
   // Whether the saved custom status is the current choice. Never with brb or appearOffline.
   public customStatusActive: boolean = false;
-  // Share the game being played with the channel (#675). Off by default: this
-  // reads what is running on the machine, so it is never opt-out.
-  public shareGameActivity: boolean = false;
+  // Share the game being played with the channel (#675); users can turn it off.
+  public shareGameActivity: boolean = true;
   // Suggest sharing the game being played while in a call (#763), as Discord
   // does. On by default: the detection it needs stays on this machine.
   public suggestGameShare: boolean = true;
@@ -442,7 +430,7 @@ export class SettingsStore {
     this.screenCaptureGpuPriority = 'default';
     this.screenShareReceiver = 'native';
     this.soundboardLimiterEnabled = false;
-    this.soundboardLoudnessLimit = 6;
+    this.soundboardLoudnessLimit = SOUNDBOARD_DEFAULT_LIMIT;
     this.botDownloadConfirmationExceptions = [];
     this.botUserPreferences = {};
     this.botLocalePreferences = {};
@@ -450,6 +438,7 @@ export class SettingsStore {
     this.mediaDeviceLabels = {};
     this.overlayHideStagePreviews = false;
     this.overlayHideInactiveParticipants = false;
+    this.accessibility = { ...DEFAULT_ACCESSIBILITY };
     if (typeof localStorage === 'undefined') return;
     try {
       const raw = this.settingsText();
@@ -462,7 +451,8 @@ export class SettingsStore {
         // older version or brought by an imported backup, and those must not replace
         // the store's own state or methods, such as what `save()` compares against.
         Object.assign(this, settingsIn(savedSettings(this), parsed));
-        this.qualityPreset = restoreQualityPreset(parsed.qualityPreset);
+        this.qualityPreset = restoreQualityPreset(parsed.qualityPreset, parsed.qualityPresetRevision);
+        this.qualityPresetRevision = QUALITY_PRESET_REVISION;
         this.screenEncodingMode = parsed.screenEncodingMode === 'software' ? 'software' : 'hardware';
         this.preferredScreenCodec = parsed.preferredScreenCodec === 'av1' ? 'av1' : 'h264';
         // v41.5.4 saved the web's choice as browserScreenFormat.
@@ -480,7 +470,9 @@ export class SettingsStore {
         }
         this.screenShareReceiver = parsed.screenShareReceiver === 'chromium' ? 'chromium' : 'native';
         this.autoEntryServerKeys = restoreAutoEntryServerKeys(parsed.autoEntryServerKeys);
-        this.botLocalePreferences = restoreBotLocalePreferences(parsed.botLocalePreferences);
+        const botLocales = restoreBotLocalePreferences(parsed.botLocalePreferences);
+        if (!botLocales) console.warn('[Settings] Invalid bot language preferences; saved overrides were discarded.');
+        this.botLocalePreferences = botLocales ?? {};
         if (!this.userVolumes || typeof this.userVolumes !== 'object') {
           this.userVolumes = {};
         }
@@ -498,6 +490,7 @@ export class SettingsStore {
         this.advancedAudioOutputs = parsed.advancedAudioOutputs === true;
         this.audioOutputDevices = restoreAudioOutputDevices(parsed.audioOutputDevices);
         this.mediaDeviceLabels = restoreMediaDeviceLabels(parsed.mediaDeviceLabels);
+        this.accessibility = restoreAccessibility(parsed.accessibility);
         if (typeof this.soundboardFolderPath !== 'string') {
           this.soundboardFolderPath = '';
         }
@@ -507,13 +500,9 @@ export class SettingsStore {
           console.warn('[Settings] Invalid bot download confirmations; confirmation is required again.');
           this.botDownloadConfirmationExceptions = [];
         }
-        if (!this.botUserPreferences || typeof this.botUserPreferences !== 'object' || Array.isArray(this.botUserPreferences) ||
-            Object.keys(this.botUserPreferences).length > MAX_BOT_PREFERENCE_SCOPES ||
-            Object.entries(this.botUserPreferences).some(([key, values]) => !key || key.length > 2048 ||
-              !botSettingsValuesSchema.safeParse(values).success)) {
-          console.warn('[Settings] Invalid individual bot preferences; saved overrides were discarded.');
-          this.botUserPreferences = {};
-        }
+        const botPreferences = restoreBotUserPreferences(this.botUserPreferences);
+        if (!botPreferences) console.warn('[Settings] Invalid individual bot preferences; saved overrides were discarded.');
+        this.botUserPreferences = botPreferences ?? {};
         if (typeof this.stickersFolderPath !== 'string') {
           this.stickersFolderPath = '';
         }
@@ -527,11 +516,9 @@ export class SettingsStore {
           console.warn('[Settings] Invalid soundboard limiter state; the limiter remains disabled.');
         }
         this.soundboardLimiterEnabled = parsed.soundboardLimiterEnabled === true;
-        if (parsed.soundboardLoudnessLimit !== undefined &&
-            (typeof parsed.soundboardLoudnessLimit !== 'number' || !Number.isInteger(parsed.soundboardLoudnessLimit)
-              || parsed.soundboardLoudnessLimit < 1 || parsed.soundboardLoudnessLimit > 10)) {
-          console.warn('[Settings] Invalid soundboard loudness limit; using level 6.');
-          this.soundboardLoudnessLimit = 6;
+        if (parsed.soundboardLoudnessLimit !== undefined && !isSoundboardLimitLevel(parsed.soundboardLoudnessLimit)) {
+          console.warn(`[Settings] Invalid soundboard loudness limit; using level ${SOUNDBOARD_DEFAULT_LIMIT}.`);
+          this.soundboardLoudnessLimit = SOUNDBOARD_DEFAULT_LIMIT;
         }
         if (!this.screenAudioVolumes || typeof this.screenAudioVolumes !== 'object') {
           this.screenAudioVolumes = {};
@@ -557,6 +544,9 @@ export class SettingsStore {
         }
         if (!['simple', 'complete'].includes(this.screenShareTelemetryMode)) {
           this.screenShareTelemetryMode = 'simple';
+        }
+        if (!SCREEN_AUDIO_HANDOFFS.includes(this.screenAudioHandoff)) {
+          this.screenAudioHandoff = 'ask';
         }
         if (!this.customProfile || typeof this.customProfile !== 'object' || !this.customProfile.audioBitrateKbps) {
           this.customProfile = { ...DEFAULT_CUSTOM_PROFILE };
@@ -628,7 +618,7 @@ export class SettingsStore {
           this.customStatusActive = false;
         }
         if (typeof this.shareGameActivity !== 'boolean') {
-          this.shareGameActivity = false;
+          this.shareGameActivity = true;
         }
         if (typeof this.suggestGameShare !== 'boolean') {
           this.suggestGameShare = true;
@@ -639,8 +629,8 @@ export class SettingsStore {
         this.serverSoundPackPinned = readPinnedSoundPack(parsed.serverSoundPackPinned);
         if (!SERVER_SOUND_PACK_MODES.includes(this.serverSoundPackMode) || !this.serverSoundPackPinned) this.serverSoundPackMode = 'off';
         this.serverSoundPackOfferMuted = readMutedSoundPackOffers(parsed.serverSoundPackOfferMuted);
-        this.chatSoundServerOverrides = this.sanitizeModeMap(parsed.chatSoundServerOverrides);
-        this.chatSoundChannelOverrides = this.sanitizeModeMap(this.chatSoundChannelOverrides);
+        this.chatSoundServerOverrides = chatSoundModeMap(parsed.chatSoundServerOverrides);
+        this.chatSoundChannelOverrides = chatSoundModeMap(this.chatSoundChannelOverrides);
         if (typeof this.onboardingCompleted !== 'boolean') {
           this.onboardingCompleted = false;
         }
@@ -926,23 +916,9 @@ export class SettingsStore {
     appEvents.emit('miniapp_volume.changed', { botId, volume: clamped });
   }
 
-  /** Keep only valid { id: ChatSoundMode } entries, dropping 'inherit'/garbage (#153). */
-  private sanitizeModeMap(map: unknown): Record<string, ChatSoundMode> {
-    const result: Record<string, ChatSoundMode> = {};
-    if (map && typeof map === 'object') {
-      for (const [key, value] of Object.entries(map as Record<string, unknown>)) {
-        if (typeof value === 'string' && CHAT_SOUND_MODES.includes(value as ChatSoundMode) && value !== 'inherit') {
-          result[key] = value as ChatSoundMode;
-        }
-      }
-    }
-    return result;
-  }
-
   /** The global (GERAL) chat-sound mode, derived from the app-wide toggles (#153). */
   public getGlobalChatSoundMode(): ResolvedChatSoundMode {
-    if (!this.chatMessageSoundEnabled) return 'none';
-    return this.chatMessageSoundMentionsOnly ? 'mentions' : 'all';
+    return globalChatSoundMode(this.chatMessageSoundEnabled, this.chatMessageSoundMentionsOnly);
   }
 
   public getServerChatSoundOverride(serverId: string | undefined): ChatSoundMode {
@@ -985,11 +961,9 @@ export class SettingsStore {
     serverId: string | undefined,
     channelId: string | undefined
   ): ResolvedChatSoundMode {
-    const channelMode = this.getChannelChatSoundOverride(channelId);
-    if (channelMode !== 'inherit') return channelMode;
-    const serverMode = this.getServerChatSoundOverride(serverId);
-    if (serverMode !== 'inherit') return serverMode;
-    return this.getGlobalChatSoundMode();
+    return resolveChatSoundMode(
+      this.getChannelChatSoundOverride(channelId), this.getServerChatSoundOverride(serverId), this.getGlobalChatSoundMode(),
+    );
   }
 
   public suppressBotDownloadConfirmation(key: string): void {
@@ -997,39 +971,29 @@ export class SettingsStore {
   }
 
   public getBotUserSettings(key: string): BotFormValues {
-    return Object.hasOwn(this.botUserPreferences, key) ? structuredClone(this.botUserPreferences[key]) : {};
+    return structuredClone(botUserPreference({ user: this.botUserPreferences, locales: this.botLocalePreferences }, key));
   }
 
   public getBotLocalePreference(key: string): BotLocale | 'auto' {
-    return Object.hasOwn(this.botLocalePreferences, key) ? this.botLocalePreferences[key] : 'auto';
+    return botLocalePreference({ user: this.botUserPreferences, locales: this.botLocalePreferences }, key);
   }
 
   public saveBotPreferences(key: string, values: BotFormValues, confirmFileName?: boolean, locale?: BotLocale | 'auto'): void {
-    if (!key || key.length > 2048 || (confirmFileName !== undefined && typeof confirmFileName !== 'boolean')) {
+    if (confirmFileName !== undefined && typeof confirmFileName !== 'boolean') {
       throw new Error('Invalid individual bot preference scope.');
     }
-    const parsed = botSettingsValuesSchema.safeParse(values);
-    if (!parsed.success) throw new Error('Invalid individual bot preferences.');
-    const previousLocale = this.getBotLocalePreference(key);
-    const nextLocale = locale === undefined ? previousLocale : locale === 'auto' ? 'auto' : normalizeBotLocale(locale);
-    if (!nextLocale) throw new Error('Invalid individual bot language preference.');
     const previousPreferences = this.botUserPreferences;
     const previousConfirmations = this.botDownloadConfirmationExceptions;
     const previousLocales = this.botLocalePreferences;
-    const customChanged = previousLocale !== nextLocale || JSON.stringify(this.getBotUserSettings(key)) !== JSON.stringify(parsed.data);
-    const entries = Object.entries(previousPreferences).filter(([scope]) => scope !== key);
-    if (Object.keys(parsed.data).length) entries.push([key, structuredClone(parsed.data)]);
-    this.botUserPreferences = Object.fromEntries(entries.slice(-MAX_BOT_PREFERENCE_SCOPES));
+    const next = updateBotPreferences({ user: previousPreferences, locales: previousLocales }, key, values, locale);
+    const customChanged = next.customChanged;
+    this.botUserPreferences = next.user;
     if (confirmFileName !== undefined) {
       const confirmations = previousConfirmations.filter((scope) => scope !== key);
       if (!confirmFileName) confirmations.push(key);
       this.botDownloadConfirmationExceptions = confirmations.slice(-MAX_BOT_PREFERENCE_SCOPES);
     }
-    if (locale !== undefined) {
-      const locales = Object.entries(previousLocales).filter(([scope]) => scope !== key);
-      if (nextLocale !== 'auto') locales.push([key, nextLocale]);
-      this.botLocalePreferences = Object.fromEntries(locales.slice(-MAX_BOT_PREFERENCE_SCOPES));
-    }
+    this.botLocalePreferences = next.locales;
     try {
       this.save();
     } catch (error) {
@@ -1083,6 +1047,12 @@ export class SettingsStore {
       console.warn('[SettingsStore] Custom quality values adjusted to supported limits.');
       this.customProfile = normalized;
     }
+  }
+
+  /** Changes some Accessibility settings and saves them; values out of range fall back to their defaults. */
+  public setAccessibility(change: Partial<AccessibilityPreferences>): void {
+    this.accessibility = restoreAccessibility({ ...this.accessibility, ...change });
+    this.save();
   }
 
   /**

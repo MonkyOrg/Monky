@@ -71,11 +71,13 @@ No macOS, a atividade de jogo não funciona. Só o nome, o ícone e o início do
 jogo saem do seu computador; a lista de programas, a loja e os caminhos dos
 executáveis ficam nele.
 
-- **Mostrar o jogo que estou jogando** (desligado por padrão): quem está nos
+- **Mostrar o jogo que estou jogando** (ligado por padrão): quem está nos
   seus servidores vê o jogo ao clicar em você e na lista do canal de voz.
 - **Sugerir compartilhar o jogo** (ligado por padrão): em um canal de voz,
   mostra acima dos seus controles um atalho para transmitir o jogo. Funciona
   mesmo sem mostrar o jogo para os outros.
+- As duas opções podem ser desligadas separadamente. Escolhas já salvas são
+  mantidas ao atualizar o Monky.
 - **Jogos adicionados**: com o jogo aberto, clique em **Adicionar jogo**,
   escolha o programa dele na lista de janelas abertas e dê um nome. O nome
   aparece para os outros enquanto o programa estiver aberto. A lista fica só
@@ -585,6 +587,13 @@ O teto é aplicado depois de misturar os soundboards, inclusive suas prévias
 locais, e depois do volume escolhido: vários sons simultâneos também respeitam
 o limite. Voz, música e o áudio recebido pelos outros participantes não mudam.
 
+No app para Android e iPhone, o mesmo limitador fica na tela **Soundboard**, em
+**Ajustes da soundboard**, com o mesmo teto, a mesma escala e o mesmo medidor.
+O celular não toca os sons por um grafo de áudio, então cada som passa pelo teto
+antes de começar: um teto novo vale a partir do próximo som, e sons simultâneos
+são limitados um a um. No iPhone, sons OGG e WebM tocam sem o limite, porque o
+sistema não os decodifica.
+
 A decisão considera a energia do áudio ao longo do tempo, ponderada pela
 frequência, em vez de apenas seu maior pico. Uma proteção separada evita
 picos digitais excessivos. O processamento antecipa aproximadamente 100 ms
@@ -714,8 +723,8 @@ e da rede, e não garantem essa taxa sustentada em todo Mac.
 | Perfil | Áudio | Câmera | Tela | Quando usar |
 |---|---|---|---|---|
 | Leve | 24 kbps | 360p | 360p / 30 FPS | Internet lenta ou instável |
-| Padrão | 32 kbps | 480p | 720p / 30 FPS | Uso geral (recomendado) |
-| Nítido | 48 kbps | 720p | 1080p / 30 FPS | Textos, código e documentos |
+| Equilibrado | 32 kbps | 480p | 720p / 30 FPS | Conexões mais limitadas |
+| Nítido | 48 kbps | 720p | 1080p / 30 FPS | Uso geral, textos, código e documentos (padrão e recomendado) |
 | Fluido | 64 kbps | 1080p | 1080p / 60 FPS | Jogos e vídeos |
 | Ultra | 64 kbps | 1080p | 1440p / 60 FPS | Monitores 1440p |
 | Cinema | 64 kbps | 1080p | 4K / 60 FPS | Internet e GPU fortes |
@@ -725,7 +734,9 @@ Nenhum perfil fica abaixo de 30 FPS, e a câmera sempre usa 30 FPS. Se o
 encoder não aceitar o perfil (por exemplo, H.264 por hardware AMD em 4K/120),
 o Monky reduz o FPS, avisa e salva o resultado como Personalizado.
 Configurações antigas em Gaming ou no antigo Ultra (1080p a 60 FPS) passam
-para Fluido, o mesmo degrau.
+para Fluido, o mesmo degrau. Quem estava no antigo Padrão (720p), o perfil
+inicial até então, passa uma vez para o Nítido; quem escolher o Equilibrado
+depois disso continua nele.
 
 São alvos de configuração, não uma garantia de FPS ou bitrate observado.
 Dispositivo, codec, rede, número de participantes e conteúdo afetam o resultado.
@@ -775,9 +786,10 @@ duas vezes. No Windows, o som de um aplicativo inclui o dos programas que ele
 abriu, então o mesmo vale para aplicativos ligados entre si, como um launcher e
 o jogo que ele abriu. Já o som de uma tela inteira é o de todo o computador e inclui o
 dos aplicativos: enquanto uma tela compartilha som, nenhum outro
-compartilhamento pode levar som. Nesses casos, o compartilhamento não começa;
-um aviso explica o motivo e destaca o switch de áudio, que precisa ser
-desligado para continuar. No macOS, o som de qualquer compartilhamento é o do
+compartilhamento pode levar som. Por isso, o seletor abre com o switch de áudio
+desligado, e a nova fonte entra sem som; se você ligá-lo mesmo assim, o
+compartilhamento não começa, e um aviso explica o motivo e destaca o switch de
+áudio. No macOS, o som de qualquer compartilhamento é o do
 computador inteiro, então só um compartilhamento por vez leva som.
 
 No Windows, se aplicativos já estão com som e você compartilha uma tela com
@@ -785,6 +797,18 @@ som, por **Adicionar tela** ou **Trocar Fonte**, o Monky pergunta qual som usar.
 **Usar o som da tela** passa o som para a tela, e as janelas continuam
 transmitindo sem som. **Manter o som dos aplicativos**, ou fechar a pergunta,
 compartilha a tela sem som.
+
+Ao parar a tela inteira que leva o som enquanto outros compartilhamentos
+continuam no ar, o som pode passar adiante. Se houver outra tela compartilhada,
+a mais antiga recebe o som: o Monky pergunta antes, e **Não perguntar
+novamente** guarda a sua resposta. Se só restarem aplicativos, uma lista mostra
+cada um para você marcar quais passam a levar o próprio som (no macOS, só um).
+Parar um aplicativo nunca passa o som dele adiante. Escolha **Perguntar**,
+**Passar sempre** ou **Nunca passar** em **Configurações → Qualidade e
+compartilhamento → Quando a tela que leva o som parar**; com **Passar sempre**,
+a lista de aplicativos continua aparecendo quando não sobra nenhuma tela. No
+palco, a tela ou o aplicativo que leva o som mostra **Com som** ao lado do nome,
+para você e para quem assiste.
 
 Escolher o card de Captura de jogo não inicia a captura nem testa o aplicativo:
 é preciso confirmar em **Compartilhar**, **Trocar Fonte** ou **Adicionar tela**.
@@ -885,7 +909,9 @@ o aviso de que você desativou as chamadas. A escolha vale por dispositivo.
 
 Clique com o botão direito em um servidor na barra lateral para **Silenciar
 servidor** ou escolher, em **Notificações do servidor**, entre seguir a
-configuração geral, todas as mensagens, apenas menções ou silenciar. A escolha
+configuração geral, todas as mensagens, apenas menções ou silenciar. A mesma
+escolha fica no menu do nome do servidor, acima dos canais, em **Notificações do
+servidor**, para qualquer membro. A escolha
 vale só para aquele servidor, fica salva neste dispositivo e cada canal ainda
 pode sobrescrevê-la pelo próprio menu. Servidores silenciados mostram um sino
 cortado; menções continuam destacadas em vermelho.

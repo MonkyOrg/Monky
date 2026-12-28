@@ -214,6 +214,17 @@ inline void RunEncodedVideoChecks(const std::function<void(bool, const char*)>& 
           "Both screen endpoints must offer the one screen AV1 format, with absent parameters at their default");
     check(Av1ReceiveLevel(webrtc::SdpVideoFormat("AV1")) == 5,
           "Absent AV1 level must retain its specified Level3.1 default");
+    const auto implementations = av1.encoder_factory->GetImplementations();
+    const auto implemented = [&](const webrtc::SdpVideoFormat& receiver) {
+      return std::any_of(implementations.begin(), implementations.end(),
+          [&](const auto& format) { return format.IsSameCodec(receiver); });
+    };
+    check(implemented(webrtc::SdpVideoFormat("AV1")) && std::all_of(implementations.begin(), implementations.end(),
+        [](const auto& format) { return policy::IsScreenAv1Format(format); }),
+        "WebRTC must find an AV1 implementation for a receiver that leaves its level at the default");
+    for (const unsigned level : {0u, 8u, 12u, 23u})
+      check(implemented(webrtc::SdpVideoFormat("AV1", {{"profile", "0"}, {"level-idx", std::to_string(level)}, {"tier", "0"}})),
+          "WebRTC must find an AV1 implementation at every receiver level the source may serve");
   }
   const webrtc::RateControlSettings encoded_rates(*bundle.field_trials);
   check(bundle.field_trials->IsDisabled("WebRTC-FrameDropper") &&

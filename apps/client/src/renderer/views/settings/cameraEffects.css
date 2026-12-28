@@ -70,11 +70,24 @@
   margin-bottom: 7px;
 }
 
+/* Same title as a setting of the other tabs (.form-group label, .settings-card-title). */
 .camera-effects-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+}
+
+.camera-effects-field-heading output {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-primary);
+  white-space: nowrap;
 }
 
 .camera-effects-label label {
@@ -102,11 +115,6 @@
 .camera-effects-help:is(:hover, :focus-visible) {
   color: var(--accent-primary);
   background: var(--bg-card-hover);
-}
-
-.camera-effects-field output {
-  color: var(--accent-primary);
-  white-space: nowrap;
 }
 
 .camera-effects-field input {

@@ -12,7 +12,7 @@ import { getLanguage, t, type TranslationKey } from '../i18n';
 import { settingsStore, type SaveTiming } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { formatBytes } from '../utils/attachment';
-import { botRequestError } from '../utils/botInputs';
+import { botRequestError } from '@monky/client-core';
 import { getBotVoiceContext, type BotVoiceContext } from '../utils/botVoice';
 import { reportError } from '../utils/feedback';
 import { toggleFullscreen } from '../utils/fullscreen';

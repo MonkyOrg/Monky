@@ -1,6 +1,7 @@
 import { settingsStore } from '../stores/settingsStore';
 import { clientLog } from './ClientLogService';
-import { AUDIO_OUTPUT_CATEGORIES, microphoneConstraints, type NoiseSuppressionMode } from '../utils/audioPreferences';
+import { microphoneConstraints, type CaptureOptions, type NoiseSuppressionMode } from '@monky/client-core';
+import { AUDIO_OUTPUT_CATEGORIES } from '../utils/audioPreferences';
 import { reconcileSavedMediaDevices, type ListedMediaDevice, type SavedMediaDevices } from '../utils/savedMediaDevices';
 
 /** Old ID to new ID of every saved device found again under another ID. */
@@ -72,25 +73,83 @@ export function isMissingDeviceError(error: unknown): boolean {
   return error.name === 'OverconstrainedError' && (!constraint || constraint === 'deviceId');
 }
 
+/** The system default each capture of the default microphone opened, as `systemDefaultInput` describes it. */
+const defaultsAtCapture = new WeakMap<MediaStream, string>();
+
+async function listMediaDevices(): Promise<MediaDeviceInfo[]> {
+  if (typeof navigator.mediaDevices?.enumerateDevices !== 'function') return [];
+  try {
+    return await navigator.mediaDevices.enumerateDevices();
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Describes the system default microphone, so that two descriptions differ when
+ * the default changed. Desktop Chromium lists the default as an entry named after
+ * the device it stands for ("Default - Headset", same group): that entry describes
+ * it, and connecting a device that does not become the default changes nothing.
+ * Where the browser does not say which device is the default (Android, Firefox,
+ * Safari), the system picks it among the connected inputs when the microphone
+ * opens, so the inputs connected describe it. Null when the browser hides the
+ * devices (no media permission yet).
+ */
+export function systemDefaultInput(devices: readonly Pick<MediaDeviceInfo, 'deviceId' | 'kind' | 'label' | 'groupId'>[]): string | null {
+  const inputs = devices.filter((device) => device.kind === 'audioinput' && device.deviceId);
+  if (!inputs.length) return null;
+  const entry = inputs.find((device) => device.deviceId === 'default');
+  const named = entry && inputs.some((device) => device !== entry && device.deviceId !== 'communications'
+    && ((entry.groupId !== '' && device.groupId === entry.groupId)
+      || (device.label !== '' && entry.label.endsWith(` - ${device.label}`))));
+  if (entry && named) return `default:${entry.groupId}:${entry.label}`;
+  return `inputs:${inputs.map((device) => device.deviceId).sort().join('\n')}`;
+}
+
+/** The system default `stream` opened, or undefined when it is not a capture of the default microphone. */
+export function defaultInputAtCapture(stream: MediaStream | null): string | undefined {
+  return stream ? defaultsAtCapture.get(stream) : undefined;
+}
+
+/** Lists the devices and describes the system default microphone now (`systemDefaultInput`). */
+export async function currentDefaultInput(): Promise<string | null> {
+  return systemDefaultInput(await listMediaDevices());
+}
+
+/**
+ * Opens the system default microphone and records which device the default was,
+ * so a call can tell when the system moves its default elsewhere. The devices are
+ * listed as the capture starts: a default that changes right after is still seen
+ * as a change. Before media permission the list is hidden, so it is read again.
+ */
+export async function captureDefaultMicrophone(mode: NoiseSuppressionMode, options: CaptureOptions = {}): Promise<MediaStream> {
+  const listed = listMediaDevices();
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints('', mode, options), video: false });
+  const opened = systemDefaultInput(await listed) ?? await currentDefaultInput();
+  if (opened) defaultsAtCapture.set(stream, opened);
+  return stream;
+}
+
 /**
  * Opens a microphone with the constraints every capture shares. When the saved
  * microphone is not found under its ID, it is looked up by its name, saved
  * under the new ID and opened; any other failure is the caller's to handle.
  */
-export async function captureMicrophone(deviceId: string, mode: NoiseSuppressionMode): Promise<MediaStream> {
+export async function captureMicrophone(deviceId: string, mode: NoiseSuppressionMode, options: CaptureOptions = {}): Promise<MediaStream> {
+  if (!deviceId) return captureDefaultMicrophone(mode, options);
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(deviceId, mode), video: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(deviceId, mode, options), video: false });
     // Choices saved before names were recorded learn theirs once the device opens.
-    if (deviceId && deviceId === settingsStore.selectedMicrophoneId && !Object.hasOwn(settingsStore.mediaDeviceLabels, deviceId)) {
+    if (deviceId === settingsStore.selectedMicrophoneId && !Object.hasOwn(settingsStore.mediaDeviceLabels, deviceId)) {
       void refreshSavedMediaDevices();
     }
     return stream;
   } catch (error) {
-    if (!deviceId || deviceId !== settingsStore.selectedMicrophoneId || !isMissingDeviceError(error)) throw error;
+    if (deviceId !== settingsStore.selectedMicrophoneId || !isMissingDeviceError(error)) throw error;
     await refreshSavedMediaDevices();
     const moved = settingsStore.selectedMicrophoneId;
     if (moved === deviceId) throw error;
-    return navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(moved, mode), video: false });
+    return navigator.mediaDevices.getUserMedia({ audio: microphoneConstraints(moved, mode, options), video: false });
   }
 }
 

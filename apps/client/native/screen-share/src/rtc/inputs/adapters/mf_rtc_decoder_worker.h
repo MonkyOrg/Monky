@@ -141,7 +141,9 @@ class DecoderWorker final : public Worker {
         case webrtc::kVideoRotation_180: case webrtc::kVideoRotation_270: break;
         default: throw AdapterError("ERR_RTC_ROTATION", "Invalid encoded rotation metadata");
       }
-      auto information = InspectAccessUnit({image.data(), image.size()});
+      const std::span<const std::uint8_t> received{image.data(), image.size()};
+      auto declared = DeclareReceivedSps(received);
+      auto information = InspectAccessUnit(declared.empty() ? received : std::span<const std::uint8_t>(declared));
       if ((image.FrameType() != webrtc::VideoFrameType::kVideoFrameKey &&
            image.FrameType() != webrtc::VideoFrameType::kVideoFrameDelta) ||
           information.keyframe != (image.FrameType() == webrtc::VideoFrameType::kVideoFrameKey)) {
@@ -227,7 +229,8 @@ class DecoderWorker final : public Worker {
       input.packet.timestampUs = timeline.Push(image.RtpTimestamp());
       input.packet.durationUs = input.metadata.duration_us;
       input.packet.keyFrame = input.access_unit.keyframe;
-      input.packet.data.assign(image.data(), image.data() + image.size());
+      if (declared.empty()) input.packet.data.assign(image.data(), image.data() + image.size());
+      else input.packet.data = std::move(declared);
       input.metadata.request_id = next_request_id_;
       input.metadata.loss_epoch = loss_epoch_;
       auto* diagnostic = input.metadata.diagnostic.get();

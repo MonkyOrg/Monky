@@ -23,7 +23,7 @@ import type { ServerInviteResult } from './serverInvites.js';
 import type { ServerChallengeBinding, SignChallengeResult } from './serverAuth.js';
 import type { EventCalendarExport, EventCalendarSaveResult } from './serverEventCalendar.js';
 import type { HostingSkillId, HostingSkillSaveResult } from './hostingSkills.js';
-import type { FileBatchDownloadRequest, FileBatchDownloadResult } from './fileDownloads.js';
+import type { DownloadItem, DownloadOpenResult, FileBatchDownloadRequest, FileBatchDownloadResult } from './fileDownloads.js';
 import type { NativeScreenCommand, NativeScreenCommandResult, NativeScreenEvent, NativeScreenReply, BrowserOcclusionEngine } from './nativeScreenIpc.js';
 import type { NativeScreenCaptureMode } from './screenSharing.js';
 import type {
@@ -104,7 +104,6 @@ export const DISCORD_WEB_IPC = {
 export const DISCORD_WEB_CLOSED = 'discord-web:closed' satisfies keyof IpcEvents;
 export const DISCORD_WEB_FRAME = 'discord-web:frame' satisfies keyof IpcEvents;
 export const DISCORD_WEB_CURSOR = 'discord-web:cursor' satisfies keyof IpcEvents;
-export const DISCORD_WEB_SPLIT = 'discord-web:split' satisfies keyof IpcEvents;
 export const DISCORD_WEB_FULLSCREEN = 'discord-web:fullscreen' satisfies keyof IpcEvents;
 
 export const BOT_SCREEN_PERMISSION_POLICY_VERSION = 2;
@@ -534,6 +533,8 @@ export const UPDATER_IPC = {
   outcome: 'updater:outcome',
   releaseNotes: 'updater:release-notes',
   releaseHistory: 'updater:release-history',
+  previousVersions: 'updater:previous-versions',
+  selectVersion: 'updater:select-version',
 } as const satisfies Record<string, keyof IpcInvokeChannels>;
 
 export interface UpdateSimpleResult {
@@ -546,6 +547,36 @@ export interface HostedUpdateServer {
   serverId: string | null;
   serverName: string;
   bots: { id: string; name: string; protocolVersion: number | null }[];
+  /** Database migrations already applied: a version that lacks any of them cannot run this server. */
+  migrations: string[];
+}
+
+/** A published release older than the running app, and whether this computer can install it. */
+export interface PreviousVersion {
+  version: string;
+  publishedAt: string | null;
+  /**
+   * Why it cannot be installed here, when it cannot: there is no installer for
+   * this system, it can no longer join current servers, or it cannot open the
+   * data of a server hosted on this computer. It is still listed, disabled.
+   */
+  unavailable?: 'installer' | 'protocol' | 'hosted-data';
+}
+
+export interface PreviousVersionsResult {
+  ok: boolean;
+  error?: string;
+  /** One page of the releases, newest first. */
+  versions?: PreviousVersion[];
+  /** Whether older releases remain on later pages. */
+  hasMore?: boolean;
+  /** Newest published release of each update channel, on the first page: what the installed version will offer next. */
+  newest?: { stable: string | null; beta: string | null };
+}
+
+export interface SelectVersionResult extends UpdateSimpleResult {
+  /** Hosted servers whose database the chosen version does not know: going back to it is refused. */
+  blockedServers?: string[];
 }
 
 export interface HostedBotUpdateWarning {
@@ -1049,6 +1080,8 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'window:toggle-maximize': { args: []; returnType: void };
   'window:set-in-server': { args: [inServer: boolean]; returnType: void };
   'window:fit-home-content': { args: [contentHeight: number]; returnType: void };
+  /** Interface size chosen in Accessibility: the window's zoom factor, 0.5 to 3. */
+  'window:set-zoom': { args: [factor: number]; returnType: void };
   'window:close': { args: []; returnType: void };
 
   // Sobreposição de Tela (Overlay) (#169)
@@ -1080,12 +1113,26 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   // Sistema / App
   'app:set-language': { args: [language: string]; returnType: void };
   'app:get-version': { args: []; returnType: string };
+  /**
+   * Whether a screen reader or another assistive tool is reading the app now
+   * (Chromium's accessibility is on). Null where it cannot be known: the web.
+   */
+  'app:screen-reader-active': { args: []; returnType: boolean | null };
   'app:open-external': { args: [url: string]; returnType: { success: boolean } };
   'app:get-auto-start': { args: []; returnType: boolean };
   'app:set-auto-start': { args: [enabled: boolean]; returnType: void };
   'app:set-minimize-to-tray': { args: [enabled: boolean]; returnType: void };
   'app:download-file': { args: [url: string, fileName: string]; returnType: { success: boolean; error?: string } };
   'app:download-files': { args: [request: FileBatchDownloadRequest]; returnType: FileBatchDownloadResult };
+  // Downloads the app saved, kept in a list with their progress (DOWNLOADS_IPC)
+  'downloads:list': { args: []; returnType: DownloadItem[] };
+  'downloads:cancel': { args: [id: string]; returnType: boolean };
+  /** Opens what was saved; a file that may run a program needs `confirmedRisky`. */
+  'downloads:open': { args: [id: string, confirmedRisky: boolean]; returnType: DownloadOpenResult };
+  'downloads:show': { args: [id: string]; returnType: DownloadOpenResult };
+  'downloads:remove': { args: [id: string]; returnType: void };
+  /** Forgets every finished download; the files stay where they were saved. */
+  'downloads:clear': { args: []; returnType: void };
   'app:save-csv-file': { args: [content: string, fileName: string]; returnType: { success: boolean; error?: string } };
   'app:save-recent-sound': { args: [input: RecentSoundSaveInput]; returnType: RecentSoundSaveResult };
   'community:save-event-calendar': { args: [input: EventCalendarExport]; returnType: EventCalendarSaveResult };
@@ -1217,6 +1264,8 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'updater:outcome': { args: []; returnType: UpdateOutcome | null };
   'updater:release-notes': { args: [tag?: string]; returnType: ReleaseNotesResult };
   'updater:release-history': { args: [page: number, before?: string]; returnType: ReleaseHistoryResult };
+  'updater:previous-versions': { args: [page: number]; returnType: PreviousVersionsResult };
+  'updater:select-version': { args: [version: string, requestId: string]; returnType: SelectVersionResult };
 
   // Client Logging (#444)
   'client-log:write': { args: [entry: ClientLogEntry]; returnType: void };
@@ -1243,12 +1292,12 @@ export interface IpcEvents {
   'discord-web:frame': [frame: DiscordWebFrame];
   /** Electron's name for the cursor the Discord page asks for. */
   'discord-web:cursor': [cursor: string];
-  /** Whether the Discord page currently shows its server list, so Monky may split it. */
-  'discord-web:split': [split: boolean];
   /** Whether the Discord page shows something (a video) on its whole screen. */
   'discord-web:fullscreen': [fullscreen: boolean];
   'window:inactive': [];
   'window:active': [];
+  /** A screen reader started or stopped reading the app. */
+  'app:screen-reader-changed': [active: boolean];
   'native-screen:event': [event: NativeScreenEvent];
   'server-invite:available': [];
   // Pedido de despedida antes do processo morrer: o renderer sai das chamadas e
@@ -1258,6 +1307,8 @@ export interface IpcEvents {
   'lan:lost': [server: DiscoveredLanServer];
   'soundboard:shortcut-triggered': [soundName: string];
   'soundboard:download-progress': [progress: SoundboardDownloadProgress];
+  /** The list of downloads changed: one started, progressed, finished or was removed. */
+  'downloads:changed': [items: DownloadItem[]];
   'local-execution:changed': [snapshot: LocalExecutionSnapshot];
   'local-execution:task-failed': [failure: LocalTaskFailureEvent];
   /** Usage, preference or grants of one bot's storage on this computer changed. */

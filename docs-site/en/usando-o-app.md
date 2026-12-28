@@ -203,7 +203,7 @@ The local preview is not counted as a viewer.
 
 On Windows, with a recognized game open and you in a voice channel, Monky shows a
 shortcut with the game's name above your controls. **Share** asks for
-confirmation and streams only the game window, with its audio, to the people
+confirmation and streams only the game window using **Game Capture** to the people
 in the channel; **Stop** ends it.
 The shortcut depends on **Suggest sharing my game**, in
 [My Profile → Game activity](/en/configuracoes#game-activity).
@@ -212,6 +212,27 @@ When the game switches windows, the stream goes along: in League of Legends it
 moves from the client to the match and back to the client at the end, with
 nothing to do for you or the viewers. Minimizing the game (alt-tab) does not
 switch windows. A window chosen in the regular screen picker stays that window.
+
+The shortcut stays available while you stream another screen or application.
+If a screen already carries the whole system sound, confirmation asks whether
+to keep it or move audio to the game window, without stopping any video.
+Windows from different applications can keep their own audio alongside the
+game's, without this extra question.
+
+The stream indicator shows **Game** or **Normal** only after native capture
+confirms the method by producing frames, without waiting for the local preview
+to display them. The initial attempt continues when you return to the game, even
+without spectators and with the local preview paused by loss of focus. After
+confirmation, this pause releases capture again when nobody is watching. A
+minimized window must become visible to produce its first frames.
+Until then, the local stream shows **Awaiting capture**, never
+just the requested method. The last confirmed method remains visible when the
+preview is paused or the stream is frozen. If the backend needs to
+fall back to **Normal** capture, Monky notifies you and does not label it as
+Game Capture. This notice has a yellow warning icon and highlight and disappears
+after **10 seconds**. Dismiss it earlier with **X**; another notice can replace it in the
+same slot. If the device does not offer
+Game Capture, the shortcut reports that before changing your current streams.
 
 If someone in the same call shows the game they are playing, their card offers
 **Ask to watch the match** while they are not streaming. They receive the
@@ -299,6 +320,13 @@ action, not a native creator type.
 
 Each text channel has history saved on the server, avatars, timestamps, basic formatting and an anti-flood limit of 10 messages every 5 seconds.
 
+When both the app and server support typing indicators, names appear above the
+message field, including in voice-channel chats and forum discussions. Multiple
+people are grouped together, and only members who can read the channel receive
+the indicator. It clears when someone sends, leaves the field or stops typing.
+No draft text is transmitted by the indicator or saved in history. Invisible
+members do not appear as typing.
+
 On compatible servers, your messages show **Sending**, **Sent to server**, or
 **Failed to send** beside their timestamp. Confirmation means the server received
 the message, not that someone read it. **Try again** retries the same message
@@ -354,7 +382,7 @@ Hover over a message (or reach its buttons with `Tab`) to reveal a floating tool
 
 After deleting a message, **Undo** restores the same message, including its blocks, attachments and reactions, for **60 seconds** by default. Switching channels or reconnecting does not cancel the server-controlled time window. Only the person who deleted it can undo; restoring someone else's message still requires moderation permission. Authors cannot reverse a moderator's deletion. Reply references show the restored message again without creating another message or repeating mention notifications.
 
-Use **Server settings → Notifications → Deletion undo window (seconds)**, or the CLI key `messageDeleteUndoSeconds`, to set **1 to 86,400 seconds**. Changes apply only to future deletions. Restoration is no longer possible once the deadline expires. Content is kept in a private temporary server backup during the window and removed in the next periodic cleanup after expiry, together with the attached files: an attachment's old link stops working. This feature requires both client and server to support protocol **27**; earlier clients cannot apply restorations.
+Use **Server settings → Notifications and Sounds → Messages → Deletion undo window (seconds)**, or the CLI key `messageDeleteUndoSeconds`, to set **1 to 86,400 seconds**. Changes apply only to future deletions. Restoration is no longer possible once the deadline expires. Content is kept in a private temporary server backup during the window and removed in the next periodic cleanup after expiry, together with the attached files: an attachment's old link stops working. This feature requires both client and server to support protocol **27**; earlier clients cannot apply restorations.
 
 `Ctrl+C` copies selected text with its displayed formatting; `Ctrl+Shift+C` copies the same text without formatting. On macOS, use `Cmd` instead of `Ctrl`. Without a selection, the shortcut acts only on the focused message, never the entire conversation. **Copy message**, both in the toolbar and under **More options**, defaults to formatted copying, just like `Ctrl+C`. Those buttons also respect a selection within the message. In the menu, clicking the label, `Enter` or `Space` performs that copy; hovering, clicking the arrow or pressing `→` opens **Copy with formatting**, **Copy Markdown** and **Copy without formatting**. Use `←` or `Escape` to go back and `Tab` to leave.
 
@@ -405,7 +433,7 @@ A mention takes the whole nickname: `@Lucas` does not ping someone called "Lu", 
 
 The first entry on the list is `@everyone` (or `@todos` — both tokens work in any language), which notifies everybody who can see that channel. Private channels stay private: people without access are not notified.
 
-Server admins can turn this off under **Server settings → Notifications →
+Server admins can turn this off under **Server settings → Notifications and Sounds → Messages →
 Allow everyone mention**, or through the CLI with `allowEveryoneMention`.
 It is on by default.
 

@@ -277,8 +277,8 @@ async function runDom(fixture) {
   const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]):not([inert]) .dialog-card');
   check(getComputedStyle(root().querySelector('.sb-modal-body')).overflow === 'hidden'
     && getComputedStyle(root().querySelector('#sb-sounds-container')).overflowY === 'auto'
-    && getComputedStyle(root().querySelector('.sb-modal-players')).flexShrink === '0',
-  'Soundboard controls and playback stack stay fixed while only the sound library scrolls');
+    && getComputedStyle(root().querySelector('.sb-modal-players')).position === 'absolute',
+  'Soundboard controls stay fixed, the playback dock floats and only the sound library scrolls');
   check(getComputedStyle(root().querySelector('.sb-modal-local-warning')).marginBottom === '6px',
     'Local preview warning keeps breathing room before the sound library');
   const openMenu = fileName => {
@@ -475,8 +475,27 @@ async function runDom(fixture) {
   const baselineListeners = () => [...appEvents.listeners.entries()].reduce((sum, [key, value]) =>
     sum + (key.startsWith('soundboard.') ? value.size : 0), 0);
   // Real media progression; both views must bind the same element and stop controller.
+  await document.fonts.ready;
+  await Promise.allSettled(root().getAnimations({ subtree: true })
+    .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+    .map(animation => animation.finished));
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const searchTop = () => root().querySelector('#sb-search-input').getBoundingClientRect().top - root().getBoundingClientRect().top;
+  const searchTopBeforePlayback = searchTop();
+  check(getComputedStyle(root().querySelector('.sb-now-playing-idle')).opacity === '1'
+    && root().querySelector('.sb-now-playing-idle').textContent.includes(t('soundboard.nothingPlaying')),
+  'The idle player strip says nothing is playing');
   await soundboardService.playSound(name('tone.wav').filePath);
   await until(() => root().querySelector('#sb-modal-players .sb-notice-bar') && soundboardService.getActivePlaybacks().length === 1, 'Modal progress did not appear');
+  const searchTopAfterPlayback = searchTop();
+  check(Math.abs(searchTopAfterPlayback - searchTopBeforePlayback) < 1,
+    `Starting a sound does not push the search and the library down: ${JSON.stringify({ before: searchTopBeforePlayback, after: searchTopAfterPlayback })}`);
+  const stripBox = root().querySelector('.sb-now-playing').getBoundingClientRect();
+  const playerBox = root().querySelector('#sb-modal-players .sb-notice-bar').getBoundingClientRect();
+  check(playerBox.top >= stripBox.top && playerBox.bottom <= stripBox.bottom && playerBox.width >= stripBox.width - 40,
+    'The modal player fills the fixed strip');
+  await until(() => getComputedStyle(root().querySelector('.sb-now-playing-idle')).opacity === '0',
+    'The idle text must give its place to the player');
   const playback = soundboardService.getActivePlaybacks()[0];
   await until(() => playback.audio.duration === 3, 'Real media duration unavailable');
   playback.audio.currentTime = 1.25;

@@ -71,13 +71,14 @@ async function runUserContextMenuSmoke() {
     { settingsStore: settings }, { networkClient: network }, { audioProcessor: audio },
     { webRtcManager: rtc }, { soundEffects: sounds }, { appEvents }, language,
     { connectionStore: connection }, { gameShareRequests: shares },
-    { gameShareSuggestion: suggestion, GAME_SHARE_SUGGESTION_SLOT: suggestionSlot }] = await Promise.all([
+    { gameShareSuggestion: suggestion, GAME_SHARE_SUGGESTION_SLOT: suggestionSlot }, { videoService: video }] = await Promise.all([
     import('/views/UserContextMenu.ts'), import('/stores/serverStore.ts'),
     import('/core/ParticipantManager.ts'), import('/stores/voiceStore.ts'),
     import('/stores/settingsStore.ts'), import('/core/NetworkClient.ts'),
     import('/core/AudioProcessor.ts'), import('/core/WebRtcManager.ts'),
     import('/core/SoundEffects.ts'), import('/core/EventBus.ts'), import('/i18n/index.ts'),
     import('/stores/connectionStore.ts'), import('/core/GameShareRequests.ts'), import('/core/GameShareSuggestion.ts'),
+    import('/core/VideoService.ts'),
   ]);
   let checks = 0;
   let lastClose;
@@ -190,6 +191,34 @@ async function runUserContextMenuSmoke() {
     click('self-mute');
     check(sent.length === 1 && sent[0].payload.isMuted === voice.isMuted, 'In-call manual action sends voice state');
 
+    // Opened from a row with the keyboard (Shift+F10): the focus goes into the
+    // menu, Tab goes round inside it, and Escape gives it back to the row.
+    menu.close();
+    const row = document.createElement('div');
+    row.tabIndex = 0;
+    document.body.appendChild(row);
+    row.focus();
+    menu.open(30, 30, remote, row);
+    await delay();
+    const controls = () => [...document.querySelectorAll('.user-context-menu:not([data-ui-closing]) :is(button:not(:disabled), input:not(:disabled))')]
+      .filter(control => control.getClientRects().length > 0);
+    const press = (key, init = {}) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+    check(controls().length > 2 && document.activeElement === controls()[0], 'A menu opened from a row takes the focus');
+    press('Tab', { shiftKey: true });
+    check(document.activeElement === controls().at(-1), 'Shift+Tab on its first control goes round to the last');
+    press('Tab');
+    check(document.activeElement === controls()[0], 'Tab on its last control goes round to the first');
+    press('ArrowDown');
+    check(document.activeElement === controls()[0] && controls()[0].type === 'range', 'The volume slider keeps the arrows for the volume');
+    controls()[1].focus();
+    press('ArrowDown');
+    check(document.activeElement === controls()[2], 'The down arrow steps to the next control');
+    press('Escape');
+    await delay();
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])') && document.activeElement === row,
+      'Escape closes the menu and gives the focus back to its row');
+    row.remove();
+
     // "Pedir para ver a partida" (#763): only for someone else, playing, in the
     // same call, not on screen yet, on a server that negotiated the feature.
     const asks = [];
@@ -231,7 +260,15 @@ async function runUserContextMenuSmoke() {
     document.body.appendChild(slot);
     const shared = [];
     const originalShare = suggestion.shareGame;
-    suggestion.shareGame = () => { shared.push(true); return Promise.resolve(); };
+    const originalSource = video.getScreenSourceId;
+    const originalCapture = video.getNativeScreenCapture;
+    const originalApi = window.api;
+    let audioCaptureKind = 'monitor';
+    video.getScreenSourceId = id => id === 'manual-game' ? 'window:game' : null;
+    video.getNativeScreenCapture = id => id === 'manual-share' || id === 'silent-screen'
+      ? { captureKind: id === 'silent-screen' ? 'monitor' : audioCaptureKind } : null;
+    window.api = { ...(originalApi ?? {}), platform: 'win32', findGameWindows: async () => ['window:game'] };
+    suggestion.shareGame = audio => { shared.push(audio); return Promise.resolve(); };
     const strip = () => slot.querySelector('.game-share-suggestion:not([data-ui-closing])');
     const cta = () => strip()?.querySelector('.game-share-suggestion-cta');
     const settle = () => new Promise(resolve => setTimeout(resolve, 300));
@@ -264,13 +301,25 @@ async function runUserContextMenuSmoke() {
       check(document.activeElement !== cta(), 'The strip does not steal focus');
       cta().focus();
       check(document.activeElement === cta(), 'The action is reachable by keyboard');
-      const sameStrip = strip();
+      let sameStrip = strip();
       appEvents.emit('voice.state_updated');
       check(strip() === sameStrip, 'Unrelated voice updates keep the same strip instead of rebuilding it');
       // One explicit yes before anything is captured.
       const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
       cta().click();
       await settle();
+      const spinner = getComputedStyle(cta(), '::after');
+      const spinnerHeight = parseFloat(spinner.height) + (spinner.boxSizing === 'border-box' ? 0
+        : parseFloat(spinner.borderTopWidth) + parseFloat(spinner.borderBottomWidth)
+          + parseFloat(spinner.paddingTop) + parseFloat(spinner.paddingBottom));
+      const spinnerWidth = parseFloat(spinner.width) + (spinner.boxSizing === 'border-box' ? 0
+        : parseFloat(spinner.borderLeftWidth) + parseFloat(spinner.borderRightWidth)
+          + parseFloat(spinner.paddingLeft) + parseFloat(spinner.paddingRight));
+      check(cta().getAttribute('aria-busy') === 'true' && cta().disabled,
+        'The game share action keeps its accessible loading state while confirmation is pending');
+      check(Math.abs(parseFloat(spinner.marginTop) + spinnerHeight / 2) <= 0.5
+        && Math.abs(parseFloat(spinner.marginLeft) + spinnerWidth / 2) <= 0.5,
+      `The loading spinner must be centered including its borders (${spinnerWidth}×${spinnerHeight})`);
       check(dialog()?.textContent.includes(language.t('gameShare.confirmTitle', { game: 'Moonlighter' })), 'Compartilhar asks for confirmation first');
       check(dialog().querySelector('[data-action="cancel"]')?.textContent === language.t('common.cancel'), 'The way out is Cancelar');
       check(shared.length === 0, 'Nothing is shared while the question is open');
@@ -284,6 +333,73 @@ async function runUserContextMenuSmoke() {
       dialog().querySelector('[data-action="confirm"]').click();
       await settle();
       check(shared.length === 1, 'Confirming starts the game share');
+      check(shared[0]?.choice === 'game' && shared[0].shareIds.length === 0,
+        'Without existing sound the normal confirmation shares the game audio');
+
+      setShares(['manual-share']);
+      voice.screenAudioShareIds = ['manual-share'];
+      for (const locale of ['pt-BR', 'en']) {
+        language.setLanguage(locale);
+        for (const kind of ['window', 'game']) {
+          audioCaptureKind = kind;
+          setShares(['manual-share', 'silent-screen']);
+          const beforeChoice = shared.length;
+          cta().click();
+          await settle();
+          check(!dialog().querySelector('[data-dialog-choice]'),
+            'Independent window sound and a silent monitor never trigger the system-audio question');
+          dialog().querySelector('[data-action="confirm"]').click();
+          await settle();
+          check(shared.length === beforeChoice + 1 && shared.at(-1)?.choice === 'game'
+            && shared.at(-1).shareIds.length === 0,
+          'The ordinary confirmation starts game audio without asking to take other application audio');
+          check(voice.screenAudioShareIds.join(',') === 'manual-share', 'Other window audio stays untouched');
+        }
+        window.api.platform = 'darwin';
+        cta().click();
+        await settle();
+        check(dialog().querySelector('[data-dialog-choice="game"]')?.textContent.includes(language.t('gameShare.audioGameMacHint')),
+          'On macOS, even window audio explains that it includes the whole system sound');
+        dialog().querySelector('[data-action="cancel"]').click();
+        await settle();
+        window.api.platform = 'win32';
+        audioCaptureKind = 'monitor';
+        setShares(['manual-share']);
+        for (const choice of ['cancel', 'current', 'game']) {
+          const beforeChoice = shared.length;
+          cta().click();
+          await settle();
+          check(dialog()?.textContent.includes(language.t('gameShare.audioLegend')),
+            'Existing whole-system audio asks which sound to keep in the current language');
+          const current = dialog().querySelector('[data-dialog-choice="current"]');
+          const game = dialog().querySelector('[data-dialog-choice="game"]');
+          check(current?.getAttribute('aria-pressed') === 'true' && game?.getAttribute('aria-pressed') === 'false',
+            'Keeping the current audio is the safe default');
+          check(current.textContent.includes(language.t('gameShare.audioCurrent')) &&
+            game.textContent.includes(language.t('gameShare.audioGame')), 'Both audio choices have translated labels');
+          check(!dialog().querySelector('input[type="radio"], input[type="checkbox"]'),
+            'Audio selection uses the app choice cards, not native radio buttons');
+          if (choice === 'game') {
+            game.focus();
+            const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+            game.dispatchEvent(event);
+            check(game.getAttribute('aria-pressed') === 'true' && current.getAttribute('aria-pressed') === 'false',
+              'The game sound card can be selected by keyboard without confirming');
+            check(shared.length === beforeChoice, 'Selecting an audio card never starts sharing');
+          }
+          dialog().querySelector(`[data-action="${choice === 'cancel' ? 'cancel' : 'confirm'}"]`).click();
+          await settle();
+          check(choice === 'cancel' ? shared.length === beforeChoice
+            : shared.length === beforeChoice + 1 && shared.at(-1)?.choice === choice &&
+              shared.at(-1).shareIds.join(',') === 'manual-share',
+          'Cancel leaves everything untouched; confirmation passes the chosen sound and its exact previous owner');
+          check(voice.screenAudioShareIds.join(',') === 'manual-share',
+            'The confirmation itself never changes existing audio');
+        }
+      }
+      voice.screenAudioShareIds = [];
+      setShares([]);
+      sameStrip = strip();
 
       // Live: the strip becomes the status and the action stops the game share.
       suggestion.claimShare('game-share');
@@ -301,9 +417,39 @@ async function runUserContextMenuSmoke() {
       check(strip()?.dataset.state === 'playing' && cta()?.textContent === language.t('gameShare.share'), 'Stopping returns the strip to Compartilhar');
       setShares(['manual-share']);
       await settle();
-      check(!strip(), 'Sharing something else by hand hides the strip');
+      check(strip()?.dataset.state === 'playing' && cta()?.dataset.gameShareSuggestion === 'share',
+        'Sharing something else keeps the game suggestion and its action available');
+      check(!suggestion.isLive(), 'An unrelated share never claims to be the game');
       setShares([]);
       check(strip()?.dataset.state === 'playing', 'The strip comes back once the manual share stops');
+      setShares(['manual-game']);
+      await settle();
+      check(strip()?.dataset.state === 'live', 'Sharing the actual game through the picker is recognised as live');
+      setShares([]);
+      check(strip()?.dataset.state === 'playing', 'Stopping the game chosen through the picker restores its suggestion');
+      const findGameWindows = window.api.findGameWindows;
+      try {
+        let resolveWindows;
+        window.api.findGameWindows = () => new Promise(resolve => { resolveWindows = resolve; });
+        setShares(['manual-game']);
+        setShares(['manual-share']);
+        resolveWindows(['window:game']);
+        await settle();
+        check(strip()?.dataset.state === 'playing' && !suggestion.isLive(),
+          'A late game-window lookup cannot claim a share that has already stopped');
+        window.api.findGameWindows = async () => [];
+        suggestion.claimShare('manual-share');
+        suggestion.render();
+        check(strip()?.dataset.state === 'live', 'The currently claimed game is live before changing games');
+        appEvents.emit('game_presence.changed', { ...activity, appId: 1, name: 'Another game' });
+        await settle();
+        check(strip()?.dataset.state === 'playing' && !suggestion.isLive(),
+          'Sharing the previous game does not hide the suggestion for a different game');
+      } finally {
+        window.api.findGameWindows = findGameWindows;
+        setShares([]);
+        appEvents.emit('game_presence.changed', activity);
+      }
 
       // Someone asked to watch (A3): the strip names them, counts down and answers.
       const answers = [];
@@ -314,8 +460,11 @@ async function runUserContextMenuSmoke() {
       shares.answer = (id, accepted) => { answers.push({ id, accepted }); pending = null; appEvents.emit('game_share.request_changed'); };
       try {
         const before = strip();
+        setShares(['manual-share']);
         appEvents.emit('game_share.request_changed');
         check(strip() === before && strip().dataset.state === 'request' && strip().dataset.request === 'ask-1', 'A request takes over the same strip');
+        check(voice.isScreenSharing, 'A request to share the game remains available beside an unrelated screen');
+        setShares([]);
         check(strip().textContent.includes(language.t('gameShare.wantsToWatch', { name: 'lucas' })), 'The strip says who wants to watch');
         check(strip().querySelector('.game-share-suggestion-avatar')?.textContent === 'L', 'The asker shows as an initial');
         const timer = strip().querySelector('.game-share-suggestion-timer');
@@ -404,8 +553,12 @@ async function runUserContextMenuSmoke() {
       offLive();
       suggestion.dispose();
       suggestion.shareGame = originalShare;
+      video.getScreenSourceId = originalSource;
+      video.getNativeScreenCapture = originalCapture;
+      window.api = originalApi;
       voice.currentVoiceChannelId = null;
       voice.screenShareIds = [];
+      voice.screenAudioShareIds = [];
       voice.isScreenSharing = false;
       slot.remove();
     }
@@ -694,6 +847,46 @@ async function runUserContextMenuSmoke() {
     await open(user);
     check(!button('toggle-admin') && !!button('toggle-role'), 'Owner keeps roles but not redundant administrator toggle');
 
+    // "Gerenciar cargos" stays open for what opened it: the mouse hovered in and then clicks the row;
+    // a finger's tap fires enter, press, lift (leave) and click at once, with no hover.
+    const rolesTrigger = button('toggle-role').closest('.ctx-submenu-wrap').querySelector('.ctx-submenu-trigger');
+    const rolesWrapFor = () => rolesTrigger.closest('.ctx-submenu-wrap');
+    const pointer = (target, type, pointerType) => target.dispatchEvent(new PointerEvent(type, { bubbles: type !== 'pointerenter' && type !== 'pointerleave', pointerType }));
+    const tap = (target, pointerType) => {
+      pointer(target, 'pointerenter', pointerType);
+      pointer(target, 'pointerdown', pointerType);
+      pointer(target, 'pointerup', pointerType);
+      pointer(target, 'pointerleave', pointerType);
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    };
+    const afterCloseDelay = () => new Promise(resolve => setTimeout(resolve, 250));
+    pointer(rolesWrapFor(), 'pointerenter', 'mouse');
+    pointer(rolesTrigger, 'pointerdown', 'mouse');
+    rolesTrigger.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await afterCloseDelay();
+    check(rolesWrapFor().classList.contains('open'), 'Clicking the roles row the mouse already opened keeps its submenu open');
+    menu.close();
+    await open(user);
+    const touchTrigger = button('toggle-role').closest('.ctx-submenu-wrap').querySelector('.ctx-submenu-trigger');
+    const touchWrap = touchTrigger.closest('.ctx-submenu-wrap');
+    const touchSubmenu = touchWrap.querySelector('.ctx-submenu');
+    pointer(touchWrap, 'pointerenter', 'touch');
+    pointer(touchTrigger, 'pointerdown', 'touch');
+    pointer(touchTrigger, 'pointerup', 'touch');
+    pointer(touchWrap, 'pointerleave', 'touch');
+    touchTrigger.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await afterCloseDelay();
+    check(touchWrap.classList.contains('open') && !touchSubmenu.hidden, 'A tap on the roles row opens its submenu and it stays open');
+    // Smaller rows let the browser's touch adjustment aim the tap at the list instead of the role.
+    check(window.innerWidth <= 960 && touchSubmenu.querySelector('[data-action="toggle-role"]').getBoundingClientRect().height >= 44,
+      'On a narrow or touch screen each role in the submenu is a full 44 px touch target');
+    tap(touchSubmenu.querySelector('[data-action="toggle-role"]'), 'touch');
+    await afterCloseDelay();
+    check(touchWrap.classList.contains('open'), 'Tapping a role keeps the submenu open for the next one');
+    tap(touchTrigger, 'touch');
+    await afterCloseDelay();
+    check(!touchWrap.classList.contains('open'), 'A second tap on the roles row closes its submenu');
+    menu.close();
     // Layout: every action is the same icon + label row, red only when destructive,
     // and the header names the member's highest role instead of "Audio settings".
     const memberRoles = server.userRoles;
@@ -773,6 +966,17 @@ async function runUserContextMenuSmoke() {
       check(!memberAction(language.t('userMenu.promoteToAdmin')) && !!memberAction(language.t('userMenu.rolesSubmenu')),
         'The Members tab follows the same owner-only administrator rule as the member menu');
       memberAction(language.t('userMenu.rolesSubmenu')).click();
+      const roleOption = [...document.querySelectorAll('.floating-context-submenu:not([data-ui-closing]) button')]
+        .find(action => action.textContent.includes('Custom'));
+      // A long role list scrolls inside its submenu; scrolling it must not dismiss the menu.
+      roleOption.closest('.floating-context-submenu').dispatchEvent(new Event('scroll'));
+      check(!!document.querySelector('.floating-context-submenu:not([data-ui-closing])')
+        && !!document.querySelector('.floating-context-menu:not(.floating-context-submenu):not([data-ui-closing])'),
+        'Scrolling the roles list of the Members tab keeps the menu and its roles open');
+      check(memberAction(language.t('userMenu.rolesSubmenu'))?.querySelector('.material-symbols-outlined')?.textContent === 'admin_panel_settings'
+        && !!roleOption?.querySelector('.role-option-dot') && roleOption.getAttribute('role') === 'menuitemcheckbox'
+        && roleOption.getAttribute('aria-checked') === 'false',
+        'The Members tab roles look like the member menu: same icon, colour dot and check');
       memberAction('Custom').click();
       check(JSON.stringify(assignments.at(-1)) === JSON.stringify([remote.id, 'custom-role', true]),
         'A non-owner role manager can still assign an ordinary role in the Members tab');
@@ -782,6 +986,62 @@ async function runUserContextMenuSmoke() {
       server.ownerId = user.id;
     }
 
+    // Removing someone from the server is in their menu too, even outside a call.
+    manager.removeVoiceState(remote.sessionId);
+    await open(remote);
+    check(!!button('kick-member') && !button('kick-voice') && button('kick-member').classList.contains('danger'),
+      'The member menu offers removal from the server without a live call');
+    await open(user);
+    check(!button('kick-member'), 'Nobody is offered to remove themselves');
+    await open({ ...remote, id: 'bot-profile', isBot: true });
+    check(!button('kick-member'), 'Bots are not removed as members');
+    server.ownerId = remote.id;
+    await open(remote);
+    check(!button('kick-member'), 'The owner is never offered for removal');
+    server.ownerId = user.id;
+    server.myPermissions = 0;
+    await open(remote);
+    check(!button('kick-member'), 'Removal needs the kick permission');
+    server.myPermissions = 2147483647;
+    await open(remote);
+    const kicksBefore = requests.filter(entry => entry.type === 'MEMBER_KICK').length;
+    click('kick-member');
+    await delay();
+    const kickDialog = document.querySelector('.dialog-card:not([data-ui-closing])');
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])')
+      && kickDialog?.textContent.includes(language.t('roles.confirmKickMember', { name: remote.nickname }))
+      && requests.filter(entry => entry.type === 'MEMBER_KICK').length === kicksBefore,
+      'Removing a member from the menu asks first, like the Members tab');
+    kickDialog.querySelector('[data-action="confirm"]').click();
+    await delay();
+    check(requests.at(-1).type === 'MEMBER_KICK' && requests.at(-1).payload.targetUserId === remote.id,
+      'Confirming removes the member from the server');
+    await open(remote);
+    click('kick-member');
+    await delay();
+    appEvents.emit('session.changed');
+    await delay();
+    const closingDialog = document.querySelector('.dialog-card');
+    check(!closingDialog || !!closingDialog.closest('[data-ui-closing]'),
+      'Switching servers drops a pending removal question');
+    check(requests.filter(entry => entry.type === 'MEMBER_KICK').length === kicksBefore + 1,
+      'A dropped removal question sends nothing');
+    manager.updateVoiceState(state(remote));
+
+    // A left click opens the same menu, and clicking the same place again closes it.
+    const anchor = document.createElement('div');
+    document.body.appendChild(anchor);
+    menu.toggle(30, 30, remote, anchor);
+    await delay();
+    check(!!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'A left click opens the member menu');
+    anchor.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    menu.toggle(30, 30, remote, anchor);
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'Clicking the same member again closes the menu');
+    menu.toggle(30, 30, remote, anchor);
+    await delay();
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'Clicking elsewhere still closes a left-click menu');
+    anchor.remove();
     for (const event of ['network.disconnected', 'voice.channel_changed', 'session.changed']) {
       await open(user);
       appEvents.emit(event);

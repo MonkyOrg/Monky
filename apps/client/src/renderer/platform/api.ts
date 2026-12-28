@@ -31,6 +31,17 @@ export interface BotStorageApi {
 }
 
 /** A capture the browser's own dialog handed over; `sourceId` names it in the screen commands. */
+/** The downloads the app saved and their progress (DOWNLOADS_IPC); on the web, the page keeps the list itself. */
+export interface DownloadsApi {
+  list: Invoke<'downloads:list'>;
+  cancel: Invoke<'downloads:cancel'>;
+  open: Invoke<'downloads:open'>;
+  show: Invoke<'downloads:show'>;
+  remove: Invoke<'downloads:remove'>;
+  clear: Invoke<'downloads:clear'>;
+  onChanged: Subscribe<'downloads:changed'>;
+}
+
 export interface BrowserDisplayCapture {
   sourceId: string;
   /** What the browser says was chosen (a tab title, a window, a screen). */
@@ -87,6 +98,8 @@ export interface PlatformCapabilities {
   miniappBrowser: boolean;
   /** The official Discord web app, drawn inside Monky's rail and main area. */
   discordWeb: boolean;
+  /** The app's own interface size (Accessibility); a browser tab has its own zoom instead. */
+  interfaceZoom: boolean;
   /** Friends and direct messages. */
   directMessages: boolean;
   /** Soundboard sounds and stickers. */
@@ -98,6 +111,8 @@ export interface PlatformCapabilities {
   mediaFolderPicker: boolean;
   /** Several files saved one by one into a chosen folder; otherwise they come together in a ZIP. */
   folderDownloads: boolean;
+  /** A finished download is opened, or shown in its folder, from the list of downloads; a browser keeps its own. */
+  openDownloads: boolean;
   /** Bots may save a sound into the soundboard folder (downloads from any https address). */
   botSoundDownloads: boolean;
   /**
@@ -141,7 +156,6 @@ export interface PlatformApi {
   onDiscordWebClosed: Subscribe<'discord-web:closed'>;
   onDiscordWebFrame: Subscribe<'discord-web:frame'>;
   onDiscordWebCursor: Subscribe<'discord-web:cursor'>;
-  onDiscordWebSplit: Subscribe<'discord-web:split'>;
   onDiscordWebFullscreen: Subscribe<'discord-web:fullscreen'>;
   /** How the documents of `createBotScreenDocument` are isolated and loaded. */
   botScreenDocuments: BotScreenDocumentHost;
@@ -270,9 +284,12 @@ export interface PlatformApi {
   maximize: Invoke<'window:maximize'>;
   toggleMaximize: Invoke<'window:toggle-maximize'>;
   setWindowInServer: Invoke<'window:set-in-server'>;
+  setWindowZoom: Invoke<'window:set-zoom'>;
   fitHomeWindowToContent: Invoke<'window:fit-home-content'>;
   close: Invoke<'window:close'>;
   getAppVersion: Invoke<'app:get-version'>;
+  getScreenReaderActive: Invoke<'app:screen-reader-active'>;
+  onScreenReaderChanged: Subscribe<'app:screen-reader-changed'>;
   /** Reveals the window and tells the crash recovery that the renderer started. */
   signalRendererReady: () => void;
   reportFatalBootstrap: Invoke<'crash-recovery:bootstrap-failed'>;
@@ -285,6 +302,8 @@ export interface PlatformApi {
   getUpdateOutcome: Invoke<'updater:outcome'>;
   getReleaseNotes: Invoke<'updater:release-notes'>;
   getReleaseHistory: Invoke<'updater:release-history'>;
+  listPreviousVersions: Invoke<'updater:previous-versions'>;
+  selectUpdateVersion: Invoke<'updater:select-version'>;
   onUpdateProgress: Subscribe<'updater:progress'>;
   onUpdateDownloaded: Subscribe<'updater:downloaded'>;
   onUpdateError: Subscribe<'updater:error'>;
@@ -293,6 +312,7 @@ export interface PlatformApi {
   fetchLinkPreview: Invoke<'link-preview:fetch'>;
   downloadFile: Invoke<'app:download-file'>;
   downloadFiles: Invoke<'app:download-files'>;
+  downloads: DownloadsApi;
   saveRecentSound: Invoke<'app:save-recent-sound'>;
   saveCsvFile: Invoke<'app:save-csv-file'>;
   saveEventCalendar: Invoke<'community:save-event-calendar'>;

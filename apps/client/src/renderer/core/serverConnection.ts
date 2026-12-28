@@ -1,5 +1,6 @@
 import type { AuthSuccessPayload, VoiceUserJoinedPayload } from '@monky/shared';
 import { MessageType, ProtocolErrorCode } from '@monky/shared';
+import { isVoiceAdmissionFor } from '@monky/client-core';
 import { ProtocolRequestError, RequestTimeoutError, type NetworkClient } from './NetworkClient';
 import { sessionManager, sessionKeyFor, type ServerSession } from './SessionManager';
 import { webRtcManager } from './WebRtcManager';
@@ -341,10 +342,7 @@ export async function joinCallOnSession(
           ? session.client.sendRequest<VoiceUserJoinedPayload>(MessageType.VOICE_RECONNECT, { ...payload, transitionId: reconnect.transitionId })
           : session.client.sendRequest<VoiceUserJoinedPayload>(MessageType.VOICE_JOIN, payload));
         assertCurrent();
-        if (joined.sessionId !== mySessionId || joined.userId !== myUserId || joined.channelId !== channelId
-          || joined.voiceState?.sessionId !== mySessionId || joined.voiceState.userId !== myUserId
-          || joined.voiceState.channelId !== channelId || typeof joined.voiceState.serverMuted !== 'boolean'
-          || typeof joined.voiceState.serverDeafened !== 'boolean' || !Array.isArray(joined.participants)) {
+        if (!isVoiceAdmissionFor(joined, { sessionId: mySessionId, userId: myUserId }, channelId)) {
           throw new Error(t('voiceReconnect.invalidResponse'));
         }
         return joined;

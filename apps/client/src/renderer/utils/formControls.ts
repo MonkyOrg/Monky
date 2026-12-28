@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { html, trustedHtml, type SafeHtml } from './html';
 
 type SwitchName =
@@ -77,4 +78,53 @@ export function selectChoiceCard(group: ParentNode, attribute: `data-${string}`,
   group.querySelectorAll<HTMLElement>(`[${attribute}]`).forEach((card) => {
     card.setAttribute('aria-pressed', String(card.getAttribute(attribute) === value));
   });
+}
+
+export interface SearchFieldOptions {
+  id: string;
+  /** Names the field and shows inside it while it is empty. */
+  label: string;
+  /** Id of the list the field filters. */
+  controls?: string;
+}
+
+/**
+ * The app's search box for a list: as wide as its row, with the magnifier
+ * inside and a button that empties it once something is typed. Inside a modal,
+ * Escape empties it before closing anything. `bindSearchFields` makes it work.
+ */
+export function renderSearchField(options: SearchFieldOptions): SafeHtml {
+  return html`<div class="search-field">
+    <span class="material-symbols-outlined md-18 search-field-icon" aria-hidden="true">search</span>
+    <input type="text" id="${options.id}" class="search-field-input" autocomplete="off" spellcheck="false" data-clear-on-escape
+      placeholder="${options.label}" aria-label="${options.label}"${options.controls ? html` aria-controls="${options.controls}"` : null}>
+    <button type="button" class="search-field-clear" aria-label="${t('common.clear')}" data-tooltip="${t('common.clear')}" hidden>
+      <span class="material-symbols-outlined md-16" aria-hidden="true">close</span>
+    </button>
+  </div>`;
+}
+
+/** Shows the clear button of a search field only while it holds text. */
+export function syncSearchField(input: HTMLInputElement): void {
+  const clear = input.closest('.search-field')?.querySelector<HTMLButtonElement>('.search-field-clear');
+  if (clear) clear.hidden = !input.value;
+}
+
+/**
+ * Keeps the search fields under `root` working, including fields drawn later:
+ * the clear button follows the typed text, and pressing it empties the field
+ * like typing would (an `input` event) and puts the focus back in it.
+ */
+export function bindSearchFields(root: HTMLElement, signal: AbortSignal): void {
+  root.addEventListener('input', (event) => {
+    if (event.target instanceof HTMLInputElement && event.target.classList.contains('search-field-input')) syncSearchField(event.target);
+  }, { signal });
+  root.addEventListener('click', (event) => {
+    const clear = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('.search-field-clear') : null;
+    const input = clear?.closest('.search-field')?.querySelector<HTMLInputElement>('.search-field-input');
+    if (!clear || !input || !root.contains(clear)) return;
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.focus({ preventScroll: true });
+  }, { signal });
 }

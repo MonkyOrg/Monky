@@ -1,3 +1,4 @@
+import { soundboardIntensityState } from '@monky/client-core';
 import { appEvents } from '../core/EventBus';
 import { clientLog } from '../core/ClientLogService';
 import { soundboardService } from '../core/SoundboardService';
@@ -83,7 +84,7 @@ export function bindSoundboardLimiterControls(container: HTMLElement): () => voi
       return;
     }
     const limit = settingsStore.soundboardLoudnessLimit;
-    const state = intensity > limit ? 'above' : intensity >= limit - 1 ? 'near' : 'below';
+    const state = soundboardIntensityState(intensity, limit);
     const status = state === 'above' ? t('soundboard.intensityAbove')
       : state === 'near' ? t('soundboard.intensityNear') : t('soundboard.intensityBelow');
     const value = format.format(intensity);

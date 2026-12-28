@@ -205,7 +205,7 @@ mostrar uma contagem desatualizada. A prévia local não conta como espectador.
 
 No Windows, com um jogo reconhecido aberto e você em um canal de voz, o Monky
 mostra acima dos seus controles um atalho com o nome do jogo. **Compartilhar**
-pede uma confirmação e transmite só a janela do jogo, com o áudio dele, para
+pede uma confirmação e transmite só a janela do jogo usando **Captura de jogo**, para
 quem está no canal; **Parar** encerra. O atalho depende de **Sugerir compartilhar o jogo**, em
 [Meu Perfil → Atividade de jogo](/configuracoes#atividade-de-jogo).
 
@@ -213,6 +213,28 @@ Quando o jogo troca de janela, a transmissão vai junto: no League of Legends,
 ela passa do cliente para a partida e volta ao cliente no fim, sem que você ou
 quem assiste precise fazer nada. Minimizar o jogo (alt-tab) não troca a janela.
 Uma janela escolhida no seletor de tela comum continua sendo só aquela janela.
+
+O atalho continua disponível quando você transmite outra tela ou aplicativo.
+Se uma tela já estiver levando o som do sistema inteiro, a confirmação pergunta
+se você quer mantê-lo ou passar o áudio para a janela do jogo, sem encerrar os
+vídeos. Janelas de aplicativos diferentes podem manter seus próprios áudios
+junto com o do jogo, sem essa pergunta extra.
+
+O indicador da transmissão mostra **Jogo** ou **Normal** somente depois que a
+captura nativa confirma o método produzindo imagens, sem depender de a prévia
+local exibi-las. A tentativa inicial continua ao voltar para o jogo, mesmo sem
+espectadores e com a prévia pausada por falta de foco. Depois da confirmação,
+essa pausa volta a liberar a captura quando ninguém está assistindo. Uma janela
+minimizada precisa ficar visível para produzir as primeiras imagens.
+Antes disso, a transmissão local mostra **Aguardando captura**,
+nunca o método apenas solicitado. O último método confirmado permanece com a
+prévia pausada ou a transmissão congelada. Se o backend
+precisar voltar à captura **Normal**, o Monky avisa e não a apresenta como
+Captura de jogo. Esse aviso tem ícone e destaque amarelos e desaparece após
+**10 segundos**. Você pode dispensá-lo antes pelo **X**; outro aviso pode
+substituí-lo no mesmo espaço. Se o dispositivo não oferecer
+Captura de jogo, o atalho informa a indisponibilidade antes de alterar as
+transmissões atuais.
 
 Se alguém na mesma chamada mostra o jogo que está jogando, o card dessa pessoa
 oferece **Pedir para ver a partida** enquanto ela não estiver transmitindo. Ela
@@ -306,6 +328,13 @@ continua sendo uma ação oferecida por bot, não um tipo nativo do criador.
 
 Cada canal de texto tem histórico salvo no servidor, avatares, horários, formatação básica e limite anti-flood de 10 mensagens a cada 5 segundos.
 
+Quando o aplicativo e o servidor oferecem o indicador de digitação, os nomes
+aparecem acima do campo de mensagem, também no chat de voz e nas discussões de
+fórum. O aviso agrupa várias pessoas, respeita quem pode ler o canal e desaparece
+ao enviar, sair do campo ou parar de digitar. Nenhum texto do rascunho é
+transmitido por esse indicador, nem fica salvo no histórico. Quem está invisível
+não aparece digitando.
+
 Em servidores compatíveis, suas mensagens mostram **Enviando**, **Enviada ao
 servidor** ou **Falha ao enviar** junto ao horário. A confirmação é de recebimento
 pelo servidor, não de leitura. Em caso de falha, **Tentar novamente** reenvia a
@@ -363,7 +392,7 @@ Ao passar o mouse sobre uma mensagem (ou chegar aos botões com `Tab`), uma barr
 
 Depois de apagar, **Desfazer** restaura a mesma mensagem, com seus blocos, anexos e reações, durante **60 segundos** por padrão. O prazo continua ao trocar de canal ou reconectar e é controlado pelo servidor. Só quem apagou pode desfazer; para mensagens de outra pessoa, essa pessoa ainda precisa ter permissão de moderação. O autor não pode reverter uma exclusão feita por um moderador. As referências de respostas voltam a mostrar a mensagem restaurada, sem enviar uma nova mensagem nem repetir notificações de menção.
 
-Configure **Configurações do servidor → Notificações → Prazo para desfazer exclusões (segundos)**, ou a chave `messageDeleteUndoSeconds` no CLI, entre **1 e 86.400 segundos**. Mudanças valem somente para novas exclusões. Ao vencer o prazo, não é mais possível restaurar. O conteúdo fica em um backup temporário privado do servidor durante a janela e é removido na próxima limpeza periódica após o vencimento, junto com os arquivos anexados: o link antigo de um anexo deixa de funcionar. Este recurso requer cliente e servidor atualizados para o protocolo **27**; clientes anteriores não interpretam restaurações.
+Configure **Configurações do servidor → Notificações e Sons → Mensagens → Prazo para desfazer exclusões (segundos)**, ou a chave `messageDeleteUndoSeconds` no CLI, entre **1 e 86.400 segundos**. Mudanças valem somente para novas exclusões. Ao vencer o prazo, não é mais possível restaurar. O conteúdo fica em um backup temporário privado do servidor durante a janela e é removido na próxima limpeza periódica após o vencimento, junto com os arquivos anexados: o link antigo de um anexo deixa de funcionar. Este recurso requer cliente e servidor atualizados para o protocolo **27**; clientes anteriores não interpretam restaurações.
 
 `Ctrl+C` copia o texto selecionado com a formatação exibida; `Ctrl+Shift+C` copia o mesmo texto sem formatação. No macOS, use `Cmd` no lugar de `Ctrl`. Sem seleção, o atalho atua somente sobre a mensagem que está com foco, não sobre a conversa inteira. **Copiar mensagem**, tanto na barra quanto em **Mais opções**, copia com formatação por padrão, como `Ctrl+C`. Uma seleção dentro da mensagem é respeitada também por esses botões. No menu, clicar no texto, `Enter` ou `Espaço` executa essa cópia; passar o mouse, clicar na seta ou usar `→` abre as opções **Copiar com formatação**, **Copiar Markdown** e **Copiar sem formatação**. Use `←` ou `Escape` para voltar e `Tab` para sair.
 
@@ -416,7 +445,7 @@ A menção vale para o apelido inteiro: `@Lucas` não chama quem se chama "Lu", 
 O primeiro item da lista é o `@todos` (ou `@everyone` — os dois tokens funcionam em qualquer idioma), que notifica todo mundo que enxerga aquele canal. Canais privados continuam privados: quem não tem acesso não é notificado.
 
 Quem administra o servidor pode desligar isso em **Configurações do servidor →
-Notificações → Permitir menção a todos**, ou pelo CLI com a chave
+Notificações e Sons → Mensagens → Permitir menção a todos**, ou pelo CLI com a chave
 `allowEveryoneMention`. O padrão é ligado.
 
 ## Bots e miniapps

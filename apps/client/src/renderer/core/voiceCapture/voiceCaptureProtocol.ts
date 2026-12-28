@@ -1,4 +1,4 @@
-import type { WorkletNoiseSuppressionMode } from '../../utils/audioPreferences';
+import type { WorkletNoiseSuppressionMode } from '@monky/client-core';
 import type { SpeechAssets } from '../../audio/speechAssets';
 
 /** Assets of one noise-suppression engine, loaded by the window and run inside the worker. */

@@ -162,6 +162,43 @@ async function runNativeSmoke(window) {
     console.log('Validating staged composer locale map; run without --locale-map after integration.');
   }
   try {
+    if (!process.argv.includes('--markdown-preview')) {
+      await fixture('prepare("pt-BR")');
+      await fixture('setupTyping()');
+      await insert('Rascunho privado');
+      check(await fixture('typingSent(true)'), 'Native typing publishes an activity update without the draft text');
+      await fixture('showTyping(["Ana", "Bia"])');
+      check(await evaluate(`document.querySelector('[data-channel-typing] .typing-indicator-label')?.textContent === 'Ana e Bia estão escrevendo uma mensagem'`),
+        'The channel groups people in the selected language');
+      const feedHeight = await evaluate(`document.querySelector('#chat-messages-feed').getBoundingClientRect().height`);
+      await captureScreenshot(window, 'channel-typing-pt-BR.png');
+      await fixture('showTyping([])');
+      check(await evaluate(`document.querySelector('[data-channel-typing]').textContent === ''
+        && document.querySelector('[data-channel-typing]').hidden
+        && document.querySelector('[data-channel-typing]').parentElement.id === 'chat-messages-feed'
+        && Math.abs(document.querySelector('#chat-messages-feed').getBoundingClientRect().height - ${feedHeight}) <= 1`),
+        'Clearing the indicator leaves no reserved space and never changes the scroll viewport');
+      await fixture('showTyping(["<img src=x onerror=alert(1)>"])');
+      check(await evaluate(`!document.querySelector('[data-channel-typing] [onerror]')
+        && document.querySelectorAll('[data-channel-typing] img').length === 1
+        && document.querySelector('[data-channel-typing]').textContent.includes('<img')`),
+        'Untrusted nicknames are text, never executable HTML');
+      await enter();
+      check(await fixture('typingSent(false)'), 'Sending clears local typing');
+      await fixture('prepare("en")');
+      await fixture('setupTyping()');
+      await fixture('showTyping(["Ana"])');
+      check(await evaluate(`document.querySelector('[data-channel-typing] .typing-indicator-label')?.textContent === 'Ana is writing a message'
+        && document.querySelector('[data-channel-typing]').getAttribute('role') === 'status'`),
+        'English and accessible live status share the same rendering');
+      await captureScreenshot(window, 'channel-typing-en.png');
+      await insert('Draft');
+      await fixture('startEdit()');
+      await insert('edited');
+      check(await fixture('typingStopped()'), 'Editing an existing message never advertises typing');
+      await fixture('showTyping([])');
+      if (process.argv.includes('--typing')) return checks;
+    }
     if (process.argv.includes('--markdown-preview')) return await runLiveMarkdownSmoke(window);
     for (const locale of ['pt-BR', 'en']) {
       await fixture(`prepare(${JSON.stringify(locale)})`);
@@ -643,7 +680,7 @@ async function runLiveMarkdownSmoke(window) {
       await click(`[data-format="${format}"]`);
       await insert('plain');
       const formatted = await evaluate(`(async () => {
-        const {renderMarkdown}=await import('/utils/markdown.ts');
+        const {renderMarkdown}=await import('/@id/@monky/client-core');
         const template=document.createElement('template'); template.innerHTML=renderMarkdown(document.getElementById('chat-message-input').value);
         return {text:template.content.textContent, styled:[...template.content.querySelectorAll('${tag}')].map(node=>node.textContent).join(''),
           pressed:document.querySelector('[data-format="${format}"]').getAttribute('aria-pressed')};
@@ -701,7 +738,7 @@ async function runLiveMarkdownSmoke(window) {
       && document.querySelector('.md-editor-separator').getBoundingClientRect().height >= 16`),
     'Separators preview as horizontal rules while preserving their source');
     check(await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const rendered=document.createElement('div'); rendered.className='chat-message-text'; rendered.innerHTML=renderMarkdown('---');
       document.body.appendChild(rendered);
       const rule=getComputedStyle(rendered.querySelector('hr'));
@@ -715,7 +752,7 @@ async function runLiveMarkdownSmoke(window) {
     const dividerMessage = 'Before\n\n---\n\nAfter';
     await draft(dividerMessage, dividerMessage.length, dividerMessage.length);
     check(await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const input=document.getElementById('chat-message-input');
       const sent=document.createElement('div'); sent.className='chat-message-text'; sent.innerHTML=renderMarkdown(input.value);
       sent.style.width=input.getBoundingClientRect().width+'px'; document.body.appendChild(sent);
@@ -796,7 +833,7 @@ async function runLiveMarkdownSmoke(window) {
     await insert('two');
     check((await fixture('state()')).value === 'one\n\n\ntwo', 'Native text insertion preserves each authored blank line');
     const spacing = await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const {markdownMessageClipboard}=await import('/utils/messageClipboard.ts');
       const value=document.getElementById('chat-message-input').value;
       const rendered=document.createElement('div'); rendered.className='chat-message-text'; rendered.innerHTML=renderMarkdown(value);
@@ -814,7 +851,7 @@ async function runLiveMarkdownSmoke(window) {
     await fixture('shiftEnter()');
     check((await fixture('state()')).value === '4. Four\n5. ', 'Shift+Enter continues the authored numbered list');
     result = await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const {renderReplyPreview}=await import('/utils/messageReply.ts');
       const template=document.createElement('template');
       template.innerHTML=renderMarkdown('4. Four\\n5. Five');
@@ -828,7 +865,7 @@ async function runLiveMarkdownSmoke(window) {
     check(result.replyBold === 'Reply' && result.replyCode && result.replyButtons === 0, 'Replies render emphasis and highlighted code without nested interactive controls');
     for (const start of [0, 2, 99]) {
       check(await evaluate(`(async () => {
-        const {renderMarkdown}=await import('/utils/markdown.ts');
+        const {renderMarkdown}=await import('/@id/@monky/client-core');
         const template=document.createElement('template'); template.innerHTML=renderMarkdown('${start}. Item\\n${start + 1}. Next');
         return template.content.querySelector('ol')?.start === ${start};
       })()`), `Published lists retain their explicit starting number ${start}`);
@@ -993,7 +1030,7 @@ async function runLiveMarkdownSmoke(window) {
     await evaluate(`document.getElementById('chat-message-input').blur()`);
     await fixture('settle()');
     check(await evaluate(`(async () => {
-      const {renderMarkdown}=await import('/utils/markdown.ts');
+      const {renderMarkdown}=await import('/@id/@monky/client-core');
       const input=document.getElementById('chat-message-input');
       const template=document.createElement('template');template.innerHTML=renderMarkdown(input.value);
       return input.value===${JSON.stringify(autoLinks)}
@@ -1155,7 +1192,7 @@ async function runEditorContextSmoke(window, locale) {
       await click(link, 'right');
       await click(item(4));
       check(await evaluate(`(async () => {
-        const {renderMarkdown}=await import('/utils/markdown.ts');
+        const {renderMarkdown}=await import('/@id/@monky/client-core');
         const input=document.getElementById('chat-message-input'); const node=document.createElement('div');node.innerHTML=renderMarkdown(input.value);
         return !input.querySelector('.md-editor-link') && !node.querySelector('a') && node.textContent===${JSON.stringify(url)}
           && input.querySelector('.cm-content').textContent.replace(/[\\u200b\\ufeff]/g,'')===${JSON.stringify(url)};
@@ -1344,6 +1381,42 @@ async function installFixture() {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   };
   window.messageEditingFixture = {
+    setupTyping() {
+      const state = active;
+      state.typing = [];
+      state.session.serverStore.serverDetails.protocol = { version: 42, minimumVersion: 35, features: ['channel-typing'] };
+      const send = state.session.client.send;
+      state.session.client.send = (...args) => {
+        if (args[0] === 'CHAT_TYPING') state.typing.push(args[1]);
+        return send(...args);
+      };
+    },
+    typingSent(typing) {
+      const packet = active.typing.at(-1);
+      return packet?.typing === typing && packet.channelId === 'chat' && Object.keys(packet).length === 2;
+    },
+    typingStopped() { return active.typing.at(-1)?.typing === false; },
+    async showTyping(names) {
+      const { chatStore, serverStore } = active.session;
+      if (names.length) {
+        const feed = view.feed.list;
+        feed.element.scrollTop = feed.element.scrollHeight;
+        feed.scrollToEnd({ reveal: true });
+        await settle();
+      }
+      chatStore.typing.clear();
+      for (const [index, nickname] of names.entries()) {
+        const id = `typing-${index}`;
+        serverStore.knownMembers.set(id, { ...user, id, nickname });
+        chatStore.typing.update({ channelId: 'chat', userId: id, sessionId: id, typing: true });
+      }
+      await Promise.all(document.querySelector('[data-channel-typing]').getAnimations().map(animation => animation.finished));
+      await settle();
+      const element = view.feed.list.element;
+      for (let frame = 0; frame < 120 && element.scrollHeight - element.scrollTop - element.clientHeight > 1; frame++) {
+        await new Promise(requestAnimationFrame);
+      }
+    },
     async referenceLayout(empty = false) {
       const store = active.session.chatStore;
       const server = active.session.serverStore;

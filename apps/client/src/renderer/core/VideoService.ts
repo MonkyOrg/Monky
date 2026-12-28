@@ -1,4 +1,6 @@
-import { QUALITY_PRESETS, QualityProfile, QualityPresetType, type NativeScreenSource, type NativeScreenCaptureKind } from '@monky/shared';
+import {
+  QUALITY_PRESETS, DEFAULT_QUALITY_PRESET, QualityProfile, QualityPresetType, type NativeScreenSource, type NativeScreenCaptureKind,
+} from '@monky/shared';
 import { appEvents } from './EventBus';
 import { settingsStore } from '../stores/settingsStore';
 import { clientLog } from './ClientLogService';
@@ -117,7 +119,7 @@ export class VideoService {
 
   public getProfile(): QualityProfile {
     if (this.currentPreset === 'CUSTOM') return settingsStore.customProfile;
-    return QUALITY_PRESETS[this.currentPreset] || QUALITY_PRESETS.NORMAL;
+    return QUALITY_PRESETS[this.currentPreset] || QUALITY_PRESETS[DEFAULT_QUALITY_PRESET];
   }
 
   public async startCamera(deviceId?: string): Promise<MediaStream> {

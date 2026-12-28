@@ -23,7 +23,7 @@ export class CategoryModal {
         <div class="form-group"><label for="input-category-name">${t('categories.name')}</label>
           <div class="input-with-emoji-container">
             <input id="input-category-name" required minlength="2" maxlength="50" placeholder="${escapeHtml(t('categories.placeholder'))}">
-            <button type="button" class="btn-input-emoji" data-category-emoji aria-label="${t('chat.emojiPickerTitle')}"><span class="material-symbols-outlined md-18">mood</span></button>
+            <button type="button" class="btn-input-emoji" data-category-emoji aria-label="${t('chat.emojiPickerTitle')}"><span class="material-symbols-outlined md-18" aria-hidden="true">mood</span></button>
           </div></div>
         ${renderChannelPrivacyFields({ isPrivate: false, allowedRoleIds: [] }, true)}
         <div class="modal-footer"><button type="button" class="btn btn-secondary" data-modal-close>${t('common.cancel')}</button>

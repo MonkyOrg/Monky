@@ -241,6 +241,10 @@ export class ServerManager {
     return (await this.lifecycle.getServer(port)?.disableAutoTls()) ?? null;
   }
 
+  /**
+   * Every server hosted on this computer, stopped ones included: what their bots expect, for an update, and what
+   * their databases already hold, for going back to an older version.
+   */
   public getUpdateInventory(signal?: AbortSignal): Promise<HostedUpdateServer[]> {
     return this.lifecycle.runExclusive(async () => {
       signal?.throwIfAborted();
@@ -263,7 +267,7 @@ export class ServerManager {
           ? live.getUpdateInventory()
           : await (await loadServerModule()).readStoredUpdateInventory(
             path.join(serverId === null ? base : serverDataDirFor(base, serverId), 'server.db'));
-        if (inventory.bots.length) servers.push({ serverId, ...inventory });
+        servers.push({ serverId, ...inventory });
       }
       signal?.throwIfAborted();
       return servers;

@@ -9,7 +9,7 @@ const ts = require('typescript');
 const shared = require('@monky/shared');
 const { randomUUID } = require('node:crypto');
 
-const root = path.resolve(__dirname, '..', 'src', 'renderer', 'core', 'webrtc');
+const root = path.resolve(__dirname, '..', '..', '..', 'packages', 'client-core', 'src', 'voice', 'screen');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => {
   let resolve, reject;
@@ -25,9 +25,9 @@ const answer = ['v=0', 'm=video 9 UDP/TLS/RTP/SAVPF 98', 'a=rtpmap:98 H264/90000
 
 function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = true, capabilityGate, transportGate,
   sourceVideo = video, sourceCodec, availableCodecs = codecs, negotiatedAv1Level = 5, quality = 'source',
-  answerSdp, consumeError, routerCodecs, deviceCodecs, consumedVideoCodec } = {}) {
+  answerSdp, consumeError, routerCodecs, deviceCodecs, consumedVideoCodec, peerCloses = 'now', mainUnderBaseline } = {}) {
   const sent = [], rpc = [], peers = [], transports = [], tracks = [], admitted = [], states = [], errors = [], probes = [], modes = [];
-  const loads = [];
+  const loads = [], loadOrders = [];
   const availableProducers = new Map();
   let closeFailures = 0;
   class Track {
@@ -49,7 +49,18 @@ function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = tru
     async addIceCandidate(value) { (this.ice ??= []).push(value); }
     getReceivers() { return this.receivers; }
     getStats() { return Promise.resolve(new Map()); }
-    close() { this.signalingState = 'closed'; this.connectionState = 'closed'; }
+    listeners = new Set();
+    addEventListener(type, listener) { if (type === 'signalingstatechange') this.listeners.add(listener); }
+    removeEventListener(type, listener) { if (type === 'signalingstatechange') this.listeners.delete(listener); }
+    // A browser closes at once (`now`); react-native-webrtc reports it from its native side (`later`).
+    close() {
+      if (peerCloses === 'now') this.closed();
+      else if (peerCloses === 'later') setImmediate(() => this.closed());
+    }
+    closed() {
+      this.signalingState = 'closed'; this.connectionState = 'closed';
+      for (const listener of [...this.listeners]) listener();
+    }
     track(kind, id, mid, streamIds) {
       const track = new Track(kind, id), receiver = { track };
       this.receivers.push(receiver);
@@ -91,24 +102,25 @@ function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = tru
     rtpCapabilities = { codecs: deviceCodecs ?? [{ mimeType: 'video/H264', kind: 'video', clockRate: 90000,
       parameters: { 'profile-level-id': '4d001f', 'packetization-mode': 1 } },
     { mimeType: 'video/AV1', kind: 'video', clockRate: 90000, parameters: { profile: 0, 'level-idx': negotiatedAv1Level } }] };
-    async load({ routerRtpCapabilities }) { loads.push(routerRtpCapabilities); }
+    async load({ routerRtpCapabilities, preferLocalCodecsOrder }) { loads.push(routerRtpCapabilities); loadOrders.push(preferLocalCodecsOrder); }
     createRecvTransport(options) { return new Transport(options); }
   }
   const context = vm.createContext({
     console, crypto, DOMException, TextEncoder, setTimeout, clearTimeout, structuredClone,
     RTCPeerConnection: Peer, RTCRtpReceiver: { getCapabilities: () => ({ codecs: availableCodecs }) },
-    navigator: { mediaCapabilities: { decodingInfo: async config => {
-      probes.push(config);
-      if (capabilityGate) await capabilityGate.promise;
-      return { supported };
-    } } },
   });
+  // The platform's decoder, as the browser's decodingInfo or the phone's codec list answers it.
+  const decodes = async config => {
+    probes.push(config);
+    if (capabilityGate) await capabilityGate.promise;
+    return supported;
+  };
   const modules = new Map();
   const load = name => {
     if (name === '@monky/shared') return shared;
     if (name === 'mediasoup-client') return { Device };
     if (modules.has(name)) return modules.get(name);
-    assert.match(name, /^(?:\.\/(?:BrowserScreenP2p|BrowserScreenSfu|BrowserScreenSubscription|browserScreenCodecs)|\.\.\/\.\.\/platform\/web\/webScreen\/screenSdp)$/);
+    assert.match(name, /^\.\/(?:BrowserScreenP2p|BrowserScreenSfu|BrowserScreenSubscription|browserScreenCodecs|screenSdp)$/);
     const filename = path.resolve(root, name + '.ts');
     const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
@@ -125,7 +137,7 @@ function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = tru
     iceServers: [{ urls: ['stun:example.invalid'] }] };
   const publisherSessionId = 'm-publisher';
   const sub = new (load('./BrowserScreenSubscription').BrowserScreenSubscription)({
-    call, publisherSessionId, source, quality, muted: false,
+    call, publisherSessionId, source, quality, muted: false, decodes, mainUnderBaseline,
     send: async signal => { sent.push(shared.nativeScreenSignalSchema.parse(signal)); },
     rpc: async (method, payload) => {
       rpc.push({ method, payload });
@@ -188,7 +200,7 @@ function fixture(t, { mode = 'p2p', leader = true, audio = true, supported = tru
     await sub.receive(control({ type: 'offer', turn: number, sdp }));
     await sub.receive(control({ type: leader ? 'turn-applied' : 'turn-done', turn: number }));
   }
-  return { sub, source, call, sent, rpc, peers, transports, tracks, admitted, states, errors, probes, modes, loads,
+  return { sub, source, call, sent, rpc, peers, transports, tracks, admitted, states, errors, probes, modes, loads, loadOrders,
     signal, control, accepted, publication, producer, turn, load,
     closeFailures: count => { closeFailures = count; },
     open: async () => { await sub.start(); await sub.receive(accepted); } };
@@ -436,6 +448,35 @@ test('Stop closes the real browser boundary immediately and drains an outstandin
   assert.equal(f.sent.some(value => value.action === 'control' && value.control.type === 'answer'), false);
 });
 
+test('a connection that reports its closing a moment later, as react-native-webrtc does, retires cleanly', async t => {
+  const f = fixture(t, { peerCloses: 'later' });
+  await f.open();
+  await f.turn();
+  await f.sub.close(true);
+  assert.equal(f.peers[0].signalingState, 'closed');
+  assert.equal(f.peers[0].listeners.size, 0);
+  assert.equal(f.sent.filter(value => value.action === 'stop').length, 1);
+});
+
+test('a connection that never reports its closing fails the retirement at the bound, and a later one retries', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(t, { peerCloses: 'never' });
+  await f.open();
+  await f.turn();
+  let failure = null;
+  const closing = f.sub.close(true);
+  closing.catch(error => { failure = error; });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.equal(failure, null, 'the connection gets its bound to report the closing');
+  t.mock.timers.tick(f.load('./BrowserScreenP2p').BrowserScreenP2p.CLOSE_TIMEOUT_MS);
+  await assert.rejects(closing, error => error.message === 'Browser screen retirement failed.'
+    && error.errors.some(reason => /retained its connection/.test(reason.message)));
+  assert.equal(f.peers[0].listeners.size, 0);
+  f.peers[0].closed();
+  await f.sub.close(false);
+  assert.equal(f.sent.filter(value => value.action === 'stop').length, 1);
+});
+
 test('SFU consumes only the requested source/profile and pairs audio with its exact video pipeline', async t => {
   const f = fixture(t, { mode: 'sfu' });
   const unrelatedAudio = f.producer('audio', 'c5a5f9f7-c7f1-461a-bb97-534f062ec94a');
@@ -679,6 +720,69 @@ test('sfu: Safari consumes an H.264 Main screen through its Constrained High rec
   assert.equal(f.transports[0].consumers[0].rtpParameters.codecs[0].parameters['profile-level-id'], '640c3c');
   assert.deepEqual(f.states, []);
   assert.deepEqual(f.errors, []);
+});
+
+/**
+ * What the phone's WebRTC (react-native-webrtc) receives on every Android phone whose H.264 decoder is not named
+ * `OMX.qcom.`/`OMX.Exynos.`: H.264 only as Constrained Baseline 3.1, beside VP8, VP9 and AV1.
+ */
+const PHONE_CODECS = [
+  { mimeType: 'video/H264', clockRate: 90000, sdpFmtpLine: 'level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f' },
+  { mimeType: 'video/rtx', clockRate: 90000, sdpFmtpLine: 'apt=96' },
+  { mimeType: 'video/VP8', clockRate: 90000 },
+  { mimeType: 'video/AV1', clockRate: 90000, sdpFmtpLine: 'profile=0' },
+];
+
+test('p2p: the phone answers an H.264 Main screen through its Constrained Baseline receiver, telling the publisher Main', async t => {
+  const f = fixture(t, { availableCodecs: PHONE_CODECS, mainUnderBaseline: true,
+    answerSdp: answer.replace('profile-level-id=4d001f', 'profile-level-id=42e01f') });
+  await f.open();
+  assert.match(f.probes[0].video.contentType, /profile-level-id=42e033;packetization-mode=1/, 'probed as what it negotiates');
+  const offer = ['v=0', 'm=video 9 UDP/TLS/RTP/SAVPF 98', 'a=rtpmap:98 H264/90000',
+    'a=fmtp:98 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d0033',
+    'm=audio 9 UDP/TLS/RTP/SAVPF 111', 'a=rtpmap:111 opus/48000/2', 'a=fmtp:111 minptime=10;useinbandfec=1', ''].join('\r\n');
+  await f.turn(1, offer);
+  assert.match(f.peers[0].remoteDescription.sdp, /a=fmtp:98 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e033\r\n/);
+  const sentAnswer = f.sent.find(signal => signal.action === 'control' && signal.control.type === 'answer');
+  assert.ok(sentAnswer);
+  assert.match(sentAnswer.control.sdp,
+    /a=fmtp:98 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=4d001f;max-recv-level=0033\r\n/,
+    'the publisher reads Main, extended to the level the screen needs');
+  assert.deepEqual(f.states, []);
+  assert.deepEqual(f.errors, []);
+});
+
+test('sfu: the phone consumes an H.264 Main screen through its Constrained Baseline receiver', async t => {
+  const h264 = (preferredPayloadType, profileLevelId) => ({ mimeType: 'video/H264', kind: 'video', clockRate: 90000,
+    preferredPayloadType, parameters: { 'level-asymmetry-allowed': 1, 'packetization-mode': 1, 'profile-level-id': profileLevelId } });
+  const f = fixture(t, { mode: 'sfu', availableCodecs: PHONE_CODECS, mainUnderBaseline: true,
+    routerCodecs: [h264(102, '42e01f'), h264(103, '4d003c')],
+    // Matched in the router's order, the one H.264 receiver took both router codecs, at its own level (mediasoup-client).
+    deviceCodecs: [h264(102, '42e01f'), h264(103, '42e01f')],
+    consumedVideoCodec: { mimeType: 'video/H264', payloadType: 103, clockRate: 90000,
+      parameters: { 'level-asymmetry-allowed': 1, 'packetization-mode': 1, 'profile-level-id': '4d003c' } } });
+  f.producer('video');
+  await f.open();
+  assert.deepEqual(f.loads[0].codecs.map(codec => codec.parameters['profile-level-id']), ['42e01f', '42e03c']);
+  assert.deepEqual(f.loadOrders, [false], 'One local codec cannot take two router codecs in the device\'s order.');
+  const consume = f.rpc.find(call => call.method === shared.MessageType.SFU_CONSUME);
+  assert.deepEqual(JSON.parse(JSON.stringify(consume.payload.rtpCapabilities.codecs.map(codec => codec.parameters))),
+    [{ 'level-asymmetry-allowed': 1, 'packetization-mode': 1, 'profile-level-id': '42e01f' },
+      { 'level-asymmetry-allowed': 1, 'packetization-mode': 1, 'profile-level-id': '4d001f', 'max-recv-level': '0033' }],
+    'the server consumes Main for this phone, at the level the screen needs');
+  assert.equal(f.transports[0].consumers[0].rtpParameters.codecs[0].parameters['profile-level-id'], '42e03c');
+  assert.deepEqual(f.states, []);
+  assert.deepEqual(f.errors, []);
+});
+
+test('without its platform saying so, a Constrained Baseline receiver is not given Main (Firefox)', async t => {
+  const h264 = (preferredPayloadType, profileLevelId) => ({ mimeType: 'video/H264', kind: 'video', clockRate: 90000,
+    preferredPayloadType, parameters: { 'level-asymmetry-allowed': 1, 'packetization-mode': 1, 'profile-level-id': profileLevelId } });
+  const f = fixture(t, { mode: 'sfu', availableCodecs: PHONE_CODECS, routerCodecs: [h264(102, '42e01f'), h264(103, '4d003c')] });
+  f.producer('video');
+  await f.open();
+  assert.deepEqual(f.loads[0].codecs.map(codec => codec.parameters['profile-level-id']), ['42e01f', '4d003c']);
+  assert.deepEqual(f.loadOrders, [true]);
 });
 
 for (const [label, receive, reason] of [

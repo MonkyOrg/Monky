@@ -70,11 +70,13 @@ activity does not work on macOS. Only the game's name, icon and start time
 leave your computer; the program list, the store and the executable paths stay
 on it.
 
-- **Show the game I am playing** (off by default): people in your servers see
+- **Show the game I am playing** (on by default): people in your servers see
   the game when they click you and in the voice channel list.
 - **Suggest sharing my game** (on by default): in a voice channel, shows a
   shortcut above your controls to stream the game. Works even without showing
   the game to others.
+- Both options can be turned off separately. Saved choices are kept when
+  updating Monky.
 - **Added games**: with the game open, click **Add game**, choose its program
   in the list of open windows and give it a name. Others see the name while the
   program is open. The list stays on this computer only.
@@ -574,6 +576,13 @@ The ceiling applies after mixing soundboard clips, including local library
 previews, and after your selected volume: simultaneous sounds also respect
 the limit. Voice, music and what other participants hear do not change.
 
+In the Android and iPhone app, the same limiter is on the **Soundboard** screen,
+under **Soundboard settings**, with the same ceiling, scale and meter. The phone
+does not play sounds through an audio graph, so each sound goes through the
+ceiling before it starts: a new ceiling applies from the next sound, and
+simultaneous sounds are limited one by one. On iPhone, OGG and WebM sounds play
+without the limit, as the system does not decode them.
+
 The decision considers frequency-weighted audio energy over time, rather
 than just the highest peak. Separate protection prevents excessive digital
 peaks. Processing looks ahead by approximately 100 ms to reduce loud sounds
@@ -699,8 +708,8 @@ guarantee that sustained rate on every Mac.
 | Profile | Audio | Camera | Screen | When to use |
 |---|---|---|---|---|
 | Light | 24 kbps | 360p | 360p / 30 FPS | Slow or unstable internet |
-| Standard | 32 kbps | 480p | 720p / 30 FPS | General use (recommended) |
-| Sharp | 48 kbps | 720p | 1080p / 30 FPS | Text, code and documents |
+| Balanced | 32 kbps | 480p | 720p / 30 FPS | More limited connections |
+| Sharp | 48 kbps | 720p | 1080p / 30 FPS | General use, text, code and documents (default and recommended) |
 | Smooth | 64 kbps | 1080p | 1080p / 60 FPS | Games and video |
 | Ultra | 64 kbps | 1080p | 1440p / 60 FPS | 1440p monitors |
 | Cinema | 64 kbps | 1080p | 4K / 60 FPS | Fast internet and a strong GPU |
@@ -709,7 +718,9 @@ guarantee that sustained rate on every Mac.
 No profile goes below 30 FPS, and the camera always uses 30 FPS. If the
 encoder rejects a profile (for example AMD hardware H.264 at 4K/120), Monky
 lowers the FPS, says so and saves the result as Custom. Older Gaming or old
-Ultra (1080p at 60 FPS) settings move to Smooth, the same step.
+Ultra (1080p at 60 FPS) settings move to Smooth, the same step. Anyone on the
+old Standard (720p), the starting profile until then, moves to Sharp once;
+choosing Balanced afterwards sticks.
 
 These are configuration targets, not guaranteed observed FPS or bitrate.
 Devices, codecs, networks, participant count and content affect the result.
@@ -758,16 +769,27 @@ capture the same sound twice. On Windows, an application's sound includes the
 programs it started, so the same applies to related applications, like a
 launcher and the game it opened. A whole screen's sound is the entire computer's
 and includes every application's: while a screen shares sound, no other share
-can carry sound. In these cases the share does not start; a notice explains why
-and highlights the audio switch, which must be turned off to continue. On
-macOS, any share's sound is the entire computer's, so only one share at a time
-carries sound.
+can carry sound. The picker then opens with the audio switch off, so a new
+source is added silent; if you turn it on anyway, the share does not start, and
+a notice explains why and highlights the audio switch. On macOS, any share's
+sound is the entire computer's, so only one share at a time carries sound.
 
 On Windows, if applications already share sound and you share a screen with
 sound, through **Add screen** or **Switch Source**, Monky asks which sound to
 use. **Use screen sound** moves the sound to the screen, and the windows keep
 broadcasting without sound. **Keep app sound**, or closing the question, shares
 the screen without sound.
+
+When you stop the whole screen that carries the sound while other shares stay
+on air, the sound can move on. If another screen is shared, the oldest one
+takes it: Monky asks first, and **Don't ask again** keeps your answer. If only
+applications are left, a list shows them so you can mark which ones carry
+their own sound (on macOS, a single one). Stopping an application never moves
+its sound. Choose **Ask**, **Always pass** or **Never pass** in **Settings →
+Quality & sharing → When the screen carrying the sound stops**; with **Always
+pass**, the list of applications still shows when no screen is left. On the
+stage, the screen or application carrying the sound shows **With audio** beside
+its name, for you and for whoever watches.
 
 Choosing the Game Capture card does not start capture or test the application:
 you must confirm with **Share**, **Switch Source** or **Add screen**. Only
@@ -865,7 +887,8 @@ to call is told you turned the calls off. The choice applies per device.
 
 Right-click a server in the sidebar to **Mute server** or, under **Server
 notifications**, choose between following the general setting, all messages,
-mentions only or muted. The choice applies only to that server, is saved on
+mentions only or muted. The same choice is in the server-name menu above the
+channels, under **Server notifications**, for every member. The choice applies only to that server, is saved on
 this device, and each channel can still override it from its own menu. Muted
 servers show a crossed-out bell; mentions are still highlighted in red.
 

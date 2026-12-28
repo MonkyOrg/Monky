@@ -2,7 +2,7 @@ import { selectNoiseSuppression } from '../../core/AudioDeviceService';
 import { appEvents } from '../../core/EventBus';
 import { settingsStore } from '../../stores/settingsStore';
 import { t, type TranslationKey } from '../../i18n';
-import { NOISE_SUPPRESSION_MODES, isNoiseSuppressionMode, type NoiseSuppressionMode } from '../../utils/audioPreferences';
+import { NOISE_SUPPRESSION_MODES, isNoiseSuppressionMode, type NoiseSuppressionMode } from '@monky/client-core';
 import { escapeHtml } from '../../utils/html';
 import { createTypeahead, focusItem, nextIndex } from '../../utils/rovingFocus';
 import { reportError } from '../../utils/feedback';

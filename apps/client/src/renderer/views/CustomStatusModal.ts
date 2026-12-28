@@ -1,4 +1,5 @@
-import { customStatusSchema, LIMITS, type CustomStatus } from '@monky/shared';
+import { LIMITS, type CustomStatus } from '@monky/shared';
+import { publishableCustomStatus } from '@monky/client-core';
 import { t } from '../i18n';
 import { sessionManager } from '../core/SessionManager';
 import { settingsStore } from '../stores/settingsStore';
@@ -159,9 +160,7 @@ export class CustomStatusEditor {
 
   /** The draft as it would be published, or null while it has nothing to show. */
   private parsed(): CustomStatus | null {
-    const result = customStatusSchema.safeParse(this.draft);
-    if (!result.success) return null;
-    return result.data.text || result.data.emoji || result.data.tag ? result.data : null;
+    return publishableCustomStatus(this.draft);
   }
 
   private save(): void {

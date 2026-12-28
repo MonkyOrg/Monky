@@ -1,6 +1,6 @@
 import { LIMITS, type BotFormValues, type UserSummary } from '@monky/shared';
 import { escapeHtml } from '../utils/html';
-import { type BotInputField } from '../utils/botInputs';
+import { type BotInputField } from '@monky/client-core';
 import { t } from '../i18n';
 import { choicesHaveAudio, renderAudioPreviewVolume, renderSelectionChoiceList } from '../utils/selectionChoices';
 import type { NetworkClient } from '../core/NetworkClient';
@@ -155,7 +155,7 @@ export function renderBotField(field: BotInputField, values: BotFormValues, cont
           aria-label="${escapeHtml(field.label)} ${index + 1}" ${disabled}>
         <button type="button" class="btn bot-field-icon" data-field-action="remove" data-list-index="${index}"
           aria-label="${escapeHtml(t('botChat.removeItem', { index: index + 1 }))}"
-          ${context.disabled || rows.length <= min ? 'disabled' : ''}><span class="material-symbols-outlined md-18">remove</span></button>
+          ${context.disabled || rows.length <= min ? 'disabled' : ''}><span class="material-symbols-outlined md-18" aria-hidden="true">remove</span></button>
       </div>`).join('')}
       <button type="button" class="btn btn-secondary bot-add-item" data-field-action="add"
         ${context.disabled || rows.length >= max ? 'disabled' : ''}>${t('botChat.addItem')}</button>

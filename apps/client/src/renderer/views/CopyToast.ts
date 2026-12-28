@@ -10,17 +10,17 @@ export interface ToastAction {
   run(): void;
 }
 
-type ToastIcon = 'check_circle' | 'info' | 'error' | 'notifications_active' | 'mic_off' | 'headset_off';
+type ToastIcon = 'check_circle' | 'info' | 'warning' | 'error' | 'notifications_active' | 'mic_off' | 'headset_off';
 
 /**
- * Transient feedback shares one slot; never stack toasts. Every toast can be closed before it expires,
+ * Feedback shares one slot; never stack toasts. Every toast can be closed before it expires,
  * since it may cover what the user wants to click; the rest of it still lets clicks through.
  */
 function showToast(
   message: string,
   icon: ToastIcon,
-  durationMs: number,
-  variant: 'default' | 'danger' | 'attention' = 'default',
+  durationMs: number | null,
+  variant: 'default' | 'warning' | 'danger' | 'attention' = 'default',
   notice?: { title: string; action?: ToastAction; actions?: readonly ToastAction[] },
 ): () => void {
   const actions = notice?.actions ?? (notice?.action ? [notice.action] : []);
@@ -57,7 +57,7 @@ function showToast(
   const clear = (): void => {
     if (closed) return;
     closed = true;
-    window.clearTimeout(timeout);
+    if (timeout !== undefined) window.clearTimeout(timeout);
     if (toast.contains(document.activeElement) && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     removeWithMotion(toast, 'notice');
     if (clearActiveToast === clear) clearActiveToast = null;
@@ -69,7 +69,7 @@ function showToast(
       actions[Number(button.dataset.toastAction)]?.run();
     });
   });
-  const timeout = window.setTimeout(clear, durationMs);
+  const timeout = durationMs === null ? undefined : window.setTimeout(clear, durationMs);
   clearActiveToast = clear;
   return clear;
 }
@@ -78,8 +78,13 @@ export function showCopyToast(message: string): () => void {
   return showToast(message, 'check_circle', 1600);
 }
 
-export function showInfoToast(message: string, durationMs = 3200): () => void {
+/** A null duration disables automatic dismissal; another toast can still replace this one. */
+export function showInfoToast(message: string, durationMs: number | null = 3200): () => void {
   return showToast(message, 'info', durationMs);
+}
+
+export function showWarningToast(message: string, durationMs: number | null = 5000): () => void {
+  return showToast(message, 'warning', durationMs, 'warning');
 }
 
 export function showSuccessToast(message: string, durationMs = 3200): () => void {

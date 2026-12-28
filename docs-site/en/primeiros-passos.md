@@ -11,7 +11,7 @@ your own server directly in Monky.
 ## 1. Create or import your identity
 
 On first launch, choose **Create new identity**. If you already use Monky on
-another computer and want to keep the same account on your servers, choose
+another computer or phone and want to keep the same account on your servers, choose
 **Import existing identity** and choose the identity file exported on that
 device. Your profile and whatever else the file holds come back with it.
 

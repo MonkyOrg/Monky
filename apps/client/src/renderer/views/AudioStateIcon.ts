@@ -22,7 +22,7 @@ export function updateAudioStateIcon(container: HTMLElement, icon: AudioIcon, bl
   if (badge) badge.hidden = !blocked;
 }
 
-export function renderAudioMuteIndicators(state: {
+type AudioMuteState = {
   /** The participant's room: in the AFK room the server mute is labelled as such. */
   channelId?: string;
   isMuted: boolean;
@@ -32,7 +32,16 @@ export function renderAudioMuteIndicators(state: {
   permissionMuted?: boolean;
   receivesVoice?: boolean;
   botVoicePermissions?: VoiceParticipantState['botVoicePermissions'];
-}, { size = 14, showMicrophone = true }: { size?: IconSize; showMicrophone?: boolean } = {}): string {
+};
+
+interface AudioMuteStatus {
+  mic: { label: string; blocked: boolean } | null;
+  audio: { label: string; blocked: boolean } | null;
+  listening: boolean;
+}
+
+/** What someone's microphone and audio are going through, and how each is told. */
+function audioMuteStatus(state: AudioMuteState, showMicrophone: boolean): AudioMuteStatus {
   const permissions = state.botVoicePermissions;
   const publishDenied = permissions?.publishRequested === true && !permissions.publish;
   const receiveDenied = permissions?.receiveRequested === true && !permissions.receive;
@@ -46,9 +55,26 @@ export function renderAudioMuteIndicators(state: {
     : state.serverMuted ? t('permissions.serverMuted') : t('main.micMuted');
   const audioLabel = receiveDenied ? t('botVoice.receiveDenied')
     : t(state.serverDeafened ? 'permissions.serverDeafened' : 'main.audioMuted');
-  return (showMicrophone && micMuted ? renderAudioStateIcon(micBlocked ? 'mic' : 'mic_off', micBlocked, size, micLabel) : '')
-    + (audioMuted ? renderAudioStateIcon(audioBlocked ? 'headphones' : 'headset_off', audioBlocked, size, audioLabel) : '')
-    + (permissions?.receive === true && isReceivingBotVoice(state)
+  return {
+    mic: showMicrophone && micMuted ? { label: micLabel, blocked: micBlocked } : null,
+    audio: audioMuted ? { label: audioLabel, blocked: audioBlocked } : null,
+    listening: permissions?.receive === true && isReceivingBotVoice(state),
+  };
+}
+
+/** The same states the icons show, as words: part of the name a screen reader gives a person's row. */
+export function audioMuteLabels(state: AudioMuteState, { showMicrophone = true }: { showMicrophone?: boolean } = {}): string[] {
+  const status = audioMuteStatus(state, showMicrophone);
+  return [status.mic?.label, status.audio?.label, status.listening ? t('botVoice.listening') : undefined]
+    .filter((label): label is string => !!label);
+}
+
+export function renderAudioMuteIndicators(state: AudioMuteState,
+  { size = 14, showMicrophone = true }: { size?: IconSize; showMicrophone?: boolean } = {}): string {
+  const { mic, audio, listening } = audioMuteStatus(state, showMicrophone);
+  return (mic ? renderAudioStateIcon(mic.blocked ? 'mic' : 'mic_off', mic.blocked, size, mic.label) : '')
+    + (audio ? renderAudioStateIcon(audio.blocked ? 'headphones' : 'headset_off', audio.blocked, size, audio.label) : '')
+    + (listening
       ? `<span class="bot-voice-listening" role="status" title="${escapeHtml(t('botVoice.listeningDescription'))}"><span class="material-symbols-outlined md-${size}" aria-hidden="true">hearing</span><span>${escapeHtml(t('botVoice.listening'))}</span></span>`
       : '');
 }

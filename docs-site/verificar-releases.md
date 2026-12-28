@@ -83,6 +83,12 @@ sha256sum --check --ignore-missing checksums-sha256.txt
 O arquivo que você pretende usar precisa aparecer com **`OK`**. Nenhum arquivo
 verificado ou qualquer divergência significa que a checagem não foi concluída.
 
+### Android e iPhone
+
+Confira o `.apk` ou o `.ipa` no computador, antes de passá-lo para o celular,
+com o comando do seu sistema acima. No PowerShell, por exemplo, use
+`$arquivo = 'Monky-22.1.0-android.apk'`.
+
 ::: warning Se alguma etapa falhar
 Não instale o arquivo. Confira versão, nome e origem, baixe novamente e
 investigue a falha. Um hash igual a uma lista **não autenticada** só comprova

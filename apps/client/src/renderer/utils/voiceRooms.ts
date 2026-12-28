@@ -1,36 +1,8 @@
-import { LIMITS, type ChannelSummary, type ServerDetails } from '@monky/shared';
 import { t } from '../i18n';
 import { escapeHtml } from './html';
 
-/**
- * The AFK voice room of a server that negotiated `afk-channel`. Its id is
- * known even when the room itself is not listed for this member, because idle
- * members are moved there whether or not they could find it themselves.
- */
-export function afkChannelIdOf(details: ServerDetails | null | undefined): string | null {
-  return details?.protocol?.features.includes('afk-channel') ? details.afkChannelId ?? null : null;
-}
-
-/** The user limit shown next to a voice room, or null when it has none or the server predates it. */
-export function voiceUserLimitOf(details: ServerDetails | null | undefined, channel: ChannelSummary): number | null {
-  if (!details?.protocol?.features.includes('voice-user-limit') || channel.type !== 'VOICE') return null;
-  if (channel.id === afkChannelIdOf(details)) return null;
-  const limit = channel.maxParticipants ?? LIMITS.VOICE_USER_LIMIT_NONE;
-  return limit > LIMITS.VOICE_USER_LIMIT_NONE ? limit : null;
-}
-
-/**
- * Reads the user limit typed in the channel settings: blank means no limit
- * (0), a whole number from 1 to LIMITS.VOICE_USER_LIMIT_MAX is a limit, and
- * anything else is null so the form can refuse it.
- */
-export function parseVoiceUserLimitInput(raw: string): number | null {
-  const value = raw.trim();
-  if (value === '') return LIMITS.VOICE_USER_LIMIT_NONE;
-  if (!/^\d+$/.test(value)) return null;
-  const limit = Number(value);
-  return limit >= 1 && limit <= LIMITS.VOICE_USER_LIMIT_MAX ? limit : null;
-}
+// The AFK room and the voice user limit follow the same rules on every Monky client.
+export { afkChannelIdOf, parseVoiceUserLimitInput, voiceUserLimitOf } from '@monky/client-core';
 
 /**
  * The "00 | 06" badge beside a limited voice room. Above the limit, the count

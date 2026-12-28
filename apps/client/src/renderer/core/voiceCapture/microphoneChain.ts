@@ -4,7 +4,7 @@ import type { VoiceCaptureRequest, VoiceCaptureResponse } from './voiceCapturePr
 import {
   createNoiseSuppressor, destroyNoiseSuppressor, loadNoiseSuppressorAssets, type NoiseSuppressorNode,
 } from '../NoiseSuppression';
-import type { NoiseSuppressionMode, WorkletNoiseSuppressionMode } from '../../utils/audioPreferences';
+import type { NoiseSuppressionMode, WorkletNoiseSuppressionMode } from '@monky/client-core';
 import { loadSpeechAssets } from '../../audio/speechAssets';
 import { SmartVoiceGate } from '../../audio/SmartVoiceGate';
 

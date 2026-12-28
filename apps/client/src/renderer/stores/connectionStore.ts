@@ -2,6 +2,7 @@ import type { ConnectionStatus } from '../core/NetworkClient';
 import { appEvents } from '../core/EventBus';
 import { clientLog } from '../core/ClientLogService';
 import { LIMITS, VoiceMode, parseTrustedProxies, serverPublicKeySchema, type ClientLogOwner, type ServerKeyExpectation } from '@monky/shared';
+import { ServerKeyPins } from '@monky/client-core';
 import { favoritesStore } from './favoritesStore';
 import { settingsStore } from './settingsStore';
 import { isLoopbackHost, isSecureServer, sameServerAddress, serverAddressKey, setServerTransport, type ServerAddress } from '../utils/serverAddress';
@@ -87,10 +88,16 @@ export class ConnectionStore {
   public createdServers: CreatedServer[] = [];
   public savedNickname: string = '';
   /** Keys pinned at addresses signed in to but not saved yet, by address key. */
-  private readonly unsavedServerKeys = new Map<string, string>();
-  /** Keys brought by invitations being accepted, by address key. */
-  private readonly invitedServerKeys = new Map<string, string>();
-  private readonly ownerClaims = new Map<string, string>();
+  /** Server keys pinned per address (#821): on saved servers, or held until the server is saved. */
+  private readonly keyPins = new ServerKeyPins({
+    find: address => this.findSavedServer(address),
+    all: () => this.savedServers,
+    savePin: (server, serverKey) => {
+      server.serverKey = serverKey;
+      this.saveSavedServers();
+      appEvents.emit('connection.saved_servers_changed');
+    },
+  }, clientLog);
   public savedAvatarBase64: string = '';
 
   constructor() {
@@ -201,10 +208,10 @@ export class ConnectionStore {
       }
       this.savedServers[existingIdx] = server;
     } else {
-      server.serverKey = this.unsavedServerKeys.get(serverAddressKey(server));
+      server.serverKey = this.keyPins.takeUnsaved(server);
       this.savedServers.unshift(server);
     }
-    this.unsavedServerKeys.delete(serverAddressKey(server));
+    this.keyPins.takeUnsaved(server);
     // Sort by lastConnected descending
     this.savedServers.sort((a, b) => b.lastConnected - a.lastConnected);
     // Keep max 15
@@ -219,7 +226,7 @@ export class ConnectionStore {
     clientLog.info('STORE', `Removing saved server: ${host}:${port}`);
     this.savedServers = this.savedServers.filter((s) => !sameServerAddress(s, { host, port }));
     setServerTransport({ host, port }, false);
-    this.unsavedServerKeys.delete(serverAddressKey({ host, port }));
+    this.keyPins.takeUnsaved({ host, port });
     this.syncSavedServerFavorites();
     this.syncRailLayoutWithSavedServers();
     this.saveSavedServers();
@@ -261,31 +268,22 @@ export class ConnectionStore {
 
   /** What the app expects of the key of the server at this address (server-key-auth, #821). */
   public serverKeyExpectation(address: ServerAddress): ServerKeyExpectation {
-    const key = serverAddressKey(address);
-    return {
-      pinned: this.findSavedServer(address)?.serverKey ?? this.unsavedServerKeys.get(key),
-      invited: this.invitedServerKeys.get(key),
-    };
+    return this.keyPins.expectation(address);
   }
 
   /** Whether a saved server at another address pinned this key. */
   public isServerKeyPinnedElsewhere(serverKey: string, address: ServerAddress): boolean {
-    return this.savedServers.some((server) => server.serverKey === serverKey && !sameServerAddress(server, address))
-      || [...this.unsavedServerKeys].some(([key, pinned]) => pinned === serverKey && key !== serverAddressKey(address));
+    return this.keyPins.pinnedElsewhere(serverKey, address);
   }
 
   /**
    * Accepting an invitation that names the server's key: its sign-in at this
-   * address expects that key instead of a pinned one, until it ends. This is
+   * address expects that key instead of a pinned one, until it ends.
    * Remote pins are replaced only this way; a locally hosted instance can
    * also supply its key through the main process before a protected sign-in.
    */
   public expectInvitedServerKey(address: ServerAddress, serverKey: string): () => void {
-    const key = serverAddressKey(address);
-    this.invitedServerKeys.set(key, serverKey);
-    return () => {
-      if (this.invitedServerKeys.get(key) === serverKey) this.invitedServerKeys.delete(key);
-    };
+    return this.keyPins.expectInvited(address, serverKey);
   }
 
   /**
@@ -293,15 +291,11 @@ export class ConnectionStore {
    * address carries its one-time claim, until it ends. The claim is never saved.
    */
   public expectOwnerClaim(address: ServerAddress, ownerClaim: string): () => void {
-    const key = serverAddressKey(address);
-    this.ownerClaims.set(key, ownerClaim);
-    return () => {
-      if (this.ownerClaims.get(key) === ownerClaim) this.ownerClaims.delete(key);
-    };
+    return this.keyPins.expectOwnerClaim(address, ownerClaim);
   }
 
   public ownerClaimFor(address: ServerAddress): string | undefined {
-    return this.ownerClaims.get(serverAddressKey(address));
+    return this.keyPins.ownerClaimFor(address);
   }
 
   /**
@@ -309,18 +303,7 @@ export class ConnectionStore {
    * saved yet (an invitation being accepted) keeps it until it is saved.
    */
   public pinServerKey(address: ServerAddress, serverKey: string): void {
-    const key = serverAddressKey(address);
-    this.invitedServerKeys.delete(key);
-    const server = this.findSavedServer(address);
-    if (!server) {
-      this.unsavedServerKeys.set(key, serverKey);
-      return;
-    }
-    if (server.serverKey === serverKey) return;
-    clientLog.info('STORE', `Pinning the server key of ${server.host}:${server.port}`, { replaced: Boolean(server.serverKey) });
-    server.serverKey = serverKey;
-    this.saveSavedServers();
-    appEvents.emit('connection.saved_servers_changed');
+    this.keyPins.pin(address, serverKey);
   }
 
   /**
@@ -339,8 +322,7 @@ export class ConnectionStore {
       ...(source.iconUrl !== undefined ? { iconUrl: source.iconUrl } : {}),
       ...(source.serverId !== undefined ? { serverId: source.serverId } : {}),
     };
-    this.unsavedServerKeys.delete(serverAddressKey(address));
-    if (source.serverKey) this.unsavedServerKeys.set(serverAddressKey(address), source.serverKey);
+    this.keyPins.carry(address, source.serverKey);
     this.addSavedServer(added);
     return this.findSavedServer(address) ?? null;
   }
@@ -733,7 +715,7 @@ export class ConnectionStore {
    */
   private switchAccountStorage(guest: boolean, nickname?: string): void {
     for (const server of this.savedServers) setServerTransport(server, false);
-    this.unsavedServerKeys.clear();
+    this.keyPins.clearUnsaved();
     setGuestStorage(guest);
     this.guest = guest;
     if (guest && nickname) accountStorage.setItem('monky_nickname', nickname);

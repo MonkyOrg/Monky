@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clientLogExportName, clientLogHeader, newestLogBytes } from '../src/index.js';
+import { bundleClientLogFiles, clientLogExportName, clientLogHeader, newestLogBytes } from '../src/index.js';
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array): string => new TextDecoder('utf-8', { fatal: true }).decode(bytes);
@@ -61,4 +61,30 @@ test('clientLogHeader says whose logs these are, from which app, on one line eac
   assert.equal(forged.split('\n').length, 5, 'A nickname cannot add lines to the header.');
   assert.match(forged, /^Monky client logs\nUser: Eve User: Ana\nApp: v1 · x\n/);
   assert.match(clientLogHeader({ nickname: '', publicKey: '' }, { version: '1', system: 'x' }, now), /\nUser: \(unknown\)\n/);
+});
+
+test('bundleClientLogFiles keeps the header and the newest files, dropping the oldest first', () => {
+  const file = (name: string, text: string) => {
+    const bytes = encode(text);
+    return { name, size: bytes.length, tail: (length: number) => bytes.subarray(Math.max(0, bytes.length - length)) };
+  };
+  const files = [file('session-old.jsonl', '{"old":1}\n{"old":2}\n'), file('session-new.jsonl', '{"new":1}\n{"new":2}\n')];
+  const whole = bundleClientLogFiles('HEAD\n', files, 1024);
+  assert.ok(whole);
+  assert.equal(whole.truncated, false);
+  assert.equal(decode(whole.content), 'HEAD\n\n--- session-old.jsonl (0.0 KB) ---\n{"old":1}\n{"old":2}\n'
+    + '\n--- session-new.jsonl (0.0 KB) ---\n{"new":1}\n{"new":2}\n');
+
+  const newest = '\n--- session-new.jsonl (0.0 KB) ---\n{"new":1}\n{"new":2}\n';
+  const cut = bundleClientLogFiles('HEAD\n', files, encode('HEAD\n').length + encode(newest).length + 5);
+  assert.ok(cut);
+  assert.equal(cut.truncated, true);
+  assert.equal(decode(cut.content), `HEAD\n${newest}`, 'An older file whose section would hold no whole line is left out entirely.');
+
+  const partial = bundleClientLogFiles('HEAD\n', files, encode('HEAD\n').length + encode(newest).length - 5);
+  assert.ok(partial);
+  assert.equal(decode(partial.content), 'HEAD\n\n--- session-new.jsonl (0.0 KB) ---\n{"new":2}\n', 'The newest file loses its oldest lines.');
+  assert.ok(partial.content.length <= encode('HEAD\n').length + encode(newest).length - 5);
+
+  assert.equal(bundleClientLogFiles('HEAD\n', files, 3), null, 'Not even the header fits.');
 });

@@ -29,6 +29,9 @@ const number = (value: unknown, key: string): number | null => {
 const bits = (modifiers: readonly Modifier[], table: Partial<Record<Modifier, number>>): number =>
   modifiers.reduce((sum, modifier) => sum | (table[modifier] ?? 0), 0);
 
+/** DevTools' bit mask of the keys held with a pointer command. */
+export const modifierBits = (modifiers: readonly Modifier[]): number => bits(modifiers, MODIFIER_BITS);
+
 /**
  * Hands the pointer to the frames Discord embeds from other sites, such as its
  * hCaptcha check. Chromium renders each of those in a process of its own, and

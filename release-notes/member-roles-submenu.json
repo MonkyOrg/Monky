@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "No menu de um membro, o submenu Gerenciar cargos não some mais ao ser clicado ou tocado, continua aberto para marcar vários cargos e cada cargo responde ao toque no celular. Rolar uma lista longa de cargos também não fecha mais o menu.",
+  "en": "In a member's menu, the Manage roles submenu no longer disappears when clicked or tapped, stays open to tick several roles, and each role responds to touch on phones. Scrolling a long list of roles no longer closes the menu either."
+}

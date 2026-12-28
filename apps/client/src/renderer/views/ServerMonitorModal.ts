@@ -112,11 +112,11 @@ export class ServerMonitorModal {
         <div class="modal-footer server-monitor-footer">
           <span id="monitor-count" class="server-monitor-count"></span>
           <button type="button" id="btn-copy-logs" class="btn btn-secondary" disabled>
-            <span class="material-symbols-outlined md-16">content_copy</span>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">content_copy</span>
             ${t('serverMonitor.copy')}
           </button>
           <button type="button" id="btn-clear-logs" class="btn btn-secondary" disabled title="${t('serverMonitor.clearHint')}">
-            <span class="material-symbols-outlined md-16">delete_sweep</span>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">delete_sweep</span>
             ${t('serverMonitor.clearView')}
           </button>
         </div>
@@ -186,7 +186,7 @@ export class ServerMonitorModal {
         (card) => `
           <div class="server-monitor-stat"${card.hidden ? ' hidden' : ''}>
             <div class="server-monitor-stat-label">
-              <span class="material-symbols-outlined md-14">${card.icon}</span>
+              <span class="material-symbols-outlined md-14" aria-hidden="true">${card.icon}</span>
               ${card.label}
             </div>
             <div id="stat-${card.id}" class="server-monitor-stat-value">${this.loading ? '<span class="skeleton loading-skeleton-value" aria-hidden="true"></span>' : '—'}</div>

@@ -142,7 +142,7 @@ async function runInviteCardSmoke(language, fixture) {
   const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
   const flush = async () => { for (let index = 0; index < 20; index++) await Promise.resolve(); };
   const [{ setLanguage, t }, cards, { renderMarkdown }, { linkPreviewService }] = await Promise.all([
-    import('/i18n/index.ts'), import('/views/ServerInviteCard.ts'), import('/utils/markdown.ts'),
+    import('/i18n/index.ts'), import('/views/ServerInviteCard.ts'), import('/@id/@monky/client-core'),
     import('/core/LinkPreviewService.ts'),
   ]);
   setLanguage(language);

@@ -1,11 +1,11 @@
 import type { DmFailure, DmPeerView } from '@monky/shared';
+import { dmFailureMessage } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { t } from '../../i18n';
 import { dmStore } from '../../stores/dmStore';
 import type { ContextMenuEntry } from '../ContextMenu';
 import { showErrorToast, showInfoToast } from '../CopyToast';
 import { showConfirm } from '../Dialog';
-import { dmFailureMessage } from './dmErrors';
 
 type PeerSummary = Pick<DmPeerView, 'publicKey' | 'nickname' | 'relation' | 'blocked'>;
 

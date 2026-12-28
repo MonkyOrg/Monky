@@ -1,16 +1,17 @@
 import { cancelSurfaceMotion, motionDuration, reducedMotion } from './surfaceMotion';
 import { cancelVisibilityMotion } from './surfaceVisibility';
+import { onReducedMotionChange } from './motionPreference';
 
 /** Step changes still moving, by the element whose content they replace: a modal's root or a wizard's viewport. */
 const steps = new Map<HTMLElement, () => void>();
-let preference: MediaQueryList | undefined;
+let watchingPreference = false;
 
 /** Turning on reduced motion lands every step change still moving. */
 function settleOnReducedMotion(): void {
-  if (preference) return;
-  preference = matchMedia('(prefers-reduced-motion: reduce)');
-  preference.addEventListener('change', () => {
-    if (preference?.matches) for (const finish of [...steps.values()]) finish();
+  if (watchingPreference) return;
+  watchingPreference = true;
+  onReducedMotionChange(reduced => {
+    if (reduced) for (const finish of [...steps.values()]) finish();
   });
 }
 

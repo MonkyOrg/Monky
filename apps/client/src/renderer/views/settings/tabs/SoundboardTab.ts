@@ -60,7 +60,7 @@ export class SoundboardTab {
         <div style="display: flex; gap: 8px; align-items: center;">
           <input id="input-soundboard-path" type="text" readonly value="${escapeHtml(mediaFolderLabel(settingsStore.soundboardFolderPath || ''))}" placeholder="${t('settings.noFolderPlaceholder')}" style="flex: 1; font-size: 12px; cursor: pointer;">
           <button type="button" id="btn-select-soundboard-folder" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; white-space: nowrap;">
-            <span class="material-symbols-outlined md-14" style="margin-right: 4px;">${this.folderSource().icon}</span>
+            <span class="material-symbols-outlined md-14" style="margin-right: 4px;" aria-hidden="true">${this.folderSource().icon}</span>
             ${this.folderSource().label}
           </button>
         </div>
@@ -75,10 +75,10 @@ export class SoundboardTab {
 
       <div data-settings-section="soundboard-volume" data-settings-label="${escapeHtml(t('settings.soundboardVolume'))}" class="form-group" style="margin-bottom: 12px;">
         <label style="display: flex; align-items: center; justify-content: space-between;">
-          <span>${t('settings.soundboardVolume')}</span>
+          <span id="soundboard-vol-label">${t('settings.soundboardVolume')}</span>
           <span id="soundboard-vol-val" style="font-family: var(--font-mono); font-size: 12px;">${settingsStore.soundboardVolume}%</span>
         </label>
-        <input id="slider-soundboard-vol" class="sb-slider" type="range" min="0" max="100" value="${settingsStore.soundboardVolume}" style="--slider-progress: ${settingsStore.soundboardVolume}%; width: 100%;">
+        <input id="slider-soundboard-vol" aria-labelledby="soundboard-vol-label" class="sb-slider" type="range" min="0" max="100" value="${settingsStore.soundboardVolume}" style="--slider-progress: ${settingsStore.soundboardVolume}%; width: 100%;">
         <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
           ${t('settings.soundboardVolumeDesc')}
         </div>
@@ -88,7 +88,7 @@ export class SoundboardTab {
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
           <div>
             <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-soundboard-mute">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">volume_off</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_off</span>
               ${t('settings.soundboardMute')}
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -122,7 +122,7 @@ export class SoundboardTab {
         <div id="sb-shortcuts-controls" ${this.showsControls() ? '' : 'hidden'}>
           <div style="margin-bottom: 8px;">${renderFavoritesFilter('sb-settings-filter', this.favoritesOnly)}</div>
           <div id="sb-shortcuts-search" style="margin-bottom: 8px; position: relative; display: flex; align-items: center;" ${this.showsSearch() ? '' : 'hidden'}>
-            <span class="material-symbols-outlined md-16" style="position: absolute; left: 8px; color: var(--text-muted); pointer-events: none;">search</span>
+            <span class="material-symbols-outlined md-16" style="position: absolute; left: 8px; color: var(--text-muted); pointer-events: none;" aria-hidden="true">search</span>
             <input
               id="sb-shortcuts-search-input"
               type="text"
@@ -201,7 +201,7 @@ export class SoundboardTab {
             </button>
             ${hasShortcut ? `
               <button type="button" class="btn-clear-shortcut btn btn-icon" data-sound-name="${escapeHtml(sound.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} style="width: 24px; height: 24px;" title="${t('soundboard.removeShortcut')}">
-                <span class="material-symbols-outlined md-14" style="color: var(--danger);">close</span>
+                <span class="material-symbols-outlined md-14" style="color: var(--danger);" aria-hidden="true">close</span>
               </button>
             ` : ''}
           </div>

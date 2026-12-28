@@ -1,7 +1,7 @@
 import {
   nativeScreenAudioBitrateSchema, nativeScreenVideoProfileSchema, screenShareProfileKey,
-  type NativeScreenCaptureMode, type NativeScreenPreviewState, type NativeScreenSource, type NativeScreenVideoProfile,
-  type QualityProfile, type ScreenCodecPreference,
+  type NativeScreenCaptureKind, type NativeScreenCaptureMode, type NativeScreenPreviewState, type NativeScreenSource,
+  type NativeScreenVideoProfile, type QualityProfile, type ScreenCodecPreference,
 } from '@monky/shared';
 import { appEvents } from '../../EventBus';
 import { emitOutsideRouting } from '../../sessionRouting';
@@ -37,6 +37,7 @@ export interface LocalSource {
   reconfiguration?: { retired: boolean };
   retirement?: Promise<void>;
   previewState?: NativeScreenPreviewState;
+  /** Confirmed by native capture producing frames, independently of local preview playback. */
   captureMode?: NativeScreenCaptureMode;
   fallbackNotified?: boolean;
   sourceCovered?: boolean;
@@ -77,7 +78,7 @@ export class LocalScreenSources {
   static FOLLOW_CLOSED_WAIT_MS = 6000;
 
   /** Sources that follow their game to its next window, by share id. */
-  private readonly successors = new Map<string, SourceSuccessor>();
+  private readonly successors = new Map<string, { next: SourceSuccessor; captureKind: NativeScreenCaptureKind }>();
   /** Shares looking for their next window, so a window that hides and then closes moves the share once. */
   private readonly following = new Set<string>();
 
@@ -103,7 +104,7 @@ export class LocalScreenSources {
 
   public captureMode(call: Call, shareId: string): NativeScreenCaptureMode | null {
     const source = call.sources.get(shareId);
-    return source && !source.removing && source.previewState === 'playing' ? source.captureMode ?? null : null;
+    return source && !source.removing ? source.captureMode ?? null : null;
   }
 
   public async attachPreview(shareId: string): Promise<MediaStream> {
@@ -196,12 +197,13 @@ export class LocalScreenSources {
   /**
    * Keeps a share on air when the program it captures swaps windows (#812): once its window hides or closes,
    * `successor` names the next one and the share moves there under the same id, so viewers keep watching. Only
-   * the game share asks for this; a window the person chose stays that window.
+   * the game share asks for this; a window the person chose stays that window. Each window is tried with
+   * `captureKind` again: Game Capture refused by the game's client says nothing about its match.
    */
-  public follow(shareId: string, successor: SourceSuccessor): void {
+  public follow(shareId: string, successor: SourceSuccessor, captureKind: NativeScreenCaptureKind): void {
     // A share discarded outside its call never reached remove(): its capture is gone, so is its successor.
     for (const id of this.successors.keys()) if (!videoService.getNativeScreenCapture(id)) this.successors.delete(id);
-    this.successors.set(shareId, successor);
+    this.successors.set(shareId, { next: successor, captureKind });
   }
 
   public async remove(shareId: string): Promise<void> {
@@ -238,8 +240,8 @@ export class LocalScreenSources {
       if (!capture) return;
       const video = selected?.video ?? capture.source.video;
       const audioBitrateKbps = selected?.audioBitrateKbps ?? capture.audioBitrateKbps;
-      // A source may give up its audio in place (#253), never acquire it.
-      const audio = capture.source.audio && selected?.audio !== false;
+      // A source gives up its audio in place (#253), or takes over the sound of a screen that stopped.
+      const audio = selected?.audio ?? capture.source.audio;
       const previous = call.sources.get(shareId);
       const encoding = encodingSettings(), encodingKey = JSON.stringify(encoding);
       // A codec, encoder or format change also replaces the source on air: Main prepares a new encoder for it.
@@ -350,10 +352,10 @@ export class LocalScreenSources {
         const entry = call.sources.get(shareId);
         if (entry && (entry.removing || !entry.sourceHidden)) return;
         if (!entry) deadline ??= Date.now() + LocalScreenSources.FOLLOW_CLOSED_WAIT_MS;
-        const next = await successor(capture.desktopSourceId).catch(() => null);
+        const next = await successor.next(capture.desktopSourceId).catch(() => null);
         if (videoService.getNativeScreenCapture(shareId) !== capture || this.calls.active !== call) return;
         if (next) {
-          await this.moveTo(call, shareId, next);
+          await this.moveTo(call, shareId, next, successor.captureKind);
           return;
         }
         if (deadline !== null && Date.now() >= deadline) {
@@ -369,7 +371,9 @@ export class LocalScreenSources {
   }
 
   /** Captures another window under the same share: the old instance retires and viewers wait for the new one. */
-  private moveTo(call: Call, shareId: string, desktopSourceId: string): Promise<void> {
+  private moveTo(
+    call: Call, shareId: string, desktopSourceId: string, captureKind: NativeScreenCaptureKind,
+  ): Promise<void> {
     return this.serialize(call, shareId, async () => {
       this.calls.current(call);
       const capture = videoService.getNativeScreenCapture(shareId);
@@ -378,7 +382,7 @@ export class LocalScreenSources {
         await this.removeFromCall(call, shareId);
         this.calls.current(call);
         if (videoService.getNativeScreenCapture(shareId) !== capture) return;
-        const moved = { ...capture, desktopSourceId };
+        const moved = { ...capture, desktopSourceId, captureKind };
         const source = await this.addToCall(call, {
           ...moved, shareId, video: capture.source.video, audio: capture.source.audio, audience: capture.source.audience,
         });
@@ -408,13 +412,16 @@ export class LocalScreenSources {
     return captures.length;
   }
 
-  /** Keeps the share on air but stops capturing its audio, which a whole screen is taking over (#253). */
-  public async withdrawAudio(shareId: string): Promise<void> {
+  /**
+   * Keeps the share on air and only starts or stops capturing its audio: a whole screen taking the sound over
+   * withdraws it (#253), and the sound of a screen that stopped moves to another share.
+   */
+  public async setAudio(shareId: string, audio: boolean): Promise<void> {
     const capture = videoService.getNativeScreenCapture(shareId);
-    if (!capture?.source.audio) return;
+    if (!capture || capture.source.audio === audio) return;
     const call = await this.calls.ensure();
     await this.refresh(call, shareId,
-      { video: capture.source.video, audioBitrateKbps: capture.audioBitrateKbps, audio: false });
+      { video: capture.source.video, audioBitrateKbps: capture.audioBitrateKbps, audio });
     announceScreenChange();
   }
 
@@ -450,8 +457,10 @@ export class LocalScreenSources {
       const capture = videoService.getNativeScreenCapture(shareId);
       if (!capture || capture.source.instanceId !== source.instanceId || entry.fallbackNotified) return;
       entry.fallbackNotified = true;
+      entry.captureMode = undefined;
       videoService.updateNativeScreenCapture({ ...capture, captureKind: 'window' });
       emitOutsideRouting(() => appEvents.emit('native_screen.capture_fallback', { shareId }));
+      announceScreenChange();
     } else if (event.type === 'source-occlusion') {
       if ((entry.sourceCovered ?? false) === event.occluded) return;
       entry.sourceCovered = event.occluded;

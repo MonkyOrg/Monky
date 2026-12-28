@@ -595,6 +595,85 @@ async function shellNavigationSmoke() {
   voiceStore.setChannel('voice-5401', session.key);
   appEvents.emit('screen_pip.return_to_call', { sessionKey: session.key, channelId: 'voice-5401' });
   await until(() => !!document.querySelector('.voice-stage-container #stage-btn-leave'), 'the stage of the call did not open');
+
+  phase = 'stopping a broadcast beside "Leave voice"';
+  const i18n = await import('/i18n/index.ts');
+  const stopWatch = () => document.querySelector('#stage-btn-stop-watch');
+  const openChooser = () => document.querySelector('.screen-share-chooser:not([data-ui-closing])');
+  const watching = shareId => voiceStore.isWatchingScreen('sharer-device', shareId);
+  const watchBoth = () => ['share-a', 'share-b'].forEach(shareId => voiceStore.setScreenWatching('sharer-device', shareId, true));
+  const sharer = { id: 'sharer', clientId: 'sharer-key', sessionId: 'sharer-device', nickname: 'Quem transmite', status: 'ONLINE', joinedAt: 1 };
+  const broadcast = sharing => session.participants.reconcileVoiceChannel('voice-5401',
+    [session.participants.getAll()[0].user, sharer].map(user => ({ user, voiceState: {
+      sessionId: user.sessionId, userId: user.id, channelId: 'voice-5401', isMuted: false, isDeafened: false,
+      isSpeaking: false, isCameraOn: false, isScreenSharing: sharing && user === sharer,
+      screenShareIds: sharing && user === sharer ? ['share-a', 'share-b'] : [],
+      isSharingScreenAudio: false, serverMuted: false, serverDeafened: false,
+    } })));
+  broadcast(true);
+  const broadcasts = ['share-a', 'share-b'].map(shareId => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 160, height: 90 });
+    canvas.getContext('2d').fillRect(0, 0, 160, 90);
+    const stream = canvas.captureStream();
+    session.participants.setRemoteScreenStream('sharer-device', shareId, stream);
+    return stream;
+  });
+  await settle();
+  check(stopWatch()?.hidden === true, 'nothing watched, nothing to stop');
+  voiceStore.setScreenWatching('sharer-device', 'share-a', true);
+  await until(() => stopWatch()?.hidden === false, 'watching a broadcast did not offer to stop it');
+  await until(() => stopWatch().getAnimations().length === 0, 'the stop watching button did not settle');
+  const watchBox = stopWatch().getBoundingClientRect();
+  const leaveBox = document.querySelector('#stage-btn-leave').getBoundingClientRect();
+  check(watchBox.right <= leaveBox.left && Math.abs(watchBox.top + watchBox.height / 2 - leaveBox.top - leaveBox.height / 2) < 1
+    && stopWatch().textContent.includes(i18n.t('stage.stopWatching')),
+  `the call bar names the way to stop watching, right beside leaving the call (${JSON.stringify([watchBox, leaveBox])})`);
+  check(stopWatch().getAttribute('aria-haspopup') === 'false', 'one broadcast stops without a menu');
+  voiceStore.setScreenWatching('sharer-device', 'share-b', true);
+  await until(() => stopWatch().getAttribute('aria-haspopup') === 'menu', 'a second broadcast did not turn the button into a menu');
+  stopWatch().click();
+  await until(() => !!openChooser(), 'watching two broadcasts did not ask which one to stop');
+  const choices = [...openChooser().querySelectorAll('[data-share-id]')];
+  check(openChooser().getAttribute('aria-label') === i18n.t('screenShare.chooseUnwatchTitle')
+    && choices.map(choice => choice.dataset.shareId).join() === 'share-a,share-b'
+    && choices.every(choice => choice.dataset.sessionId === 'sharer-device')
+    && choices[1].querySelector('.screen-share-choice-name').textContent
+      === `Quem transmite · ${i18n.t('stage.screenLabelNumbered', { index: '2' })}`
+    && openChooser().querySelector('.screen-share-choice--all')?.textContent.includes(i18n.t('screenShare.stopWatchingAll')),
+  'the menu lists each broadcast by who shares it and which screen, then "stop watching all"');
+  check(choices.every((choice, index) => choice.querySelector('video')?.srcObject === broadcasts[index]),
+    'each broadcast in the menu shows its own live picture');
+  choices[1].click();
+  await until(() => !watching('share-b'), 'picking a broadcast did not stop watching it');
+  check(watching('share-a'), 'only the picked broadcast stops');
+  await until(() => stopWatch().getAttribute('aria-haspopup') === 'false', 'one broadcast left still asks');
+  stopWatch().click();
+  check(!watching('share-a') && !openChooser(), 'the last broadcast stops at once, without a menu');
+  await until(() => stopWatch().hidden, 'the button stayed after the last broadcast');
+  watchBoth();
+  await until(() => stopWatch().getAttribute('aria-haspopup') === 'menu' && !stopWatch().hidden, 'watching both again was not offered');
+  stopWatch().click();
+  await until(() => !!openChooser(), 'the menu did not reopen');
+  openChooser().querySelector('.screen-share-choice--all').click();
+  await until(() => !watching('share-a') && !watching('share-b'), '"stop watching all" left a broadcast playing');
+  // The sidebar notice, away from the stage, asks the same question.
+  watchBoth();
+  document.querySelector('.channel-item[data-channel-id="text-5401"]').click();
+  await until(() => !!document.querySelector('#screenshare-viewer-stop-btn[aria-haspopup="menu"]'),
+    'the "you are watching" notice did not offer its menu for two broadcasts');
+  document.querySelector('#screenshare-viewer-stop-btn').click();
+  await until(() => !!openChooser(), 'the notice stopped both broadcasts without asking');
+  [...openChooser().querySelectorAll('[data-share-id]')][0].click();
+  await until(() => !watching('share-a'), 'the notice did not stop the picked broadcast');
+  check(watching('share-b'), 'the notice stops only the picked broadcast');
+  voiceStore.setScreenWatching('sharer-device', 'share-b', false);
+  ['share-a', 'share-b'].forEach(shareId => session.participants.removeRemoteScreenStream('sharer-device', shareId));
+  broadcasts.forEach(stream => stream.getTracks().forEach(track => track.stop()));
+  broadcast(false);
+  appEvents.emit('screen_pip.return_to_call', { sessionKey: session.key, channelId: 'voice-5401' });
+  await until(() => !!document.querySelector('.voice-stage-container #stage-btn-leave'), 'the stage of the call did not return');
+
+  phase = 'R-SHELL-1: hanging up from outside the stage';
   document.querySelector('#sidebar-btn-leave-voice').click();
   await until(() => !!document.querySelector('.voice-stage-container #stage-btn-join'), 'the stage on screen did not drop its call controls');
   check(!document.querySelector('#stage-btn-leave') && voiceStore.currentVoiceChannelId === null,
@@ -1420,6 +1499,15 @@ async function responsiveShellSmoke(width, height, mobile) {
       'Tapping the thumbnail did not return to the stage');
     const sharedVideo = () => [...document.querySelectorAll('#stage-content-area video')].find(video => video.srcObject?.id === shared.id);
     await until(() => !!sharedVideo(), 'The watched screen is not on the stage');
+    const stopWatch = document.querySelector('#stage-btn-stop-watch');
+    await until(() => !stopWatch.hidden, 'Watching did not offer a way to stop in the call dock');
+    await settleMotion(document.querySelector('.voice-stage-container'));
+    withinViewport(stopWatch, 'stop watching action in the call dock');
+    const stopWatchBox = stopWatch.getBoundingClientRect();
+    check(Math.abs(stopWatchBox.width - stopWatchBox.height) < 1 && stopWatchBox.width >= 40
+      && visible(stopWatch.querySelector('.material-symbols-outlined')),
+    `stopping watching is a round icon button like the rest of the dock (${JSON.stringify(stopWatchBox)})`);
+    withinViewport(document.querySelector('#stage-btn-leave'), 'hang up action while watching');
     if (!sharedVideo().closest('.stage-focused-main')) sharedVideo().closest('.stage-card, .stage-mini-card').click();
     const focusedAspect = () => Number(sharedVideo()?.closest('.stage-focused-main')?.style.getPropertyValue('--stage-video-aspect'));
     const paint = () => shareCanvas.getContext('2d').fillRect(0, 0, shareCanvas.width, shareCanvas.height);
@@ -1445,6 +1533,14 @@ async function responsiveShellSmoke(width, height, mobile) {
         `on the ${shape} picture the name and the tile's buttons do not cover each other (${JSON.stringify(name)} ${JSON.stringify(buttons)})`);
     };
     overlaysOnPicture('wide');
+    if (layout().hasAttribute('data-compact-immersive')) {
+      await settleMotion(document.querySelector('.voice-stage-container'));
+      const thumbnail = document.querySelector('.stage-focused-strip > .stage-mini-card');
+      check(!thumbnail || thumbnail.getBoundingClientRect().bottom <= document.querySelector('.stage-call-controls').getBoundingClientRect().top + 1,
+        'while watching, the larger call rail leaves the other participants uncovered');
+      withinViewport(stopWatch, 'stop watching action in focus');
+      withinViewport(document.querySelector('#stage-btn-leave'), 'hang up action in focus while watching');
+    }
     // The sharer turns the phone upright: the frame follows the stream instead of cropping it.
     Object.assign(shareCanvas, { width: 180, height: 320 });
     await until(() => { paint(); return Math.abs(focusedAspect() - 9 / 16) < 0.01; }, 'The focused screen did not follow the turned stream');

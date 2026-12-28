@@ -101,6 +101,21 @@ void Append(std::vector<std::uint8_t>& bytes, std::span<const std::uint8_t> nal)
 
 }  // namespace
 
+const char* ConstrainedBaselinePpsViolation(std::span<const std::uint8_t> pps) {
+  Bits bits(pps);
+  bits.Ue();
+  bits.Ue();
+  if (bits.Read(1)) return "CABAC is not permitted in H264 Baseline";
+  bits.Read(1);
+  if (bits.Ue() != 0) return "Slice groups are not permitted in H264 Constrained Baseline";
+  bits.Ue(); bits.Ue();
+  if (bits.Read(1) || bits.Read(2)) return "Weighted prediction is not permitted in H264 Baseline";
+  bits.Se(); bits.Se(); bits.Se();
+  bits.Read(1); bits.Read(1);
+  if (bits.Read(1)) return "Redundant pictures are not permitted in H264 Constrained Baseline";
+  return nullptr;
+}
+
 std::uint8_t RequiredH264Level(std::uint32_t width, std::uint32_t height,
                                std::uint32_t fps, std::uint32_t bitrateBps) {
   if (!width || !height || !fps || !bitrateBps) throw std::runtime_error("Invalid H264 configuration");
@@ -337,13 +352,7 @@ void H264Bitstream::Remember(std::span<const std::uint8_t> nal) {
       throw std::runtime_error("CABAC is not permitted in H264 Baseline");
     }
     if (profile_ == H264Profile::ConstrainedBaseline) {
-      bits.Read(1);
-      if (bits.Ue() != 0) throw std::runtime_error("Slice groups are not permitted in H264 Constrained Baseline");
-      bits.Ue(); bits.Ue();
-      if (bits.Read(1) || bits.Read(2)) throw std::runtime_error("Weighted prediction is not permitted in H264 Baseline");
-      bits.Se(); bits.Se(); bits.Se();
-      bits.Read(1); bits.Read(1);
-      if (bits.Read(1)) throw std::runtime_error("Redundant pictures are not permitted in H264 Constrained Baseline");
+      if (const auto violation = ConstrainedBaselinePpsViolation(nal)) throw std::runtime_error(violation);
     }
     ppsById_[ppsId] = {nal.begin(), nal.end()};
   }

@@ -1,55 +1,28 @@
 import { serverStore } from '../../../stores/serverStore';
-import { t, tCount } from '../../../i18n';
+import { t } from '../../../i18n';
 import { escapeHtml, html } from '../../../utils/html';
 import { renderSwitch } from '../../../utils/formControls';
 import { afkChannelIdOf } from '../../../utils/voiceRooms';
 import { AFK_TIMEOUT_OPTIONS_SECONDS, LIMITS } from '@monky/shared';
+import {
+  afkChannelName as afkChannelNameOf, afkTimeoutLabel, turnBlockedReason as turnBlockedKey, turnInstallNotice as turnInstallKey,
+} from '@monky/client-core';
 
 /** The AFK room's current name, or the default offered before it exists. */
 export function afkChannelName(): string {
-  const id = afkChannelIdOf(serverStore.serverDetails);
-  return (id && serverStore.getChannel(id)?.name) || t('serverSettings.afkChannelDefaultName');
+  return afkChannelNameOf(serverStore);
 }
 
-function afkTimeoutLabel(seconds: number): string {
-  return seconds >= 3600 ? t('serverSettings.afkTimeoutHour') : tCount('serverSettings.afkTimeoutMinutes', seconds / 60);
-}
-
-/**
- * Why the relay toggle is unusable on this server, or null when it works.
- *
- * An absent `turnAvailability` means the server is older than the relay
- * feature: it silently ignores the field, so saving would appear to do nothing
- * at all. That case gets its own message instead of being lumped in with an
- * unsupported host (#429).
- *
- * A missing coturn is *not* blocking when the server can install it by itself
- * — switching the relay on is what triggers the installation (#431).
- */
+/** Why the relay toggle is unusable on this server, or null when it works. */
 export function turnBlockedReason(): string | null {
-  // Checked before host support: in SFU mode the server already forwards every
-  // stream, so a second relay is pointless no matter what the host can run.
-  // The server refuses the combination too, and a toggle that reports success
-  // while being rejected would be worse than one that is visibly off (#515).
-  if (serverStore.serverDetails?.voiceMode === 'sfu') {
-    return t('serverSettings.turnBlockedBySfu');
-  }
-  const availability = serverStore.serverDetails?.turnAvailability;
-  if (!availability) return t('serverSettings.turnUnknownSupport');
-  if (availability.supported) return null;
-  if (availability.reason === 'not-installed') {
-    return availability.autoInstallable ? null : t('serverSettings.turnNotInstalled');
-  }
-  return t('serverSettings.turnUnsupportedPlatform');
+  const key = turnBlockedKey(serverStore.serverDetails);
+  return key ? t(key) : null;
 }
 
 /** Heads-up shown when switching the relay on will install coturn first. */
 function turnInstallNotice(): string | null {
-  const availability = serverStore.serverDetails?.turnAvailability;
-  if (!availability || availability.supported) return null;
-  return availability.reason === 'not-installed' && availability.autoInstallable
-    ? t('serverSettings.turnWillInstall')
-    : null;
+  const key = turnInstallKey(serverStore.serverDetails);
+  return key ? t(key) : null;
 }
 
 export class ServerVoiceVideoTab {
@@ -69,7 +42,7 @@ export class ServerVoiceVideoTab {
       <div class="settings-switch-row" data-settings-section="soundboard" data-settings-label="${escapeHtml(t('serverSettings.allowSoundboard'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
         <div>
           <label for="checkbox-allow-soundboard" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
-            <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">music_note</span>
+            <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">music_note</span>
             <span>${t('serverSettings.allowSoundboard')}</span>
           </label>
           <div style="font-size: 11px; color: var(--text-muted);">
@@ -84,7 +57,7 @@ export class ServerVoiceVideoTab {
         <div class="settings-switch-row">
           <div>
             <label for="checkbox-recent-sounds" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
-              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">history</span>
+              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">history</span>
               <span>${t('serverSettings.recentSounds')}</span>
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">${t('serverSettings.recentSoundsDesc')}</div>
@@ -105,7 +78,7 @@ export class ServerVoiceVideoTab {
       <div class="settings-switch-row" data-settings-section="dm-relay" data-settings-label="${escapeHtml(t('serverSettings.dmRelayEnabled'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-top: 10px;">
         <div>
           <label for="checkbox-dm-relay-enabled" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
-            <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">encrypted</span>
+            <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">encrypted</span>
             <span>${t('serverSettings.dmRelayEnabled')}</span>
           </label>
           <div style="font-size: 11px; color: var(--text-muted);">${t('serverSettings.dmRelayEnabledDesc')}</div>
@@ -118,7 +91,7 @@ export class ServerVoiceVideoTab {
         <div class="settings-switch-row">
           <div>
             <label for="checkbox-afk-channel" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
-              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">bedtime</span>
+              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">bedtime</span>
               <span>${t('serverSettings.afkChannel')}</span>
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">${t('serverSettings.afkChannelDesc')}</div>
@@ -144,7 +117,7 @@ export class ServerVoiceVideoTab {
       <div id="server-turn-section" class="settings-switch-row" data-settings-section="turn-relay" data-settings-label="${escapeHtml(t('serverSettings.turnEnabled'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-top: 10px;">
         <div>
           <label for="checkbox-turn-enabled" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: ${turnBlocked ? 'not-allowed' : 'pointer'}; margin-bottom: 2px;">
-            <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">swap_horiz</span>
+            <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">swap_horiz</span>
             <span>${t('serverSettings.turnEnabled')}</span>
           </label>
           <div style="font-size: 11px; color: var(--text-muted);">

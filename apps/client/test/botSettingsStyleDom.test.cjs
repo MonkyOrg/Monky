@@ -132,7 +132,7 @@ if (!process.versions.electron) {
 }
 
 async function* runBotSettingsStyle(language, dump) {
-  const [{ botSettingsModal: modal }, servers, networks, i18n, { ServerSettingsModal }, { CommunityFeed }, { sessionManager }] =
+  const [{ botSettingsModal: modal }, servers, networks, i18n, { ServerSettingsModal }, { createCommunityFeed }, { sessionManager }] =
     await Promise.all([
       import('/views/BotSettingsModal.ts'), import('/stores/serverStore.ts'), import('/core/NetworkClient.ts'),
       import('/i18n/index.ts'), import('/views/ServerSettingsModal.ts'), import('/core/CommunityFeed.ts'),
@@ -387,7 +387,7 @@ async function* runBotSettingsStyle(language, dump) {
   };
   servers.setActiveServerStore(store);
   networks.setActiveNetworkClient(client);
-  const community = new CommunityFeed(client, store);
+  const community = createCommunityFeed(client, store);
   await community.load();
   sessionManager.getActive = () => ({ community });
   const serverModal = new ServerSettingsModal();

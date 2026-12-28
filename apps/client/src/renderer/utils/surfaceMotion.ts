@@ -1,4 +1,5 @@
 import { COMPACT_VIEWPORT_QUERY, viewportBounds } from './viewport';
+import { onReducedMotionChange, prefersReducedMotion } from './motionPreference';
 
 export type SurfaceKind = 'modal' | 'popover' | 'panel' | 'notice' | 'view';
 
@@ -13,7 +14,7 @@ const motions = new Map<HTMLElement, Motion>();
 const owners = new Map<HTMLElement, HTMLElement>();
 // Revocation must also remove portals whose logical owner was released for an exit.
 const lastOwners = new WeakMap<HTMLElement, HTMLElement>();
-let preference: MediaQueryList | undefined;
+let watchingPreference = false;
 let pageTransition: {
   root: HTMLElement;
   transition: ViewTransition;
@@ -30,16 +31,16 @@ export function topModal(): HTMLElement | null {
 }
 
 export function reducedMotion(): boolean {
-  if (!preference) {
-    preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    preference.addEventListener('change', () => {
-      if (preference?.matches) {
+  if (!watchingPreference) {
+    watchingPreference = true;
+    onReducedMotionChange(reduced => {
+      if (reduced) {
         for (const [element, motion] of [...motions]) settle(element, motion);
         pageTransition?.transition.skipTransition();
       }
     });
   }
-  return preference.matches;
+  return prefersReducedMotion();
 }
 
 export function motionDuration(kind: SurfaceKind | 'step' | 'sheet'): number {

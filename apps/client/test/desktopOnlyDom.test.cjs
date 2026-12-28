@@ -178,6 +178,8 @@ if (!process.versions.electron) {
         // Keyboard: Enter and Space offer the app; Tab moves past. Focus events only reach a focused page, and an
         // unshown window on a CI runner is not one: the shared helper shows and focuses it, and waits until it is.
         await focusTooltipPreview(browser);
+        // Showing the native window can deliver a resize that dismisses tooltips on the next frame.
+        await frames();
         await evaluate('document.querySelector("#before").focus()');
         await key('Tab');
         await check('document.activeElement === window.qa.button', 'Tab reaches the locked control in order');
@@ -447,6 +449,7 @@ async function setup(language) {
     document.addEventListener(type, (event) => note(type, event.target?.id || event.target?.className || '', event.key || ''), true);
   }
   window.addEventListener('blur', () => note('window-blur'));
+  window.addEventListener('resize', () => note('window-resize'));
   document.addEventListener('visibilitychange', () => note('visibility', document.visibilityState));
   const tip = document.querySelector('.monky-tooltip');
   new MutationObserver(() => note('tooltip', tip.hidden ? 'hidden' : 'shown', tip.textContent))

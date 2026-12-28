@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isNoiseSuppressionMode, restoreNoiseSuppressionMode } from '@monky/client-core';
 import {
-  AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, isNoiseSuppressionMode,
-  resolveAudioOutput, restoreAudioOutputDevices, restoreNoiseSuppressionMode,
+  AUDIO_OUTPUT_CATEGORIES, copyAudioOutputPreferences, resolveAudioOutput, restoreAudioOutputDevices,
   type AudioOutputPreferences,
 } from '../src/renderer/utils/audioPreferences';
 import { SettingsStore, settingsStore } from '../src/renderer/stores/settingsStore';
 import { reconcileSavedMediaDevices, type ListedMediaDevice, type SavedMediaDevices } from '../src/renderer/utils/savedMediaDevices';
-import { captureMicrophone } from '../src/renderer/core/mediaDeviceRecovery';
-import { DEFAULT_CUSTOM_PROFILE } from '@monky/shared';
+import { captureMicrophone, systemDefaultInput } from '../src/renderer/core/mediaDeviceRecovery';
+import { DEFAULT_CUSTOM_PROFILE, QUALITY_PRESET_REVISION } from '@monky/shared';
 import { customVideoFpsLimit, normalizeCustomQualityProfile } from '../src/renderer/utils/qualityProfileLimits';
 
 test('screen encoding defaults to Automatic independently of camera and persists exact Manual software', () => {
@@ -119,7 +119,7 @@ test('saved quality presets survive the 1440p/4K ladder: the old 1080p60 Ultra b
   withSettingsStorage(storage => {
     for (const [saved, expected] of [
       ['ULTRA', 'GAMING'], ['GAMING', 'GAMING'], ['UHD120', 'UHD120'], ['QHD', 'QHD'], ['CUSTOM', 'CUSTOM'],
-      ['ECONOMIC', 'ECONOMIC'], [undefined, 'NORMAL'], ['constructor', 'NORMAL'], [42, 'NORMAL'],
+      ['ECONOMIC', 'ECONOMIC'], [undefined, 'HIGH'], ['constructor', 'HIGH'], [42, 'HIGH'],
     ] as const) {
       storage.setItem('monky_settings', JSON.stringify({ qualityPreset: saved }));
       const store = new SettingsStore();
@@ -127,6 +127,30 @@ test('saved quality presets survive the 1440p/4K ladder: the old 1080p60 Ultra b
       store.save();
       assert.equal(JSON.parse(storage.getItem('monky_settings')!).qualityPreset, expected);
     }
+  });
+});
+
+test('Sharp is the starting profile, the old 720p default moves to it once, and a Balanced chosen afterwards stays', () => {
+  withSettingsStorage(storage => {
+    assert.equal(new SettingsStore().qualityPreset, 'HIGH', 'Nothing saved: Sharp');
+
+    storage.setItem('monky_settings', JSON.stringify({ qualityPreset: 'NORMAL' }));
+    const migrated = new SettingsStore();
+    assert.equal(migrated.qualityPreset, 'HIGH', 'The old default, saved without a revision, moves to Sharp');
+    migrated.save();
+    const written = JSON.parse(storage.getItem('monky_settings')!);
+    assert.equal(written.qualityPreset, 'HIGH');
+    assert.equal(written.qualityPresetRevision, QUALITY_PRESET_REVISION);
+
+    migrated.qualityPreset = 'NORMAL';
+    migrated.save();
+    assert.equal(new SettingsStore().qualityPreset, 'NORMAL', 'Balanced chosen after the move is kept');
+
+    storage.setItem('monky_settings', JSON.stringify({ qualityPreset: 'NORMAL', qualityPresetRevision: 99 }));
+    const future = new SettingsStore();
+    future.save();
+    assert.equal(JSON.parse(storage.getItem('monky_settings')!).qualityPresetRevision, QUALITY_PRESET_REVISION,
+      'The store always writes the revision it read with');
   });
 });
 
@@ -423,4 +447,31 @@ test('opening the saved microphone follows it to its new ID and saves it, instea
   settingsStore.mediaDeviceLabels = { 'gone-mic': 'Microfone (USB Audio)' };
   await assert.rejects(captureMicrophone('gone-mic', 'rnnoise'), { name: 'OverconstrainedError' });
   assert.equal(settingsStore.selectedMicrophoneId, 'gone-mic', 'A missing device stays chosen for when it returns');
+});
+
+test('the system default microphone changes when the system moves it, not when a device merely connects', () => {
+  const input = (deviceId: string, label: string, groupId = deviceId) => ({ kind: 'audioinput' as const, deviceId, label, groupId });
+  // Desktop Chromium names the device its default entry stands for, and shares its group.
+  const desktop = (current: string, extra: ReturnType<typeof input>[] = []) => [
+    input('default', `Default - ${current}`, current), input('communications', `Communications - ${current}`, current),
+    input('Headset', 'Headset'), input('Webcam', 'Webcam'), ...extra,
+  ];
+  const onHeadset = systemDefaultInput(desktop('Headset'));
+  assert.ok(onHeadset);
+  assert.equal(systemDefaultInput(desktop('Headset', [input('Usb', 'Usb')])), onHeadset,
+    'A device connected without becoming the default changes nothing');
+  assert.notEqual(systemDefaultInput(desktop('Webcam')), onHeadset, 'The system moving its default is a change');
+  assert.notEqual(systemDefaultInput([input('default', 'Default - Headset', 'unrelated'), input('Headset', 'Headset', 'own'),
+    input('Usb', 'Usb')]), systemDefaultInput([input('default', 'Default - Usb', 'unrelated'), input('Headset', 'Headset', 'own'),
+    input('Usb', 'Usb')]), 'A default named after its device is followed even when the groups differ');
+
+  // Android (and Firefox, Safari) name no device: the system picks one among the connected inputs as the microphone opens.
+  const android = [input('default', 'Default'), input('speakerphone', 'Speakerphone')];
+  assert.notEqual(systemDefaultInput([...android, input('bluetooth', 'Bluetooth headset')]), systemDefaultInput(android),
+    'A headset connected on Android can become the default');
+  assert.equal(systemDefaultInput([...android].reverse()), systemDefaultInput(android), 'The listing order does not matter');
+
+  assert.equal(systemDefaultInput([{ kind: 'audioinput', deviceId: '', label: '', groupId: '' }]), null,
+    'Without media permission the browser hides the devices, so nothing can be told');
+  assert.equal(systemDefaultInput([input('speaker', 'Speaker')].map(device => ({ ...device, kind: 'audiooutput' as const }))), null);
 });

@@ -1,5 +1,9 @@
 import { MessageType, serverAcceptsActivity, type CustomStatus, type UserActivity } from '@monky/shared';
-import { CommunityFeed } from './CommunityFeed';
+import {
+  choosePresence, presenceStatusOf, publishedCustomStatus as publishedCustom, saveCustomStatus, sendAppearOffline, sendBrb, sendCustomStatus,
+  type PresenceSettings, type PresenceStatus, type PresenceTarget,
+} from '@monky/client-core';
+import { createCommunityFeed, type CommunityFeed } from './CommunityFeed';
 import { settingsStore } from '../stores/settingsStore';
 import { BotScreenStore, setActiveBotScreenStore } from '../stores/botScreenStore';
 import { appEvents } from './EventBus';
@@ -62,17 +66,31 @@ export interface ServerSession {
 }
 
 /** What the person chose to show everyone: online, "Volto já", their own status or invisible. */
-export type PresenceStatus = 'online' | 'brb' | 'custom' | 'invisible';
+export type { PresenceStatus } from '@monky/client-core';
+
+/** The presence kept in settings, as the core's rules read it. */
+function presenceSettings(): PresenceSettings {
+  return {
+    appearOffline: settingsStore.appearOffline, brb: settingsStore.brb,
+    customStatusActive: settingsStore.customStatusActive, customStatus: settingsStore.customStatus,
+  };
+}
+
+function keepPresence(next: PresenceSettings): void {
+  settingsStore.appearOffline = next.appearOffline;
+  settingsStore.brb = next.brb;
+  settingsStore.customStatusActive = next.customStatusActive;
+  settingsStore.customStatus = next.customStatus;
+  settingsStore.save();
+}
 
 export function currentPresenceStatus(): PresenceStatus {
-  if (settingsStore.appearOffline) return 'invisible';
-  if (settingsStore.brb) return 'brb';
-  return settingsStore.customStatusActive && settingsStore.customStatus ? 'custom' : 'online';
+  return presenceStatusOf(presenceSettings());
 }
 
 /** The custom status others should see right now, or null when another status is chosen. */
 export function publishedCustomStatus(): CustomStatus | null {
-  return currentPresenceStatus() === 'custom' ? settingsStore.customStatus : null;
+  return publishedCustom(presenceSettings());
 }
 
 /** One session per server, however its address is spelled (case, scheme, IPv6 brackets). */
@@ -146,33 +164,23 @@ export class SessionManager {
     return Array.from(this.sessions.values());
   }
 
+  /** Every server's connection and state, where a presence change goes. */
+  private presenceTargets(): PresenceTarget[] {
+    return [...this.sessions.values()].map(session => ({ client: session.client, server: session.serverStore }));
+  }
+
   public setAppearOffline(appearOffline: boolean): void {
-    for (const session of this.sessions.values()) {
-      const user = session.serverStore.currentUser;
-      if (user) session.serverStore.updateCurrentUser({ ...user, invisible: appearOffline });
-      if (session.client.getStatus() === 'CONNECTED') {
-        session.client.send(MessageType.USER_UPDATE_VISIBILITY, { appearOffline });
-      }
-    }
+    sendAppearOffline(this.presenceTargets(), appearOffline);
   }
 
   /** Publishes "Volto já" to every connected server that negotiated it (user-brb). */
   public setBrb(brb: boolean): void {
-    for (const session of this.sessions.values()) {
-      if (session.client.getStatus() !== 'CONNECTED') continue;
-      // A server without the feature would answer with an error.
-      if (!session.serverStore.serverDetails?.protocol?.features.includes('user-brb')) continue;
-      session.client.send(MessageType.USER_UPDATE_BRB, { brb });
-    }
+    sendBrb(this.presenceTargets(), brb);
   }
 
   /** Publishes the custom status, or clears it with null, on every server that negotiated it (custom-status). */
   public setCustomStatus(customStatus: CustomStatus | null): void {
-    for (const session of this.sessions.values()) {
-      if (session.client.getStatus() !== 'CONNECTED') continue;
-      if (!session.serverStore.serverDetails?.protocol?.features.includes('custom-status')) continue;
-      session.client.send(MessageType.USER_UPDATE_CUSTOM_STATUS, { customStatus });
-    }
+    sendCustomStatus(this.presenceTargets(), customStatus);
   }
 
   /** Tells every server that negotiated it whether this device receives "Chamar a atenção" (voice-attention). */
@@ -190,44 +198,13 @@ export class SessionManager {
    * server lets only one of "Volto já" and the custom status stand.
    */
   public setPresenceStatus(status: PresenceStatus): void {
-    if (status === 'custom' && !settingsStore.customStatus) return;
-    const appearOffline = status === 'invisible';
-    const brb = status === 'brb';
-    const customStatusActive = status === 'custom';
-    const visibilityChanged = settingsStore.appearOffline !== appearOffline;
-    const brbChanged = settingsStore.brb !== brb;
-    const customChanged = settingsStore.customStatusActive !== customStatusActive;
-    if (!visibilityChanged && !brbChanged && !customChanged) return;
-    settingsStore.appearOffline = appearOffline;
-    settingsStore.brb = brb;
-    settingsStore.customStatusActive = customStatusActive;
-    settingsStore.save();
-    // Set the status before showing up again, so nobody sees a plain "online" flash.
-    if (brbChanged && brb) this.setBrb(true);
-    else if (customChanged && customStatusActive) this.setCustomStatus(settingsStore.customStatus);
-    else {
-      if (brbChanged) this.setBrb(false);
-      if (customChanged) this.setCustomStatus(null);
-    }
-    if (visibilityChanged) this.setAppearOffline(appearOffline);
+    const next = choosePresence(presenceSettings(), status, this.presenceTargets());
+    if (next) keepPresence(next);
   }
 
   /** Saves the custom status and makes it the current choice; null deletes it. */
   public saveCustomStatus(customStatus: CustomStatus | null): void {
-    const wasActive = currentPresenceStatus() === 'custom';
-    settingsStore.customStatus = customStatus;
-    if (!customStatus) {
-      settingsStore.customStatusActive = false;
-      settingsStore.save();
-      if (wasActive) this.setCustomStatus(null);
-      return;
-    }
-    if (wasActive) {
-      settingsStore.save();
-      this.setCustomStatus(customStatus);
-    } else {
-      this.setPresenceStatus('custom');
-    }
+    keepPresence(saveCustomStatus(presenceSettings(), customStatus, this.presenceTargets()));
   }
 
   /**
@@ -294,7 +271,7 @@ export class SessionManager {
       botScreenStore: new BotScreenStore(key),
       participants,
       localExecution,
-      community: new CommunityFeed(client, server),
+      community: createCommunityFeed(client, server),
       host,
       port,
       nickname,

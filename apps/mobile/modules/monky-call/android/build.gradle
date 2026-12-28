@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.monky'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.monkycall"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation "androidx.core:core-ktx:1.17.0"
+  // The screen capture service of react-native-webrtc, turned on by this module.
+  implementation project(':react-native-webrtc')
+}

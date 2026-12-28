@@ -176,8 +176,8 @@ export interface AttachmentMeta {
   id: string;
   messageId: string;
   kind: AttachmentKind;
-  // HTTP path served by the host (e.g. /attachments/<file>). Null when the file
-  // has been evicted by the FIFO storage cleanup — the UI shows a placeholder.
+  // HTTP path served by the host (e.g. /attachments/<file>). Null once the file
+  // was removed (see `evicted`) — the UI shows a placeholder.
   url: string | null;
   originalName: string;
   mimeType: string;
@@ -185,8 +185,11 @@ export interface AttachmentMeta {
   width?: number | null;
   height?: number | null;
   durationMs?: number | null;
-  // True when the file was pruned to reclaim disk space; the message row stays.
+  // True when the file was removed while its message stays: by the cleanup of a
+  // full storage or by a server manager, as `removedBy` says.
   evicted?: boolean;
+  /** Who removed it; servers before `server-files` leave it out, which means the storage cleanup. */
+  removedBy?: import('./serverFiles.js').AttachmentRemover;
   createdAt: number;
 }
 

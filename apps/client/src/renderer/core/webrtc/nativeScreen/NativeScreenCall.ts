@@ -1,8 +1,9 @@
 import {
-  MessageType, nativeScreenIceServersSchema, nativeScreenProducerSchema, nativeScreenSignalAckSchema, nativeScreenSignalSchema,
+  MessageType, nativeScreenProducerSchema, nativeScreenSignalAckSchema, nativeScreenSignalSchema,
   type NativeScreenCall as NativeScreenCallConfig, type NativeScreenCapabilities, type NativeScreenCommand,
   type NativeScreenCommandResult, type NativeScreenEvent, type NativeScreenSignalPayload,
 } from '@monky/shared';
+import { screenCallConfig } from '@monky/client-core';
 import type { PlatformApi } from '../../../platform/api';
 import type { NetworkClient } from '../../NetworkClient';
 import type { ParticipantManager } from '../../ParticipantManager';
@@ -24,18 +25,10 @@ export interface NativeScreenCallContext {
 }
 
 export function createNativeScreenCallConfig(context: NativeScreenCallContext): NativeScreenCallConfig {
-  return {
+  return screenCallConfig({
     callId: crypto.randomUUID(), sessionId: context.sessionId, channelId: context.channelId, mode: context.mode,
-    iceServers: nativeScreenIceServersSchema.parse(context.client.getIceServers().flatMap(server => {
-      const urls = typeof server.urls === 'string' ? [server.urls] : server.urls;
-      if (!urls.length) throw new Error('An ICE server must contain at least one URL.');
-      return Array.from({ length: Math.ceil(urls.length / 4) }, (_, index) => ({
-        urls: urls.slice(index * 4, index * 4 + 4),
-        ...(server.username === undefined ? {} : { username: server.username }),
-        ...(server.credential === undefined ? {} : { credential: server.credential }),
-      }));
-    })),
-  };
+    iceServers: context.client.getIceServers(),
+  });
 }
 
 /** The voice call's screens in Main: what this client publishes, what it watches and the work still running for them. */

@@ -14,14 +14,16 @@ import { app, dialog } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import type { ClientLogBundle, ClientLogConfig, ClientLogEntry, ClientLogOwner, ClientLogSource } from '@monky/shared';
-import { CLIENT_LOG_DEFAULTS, clientLogExportName, clientLogHeader, newestLogBytes } from '@monky/shared';
+import {
+  CLIENT_LOG_DEFAULTS, bundleClientLogFiles, clientLogExportName, clientLogHeader, clientLogSectionHeader,
+} from '@monky/shared';
 
 const LOGS_DIR_NAME = 'client-logs';
 const CONFIG_FILE_NAME = 'log-config.json';
 const LOG_FILE_EXT = '.jsonl';
 
 const sectionHeader = (file: { path: string; size: number }): string =>
-  `\n--- ${path.basename(file.path)} (${(file.size / 1024).toFixed(1)} KB) ---\n`;
+  clientLogSectionHeader({ name: path.basename(file.path), size: file.size });
 
 /** The last `length` bytes of a file, without reading what comes before them. */
 function readTail(filePath: string, length: number): Buffer {
@@ -291,31 +293,15 @@ export class ClientLogger {
       await this.flushWrites();
       const files = this.listLogFiles();
       if (files.length === 0) return { success: false, error: 'no-logs' };
-      const header = Buffer.from(clientLogHeader(owner, this.source), 'utf8');
-      if (header.length > maxBytes) return { success: false, error: 'failed' };
-      const sections: Buffer[] = [];
-      let room = maxBytes - header.length;
-      let truncated = false;
-      for (const file of files.reverse()) {
-        const header = Buffer.from(sectionHeader(file), 'utf8');
-        const bodyRoom = room - header.length;
-        if (bodyRoom <= 0) {
-          truncated = true;
-          break;
-        }
-        // One byte more than fits tells whether the cut falls on a line boundary.
-        const tail = readTail(file.path, bodyRoom + 1);
-        const body = newestLogBytes(tail, bodyRoom);
-        truncated = tail.length > bodyRoom;
-        if (body.length > 0 || !truncated) sections.unshift(Buffer.concat([header, body]));
-        room = bodyRoom - body.length;
-        if (truncated) break;
-      }
+      const bundle = bundleClientLogFiles(clientLogHeader(owner, this.source), files.map(file => ({
+        name: path.basename(file.path), size: file.size, tail: (length: number) => readTail(file.path, length),
+      })), maxBytes);
+      if (!bundle) return { success: false, error: 'failed' };
       return {
         success: true,
         fileName: clientLogExportName(owner.nickname),
-        content: Buffer.concat([header, ...sections]).toString('utf8'),
-        truncated,
+        content: Buffer.from(bundle.content).toString('utf8'),
+        truncated: bundle.truncated,
       };
     } catch {
       return { success: false, error: 'failed' };

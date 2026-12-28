@@ -1,14 +1,9 @@
 import { LIMITS, serverSoundMimeTypeOf } from '@monky/shared';
+import { packSoundDurationAllowed, packSoundGain } from '@monky/client-core';
 import { clientLog } from './ClientLogService';
 
 /** The volume every app cue plays at. */
 export const CUE_VOLUME = 0.6;
-/**
- * Loudness a pack sound is brought down to when it is above it (RMS, about
- * -20 dBFS): a server cannot make everyone's app blast. Quieter sounds are
- * never raised.
- */
-const TARGET_RMS = 0.1;
 /** A sound released may still be playing (a leave cue): it is let go only after the longest a pack sound lasts. */
 const RELEASE_AFTER_MS = LIMITS.SERVER_SOUND_MAX_DURATION_MS + 1000;
 
@@ -57,14 +52,12 @@ function inspectSound(bytes: ArrayBuffer): Promise<InspectedSound> {
       samples += data.length;
     }
     const rms = samples ? Math.sqrt(sum / samples) : 0;
-    return { durationMs: buffer.duration * 1000, gain: rms > TARGET_RMS ? TARGET_RMS / rms : 1 };
+    return { durationMs: buffer.duration * 1000, gain: packSoundGain(rms) };
   };
   const result = decoding.then(inspect, inspect);
   decoding = result.catch(() => undefined);
   return result;
 }
-
-const withinDuration = (ms: number) => Number.isFinite(ms) && ms > 0 && ms <= LIMITS.SERVER_SOUND_MAX_DURATION_MS;
 
 /**
  * Whether a sound may be part of a pack: a supported format, within the size
@@ -74,10 +67,10 @@ const withinDuration = (ms: number) => Number.isFinite(ms) && ms > 0 && ms <= LI
 export async function checkPackSound(bytes: ArrayBuffer): Promise<InspectedSound | null> {
   if (bytes.byteLength < 1 || bytes.byteLength > LIMITS.MAX_SERVER_SOUND_SIZE) return null;
   const type = serverSoundMimeTypeOf(new Uint8Array(bytes));
-  if (!type || !withinDuration(await headerDurationMs(new Blob([bytes], { type })))) return null;
+  if (!type || !packSoundDurationAllowed(await headerDurationMs(new Blob([bytes], { type })))) return null;
   try {
     const inspected = await inspectSound(bytes);
-    return withinDuration(inspected.durationMs) ? inspected : null;
+    return packSoundDurationAllowed(inspected.durationMs) ? inspected : null;
   } catch {
     return null;
   }

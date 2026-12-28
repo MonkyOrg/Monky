@@ -19,6 +19,7 @@ import { leaveCurrentCall, rejoinCallOnSession, suspendCallForNetworkLoss } from
 import { stopLocalScreenShares } from './screenShareControls';
 import { currentEventOrigin, emitOutsideRouting, isForegroundEvent } from './sessionRouting';
 import { soundEffects } from './SoundEffects';
+import { announceCallEvent } from './screenReaderAnnouncements';
 import { videoService } from './VideoService';
 import { updateLocalSpeaking } from './voiceControls';
 import type { VoiceModeReconnect } from './VoiceModeReconnect';
@@ -171,7 +172,10 @@ export function bindVoiceEvents(host: VoiceEventsHost): () => void {
         webRtcManager.connectToPeer(payload.sessionId, false);
         // Let everyone already in the channel hear that someone joined (#54).
         // App cues ignore deafen, which only silences voices and the soundboard.
-        if (!alreadyInChannel) soundEffects.play('join_voice');
+        if (!alreadyInChannel) {
+          soundEffects.play('join_voice');
+          announceCallEvent('joined', payload.sessionId);
+        }
       }
     }),
 
@@ -198,7 +202,10 @@ export function bindVoiceEvents(host: VoiceEventsHost): () => void {
           leaveCurrentCall(false);
           if (isForegroundEvent()) host.render();
         } else {
-          if (voiceStore.currentVoiceChannelId === payload.channelId) soundEffects.play('leave_voice');
+          if (voiceStore.currentVoiceChannelId === payload.channelId) {
+            soundEffects.play('leave_voice');
+            announceCallEvent('left', payload.sessionId);
+          }
           webRtcManager.removePeer(payload.sessionId);
         }
       }
@@ -213,8 +220,10 @@ export function bindVoiceEvents(host: VoiceEventsHost): () => void {
       if (isRemoteUser && isSameVoiceChannel) {
         if (previousVoiceState?.isScreenSharing === false && payload.voiceState.isScreenSharing === true) {
           soundEffects.play('screen_share_start');
+          announceCallEvent('started-sharing', payload.voiceState.sessionId);
         } else if (previousVoiceState?.isScreenSharing === true && payload.voiceState.isScreenSharing === false) {
           soundEffects.play('screen_share_stop');
+          announceCallEvent('stopped-sharing', payload.voiceState.sessionId);
         }
       }
 

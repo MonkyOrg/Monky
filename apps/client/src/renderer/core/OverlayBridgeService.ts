@@ -17,9 +17,8 @@ import { isParticipantSpeaking } from '../utils/voiceConnection';
 import { videoService } from './VideoService';
 import { resolveAvatarUrl } from '../utils/avatar';
 import { networkClient } from './NetworkClient';
-import { preferVideoCodec } from './webrtc/codecPreferences';
 import { waitForIceGatheringComplete } from './webrtc/iceGathering';
-import { updateRtpSenderParameters } from './webrtc/rtpSenderParameters';
+import { preferVideoCodec, updateRtpSenderParameters } from '@monky/client-core';
 import { overlayFrameRestriction, type FrameRestriction } from '../utils/overlayLayout';
 
 const MAX_VIDEO_SLOTS = 8;

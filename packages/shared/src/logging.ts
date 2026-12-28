@@ -162,3 +162,56 @@ export function newestLogBytes(bytes: Uint8Array, maxBytes: number): Uint8Array 
   const lineEnd = tail.indexOf(NEWLINE);
   return lineEnd < 0 ? tail.subarray(tail.length) : tail.subarray(lineEnd + 1);
 }
+
+/** One log file as an export reads it: its name and size, and its last bytes on demand. */
+export interface ClientLogFile {
+  name: string;
+  size: number;
+  /** The last `length` bytes, or the whole file when it is shorter. */
+  tail(length: number): Uint8Array;
+}
+
+/** The line that opens each file's part of an exported or sent log. */
+export function clientLogSectionHeader(file: Pick<ClientLogFile, 'name' | 'size'>): string {
+  return `\n--- ${file.name} (${(file.size / 1024).toFixed(1)} KB) ---\n`;
+}
+
+/**
+ * The logs as one text of at most `maxBytes`: `header`, then each file, oldest
+ * first, under its section line. What does not fit is the oldest: whole older
+ * files first, then the start of the oldest file kept. The header always stays;
+ * null when not even it fits. The desktop and the phone send the same layout.
+ */
+export function bundleClientLogFiles(
+  header: string, files: readonly ClientLogFile[], maxBytes: number,
+): { content: Uint8Array; truncated: boolean } | null {
+  const encoder = new TextEncoder();
+  const head = encoder.encode(header);
+  if (head.length > maxBytes) return null;
+  const parts: Uint8Array[] = [];
+  let room = maxBytes - head.length;
+  let truncated = false;
+  for (const file of [...files].reverse()) {
+    const title = encoder.encode(clientLogSectionHeader(file));
+    const bodyRoom = room - title.length;
+    if (bodyRoom <= 0) {
+      truncated = true;
+      break;
+    }
+    // One byte more than fits tells whether the cut falls on a line boundary.
+    const tail = file.tail(bodyRoom + 1);
+    const body = newestLogBytes(tail, bodyRoom);
+    truncated = tail.length > bodyRoom;
+    if (body.length > 0 || !truncated) parts.unshift(title, body);
+    room = bodyRoom - body.length;
+    if (truncated) break;
+  }
+  const all = [head, ...parts];
+  const content = new Uint8Array(all.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of all) {
+    content.set(part, offset);
+    offset += part.length;
+  }
+  return { content, truncated };
+}

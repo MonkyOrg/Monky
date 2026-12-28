@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const clientRoot = path.resolve(__dirname, '..');
+const coreModule = '/@fs/' + path.resolve(clientRoot, '..', '..', 'packages', 'client-core', 'src', 'index.ts').replace(/\\/g, '/');
 
 if (!process.versions.electron) {
   const profile = path.join(clientRoot, 'dist-test', `screen-codec-profile-${process.pid}`);
@@ -156,19 +157,19 @@ if (!process.versions.electron) {
     timeout = setTimeout(() => { console.error('Screen codec smoke timed out'); void finish(1); }, 120000);
     await window.loadURL(`http://127.0.0.1:${address.port}/__screen_codec__`);
     const result = await window.webContents.executeJavaScript(
-      `(${runScreenCodecSmoke.toString()})(${JSON.stringify(MessageType)}, ${process.argv.includes('--admission-only')}, ${process.argv.includes('--codecs-only')}, ${process.argv.includes('--h264-profiles-only')}, ${process.argv.includes('--picker-only')})`, true);
+      `(${runScreenCodecSmoke.toString()})(${JSON.stringify(MessageType)}, ${process.argv.includes('--admission-only')}, ${process.argv.includes('--codecs-only')}, ${process.argv.includes('--h264-profiles-only')}, ${process.argv.includes('--picker-only')}, ${JSON.stringify(coreModule)})`, true);
     console.log(`Screen codecs: ${result.checks} checks passed; actual output: ${result.outputs.join(', ')}`);
     await finish(0);
   }).catch(async error => { console.error(error); await finish(1); });
 }
 
-async function runScreenCodecSmoke(MessageType, admissionOnly, codecsOnly, profilesOnly, pickerOnly) {
+async function runScreenCodecSmoke(MessageType, admissionOnly, codecsOnly, profilesOnly, pickerOnly, coreModule) {
   const [{ WebRtcManager }, { SfuClientEngine }, { NetworkClient, ProtocolRequestError }, codecs, { settingsStore: settings },
-    { voiceStore: voice }, { videoService }, { appEvents }, { VideoDiagnosticsSampler }] = await Promise.all([
-    import('/core/WebRtcManager.ts'), import('/core/webrtc/SfuClientEngine.ts'), import('/core/NetworkClient.ts'),
-    import('/core/webrtc/codecPreferences.ts'), import('/stores/settingsStore.ts'),
+    { voiceStore: voice }, { videoService }, { appEvents }, { VideoDiagnosticsSampler }, { rendererVoiceEnv }] = await Promise.all([
+    import('/core/WebRtcManager.ts'), import(coreModule), import('/core/NetworkClient.ts'),
+    import(coreModule), import('/stores/settingsStore.ts'),
     import('/stores/voiceStore.ts'), import('/core/VideoService.ts'), import('/core/EventBus.ts'),
-    import('/core/webrtc/videoDiagnostics.ts'),
+    import('/core/webrtc/videoDiagnostics.ts'), import('/core/webrtc/voiceEnv.ts'),
   ]);
   let checks = 0;
   const outputs = [];
@@ -367,7 +368,7 @@ async function runScreenCodecSmoke(MessageType, admissionOnly, codecsOnly, profi
   client.send = (type, payload) => { void request(type, payload).catch(error => signalErrors.push(error.message)); };
   const sfu = new SfuClientEngine(() => client, () => 'self', {
     onHealthChanged() {}, onRoster() {}, onConsumerTrack() {}, onConsumerClosed() {}, onConnectionFailed() {}, onConnected() {},
-  });
+  }, rendererVoiceEnv);
   try {
     if (pickerOnly) {
       await testScreenSharePickerLifecycle();
@@ -682,7 +683,7 @@ async function runScreenCodecSmoke(MessageType, admissionOnly, codecsOnly, profi
         document.body.append(video);
         videos.push(video);
       },
-    });
+    }, rendererVoiceEnv);
     const shared = source(640, 360);
     try {
       check(await sfu.join('room'), 'Profile scenarios use the production SFU router');

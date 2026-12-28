@@ -43,6 +43,44 @@ function recordUpdates(): { updates: SettingsUpdate[]; off: () => void } {
 
 const stored = (): Record<string, unknown> => JSON.parse(storage.getItem('monky_settings') ?? '{}');
 
+test('game activity and sharing suggestions start enabled without saved choices', async () => {
+  const { SettingsStore } = await loaded;
+  const previous = storage.getItem('monky_settings');
+  try {
+    for (const raw of [null, '{}', '{"shareGameActivity":null,"suggestGameShare":"false"}']) {
+      if (raw === null) storage.removeItem('monky_settings');
+      else storage.setItem('monky_settings', raw);
+      const settings = new SettingsStore();
+      settings.save();
+      assert.equal(stored().shareGameActivity, true);
+      assert.equal(stored().suggestGameShare, true);
+    }
+  } finally {
+    if (previous === null) storage.removeItem('monky_settings');
+    else storage.setItem('monky_settings', previous);
+  }
+});
+
+test('game activity and sharing suggestions can be disabled independently and stay disabled after restart', async () => {
+  const { SettingsStore } = await loaded;
+  const previous = storage.getItem('monky_settings');
+  try {
+    for (const [shareGameActivity, suggestGameShare] of [[false, true], [true, false], [false, false]]) {
+      storage.removeItem('monky_settings');
+      const settings = new SettingsStore();
+      settings.shareGameActivity = shareGameActivity;
+      settings.suggestGameShare = suggestGameShare;
+      settings.save();
+      const restarted = new SettingsStore();
+      assert.equal(restarted.shareGameActivity, shareGameActivity);
+      assert.equal(restarted.suggestGameShare, suggestGameShare);
+    }
+  } finally {
+    if (previous === null) storage.removeItem('monky_settings');
+    else storage.setItem('monky_settings', previous);
+  }
+});
+
 test('a save announces only the settings that changed, and an unchanged one writes nothing', async () => {
   const { settingsStore } = await loaded;
   const { updates, off } = recordUpdates();
@@ -192,4 +230,29 @@ test('the screen format is saved, keeps the web\'s earlier key, and an unknown o
   settingsStore.load();
   assert.equal(settingsStore.screenFormat, 'main', 'a format this version does not offer is not used');
   settingsStore.setScreenFormat('main');
+});
+
+test('accessibility choices survive a restart, and damaged ones fall back one by one', async () => {
+  const { settingsStore } = await loaded;
+  const { updates, off } = recordUpdates();
+  try {
+    settingsStore.setAccessibility({ uiScale: 150, motion: 'reduce', announceCalls: false });
+    assert.deepEqual(updates.at(-1)?.keys, ['accessibility']);
+    settingsStore.load();
+    assert.equal(settingsStore.accessibility.uiScale, 150);
+    assert.equal(settingsStore.accessibility.motion, 'reduce');
+    assert.equal(settingsStore.accessibility.announceCalls, false);
+    // A size not offered, an unknown mode and a non-boolean switch each return to their default only.
+    storage.setItem('monky_settings', JSON.stringify({
+      ...stored(), accessibility: { uiScale: 137, motion: 'fast', contrast: 'high', underlineLinks: 'yes' },
+    }));
+    settingsStore.load();
+    assert.deepEqual(settingsStore.accessibility, {
+      uiScale: 100, motion: 'system', contrast: 'high', animatedImages: 'play',
+      underlineLinks: false, statusShapes: false, announceMessages: true, announceCalls: true,
+    });
+  } finally {
+    off();
+    settingsStore.setAccessibility({ uiScale: 100, motion: 'system', contrast: 'standard', announceCalls: true });
+  }
 });

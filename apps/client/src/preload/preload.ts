@@ -4,10 +4,10 @@ import type { NativeScreenPresentationController } from '@monky/screen-share/ren
 import * as nativeAudioProtocol from '@monky/shared';
 import {
   APP_RENDERER_READY, APP_SHUTDOWN_EVENT, APP_SHUTDOWN_IPC, AUDIO_PREVIEW_IPC, BOT_SCREEN_DOCUMENT_IPC, BOT_STORAGE_CHANGED,
-  MINIAPP_BROWSER_IPC, MINIAPP_BROWSER_CLOSED, DISCORD_WEB_IPC, DISCORD_WEB_CLOSED, DISCORD_WEB_FRAME, DISCORD_WEB_CURSOR, DISCORD_WEB_SPLIT,
+  MINIAPP_BROWSER_IPC, MINIAPP_BROWSER_CLOSED, DISCORD_WEB_IPC, DISCORD_WEB_CLOSED, DISCORD_WEB_FRAME, DISCORD_WEB_CURSOR,
   DISCORD_WEB_FULLSCREEN,
   BOT_STORAGE_IPC, CRASH_RECOVERY_IPC, DESKTOP_SOURCES_IPC, DEVELOPMENT_QA_IPC, DM_EVENT, DM_IPC, EDITOR_COMMAND_IPC,
-  EVENT_CALENDAR_IPC, FILE_BATCH_DOWNLOAD_IPC, HOSTING_SKILL_IPC, LOCAL_EXECUTION_CHANGED, LOCAL_EXECUTION_IPC,
+  DOWNLOADS_CHANGED, DOWNLOADS_IPC, EVENT_CALENDAR_IPC, FILE_BATCH_DOWNLOAD_IPC, HOSTING_SKILL_IPC, LOCAL_EXECUTION_CHANGED, LOCAL_EXECUTION_IPC,
   LOCAL_EXECUTION_TASK_FAILED, MEDIA_FOLDERS_IPC, NATIVE_SCREEN_EVENT, NATIVE_SCREEN_IPC, SERVER_INVITE_AVAILABLE,
   SERVER_INVITE_IPC, SHORTCUT_IPC, SOUND_DOWNLOAD_IPC, SOUND_DOWNLOAD_PROGRESS, SOUNDBOARD_FILES_IPC, UPDATER_IPC,
   nativeScreenEventSchema,
@@ -101,9 +101,9 @@ const api: PlatformApi = {
     windowControls: true, screenPictureInPicture: true, documentPictureInPicture: false, automaticPictureInPicture: true, hostServer: true, lanDiscovery: true, overlay: true, globalShortcuts: true, tray: true,
     autoStart: true, autoUpdate: true, gamePresence: true, nativeScreenAudio: true, screenShare: true,
     browserScreenPicker: false, screenEncoderChoice: true,
-    localExecution: true, botScreens: true, directMessages: true, mediaFolders: true, mediaFolderPicker: true, botSoundDownloads: true, folderDownloads: true,
+    localExecution: true, botScreens: true, directMessages: true, mediaFolders: true, mediaFolderPicker: true, botSoundDownloads: true, folderDownloads: true, openDownloads: true,
     durableIdentity: true, plainRemoteServers: true,
-    miniappBrowser: true, discordWeb: true,
+    miniappBrowser: true, discordWeb: true, interfaceZoom: true,
   },
   nativeScreenCommand: command => {
     if (command?.action === 'watch') prepareNativeAudio();
@@ -187,7 +187,6 @@ const api: PlatformApi = {
   onDiscordWebClosed: callback => subscribe(DISCORD_WEB_CLOSED, callback),
   onDiscordWebFrame: callback => subscribe(DISCORD_WEB_FRAME, callback),
   onDiscordWebCursor: callback => subscribe(DISCORD_WEB_CURSOR, callback),
-  onDiscordWebSplit: callback => subscribe(DISCORD_WEB_SPLIT, callback),
   onDiscordWebFullscreen: callback => subscribe(DISCORD_WEB_FULLSCREEN, callback),
   botScreenDocuments: { isolation: 'origin', loaderLoads: 0 },
   removeBotScreenDocument: url => invoke(BOT_SCREEN_DOCUMENT_IPC.remove, url),
@@ -288,9 +287,12 @@ const api: PlatformApi = {
   maximize: () => invoke('window:maximize'),
   toggleMaximize: () => invoke('window:toggle-maximize'),
   setWindowInServer: inServer => invoke('window:set-in-server', inServer),
+  setWindowZoom: factor => invoke('window:set-zoom', factor),
   fitHomeWindowToContent: contentHeight => invoke('window:fit-home-content', contentHeight),
   close: () => invoke('window:close'),
   getAppVersion: () => invoke('app:get-version'),
+  getScreenReaderActive: () => invoke('app:screen-reader-active'),
+  onScreenReaderChanged: callback => subscribe('app:screen-reader-changed', callback),
   signalRendererReady: () => {
     send(APP_RENDERER_READY);
     void invoke(CRASH_RECOVERY_IPC.ready).catch((error: unknown) => {
@@ -307,6 +309,8 @@ const api: PlatformApi = {
   getUpdateOutcome: () => invoke(UPDATER_IPC.outcome),
   getReleaseNotes: tag => invoke(UPDATER_IPC.releaseNotes, tag),
   getReleaseHistory: (page, before) => invoke(UPDATER_IPC.releaseHistory, page, before),
+  listPreviousVersions: page => invoke(UPDATER_IPC.previousVersions, page),
+  selectUpdateVersion: (version, requestId) => invoke(UPDATER_IPC.selectVersion, version, requestId),
   onUpdateProgress: callback => subscribe('updater:progress', callback),
   onUpdateDownloaded: callback => subscribe('updater:downloaded', callback),
   onUpdateError: callback => subscribe('updater:error', callback),
@@ -315,6 +319,15 @@ const api: PlatformApi = {
   fetchLinkPreview: url => invoke('link-preview:fetch', url),
   downloadFile: (url, fileName) => invoke('app:download-file', url, fileName),
   downloadFiles: request => invoke(FILE_BATCH_DOWNLOAD_IPC, request),
+  downloads: {
+    list: () => invoke(DOWNLOADS_IPC.list),
+    cancel: id => invoke(DOWNLOADS_IPC.cancel, id),
+    open: (id, confirmedRisky) => invoke(DOWNLOADS_IPC.open, id, confirmedRisky),
+    show: id => invoke(DOWNLOADS_IPC.show, id),
+    remove: id => invoke(DOWNLOADS_IPC.remove, id),
+    clear: () => invoke(DOWNLOADS_IPC.clear),
+    onChanged: callback => subscribe(DOWNLOADS_CHANGED, callback),
+  },
   saveRecentSound: input => invoke('app:save-recent-sound', input),
   saveCsvFile: (content, fileName) => invoke('app:save-csv-file', content, fileName),
   saveEventCalendar: input => invoke(EVENT_CALENDAR_IPC, input),

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   isPackSoundUrl, packSounds, readMutedSoundPackOffers, readPinnedSoundPack, shouldOfferSoundPack,
-} from '../src/renderer/core/serverSoundPackSources';
+} from '@monky/client-core';
 
 const HASH = 'a'.repeat(64);
 const BASE = 'http://10.0.0.5:3000';

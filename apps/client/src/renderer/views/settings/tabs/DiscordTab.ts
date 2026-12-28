@@ -16,7 +16,7 @@ export class DiscordTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label data-settings-section="discord-web" data-settings-label="${escapeHtml(t('discordWeb.settingLabel'))}" style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-discord-web">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">open_in_browser</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">open_in_browser</span>
                 ${t('discordWeb.settingLabel')}
               </label>
               <div style="font-size: 11px; color: var(--text-muted);">
@@ -30,7 +30,7 @@ export class DiscordTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label data-settings-section="discord-web-background" data-settings-label="${escapeHtml(t('discordWeb.backgroundLabel'))}" style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-discord-web-background">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">energy_savings_leaf</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">energy_savings_leaf</span>
                 ${t('discordWeb.backgroundLabel')}
               </label>
               <div style="font-size: 11px; color: var(--text-muted);">

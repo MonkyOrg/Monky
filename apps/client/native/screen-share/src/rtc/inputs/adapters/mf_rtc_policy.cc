@@ -129,6 +129,42 @@ AccessUnitInfo InspectAccessUnit(std::span<const std::uint8_t> bytes) {
   return result;
 }
 
+// Senders the app does not encode for declare their own SPS. Android's MediaCodec, which the phone app shares its
+// screen through (react-native-webrtc, without encoded transforms), may leave constraint_set1 clear or pick a level
+// under 3.1, as WebKit's VideoToolbox did before the web version declared its SPS (receivableSps.ts). Every Baseline
+// frame was then refused here and the phone's screen loaded forever. A Baseline stream whose PPS (in the same access
+// unit) uses no slice groups or redundant pictures is Constrained Baseline (H.264 A.2.1), and a level is only a
+// ceiling, so the received SPS is declared by the senders' rule: constraint_set1 set and constraint_set4/5 cleared on
+// such Baseline, a level under 3.1 raised to 3.1 with constraint_set3 (Level 1b) cleared. profile_idc and the level
+// are never zero, so the flag byte between them forms no emulation-prevention sequence.
+std::vector<std::uint8_t> DeclareReceivedSps(std::span<const std::uint8_t> bytes) {
+  bool pps = false, constrained = true;
+  sv::ForEachAnnexBNal(bytes, 4096, [&](std::span<const std::uint8_t> nal) {
+    if ((nal[0] & 31) != 8) return;
+    pps = true;
+    try {
+      if (sv::ConstrainedBaselinePpsViolation(nal)) constrained = false;
+    } catch (const std::exception&) {
+      constrained = false;
+    }
+  });
+  std::vector<std::uint8_t> declared;
+  sv::ForEachAnnexBNal(bytes, 4096, [&](std::span<const std::uint8_t> nal) {
+    if ((nal[0] & 31) != 7 || nal.size() < 4 || (nal[1] != 66 && nal[1] != 77)) return;
+    const std::uint8_t flags = nal[2], level = nal[3];
+    const bool raised = level != 0 && level < 31;
+    auto kept = nal[1] == 66 && pps && constrained ? static_cast<std::uint8_t>((flags | 0x40u) & ~0x0cu) : flags;
+    if (raised) kept = static_cast<std::uint8_t>(kept & ~0x10u);
+    const std::uint8_t declared_level = raised ? 31 : level;
+    if (kept == flags && declared_level == level) return;
+    if (declared.empty()) declared.assign(bytes.begin(), bytes.end());
+    const auto at = static_cast<std::size_t>(nal.data() - bytes.data());
+    declared[at + 2] = kept;
+    declared[at + 3] = declared_level;
+  });
+  return declared;
+}
+
 void ValidateSps(const sv::H264Sps& sps, NegotiatedH264 negotiated,
                  std::uint32_t maximum_width, std::uint32_t maximum_height) {
   // Under Main SDP, browsers' software encoder (OpenH264) sends Main-compatible Constrained Baseline.

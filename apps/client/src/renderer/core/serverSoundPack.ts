@@ -2,7 +2,7 @@ import { MessageType, type AppSoundKey } from '@monky/shared';
 import { appEvents } from './EventBus';
 import { sessionKeyFor, sessionManager } from './SessionManager';
 import { ServerSoundCache } from './serverSoundCache';
-import { packSounds, samePackSounds, type PackSounds } from './serverSoundPackSources';
+import { packSounds, samePackSounds, type PackSounds } from '@monky/client-core';
 import { soundEffects } from './SoundEffects';
 import { connectionStore } from '../stores/connectionStore';
 import { settingsChanged, settingsStore } from '../stores/settingsStore';

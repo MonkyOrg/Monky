@@ -1,16 +1,9 @@
-/**
- * Escapes a string for safe interpolation into HTML, preventing XSS when
- * rendering user-provided content (nicknames, messages, server names, etc.).
- */
-export function escapeHtml(str: string | null | undefined): string {
-  if (str == null) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
+import { escapeHtml } from '@monky/shared';
+
+// The one escaping rule every client uses, also for the Markdown the core renders. It lives in
+// @monky/shared because the main process renders pages with this module, and only @monky/shared
+// ships with the desktop application.
+export { escapeHtml };
 
 /**
  * Markup that may go into the page as it is: built by `html`, or vouched for

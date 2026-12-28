@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Com o microfone em \"Padrão do sistema\", a chamada agora acompanha a troca do microfone padrão, como ao conectar um fone Bluetooth no Android, sem precisar escolher outro e voltar. Um aparelho conectado que não vira o padrão não mexe na chamada.",
+  "en": "With the microphone set to \"System default\", the call now follows a change of default microphone, such as connecting a Bluetooth headset on Android, without picking another and switching back. A device that does not become the default leaves the call alone."
+}

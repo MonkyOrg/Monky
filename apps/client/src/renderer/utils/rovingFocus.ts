@@ -68,3 +68,86 @@ export function focusItem(item: HTMLElement): void {
   item.focus({ preventScroll: true });
   smoothScrollIntoView(item, { block: 'nearest' });
 }
+
+/** True for the keys that open the menu of the focused item: the context menu key and Shift+F10. */
+export function isMenuKey(event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>): boolean {
+  if (event.ctrlKey || event.altKey || event.metaKey) return false;
+  return event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey);
+}
+
+export interface RovingListOptions extends RovingOptions {
+  signal: AbortSignal;
+  /** Enter or Space on an item: what its click does. */
+  onActivate?: (item: HTMLElement) => void;
+  /** The context menu key or Shift+F10 on an item: what its right click opens. */
+  onMenu?: (item: HTMLElement) => void;
+}
+
+/**
+ * A list whose rows are not buttons (channels, members, people in a room) is
+ * one Tab stop: the arrows, Home and End move between its rows, Enter or Space
+ * does what a click does and the menu key opens what a right click opens. The
+ * rows are rendered with tabindex="-1"; call the returned `sync` after each
+ * render so exactly one of them, the last one focused, takes Tab.
+ */
+export function bindRovingList(list: HTMLElement, selector: string, options: RovingListOptions): () => void {
+  const { signal, onActivate, onMenu } = options;
+  const visibleItems = () => [...list.querySelectorAll<HTMLElement>(selector)].filter(item => item.getClientRects().length > 0);
+  // Windows sends its own contextmenu after the menu key; the menu is already open by then.
+  let menuOpenedByKey: HTMLElement | null = null;
+  const current = (item: HTMLElement) => {
+    for (const other of list.querySelectorAll<HTMLElement>(selector)) other.tabIndex = other === item ? 0 : -1;
+  };
+  list.addEventListener('keydown', event => {
+    const item = event.target instanceof HTMLElement && event.target.matches(selector) ? event.target : null;
+    if (!item || event.defaultPrevented) return;
+    if (isMenuKey(event)) {
+      if (!onMenu) return;
+      event.preventDefault();
+      menuOpenedByKey = item;
+      onMenu(item);
+      return;
+    }
+    if ((event.key === 'Enter' || event.key === ' ') && onActivate && !event.repeat) {
+      event.preventDefault();
+      onActivate(item);
+      return;
+    }
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    const items = visibleItems();
+    const next = nextIndex(event.key, items.indexOf(item), items.length, { orientation: options.orientation, wrap: options.wrap ?? false });
+    if (next === null) return;
+    event.preventDefault();
+    current(items[next]);
+    focusItem(items[next]);
+  }, { signal });
+  list.addEventListener('contextmenu', event => {
+    const opened = menuOpenedByKey;
+    menuOpenedByKey = null;
+    if (opened && event.target === opened) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, { signal, capture: true });
+  list.addEventListener('pointerdown', () => { menuOpenedByKey = null; }, { signal, capture: true });
+  list.addEventListener('focusin', event => {
+    if (event.target instanceof HTMLElement && event.target.matches(selector)) current(event.target);
+  }, { signal });
+  return () => {
+    const items = [...list.querySelectorAll<HTMLElement>(selector)];
+    const visible = items.filter(item => item.getClientRects().length > 0);
+    const keep = visible.find(item => item.tabIndex === 0 || item === document.activeElement)
+      ?? visible.find(item => item.getAttribute('aria-current') === 'page')
+      ?? visible[0];
+    for (const item of items) {
+      const tabIndex = item === keep ? 0 : -1;
+      if (item.tabIndex !== tabIndex) item.tabIndex = tabIndex;
+    }
+  };
+}
+
+/** Where a menu opened from the keyboard appears: under the start of its row, as a right click there would. */
+export function menuPointFor(item: HTMLElement): { x: number; y: number } {
+  const rect = item.getBoundingClientRect();
+  return { x: rect.left + Math.min(24, rect.width / 2), y: rect.bottom };
+}

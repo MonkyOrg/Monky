@@ -27,7 +27,7 @@ export function renderChannelIcon(
   const label = escapeHtml([afk ? t('afk.channelBadge') : '', isPrivate ? t('main.privateChannelBadge') : '']
     .filter(Boolean).join(' · '));
   const described = label ? ` role="img" aria-label="${label}" title="${label}"` : ' aria-hidden="true"';
-  if (!isPrivate) return `<span class="material-symbols-outlined md-16 channel-icon"${style}${described}>${glyph}</span>`;
+  if (!isPrivate) return `<span class="material-symbols-outlined md-16 channel-icon"${style}${described} aria-hidden="true">${glyph}</span>`;
   return `<span class="channel-icon channel-icon--private"${style}${described}>`
     + `<span class="material-symbols-outlined md-16 channel-icon-glyph" aria-hidden="true">${glyph}</span>${LOCK}</span>`;
 }

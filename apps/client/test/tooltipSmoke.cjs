@@ -342,6 +342,24 @@ async function runTooltipSmoke() {
     out(icon);
     await wait(180);
     check(closed(), 'Leaving during delay must cancel tooltip');
+    // A control named only by its title keeps that name while the title is blanked for the tooltip.
+    const iconOnly = document.createElement('button');
+    iconOnly.title = 'Settings';
+    iconOnly.innerHTML = '<span aria-hidden="true">settings</span>';
+    root.append(iconOnly);
+    over(iconOnly);
+    check(iconOnly.getAttribute('title') === '' && iconOnly.getAttribute('aria-label') === 'Settings',
+      'A title-only control keeps its accessible name while its title is suppressed');
+    iconOnly.title = 'Preferences';
+    await wait();
+    check(iconOnly.getAttribute('aria-label') === 'Preferences', 'The kept name follows a title changed meanwhile');
+    out(iconOnly);
+    check(iconOnly.getAttribute('title') === 'Preferences' && !iconOnly.hasAttribute('aria-label'),
+      'Leaving restores the title and drops the name it lent');
+    over(button);
+    check(!button.hasAttribute('aria-label'), 'A control with its own text is not given a name');
+    out(button);
+    iconOnly.remove();
     const disabled = root.querySelector('#tip-disabled');
     over(disabled);
     await wait(180);

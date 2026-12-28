@@ -321,6 +321,7 @@ function fixture(language = 'en') {
     preferredScreenCodec: 'h264', screenEncodingMode: 'hardware', screenEncodingStrategy: 'automatic',
     screenSharePreviewPauseWhenUnfocused: true,
     screenShareTelemetryEnabled: false, screenShareTelemetryPosition: 'top-right', screenShareTelemetryMode: 'simple',
+    screenAudioHandoff: 'ask',
     save() { saves++; appEvents.emit('settings.updated'); },
   };
   const voiceStore = {
@@ -366,6 +367,12 @@ function fixture(language = 'en') {
     async withdrawScreenAudio(shareId) {
       traces.push(['withdraw-audio', shareId]);
       voiceStore.removeScreenAudioShare(shareId);
+    },
+    async grantScreenAudio(shareId) {
+      traces.push(['grant-audio', shareId]);
+      if (controls.grantError) throw controls.grantError;
+      captures.get(shareId).source.audio = true;
+      voiceStore.addScreenAudioShare(shareId);
     },
     assertScreenSharingSettings(profile, codec) {
       traces.push(['assert-settings', profile, codec]);
@@ -493,7 +500,7 @@ function fixture(language = 'en') {
     'core/EventBus': { appEvents },
     'core/VideoService': { videoService },
     'core/WebRtcManager': { webRtcManager },
-    'stores/settingsStore': { settingsStore },
+    'stores/settingsStore': { settingsStore, SCREEN_AUDIO_HANDOFFS: ['ask', 'always', 'never'] },
     'stores/voiceStore': { voiceStore },
     'core/screenShareControls': {
       captureScreenShareCall: () => ({ isCurrent: () => controls.current, serverStore }),
@@ -522,6 +529,10 @@ function fixture(language = 'en') {
     'views/Dialog': {
       showAlert: async value => alerts.push(value),
       showConfirm: async value => {
+        confirms.push(value);
+        return typeof controls.confirm === 'function' ? controls.confirm(value) : controls.confirm;
+      },
+      showConfirmWithOption: async value => {
         confirms.push(value);
         return typeof controls.confirm === 'function' ? controls.confirm(value) : controls.confirm;
       },
@@ -572,14 +583,15 @@ function fixture(language = 'en') {
   const allowed = new Set([
     'views/ScreenSharePickerModal', 'views/GameCaptureGuideModal', 'views/CopyToast', 'views/settings/tabs/QualityTab', 'views/settings/qualityOptions',
     'views/ScreenEncodingControls', 'core/screenEncoding', 'core/screenShareStart', 'views/screenShare/captureRules',
-    'views/screenShare/extraScreens', 'views/screenShare/screenFormatChoices', 'utils/formControls',
+    'views/screenShare/extraScreens', 'views/screenShare/screenFormatChoices', 'views/screenShare/liveScreens',
+    'views/screenShare/audioHandoff', 'utils/formControls',
     'views/ResourceAudiencePicker',
     'utils/feedback', 'utils/screenShareFailure', 'core/ClientLogService',
     'views/settings/SettingsSectionNavigation', 'views/settings/CompactSettingsNavigation', 'views/settings/settingsLayout', 'utils/viewport',
     'i18n/index', 'i18n/locales/en', 'i18n/locales/pt-BR',
-    'i18n/locales/community', 'i18n/locales/serverAudit', 'i18n/locales/botStorage', 'i18n/locales/browserHome', 'i18n/locales/discordWeb', 'i18n/locales/automation', 'i18n/messageSearch',
+    'i18n/locales/browserHome', 'i18n/locales/discordWeb', 'i18n/locales/automation',
     'utils/html', 'utils/buttonLoading', 'utils/loadingSkeleton', 'utils/qualityProfileLimits', 'utils/avatar', 'utils/colors',
-    'utils/serverAddress', 'utils/rovingFocus', 'platform/capabilities', 'utils/desktopOnly',
+    'utils/serverAddress', 'utils/rovingFocus', 'utils/motionPreference', 'platform/capabilities', 'utils/desktopOnly',
   ]);
   function load(name) {
     if (Object.hasOwn(stubs, name)) return stubs[name];
@@ -606,6 +618,7 @@ function fixture(language = 'en') {
       setTimeout, clearTimeout, console: { warn: (...value) => warnings.push(value), error: (...value) => warnings.push(value) },
       require(request) {
         if (request === '@monky/shared') return shared;
+        if (request === '@monky/client-core') return require('@monky/client-core');
         if (request.endsWith('.css')) return {};
         assert.ok(request.startsWith('.'), `Unexpected network/device dependency: ${request}`);
         let resolved = path.posix.normalize(path.posix.join(path.posix.dirname(name), request));
@@ -639,7 +652,7 @@ function fixture(language = 'en') {
       showInfoToast: (message, durationMs) => traces.push(['info-toast', message, durationMs]),
     }),
     notifyCaptureFallback: appEventHandler('native_screen.capture_fallback', {
-      t: i18n.t, showInfoToast: (message, durationMs) => traces.push(['info-toast', message, durationMs]),
+      t: i18n.t, showWarningToast: (message, durationMs) => traces.push(['warning-toast', message, durationMs]),
       showAlert: stubs['views/Dialog'].showAlert,
     }),
     settingsStore, serverStore, voiceStore, streams, captures, labels, chooser, capabilities, createStream, traces, alerts, confirms, warnings, events, observers, mediaQuery,

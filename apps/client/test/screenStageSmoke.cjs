@@ -52,7 +52,7 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
 
   const [{ VoiceStageView }, { MainView }, { voiceStore: voice }, { settingsStore: settings }, { serverStore: server },
     { participantManager: participants }, { appEvents }, { videoService }, { webRtcManager: rtc },
-    { sessionManager }, language, { showInfoToast }, { overlayBridgeService }] = await Promise.all([
+    { sessionManager }, language, { showWarningToast }, { overlayBridgeService }] = await Promise.all([
     import('/views/VoiceStageView.ts'), import('/views/MainView.ts'), import('/stores/voiceStore.ts'), import('/stores/settingsStore.ts'),
     import('/stores/serverStore.ts'), import('/core/ParticipantManager.ts'), import('/core/EventBus.ts'),
     import('/core/VideoService.ts'), import('/core/WebRtcManager.ts'), import('/core/SessionManager.ts'),
@@ -119,8 +119,8 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
   });
   const clearToasts = [];
   const notifyExports = {};
-  new Function('exports', 't', 'showInfoToast', fallbackHandlerSource)(notifyExports, language.t, (message, durationMs) => {
-    const clear = showInfoToast(message, durationMs);
+  new Function('exports', 't', 'showWarningToast', fallbackHandlerSource)(notifyExports, language.t, (message, durationMs) => {
+    const clear = showWarningToast(message, durationMs);
     clearToasts.push(clear);
     return clear;
   });
@@ -134,16 +134,18 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
   const focusKey = shareId => `${local.sessionId}:screen:${shareId}`;
   const verifyBadge = (sessionId, shareId, mode) => {
     const element = badge(sessionId, shareId);
-    if (mode === null) {
+    if (mode === null && sessionId !== local.sessionId) {
       check(element?.hidden && getComputedStyle(element).display === 'none',
         'An unconfirmed native mode must be hidden, not labelled Normal or pending');
       check(!element.hasAttribute('data-capture-mode') && element.textContent === '' && !element.getAttribute('aria-label'),
         'Unknown mode must not retain an old confirmation or provisional diagnostic label');
       return;
     }
-    const label = language.t(mode === 'game' ? 'stage.captureModeGame' : 'stage.captureModeNormal');
-    check(element?.dataset.captureMode === mode && element.textContent === label, `Wrong ${mode} badge for ${shareId}`);
-    check(!element.hidden, 'A frame-confirmed mode must reveal its badge');
+    const label = language.t(mode === null ? 'stage.captureModePending'
+      : mode === 'game' ? 'stage.captureModeGame' : 'stage.captureModeNormal');
+    check(element && (mode === null ? !element.hasAttribute('data-capture-mode') : element.dataset.captureMode === mode)
+      && element.textContent === label, `Wrong ${mode ?? 'pending'} badge for ${shareId}`);
+    check(!element.hidden, 'A local screen must distinguish pending capture from a confirmed native mode');
     check(element.getAttribute('role') === 'status' && element.getAttribute('aria-live') === 'polite'
       && element.getAttribute('aria-atomic') === 'true', 'Capture mode must be an accessible noninteractive status');
     check(element.getAttribute('aria-label') === language.t('stage.captureModeLabel', { mode: label }),
@@ -305,6 +307,51 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
         cameraTrack.stop();
       }
 
+      // Presence must not squeeze the name out of the small, unfocused voice tile.
+      {
+        stage.setFocusedTiles([`${remote.sessionId}:camera`]);
+        const wasMuted = voice.isMuted;
+        voice.isMuted = true;
+        const mini = root.querySelector(`[data-tile-key="${local.sessionId}:voice"]`);
+        for (const tag of ['TRABAIO', 'A'.repeat(12)]) {
+          participants.updateUser({ ...local, customStatus: {
+            emoji: '💻', tag, text: 'Working', color: '#FF0000', showEmoji: true, showTag: true,
+          } });
+          stage.renderParticipants();
+          await frame();
+          const name = mini.querySelector('.stage-badge-name').getBoundingClientRect();
+          const avatar = mini.querySelector('.stage-avatar-img').getBoundingClientRect();
+          check(name.width >= 24 && name.height > 0, 'A miniature with a custom status must retain a readable name');
+          check(!mini.querySelector('.presence-custom, .presence-brb-tag')
+            && mini.dataset.tooltip.includes('💻 Working') && mini.dataset.tooltip.includes(tag),
+          'A miniature keeps emoji, text and tag in its hover tooltip, not over the picture');
+          check(mini.isConnected && avatar.width === 44 && avatar.height === 44,
+            'Updating the status keeps the miniature and its original avatar size');
+        }
+        const { initTooltips } = await import('/core/TooltipService.ts');
+        const disposeTooltips = initTooltips();
+        try {
+          mini.tabIndex = 0;
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+          mini.focus();
+          await frame();
+          const tooltip = document.querySelector('[role="tooltip"]');
+          check(tooltip && !tooltip.hidden && tooltip.textContent.includes('Working')
+            && tooltip.textContent.includes('A'.repeat(12)),
+          'The shared tooltip exposes the full miniature status on keyboard focus');
+        } finally {
+          mini.removeAttribute('tabindex');
+          disposeTooltips();
+        }
+        voice.isMuted = wasMuted;
+        participants.updateUser(local);
+        stage.renderParticipants();
+        check(!mini.dataset.tooltip.includes('Working') && !mini.dataset.tooltip.includes('AAAA'),
+          'Removing a custom status clears the kept miniature tooltip');
+        stage.setFocusedTiles([]);
+        stage.renderParticipants();
+      }
+
       // Any number of tiles share the focus, in a grid past two, and the strip beside them fades after a pause.
       {
         const { FocusStripAutoHide } = await import('/views/stage/FocusStripAutoHide.ts');
@@ -393,6 +440,15 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       voice.addScreenShare(first.id);
       check(focused().join() === focusKey(first.id), 'The newly announced local preview must enter focus exactly once');
       verifyBadge(local.sessionId, first.id, null);
+      previewStates.set(first.id, 'paused');
+      appEvents.emit('native_screen.updated');
+      verifyBadge(local.sessionId, first.id, null);
+      sourceWarnings.set(first.id, 'hidden');
+      appEvents.emit('native_screen.updated');
+      verifyBadge(local.sessionId, first.id, null);
+      sourceWarnings.delete(first.id);
+      previewStates.delete(first.id);
+      appEvents.emit('native_screen.updated');
       check(card(remote.sessionId, remoteSource.shareId).classList.contains('stage-mini-card'), 'Remote status must also render in the mini strip');
       checkBadgeLayout();
       const focusedCard = card(local.sessionId, first.id);
@@ -464,6 +520,7 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       const localStream = localVideo.srcObject;
       const placeholder = card(local.sessionId, first.id).querySelector('.stage-native-thumbnail');
       check(!placeholder.querySelector('img'), 'The local preview placeholder must not show a stale picker snapshot');
+      modes.set(modeKey(local.sessionId, first.id), 'game');
       const previewLabels = { paused: 'stage.nativePreviewPaused', waiting: 'stage.nativeThumbnail', unavailable: 'stage.nativePreviewUnavailable' };
       const fadeMs = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--motion-notice-duration')) || 0;
       const live = () => placeholder.hasAttribute('data-live');
@@ -471,6 +528,7 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       for (const state of ['paused', 'waiting', 'unavailable', 'paused', 'playing', 'paused', 'playing']) {
         previewStates.set(first.id, state);
         appEvents.emit('native_screen.updated');
+        verifyBadge(local.sessionId, first.id, 'game');
         check(video(local.sessionId, first.id) === localVideo && localVideo.srcObject === localStream,
           'Changing the paused preview background must not replace its video or stream');
         check(live() === (state === 'playing'), 'Resuming preview must reveal the live video');
@@ -502,6 +560,7 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
           sourceWarnings.set(first.id, warning);
           previewStates.set(first.id, state);
           appEvents.emit('native_screen.updated');
+          verifyBadge(local.sessionId, first.id, 'game');
           const box = warningEl.querySelector('.stage-source-warning-box');
           const detail = warningEl.querySelector('.stage-source-warning-detail');
           check(!warningEl.hidden && getComputedStyle(warningEl).display !== 'none'
@@ -647,6 +706,18 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
           && document.fullscreenElement === remoteCard, 'Audio metadata must preserve the fullscreen card');
         check(remoteCard.querySelector('.stage-badges-overlay').textContent.includes('mic_off') === muted,
           'Remote mute indicators must update without replacing the video');
+      }
+      for (const audio of [true, false]) {
+        const state = participants.get(remote.sessionId).voiceState;
+        participants.updateVoiceState({ ...state, nativeScreenShares: state.nativeScreenShares
+          .map(source => source.shareId === remoteSource.shareId ? { ...source, audio } : source) });
+        appEvents.emit('participants.updated');
+        stage.renderParticipants();
+        const badge = remoteCard.querySelector('.stage-screen-audio-badge');
+        check(card(remote.sessionId, remoteSource.shareId) === remoteCard && video(remote.sessionId, remoteSource.shareId) === remoteVideo
+          && !!badge === audio && (!audio || (badge.textContent.includes(language.t('screenShare.withAudio'))
+            && badge.title === language.t('stage.screenAudioBadgeTitle'))),
+        'The screen carrying the sound is marked on its card, in place, without replacing the video');
       }
       const keepsFullscreen = () => card(remote.sessionId, remoteSource.shareId) === remoteCard && remoteCard.isConnected
         && document.fullscreenElement === remoteCard && video(remote.sessionId, remoteSource.shareId) === remoteVideo
@@ -911,10 +982,19 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       notifyExports.notify({ shareId: '<img src=x onerror=bad()>' });
       const toast = document.querySelector('.chat-copy-toast');
       check(toast?.getAttribute('role') === 'status' && toast.getAttribute('aria-atomic') === 'true',
-        'The actual fallback callback must use the accessible informational toast');
+        'The actual fallback callback must announce the nonterminal warning without opening a modal');
       check(toast.querySelector('.chat-copy-toast-label').textContent === language.t('screenShare.gameFallback')
-        && toast.querySelector('.material-symbols-outlined').textContent === 'info',
+        && toast.querySelector('.material-symbols-outlined').textContent === 'warning',
       'Fallback announces a same-window attempt, not successful recovery');
+      const warningColor = document.createElement('span');
+      warningColor.style.color = 'var(--warning)';
+      warningColor.style.borderColor = 'var(--border-color)';
+      document.body.appendChild(warningColor);
+      check(toast.classList.contains('chat-copy-toast--warning')
+        && getComputedStyle(toast.querySelector('.material-symbols-outlined')).color === getComputedStyle(warningColor).color
+        && getComputedStyle(toast).borderTopColor !== getComputedStyle(warningColor).borderTopColor,
+      'Fallback uses the theme warning icon and tinted border, not success styling');
+      warningColor.remove();
       check(!document.querySelector('.dialog-card') && !toast.querySelector('img'), 'Fallback must not show a terminal modal or interpolate opaque source metadata');
       const toastBounds = toast.getBoundingClientRect();
       check(toastBounds.left >= 0 && toastBounds.right <= innerWidth + 1, 'The localized notice must fit the small viewport');
@@ -932,6 +1012,15 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
       appEvents.emit('native_screen.updated');
       appEvents.emit('participants.updated');
       check(focused().join() === focusKey(b.id), 'Duplicate starts and roster/native updates must not rearm a consumed intent');
+      const ownCards = [card(local.sessionId, a.id), card(local.sessionId, b.id)];
+      for (const [owner, other] of [[a, b], [b, a]]) {
+        voice.removeScreenAudioShare(other.id);
+        voice.addScreenAudioShare(owner.id);
+        const marked = [a, b].filter(share => card(local.sessionId, share.id)?.querySelector('.stage-screen-audio-badge'));
+        check(marked.length === 1 && marked[0] === owner && card(local.sessionId, a.id) === ownCards[0]
+          && card(local.sessionId, b.id) === ownCards[1], 'Only my share carrying the sound is marked, and moving it keeps both cards');
+      }
+      voice.removeScreenAudioShare(b.id);
       const cancelled = start();
       stop(cancelled);
       voice.addScreenShare(cancelled.id);

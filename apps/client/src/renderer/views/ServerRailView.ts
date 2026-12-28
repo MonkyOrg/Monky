@@ -17,13 +17,13 @@ import {
 } from '../stores/connectionStore';
 import { showConfirm, showAlert, showTextForm } from './Dialog';
 import { reportError } from '../utils/feedback';
-import { insecureServerError } from '../utils/secureServer';
+import { secureConnectionFailed } from '../utils/secureServer';
 import { showSecureServerHelp } from '../utils/secureServerHelp';
 import { checkServerOnline, fetchServerPreview } from '../utils/serverStatus';
 import { deleteOwnedServer, stopOwnedServer } from './serverRail/hostedServerActions';
 import { prepareHostedServerJoin } from '../utils/hostedServer';
 import { resolveImageUrl, toAbsoluteServerIconUrl } from '../utils/avatar';
-import { parseServerHostInput, serverAddressKey } from '../utils/serverAddress';
+import { needsSecureConnection, parseServerHostInput, serverAddressKey } from '../utils/serverAddress';
 import { initialImageState } from '../utils/imageFallback';
 import { firstInitial } from '../utils/initial';
 import { followPointerReorder, onPrimaryPress } from '../utils/pointerReorder';
@@ -36,21 +36,14 @@ import { trustedProxiesModal } from './TrustedProxiesModal';
 import { autoTlsModal, describeAutoTlsError } from './AutoTlsModal';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { animateEnter } from '../utils/surfaceMotion';
-import { markSessionRead } from '../core/readState';
+import { markSessionRead } from '@monky/client-core';
 import { dmStore } from '../stores/dmStore';
-import type { ChatSoundMode } from '../stores/settingsStore';
 import type { HostServerStatus } from '@monky/shared';
-import { showErrorToast } from './CopyToast';
 import { discordWeb } from './discord/DiscordWebView';
+import { downloadsRail } from './serverRail/DownloadsRail';
+import { serverNotificationChoices, setServerNotifications } from './serverNotifications';
 
 type RailUnread = 'mention' | 'unread' | null;
-
-const NOTIFICATION_MODES: ReadonlyArray<{ mode: ChatSoundMode; label: 'chatSound.inheritGeneral' | 'chatSound.all' | 'chatSound.mentions' | 'chatSound.none' }> = [
-  { mode: 'inherit', label: 'chatSound.inheritGeneral' },
-  { mode: 'all', label: 'chatSound.all' },
-  { mode: 'mentions', label: 'chatSound.mentions' },
-  { mode: 'none', label: 'chatSound.none' },
-];
 
 type DraggedRailItem =
   | { type: 'server'; host: string; port: number }
@@ -103,7 +96,14 @@ export class ServerRailView {
 
   constructor() {
     appEvents.on('community.updated', () => this.render());
-    appEvents.on('settings.updated', update => { if (settingsChanged(update, 'discordWebEnabled')) this.render(); });
+    // A server's notifications can change from its header menu too; the rail shows it muted.
+    appEvents.on('settings.updated', update => {
+      if (settingsChanged(update, 'discordWebEnabled') || settingsChanged(update, 'chatSoundServerOverrides')) this.render();
+    });
+  }
+
+  unmountDownloads(): void {
+    downloadsRail.unmount();
   }
 
   private bindHostedStatus(): void {
@@ -148,22 +148,12 @@ export class ServerRailView {
   }
 
   private markServersRead(servers: readonly SavedServer[]): void {
-    ServerRailView.unreadSessions(servers).forEach(markSessionRead);
+    ServerRailView.unreadSessions(servers).forEach(session => markSessionRead({ chat: session.chatStore, client: session.client }));
     this.render();
   }
 
   private folderServers(folder: RailFolderNode): SavedServer[] {
     return folder.children.flatMap((child) => connectionStore.findSavedServer(child) ?? []);
-  }
-
-  private setServerNotifications(serverId: string, mode: ChatSoundMode): void {
-    try {
-      settingsStore.setServerChatSoundOverride(serverId, mode);
-    } catch (error) {
-      console.warn('[ServerRailView] Could not save server notifications', error);
-      showErrorToast(t('serverRail.notificationsSaveFailed'));
-    }
-    this.render();
   }
 
   public setHomeBadge(count: number): void {
@@ -198,17 +188,17 @@ export class ServerRailView {
 
     const markup = `
       <button class="server-rail-home" id="server-rail-home" title="${t('main.homeTitle')}" aria-current="${sessionManager.isHome() ? 'page' : 'false'}" ${busy ? 'disabled' : ''}>
-        <span class="material-symbols-outlined md-22">home</span>
+        <span class="material-symbols-outlined md-22" aria-hidden="true">home</span>
         ${this.homeBadgeCount > 0 ? `<span class="server-rail-home-badge">${this.homeBadgeCount}</span>` : ''}
       </button>
       ${discordWeb.railButtonMarkup()}
+      ${downloadsRail.markup()}
       <div class="server-rail-divider"></div>
       <div class="server-rail-list">
         ${nodesHtml}
         ${this.renderRootDropZone(layout.length)}
         ${this.renderAddServerButton(busy)}
       </div>
-      ${discordWeb.railSlotMarkup()}
     `;
     // Messages of background servers, community updates and saved-server writes
     // ask for a render far more often than the rail changes. Rebuilding the same
@@ -227,10 +217,12 @@ export class ServerRailView {
 
     railEl.querySelector('#server-rail-home')?.addEventListener('click', () => {
       // Already on Home, Monky announces no navigation, so Monky takes the screen back here.
-      discordWeb.backToMonky();
+      discordWeb.hide();
       showHome();
     });
     railEl.querySelector('#server-rail-discord')?.addEventListener('click', () => discordWeb.toggle());
+    const downloads = railEl.querySelector<HTMLElement>('#server-rail-downloads');
+    if (downloads) downloadsRail.mount(downloads);
     railEl.querySelector('#server-rail-add')?.addEventListener('click', () => addServerModal.open());
 
     this.bindServerClicks();
@@ -468,7 +460,7 @@ export class ServerRailView {
         ? t('main.serverHostingCall', { name: label })
         : label;
     const badge = hasCall
-      ? `<span class="server-rail-badge" data-kind="call" title="${escapeHtml(t('main.callHereTooltip'))}"><span class="material-symbols-outlined md-14">${callIcon}</span></span>`
+      ? `<span class="server-rail-badge" data-kind="call" title="${escapeHtml(t('main.callHereTooltip'))}"><span class="material-symbols-outlined md-14" aria-hidden="true">${callIcon}</span></span>`
       : hasMention
         ? `<span class="server-rail-badge" data-kind="mention" title="${escapeHtml(t('main.mentionHereTooltip'))}"></span>`
         : hasUnread
@@ -763,16 +755,12 @@ export class ServerRailView {
         {
           label: t(mode === 'none' ? 'serverRail.unmute' : 'serverRail.mute'),
           icon: mode === 'none' ? 'notifications_active' : 'notifications_off',
-          onClick: () => this.setServerNotifications(serverId, mode === 'none' ? 'inherit' : 'none'),
+          onClick: () => setServerNotifications(serverId, mode === 'none' ? 'inherit' : 'none'),
         },
         {
           label: t('serverRail.notifications'),
           icon: 'notifications',
-          submenu: NOTIFICATION_MODES.map((option) => ({
-            label: t(option.label),
-            checked: option.mode === mode,
-            onClick: () => this.setServerNotifications(serverId, option.mode),
-          })),
+          submenu: serverNotificationChoices(serverId),
         },
       );
     }
@@ -1173,7 +1161,7 @@ export class ServerRailView {
     // confirmation, no reconnection.
     if (showServerSession(targetUrl)) {
       // Already on screen, Monky announces no navigation, so Monky takes the screen back here, as Home does.
-      discordWeb.backToMonky();
+      discordWeb.hide();
       return true;
     }
 
@@ -1199,9 +1187,6 @@ export class ServerRailView {
 
   private async runConnectToSavedServer(server: SavedServer, isCurrent: () => boolean): Promise<boolean> {
     assertServerBrowseAvailable(server.host, server.port);
-    // The web cannot even ask a server without TLS whether it is online (#874).
-    const insecure = insecureServerError(server.host, server.port);
-    if (insecure) throw insecure;
     const mine = findOwnedServer(server.host, server.port);
     const label = server.name || server.host;
 
@@ -1221,6 +1206,8 @@ export class ServerRailView {
       // Probe remote servers without changing the visible session or the ongoing call.
       const online = await checkServerOnline(server.host, server.port);
       if (!isCurrent()) return false;
+      // The web asks over TLS, so no answer may just mean the server has none (#874).
+      if (!online && needsSecureConnection(server.host)) throw secureConnectionFailed(server.host, server.port);
       if (!online) {
         await showAlert({
           title: t('main.serverOfflineTitle'),

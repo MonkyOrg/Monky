@@ -87,11 +87,11 @@ export function renderCapacityEstimatorHtml(prefix = 'general'): string {
     <div id="${prefix}-capacity-container" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px; margin-top: 12px;">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px;">
         <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-primary);">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">speed</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">speed</span>
           <span>${t('capacity.title')}</span>
         </div>
         <div style="display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted);">
-          <span>${t('capacity.uploadSpeed')}:</span>
+          <label for="${prefix}-select-capacity-upload">${t('capacity.uploadSpeed')}:</label>
           <select id="${prefix}-select-capacity-upload" style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 2px 8px; font-size: 11px; cursor: pointer;">
             <option value="50">50 Mbps</option>
             <option value="100" selected>100 Mbps</option>

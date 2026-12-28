@@ -105,7 +105,7 @@ async function runRendererSecurity() {
     import('/views/serverSettings/tabs/ServerMembersTab.ts'), import('/views/serverSettings/tabs/ServerRolesTab.ts'),
     import('/views/serverSettings/tabs/ServerGeneralTab.ts'), import('/views/serverSettings/tabs/ServerVoiceVideoTab.ts'),
     import('/views/UserContextMenu.ts'), import('/views/VoiceStageView.ts'), import('/core/OverlayBridgeService.ts'),
-    import('/views/OverlayStageView.ts'), import('/utils/stickers.ts'), import('/i18n/index.ts'),
+    import('/views/OverlayStageView.ts'), import('/@id/@monky/client-core'), import('/i18n/index.ts'),
     import('/stores/settingsStore.ts'), import('/views/ForumView.ts'),
   ]);
   language.setLanguage('en');
@@ -246,7 +246,7 @@ async function runRendererSecurity() {
     memberAction(language.t('userMenu.rolesSubmenu')).click();
     const submenu = document.querySelector('.floating-context-submenu:not([data-ui-closing])');
     inert(submenu, 'Member role submenu');
-    check(submenu.querySelector('button > span:not([aria-hidden])')?.textContent === hostileRole.name,
+    check(submenu.querySelector('button .role-option-name')?.textContent === hostileRole.name,
       'The member role submenu renders hostile role names as text');
     memberAction(hostileRole.name).click();
     check(assignments.at(-1)?.[0] === HOSTILE && assignments.at(-1)?.[1] === HOSTILE && assignments.at(-1)?.[2] === false,
@@ -254,7 +254,7 @@ async function runRendererSecurity() {
   } finally {
     memberMenu.dispose();
   }
-  check([...settingsRoot.querySelectorAll('.role-table-row')].some(row => row.dataset.roleId === HOSTILE),
+  check([...settingsRoot.querySelectorAll('#roles-list [data-role-id]')].some(row => row.dataset.roleId === HOSTILE),
     'Role rows keep hostile ids as text');
   check(![...settingsRoot.querySelectorAll('[style]')].some(node => node.getAttribute('style').includes('red;')),
     'A role color that is not hex never reaches a style');

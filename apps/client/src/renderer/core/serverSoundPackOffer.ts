@@ -1,16 +1,13 @@
-import type { ServerSoundPack } from '@monky/shared';
 import { appEvents } from './EventBus';
 import { sessionManager } from './SessionManager';
 import { serverSoundPack } from './serverSoundPack';
-import { MAX_MUTED_SOUND_PACK_OFFERS, shouldOfferSoundPack } from './serverSoundPackSources';
+import { MAX_MUTED_SOUND_PACK_OFFERS, hasPackSounds, shouldOfferSoundPack } from '@monky/client-core';
 import { currentEventOrigin } from './sessionRouting';
 import { settingsStore } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { reportError } from '../utils/feedback';
 import { showOfferNotice, showSuccessToast } from '../views/CopyToast';
 import { t } from '../i18n';
-
-const hasSounds = (pack: ServerSoundPack | undefined) => Boolean(pack && Object.keys(pack).length);
 
 /**
  * Tells the person a server has its own app sounds (server-sound-pack), on
@@ -45,7 +42,7 @@ export class ServerSoundPackOffer {
   public consider(sessionKey: string): void {
     const details = sessionManager.get(sessionKey)?.serverStore.serverDetails;
     if (!details || !shouldOfferSoundPack({
-      hasPack: hasSounds(details.soundPack),
+      hasPack: hasPackSounds(details.soundPack),
       serverId: details.id,
       sessionKey,
       mode: settingsStore.serverSoundPackMode,

@@ -160,6 +160,23 @@ select optgroup {
   cursor: not-allowed;
 }
 
+/* Options still loading: one shimmering bar per row they will fill, at a row's height. */
+.monky-select-option.monky-select-loading {
+  padding: 0;
+  cursor: default;
+}
+
+.monky-select-loading-line {
+  display: block;
+  width: 58%;
+  height: 12px;
+  margin: 11px 12px;
+  border-radius: var(--radius-full);
+}
+
+.monky-select-loading-line:nth-child(2n) { width: 44%; }
+.monky-select-loading-line:nth-child(3n) { width: 52%; }
+
 .monky-select-group {
   padding: 10px 12px 5px;
   color: var(--text-secondary);

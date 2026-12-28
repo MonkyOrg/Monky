@@ -15,6 +15,8 @@ export {
   QUALITY_PRESETS,
   DEFAULT_CUSTOM_PROFILE,
   isMotionQualityPreset,
+  DEFAULT_QUALITY_PRESET,
+  QUALITY_PRESET_REVISION,
   restoreQualityPreset,
   EVERYONE_MENTION_TOKENS,
 } from './constants.js';
@@ -27,6 +29,7 @@ export * from './serverCommunity.js';
 export * from './serverEventCalendar.js';
 export * from './hostingSkills.js';
 export * from './fileDownloads.js';
+export * from './downloadList.js';
 export * from './messageSearch.js';
 export * from './forum.js';
 export * from './voiceHealth.js';
@@ -36,6 +39,7 @@ export * from './releaseNotes.js';
 export * from './releaseCompatibility.js';
 export * from './serverMonitor.js';
 export * from './serverAudit.js';
+export * from './serverFiles.js';
 export * from './serverLifecycle.js';
 export * from './serverInvites.js';
 export * from './botVoice.js';
@@ -93,3 +97,4 @@ export * from './directMessages.js';
 export * from './secretEnvelope.js';
 export * from './identityAccess.js';
 export * from './automation.js';
+export * from './html.js';

@@ -1,12 +1,11 @@
 import { StickerEntry } from '@monky/shared';
-import { EMOJI_CATALOG, EmojiGroupId } from '../emoji/emojiCatalog';
+import { EMOJI_CATALOG, EMOJI_GROUP_ICONS, normalizeSearchString, searchEmojis, type EmojiGroupId } from '@monky/client-core';
 import { recentEmojis } from '../emoji/recentEmojis';
 import { stickerService } from '../core/StickerService';
 import { settingsStore } from '../stores/settingsStore';
 import { t, tCount, TranslationKey } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { animateEnter, ownSurface, positionAnchoredSurface, removeWithMotion } from '../utils/surfaceMotion';
-import { normalizeSearchString } from '../utils/search';
 import { scrollWithin, smoothScrollTo } from '../utils/scroll';
 import { requestIdle } from '../utils/idleCallback';
 import { platformSupports } from '../platform/capabilities';
@@ -30,19 +29,6 @@ export interface EmojiPickerOptions {
   floating?: boolean;
 }
 
-/** One representative emoji per category, used as the quick-nav icon. */
-const GROUP_ICONS: Record<EmojiGroupId, string> = {
-  smileys: '😀',
-  people: '👋',
-  nature: '🐻',
-  food: '🍔',
-  travel: '✈️',
-  activities: '⚽',
-  objects: '💡',
-  symbols: '❤️',
-  flags: '🏁',
-};
-
 /** Translated category headings, mapped explicitly so the keys stay type-checked. */
 const GROUP_LABEL_KEYS: Record<EmojiGroupId, TranslationKey> = {
   smileys: 'emojiPicker.group.smileys',
@@ -55,9 +41,6 @@ const GROUP_LABEL_KEYS: Record<EmojiGroupId, TranslationKey> = {
   symbols: 'emojiPicker.group.symbols',
   flags: 'emojiPicker.group.flags',
 };
-
-/** Searching the whole catalog can match hundreds of emojis; only show the first ones. */
-const MAX_SEARCH_RESULTS = 240;
 
 /** Glyphs drawn beyond each edge of the visible area, as a fraction of its height. */
 const GLYPH_MARGIN = 0.5;
@@ -194,11 +177,11 @@ export class EmojiPicker {
     const tabsHtml = this.options.emojiOnly ? '' : `
       <div class="emoji-picker-tabs">
         <button type="button" class="emoji-picker-tab" data-picker-tab="emojis">
-          <span class="material-symbols-outlined md-16">mood</span>
+          <span class="material-symbols-outlined md-16" aria-hidden="true">mood</span>
           ${t('emojiPicker.tabEmojis')}
         </button>
         <button type="button" class="emoji-picker-tab" data-picker-tab="stickers">
-          <span class="material-symbols-outlined md-16">gesture</span>
+          <span class="material-symbols-outlined md-16" aria-hidden="true">gesture</span>
           ${t('emojiPicker.tabStickers')}
         </button>
       </div>
@@ -213,7 +196,7 @@ export class EmojiPicker {
       </div>
       ${tabsHtml}
       <div class="emoji-picker-search">
-        <span class="material-symbols-outlined md-16">search</span>
+        <span class="material-symbols-outlined md-16" aria-hidden="true">search</span>
         <input type="text" class="emoji-picker-search-input" spellcheck="false">
       </div>
       <div class="emoji-picker-body"></div>
@@ -429,20 +412,11 @@ export class EmojiPicker {
     const footer = this.footerEl;
     if (!body || !footer) return;
 
-    // The catalog terms are already accent-folded, so the query must be too.
-    const query = normalizeSearchString(this.query).trim();
+    const query = this.query.trim();
 
     let html: string;
     if (query) {
-      const matches: string[] = [];
-      for (const group of EMOJI_CATALOG) {
-        for (const [char, name, terms] of group.emojis) {
-          if (!terms.includes(query)) continue;
-          matches.push(this.renderEmojiButton(char, name));
-          if (matches.length >= MAX_SEARCH_RESULTS) break;
-        }
-        if (matches.length >= MAX_SEARCH_RESULTS) break;
-      }
+      const matches = searchEmojis(query).map(([char, name]) => this.renderEmojiButton(char, name));
       html = matches.length
         ? `<div class="emoji-picker-grid">${matches.join('')}</div>`
         : this.renderEmptyState('search_off', t('emojiPicker.noResults'), '');
@@ -466,7 +440,7 @@ export class EmojiPicker {
           ${EMOJI_CATALOG.map(
             (group) => `
               <button type="button" class="emoji-picker-nav-btn" data-goto-group="${group.id}" title="${t(GROUP_LABEL_KEYS[group.id])}" aria-label="${t(GROUP_LABEL_KEYS[group.id])}">
-                ${GROUP_ICONS[group.id]}
+                ${EMOJI_GROUP_ICONS[group.id]}
               </button>
             `
           ).join('')}
@@ -609,7 +583,7 @@ export class EmojiPicker {
         ${tCount('emojiPicker.stickersFound', all.length)}
       </span>
       <button type="button" class="btn btn-secondary emoji-picker-refresh-btn" title="${t('emojiPicker.refresh')}" aria-label="${t('emojiPicker.refresh')}">
-        <span class="material-symbols-outlined md-14">refresh</span>
+        <span class="material-symbols-outlined md-14" aria-hidden="true">refresh</span>
       </button>
       ${this.renderFolderButton(t('emojiPicker.changeFolder'))}
     `;
@@ -650,7 +624,7 @@ export class EmojiPicker {
       // the grid was indistinguishable from the feature not working at all.
       return `
         <button type="button" class="emoji-picker-item emoji-picker-sticker emoji-picker-sticker--too-large" disabled title="${escapeHtml(t('emojiPicker.stickerTooLarge', { name: sticker.name }))}">
-          <span class="material-symbols-outlined md-18">warning</span>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">warning</span>
         </button>
       `;
     }
@@ -665,7 +639,7 @@ export class EmojiPicker {
     const source = mediaSourceButton('stickers', label);
     return `
       <button type="button" class="btn btn-secondary emoji-picker-folder-btn">
-        <span class="material-symbols-outlined md-14">${source.icon}</span>
+        <span class="material-symbols-outlined md-14" aria-hidden="true">${source.icon}</span>
         ${source.label}
       </button>
     `;
@@ -698,7 +672,7 @@ export class EmojiPicker {
   private renderEmptyState(icon: string, title: string, description: string): string {
     return `
       <div class="emoji-picker-empty">
-        <span class="material-symbols-outlined md-32">${icon}</span>
+        <span class="material-symbols-outlined md-32" aria-hidden="true">${icon}</span>
         <div class="emoji-picker-empty-title">${title}</div>
         ${description ? `<div class="emoji-picker-empty-desc">${description}</div>` : ''}
       </div>

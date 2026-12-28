@@ -312,6 +312,9 @@ struct AccessUnitInfo {
   std::optional<sv::H264Sps> sps;
 };
 AccessUnitInfo InspectAccessUnit(std::span<const std::uint8_t> bytes);
+// A received access unit whose Baseline or Main SPS is declared the way every Monky sender declares its own
+// (NormalizeConstrainedBaseline, the web's declareReceivableSps); empty when nothing changes. See its definition.
+std::vector<std::uint8_t> DeclareReceivedSps(std::span<const std::uint8_t> bytes);
 void ValidateSps(const sv::H264Sps& sps, NegotiatedH264 negotiated,
                  std::uint32_t maximum_width, std::uint32_t maximum_height);
 std::optional<sv::DecoderConfig> PlanDecoderSession(

@@ -48,13 +48,22 @@ O repositório é um monorepo com workspaces npm:
 |---|---|
 | `apps/client` | O app Electron — a interface, e também o anfitrião quando você hospeda pelo próprio app. O mesmo renderer gera a versão web (`npm run build:web`) |
 | `apps/server` | O servidor: WebSocket, SQLite e o [Monky CLI](/cli) |
+| `apps/mobile` | O app para Android e iOS, em React Native (Expo). Tem lockfile próprio e fica fora dos workspaces da raiz |
 | `apps/light` | Núcleo nativo headless em desenvolvimento; não é o cliente desktop publicado descrito nos guias de uso |
 | `packages/shared` | O contrato entre os dois: tipos do protocolo, validadores, limites e perfis de qualidade |
-| `packages/dm` | Amigos e mensagens diretas: o mesmo motor no desktop e na versão web, com criptografia e armazenamento fornecidos por cada um |
+| `packages/client-core` | O núcleo do cliente, sem DOM, Electron ou Node: conexão, sessões, estado do servidor e do chat, as regras de mensagem (compor, editar, apagar, encaminhar, menções, Markdown, emojis e enquetes), o feed da comunidade, identidade, os transportes de voz (P2P e SFU), a recepção de telas compartilhadas, os sons do app (notas sintetizadas, pacotes de sons dos servidores e as regras da soundboard) e o transporte e a store das mensagens diretas. O desktop, a versão web e o celular usam o mesmo |
+| `packages/dm` | Amigos e mensagens diretas: o mesmo motor no desktop, na versão web e no celular, com o armazenamento fornecido por cada um. O desktop usa a criptografia do Node; a web e o celular, a de `@monky/dm/noble` |
 | `packages/bot-sdk` | SDK, contratos de bot, conexão de voz, execução local e empacotamento do CLI de bots |
 
 `packages/shared` é o que impede cliente e servidor de divergirem: os dois
 importam os **mesmos** tipos e os **mesmos** validadores.
+
+`packages/client-core` faz o mesmo entre os clientes. Cada app entrega ao núcleo o
+que só ele tem (o registro, o armazenamento, como assinar com a identidade, como
+abrir um WebSocket) e o núcleo cuida do resto, então uma regra de conexão, de
+chat ou de chamada é escrita uma vez. Um teste do pacote recusa qualquer uso de
+`window`, `document` ou `localStorage` ali dentro. O app móvel desenha a própria
+interface em React Native por cima dele; o Light continua com o seu núcleo C++.
 
 A implementação e as limitações atuais do Light estão no
 [README próprio](https://github.com/MonkyOrg/Monky/tree/main/apps/light).
@@ -279,7 +288,7 @@ qualidade ou das regras de codec.
 | Alterações serializadas de parâmetros RTP | `webrtc/rtpSenderParameters.ts`: atualizações simultâneas não sobrescrevem a transação uma da outra |
 | Recepção e associação da mídia remota à interface | `webrtc/RemoteMediaRouter`, comum aos dois modos |
 | Captura/encoder/transporte nativos e ownership no Main | `nativeScreenSharing.ts` e `native/screen-share` |
-| Assinaturas e apresentação de tela nativa ou recepção Chromium compatível | `webrtc/nativeScreen/RemoteScreenPresentations.ts` (reconexão automática em `RewatchPolicy.ts`) e `webrtc/BrowserScreenSubscription.ts` |
+| Assinaturas e apresentação de tela nativa ou recepção Chromium compatível | `webrtc/nativeScreen/RemoteScreenPresentations.ts` (reconexão automática em `RewatchPolicy.ts`) e `BrowserScreenSubscription` (`packages/client-core/src/voice/screen`, o mesmo receptor da versão web e do celular) |
 
 O renderer não publica telas: a conexão de voz leva só microfone e câmera.
 Cada tela é capturada, codificada e enviada pela fonte nativa, em conexões
@@ -288,7 +297,8 @@ opcional dessas telas, quando escolhido nas configurações
 (`BrowserScreenSubscription`, por P2P ou SFU).
 
 Na versão web, o mesmo contrato de comandos e eventos da fonte nativa é
-respondido por `src/renderer/platform/web/webScreen`: a captura vem da janela
+respondido por `src/renderer/platform/web/webScreen`, sobre o publicador de
+`packages/client-core/src/voice/screen` (`WebScreenPublisher`): a captura vem da janela
 do próprio navegador (`getDisplayMedia`), cada perfil pedido é uma cópia da
 captura reduzida pelo navegador, e o envio é H.264 por conexões próprias
 para cada espectador em P2P ou por um par de producers de tela no SFU, com o
@@ -314,6 +324,14 @@ renderer acima dele não muda; o seletor é a janela do navegador
 sempre com o receptor do navegador. Um navegador sem o perfil ou o codec da
 transmissão (o Firefox diante do H.264 Main ou do AV1) recebe uma mensagem que
 nomeia o formato, e não a falha genérica de conexão.
+
+No celular Android, `apps/mobile/src/app/call/screenShare.ts` publica a tela
+pelo mesmo `WebScreenPublisher`. A captura vem do MediaProjection do Android,
+pelo react-native-webrtc, que não copia trilhas: cada rendição envia a própria
+captura, reduzida pelo seu encoder (`copiesCapture: false`). O formato é sempre
+o Compatível, o H.264 Constrained Baseline que os encoders de hardware dos
+celulares produzem. Um aparelho sem esse encoder, e o iPhone, que precisaria de
+uma extensão ReplayKit, mostram o botão desativado com o motivo.
 
 O app desktop oferece o mesmo par de formatos em Qualidade e compartilhamento,
 com Melhor qualidade como padrão. O formato é um perfil H.264 e não restringe o
@@ -816,6 +834,19 @@ incluindo o visualizador ampliado, aplicam a saída de mídias antes de reproduz
 Mudo e ensurdecer desabilitam a track (`enabled = false`) em vez de removê-la.
 Assim não é preciso renegociar a conexão a cada clique no botão de mudo.
 
+No celular não há grafo de áudio para analisar:
+`apps/mobile/src/app/call/voiceActivity.ts` lê, a cada 50 ms, a energia que o
+WebRTC mede do microfone nas estatísticas `media-source` do envio, medida antes
+do mudo. Com o microfone aberto, a voz só sai enquanto a pessoa fala, como no
+desktop, e a mesma leitura acende o anel de quem fala. O áudio da chamada sai
+e entra pelo mesmo aparelho (alto-falante, telefone, fone com fio, USB ou
+Bluetooth), escolhido pelo módulo nativo `monky-call`. O Android só leva uma
+chamada ao Bluetooth quando ele é escolhido como dispositivo de comunicação,
+por isso o Padrão do sistema do app o escolhe sempre que está conectado. Microfone e saída
+aparecem em listas separadas, como no desktop, mas escolher um muda o outro:
+numa chamada, o Android e o iPhone ouvem e tocam pelo mesmo aparelho. A escolha
+fica salva para as próximas chamadas.
+
 ### Vídeo e compartilhamento de tela
 
 A câmera segue as dimensões e o FPS do perfil de qualidade escolhido.
@@ -912,8 +943,8 @@ configuram o pipeline nativo real de captura/encoder/transporte:
 | Perfil | Áudio | Câmera | Tela |
 |---|---|---|---|
 | **Leve** | 24 kbps | 640×360 @ 30fps · 300 kbps | 640×360 @ 30fps · 700 kbps |
-| **Padrão** | 32 kbps | 854×480 @ 30fps · 500 kbps | 1280×720 @ 30fps · 2500 kbps |
-| **Nítido** | 48 kbps | 1280×720 @ 30fps · 1000 kbps | 1920×1080 @ 30fps · 4500 kbps |
+| **Equilibrado** | 32 kbps | 854×480 @ 30fps · 500 kbps | 1280×720 @ 30fps · 2500 kbps |
+| **Nítido** (padrão) | 48 kbps | 1280×720 @ 30fps · 1000 kbps | 1920×1080 @ 30fps · 4500 kbps |
 | **Fluido** | 64 kbps | 1920×1080 @ 30fps · 2000 kbps | 1920×1080 @ 60fps · 8000 kbps |
 | **Ultra** | 64 kbps | 1920×1080 @ 30fps · 2000 kbps | 2560×1440 @ 60fps · 12000 kbps |
 | **Cinema** | 64 kbps | 1920×1080 @ 30fps · 2000 kbps | 3840×2160 @ 60fps · 25000 kbps |
@@ -990,8 +1021,13 @@ apps/
     src/application/         regras de negócio (services)
     src/infrastructure/      WebSocket, banco, segurança, logs
     src/cli/                 o Monky CLI
+  mobile/
+    src/                     telas, chamada e plataforma do app móvel
+    modules/monky-call/      áudio de chamada e serviço em segundo plano (Kotlin/Swift)
+    modules/monky-sound/     limitador da soundboard, o mesmo do desktop (Kotlin/Swift)
 packages/
   shared/                    protocolo, validadores, limites, perfis
+  client-core/               conexão, sessões, estado e voz dos clientes
   dm/                        amigos e mensagens diretas (desktop e web)
 ```
 

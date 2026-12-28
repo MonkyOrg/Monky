@@ -4,7 +4,7 @@ import {
 } from '@monky/shared';
 import { renderChoiceCards, renderSwitch, selectChoiceCard, type ChoiceCard } from '../../../utils/formControls';
 import { screenFormatChoice } from '../../screenShare/screenFormatChoices';
-import { settingsStore } from '../../../stores/settingsStore';
+import { SCREEN_AUDIO_HANDOFFS, settingsStore, type ScreenAudioHandoff } from '../../../stores/settingsStore';
 import { webRtcManager } from '../../../core/WebRtcManager';
 import { t, type TranslationKey } from '../../../i18n';
 import { escapeHtml, html } from '../../../utils/html';
@@ -54,6 +54,17 @@ const GPU_PRIORITY_CHOICES = {
 function gpuPriorityChoice(priority: ScreenCaptureGpuPriority): ChoiceCard<ScreenCaptureGpuPriority> {
   const [icon, title, description] = GPU_PRIORITY_CHOICES[priority];
   return { value: priority, icon, title: t(title), description: t(description) };
+}
+
+const AUDIO_HANDOFF_CHOICES = {
+  ask: ['help', 'settings.screenAudioHandoffAsk', 'settings.screenAudioHandoffAskDescription'],
+  always: ['swap_horiz', 'settings.screenAudioHandoffAlways', 'settings.screenAudioHandoffAlwaysDescription'],
+  never: ['volume_off', 'settings.screenAudioHandoffNever', 'settings.screenAudioHandoffNeverDescription'],
+} as const satisfies Readonly<Record<ScreenAudioHandoff, readonly [string, TranslationKey, TranslationKey]>>;
+
+function audioHandoffChoice(handoff: ScreenAudioHandoff): ChoiceCard<ScreenAudioHandoff> {
+  const [icon, title, description] = AUDIO_HANDOFF_CHOICES[handoff];
+  return { value: handoff, icon, title: t(title), description: t(description) };
 }
 
 export class QualityTab {
@@ -219,11 +230,11 @@ export class QualityTab {
       <!-- Quality Preset -->
       <div class="form-group">
         <label data-settings-section="quality-preset" data-settings-label="${escapeHtml(t('settings.qualitySection'))}" style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">speed</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">speed</span>
           ${t('settings.qualitySection')}
-          <span class="material-symbols-outlined md-16" style="color: var(--text-muted); cursor: help;" title="${t('settings.qualityHelp')}">help</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--text-muted); cursor: help;" title="${t('settings.qualityHelp')}" role="img" aria-label="${t('settings.qualityHelp')}">help</span>
         </label>
-        <select id="select-preset">
+        <select id="select-preset" aria-label="${escapeHtml(t('settings.qualitySection'))}">
           ${QUALITY_PRESET_OPTIONS.map(([value, label]) =>
             `<option value="${value}" ${preset === value ? 'selected' : ''}>${t(label)}</option>`).join('')}
         </select>
@@ -234,7 +245,7 @@ export class QualityTab {
           ${t('settings.qualityFootnote')}
         </small>
         <small style="display: block; margin-top: 4px; color: var(--accent-primary); font-size: 11px;">
-          <span class="material-symbols-outlined" style="font-size: 14px; vertical-align: middle;">bolt</span>
+          <span class="material-symbols-outlined" style="font-size: 14px; vertical-align: middle;" aria-hidden="true">bolt</span>
           ${t('settings.qualityInstantApply')}
         </small>
       </div>
@@ -256,6 +267,8 @@ export class QualityTab {
             checked: settingsStore.screenSharePreviewPauseWhenUnfocused }),
         })}
       </div>
+
+      ${this.renderAudioHandoff()}
 
       <div data-settings-section="video-telemetry" data-settings-label="${escapeHtml(t('settings.telemetrySection'))}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <div class="settings-group-title" style="margin-bottom: 10px;">
@@ -288,6 +301,18 @@ export class QualityTab {
     `;
   }
 
+  /** Where the sound of a whole screen goes when it stops beside other shares; the web's captures cannot gain sound. */
+  private renderAudioHandoff(): string {
+    const title = t('settings.screenAudioHandoff');
+    return lockedBlock('nativeScreenAudio', 'screenAudio', `<div class="form-group" data-settings-section="screen-audio-handoff"
+        data-settings-label="${escapeHtml(title)}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
+        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_up</span>${escapeHtml(title)}</label>
+        ${renderChoiceCards({ id: 'screen-audio-handoff-choice', label: title, attribute: 'data-screen-audio-handoff',
+          selected: settingsStore.screenAudioHandoff, choices: SCREEN_AUDIO_HANDOFFS.map(audioHandoffChoice) })}
+        <p class="audio-device-status">${escapeHtml(t('settings.screenAudioHandoffDescription'))}</p>
+      </div>`);
+  }
+
   /**
    * Windows capture only: macOS captures with ScreenCaptureKit, so there the cards stay visible but disabled, with
    * the reason beside them. The web shows it locked, like the encoder choice.
@@ -316,27 +341,27 @@ export class QualityTab {
         <div style="font-size: 12px;">
           <div class="quality-custom-block" data-settings-section="custom-audio" data-settings-label="${escapeHtml(t('settings.audio'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);">mic</span>
+              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">mic</span>
               <strong style="color: var(--text-secondary);">${t('settings.audio')}</strong>
             </div>
             ${this.renderNumberChoice('audioBitrateKbps', t('settings.bitrate'), AUDIO_BITRATE_OPTIONS, p.audioBitrateKbps, 'kbps', 'audio')}
           </div>
           <div class="quality-custom-block" data-settings-section="custom-camera" data-settings-label="${escapeHtml(t('settings.cameraShort'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);">videocam</span>
+              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">videocam</span>
               <strong style="color: var(--text-secondary);">${t('settings.cameraShort')}</strong>
             </div>
             ${this.renderMediaFields('camera', p.cameraWidth, p.cameraHeight, p.cameraFps, p.cameraBitrateKbps)}
           </div>
           <div class="quality-custom-block" data-settings-section="custom-screen" data-settings-label="${escapeHtml(t('settings.screen'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);">screen_share</span>
+              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">screen_share</span>
               <strong style="color: var(--text-secondary);">${t('settings.screen')}</strong>
             </div>
             ${this.renderMediaFields('screen', p.screenWidth, p.screenHeight, p.screenFps, p.screenBitrateKbps)}
           </div>
           <div style="display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 11px;">
-            <span class="material-symbols-outlined" style="font-size: 16px;">speed</span>
+            <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">speed</span>
             ${t('settings.maxBandwidth', { value: totalMbps })}
           </div>
         </div>
@@ -348,7 +373,7 @@ export class QualityTab {
 
     const row = (icon: string, label: string, value: string) => `
       <div style="display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.04);">
-        <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary); flex-shrink: 0;">${icon}</span>
+        <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary); flex-shrink: 0;" aria-hidden="true">${icon}</span>
         <span style="color: var(--text-secondary); min-width: 70px;">${label}</span>
         <span style="color: var(--text-primary); font-weight: 500;">${value}</span>
       </div>`;
@@ -484,6 +509,15 @@ export class QualityTab {
       if (!priority.success || card?.hasAttribute('disabled')) return;
       settingsStore.setScreenCaptureGpuPriority(priority.data);
       selectChoiceCard(gpuPriorities, 'data-screen-gpu-priority', priority.data);
+    }, options);
+    const audioHandoffs = container.querySelector<HTMLElement>('#screen-audio-handoff-choice');
+    audioHandoffs?.addEventListener('click', event => {
+      const card = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-screen-audio-handoff]') : null;
+      const handoff = SCREEN_AUDIO_HANDOFFS.find(value => value === card?.dataset.screenAudioHandoff);
+      if (!handoff) return;
+      settingsStore.screenAudioHandoff = handoff;
+      settingsStore.save();
+      selectChoiceCard(audioHandoffs, 'data-screen-audio-handoff', handoff);
     }, options);
     // A browser offers only the formats it encodes (Firefox and Safari have no H.264 Main); the desktop has both.
     if (platformSupports('browserScreenPicker')) void webRtcManager.getNativeScreenCapabilities().then(capabilities => {

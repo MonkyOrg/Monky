@@ -1,6 +1,7 @@
 import { scrollWithin, smoothScrollTo } from '../../utils/scroll';
 import { animateEnter, cancelSurfaceMotion, motionDuration } from '../../utils/surfaceMotion';
 import { CompactSettingsNavigation, type CompactSettingsOptions } from './CompactSettingsNavigation';
+import { onReducedMotionChange, prefersReducedMotion } from '../../utils/motionPreference';
 
 interface SectionLink {
   target: HTMLElement;
@@ -27,7 +28,6 @@ export class SettingsSectionNavigation {
   private readonly generatedIds = new Map<HTMLElement, string>();
   private nextElementId = 0;
   private readonly menus = new Map<string, SectionMenu>();
-  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private readonly compactNavigation: CompactSettingsNavigation;
   private readonly observer: MutationObserver;
   private readonly resizeObserver: ResizeObserver;
@@ -90,12 +90,11 @@ export class SettingsSectionNavigation {
     });
     this.resizeObserver = new ResizeObserver(() => this.schedule(true));
     this.resizeObserver.observe(body);
-    const stopMotion = () => {
-      if (this.reducedMotion.matches) {
+    const offReducedMotion = onReducedMotionChange(reduced => {
+      if (reduced) {
         for (const group of this.menus.values()) this.finishMenuMotion(group);
       }
-    };
-    this.reducedMotion.addEventListener('change', stopMotion);
+    });
     const onScroll = () => this.schedule();
     const onScrollEnd = () => { this.scrollingTo = null; };
     const interrupt = () => {
@@ -118,7 +117,7 @@ export class SettingsSectionNavigation {
       body.removeEventListener('touchstart', interrupt);
       body.removeEventListener('pointerdown', interrupt);
       root.removeEventListener('keydown', onKeyDown);
-      this.reducedMotion.removeEventListener('change', stopMotion);
+      offReducedMotion();
     });
   }
 
@@ -183,7 +182,7 @@ export class SettingsSectionNavigation {
     group.trigger.setAttribute('aria-expanded', String(expanded));
     menu.inert = !expanded;
     menu.setAttribute('aria-hidden', String(!expanded));
-    if (this.reducedMotion.matches || !menu.isConnected) return;
+    if (prefersReducedMotion() || !menu.isConnected) return;
     menu.hidden = false;
     const natural = getComputedStyle(menu);
     const animation = menu.animate([from, {

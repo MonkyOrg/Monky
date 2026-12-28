@@ -1,4 +1,5 @@
 import { appEvents } from '../core/EventBus';
+import { interpolate, setCoreTextProvider } from '@monky/client-core';
 import { ptBR } from './locales/pt-BR';
 import { en } from './locales/en';
 import { TOUCH_POINTER_QUERY } from '../utils/viewport';
@@ -135,13 +136,11 @@ export function initI18n(): void {
 export function t(key: TranslationKey, params?: Record<string, string | number>): string {
   const catalog = CATALOGS[currentLanguage] ?? CATALOGS[FALLBACK_LANGUAGE];
   const template = catalog[key] ?? CATALOGS[FALLBACK_LANGUAGE][key] ?? String(key);
-
-  if (!params) return template;
-
-  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
-    params[name] !== undefined ? String(params[name]) : match
-  );
+  return interpolate(template, params);
 }
+
+// The client core shows its own texts (connection failures, protocol errors) through this catalog.
+setCoreTextProvider({ t, language: getLanguage });
 
 /** Keys that have a `…Touch` wording for screens without a mouse. */
 export type TouchTranslationKey = {

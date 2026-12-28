@@ -1,4 +1,3 @@
-import type { LiveAction, NativeLiveForm, NativePoll, ServerEventPublic } from '@monky/shared';
 import type { CommunityFeed } from '../core/CommunityFeed';
 import { appEvents } from '../core/EventBus';
 import { t } from '../i18n';
@@ -7,7 +6,9 @@ import { accountStorage } from '../utils/accountStorage';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { openCommunityModal, type CommunityModal } from './CommunityModal';
 import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarousel';
-import { canCreateLiveAction } from './community/communityAccess';
+import {
+  canCreateLiveAction, communityBannerItems, communityBannerTitle, communityLiveCount, communityUpcomingCount, type CommunityBannerItem,
+} from '@monky/client-core';
 import { assetUrl, type CommunityContext } from './community/communityContext';
 import { locationIcon } from './community/communityMarkup';
 import { getEvent, locationName, openEvent, openEvents } from './community/eventModals';
@@ -75,22 +76,8 @@ export class ServerCommunityView {
     modal.signal.addEventListener('abort', () => this.modals.delete(modal.close), { once: true });
   }
 
-  private items(): Array<{
-    key: string;
-    event?: ServerEventPublic;
-    action?: LiveAction;
-    poll?: NativePoll;
-    form?: NativeLiveForm;
-  }> {
-    const snapshot = this.feed.snapshot;
-    if (!snapshot) return [];
-    return [
-      ...snapshot.events.filter((event) => event.status === 'active')
-        .map((event) => ({ key: `event:${event.id}:${event.occurrence}`, event })),
-      ...snapshot.liveActions.map((action) => ({ key: `action:${action.id}:${action.createdAt}`, action })),
-      ...(snapshot.polls ?? []).map((poll) => ({ key: `poll:${poll.id}:${poll.createdAt}`, poll })),
-      ...(snapshot.nativeForms ?? []).map((form) => ({ key: `form:${form.id}:${form.createdAt}`, form })),
-    ].filter((item) => !this.dismissed.has(item.key));
+  private items(): CommunityBannerItem[] {
+    return communityBannerItems(this.feed.snapshot, this.dismissed);
   }
 
   private render(animateBanner = false): void {
@@ -119,15 +106,14 @@ export class ServerCommunityView {
     const items = this.items();
     this.index = items.length ? Math.min(this.index, items.length - 1) : 0;
     const item = items[this.index];
-    const title = item?.event?.title ?? item?.action?.title ?? item?.poll?.question ?? item?.form?.form.title;
+    const title = item ? communityBannerTitle(item) : undefined;
     const image = snapshot.settings.bannerUrl;
     this.setHeaderImage(snapshot.settings.bannerUrl);
-    const liveActionCount = snapshot.liveActions.length + (snapshot.polls?.length ?? 0) +
-      (snapshot.nativeForms?.length ?? 0);
+    const liveActionCount = communityLiveCount(snapshot);
     const canCreate = snapshot.settings.eventsEnabled && canCreateLiveAction(this.feed.server);
     const showToolbar = snapshot.settings.eventsEnabled || liveActionCount > 0 || canCreate;
     const hasActiveEvent = snapshot.events.some(event => event.status === 'active');
-    const eventCount = snapshot.events.filter(event => event.status === 'scheduled' || event.status === 'active').length;
+    const eventCount = communityUpcomingCount(snapshot);
     const eventLabel = eventCount === 0 ? t('community.events') : eventCount === 1
       ? t('community.sidebarOneEvent') : t('community.sidebarEventCount', { count: eventCount });
     this.root.hidden = (!image || !!this.header) && !item && !showToolbar;
@@ -138,7 +124,7 @@ export class ServerCommunityView {
       ${item ? `<button class="community-dismiss" type="button" data-community="dismiss" aria-label="${escapeHtml(t('community.closeBanner'))}">×</button>
         <div class="community-banner-body"><small class="community-live-label"><span class="community-live-dot"></span>${t(item.event ? 'community.active' : 'community.liveActions')}</small>
           <h3>${escapeHtml(title ?? '')}</h3>
-          ${item.event ? `<p class="community-banner-location"><span class="material-symbols-outlined md-16">${locationIcon(item.event.location.kind)}</span>${escapeHtml(locationName(this.feed, item.event))}</p>
+          ${item.event ? `<p class="community-banner-location"><span class="material-symbols-outlined md-16" aria-hidden="true">${locationIcon(item.event.location.kind)}</span>${escapeHtml(locationName(this.feed, item.event))}</p>
             <small class="community-banner-interested">${t('community.interestedCount', { count: item.event.interestedCount })}</small>` : ''}
           <button class="btn btn-secondary" type="button" data-community="open">${t('community.open')}</button></div>` : ''}
       ${items.length > 1 ? `<nav class="community-navigation">
@@ -147,8 +133,8 @@ export class ServerCommunityView {
         <button class="btn btn-secondary" type="button" data-community="next" aria-label="${escapeHtml(t('community.next'))}">›</button>
       </nav>` : ''}</section>` : ''}
       ${showToolbar ? `<div class="community-toolbar">
-        ${snapshot.settings.eventsEnabled ? `<button class="community-sidebar-link" type="button" data-community="events"><span class="material-symbols-outlined md-20">event</span>${hasActiveEvent ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${eventLabel}</button>` : ''}
-        ${liveActionCount || canCreate ? `<button class="community-sidebar-link" type="button" data-community="actions"><span class="material-symbols-outlined md-20">bolt</span>${liveActionCount ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${liveActionCount === 0 ? t('community.liveActions') : t(liveActionCount === 1 ? 'community.oneLiveAction' : 'community.liveActionCount', { count: liveActionCount })}</button>` : ''}
+        ${snapshot.settings.eventsEnabled ? `<button class="community-sidebar-link" type="button" data-community="events"><span class="material-symbols-outlined md-20" aria-hidden="true">event</span>${hasActiveEvent ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${eventLabel}</button>` : ''}
+        ${liveActionCount || canCreate ? `<button class="community-sidebar-link" type="button" data-community="actions"><span class="material-symbols-outlined md-20" aria-hidden="true">bolt</span>${liveActionCount ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${liveActionCount === 0 ? t('community.liveActions') : t(liveActionCount === 1 ? 'community.oneLiveAction' : 'community.liveActionCount', { count: liveActionCount })}</button>` : ''}
       </div>` : ''}`);
   }
 

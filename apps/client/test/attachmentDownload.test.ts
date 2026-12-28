@@ -95,7 +95,7 @@ test('a download that stops midway fails with the messages the toast has always 
     ['/stalled', 50, 'Download timeout'],
   ] as const) {
     const destination = path.join(directory, `${route.slice(1)}.bin`);
-    await assert.rejects(downloadToFile(`${base}${route}`, destination, idleTimeoutMs), { message }, route);
+    await assert.rejects(downloadToFile(`${base}${route}`, destination, { idleTimeoutMs }), { message }, route);
     assert.equal(fs.existsSync(destination), false, `${route} leaves no file`);
     assert.equal(fs.existsSync(`${destination}.downloading`), false, `${route} leaves no partial file`);
   }
@@ -103,6 +103,46 @@ test('a download that stops midway fails with the messages the toast has always 
   assert.deepEqual(uncaught, []);
 });
 
+test('a download reports its progress and, once cancelled, keeps no file', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'monky-attachment-progress-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const server = http.createServer((request, response) => {
+    if (request.url === '/whole') {
+      response.writeHead(200, { 'Content-Length': '9' });
+      response.write('abc', () => setTimeout(() => response.end('defghi'), 10));
+      return;
+    }
+    // Sends a part, then waits for the cancellation.
+    response.writeHead(200, { 'Content-Length': '1000' });
+    response.write('partial');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>(resolve => {
+    server.closeAllConnections();
+    server.close(() => resolve());
+  }));
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const base = `http://127.0.0.1:${address.port}`;
+
+  const reports: Array<[number, number | null]> = [];
+  const whole = path.join(directory, 'whole.bin');
+  await downloadToFile(`${base}/whole`, whole, { onProgress: (received, total) => reports.push([received, total]) });
+  assert.equal(fs.readFileSync(whole, 'utf8'), 'abcdefghi');
+  assert.deepEqual(reports[0], [0, 9]);
+  assert.deepEqual(reports.at(-1), [9, 9]);
+  assert.ok(reports.length >= 3, 'the bytes are reported as they arrive');
+
+  const controller = new AbortController();
+  const cancelled = path.join(directory, 'cancelled.bin');
+  const pending = downloadToFile(`${base}/partial`, cancelled, {
+    signal: controller.signal,
+    onProgress: (received) => { if (received > 0) controller.abort(); },
+  });
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(fs.existsSync(cancelled), false);
+  assert.equal(fs.existsSync(`${cancelled}.downloading`), false);
+});
 test('the suggested name prefers the one the renderer knows and survives malformed escapes', () => {
   const url = new URL('https://server.test/attachments/1/bad%E0%A4%A.png');
   assert.equal(suggestedDownloadName(url, 'Foto da call.png'), 'Foto da call.png');

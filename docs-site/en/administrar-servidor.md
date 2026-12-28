@@ -21,9 +21,8 @@ depend on your access.
 | General | Name, image and banner, event activation, limits, voice mode and server process information |
 | Security | Entry password: whether it is active, show, copy, change or remove it |
 | Voice & Video | Soundboard access, recent audio cache, direct-message relay, the AFK channel and the integrated TURN relay |
-| App Sounds | The sounds Monky plays for the members of this server |
 | Storage | Attachment limits and usage |
-| Notifications | Mentions, message editing and notices published in chat |
+| Notifications and Sounds | Mentions, message editing, notices published in chat and the sounds Monky plays for the members of this server |
 | Members | Inspect members and manage access according to your permissions |
 | Roles | Organize permissions, hierarchy and membership |
 | Bots | Link bots, review capabilities and unlink registrations |
@@ -40,12 +39,16 @@ Administrators can still inspect it.
 The ban immediately disconnects every device of that identity, ends its
 voice session and revokes delivered access. Reconnecting shows a notice
 with its expiry and, only when authorized, its reason, without delivering
-server content. Under **Members → Bans**, switch between **Active** and
+server content. Under **Members → Bans → View bans**, switch between **Active** and
 **Full history**. Records preserve the identity, reason, reason visibility,
 dates and moderators responsible for banning and unbanning. **Unban** requires
 confirmation and allows entry without deleting the record. Timed bans stop
 blocking entry at their exact expiry and remain in history as expired. Load more
-records on demand without discarding earlier pages.
+records on demand without discarding earlier pages. The list reloads on its own
+after each unban and when switching between Active and Full history; if it
+cannot load, **Try again** appears. Without the **Manage server** permission,
+or on a server that needs an update, the card stays visible with its button
+disabled and the reason in place of its description.
 
 History requires server support; older servers still allow inspecting and
 unbanning active bans. Upgrading preserves bans still stored in the database,
@@ -106,7 +109,7 @@ the dialog does not show a success message.
 
 ### App sounds {#app-sounds}
 
-In **App Sounds**, anyone with **Manage server** replaces the sounds Monky
+In **Notifications and Sounds → Server sounds**, anyone with **Manage server** replaces the sounds Monky
 plays for the members: microphone, audio, joining and leaving a call, screen
 sharing, a new message, push-to-talk, reconnecting and attention calls. Use
 **Upload sound** on each one; the ones you leave keep Monky's default sound,
@@ -425,9 +428,10 @@ people. Disconnecting does not remove a person
 from the list; roles and access remain manageable according to your permissions.
 Bots are managed separately in the **Bots** tab.
 
-Use **More options** on a person's row to open their actions. The menu remains
-visible even when search shows a single member, without being clipped by the
-table. Removing someone from the server requires confirmation: it ends their
+Use **More options** on a person's card to open their actions. The search above
+the list filters by name, ignoring case and accents; the **X** or `Esc` clears
+it. The menu remains visible even when search shows a single member. Removing
+someone from the server requires confirmation: it ends their
 connections and removes their roles, but is not a ban and does not prevent
 them from joining again. Cancelling leaves the member unchanged; losing access
 to the action cancels the confirmation.
@@ -444,7 +448,7 @@ The **General** tab contains name, color, auto-assignment and a separate
 always asks for confirmation before removing the role from all members.
 
 The editor's **Members** tab lists only people who have the role, including
-offline members. Use **Remove from role** on a person's row to remove it.
+offline members. Use **Remove from role** on a person's card to remove it.
 **Add to members** opens another searchable dialog containing only people who
 do not have the role; **Add** assigns it to the chosen person. The lists update
 after the server confirms each change, preserving the search.
@@ -453,7 +457,8 @@ the footer. Failures preserve the acknowledged state and allow a retry.
 
 <AppScreenshot src="/screenshots/cargos-en.png" alt="A demo server's role list, showing the default roles and a facilitators role." caption="Separate ordinary use from administration. Avoid granting Administrator when a specific permission is enough." />
 
-Drag to reorder roles. Hierarchy limits who may manage roles and members;
+Drag a role to reorder it or, on a phone and from the keyboard, use **Move up**
+and **Move down** in its three-dot menu. Hierarchy limits who may manage roles and members;
 do not treat a color or visual position as proof of permission. A member
 can have more than one role.
 
@@ -468,9 +473,13 @@ dedicated capability review instead.
 
 ## Voice moderation
 
-A member's right-click menu shows actions you are allowed to perform.
+A member's menu shows actions you are allowed to perform. It opens with a
+right-click or a click on the member in the member list, and on the name of
+whoever wrote a chat message; clicking a message's picture opens the image.
 Kicking from voice or moving to another channel requires an active voice
-connection. Restricting microphone/audio can also be done outside a call,
+connection. **Kick member** removes the person from the server, even outside a
+call, with the **Kick from voice** permission; they can join again, as it is
+not a ban. Restricting microphone/audio can also be done outside a call,
 with the corresponding permission.
 
 An **administrative restriction** applies to that identity on the server,

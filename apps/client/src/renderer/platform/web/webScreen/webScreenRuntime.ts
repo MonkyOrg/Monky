@@ -4,12 +4,14 @@ import {
   type NativeScreenCall, type NativeScreenCapabilities, type NativeScreenCommandResult, type NativeScreenEvent,
   type NativeScreenParticipant, type NativeScreenPresentation, type NativeScreenSignalPayload, type NativeScreenSource,
 } from '@monky/shared';
+import { browserScreenFormats, browserSourceProfile, WebScreenPublisher } from '@monky/client-core';
 import type { PlatformApi } from '../../api';
+import { clientLog } from '../../../core/ClientLogService';
 import { browserCapturesDisplay } from '../../capabilities';
-import { browserScreenFormats, browserSourceProfile } from './browserScreenProfile';
+import { runsOnWebKit } from '../../../utils/browserEngine';
 import { DisplayCaptures, type DisplayCapture } from './displayCaptures';
+import { declareReceivableSpsOn } from './receivableSps';
 import { WebScreenBridge } from './webScreenBridge';
-import { WebScreenPublisher } from './webScreenPublisher';
 
 type Command = ReturnType<typeof browserScreenCommandSchema.parse>;
 type CommandOf<A extends Command['action']> = Extract<Command, { action: A }>;
@@ -252,13 +254,13 @@ export class WebScreenRuntime {
       if (capture.ended) throw sourceLost();
       const source = nativeScreenSourceSchema.parse({
         shareId: command.shareId, instanceId: crypto.randomUUID(),
-        video: browserSourceProfile(command.video, capture.video.getSettings(), format), audio: command.audio, codec: 'h264',
+        video: browserSourceProfile(command.video, capture.video.getSettings(), format, runsOnWebKit()), audio: command.audio, codec: 'h264',
       });
       const publisher = new WebScreenPublisher({
-        call: call.config, source, format, capture, audioBitrateKbps: command.audioBitrateKbps,
+        call: call.config, source, format, capture, audioBitrateKbps: command.audioBitrateKbps, declareSps: declareReceivableSpsOn,
         signal: signal => this.bridge.signal(call.config.callId, signal),
         rpc: (method, payload) => this.bridge.rpc(call.config.callId, call.config.channelId, method, payload),
-        onError: error => console.warn('[WebScreen] A screen viewer failed:', error),
+        onError: error => clientLog.logError('SCREEN_SHARE', 'Browser screen viewer failed', error),
       });
       call.sources.set(source.shareId, { source, capture, publisher, retirement: null });
       await publisher.setParticipants([...call.participants.keys()]);
@@ -289,7 +291,7 @@ export class WebScreenRuntime {
       for (const entry of call.sources.values()) {
         if (entry.capture !== capture) continue;
         try { await this.retireSource(call, entry); }
-        catch (error) { console.warn('[WebScreen] An ended capture did not retire cleanly:', error); }
+        catch (error) { clientLog.logError('SCREEN_SHARE', 'Ended browser capture did not retire cleanly', error); }
       }
     }
   }

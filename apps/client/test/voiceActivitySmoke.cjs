@@ -146,6 +146,13 @@ async function runElectron() {
       const value = await run(b, `window.activity.remote(${JSON.stringify(remoteId)})`);
       return { ...value, ok: value.rms > 0.01 && value.packets > 8 && value.speaking && value.ring && value.shadow !== 'none' };
     }, `Audible speech must produce the green ring in ${config.mode}`);
+    phase = 'persisted reception diagnostics';
+    await until(async () => {
+      const value = await run(b, `window.activity.reception(${JSON.stringify(remoteId)})`);
+      return { ...value, ok: value?.rtp?.delta?.packetsReceived > 0
+        && value.rtp.delta.totalSamplesReceived > 0 && value.playbackAdvanced === true
+        && value.contextState === 'running' && value.gain > 0 && value.preGainLevel > 0 };
+    }, `Reception logs must correlate real RTP, decoding and playback in ${config.mode}`);
     phase = 'silence before quiet transmitted sound';
     await run(a, 'window.activity.tone(false)');
     await until(async () => {
@@ -278,13 +285,16 @@ async function runElectron() {
 
 async function prepareRenderer(url, label, MessageType, publicKey) {
   const errors = [];
+  const receptionLogs = [];
   window.addEventListener('error', event => errors.push(event.error?.message ?? event.message));
   window.addEventListener('unhandledrejection', event => errors.push(event.reason?.message ?? String(event.reason)));
   window.api = {
     onAppBeforeQuit: () => () => {}, setWindowInServer: async () => {}, setLanguage: async () => {},
     setPttConfig: async () => true, fitHomeWindowToContent: async () => {},
     hostServerStatus: async () => ({ servers: [] }),
-    onHostServerStatusChanged: () => () => {}, writeClientLog: async () => {},
+    onHostServerStatusChanged: () => () => {}, writeClientLog: async entry => {
+      if (entry.message === 'Voice reception diagnostic') receptionLogs.push(entry.data);
+    },
     signChallenge: (nonce, binding) => window.voiceActivityIdentity.signChallenge(nonce, binding),
   };
   const [
@@ -295,6 +305,9 @@ async function prepareRenderer(url, label, MessageType, publicKey) {
     import('/stores/voiceStore.ts'), import('/stores/settingsStore.ts'), import('/core/SessionManager.ts'),
     import('/core/serverConnection.ts'), import('/core/voiceControls.ts'), import('/core/SoundEffects.ts'),
   ]);
+  rtc.voiceReception.constructor.STARTUP_GRACE_MS = 200;
+  rtc.voiceReception.constructor.MIN_LOG_INTERVAL_MS = 200;
+  rtc.voiceReception.constructor.SUMMARY_INTERVAL_MS = 200;
   const cues = [];
   const playCue = soundEffects.play;
   soundEffects.play = function(key) {
@@ -384,6 +397,7 @@ async function prepareRenderer(url, label, MessageType, publicKey) {
       channel.click();
     },
     snapshot,
+    reception: peer => receptionLogs.flatMap(entry => entry.peers).findLast(entry => entry.peerSessionId === peer) ?? null,
     holdLeaveEcho: (releaseOnJoin = true) => {
       if (holdLeaveEcho) throw new Error('A leave acknowledgement is already being held');
       holdLeaveEcho = true;

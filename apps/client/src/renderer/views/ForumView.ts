@@ -1,4 +1,4 @@
-import { LIMITS, MessageType, Permission, ProtocolErrorCode, forumCursorSchema, type AttachmentMeta, type ForumCursor, type ForumListResult,
+import { LIMITS, MessageType, Permission, ProtocolErrorCode, type AttachmentMeta, type ForumCursor, type ForumListResult,
   type ForumPost, type ForumPostSaved } from '@monky/shared';
 import { ProtocolRequestError, type NetworkClient } from '../core/NetworkClient';
 import { accessSignature, type ServerStore } from '../stores/serverStore';
@@ -6,7 +6,8 @@ import { t, getLanguage } from '../i18n';
 import { escapeHtml, html } from '../utils/html';
 import { openCommunityModal } from './CommunityModal';
 import { attachInputEmojiPicker } from '../utils/inputEmojiPicker';
-import { uploadAttachment, type UploadHandle } from '../core/AttachmentUploader';
+import { forumListResult, forumPostRules, forumPostSavedOf, type UploadHandle } from '@monky/client-core';
+import { uploadAttachment } from '../core/AttachmentUploader';
 import { contextMenu, type ContextMenuEntry } from './ContextMenu';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { showConfirm } from './Dialog';
@@ -15,7 +16,8 @@ import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarouse
 import { showErrorToast } from './CopyToast';
 import { useAppValidation } from '../utils/feedback';
 import { openFileInputPicker } from '../utils/buttonLoading';
-import { isServerTime, serverTimeHtml } from '../utils/serverTime';
+import { serverTimeHtml } from '../utils/serverTime';
+import { prefersReducedMotion } from '../utils/motionPreference';
 
 interface ForumAttachmentSelection {
   id: string;
@@ -31,26 +33,6 @@ function wholeNumber(value: unknown): number {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** A post as the server lists it; dates must be real so the list can show them. */
-function isForumPost(value: unknown): value is ForumPost {
-  return isRecord(value) && typeof value.channelId === 'string' && typeof value.forumId === 'string'
-    && typeof value.title === 'string' && typeof value.authorId === 'string' && typeof value.preview === 'string'
-    && isServerTime(value.createdAt) && isServerTime(value.updatedAt)
-    && typeof value.pinned === 'boolean' && typeof value.locked === 'boolean' && typeof value.closed === 'boolean';
-}
-
-/**
- * A page as the server sent it, or null when it is not one. A post the list could not show is
- * left out instead of taking the others down with it.
- */
-function forumListResult(value: unknown): ForumListResult | null {
-  if (!isRecord(value) || !Array.isArray(value.posts) || typeof value.hasMore !== 'boolean'
-    || typeof value.channelId !== 'string' || typeof value.nextOffset !== 'number' || !Number.isSafeInteger(value.nextOffset)) return null;
-  const cursor = forumCursorSchema.safeParse(value.nextCursor);
-  return { channelId: value.channelId, posts: value.posts.filter(isForumPost), hasMore: value.hasMore,
-    nextOffset: Math.max(0, value.nextOffset), ...(cursor.success ? { nextCursor: cursor.data } : {}) };
 }
 
 /** Events where the forum may read something else; the server sends the role list whenever anyone logs in. */
@@ -131,11 +113,11 @@ export class ForumView {
     readonly channelId: string, private readonly openPost: (id: string) => void, headerHost?: HTMLElement) {
     this.access = this.accessKey();
     root.innerHTML = `<section class="forum-view"><header class="content-header">
-      <h2><span class="material-symbols-outlined md-20">forum</span>${escapeHtml(server.getChannel(channelId)?.name ?? t('forum.title'))}</h2></header>
+      <h2><span class="material-symbols-outlined md-20" aria-hidden="true">forum</span>${escapeHtml(server.getChannel(channelId)?.name ?? t('forum.title'))}</h2></header>
       <div class="forum-list-content"><div class="forum-create-shell"><div class="forum-create-bar">
-        <span class="material-symbols-outlined md-20 forum-create-search-icon">search</span>
+        <span class="material-symbols-outlined md-20 forum-create-search-icon" aria-hidden="true">search</span>
         <input type="search" data-forum-search maxlength="200" aria-label="${t('forum.search')}" placeholder="${t('forum.searchOrCreate')}">
-        <button type="button" class="btn btn-primary" data-forum-create><span class="material-symbols-outlined md-18">chat_bubble</span><span>${t('forum.newPost')}</span></button></div>
+        <button type="button" class="btn btn-primary" data-forum-create><span class="material-symbols-outlined md-18" aria-hidden="true">chat_bubble</span><span>${t('forum.newPost')}</span></button></div>
         <div class="forum-create-shortcut"><kbd>Shift</kbd><span>+</span><kbd>Enter</kbd><span>${t('forum.createShortcut')}</span></div>
       </div>
       <div data-forum-composer hidden></div><div class="forum-filters">
@@ -219,8 +201,9 @@ export class ForumView {
       }
       // Only activity in this forum's posts changes the list; the rest of the server does not.
       if (event === `message.${MessageType.FORUM_POST_SAVED}`) {
-        if (!isRecord(payload) || !isForumPost(payload.post) || payload.post.forumId !== channelId) return;
-        this.applySavedPost(payload.post, payload.deleted === true);
+        const saved = forumPostSavedOf(payload);
+        if (!saved || saved.post.forumId !== channelId) return;
+        this.applySavedPost(saved.post, saved.deleted);
       } else {
         const post = eventChannelId(event, payload);
         if (!post || !this.isPost(post)) return;
@@ -482,7 +465,7 @@ export class ForumView {
         </div>`;
       return;
     }
-    const reorderMotion = animateReorder && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reorderMotion = animateReorder && !prefersReducedMotion();
     const previous = reorderMotion
       ? new Map([...container.querySelectorAll<HTMLElement>('[data-forum-id]')]
         .map(row => [row.dataset.forumId, row.getBoundingClientRect()] as const))
@@ -497,21 +480,21 @@ export class ForumView {
         <button type="button" class="forum-post-open" data-forum-open>
           <span class="forum-post-summary">
           ${author ? html`<small class="forum-post-author">${author}</small>` : ''}
-          <h3>${post.pinned ? html`<span class="material-symbols-outlined md-16" aria-label="${t('forum.pinned')}">keep</span>` : ''}${post.title}</h3>
+          <h3>${post.pinned ? html`<span class="material-symbols-outlined md-16" aria-label="${t('forum.pinned')}" aria-hidden="true">keep</span>` : ''}${post.title}</h3>
           <p>${post.preview}</p><small class="forum-post-stats">
-            <span title="${t('forum.replies', { count: replies })}"><span class="material-symbols-outlined md-16">chat_bubble</span>${replies}</span>
-            <span title="${t('forum.reactions', { count: reactions })}"><span class="material-symbols-outlined md-16">add_reaction</span>${reactions}</span>
+            <span title="${t('forum.replies', { count: replies })}"><span class="material-symbols-outlined md-16" aria-hidden="true">chat_bubble</span>${replies}</span>
+            <span title="${t('forum.reactions', { count: reactions })}"><span class="material-symbols-outlined md-16" aria-hidden="true">add_reaction</span>${reactions}</span>
             ${serverTimeHtml(post.updatedAt, date => date.toLocaleString(getLanguage()))}
-            ${post.locked ? html`<span class="forum-post-state"><span class="material-symbols-outlined md-14">lock</span>${t('forum.locked')}</span>` : ''}
-            ${post.closed ? html`<span class="forum-post-state"><span class="material-symbols-outlined md-14">check_circle</span>${t('forum.closed')}</span>` : ''}</small></span>
+            ${post.locked ? html`<span class="forum-post-state"><span class="material-symbols-outlined md-14" aria-hidden="true">lock</span>${t('forum.locked')}</span>` : ''}
+            ${post.closed ? html`<span class="forum-post-state"><span class="material-symbols-outlined md-14" aria-hidden="true">check_circle</span>${t('forum.closed')}</span>` : ''}</small></span>
           ${thumbnail ? html`<img class="forum-post-thumbnail" src="${thumbnail}" alt="">` : ''}
         </button>
-        <button type="button" class="forum-post-menu" data-forum-menu aria-label="${t('common.moreOptions')}"><span class="material-symbols-outlined md-18">more_horiz</span></button>
+        <button type="button" class="forum-post-menu" data-forum-menu aria-label="${t('common.moreOptions')}"><span class="material-symbols-outlined md-18" aria-hidden="true">more_horiz</span></button>
         </article>`;
     }).join('') : this.query
-      ? `<div class="forum-empty-state forum-empty-state--search"><span class="material-symbols-outlined">search_off</span><p>${t('forum.noResults')}</p></div>`
+      ? `<div class="forum-empty-state forum-empty-state--search"><span class="material-symbols-outlined" aria-hidden="true">search_off</span><p>${t('forum.noResults')}</p></div>`
       // The channel name comes from whoever may manage channels, so it only ever lands as text.
-      : html`<div class="forum-empty-state"><span class="material-symbols-outlined forum-empty-icon">forum</span>
+      : html`<div class="forum-empty-state"><span class="material-symbols-outlined forum-empty-icon" aria-hidden="true">forum</span>
           <strong>${t('forum.emptyTitle')}</strong>
           <p>${t('forum.emptyDescription', { channel: this.server.getChannel(this.channelId)?.name ?? t('forum.title') })}</p>
         </div>`.toString();
@@ -563,8 +546,8 @@ export class ForumView {
 
   private openPostMenu(post: ForumPost, anchor: HTMLElement, x: number, y: number): void {
     const items: ContextMenuEntry[] = [{ label: t('community.open'), icon: 'forum', onClick: () => this.openPost(post.channelId) }];
-    const manager = this.server.hasPermission(Permission.MANAGE_CHANNELS);
-    if (manager || post.authorId === this.server.currentUser?.id) items.push({
+    const rules = forumPostRules(post, this.server);
+    if (rules.rename) items.push({
       label: t('forum.rename'), icon: 'edit', onClick: () => this.rename(post),
     });
     const update = (change: { pinned?: boolean; locked?: boolean; closed?: boolean }) => {
@@ -573,17 +556,14 @@ export class ForumView {
         showErrorToast(error instanceof Error ? error.message : t('community.actionFailed'));
       });
     };
-    if (manager) items.push(
-      { label: t(post.pinned ? 'forum.unpin' : 'forum.pin'), icon: 'keep', onClick: () => update({ pinned: !post.pinned }) },
-      { label: t(post.locked ? 'forum.unlock' : 'forum.lock'), icon: 'lock', onClick: () => update({ locked: !post.locked }) },
-    );
-    const author = post.authorId === this.server.currentUser?.id;
-    if (author) items.push({
+    if (rules.pin) items.push({ label: t(post.pinned ? 'forum.unpin' : 'forum.pin'), icon: 'keep', onClick: () => update({ pinned: !post.pinned }) });
+    if (rules.lock) items.push({ label: t(post.locked ? 'forum.unlock' : 'forum.lock'), icon: 'lock', onClick: () => update({ locked: !post.locked }) });
+    if (rules.close) items.push({
       label: t(post.closed ? 'forum.reopen' : 'forum.close'),
       icon: post.closed ? 'lock_open' : 'check_circle',
       onClick: () => update({ closed: !post.closed }),
     });
-    if (manager || author) items.push({
+    if (rules.delete) items.push({
       label: t('forum.delete'),
       icon: 'delete',
       danger: true,
@@ -697,7 +677,7 @@ export class ForumView {
     const messageLimit = wholeNumber(this.server.serverDetails?.maxMessageLength);
     modal.content.innerHTML = `<form>
       <div class="forum-composer-title"><input class="input-field" aria-label="${t('forum.postTitle')}" placeholder="${t('forum.postTitle')}" name="title" required maxlength="100" value="${escapeHtml(this.query)}">
-        <button type="button" class="btn btn-secondary" data-post-close aria-label="${t('common.close')}"><span class="material-symbols-outlined md-20">close</span></button></div>
+        <button type="button" class="btn btn-secondary" data-post-close aria-label="${t('common.close')}"><span class="material-symbols-outlined md-20" aria-hidden="true">close</span></button></div>
       <textarea class="input-field" aria-label="${t('forum.message')}" placeholder="${t('forum.message')}" name="content" required rows="3" ${messageLimit > 0 ? `maxlength="${messageLimit}"` : ''}></textarea>
       ${this.server.hasPermission(Permission.ATTACH_FILES, this.channelId) ? `
         <input type="file" data-post-media-input aria-label="${t('forum.addMedia')}" accept="image/*,video/*" multiple hidden>
@@ -706,13 +686,13 @@ export class ForumView {
         <section class="forum-file-preview" data-forum-file-preview hidden></section>
         <p class="forum-upload-progress" data-upload-progress role="status"></p>` : ''}
       <footer class="forum-composer-footer">
-        <button type="button" class="btn btn-secondary" data-post-emoji aria-label="${t('chat.emojiPickerTitle')}"><span class="material-symbols-outlined md-20">mood</span></button>
+        <button type="button" class="btn btn-secondary" data-post-emoji aria-label="${t('chat.emojiPickerTitle')}"><span class="material-symbols-outlined md-20" aria-hidden="true">mood</span></button>
         ${this.server.hasPermission(Permission.ATTACH_FILES, this.channelId) ? `
           <button type="button" class="btn btn-secondary forum-attachment-action" data-post-media>
-            <span class="material-symbols-outlined md-20">perm_media</span><span>${t('forum.addMedia')}</span>
+            <span class="material-symbols-outlined md-20" aria-hidden="true">perm_media</span><span>${t('forum.addMedia')}</span>
           </button>
           <button type="button" class="btn btn-secondary forum-attachment-action" data-post-file>
-            <span class="material-symbols-outlined md-20">attach_file</span><span>${t('forum.addFiles')}</span>
+            <span class="material-symbols-outlined md-20" aria-hidden="true">attach_file</span><span>${t('forum.addFiles')}</span>
           </button>` : ''}
         <button type="submit" class="btn btn-primary">${t('forum.publish')}</button></footer></form>`;
     const title = modal.content.querySelector<HTMLInputElement>('input[name=title]')!;
@@ -743,15 +723,15 @@ export class ForumView {
                   ? `<video src="${escapeHtml(attachment.previewUrl ?? '')}" controls playsinline preload="metadata"></video>`
                   : `<img src="${escapeHtml(attachment.previewUrl ?? '')}" alt="${escapeHtml(attachment.file.name)}">`}
                 <button type="button" class="forum-attachment-remove" data-remove-attachment="${attachment.id}"
-                  aria-label="${t('forum.removeAttachment')}"><span class="material-symbols-outlined md-18">delete</span></button>
+                  aria-label="${t('forum.removeAttachment')}"><span class="material-symbols-outlined md-18" aria-hidden="true">delete</span></button>
                 <span class="forum-media-name">${escapeHtml(attachment.file.name)}</span>
               </div>`).join('')}
             </div>
             ${media.length > 1 ? `
               <button type="button" class="image-carousel-arrow image-carousel-arrow--previous" data-carousel-move="-1"
-                aria-label="${t('community.previous')}"><span class="material-symbols-outlined">chevron_left</span></button>
+                aria-label="${t('community.previous')}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
               <button type="button" class="image-carousel-arrow image-carousel-arrow--next" data-carousel-move="1"
-                aria-label="${t('community.next')}"><span class="material-symbols-outlined">chevron_right</span></button>
+                aria-label="${t('community.next')}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
               <div class="image-carousel-dots">${media.map((_, index) => `<button type="button"
                 class="image-carousel-dot${index === mediaIndex ? ' is-active' : ''}" data-carousel-index="${index}"
                 aria-label="${t('community.imagePosition', { current: index + 1, total: media.length })}"></button>`).join('')}</div>` : ''}
@@ -763,11 +743,11 @@ export class ForumView {
         filePreview.innerHTML = files.length === 0 ? '' : `<header><strong>${t('forum.filesTitle')}</strong>
           <span>${files.length}</span></header><div class="forum-file-preview-list">${files.map(attachment => `
             <article class="forum-file-card">
-              <span class="material-symbols-outlined forum-file-icon">${fileIconName('file', attachment.file.type, attachment.file.name)}</span>
+              <span class="material-symbols-outlined forum-file-icon" aria-hidden="true">${fileIconName('file', attachment.file.type, attachment.file.name)}</span>
               <span class="forum-file-meta"><strong title="${escapeHtml(attachment.file.name)}">${escapeHtml(attachment.file.name)}</strong>
                 <small>${escapeHtml(formatBytes(attachment.file.size))}${attachment.file.type ? ` · ${escapeHtml(attachment.file.type)}` : ''}</small></span>
               <button type="button" data-remove-attachment="${attachment.id}" aria-label="${t('forum.removeAttachment')}">
-                <span class="material-symbols-outlined md-18">close</span></button>
+                <span class="material-symbols-outlined md-18" aria-hidden="true">close</span></button>
             </article>`).join('')}</div>`;
       }
       updateRequired();

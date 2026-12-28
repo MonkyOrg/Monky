@@ -120,12 +120,29 @@ async function runRegression(language) {
     const promise = new Promise(done => { resolve = done; });
     return { promise, resolve };
   };
+  const previousList = {
+    ok: true,
+    versions: [{ version: '42.33.1', publishedAt: '2026-12-11T00:00:00Z' }, { version: '42.16.4', publishedAt: null }],
+    hasMore: true,
+    newest: { stable: '42.33.1', beta: '42.34.0-beta' },
+  };
+  const olderPage = { ok: true, versions: [{ version: '34.0.7-beta', publishedAt: null, unavailable: 'protocol' }], hasMore: false };
+  const pagesAsked = [];
+  let listGate = null;
+  let selection = { ok: false, blockedServers: ['<Hosted server>'] };
+  const selections = [];
+  let appVersion = '40.0.0';
   window.api = {
     setLanguage: async () => {},
     setUpdateChannel: async () => ({ ok: true }),
     getUpdateOutcome: async () => null,
     getAutoStart: async () => false,
-    getAppVersion: async () => '40.0.0',
+    getAppVersion: async () => appVersion,
+    listPreviousVersions: async page => {
+      pagesAsked.push(page);
+      return listGate ? listGate.promise : page === 1 ? previousList : olderPage;
+    },
+    selectUpdateVersion: async (target, id) => { selections.push({ target, id }); return selection; },
     checkForUpdates: async id => {
       if (checkGate) { checkGate.id = id; return checkGate.promise; }
       return result;
@@ -262,6 +279,96 @@ async function runRegression(language) {
   await settle(() => !updateService.startingDownload, 'Preflight cancellation did not settle');
   preflightGate = null;
   check(downloads.length === 2, 'Cancelled preflight must not start a download');
+
+  assessment = { ok: true, warnings: [] };
+  appVersion = '42.34.0-beta';
+  const { settingsStore } = await import('/stores/settingsStore.ts');
+  settingsStore.updateBetaChannel = true;
+  localStorage.setItem('monky_dismissed_update', '41.0.0');
+  const back = new AboutTab();
+  const backRoot = document.createElement('main');
+  backRoot.innerHTML = back.renderHtml();
+  document.body.appendChild(backRoot);
+  back.attachEvents(backRoot);
+  const backTrigger = backRoot.querySelector('#btn-previous-version');
+  const versionSelect = backRoot.querySelector('#select-previous-version');
+  const backInstall = backRoot.querySelector('#btn-previous-version-install');
+  check(versionSelect.disabled && backInstall.disabled, 'Nothing can be installed before the versions load');
+  const versionsLoading = backRoot.querySelector('#previous-version-loading');
+  listGate = deferred();
+  backTrigger.click();
+  check(backTrigger.getAttribute('aria-expanded') === 'true', 'The previous version panel must announce that it opened');
+  check(!versionsLoading.hidden && backRoot.querySelector('#previous-version-field').getAttribute('aria-busy') === 'true',
+    'A shimmer stands in for the versions while they load');
+  listGate.resolve(previousList);
+  listGate = null;
+  await settle(() => !versionSelect.disabled, 'The previous versions did not load');
+  check(versionsLoading.hidden, 'The shimmer leaves once the versions arrive');
+  check(pagesAsked.join() === '1' && [...versionSelect.options].map(option => option.value).join() === '42.33.1,42.16.4',
+    'Opening loads only the first page, newest first');
+  const { SELECT_REACHED_END } = await import('/core/SelectEnhancer.ts');
+  listGate = deferred();
+  versionSelect.dispatchEvent(new CustomEvent(SELECT_REACHED_END));
+  versionSelect.dispatchEvent(new CustomEvent(SELECT_REACHED_END));
+  const loadingMore = [...versionSelect.options].at(-1);
+  check(loadingMore.disabled && loadingMore.dataset.loading === '3' && loadingMore.textContent === t('settings.previousVersionLoadingMore'),
+    'The end of the list shimmers while older versions are on their way, read as a loading message');
+  check(pagesAsked.join() === '1,2', 'Reaching the end again while a page loads asks for it once');
+  listGate.resolve(olderPage);
+  listGate = null;
+  await settle(() => versionSelect.options[versionSelect.options.length - 1]?.value === '34.0.7-beta',
+    'The next page did not arrive');
+  check([...versionSelect.options].map(option => option.value).join() === '42.33.1,42.16.4,34.0.7-beta' &&
+    versionSelect.value === '42.33.1', 'Older versions join the end of the list without changing the choice');
+  versionSelect.dispatchEvent(new CustomEvent(SELECT_REACHED_END));
+  check(pagesAsked.join() === '1,2', 'Nothing is asked after the last page');
+  const tooOld = [...versionSelect.options].find(option => option.value === '34.0.7-beta');
+  check(tooOld.disabled && tooOld.textContent.includes(t('settings.previousVersionTooOld')),
+    'A version that cannot be installed stays visible, disabled, with the reason');
+  versionSelect.value = '34.0.7-beta';
+  versionSelect.dispatchEvent(new Event('change'));
+  check(backInstall.disabled, 'A disabled version cannot be installed');
+  versionSelect.value = '42.16.4';
+  versionSelect.dispatchEvent(new Event('change'));
+  check(!backInstall.disabled, 'An installable version can be installed');
+  const downloadsBefore = downloads.length;
+  backInstall.click();
+  await settle(() => versionSelect.getAttribute('aria-invalid') === 'true', 'A hosted server must refuse the version');
+  check(document.querySelector('.chat-copy-toast[role="alert"]')?.textContent.includes('<Hosted server>'),
+    'The refusal names the hosted server, as text');
+  await settle(() => !updateService.startingDownload, 'The refused version did not settle');
+  check(selections.at(-1).target === '42.16.4' && downloads.length === downloadsBefore, 'A refused version never downloads');
+
+  selection = { ok: true };
+  versionSelect.value = '42.33.1';
+  const backDialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+  backInstall.click();
+  await settle(backDialog, 'Going back must ask first');
+  check(backDialog().textContent.includes('42.33.1') && backDialog().textContent.includes(t('update.previousVersionStableNote')),
+    'The confirmation names the version and says the beta channel turns off');
+  check(document.activeElement?.dataset.action === 'cancel', 'Declining is the focused action');
+  backDialog().querySelector('[data-action="cancel"]').click();
+  await settle(() => !updateService.startingDownload, 'Declining did not settle');
+  check(downloads.length === downloadsBefore, 'Declining never downloads');
+
+  backInstall.click();
+  await settle(backDialog, 'The confirmation did not open again');
+  backDialog().querySelector('[data-action="confirm"]').click();
+  await settle(() => downloads.length === downloadsBefore + 1, 'The confirmed version did not download');
+  check(downloads.at(-1) === '42.33.1', 'The download is the chosen previous version');
+  callbacks.downloaded({ manual: false });
+  check(settingsStore.updateBetaChannel === false, 'Leaving a beta for a stable version turns the beta channel off');
+  check(localStorage.getItem('monky_update_skip_through') === '42.34.0-beta', 'The version left is no longer offered');
+  check(localStorage.getItem('monky_dismissed_update') === '42.33.1', 'Older apps are handed the release their channel offers');
+  callbacks.error(new Error('Installer failed'));
+  check(settingsStore.updateBetaChannel === true && localStorage.getItem('monky_update_skip_through') === null &&
+    localStorage.getItem('monky_dismissed_update') === '41.0.0', 'A failed install keeps the preferences it found');
+  downloadGate.resolve({ ok: true });
+  await settle(() => !updateService.startingDownload, 'The failed install did not settle');
+  downloadGate = null;
+  back.cleanup();
+  backRoot.remove();
+  localStorage.removeItem('monky_dismissed_update');
 
   assessment = { ok: true, warnings: [{ serverName: 'Local', bots: [{ name: 'Old bot', status: 'incompatible' }] }] };
   await updateService.checkManually();

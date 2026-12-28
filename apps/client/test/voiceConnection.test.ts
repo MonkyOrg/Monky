@@ -3,10 +3,10 @@ import { test, type TestContext } from 'node:test';
 import { aggregateTransportHealth, VoiceConnectionHealth, VoiceRosterParticipant, SfuConsumedPayload, MessageType, DEFAULT_CUSTOM_PROFILE, ProtocolErrorCode, type SfuNewProducerPayload } from '@monky/shared';
 import { ParticipantManager } from '../src/renderer/core/ParticipantManager';
 import { NetworkClient, ProtocolRequestError } from '../src/renderer/core/NetworkClient';
-import { SfuClientEngine } from '../src/renderer/core/webrtc/SfuClientEngine';
+import { RemoteVadMonitor, SfuClientEngine } from '@monky/client-core';
+import { rendererVoiceEnv } from '../src/renderer/core/webrtc/voiceEnv';
 import { RemoteMediaRouter } from '../src/renderer/core/webrtc/RemoteMediaRouter';
 import { effectiveAudioOutput, registerAudioOutputConsumer } from '../src/renderer/core/audioOutputRouting';
-import { RemoteVadMonitor } from '../src/renderer/core/webrtc/RemoteVadMonitor';
 import { settingsStore } from '../src/renderer/stores/settingsStore';
 import { VoiceStore, voiceStore } from '../src/renderer/stores/voiceStore';
 import { appEvents } from '../src/renderer/core/EventBus';
@@ -370,7 +370,7 @@ test('SFU candidate diagnostics expose addresses and ports without ICE credentia
   const engine = new SfuClientEngine(() => { throw new Error('Unexpected network access'); }, () => 'self', {
     onHealthChanged() {}, onRoster() {}, onConsumerTrack() {}, onConsumerClosed() {},
     onConnectionFailed() {}, onConnected() {},
-  });
+  }, rendererVoiceEnv);
   const transport = {
     id: 'transport',
     iceParameters: { usernameFragment: 'private-username', password: 'private-password' },
@@ -497,7 +497,7 @@ function engineFixture() {
     onHealthChanged: (state) => health.push(state),
     onConnectionFailed: () => { failures++; },
     onConnected: () => { connected++; },
-  });
+  }, rendererVoiceEnv);
   return { engine, client, health, failures: () => failures, connected: () => connected };
 }
 

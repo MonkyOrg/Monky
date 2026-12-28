@@ -352,7 +352,8 @@
   margin-bottom: 16px;
 }
 
-.form-group label {
+.form-group label,
+.form-group .form-group-label {
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -360,7 +361,8 @@
   letter-spacing: 0.5px;
 }
 
-.form-group input[aria-invalid="true"] {
+.form-group input[aria-invalid="true"],
+.form-group select[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
@@ -1033,9 +1035,9 @@
   color: var(--white);
 }
 
-/* The button ends the scrolling list, which clips at its edge, and the list
-   hugs its content while Discord's section is shown: the margin keeps the
-   glow and the pulse inside the list, as the drop zone above already does. */
+/* The button ends the scrolling list, which clips at its edge: the margin
+   keeps the glow and the pulse inside the list, as the drop zone above
+   already does. */
 .server-rail-add--highlight {
   margin-bottom: 12px;
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-primary) 18%, transparent), 0 0 24px color-mix(in srgb, var(--accent-primary) 45%, transparent);
@@ -1454,6 +1456,7 @@
   border-radius: var(--radius-full);
   padding: 8px 12px;
   margin-bottom: 18px;
+  font-size: 13px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
 }
 
@@ -1554,6 +1557,7 @@
 .friends-empty-state p {
   margin: 0;
   max-width: 460px;
+  font-size: 13px;
   line-height: 1.55;
 }
 
@@ -1946,12 +1950,49 @@
   transition: width 0.2s ease;
 }
 
-.dm-typing {
-  min-height: 20px;
-  padding: 0 20px 2px;
+.typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 28px;
+  min-height: 0;
+  padding: 2px 0;
   font-size: 12px;
-  font-style: italic;
   color: var(--text-muted);
+  overflow: hidden;
+}
+
+.typing-indicator-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.typing-indicator-dots {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  height: 16px;
+}
+
+.typing-indicator-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  animation: typing-dot-wave calc(var(--motion-panel-duration) * 6) ease-in-out infinite;
+}
+
+.typing-indicator-dot:nth-child(2) { animation-delay: 150ms; }
+.typing-indicator-dot:nth-child(3) { animation-delay: 300ms; }
+.typing-indicator[data-typing-still] .typing-indicator-dot { animation: none; }
+
+@keyframes typing-dot-wave {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-3px); opacity: 1; }
 }
 
 .dm-banner {
@@ -2473,6 +2514,12 @@
 }
 
 .category-add-btn {
+  /* The 14px glyph keeps its look; the target around it reaches 24px (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -3102,7 +3149,8 @@
 }
 
 .floating-context-menu .context-menu-trailing,
-.user-context-menu .context-menu-trailing {
+.user-context-menu .context-menu-trailing,
+.server-dropdown-menu .context-menu-trailing {
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -3955,6 +4003,16 @@
   background-color: var(--danger-hover);
 }
 
+/* Stopping something that only concerns this person, such as watching: red stays for what ends it for others. */
+.screenshare-notice-btn--neutral {
+  background-color: var(--btn-tonal-bg);
+  color: var(--text-primary);
+}
+
+.screenshare-notice-btn--neutral:hover {
+  background-color: var(--btn-tonal-bg-hover);
+}
+
 .screenshare-notice--self .screenshare-notice-icon {
   color: var(--danger);
 }
@@ -4298,6 +4356,11 @@
   background: color-mix(in srgb, var(--danger) 12%, var(--bg-secondary));
 }
 .chat-copy-toast--danger .material-symbols-outlined { color: var(--danger); }
+.chat-copy-toast--warning {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--border-color));
+  background: color-mix(in srgb, var(--warning) 12%, var(--bg-secondary));
+}
+.chat-copy-toast--warning .material-symbols-outlined { color: var(--warning); }
 .chat-copy-toast--attention {
   border-color: color-mix(in srgb, var(--accent-primary) 55%, var(--border-color));
   background: color-mix(in srgb, var(--accent-primary) 12%, var(--bg-secondary));
@@ -4576,6 +4639,16 @@
   color: var(--text-primary);
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* A channel author opens their menu; any author's picture opens in the image viewer. */
+.chat-message-row[data-user-id] .chat-author-name,
+.chat-messages-feed .chat-message-row .chat-author-avatar {
+  cursor: pointer;
+}
+
+.chat-message-row[data-user-id] .chat-author-name:hover {
+  text-decoration: underline;
 }
 
 .chat-timestamp {
@@ -8609,14 +8682,40 @@
 .attachment-evicted {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: 10px;
+  width: 280px;
+  max-width: 100%;
   color: var(--text-muted);
   background: var(--bg-tertiary);
   border: 1px dashed var(--border-color);
   border-radius: var(--radius-md);
   padding: 8px 12px;
-  font-style: italic;
+}
+
+.attachment-evicted > .material-symbols-outlined {
+  flex-shrink: 0;
+}
+
+.attachment-evicted-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.attachment-evicted-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: line-through;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attachment-evicted-reason {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 /* Full-size image lightbox */
@@ -9508,21 +9607,25 @@
   cursor: pointer;
 }
 
-.stage-viewers-avatars {
-  display: flex;
+.avatar-stack {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
 }
 
-.stage-viewers-avatars img {
+.avatar-stack-pictures { display: flex; }
+
+.avatar-stack-pictures img {
   width: 22px;
   height: 22px;
   border: 2px solid var(--border-color);
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   object-fit: cover;
 }
 
-.stage-viewers-avatars img + img { margin-left: -7px; }
-.stage-viewers-more { flex-shrink: 0; font-weight: 600; }
+.avatar-stack-pictures img + img { margin-left: -7px; }
+.avatar-stack-more { flex-shrink: 0; font-weight: 600; }
 .stage-viewers-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .stage-viewers-popup {
@@ -9560,6 +9663,11 @@
 
 .stage-capture-mode-badge[hidden] {
   display: none;
+}
+
+.stage-capture-mode-badge:not([data-capture-mode]) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .stage-capture-mode-badge:not([hidden]) ~ .telemetry-overlay.position-top-left {
@@ -9735,6 +9843,21 @@
 
 .stage-badge-suffix {
   flex-shrink: 0;
+}
+
+.stage-screen-audio-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px 1px 4px;
+  border-radius: var(--radius-full);
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+  white-space: nowrap;
+}
+
+.stage-mini-card .stage-screen-audio-badge {
+  padding: 1px 3px;
 }
 
 .stage-peer-failed-icon {
@@ -10457,63 +10580,13 @@
   gap: 4px;
 }
 
-/* Member search in Server settings > Members. */
-.members-search {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex: 0 1 280px;
-  min-width: 200px;
-}
-
-.members-search-icon {
-  position: absolute;
-  left: 10px;
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
-/* Matches the global input rule's specificity so its padding cannot cover the icon. */
-.members-search input.members-search-input {
-  width: 100%;
-  height: 32px;
-  padding: 0 30px 0 34px;
-  font-size: 12px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-}
-
-.members-search-clear {
-  position: absolute;
-  right: 6px;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: var(--text-muted);
-}
-
-.members-search-count {
-  margin: -4px 0 8px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.members-search-empty {
-  padding: 16px 10px;
-  font-size: 12px;
-  color: var(--text-muted);
-  text-align: center;
-}
-
 .member-item {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
   border-radius: var(--radius-md);
-  cursor: default;
+  cursor: pointer;
   transition: background-color 0.12s ease;
 }
 
@@ -10631,6 +10704,30 @@
 /* Custom status (custom-status): the dot, emoji and tag in the person's own colour. */
 .status-indicator.custom {
   background-color: var(--status-color, var(--success));
+}
+
+/*
+ * "Status shapes" (Accessibility): each state also has its own shape, so it is
+ * told without telling colors apart. Online stays a filled circle, in a call is
+ * a square, away or reconnecting a diamond, and offline an empty ring.
+ */
+:root[data-status-shapes] .status-indicator.voice {
+  border-radius: var(--radius-sm);
+}
+
+:root[data-status-shapes] .status-indicator:is(.brb, .reconnecting) {
+  border-radius: var(--radius-sm);
+  transform: rotate(45deg) scale(0.9);
+}
+
+:root[data-status-shapes] .status-indicator.offline,
+:root[data-status-shapes] :is(.server-status-dot, .server-rail-status-dot):is([data-status='offline'], [data-status='checking']) {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--text-dim);
+}
+
+:root[data-status-shapes] :is(.server-status-dot, .server-rail-status-dot)[data-status='offline'] {
+  box-shadow: inset 0 0 0 2px var(--danger);
 }
 
 .presence-menu-icon--custom { font-variation-settings: 'FILL' 1; }
@@ -10959,6 +11056,7 @@ button[data-loading="1"] > * {
 
 button[data-loading="1"]::after {
   content: "";
+  box-sizing: border-box;
   position: absolute;
   top: 50%;
   left: 50%;
@@ -11181,23 +11279,6 @@ button[data-loading="1"]::after {
   padding: 1px 5px;
   border-radius: var(--radius-sm);
   flex-shrink: 0;
-}
-
-/* Search box above the role member list (#477). */
-.role-members-search {
-  flex: 1 1 180px;
-  min-width: 140px;
-  padding: 6px 10px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  color: var(--text-primary);
-  font-size: 12px;
-}
-
-.role-members-search:focus {
-  outline: none;
-  border-color: var(--accent-primary);
 }
 
 .member-role-tags {
@@ -11728,35 +11809,69 @@ button.member-live-badge:focus-visible {
   background: var(--success);
   transition: width 0.05s linear;
 }
-.vad-meter-threshold {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  background: var(--text-primary);
-  transform: translateX(-1px);
-  border-radius: var(--radius-sm);
-}
 
-.microphone-test-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 16px;
-  margin-top: 12px;
+/* The sensitivity slider rides on the level meter: its handle is the threshold. */
+.vad-level-slider {
+  position: relative;
+  margin-top: 8px;
 }
-
-.microphone-test-row .vad-meter {
-  flex: 1;
-  min-width: 80px;
+.vad-level-slider .vad-meter {
   height: 24px;
   margin: 0;
+}
+/* Below the threshold the mic stays closed: the level shows dimmed until it opens. */
+.vad-level-slider .vad-meter-fill {
+  background: color-mix(in srgb, var(--success) 40%, transparent);
+}
+.vad-level-slider .vad-meter-fill.active {
+  background: var(--success);
+}
+.vad-level-slider .sb-slider {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  background: transparent !important;
+}
+.vad-level-slider .sb-slider::-webkit-slider-runnable-track {
+  height: 100%;
+}
+.vad-level-slider .sb-slider::-webkit-slider-thumb {
+  width: 8px;
+  height: 32px;
+  margin-top: -4px;
+  border-radius: var(--radius-sm);
+}
+.vad-level-slider .sb-slider::-moz-range-track,
+.vad-level-slider .sb-slider::-moz-range-progress {
+  height: 100%;
+  background: transparent !important;
+}
+.vad-level-slider .sb-slider::-moz-range-thumb {
+  width: 4px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+}
+.vad-level-slider .sb-slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.microphone-select-row {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.microphone-select-row > [data-device-loading],
+.microphone-select-row > .voice-video-device-control {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .microphone-test-button {
   flex-shrink: 0;
-  min-width: 160px;
-  min-height: 38px;
+  min-width: 140px;
   padding: 8px 14px;
   border-radius: var(--radius-md);
 }
@@ -12209,10 +12324,99 @@ button.member-live-badge:focus-visible {
   gap: 6px;
 }
 
-.settings-group .btn {
+/* A listed person or role leads with a picture instead of an icon: an avatar, a color. */
+.settings-card-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 20px;
+  color: var(--accent-primary);
+}
+
+.settings-card-media + .settings-card-info {
+  flex: 1;
+}
+
+.settings-card-avatar {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-full);
+  object-fit: cover;
+}
+
+.settings-card-avatar[data-offline] {
+  opacity: 0.5;
+}
+
+/* Badges after a name ("You", "Owner") drop below it when the name is long. */
+.settings-card-title:has(> .settings-card-badges) {
+  flex-wrap: wrap;
+}
+
+.settings-card-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.settings-group .btn,
+.settings-content-body .btn:where(:not(.btn-icon)),
+.settings-card-control .btn,
+.camera-effects .btn {
   gap: 4px;
   padding: 6px 12px;
   font-size: 12px;
+}
+
+.settings-card-control .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The app's search box for a list (formControls.ts): a field like any other, the magnifier inside. */
+.search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.search-field-icon {
+  position: absolute;
+  left: 12px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+/* As specific as the global field rule, so its padding leaves room for the icon and the clear button. */
+.search-field input.search-field-input {
+  width: 100%;
+  min-width: 0;
+  padding-left: 38px;
+  padding-right: 40px;
+}
+
+.search-field-clear {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.search-field-clear:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
 }
 
 .settings-group-actions {
@@ -12282,6 +12486,25 @@ button.member-live-badge:focus-visible {
 
 .identity-file-profile {
   justify-content: flex-start;
+}
+
+.audio-handoff-dialog .modal-title > .material-symbols-outlined {
+  color: var(--accent-primary);
+}
+
+.audio-handoff-intro {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.audio-handoff-apps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .identity-file-dialog .settings-card-info {
@@ -12804,11 +13027,17 @@ button.member-live-badge:focus-visible {
   outline-offset: -2px;
 }
 
-#share-aspect-label,
-#share-private-label {
+.share-aspect-option > div:first-child > :first-child {
   color: var(--text-secondary);
   font-size: 14px;
+}
+
+.share-aspect-option > div:first-child > label:first-child {
   cursor: pointer;
+}
+
+#share-format-cards {
+  margin-top: 8px;
 }
 
 .share-source-tabs .tab-button {
@@ -13574,7 +13803,7 @@ button.member-live-badge:focus-visible {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--role-color);
+  background: var(--role-color, var(--text-muted));
   box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.06);
 }
 
@@ -13836,17 +14065,68 @@ button:hover .role-option-check:not(.checked) {
 /* Custom Sliders */
 .sb-modal-body { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
 
+/* A fixed strip the size of one player, always present ("nothing playing" when
+   idle), so starting a sound never pushes the search and the sounds down.
+   Simultaneous players drop below the first one, floating over the search. */
+.sb-now-playing {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  height: 62px;
+  padding: 10px 20px;
+}
+
+.sb-now-playing-idle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 8px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  color: var(--text-muted);
+  transition: opacity var(--motion-notice-duration) var(--motion-easing);
+}
+
+.sb-now-playing:has(.sb-notice-bar:not(.is-leaving)) .sb-now-playing-idle { opacity: 0; }
+
 .sb-modal-players {
+  position: absolute;
+  top: 10px;
+  left: 20px;
+  right: 20px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 0 20px;
-  max-height: 160px;
+  max-height: 186px;
   overflow-y: auto;
-  flex-shrink: 0;
+  pointer-events: none;
 }
 
-.sb-modal-players:not(:empty) { padding-top: 10px; padding-bottom: 10px; }
+.sb-modal-players .sb-notice-bar {
+  flex-shrink: 0;
+  height: 42px;
+  margin-bottom: 0;
+  pointer-events: auto;
+  background-color: color-mix(in srgb, var(--accent-primary) 14%, var(--bg-card));
+  /* Opacity only: a moving bar would overflow the scrollable stack and flash its scrollbar. */
+  animation-name: sbModalPlayerIn;
+}
+
+.sb-modal-players .sb-notice-bar.is-leaving { animation-name: sbModalPlayerOut; }
+.sb-modal-players .sb-notice-bar:not(:first-child) { box-shadow: 0 6px 20px color-mix(in srgb, var(--black) 45%, transparent); }
+
+@keyframes sbModalPlayerIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes sbModalPlayerOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 .sb-modal-notice {
   display: flex;
   align-items: center;
@@ -13982,61 +14262,13 @@ button:hover .role-option-check:not(.checked) {
   border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 
-.settings-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: visible;
-  position: relative;
-}
-
-.settings-data-table {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 640px;
-  position: relative;
-}
-
-.settings-data-table thead {
-  position: relative;
-  z-index: 1;
-}
-
-.settings-data-table th {
-  text-align: left;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-  color: var(--text-muted);
-  padding: 0 12px 10px;
-}
-
-.settings-data-table td {
-  padding: 12px;
-  border-top: 1px solid var(--border-color);
-  vertical-align: middle;
-}
-
-.settings-data-table tbody tr {
-  position: relative;
-  z-index: 2;
-}
-
-.settings-data-table tbody tr:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.settings-data-table tbody tr:focus-within {
-  z-index: 100;
-}
-
-/* Reorderable role rows: the row being dragged stays visible but dimmed while
-   the others glide to their new slot (#276). */
-.role-table-row {
+/* Reorderable role cards: the one being dragged stays visible but dimmed while
+   the others glide to their new place (#276). */
+#roles-list [draggable="true"] {
   cursor: grab;
 }
 
-.role-table-row.role-row-dragging {
+#roles-list .role-card-dragging {
   cursor: grabbing;
   opacity: 0.5;
   background: color-mix(in srgb, var(--accent-primary) 16%, transparent);

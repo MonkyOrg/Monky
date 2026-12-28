@@ -1,5 +1,6 @@
 import type { HostedUpdateServer } from '@monky/shared';
 import { DatabaseConnection } from './DatabaseConnection';
+import { appliedMigrations } from './schemaMigrations';
 import type { IDatabaseDriver } from './SqliteWrapper';
 
 export function readUpdateInventory(db: IDatabaseDriver): Omit<HostedUpdateServer, 'serverId'> {
@@ -21,7 +22,7 @@ export function readUpdateInventory(db: IDatabaseDriver): Omit<HostedUpdateServe
     }
     return { id: row.id, name: row.name, protocolVersion: row.protocol };
   });
-  return { serverName: meta.name, bots };
+  return { serverName: meta.name, bots, migrations: [...appliedMigrations(db)].sort() };
 }
 
 export async function readStoredUpdateInventory(dbPath: string): Promise<Omit<HostedUpdateServer, 'serverId'>> {

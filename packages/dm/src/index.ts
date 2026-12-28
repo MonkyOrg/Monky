@@ -17,4 +17,5 @@ export * from './dmModel';
 export { DmOutbox, OUTBOX_MESSAGE_TTL_MS } from './dmOutbox';
 export { DmPersistence } from './dmPersistence';
 export { DmService, DM_DOWNLOAD_STALL_MS, DM_FILE_CHUNK_BYTES, DM_FILE_TRANSFER_IDLE_MS, type DmServiceOptions } from './dmService';
+export { localDmApi, type LocalDmApiOptions } from './localDmApi';
 export { parseWireMessage, storedMessage, toWireMessage } from './dmWire';

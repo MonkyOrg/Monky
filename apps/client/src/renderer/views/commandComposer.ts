@@ -5,14 +5,10 @@ import { getAvatarUrl } from '../utils/avatar';
 import { escapeHtml } from '../utils/html';
 import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import {
-  commandValuesFromInputs,
-  botInputError,
-  visibleCommandFields,
-  visibleCommandValues,
+  commandValuesFromInputs, visibleCommandFields, visibleCommandValues, AUTOCOMPLETE_MAX_QUERY,
+  commandParameterError, commandParameterHint, commandParameterLabel, optionalParameterLabel,
   type BotInputField,
-} from '../utils/botInputs';
-import { optionalParameterLabel } from './commandCatalog';
-import { AUTOCOMPLETE_MAX_QUERY } from '../utils/commandAutocomplete';
+} from '@monky/client-core';
 import {
   renderSelectionChoiceList, renderSelectionChoiceItems, type RenderableSelectionChoice, type SelectionChoiceListOptions,
 } from '../utils/selectionChoices';
@@ -21,39 +17,12 @@ export interface ParameterChoice extends RenderableSelectionChoice {
   avatarUrl?: string | null;
 }
 
-export function commandParameterLabel(command: CommandDraft['command'], name: string): string {
-  return command.options?.find((option) => option.name === name)?.label ?? name;
-}
-
 export function commandParameterChoices(field: BotInputField, members: UserSummary[]): ParameterChoice[] {
   if (field.type === 'select') return field.choices;
   if (field.type === 'user') return members.map((member) => ({
     value: member.id, label: member.nickname, avatarUrl: member.avatarUrl,
   }));
   return [];
-}
-
-export function commandParameterHint(field: BotInputField): string {
-  const parts = [field.description ?? field.label];
-  if (field.type === 'integer') {
-    if (field.min !== undefined) parts.push(t('botChat.minimum', { value: field.min }));
-    if (field.max !== undefined) parts.push(t('botChat.maximum', { value: field.max }));
-  }
-  parts.push(t(field.required ? 'botChat.required' : 'botChat.optional'));
-  return parts.join(' · ');
-}
-
-export function commandParameterError(draft: CommandDraft, field: BotInputField, members: UserSummary[]): string | undefined {
-  const value = draft.values[field.name];
-  const touched = draft.touchedFields?.includes(field.name);
-  if (!touched && (field.type === 'autocomplete' || value === undefined || value === '')) return;
-  const option = draft.command.options?.find((entry) => entry.name === field.name);
-  if (!option) return;
-  const result = commandValuesFromInputs(
-    { ...draft.command, options: [option] }, value === undefined ? {} : { [field.name]: value },
-    members, draft.autocomplete, draft.visibleOptionalNames
-  );
-  return result.success ? undefined : botInputError([field], result.field, result.reason);
 }
 
 function renderInlineField(field: BotInputField, draft: CommandDraft, prefix: string, disabled: boolean, members: UserSummary[]): string {
@@ -111,7 +80,7 @@ ${escapeHtml(text)}</textarea>`;
     ${control}
     ${!field.required ? `<button type="button" class="bot-remove-argument" data-remove-parameter="${name}"
       aria-label="${escapeHtml(t('botChat.removeParameter', { name: label }))}" title="${escapeHtml(t('botChat.removeParameter', { name: label }))}"
-      ${disabled ? 'disabled' : ''}><span class="material-symbols-outlined md-14">close</span></button>` : ''}
+      ${disabled ? 'disabled' : ''}><span class="material-symbols-outlined md-14" aria-hidden="true">close</span></button>` : ''}
   </div>`;
 }
 
@@ -142,9 +111,9 @@ export function renderCompactCommand(
     <div class="bot-command-hint">
       <strong data-parameter-hint-name>${escapeHtml(fields[0] ? commandParameterLabel(draft.command, fields[0].name) : `/${presentation.displayName}`)}</strong>
       <span data-parameter-hint-description>${escapeHtml(hint)}</span>
-      <span class="bot-private-cue" title="${t('botChat.private')}"><span class="material-symbols-outlined md-14">lock</span><span>${t('botChat.private')}</span></span>
+      <span class="bot-private-cue" title="${t('botChat.private')}"><span class="material-symbols-outlined md-14" aria-hidden="true">lock</span><span>${t('botChat.private')}</span></span>
       <button type="button" class="bot-command-close" data-bot-action="cancel-command" title="${t('botChat.cancelCommand')}"
-        aria-label="${t('botChat.cancelCommand')}" ${draft.pending ? 'disabled' : ''}><span class="material-symbols-outlined md-18">close</span></button>
+        aria-label="${t('botChat.cancelCommand')}" ${draft.pending ? 'disabled' : ''}><span class="material-symbols-outlined md-18" aria-hidden="true">close</span></button>
     </div>
     <div class="bot-inline-command">
       <img class="bot-command-avatar" src="${escapeHtml(getAvatarUrl(draft.command.botAvatarUrl))}" alt=""
@@ -158,7 +127,7 @@ export function renderCompactCommand(
       <button type="submit" class="btn btn-primary bot-command-run" ${disabled || !available || !canExecute || voiceError ? 'disabled' : ''}
         ${draft.pending || preparing ? 'data-loading="1" aria-busy="true"' : ''}
         title="${escapeHtml(blockedReason ?? actionLabel)}" aria-label="${escapeHtml(actionLabel)}">
-        <span class="material-symbols-outlined md-18">send</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">send</span>
       </button>
     </div>
     ${preparing ? `<p class="bot-status bot-command-preparation" role="status">${renderLoadingIndicator(t('localExecution.preparing'))}</p>` : ''}
