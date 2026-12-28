@@ -281,6 +281,12 @@ function playHover(glyph: HTMLElement, play: Play, decorate: Decorate): Animatio
     }
     case 'visibility_off':
       return transform(['scaleY(1)', 'scaleY(0.25)', 'scaleY(1)', 'scaleY(0.6)', 'scaleY(1)']);
+    case 'person_off':
+      // Hide participants without video: the figure steps aside and comes back.
+      return transform(['translateX(0)', 'translateX(4px) scale(0.85)', 'translateX(0)', 'translateX(2px) scale(0.94)', 'translateX(0)']);
+    case 'groups':
+      // Show the hidden participants: the group comes forward.
+      return transform(['scale(1)', 'translateY(-2px) scale(1.16)', 'scale(0.96)', 'scale(1.06)', 'scale(1)']);
     case 'volume_up':
     case 'volume_off': {
       const muted = icon.textContent?.trim() === 'volume_off';
