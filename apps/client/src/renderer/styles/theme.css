@@ -8924,9 +8924,26 @@
   display: none;
 }
 
-.stage-chat-toggle.active {
+:is(.stage-chat-toggle, .stage-hide-without-video).active {
   color: var(--text-primary);
   background: var(--bg-card-hover);
+}
+
+.stage-hidden-participants {
+  align-self: center;
+  flex-shrink: 0;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.stage-hidden-participants.speaking {
+  border-color: var(--success);
+}
+
+.stage-hidden-participants-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .stage-preview-controls {

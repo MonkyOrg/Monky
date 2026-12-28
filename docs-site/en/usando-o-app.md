@@ -137,6 +137,13 @@ Clicking another card while one is spotlighted brings it into focus too, with no
 three or more cards share a grid that follows the size of the stage. With cards in focus,
 the strip with the others fades after a few seconds without moving the mouse and comes back
 when you move it, click, scroll or use the keyboard on the stage.
+
+To give broadcasts more room, use **Hide participants without video** at the top of the stage.
+While any camera or screen is on, whoever has no video leaves the stage, and a button below it shows
+how many they are and who is speaking; click it to bring everyone back. Focused participants and
+miniapps stay on the stage, and the audio does not change. The choice is yours alone and is saved:
+with no video in the call, everyone appears.
+
 Clicking the **LIVE** badge or the screen-share icon next to someone's name asks
 whether you want to watch and opens the stage on that broadcast; see
 [Watching shared screens](/en/configuracoes#watching-shared-screens).

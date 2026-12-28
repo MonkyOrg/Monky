@@ -138,6 +138,13 @@ Clicar em outro card com algo já em destaque o coloca em foco junto, sem limite
 três ou mais cards se dividem numa grade que acompanha o tamanho do palco. Com cards em foco,
 a faixa com os demais some depois de alguns segundos sem mexer o mouse e volta ao movê-lo,
 clicar, rolar ou usar o teclado no palco.
+
+Para dar mais espaço às transmissões, use **Ocultar participantes sem vídeo** no topo do palco.
+Enquanto houver alguma câmera ou tela, quem não tem vídeo sai do palco, e um botão abaixo dele mostra
+quantos são e quem está falando; clique nele para trazer todos de volta. Quem está em foco e os
+miniapps continuam no palco, e o áudio não muda. A escolha vale só para você e fica salva: sem nenhum
+vídeo na chamada, todos aparecem.
+
 Clicar no selo **LIVE** ou no ícone de compartilhamento ao lado do nome de
 alguém pergunta se você quer assistir e abre o palco já nessa transmissão; veja
 [Assistir a telas compartilhadas](/configuracoes#assistir-a-telas-compartilhadas).
