@@ -299,10 +299,8 @@ void RunPacketCapture(const PacketCaptureSelection& selection, std::atomic<bool>
           if (!needsStop) { capture->stopped = true; capture->changed.notify_all(); }
         }
         if (needsStop) [capture->stream stopCaptureWithCompletionHandler:^(NSError* error) {
-          if (error) {
-            capture->Fail(error, "Stop audio capture (awaiting native stop confirmation)");
-            return;
-          }
+          // A failed stop is not always followed by didStopWithError; waiting for it could hang stop().
+          if (error) capture->Fail(error, "Stop audio capture");
           std::lock_guard lock(capture->mutex);
           capture->stopped = true;
           capture->changed.notify_all();

@@ -1,31 +1,27 @@
 import { MessageType, Permission, getMessageText } from '@monky/shared';
 import type { ChatMessage, ChatMessageUpdatedPayload, NativePoll } from '@monky/shared';
+import {
+  SERVER_FILES_FAILURE_KEYS, ServerFilesError, ServerFilesSource, canDeleteMessage, canUndoDeletion, deleteChannelMessages, extractStickerIds,
+  isAbortError, removableAttachments, restoreDeletedMessage, fetchNativePoll, forwardItemOf, forwardSourceLabel,
+  isForwardableMessage, isNativePollClosed, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, stripStickerTokens, submitNativePollVote,
+} from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
-import { fetchAttachment, type ForwardItem } from '../../core/MessageForwarder';
 import { getLanguage, t, tCount } from '../../i18n';
 import { chatStore } from '../../stores/chatStore';
 import { serverStore } from '../../stores/serverStore';
-import { getAttachmentUrl } from '../../utils/attachment';
+import { fileIconName, formatBytes, getAttachmentUrl } from '../../utils/attachment';
 import { reportError } from '../../utils/feedback';
 import { downloadFilesWithChoice, type DownloadableFile } from '../../utils/fileDownloads';
 import type { MessageClipboardContent, MessageCopyMode } from '../../utils/messageClipboard';
 import { archiveDate } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
-import { extractStickerIds, stripStickerTokens } from '../../utils/stickers';
 import type { ContextMenuEntry } from '../ContextMenu';
-import { showErrorToast, showInfoToast } from '../CopyToast';
-import { showConfirm } from '../Dialog';
+import { showErrorToast, showInfoToast, showSuccessToast } from '../CopyToast';
+import { showConfirm, showConfirmWithChoice } from '../Dialog';
 import { forwardDestinations, openForwardModal } from '../ForwardMessagesModal';
 import { MessageCopy, messageClipboardContent } from '../MessageCopy';
 import { MessageSelection, type MessageSelectionAction } from '../MessageSelection';
-import {
-  fetchNativePoll,
-  isNativePollClosed,
-  nativePollVoterProfile,
-  nextNativePollSelection,
-  openNativePollVoters,
-  submitNativePollVote,
-} from '../nativePoll';
+import { openNativePollVoters } from '../nativePoll';
 import { openNativePollWizard } from '../NativePollWizard';
 import type { ChatContext } from './chatContext';
 
@@ -67,44 +63,37 @@ export class ChatMessageActions {
     const channelId = this.ctx.channelId;
     if (!messageId || !channelId) return [];
     const message = chatStore.getMessages(channelId).find((m) => m.id === messageId);
-    if (!message || message.isSystem || message.isEphemeral || message.deletedAt || this.ctx.store.getOutgoing(message.id)) return [];
-
-    const isAuthor = !!serverStore.currentUser && message.userId === serverStore.currentUser.id;
-    const canModerate = serverStore.hasPermission(Permission.MANAGE_SERVER);
-    const editingAllowed = serverStore.serverDetails?.allowMessageEdit !== false;
+    const rules = message && messageActionRules(message, serverStore, channelId, !!this.ctx.store.getOutgoing(message.id));
+    if (!message || !rules) return [];
 
     const items: ContextMenuEntry[] = [];
-    if (serverStore.hasPermission(Permission.SEND_MESSAGES, channelId)) {
+    if (rules.react) {
       items.push({
         label: t('chat.emojiAction'), icon: 'add_reaction',
         onClick: () => this.ctx.container.querySelector<HTMLButtonElement>(
           `.chat-message-row[data-message-id="${CSS.escape(message.id)}"] .chat-reaction-add`
         )?.click(),
       });
-      if (!this.ctx.composer.messageEdit) {
+      if (rules.reply && !this.ctx.composer.messageEdit) {
         items.push({ label: t('chat.replyMessage'), icon: 'reply', onClick: () => this.ctx.composer.startReply(message.id) });
       }
     }
     items.push(this.copy.menuItem(message.id));
-    if (this.forwardableMessage(message)) {
+    if (rules.forward) {
       items.push({ label: t('chat.forwardMessage'), icon: 'forward', onClick: () => void this.forwardSelected([message.id]) });
     }
     items.push({ label: t('chat.selectMessages'), icon: 'checklist', onClick: () => this.selection.start(message.id) });
     const poll = message.poll;
-    if (poll) {
-      // Polls are edited as polls, by their creator or a server manager, while they are open.
-      if ((isAuthor || canModerate) && !isNativePollClosed(poll) &&
-          serverStore.serverDetails?.protocol?.features.includes('poll-edit')) {
-        items.push({ label: t('poll.edit'), icon: 'edit', onClick: () => this.editPoll(poll.id) });
-      }
-    } else if (isAuthor && editingAllowed) {
+    if (poll && rules.editPoll) {
+      items.push({ label: t('poll.edit'), icon: 'edit', onClick: () => this.editPoll(poll.id) });
+    } else if (rules.edit) {
       items.push({
         label: t('chat.editMessage'),
         icon: 'edit',
         onClick: () => this.ctx.composer.startEditingMessage(message.id),
       });
     }
-    if (isAuthor || canModerate) {
+    if (rules.delete) {
       items.push({
         label: t('chat.deleteMessage'),
         icon: 'delete',
@@ -112,15 +101,19 @@ export class ChatMessageActions {
         onClick: () => void this.confirmDeleteMessage(message.id),
       });
     }
+    if (rules.deleteFiles) {
+      items.push({
+        label: t(removableAttachments(message).length > 1 ? 'chat.deleteFiles' : 'chat.deleteFile'),
+        icon: 'folder_delete',
+        danger: true,
+        onClick: () => void this.confirmDeleteFiles(message.id),
+      });
+    }
     return items;
   }
 
   public canUndoDeletion(message: ChatMessage): boolean {
-    const { server } = this.ctx;
-    return !!server.serverDetails?.protocol?.features.includes('message-delete-undo')
-      && !!message.deletedAt && (message.deleteUndoUntil ?? 0) > Date.now()
-      && message.deletedByUserId === server.currentUser?.id
-      && (message.userId === server.currentUser?.id || server.hasPermission(Permission.MANAGE_SERVER));
+    return canUndoDeletion(message, this.ctx.server);
   }
 
   public async undoDeletion(messageId: string, button: HTMLButtonElement): Promise<void> {
@@ -131,16 +124,9 @@ export class ChatMessageActions {
     if (!message || !deletedAt || revision === undefined || !this.canUndoDeletion(message) || button.disabled) return;
     button.disabled = true;
     button.setAttribute('aria-busy', 'true');
-    try {
-      const result = await this.ctx.client.sendRequest<ChatMessageUpdatedPayload>(MessageType.CHAT_RESTORE, {
-        messageId, channelId: message.channelId, deletedAt, revision,
-      });
-      if (this.ctx.server.hasPermission(Permission.READ_MESSAGES, message.channelId)) this.ctx.store.updateMessage(result.message);
-    } catch {
-      if (button.isConnected) reportError(t('chat.undoDeleteFailed'));
-    } finally {
-      if (button.isConnected) { button.disabled = !this.canUndoDeletion(message); button.removeAttribute('aria-busy'); }
-    }
+    const restored = await restoreDeletedMessage({ client: this.ctx.client, server: this.ctx.server, chat: this.ctx.store }, message);
+    if (!restored && button.isConnected) reportError(t('chat.undoDeleteFailed'));
+    if (button.isConnected) { button.disabled = !this.canUndoDeletion(message); button.removeAttribute('aria-busy'); }
   }
 
   public findPollMessage(pollId: string | undefined): ChatMessage | undefined {
@@ -159,8 +145,9 @@ export class ChatMessageActions {
     const message = this.findPollMessage(pollId);
     if (!message?.poll || this.pendingPollVotes.has(pollId)) return;
     const optionIds = nextNativePollSelection(message.poll, optionId);
-    if (optionIds.length === 0 && !this.ctx.server.serverDetails?.protocol?.features.includes('poll-voters')) {
-      showInfoToast(t('poll.withdrawRequiresUpdate'));
+    const blocker = nativePollSelectionBlocker(optionIds, this.ctx.server.serverDetails?.protocol?.features);
+    if (blocker) {
+      showInfoToast(blocker);
       return;
     }
     this.pendingPollVotes.set(pollId, optionIds);
@@ -230,13 +217,6 @@ export class ChatMessageActions {
       ? message : undefined;
   }
 
-  /** Text and files can be sent again as they are; polls, bot widgets and stickers cannot. */
-  private forwardableMessage(message: ChatMessage): boolean {
-    if (message.deletedAt || message.isSystem || message.isEphemeral || message.poll || message.botComponents?.length) return false;
-    if (extractStickerIds(message.content).length > 0) return false;
-    return message.content.trim().length > 0 || !!message.attachments?.some((attachment) => attachment.url && !attachment.evicted);
-  }
-
   private selectedMessages(ids: string[]): ChatMessage[] {
     return ids.flatMap((id) => {
       const message = this.selectableMessage(id);
@@ -255,8 +235,6 @@ export class ChatMessageActions {
     const channelId = this.ctx.channelId;
     const canSend = !!channelId && server.hasPermission(Permission.SEND_MESSAGES, channelId);
     const replyBlocks = !!server.serverDetails?.protocol?.features.includes('chat-blocks');
-    const me = server.currentUser?.id;
-    const canModerate = server.hasPermission(Permission.MANAGE_SERVER);
     const files: DownloadableFile[] = messages.flatMap((message) => (message.attachments ?? []).flatMap((attachment) => {
       const url = attachment.evicted ? '' : getAttachmentUrl(attachment.url);
       return url ? [{ url, fileName: attachment.originalName }] : [];
@@ -276,7 +254,7 @@ export class ChatMessageActions {
       },
       {
         id: 'forward', icon: 'forward', label: t('chat.forwardAction'),
-        unavailable: messages.every((message) => this.forwardableMessage(message)) ? undefined : t('chat.selectionForwardUnsupported'),
+        unavailable: messages.every((message) => isForwardableMessage(message)) ? undefined : t('chat.selectionForwardUnsupported'),
         run: () => this.forwardSelected(messages.map((message) => message.id)),
       },
       {
@@ -295,31 +273,18 @@ export class ChatMessageActions {
       },
       {
         id: 'delete', icon: 'delete', label: t('chat.deleteMessage'), danger: true,
-        unavailable: messages.every((message) => message.userId === me || canModerate) ? undefined : t('chat.selectionDeleteDenied'),
+        unavailable: messages.every((message) => canDeleteMessage(message, server)) ? undefined : t('chat.selectionDeleteDenied'),
         run: () => this.deleteSelected(messages.map((message) => message.id)),
       },
     ];
   }
 
   private async forwardSelected(ids: string[]): Promise<void> {
-    const messages = this.selectedMessages(ids).filter((message) => this.forwardableMessage(message));
+    const messages = this.selectedMessages(ids).filter((message) => isForwardableMessage(message));
     if (messages.length === 0) return;
     const channelId = this.ctx.channelId ?? '';
-    const channel = serverStore.getChannel(channelId)?.name;
-    const source = [channel ? `#${channel}` : '', this.ctx.server.serverDetails?.name ?? ''].filter(Boolean).join(' · ') || null;
-    const items: ForwardItem[] = messages.map((message) => ({
-      content: message.content,
-      attachments: (message.attachments ?? []).flatMap((attachment) => {
-        const url = attachment.evicted ? '' : getAttachmentUrl(attachment.url);
-        return url ? [{
-          name: attachment.originalName, mime: attachment.mimeType, size: attachment.sizeBytes,
-          load: () => fetchAttachment(url),
-        }] : [];
-      }),
-      sourceMessageId: message.id,
-      sourceLabel: source,
-      createdAt: message.createdAt,
-    }));
+    const source = forwardSourceLabel(this.ctx.server, channelId);
+    const items = messages.map((message) => forwardItemOf(message, source, (url) => getAttachmentUrl(url) || null));
     if (await openForwardModal({ items, ...forwardDestinations({ kind: 'channel', channelId }) })) {
       this.selection.stop();
     }
@@ -338,16 +303,7 @@ export class ChatMessageActions {
     });
     if (!confirmed || !this.ctx.composer.isCurrent() || this.ctx.channelId !== channelId ||
         client.getConnectionId() !== connectionId || client.getStatus() !== 'CONNECTED') return;
-    let failed = 0;
-    // There is no bulk delete in the protocol: one request each, as the single-message action does.
-    for (const messageId of ids) {
-      try {
-        const result = await client.sendRequest<ChatMessageUpdatedPayload>(MessageType.CHAT_DELETE, { channelId, messageId });
-        if (server.hasPermission(Permission.READ_MESSAGES, channelId)) store.updateMessage(result.message);
-      } catch {
-        failed++;
-      }
-    }
+    const failed = await deleteChannelMessages({ client, server, chat: store }, channelId, ids);
     this.selection.stop();
     if (failed > 0 && this.ctx.isCurrentSession()) {
       showErrorToast(t('chat.deleteSomeFailed', { failed, total: ids.length }), 7000);
@@ -378,6 +334,73 @@ export class ChatMessageActions {
       if (server.hasPermission(Permission.READ_MESSAGES, message.channelId)) store.updateMessage(result.message);
     } catch {
       if (this.ctx.isCurrentSession()) reportError(t('chat.deleteFailed'));
+    }
+  }
+
+  /**
+   * A server manager removes the files of a message, which stays with a
+   * placeholder for each (server-files). With several files, they pick which.
+   */
+  private async confirmDeleteFiles(messageId: string): Promise<void> {
+    const { client, server, store } = this.ctx;
+    const channelId = this.ctx.channelId;
+    if (!this.ctx.composer.isCurrent() || !channelId) return;
+    const message = store.getMessages(channelId).find((m) => m.id === messageId);
+    const files = message ? removableAttachments(message) : [];
+    if (files.length === 0) return;
+    const connectionId = client.getConnectionId();
+    let chosen = files;
+    if (files.length === 1) {
+      const [file] = files;
+      const confirmed = await showConfirm({
+        title: tCount('serverFiles.confirmTitle', 1),
+        message: tCount('serverFiles.confirmMessage', 1, { name: file.originalName, size: formatBytes(file.sizeBytes) }),
+        confirmLabel: t('serverFiles.delete'),
+        variant: 'danger',
+        focusCancel: true,
+      });
+      if (!confirmed) return;
+    } else {
+      const all = '*';
+      const { confirmed, choice } = await showConfirmWithChoice<string>({
+        title: t('chat.deleteFiles'),
+        message: t('chat.deleteFilesConfirm'),
+        confirmLabel: t('serverFiles.delete'),
+        variant: 'danger',
+        choices: {
+          legend: t('chat.deleteFilesLegend'),
+          selected: all,
+          options: [
+            { value: all, icon: 'select_all', label: t('chat.deleteFilesAll', { count: files.length }),
+              description: formatBytes(files.reduce((sum, file) => sum + file.sizeBytes, 0)) },
+            ...files.map((file) => ({
+              value: file.id, icon: fileIconName(file.kind, file.mimeType, file.originalName),
+              label: file.originalName, description: formatBytes(file.sizeBytes),
+            })),
+          ],
+        },
+      });
+      if (!confirmed || !choice) return;
+      chosen = choice === all ? files : files.filter((file) => file.id === choice);
+    }
+    if (chosen.length === 0 || !this.ctx.composer.isCurrent() || this.ctx.channelId !== channelId ||
+        client.getConnectionId() !== connectionId || client.getStatus() !== 'CONNECTED') return;
+    const source = new ServerFilesSource(client, server, () => this.ctx.isCurrentSession());
+    try {
+      // The message itself comes back changed to everyone in the channel, this member included.
+      const result = await source.remove(chosen.map((file) => file.id));
+      server.setAttachmentStorage(result.storage);
+      const removed = new Set(result.removed);
+      const freed = chosen.filter((file) => removed.has(file.id)).reduce((sum, file) => sum + file.sizeBytes, 0);
+      if (removed.size === 0) showInfoToast(t('serverFiles.nothingDeleted'));
+      else showSuccessToast(tCount('serverFiles.deleted', removed.size, { size: formatBytes(freed) }));
+    } catch (error) {
+      if (!isAbortError(error) && this.ctx.isCurrentSession()) {
+        reportError(error instanceof ServerFilesError ? t(SERVER_FILES_FAILURE_KEYS[error.reason])
+          : t('serverFiles.deleteFailed', { error: error instanceof Error ? error.message : '' }));
+      }
+    } finally {
+      source.dispose();
     }
   }
 

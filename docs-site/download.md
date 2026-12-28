@@ -1,5 +1,5 @@
 ---
-description: "Baixe a versão mais recente do Monky para Windows ou macOS, escolha o arquivo certo e veja como instalar e atualizar."
+description: "Baixe a versão mais recente do Monky para Windows, macOS, Android ou iPhone, escolha o arquivo certo e veja como instalar e atualizar."
 title: Download
 ---
 
@@ -16,6 +16,8 @@ Os botões abaixo apontam direto para os arquivos da última release — não é
 | Windows 10/11 (x64) | `Monky-<versão>-win-x64-setup.exe` | Instalador — permite escolher a pasta |
 | Windows 10/11 (x64) | `Monky-<versão>-win-x64-portable.exe` | Não instala nada, é só executar |
 | macOS (Intel / Apple Silicon) | `Monky-<versão>-mac-<arch>.dmg` | Escolha `x64` (Intel) ou `arm64` (M1/M2/M3+) |
+| Android 7.0 ou mais novo | `Monky-<versão>-android.apk` | Instale direto no celular |
+| iPhone e iPad (iOS 16.4 ou mais novo) | `Monky-<versão>-ios.ipa` | Sem assinatura da Apple: veja [iPhone e iPad](#iphone-e-ipad) |
 
 ## Depois de baixar
 
@@ -46,6 +48,24 @@ Tente abrir novamente. Se continuar bloqueado, preserve a mensagem de erro
 e confira a compatibilidade do sistema. Não desative o Gatekeeper globalmente
 nem remova proteções de outras pastas para tentar resolver.
 
+### Android
+
+Abra o `.apk` no celular. Na primeira vez, o Android pede para permitir que o
+navegador (ou o gerenciador de arquivos) instale apps: permita só para ele.
+Uma versão nova instala por cima da anterior e mantém a identidade e as
+configurações.
+
+### iPhone e iPad
+
+O `.ipa` ainda não tem a assinatura da Apple, que só a conta de desenvolvedor
+da Apple dá. Por isso o iPhone não o instala pelo navegador: instale pelo
+computador com o [AltStore](https://altstore.io) ou o
+[Sideloadly](https://sideloadly.io), que assinam o app com o seu Apple ID.
+
+- Com um Apple ID gratuito, essa assinatura vale 7 dias. O AltStore a renova
+  sozinho enquanto o computador está na mesma rede; no Sideloadly, instale de novo.
+- Ainda não dá para instalar pelo TestFlight nem pela App Store.
+
 ## Atualizações
 
 O app avisa quando sai uma versão nova. Você também pode conferir em
@@ -75,6 +95,31 @@ As betas saem antes da versão estável e servem para testar o que está por vir
 
 Dá para receber betas pelo próprio app, sem baixar nada à mão, em
 **Configurações › Sobre e Updates**.
+
+### Voltar para uma versão anterior
+
+Se uma versão nova trouxe um problema, ou você quer sair de uma beta, use
+**Instalar uma versão anterior**, também em **Configurações › Sobre e Updates**.
+Clique em **Escolher versão**, selecione a versão e confirme. O Monky baixa essa
+versão, fecha e abre de novo nela, como numa atualização. Todas as versões
+anteriores aparecem na lista, e as mais antigas vão sendo carregadas conforme
+você rola até o fim dela. As que não podem ser instaladas no seu computador
+ficam desativadas, com o motivo ao lado: sem instalador para o seu sistema,
+anteriores à v35.0.8-beta (já não entram nos servidores atuais) ou incapazes de
+abrir os dados dos servidores hospedados nele.
+
+- Saindo de uma beta para uma versão estável, o recebimento de betas é
+  desligado.
+- O Monky não volta a oferecer, sozinho, a versão de onde você saiu: ele só
+  avisa quando sair uma mais nova que ela. **Verificar atualizações** continua
+  mostrando o que houver.
+- Servidores nunca voltam de versão. Se você hospeda servidores neste
+  computador, as versões que não abrem os dados deles aparecem desativadas, e o
+  Monky confere de novo antes de instalar. Se algum já usa dados de uma versão
+  mais nova, a instalação é recusada e o aviso diz qual servidor impede.
+
+O CLI do servidor não faz esse caminho: `monky update` nunca instala uma versão
+mais antiga.
 
 ## Sobre o CLI
 

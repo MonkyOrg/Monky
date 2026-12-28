@@ -7,15 +7,16 @@ import {
   DM_IPC,
   dmRelayKindSchema,
   sanitizeDmForward,
+  type DmAttachmentData,
   type DmEvent,
   type DmExportMode,
   type DmFailure,
   type DmResult,
 } from '@monky/shared';
-import { createDmKeyring } from '../identityService';
+import { createDmKeyring, isGuestIdentity } from '../identityService';
 import { isRecord } from '../ipc/guards';
 import type { IpcRegistry } from '../ipc/registry';
-import { DmService, dmResult, type DmExportData } from '@monky/dm';
+import { DmService, MemoryDmFileStore, dmResult, type DmExportData } from '@monky/dm';
 import { nodeDmFileStore, writeDmAttachmentFile } from './nodeDmBackend';
 
 let service: DmService | null = null;
@@ -41,7 +42,7 @@ function currentService(): DmService | null {
   try {
     service = new DmService({
       keyring,
-      store: nodeDmFileStore(path.join(dmRoot(), folder)),
+      store: isGuestIdentity() ? new MemoryDmFileStore() : nodeDmFileStore(path.join(dmRoot(), folder)),
       onEvent: (event) => eventSink?.(event),
     });
   } catch (error) {
@@ -112,6 +113,13 @@ export async function writeDmAttachment(peer: string, messageId: string, fileId:
   await writeDmAttachmentFile(dm, text(peer), text(messageId), text(fileId), text(destination));
 }
 
+/** A ready/local DM attachment of the active identity, decrypted in memory. Throws like `writeDmAttachment`. */
+export function readDmAttachment(peer: string, messageId: string, fileId: string): DmAttachmentData {
+  const dm = currentService();
+  if (!dm) throw new Error('Direct messages are unavailable: no identity is loaded.');
+  return dm.readAttachment(text(peer), text(messageId), text(fileId));
+}
+
 /** Runs `run` on the store of the current identity; errors travel as data because Electron drops custom error fields. */
 async function withDm<T>(run: (dm: DmService) => T | Promise<T>): Promise<DmResult<T>> {
   const dm = currentService();
@@ -127,7 +135,17 @@ const DM_POLICY: { from: 'main'; refused: { ok: false; error: DmFailure } } = {
   refused: { ok: false, error: { code: 'forbidden', message: 'Forbidden', details: {} } },
 };
 
-export function registerDmIpc(registry: IpcRegistry, mainWindow: BrowserWindow, sanitizeFileName: (name: string) => string): void {
+/** A file saved from a direct message, for the list of downloads. */
+export interface SavedDmFile {
+  name: string;
+  path: string;
+  bytes: number;
+}
+
+export function registerDmIpc(
+  registry: IpcRegistry, mainWindow: BrowserWindow, sanitizeFileName: (name: string) => string,
+  saved: (file: SavedDmFile) => void = () => {},
+): void {
   eventSink = (event) => { registry.send('main', DM_EVENT, event); };
   registry.onDispose(() => {
     eventSink = null;
@@ -221,6 +239,7 @@ export function registerDmIpc(registry: IpcRegistry, mainWindow: BrowserWindow, 
     });
     if (result.canceled || !result.filePath) return false;
     await fs.writeFile(result.filePath, file.data);
+    saved({ name: path.basename(result.filePath), path: result.filePath, bytes: file.data.byteLength });
     return true;
   }));
 }

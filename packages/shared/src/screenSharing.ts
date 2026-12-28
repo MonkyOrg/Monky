@@ -26,6 +26,12 @@ export type ScreenCodecPreference = z.infer<typeof screenCodecPreferenceSchema>;
  */
 export const screenFormatSchema = z.enum(['compatible', 'main']);
 export type ScreenFormat = z.infer<typeof screenFormatSchema>;
+/**
+ * The GPU scheduling priority of the Windows screen capture (`default` keeps what its graphics library asks
+ * for). A game that fills the GPU can starve the capture of render time; a higher class gets it scheduled first.
+ */
+export const screenCaptureGpuPrioritySchema = z.enum(['default', 'normal', 'high', 'realtime']);
+export type ScreenCaptureGpuPriority = z.infer<typeof screenCaptureGpuPrioritySchema>;
 export const screenEncoderSchema = z.enum([
   'h264_texture_amf', 'obs_nvenc_h264_tex', 'obs_x264',
   'av1_texture_amf', 'obs_nvenc_av1_tex', 'monky_aom_av1',

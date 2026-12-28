@@ -329,6 +329,7 @@ struct Libraries {
     LOAD_API(base_set_log_handler); LOAD_API(obs_add_data_path);
     LOAD_API(obs_reset_video); LOAD_API(obs_get_video_info); LOAD_API(obs_get_video);
     LOAD_API(obs_get_total_frames); LOAD_API(obs_get_lagged_frames); LOAD_API(obs_nv12_tex_active);
+    LOAD_API(video_output_get_total_frames); LOAD_API(video_output_get_skipped_frames);
     LOAD_API(obs_enter_graphics); LOAD_API(obs_leave_graphics); LOAD_API(gs_get_device_obj);
     LOAD_API(obs_open_module); LOAD_API(obs_init_module); LOAD_API(obs_post_load_modules); LOAD_API(obs_queue_task);
     LOAD_API(obs_get_module); LOAD_API(obs_get_module_file_name); LOAD_API(obs_get_module_binary_path);

@@ -21,7 +21,7 @@ function previewSection(page: string): 'home' | 'download' | 'bots' | 'guias' {
 
 const previewAlt = {
   home: { pt: 'Mascote do Monky com chat, voz, tela e bots.', en: 'Monky mascot with chat, voice, screen and bots.' },
-  download: { pt: 'Mascote do Monky com o download para Windows e macOS.', en: 'Monky mascot with the Windows and macOS download.' },
+  download: { pt: 'Mascote do Monky com o download para Windows, macOS, Android e iPhone.', en: 'Monky mascot with the Windows, macOS, Android and iPhone download.' },
   guias: { pt: 'Mascote do Monky com os guias para usar e hospedar.', en: 'Monky mascot with the guides to use and host it.' },
   bots: { pt: 'Mascote do Monky com um exemplo do SDK de bots.', en: 'Monky mascot with a bot SDK example.' },
 };
@@ -100,6 +100,7 @@ const ptSidebar = [
       { text: 'Amigos e mensagens diretas', link: '/amigos-e-mensagens-diretas' },
       { text: 'Conversas, voz e mídia', link: '/usando-o-app' },
       { text: 'Configurações', link: '/configuracoes' },
+      { text: 'Integração com IA (MCP)', link: '/mcp' },
       { text: 'Usar bots', link: '/bots' },
       { text: 'Solução de problemas', link: '/solucao-de-problemas' },
     ],
@@ -172,6 +173,7 @@ const enSidebar = [
       { text: 'Friends and direct messages', link: '/en/amigos-e-mensagens-diretas' },
       { text: 'Chat, voice and media', link: '/en/usando-o-app' },
       { text: 'Settings', link: '/en/configuracoes' },
+      { text: 'AI integration (MCP)', link: '/en/mcp' },
       { text: 'Use bots', link: '/en/bots' },
       { text: 'Troubleshooting', link: '/en/solucao-de-problemas' },
     ],

@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "As miniaturas da chamada mostram o status ao passar o mouse, em vez de exibir o emoji e a tag sobre o nome e o avatar.",
+  "en": "Call thumbnails show statuses on hover instead of crowding the name and avatar with the emoji and tag."
+}

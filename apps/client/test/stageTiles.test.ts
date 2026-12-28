@@ -6,6 +6,7 @@ import {
   buildStageTiles, measuredTiles, remoteScreenStream, screenShareIds, stageTileKey, tileDomId,
   type OwnStageMedia, type ParticipantStageTile,
 } from '../src/renderer/views/stage/stageTiles';
+import { focusedGridColumns } from '../src/renderer/views/stage/FocusedStackGrid';
 
 function participant(
   sessionId: string, voice: Partial<VoiceParticipantState> = {}, streams: Record<string, MediaStream> = {},
@@ -96,4 +97,13 @@ test('a screen tile plays its own share, never another stream that arrived', () 
   assert.equal(remoteScreenStream(modernTile as ParticipantStageTile), second);
   assert.equal(tileDomId(modernTile), 'new:pc-screen-stream-b');
   assert.equal(tileDomId(buildStageTiles([], NOBODY, [{ id: 'chess' } as BotScreen])[0]), 'bot-screen-chess');
+});
+
+test('focused tiles take the columns that show the largest picture in the focus area', () => {
+  assert.equal(focusedGridColumns(1, 1600, 700), 1);
+  assert.equal(focusedGridColumns(3, 1800, 500), 3, 'a wide stage lines three shares up');
+  assert.equal(focusedGridColumns(4, 1400, 800), 2, 'four on a usual stage make a 2×2 grid');
+  assert.equal(focusedGridColumns(3, 400, 900), 1, 'a tall stage stacks them');
+  assert.equal(focusedGridColumns(6, 1600, 900, 12), 3);
+  assert.equal(focusedGridColumns(5, 0, 0), 1, 'nothing measured yet');
 });

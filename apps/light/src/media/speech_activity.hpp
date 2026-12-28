@@ -14,8 +14,8 @@ namespace monky::light::media {
 // Levels use the RFC 6464 scale carried by RTP: 0 is full scale, 127 silence,
 // in -dBov. Remote levels come from that header; local ones are measured here.
 constexpr std::uint8_t kSilentLevel = 127;
-// -40 dBov is the 0.01 linear audioLevel the Chromium client treats as voice.
-constexpr std::uint8_t kSpeechLevel = 40;
+// Like the Chromium indicator, show any transmitted sound above RFC 6464 silence.
+constexpr std::uint8_t kSpeechLevel = kSilentLevel - 1;
 // Consecutive quiet samples before speech ends, so word gaps do not flicker.
 constexpr unsigned kSpeechHoldSamples = 4;
 

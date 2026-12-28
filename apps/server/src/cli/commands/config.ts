@@ -36,6 +36,11 @@ function isDatabaseConfigKey(key: ConfigKey): key is DatabaseConfigKey {
   return key !== 'port' && key !== 'autoUpdate' && key !== 'trustedProxies';
 }
 
+/** Whether a value given for the server password removes it instead of setting it. */
+export function clearsServerPassword(value: string): boolean {
+  return !value.trim() || ['clear', 'none', 'null', 'empty', 'remove'].includes(value.trim().toLowerCase());
+}
+
 function parseConfigKey(value: string): ConfigKey {
   const key = CONFIG_KEYS.find((candidate) => candidate === value);
   if (!key) throw new Error(t('config.unsupportedKey', { key: value }));
@@ -324,10 +329,8 @@ export async function setConfig(
       break;
     }
     case 'password': {
-      const normalizedValue = nextValue.trim().toLowerCase();
-      const shouldClear = !nextValue.trim() || ['clear', 'none', 'null', 'empty', 'remove'].includes(normalizedValue);
       await ctx.serverRepo.updateServer({
-        passwordHash: shouldClear ? '' : PasswordService.hashPassword(nextValue),
+        passwordHash: clearsServerPassword(nextValue) ? '' : PasswordService.hashPassword(nextValue),
       });
       break;
     }

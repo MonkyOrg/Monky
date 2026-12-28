@@ -22,9 +22,10 @@ import { t } from '../i18n/index';
 import { describeSfuPortProblem, parseOption, parseMemberLimit, parsePort, parseVoiceMode, printSfuPortToOpen, printSfuPreflight, printVoiceModeComparisonTable } from '../formatters';
 import { estimateHostCapacity, printCapacityEstimate } from '../capacity';
 import { hasServerDatabase, registerServer } from '../registry';
-import { setConfig } from './config';
+import { setConfig, clearsServerPassword } from './config';
 import { checkSfuPreflight } from '../../infrastructure/sfu/SfuPreflight';
 import { startServerCommand } from './serverLifecycle';
+import { issueOwnerLink, printOwnerLink, resolveOwnerLinkHost } from './ownerLink';
 
 export async function findUserByPublicIdentity(ctx: CliContext, identity: DecryptedIdentity): Promise<UserRecord | null> {
   const publicKey = normalizePublicKeyHex(identity.publicKey);
@@ -176,8 +177,8 @@ export async function createCommand(globalArgs: GlobalArgs, args: string[]): Pro
     );
   }
 
-  const identityCode = parseOption(args, '--identity') || (await ask(t('create.identityCode')));
-  const identityPassword = await promptPassword(t('create.identityPassword'));
+  const identityCode = parseOption(args, '--identity');
+  const identityPassword = identityCode === undefined ? undefined : await promptPassword(t('create.identityPassword'));
   const serverName = parseOption(args, '--name') || (await ask(t('create.serverName'), t('create.defaultServerName')));
   const portValue = parseOption(args, '--port') || (await ask(t('create.serverPort'), String(DEFAULT_BOOTSTRAP_PORT)));
   const serverPassword = parseOption(args, '--password') ?? (await promptPassword(t('create.serverPassword')));
@@ -219,7 +220,11 @@ export async function createCommand(globalArgs: GlobalArgs, args: string[]): Pro
   console.log(`${t('label.voiceMode')}: ${voiceMode}`);
   console.log(`${t('label.password')}: ${serverPassword ? t('create.passwordSet') : t('create.noPassword')}`);
   console.log(`${t('create.memberLimit')}: ${maxUsers > LIMITS.MAX_USERS_UNLIMITED ? maxUsers : t('create.noLimit')}`);
-  console.log(`${t('label.identity')}: ${identityCode.slice(0, Math.min(identityCode.length, 40))}${identityCode.length > 40 ? '...' : ''}`);
+  if (identityCode !== undefined) {
+    console.log(`${t('label.identity')}: ${identityCode.slice(0, Math.min(identityCode.length, 40))}${identityCode.length > 40 ? '...' : ''}`);
+  } else {
+    console.log(`${t('label.owner')}: ${t('create.ownerByLink')}`);
+  }
 
   const accepted = await confirm(t('create.confirm'), true);
   if (!accepted) {
@@ -227,14 +232,25 @@ export async function createCommand(globalArgs: GlobalArgs, args: string[]): Pro
     return;
   }
 
-  // A wrong password or an unreadable code fails before any server data exists.
-  const identity = await decryptIdentityExport(identityCode, identityPassword);
-  await withContext(dataDir, async (ctx) => {
-    await applyBootstrap(ctx, identity, DEFAULT_OWNER_NICKNAME);
+  // A wrong password or an unreadable code fails before any server data exists,
+  // and so does an address nobody can reach the server at.
+  const identity = identityCode === undefined ? null : await decryptIdentityExport(identityCode, identityPassword ?? '');
+  const host = identity ? null : await resolveOwnerLinkHost(args);
+  const ownerLink = await withContext(dataDir, async (ctx) => {
+    if (identity) await applyBootstrap(ctx, identity, DEFAULT_OWNER_NICKNAME);
     await setConfig(ctx, 'name', serverName);
     await setConfig(ctx, 'password', serverPassword);
     await setConfig(ctx, 'maxUsers', String(maxUsers));
     await setConfig(ctx, 'voiceMode', voiceMode, { skipSfuDiagnostics: true });
+    if (host === null) return null;
+    // Nobody owns the server yet: whoever opens this link in their app becomes the owner,
+    // so the owner's private key never has to leave their computer.
+    return issueOwnerLink(ctx, {
+      address: { host },
+      port,
+      name: (await ctx.serverRepo.getServer())?.name ?? serverName,
+      password: clearsServerPassword(serverPassword) ? undefined : serverPassword,
+    });
   });
 
   const config = readLocalConfig(dataDir);
@@ -245,7 +261,12 @@ export async function createCommand(globalArgs: GlobalArgs, args: string[]): Pro
   // later from any directory.
   registerServer(dataDir, { name: serverName, port });
 
-  if (await confirm(t('create.startNow'), true)) {
-    await startServerCommand({ ...globalArgs, dataDir, dataDirSpecified: true }, ['--port', String(port)]);
+  try {
+    if (await confirm(t('create.startNow'), true)) {
+      await startServerCommand({ ...globalArgs, dataDir, dataDirSpecified: true }, ['--port', String(port)]);
+    }
+  } finally {
+    // Last, so the start-up output never pushes it out of sight.
+    if (ownerLink) printOwnerLink(ownerLink);
   }
 }

@@ -4,7 +4,17 @@
  */
 
 import { z } from 'zod';
-import type { ClientLogConfig, ClientLogEntry, LogEntry } from './logging.js';
+import type { AutomationMutation, AutomationMutationResult, AutomationReply, AutomationRequest, AutomationSnapshot } from './automation.js';
+
+export const AUTOMATION_IPC = {
+  snapshot: 'automation:snapshot', mutate: 'automation:mutate', ready: 'automation:ready', reply: 'automation:reply',
+} as const satisfies Record<string, keyof IpcInvokeChannels>;
+export const AUTOMATION_REQUEST = 'automation:request' satisfies keyof IpcEvents;
+export const AUTOMATION_CANCEL = 'automation:cancel' satisfies keyof IpcEvents;
+export const AUTOMATION_CHANGED = 'automation:changed' satisfies keyof IpcEvents;
+import type { MiniappBrowserOpen, MiniappBrowserOwnerCommand, MiniappBrowserControl, MiniappBrowserState } from './miniappBrowser.js';
+import type { DiscordWebCommand, DiscordWebDrop, DiscordWebFrame } from './discordWeb.js';
+import type { ClientLogBundle, ClientLogConfig, ClientLogEntry, ClientLogOwner, LogEntry } from './logging.js';
 import type { DevelopmentQaConfig, DevelopmentQaReport } from './developmentQa.js';
 import type { SoundDownloadFailureReason, SoundDownloadRequest, SoundDownloadResult } from './soundDownloads.js';
 import type { CommandAudioPreviewFailureReason, CommandAudioPreviewMimeType } from './botInteractions.js';
@@ -13,7 +23,7 @@ import type { ServerInviteResult } from './serverInvites.js';
 import type { ServerChallengeBinding, SignChallengeResult } from './serverAuth.js';
 import type { EventCalendarExport, EventCalendarSaveResult } from './serverEventCalendar.js';
 import type { HostingSkillId, HostingSkillSaveResult } from './hostingSkills.js';
-import type { FileBatchDownloadRequest, FileBatchDownloadResult } from './fileDownloads.js';
+import type { DownloadItem, DownloadOpenResult, FileBatchDownloadRequest, FileBatchDownloadResult } from './fileDownloads.js';
 import type { NativeScreenCommand, NativeScreenCommandResult, NativeScreenEvent, NativeScreenReply, BrowserOcclusionEngine } from './nativeScreenIpc.js';
 import type { NativeScreenCaptureMode } from './screenSharing.js';
 import type {
@@ -76,6 +86,26 @@ export const BOT_SCREEN_DOCUMENT_IPC = {
   remove: 'bot-screen-document:remove',
 } as const satisfies Record<string, keyof IpcInvokeChannels>;
 
+export const MINIAPP_BROWSER_IPC = {
+  open: 'miniapp-browser:open',
+  owner: 'miniapp-browser:owner',
+  control: 'miniapp-browser:control',
+  capture: 'miniapp-browser:capture',
+} as const satisfies Record<string, keyof IpcInvokeChannels>;
+export const MINIAPP_BROWSER_STATE = 'miniapp-browser:state' satisfies keyof IpcEvents;
+export const MINIAPP_BROWSER_FOCUS_ADDRESS = 'miniapp-browser:focus-address' satisfies keyof IpcEvents;
+export const MINIAPP_BROWSER_CLOSED = 'miniapp-browser:closed' satisfies keyof IpcEvents;
+
+export const DISCORD_WEB_IPC = {
+  open: 'discord-web:open',
+  command: 'discord-web:command',
+  drop: 'discord-web:drop',
+} as const satisfies Record<string, keyof IpcInvokeChannels>;
+export const DISCORD_WEB_CLOSED = 'discord-web:closed' satisfies keyof IpcEvents;
+export const DISCORD_WEB_FRAME = 'discord-web:frame' satisfies keyof IpcEvents;
+export const DISCORD_WEB_CURSOR = 'discord-web:cursor' satisfies keyof IpcEvents;
+export const DISCORD_WEB_FULLSCREEN = 'discord-web:fullscreen' satisfies keyof IpcEvents;
+
 export const BOT_SCREEN_PERMISSION_POLICY_VERSION = 2;
 export const botScreenDocumentConsentSchema = z.object({
   policyVersion: z.literal(BOT_SCREEN_PERMISSION_POLICY_VERSION),
@@ -133,6 +163,14 @@ export interface DesktopSource {
   thumbnailDataUrl: string;
   appIconDataUrl: string | null;
   thumbnailState?: 'pending' | 'ready' | 'unavailable';
+  /** The system gave no exact identity for it: listed so the user knows it exists, but it can never be shared. */
+  unidentified?: true;
+}
+
+/** What the picker offers. A type the system could not list at all is named, so its tab explains the failure. */
+export interface DesktopSourceList {
+  sources: DesktopSource[];
+  failedTypes: DesktopSource['type'][];
 }
 
 export const desktopSourcesOptionsSchema = z.object({
@@ -424,6 +462,34 @@ export interface ServerProbeResult {
   reason: 'online' | 'refused' | 'timeout' | 'unreachable';
 }
 
+/** A game the person added by hand (#675). Only the file name crosses IPC; the path stays in Main. */
+export interface CustomGameSummary {
+  id: string;
+  name: string;
+  executable: string;
+}
+
+/**
+ * A program with an open window, offered when adding a game by hand. `id` is a
+ * one-off token Main resolves back to the program, so the renderer never names
+ * a path itself.
+ */
+export interface GameCandidate {
+  id: string;
+  /** The window's title, empty when it has none. */
+  title: string;
+  /** File name of the executable. */
+  executable: string;
+  iconDataUrl?: string;
+  /** Title Monky already recognises it under, when it does. */
+  detectedName?: string;
+}
+
+export type AddCustomGameResult =
+  | { ok: true; games: CustomGameSummary[] }
+  /** expired: the list of programs was refreshed or is too old; full: the list holds its maximum. */
+  | { ok: false; reason: 'expired' | 'invalid-name' | 'full' };
+
 /**
  * Call state the renderer reports to the system shell: the tray icon and menu,
  * and the call buttons on the Windows taskbar thumbnail.
@@ -467,6 +533,8 @@ export const UPDATER_IPC = {
   outcome: 'updater:outcome',
   releaseNotes: 'updater:release-notes',
   releaseHistory: 'updater:release-history',
+  previousVersions: 'updater:previous-versions',
+  selectVersion: 'updater:select-version',
 } as const satisfies Record<string, keyof IpcInvokeChannels>;
 
 export interface UpdateSimpleResult {
@@ -479,6 +547,36 @@ export interface HostedUpdateServer {
   serverId: string | null;
   serverName: string;
   bots: { id: string; name: string; protocolVersion: number | null }[];
+  /** Database migrations already applied: a version that lacks any of them cannot run this server. */
+  migrations: string[];
+}
+
+/** A published release older than the running app, and whether this computer can install it. */
+export interface PreviousVersion {
+  version: string;
+  publishedAt: string | null;
+  /**
+   * Why it cannot be installed here, when it cannot: there is no installer for
+   * this system, it can no longer join current servers, or it cannot open the
+   * data of a server hosted on this computer. It is still listed, disabled.
+   */
+  unavailable?: 'installer' | 'protocol' | 'hosted-data';
+}
+
+export interface PreviousVersionsResult {
+  ok: boolean;
+  error?: string;
+  /** One page of the releases, newest first. */
+  versions?: PreviousVersion[];
+  /** Whether older releases remain on later pages. */
+  hasMore?: boolean;
+  /** Newest published release of each update channel, on the first page: what the installed version will offer next. */
+  newest?: { stable: string | null; beta: string | null };
+}
+
+export interface SelectVersionResult extends UpdateSimpleResult {
+  /** Hosted servers whose database the chosen version does not know: going back to it is refused. */
+  blockedServers?: string[];
 }
 
 export interface HostedBotUpdateWarning {
@@ -566,6 +664,8 @@ export interface HostedServerInstance {
   port: number;
   /** Entry of "Meus Servidores" that owns it; null for the legacy flat data folder. */
   serverId: string | null;
+  /** Public identity read from the local runtime, never from a network preview. */
+  serverKey?: string;
 }
 
 /** Every server this app is hosting, sorted by port. */
@@ -599,6 +699,8 @@ export interface ServerStats {
 }
 
 export interface AppIdentityResult {
+  guest?: boolean;
+  nickname?: string;
   publicKey: string;
   clientId: string;
 }
@@ -623,25 +725,24 @@ export type AppIdentityStatus =
   | { state: 'unreadable'; reason: IdentityUnreadableReason };
 
 /**
- * Import result. `extras` carries the opaque servers/settings backup that may
- * have been exported alongside the identity (#472); only the renderer knows how
- * to read it.
+ * Import result. `extras` carries the opaque profile/servers/settings backup
+ * exported alongside the identity (#472); only the renderer knows how to read it.
+ * An identity file only goes in on a device without an identity, or restores the
+ * identity already in use: switching accounts means signing out first.
  */
 export interface AppIdentityImportResult extends AppIdentityResult {
-  status: 'imported';
   extras?: string;
 }
 
-/**
- * The code belongs to another identity than the one this computer uses, and
- * nothing was written (#490). Importing again with `replace` set to this
- * `publicKey` switches to it; the identity in use is kept aside, not deleted.
- */
-export interface AppIdentityReplaceRequest extends AppIdentityResult {
-  status: 'confirm-replace';
+/** What an identity file holds, read with its password and without importing anything. */
+export interface AppIdentityFileSummary extends AppIdentityResult {
+  /** The file is of the identity this device uses now, so it can restore its data. */
+  current: boolean;
+  extras?: string;
+  /** It carries the friends list, and with `history` also the conversations. */
+  friends: boolean;
+  history: boolean;
 }
-
-export type AppIdentityImportOutcome = AppIdentityImportResult | AppIdentityReplaceRequest;
 
 export interface BackupSaveResult {
   success: boolean;
@@ -652,13 +753,14 @@ export interface BackupSaveResult {
 export interface BackupOpenResult {
   success: boolean;
   contents?: string;
+  /** The chosen file's name, shown so the person knows which one is open. */
+  name?: string;
   error?: string;
 }
 
-/** Result of sealing a backup with the user's password (#472). */
+/** Result of opening a servers/settings backup exported before it joined the identity file. */
 export interface BackupCryptoResult {
   success: boolean;
-  payload?: string;
   contents?: string;
   error?: string;
 }
@@ -935,8 +1037,19 @@ export const NATIVE_SCREEN_EVENT = 'native-screen:event' satisfies keyof IpcEven
  * resto do contrato delas, e entram aqui por herança.
  */
 export interface IpcInvokeChannels extends DmInvokeChannels {
+  'automation:snapshot': { args: []; returnType: AutomationSnapshot };
+  'automation:mutate': { args: [input: AutomationMutation]; returnType: AutomationMutationResult };
+  'automation:ready': { args: []; returnType: void };
+  'automation:reply': { args: [reply: AutomationReply]; returnType: void };
   'bot-screen-document:create': { args: [html: string, consent: BotScreenDocumentConsent]; returnType: string };
   'bot-screen-document:remove': { args: [url: string]; returnType: void };
+  'miniapp-browser:open': { args: [input: MiniappBrowserOpen]; returnType: void };
+  'miniapp-browser:owner': { args: [command: MiniappBrowserOwnerCommand]; returnType: void };
+  'miniapp-browser:control': { args: [command: MiniappBrowserControl]; returnType: MiniappBrowserState | null };
+  'miniapp-browser:capture': { args: [requestId: string]; returnType: string };
+  'discord-web:open': { args: []; returnType: void };
+  'discord-web:command': { args: [command: DiscordWebCommand]; returnType: void };
+  'discord-web:drop': { args: [drop: DiscordWebDrop]; returnType: void };
   'bot-storage:document-state': { args: [url: string]; returnType: BotDeviceStorageDocumentState };
   'bot-storage:document-request': { args: [url: string, request: unknown]; returnType: BotDeviceStorageResponse };
   'bot-storage:list': { args: []; returnType: BotDeviceStorageEntry[] };
@@ -967,6 +1080,8 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'window:toggle-maximize': { args: []; returnType: void };
   'window:set-in-server': { args: [inServer: boolean]; returnType: void };
   'window:fit-home-content': { args: [contentHeight: number]; returnType: void };
+  /** Interface size chosen in Accessibility: the window's zoom factor, 0.5 to 3. */
+  'window:set-zoom': { args: [factor: number]; returnType: void };
   'window:close': { args: []; returnType: void };
 
   // Sobreposição de Tela (Overlay) (#169)
@@ -984,20 +1099,40 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   // Presença de jogo (#675)
   'game-presence:set-enabled': { args: [enabled: boolean]; returnType: void };
   'game-presence:get-current': { args: []; returnType: UserActivity | null };
+  'game-presence:list-custom': { args: []; returnType: CustomGameSummary[] };
+  'game-presence:list-candidates': { args: []; returnType: GameCandidate[] };
+  'game-presence:add-custom': { args: [candidateId: string, name: string]; returnType: AddCustomGameResult };
+  'game-presence:remove-custom': { args: [id: string]; returnType: CustomGameSummary[] };
   /** Window source ids of the running game, for sharing it from the suggestion (#763). */
   'game-share:find-windows': { args: []; returnType: string[] };
+  /** The game window a live game share moves to once its window closed or hid, or null to stay (#812). */
+  'game-share:follow-window': { args: [currentSourceId: string]; returnType: string | null };
   /** Seconds since the last keyboard or mouse input anywhere in the system, for the AFK channel. */
   'system:get-idle-seconds': { args: []; returnType: number };
 
   // Sistema / App
   'app:set-language': { args: [language: string]; returnType: void };
   'app:get-version': { args: []; returnType: string };
+  /**
+   * Whether a screen reader or another assistive tool is reading the app now
+   * (Chromium's accessibility is on). Null where it cannot be known: the web.
+   */
+  'app:screen-reader-active': { args: []; returnType: boolean | null };
   'app:open-external': { args: [url: string]; returnType: { success: boolean } };
   'app:get-auto-start': { args: []; returnType: boolean };
   'app:set-auto-start': { args: [enabled: boolean]; returnType: void };
   'app:set-minimize-to-tray': { args: [enabled: boolean]; returnType: void };
   'app:download-file': { args: [url: string, fileName: string]; returnType: { success: boolean; error?: string } };
   'app:download-files': { args: [request: FileBatchDownloadRequest]; returnType: FileBatchDownloadResult };
+  // Downloads the app saved, kept in a list with their progress (DOWNLOADS_IPC)
+  'downloads:list': { args: []; returnType: DownloadItem[] };
+  'downloads:cancel': { args: [id: string]; returnType: boolean };
+  /** Opens what was saved; a file that may run a program needs `confirmedRisky`. */
+  'downloads:open': { args: [id: string, confirmedRisky: boolean]; returnType: DownloadOpenResult };
+  'downloads:show': { args: [id: string]; returnType: DownloadOpenResult };
+  'downloads:remove': { args: [id: string]; returnType: void };
+  /** Forgets every finished download; the files stay where they were saved. */
+  'downloads:clear': { args: []; returnType: void };
   'app:save-csv-file': { args: [content: string, fileName: string]; returnType: { success: boolean; error?: string } };
   'app:save-recent-sound': { args: [input: RecentSoundSaveInput]; returnType: RecentSoundSaveResult };
   'community:save-event-calendar': { args: [input: EventCalendarExport]; returnType: EventCalendarSaveResult };
@@ -1009,21 +1144,20 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'identity:status': { args: []; returnType: AppIdentityStatus };
   // Cria uma identidade quando não há uma legível; um arquivo ilegível é guardado à parte antes
   'identity:create': { args: []; returnType: AppIdentityResult };
+  'identity:guest': { args: [nickname: string]; returnType: AppIdentityResult };
   'identity:get': { args: []; returnType: AppIdentityResult };
   'identity:get-client-id': { args: []; returnType: string };
   'identity:sign-challenge': { args: [nonceHex: string, binding?: ServerChallengeBinding]; returnType: SignChallengeResult };
   'identity:export': { args: [password: string, extras?: string, dmMode?: DmExportMode]; returnType: string };
-  'identity:import': {
-    args: [exportedIdentity: string, password: string, replace?: string];
-    returnType: AppIdentityImportOutcome;
-  };
+  'identity:inspect': { args: [exportedIdentity: string, password: string]; returnType: AppIdentityFileSummary };
+  'identity:import': { args: [exportedIdentity: string, password: string]; returnType: AppIdentityImportResult };
   // Sair: apaga a identidade, amigos e DMs deste computador e reinicia o app
   'identity:logout': { args: []; returnType: { success: boolean; error?: string } };
 
-  // Backup de servidores salvos e configuracoes (#472)
+  // Arquivo da identidade e backups antigos de servidores e configurações (#472)
   'backup:save-file': { args: [contents: string, suggestedName: string]; returnType: BackupSaveResult };
   'backup:open-file': { args: []; returnType: BackupOpenResult };
-  'backup:encrypt': { args: [contents: string, password: string]; returnType: BackupCryptoResult };
+  // Só abre backups exportados antes de servidores e configurações irem no arquivo da identidade
   'backup:decrypt': { args: [payload: string, password: string]; returnType: BackupCryptoResult };
 
   // Servidor Local
@@ -1045,7 +1179,7 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
 
   // Captura de Tela
   'screen-share:ensure-permission': { args: []; returnType: boolean };
-  'screen-share:get-sources': { args: [options?: DesktopSourcesOptions]; returnType: DesktopSource[] };
+  'screen-share:get-sources': { args: [options?: DesktopSourcesOptions]; returnType: DesktopSourceList };
   'screen-share:get-previews': { args: [request: DesktopSourcePreviewsRequest]; returnType: DesktopSourcePreview[] };
   'screen-share:cancel-previews': { args: []; returnType: void };
   'screen-share:prepare-window': { args: [string]; returnType: boolean };
@@ -1130,12 +1264,16 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'updater:outcome': { args: []; returnType: UpdateOutcome | null };
   'updater:release-notes': { args: [tag?: string]; returnType: ReleaseNotesResult };
   'updater:release-history': { args: [page: number, before?: string]; returnType: ReleaseHistoryResult };
+  'updater:previous-versions': { args: [page: number]; returnType: PreviousVersionsResult };
+  'updater:select-version': { args: [version: string, requestId: string]; returnType: SelectVersionResult };
 
   // Client Logging (#444)
   'client-log:write': { args: [entry: ClientLogEntry]; returnType: void };
   'client-log:get-config': { args: []; returnType: ClientLogConfig };
   'client-log:set-config': { args: [config: Partial<ClientLogConfig>]; returnType: void };
-  'client-log:export': { args: []; returnType: { success: boolean; filePath?: string; error?: string } };
+  'client-log:export': { args: [owner: ClientLogOwner]; returnType: { success: boolean; filePath?: string; error?: string } };
+  /** The newest logs that fit in `maxBytes`, for sending to a channel. */
+  'client-log:bundle': { args: [maxBytes: number, owner: ClientLogOwner]; returnType: ClientLogBundle };
   'client-log:get-size': { args: []; returnType: number };
   'client-log:clear': { args: []; returnType: void };
 }
@@ -1144,8 +1282,22 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
  * Mapeamento de Eventos Unidirecionais (Main -> Renderer via webContents.send)
  */
 export interface IpcEvents {
+  'automation:request': [request: AutomationRequest];
+  'automation:cancel': [requestId: string];
+  'automation:changed': [snapshot: AutomationSnapshot];
+  'miniapp-browser:state': [state: MiniappBrowserState];
+  'miniapp-browser:focus-address': [];
+  'miniapp-browser:closed': [requestId: string];
+  'discord-web:closed': [];
+  'discord-web:frame': [frame: DiscordWebFrame];
+  /** Electron's name for the cursor the Discord page asks for. */
+  'discord-web:cursor': [cursor: string];
+  /** Whether the Discord page shows something (a video) on its whole screen. */
+  'discord-web:fullscreen': [fullscreen: boolean];
   'window:inactive': [];
   'window:active': [];
+  /** A screen reader started or stopped reading the app. */
+  'app:screen-reader-changed': [active: boolean];
   'native-screen:event': [event: NativeScreenEvent];
   'server-invite:available': [];
   // Pedido de despedida antes do processo morrer: o renderer sai das chamadas e
@@ -1155,6 +1307,8 @@ export interface IpcEvents {
   'lan:lost': [server: DiscoveredLanServer];
   'soundboard:shortcut-triggered': [soundName: string];
   'soundboard:download-progress': [progress: SoundboardDownloadProgress];
+  /** The list of downloads changed: one started, progressed, finished or was removed. */
+  'downloads:changed': [items: DownloadItem[]];
   'local-execution:changed': [snapshot: LocalExecutionSnapshot];
   'local-execution:task-failed': [failure: LocalTaskFailureEvent];
   /** Usage, preference or grants of one bot's storage on this computer changed. */

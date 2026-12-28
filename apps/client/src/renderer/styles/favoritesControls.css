@@ -45,7 +45,7 @@
 
 .favorite-toggle[aria-pressed="true"],
 .favorite-motion-toggle[aria-pressed="true"] {
-  color: var(--warning, #f0b232);
+  color: var(--warning);
 }
 
 .favorite-toggle[aria-pressed="true"] .material-symbols-outlined,

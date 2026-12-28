@@ -48,6 +48,8 @@ export const SERVER_AUDIT_ACTIONS = {
   'role.unassign': 'roles',
   'member.join': 'members',
   'member.kick': 'members',
+  'member.ban': 'members',
+  'member.unban': 'members',
   'member.nickname': 'members',
   'voice.mute': 'voice',
   'voice.unmute': 'voice',
@@ -81,6 +83,7 @@ export const SERVER_AUDIT_ACTIONS = {
   'bot.command': 'bots',
   'message.delete': 'messages',
   'message.restore': 'messages',
+  'attachment.delete': 'messages',
   'forum.update': 'messages',
   'forum.delete': 'messages',
 } as const satisfies Record<string, ServerAuditCategory>;

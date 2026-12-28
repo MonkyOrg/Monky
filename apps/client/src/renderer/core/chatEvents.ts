@@ -11,11 +11,12 @@ import { appEvents } from './EventBus';
 import { networkClient, type ConnectionStatus } from './NetworkClient';
 import { isForegroundEvent } from './sessionRouting';
 import { soundEffects } from './SoundEffects';
-import { chatMessageNotice, mentionsMember } from './chatNotificationPolicy';
+import { bindChannelTypingEvents, chatMessageNotice, mentionsMember } from '@monky/client-core';
+import { announceChatMessage } from './screenReaderAnnouncements';
 import { chatStore } from '../stores/chatStore';
 import { serverStore } from '../stores/serverStore';
 import { settingsStore } from '../stores/settingsStore';
-import { serverMentionMatcher } from '../utils/mentions';
+import { serverMentionMatcher } from '@monky/client-core';
 
 export interface ChatEventsHost {
   /** Whether the channel's conversation is on screen (#14). */
@@ -28,6 +29,7 @@ export interface ChatEventsHost {
  */
 export function bindChatEvents(host: ChatEventsHost): () => void {
   const unbind = [
+    bindChannelTypingEvents(appEvents, { server: serverStore, chat: chatStore }),
     appEvents.on('network.status', (status: ConnectionStatus) => {
       if (status === 'CONNECTED') return;
       chatStore.finishAllInvocations('caller_disconnected');
@@ -52,6 +54,7 @@ export function bindChatEvents(host: ChatEventsHost): () => void {
         viewing: foreground && host.isViewingTextChannel(message.channelId),
       });
       if (notice.sound) soundEffects.play('chat_message');
+      announceChatMessage(message, { viewing: foreground && host.isViewingTextChannel(message.channelId) && document.hasFocus(), isMention });
       if (notice.unread) chatStore.markUnread(message.channelId);
       if (notice.mention === 'read') networkClient.send(MessageType.CHAT_MENTIONS_READ, { channelId: message.channelId });
       else if (notice.mention === 'badge') chatStore.markMention(message.channelId);
@@ -63,7 +66,7 @@ export function bindChatEvents(host: ChatEventsHost): () => void {
     }),
 
     ...[MessageType.CHAT_REACTION_ADDED, MessageType.CHAT_REACTION_REMOVED].map(type =>
-      appEvents.on(`message.${type}`, (payload: unknown) => {
+      appEvents.on(`message.${type}`, (payload?: unknown) => {
         const parsed = chatReactionEventSchema.safeParse(payload);
         if (parsed.success) chatStore.updateReaction(parsed.data, type === MessageType.CHAT_REACTION_ADDED);
       })),

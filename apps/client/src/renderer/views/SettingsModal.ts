@@ -13,10 +13,13 @@ import { SoundboardTab } from './settings/tabs/SoundboardTab';
 import { StickersTab } from './settings/tabs/StickersTab';
 import { KeybindsTab } from './settings/tabs/KeybindsTab';
 import { NotificationsTab } from './settings/tabs/NotificationsTab';
+import { AccessibilityTab } from './settings/tabs/AccessibilityTab';
 import { QualityTab } from './settings/tabs/QualityTab';
 import { LocalToolsTab } from './settings/tabs/LocalToolsTab';
+import { AutomationTab } from './settings/tabs/AutomationTab';
 import { LogsTab } from './settings/tabs/LogsTab';
 import { AboutTab } from './settings/tabs/AboutTab';
+import { DiscordTab } from './settings/tabs/DiscordTab';
 import { SettingsSectionNavigation } from './settings/SettingsSectionNavigation';
 import { renderSettingsTabButtons, renderSettingsTabLabel, selectSettingsTab, type SettingsTabEntry } from './settings/settingsLayout';
 import { showLogoutDialog } from './LogoutDialog';
@@ -24,7 +27,7 @@ import { isDesktopOnly, isShown, lockedPanel, type DesktopFeature } from '../uti
 import type { PlatformCapabilities } from '../platform/api';
 
 type SettingsTabId = 'account' | 'voice_video' | 'soundboard' | 'stickers' | 'keybinds' | 'notifications'
-  | 'quality' | 'local_tools' | 'logs' | 'about';
+  | 'accessibility' | 'quality' | 'local_tools' | 'automation' | 'discord' | 'logs' | 'about';
 
 /** A tab of the app's settings, declared once: its entry in the sidebar, its panel and its life. */
 interface SettingsTab extends SettingsTabEntry {
@@ -54,9 +57,12 @@ export class SettingsModal {
   private stickersTab = new StickersTab();
   private keybindsTab = new KeybindsTab();
   private notificationsTab = new NotificationsTab();
+  private accessibilityTab = new AccessibilityTab();
   private qualityTab = new QualityTab();
   private localToolsTab = new LocalToolsTab();
+  private automationTab = new AutomationTab();
   private logsTab = new LogsTab();
+  private discordTab = new DiscordTab();
   private aboutTab = new AboutTab();
 
   private readonly allTabs: readonly SettingsTab[] = [
@@ -120,6 +126,12 @@ export class SettingsModal {
       cleanup: () => this.notificationsTab.cleanup(),
     },
     {
+      id: 'accessibility', icon: 'accessibility_new', label: 'settings.tabAccessibility',
+      render: () => this.accessibilityTab.renderHtml(),
+      attach: (root) => this.accessibilityTab.attachEvents(root),
+      cleanup: () => this.accessibilityTab.cleanup(),
+    },
+    {
       id: 'quality', icon: 'speed', label: 'settings.tabQuality',
       render: () => this.qualityTab.renderHtml(),
       attach: (root) => this.qualityTab.attachEvents(root),
@@ -139,9 +151,22 @@ export class SettingsModal {
       },
     },
     {
+      id: 'automation', icon: 'smart_toy', label: 'automation.title', requires: { capability: 'automation', feature: 'automation' },
+      render: () => this.automationTab.renderHtml(),
+      attach: root => this.automationTab.attachEvents(root),
+      cleanup: () => this.automationTab.cleanup(),
+    },
+    {
+      id: 'discord', icon: 'sports_esports', label: 'discordWeb.settingsTab', requires: { capability: 'discordWeb', feature: 'discordWeb' },
+      render: () => this.discordTab.renderHtml(),
+      attach: (root) => this.discordTab.attachEvents(root),
+      cleanup: () => this.discordTab.cleanup(),
+    },
+    {
       id: 'logs', icon: 'description', label: 'settings.tabLogs',
       render: () => this.logsTab.renderHtml(),
       attach: (root) => this.logsTab.attachEvents(root),
+      cleanup: () => this.logsTab.cleanup(),
     },
     {
       id: 'about', icon: 'info', label: 'settings.tabAbout', separated: true,
@@ -175,7 +200,7 @@ export class SettingsModal {
   }
 
   public async open(
-    tab?: 'voice_video' | 'local_tools',
+    tab?: 'voice_video' | 'local_tools' | 'about',
     section?: 'camera' | 'noise-suppression' | 'local-tools-storage' | 'local-tools-tools' | 'local-tools-permissions' | 'local-tools-tasks',
   ): Promise<void> {
     this.close();
@@ -217,23 +242,31 @@ export class SettingsModal {
       </div>
     `,
       initialFocus: `.settings-tab-btn[data-tab="${this.activeTab}"]`,
+      canClose: reason => reason !== 'escape' || !this.sectionNavigation?.goBack(),
       onClose: () => { if (this.shell === shell) this.teardown(); },
     });
     this.shell = shell;
     this.modalEl = shell.element;
 
     const localToolsReady = this.attachEvents(shell.element);
-    this.sectionNavigation = new SettingsSectionNavigation(shell.element);
+    this.sectionNavigation = new SettingsSectionNavigation(shell.element, {
+      initialDetail: !!tab,
+      onPageVisibilityChanged: visible => {
+        const current = this.tab(this.activeTab);
+        if (visible) current.show?.(shell.element);
+        else current.hide?.();
+      },
+    });
     this.sectionNavigation.setTab(this.activeTab);
     if (section && this.activeTab !== 'local_tools') this.sectionNavigation.revealSection(section);
-    if (this.activeTab === 'voice_video') {
-      this.voiceVideoTab.activateCameraPreview();
+    if (this.sectionNavigation.pageVisible) {
+      if (this.activeTab === 'voice_video') this.voiceVideoTab.activateCameraPreview();
+      else active.show?.(shell.element);
     }
-    if (this.activeTab === 'quality') this.qualityTab.activate();
     const modal = shell.element;
     await Promise.all([
       this.voiceVideoTab.refreshDevices(modal).then(() => {
-        if (this.modalEl === modal && this.activeTab === 'voice_video') this.voiceVideoTab.startVadMeter(modal);
+        if (this.modalEl === modal && this.activeTab === 'voice_video' && this.sectionNavigation?.pageVisible) this.voiceVideoTab.startVadMeter(modal);
       }),
       this.aboutTab.loadAppVersion(modal),
       localToolsReady.then(() => {
@@ -280,7 +313,7 @@ export class SettingsModal {
     if (header) header.innerHTML = renderSettingsTabLabel(next).toString();
     this.sectionNavigation?.setTab(id);
     previous.hide?.();
-    next.show?.(root);
+    if (this.sectionNavigation?.pageVisible) next.show?.(root);
   }
 
   public close(): void {

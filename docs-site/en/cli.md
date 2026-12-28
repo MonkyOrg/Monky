@@ -176,6 +176,7 @@ seconds, even after a `monky restart`. That is why the commands that change
 data require the server to be stopped:
 
 - `monky admin add` and `monky admin remove`;
+- `monky owner-link`;
 - `monky roles create`, `assign`, `unassign` and `delete`;
 - `monky config set`, except the `port`, `autoUpdate` and `trustedProxies` keys, which live outside the database.
 
@@ -207,54 +208,74 @@ whether the process it names still exists on this machine.
 
 ## Command reference
 
-## `monky create`
+## `monky create` {#monky-create}
 
-Creates a new server: prepares the database, sets the owner and saves the port.
-It replaces the former `monky bootstrap`, which still works as an alias.
+Creates a new server: prepares the database, saves the port and generates the
+**owner link**. Replaces the old `monky bootstrap`, which still works as an alias.
 
 ```bash
 monky create [options]
 ```
 
-After the initial language choice, when needed, the command asks:
+After the initial language choice, when needed, the command asks for:
 
-1. **Where to store the data** — suggests `./data`, but any path works. If the
-   chosen folder already holds a server, it asks for another one.
-2. **Owner identity code** (`MONKY-ID2:...`) — export it from the Monky app under
-   *Settings → My Profile → Identity*. Treat the backup and password as
-   credentials: use them only on a trusted administration machine.
-   Codes starting with `MONKY-ID2:` need an up-to-date CLI; a CLI from before
-   them answers "Invalid identity code". If the CLI was already installed, run
-   `monky update` before `monky create` (or `monky update --beta` if the app is
-   on the beta channel). `MONKY-ID:` codes, exported by earlier app versions,
-   are still accepted.
-3. **Identity password** — the one you set when exporting. The code and the
-   password are checked before any data is written: a wrong password does not
-   leave a half-created server behind. If the command says the code came from a
-   newer version of Monky, update the CLI with `monky update` and run it again.
-4. **Server name**
-5. **Server port** (default: `3000`)
-6. **Server password** — leave empty for an open server.
-7. **Member limit** — asks whether you want a cap on registrations. The default
+1. **Where to store the data** — suggests `./data`, but you can enter any path.
+   If the chosen directory already holds a server, it asks for another one.
+2. **Server name**
+3. **Server port** (default: `3000`)
+4. **Server password** — leave empty for an open server.
+5. **Member limit** — asks whether you want a cap on registrations. The default
    is no limit.
-8. **Voice/video mode** — `p2p` or `sfu`. In SFU mode, it checks ports and
-   dependencies and asks for available upload bandwidth to estimate capacity.
+6. **Voice/video mode** — `p2p` or `sfu`. In SFU mode, it checks ports and
+   dependencies and asks for the available upload to estimate capacity.
 
-It then prints a summary, asks for confirmation and offers to start the server.
+At the end, it shows a summary, asks for confirmation and offers to start the
+server. Last, it prints the owner link.
+
+### Owner link
+
+The server starts without an owner. The owner link is an ordinary Monky
+invitation with the server's address, port, name and password, plus a one-time
+secret. Open it on the computer where you use your Monky account: whoever
+enters through it becomes the server owner, with the Admin role. Your private
+key never leaves your computer, and nothing has to be exported from the app.
+
+- The address is the machine's public IP, found automatically. If that fails,
+  the command asks for the IP or the domain; to use a domain from the start,
+  pass `--host`.
+- The link works **only once** and gives full control of the server: do not
+  share it. The server keeps only the hash of the secret, never the secret.
+- Until someone uses the link, whoever joins the server joins as an ordinary
+  member.
+- A wrong link, one already used or one for a server that already has an owner
+  is refused, and the app says the link is invalid or already used instead of
+  letting the person in as an ordinary member.
+- Lost the link before using it? Generate another with
+  [`monky owner-link`](#monky-owner-link); the previous one stops working.
 
 ### Options
 
 | Option | Description | Default |
 |---|---|---|
-| `--identity <code>` | Owner identity code | asked |
-| `--name <name>` | Server name | `Friends Server` |
+| `--name <name>` | Server name | `Servidor dos Amigos` |
 | `--port <n>` | Server port, from 1024 to 65535 | `3000` |
 | `--password <password>` | Server password (empty = no password) | asked |
 | `--max-users <n>` | Registered member limit (`0` = no limit) | asked |
-| `--voice-mode <p2p|sfu>` | Voice and media mode (`p2p` or `sfu`) | `p2p` |
+| `--voice-mode <p2p\|sfu>` | Voice and media mode (`p2p` or `sfu`) | `p2p` |
+| `--host <address>` | IP or domain the owner link names | public IP |
+| `--identity <code>` | Advanced: sets the owner from an identity code, without an owner link | — |
 
-The identity password is never accepted as an option: it is always typed
-hidden in the terminal.
+### Owner from an identity code (advanced)
+
+With `--identity`, the command generates no owner link: it opens the identity
+code (`MONKY-ID2:...`, exported from the app under
+*Settings → My Profile → Identity*) and registers that identity as the owner
+right away. The identity password is always typed hidden in the terminal, never
+as an option, and the code and password are checked before any data is written.
+This code contains your private key: prefer the owner link and only use this
+option on a trusted administration machine. `MONKY-ID2:` codes need an
+up-to-date CLI (`monky update`); `MONKY-ID:` codes, from earlier app versions,
+are still accepted.
 
 ### Examples
 
@@ -265,14 +286,36 @@ monky create
 # Folder given as an option, everything else asked
 monky create --data /srv/monky-friends
 
-# Non-interactive, except for the identity password
+# Non-interactive, with the owner link pointing at a domain
 monky create --data /srv/monky-friends \
-  --identity "MONKY-ID2:..." \
-  --name "Friends Server" --port 3000 --password "serverPassword"
+  --name "Friends Server" --port 3000 --password "serverPassword" \
+  --max-users 0 --voice-mode p2p --host monky.example.com
 ```
 
 ---
 
+## `monky owner-link` {#monky-owner-link}
+
+Generates a new owner link for a server that has no owner yet and invalidates
+the previous one. Use it when the link from `monky create` was lost before
+being opened.
+
+```bash
+monky owner-link [--host <address>] [--password <password>]
+```
+
+- If the server has a password, the command asks for it (or reads
+  `--password`) and checks it before putting it in the link: the server only
+  keeps the password's hash.
+- The address follows the same rule as `monky create`. With the
+  [automatic secure connection](#monky-tls) on, the link uses the certificate's
+  address and opens over `wss://`.
+- If the server already has an owner, the command explains that and exits with
+  an error. To make someone else an admin, use [`monky admin add`](#monky-admin).
+- Since it writes to the database, it requires the server to be stopped (see
+  [Changes while the server is running](#changes-while-the-server-is-running)).
+
+---
 ## `monky list`
 
 Lists this machine's servers and the state of each one. Also accepted as
@@ -553,7 +596,7 @@ whether they own the server and their roles.
 
 ---
 
-## `monky admin`
+## `monky admin` {#monky-admin}
 
 Grants or revokes the Admin role.
 

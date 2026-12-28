@@ -23,15 +23,16 @@ import { GameCaptureGuideModal } from './GameCaptureGuideModal';
 import { ResourceAudiencePicker, type AudienceTexts } from './ResourceAudiencePicker';
 import { nextIndex } from '../utils/rovingFocus';
 import { confirmExtraScreen } from './screenShare/extraScreens';
+import { liveScreens } from './screenShare/liveScreens';
 import {
-  SOURCE_TABS, canCaptureNatively, captureKindOf, captureUnavailableMessage, hasUnownedAudio, isMacPlatform, planAudio,
-  sourceMatchesTab, supportsCaptureKind, supportsTab, windowCaptureMethods,
-  type AudioBlock, type CaptureContext, type LiveScreens, type SourceTab, type WindowCaptureMethod,
+  SOURCE_TABS, canCaptureNatively, captureKindOf, captureUnavailableMessage, carriesSystemAudio, hasUnownedAudio, isMacPlatform,
+  planAudio, sourceMatchesTab, supportsCaptureKind, supportsTab, windowCaptureMethods,
+  type AudioBlock, type CaptureContext, type SourceTab, type WindowCaptureMethod,
 } from './screenShare/captureRules';
 
 type SourceLoadState =
   | { status: 'loading' }
-  | { status: 'ready'; sources: DesktopSource[] }
+  | { status: 'ready'; sources: DesktopSource[]; failedTypes: DesktopSource['type'][] }
   | { status: 'error' };
 
 /** A private share speaks of who can watch; the picker is the same one community resources use. */
@@ -41,15 +42,6 @@ const SCREEN_AUDIENCE_TEXTS: AudienceTexts = {
   empty: 'screenShare.privateEmpty', selected: 'screenShare.privateSelected', roles: 'screenShare.privateRoles',
   members: 'screenShare.privateUsers', more: 'screenShare.privateMore',
 };
-
-/** The live shares as the audio rules read them. */
-function liveScreens(): LiveScreens {
-  return {
-    shareIds: voiceStore.screenShareIds,
-    audioShareIds: voiceStore.screenAudioShareIds,
-    capture: shareId => videoService.getNativeScreenCapture(shareId),
-  };
-}
 
 export class ScreenSharePickerModal {
   private shell: ModalShell | null = null;
@@ -186,7 +178,7 @@ export class ScreenSharePickerModal {
     // Switching with several live shares first asks which one to replace.
     this.modalEl?.querySelector<HTMLButtonElement>('#btn-share')
       ?.setAttribute('aria-haspopup', voiceStore.screenShareIds.length > 1 ? 'menu' : 'false');
-    this.modalEl?.querySelectorAll<HTMLElement>('.source-item').forEach(item => {
+    this.modalEl?.querySelectorAll<HTMLElement>('.source-item[data-source-id]').forEach(item => {
       const selected = item.dataset.sourceId === this.selectedSourceId;
       item.classList.toggle('selected', selected);
       item.setAttribute('aria-pressed', String(selected));
@@ -280,7 +272,8 @@ export class ScreenSharePickerModal {
     this.audience = this.createAudience(retained
       ? { visibility: 'private', userIds: [...retained.userIds], roleIds: [...retained.roleIds] } : PUBLIC_AUDIENCE);
     const audioAlreadyCaptured = hasUnownedAudio(liveScreens());
-    const shareAudio = !audioAlreadyCaptured;
+    // Beside a whole screen's sound a new share can only go on air silent, so it starts that way.
+    const shareAudio = !audioAlreadyCaptured && !carriesSystemAudio(liveScreens(), isMacPlatform());
     this.shareAudioByTab = { screen: shareAudio, window: shareAudio };
     const methods = windowCaptureMethods(isMacPlatform());
 
@@ -289,7 +282,7 @@ export class ScreenSharePickerModal {
       <div class="modal-card screen-share-picker-card" role="dialog" aria-modal="true" aria-labelledby="share-picker-title">
         <div class="modal-header">
           <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
-            <span class="material-symbols-outlined" style="color: var(--accent-primary);">screen_share</span>
+            <span class="material-symbols-outlined" style="color: var(--accent-primary);" aria-hidden="true">screen_share</span>
             <span id="share-picker-title">${alreadySharing ? t('screenShare.titleSwitch') : t('screenShare.title')}</span>
           </div>
           <button type="button" id="modal-close" class="modal-close-btn" data-modal-close aria-label="${t('common.close')}">&times;</button>
@@ -372,8 +365,8 @@ export class ScreenSharePickerModal {
         ${trustedHtml(this.audience.render())}
 
         <div class="modal-footer">
-          <div id="share-audio-label" style="display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 0.85rem; color: var(--text-secondary); ${audioAlreadyCaptured ? 'opacity: 0.5;' : ''}">
-            <span class="material-symbols-outlined md-16">volume_up</span>
+          <div id="share-audio-label" style="display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 14px; color: var(--text-secondary); ${audioAlreadyCaptured ? 'opacity: 0.5;' : ''}">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">volume_up</span>
             <label id="share-audio-text" for="chk-share-audio">${this.audioToggleLabel(this.activeTab)}</label>
             <label class="toggle-switch share-audio-toggle" style="margin-left: 4px;">
               <input type="checkbox" role="switch" id="chk-share-audio" aria-labelledby="share-audio-text" ${audioAlreadyCaptured ? 'disabled' : ''} ${shareAudio ? 'checked' : ''} />
@@ -383,12 +376,12 @@ export class ScreenSharePickerModal {
           <button type="button" id="btn-cancel" class="btn btn-secondary" data-modal-close>${t('common.cancel')}</button>
           ${alreadySharing && voiceStore.canAddScreenShare(screenShareLimit(this.pickerCall)) ? html`
             <button type="button" id="btn-share-add" class="btn btn-secondary" disabled>
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">add_to_queue</span>
+              <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">add_to_queue</span>
               ${t('screenShare.confirmAdd')}
             </button>
           ` : ''}
           <button type="button" id="btn-share" class="btn btn-primary" disabled>
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">present_to_all</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">present_to_all</span>
             ${alreadySharing ? t('screenShare.confirmSwitch') : t('screenShare.confirm')}
           </button>
         </div>
@@ -425,7 +418,7 @@ export class ScreenSharePickerModal {
       this.nativeCapabilities = capabilities;
       this.updateCaptureInfo();
       if (!SOURCE_TABS.some(tab => supportsTab(this.nativeCapabilities, tab.id))) {
-        this.sourceState = { status: 'ready', sources: [] };
+        this.sourceState = { status: 'ready', sources: [], failedTypes: [] };
         this.renderSources();
         this.updateCaptureInfo();
         return;
@@ -447,9 +440,9 @@ export class ScreenSharePickerModal {
           return;
         }
       }
-      const sources = await window.api.getDesktopSources({ metadataOnly: true, refresh: forceRefresh });
+      const { sources, failedTypes } = await window.api.getDesktopSources({ metadataOnly: true, refresh: forceRefresh });
       if (!isCurrent()) return;
-      this.sourceState = { status: 'ready', sources };
+      this.sourceState = { status: 'ready', sources, failedTypes };
       this.renderSources();
       this.updateCaptureInfo();
       void this.loadSourcePreviews(modal, request);
@@ -472,7 +465,7 @@ export class ScreenSharePickerModal {
     // Sources stay selectable without previews; the failure is explained once per load.
     let failureReported = false;
     await Promise.all(SOURCE_TABS.map(async ({ id: type }) => {
-      const pending = sources.filter(source => source.type === type && source.thumbnailState !== undefined
+      const pending = sources.filter(source => source.type === type && !source.unidentified && source.thumbnailState !== undefined
         && (source.thumbnailState === 'pending' || (type === 'window' && !source.appIconDataUrl)));
       for (let offset = 0; offset < pending.length; offset += 4) {
         if (!isCurrent()) return;
@@ -511,8 +504,32 @@ export class ScreenSharePickerModal {
   }
 
   private sourceName(source: DesktopSource): string {
-    return source.type === 'screen' && source.displayNumber !== undefined
-      ? t('screenShare.screenNumber', { number: source.displayNumber }) : source.name;
+    if (source.type === 'screen' && source.displayNumber !== undefined)
+      return t('screenShare.screenNumber', { number: source.displayNumber });
+    return source.name || (source.unidentified ? t('screenShare.untitledWindow') : '');
+  }
+
+  /** Shown so the user knows the source exists and why it cannot be shared; it is never selectable. */
+  private renderUnidentifiedSource(source: DesktopSource, index: number): string {
+    const name = escapeHtml(this.sourceName(source));
+    const reason = escapeHtml(t(source.type === 'screen' ? 'screenShare.unidentifiedScreen' : 'screenShare.unidentifiedWindow'));
+    const icon = source.type === 'screen' ? 'desktop_windows' : 'web_asset';
+    return `
+      <div class="source-item source-item--unidentified" role="button" tabindex="0" aria-disabled="true" aria-label="${name}"
+        aria-describedby="share-unidentified-${index}" title="${reason}">
+        <div class="source-preview">
+          <div class="source-thumbnail source-thumbnail--minimized">
+            <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+            <span class="source-thumbnail-label">${escapeHtml(t('screenShare.unavailable'))}</span>
+          </div>
+        </div>
+        <div class="source-name" title="${name}">
+          <span class="source-icon"><span class="material-symbols-outlined source-app-icon-fallback" aria-hidden="true">${icon}</span></span>
+          ${name}
+        </div>
+        <p id="share-unidentified-${index}" class="source-unidentified-reason">${reason}</p>
+      </div>
+    `;
   }
 
   private renderSourcePreview(source: DesktopSource): string {
@@ -522,7 +539,7 @@ export class ScreenSharePickerModal {
       return `<div class="source-thumbnail source-thumbnail--loading skeleton" role="status"
         aria-label="${escapeHtml(t('screenShare.previewLoading'))}"></div>`;
     return `<div class="source-thumbnail source-thumbnail--minimized">
-      <span class="material-symbols-outlined">${source.type === 'screen' ? 'desktop_windows' : 'web_asset'}</span>
+      <span class="material-symbols-outlined" aria-hidden="true">${source.type === 'screen' ? 'desktop_windows' : 'web_asset'}</span>
       <span class="source-thumbnail-label">${escapeHtml(t('screenShare.previewUnavailable'))}</span>
     </div>`;
   }
@@ -530,7 +547,7 @@ export class ScreenSharePickerModal {
   private renderSourceIcon(source: DesktopSource): string {
     return source.appIconDataUrl
       ? `<img class="source-app-icon" src="${escapeHtml(source.appIconDataUrl)}" alt="">`
-      : `<span class="material-symbols-outlined source-app-icon-fallback">${source.type === 'screen' ? 'desktop_windows' : 'web_asset'}</span>`;
+      : `<span class="material-symbols-outlined source-app-icon-fallback" aria-hidden="true">${source.type === 'screen' ? 'desktop_windows' : 'web_asset'}</span>`;
   }
 
   private renderSources(): void {
@@ -550,9 +567,14 @@ export class ScreenSharePickerModal {
       panel.innerHTML = '';
       return;
     }
-    const filtered = this.sourceState.sources.filter(source => sourceMatchesTab(source, this.activeTab));
+    const type: DesktopSource['type'] = this.activeTab;
+    if (this.sourceState.failedTypes.includes(type)) {
+      panel.innerHTML = renderLoadingError(t(type === 'screen' ? 'screenShare.screensFailed' : 'screenShare.windowsFailed'));
+      return;
+    }
     const activeSourceIds = videoService.getActiveSourceIds();
-    const available = filtered.filter((s) => !activeSourceIds.has(s.id));
+    const available = this.sourceState.sources.filter(source => source.unidentified ? source.type === type
+      : sourceMatchesTab(source, this.activeTab) && !activeSourceIds.has(source.id));
 
     if (available.length === 0) {
       panel.innerHTML = `
@@ -565,7 +587,8 @@ export class ScreenSharePickerModal {
 
     panel.innerHTML = `
       <div class="screen-sources-grid">
-        ${available.map((s) => {
+        ${available.map((s, index) => {
+          if (s.unidentified) return this.renderUnidentifiedSource(s, index);
           const name = escapeHtml(this.sourceName(s));
           return `
           <div class="source-item ${this.selectedSourceId === s.id ? 'selected' : ''}" data-source-id="${escapeHtml(s.id)}"

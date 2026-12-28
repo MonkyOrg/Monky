@@ -1,10 +1,12 @@
 import type { ConnectionStatus } from '../core/NetworkClient';
 import { appEvents } from '../core/EventBus';
 import { clientLog } from '../core/ClientLogService';
-import { LIMITS, VoiceMode, parseTrustedProxies, serverPublicKeySchema, type ServerKeyExpectation } from '@monky/shared';
+import { LIMITS, VoiceMode, parseTrustedProxies, serverPublicKeySchema, type ClientLogOwner, type ServerKeyExpectation } from '@monky/shared';
+import { ServerKeyPins } from '@monky/client-core';
 import { favoritesStore } from './favoritesStore';
 import { settingsStore } from './settingsStore';
 import { isLoopbackHost, isSecureServer, sameServerAddress, serverAddressKey, setServerTransport, type ServerAddress } from '../utils/serverAddress';
+import { accountStorage, setGuestStorage } from '../utils/accountStorage';
 
 export interface SavedServer {
   host: string;
@@ -79,18 +81,30 @@ export class ConnectionStore {
   public clientId: string = '';
   public publicKey: string = '';
   public hasIdentity: boolean = false;
+  public guest: boolean = false;
   public lastError: string | null = null;
   public savedServers: SavedServer[] = [];
   public railLayout: RailNode[] = [];
   public createdServers: CreatedServer[] = [];
   public savedNickname: string = '';
   /** Keys pinned at addresses signed in to but not saved yet, by address key. */
-  private readonly unsavedServerKeys = new Map<string, string>();
-  /** Keys brought by invitations being accepted, by address key. */
-  private readonly invitedServerKeys = new Map<string, string>();
+  /** Server keys pinned per address (#821): on saved servers, or held until the server is saved. */
+  private readonly keyPins = new ServerKeyPins({
+    find: address => this.findSavedServer(address),
+    all: () => this.savedServers,
+    savePin: (server, serverKey) => {
+      server.serverKey = serverKey;
+      this.saveSavedServers();
+      appEvents.emit('connection.saved_servers_changed');
+    },
+  }, clientLog);
   public savedAvatarBase64: string = '';
 
   constructor() {
+    this.loadAccountData();
+  }
+
+  private loadAccountData(): void {
     this.loadSavedServers();
     this.loadRailLayout();
     this.loadCreatedServers();
@@ -100,28 +114,33 @@ export class ConnectionStore {
 
   public loadUserProfile(): void {
     try {
-      this.savedNickname = localStorage.getItem('monky_nickname') || '';
-      this.savedAvatarBase64 = localStorage.getItem('monky_avatar') || '';
+      this.savedNickname = accountStorage.getItem('monky_nickname') || '';
+      this.savedAvatarBase64 = accountStorage.getItem('monky_avatar') || '';
     } catch (e) {
       this.savedNickname = '';
       this.savedAvatarBase64 = '';
     }
   }
 
+  /** Who exported or sent the client logs, written at the top of the file. */
+  public logOwner(): ClientLogOwner {
+    return { nickname: this.savedNickname, publicKey: this.publicKey };
+  }
+
   public saveUserProfile(nickname: string, avatarBase64?: string | null): void {
     if (nickname) {
       this.savedNickname = nickname;
       try {
-        localStorage.setItem('monky_nickname', nickname);
+        accountStorage.setItem('monky_nickname', nickname);
       } catch (e) {}
     }
     if (avatarBase64 !== undefined) {
       this.savedAvatarBase64 = avatarBase64 || '';
       try {
         if (avatarBase64) {
-          localStorage.setItem('monky_avatar', avatarBase64);
+          accountStorage.setItem('monky_avatar', avatarBase64);
         } else {
-          localStorage.removeItem('monky_avatar');
+          accountStorage.removeItem('monky_avatar');
         }
       } catch (e) {}
     }
@@ -130,7 +149,7 @@ export class ConnectionStore {
   public loadSavedServers(): void {
     this.savedServers = [];
     try {
-      const raw = localStorage.getItem(ConnectionStore.SAVED_SERVERS_STORAGE_KEY);
+      const raw = accountStorage.getItem(ConnectionStore.SAVED_SERVERS_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         this.savedServers = Array.isArray(parsed)
@@ -189,10 +208,10 @@ export class ConnectionStore {
       }
       this.savedServers[existingIdx] = server;
     } else {
-      server.serverKey = this.unsavedServerKeys.get(serverAddressKey(server));
+      server.serverKey = this.keyPins.takeUnsaved(server);
       this.savedServers.unshift(server);
     }
-    this.unsavedServerKeys.delete(serverAddressKey(server));
+    this.keyPins.takeUnsaved(server);
     // Sort by lastConnected descending
     this.savedServers.sort((a, b) => b.lastConnected - a.lastConnected);
     // Keep max 15
@@ -207,7 +226,7 @@ export class ConnectionStore {
     clientLog.info('STORE', `Removing saved server: ${host}:${port}`);
     this.savedServers = this.savedServers.filter((s) => !sameServerAddress(s, { host, port }));
     setServerTransport({ host, port }, false);
-    this.unsavedServerKeys.delete(serverAddressKey({ host, port }));
+    this.keyPins.takeUnsaved({ host, port });
     this.syncSavedServerFavorites();
     this.syncRailLayoutWithSavedServers();
     this.saveSavedServers();
@@ -249,30 +268,34 @@ export class ConnectionStore {
 
   /** What the app expects of the key of the server at this address (server-key-auth, #821). */
   public serverKeyExpectation(address: ServerAddress): ServerKeyExpectation {
-    const key = serverAddressKey(address);
-    return {
-      pinned: this.findSavedServer(address)?.serverKey ?? this.unsavedServerKeys.get(key),
-      invited: this.invitedServerKeys.get(key),
-    };
+    return this.keyPins.expectation(address);
   }
 
   /** Whether a saved server at another address pinned this key. */
   public isServerKeyPinnedElsewhere(serverKey: string, address: ServerAddress): boolean {
-    return this.savedServers.some((server) => server.serverKey === serverKey && !sameServerAddress(server, address))
-      || [...this.unsavedServerKeys].some(([key, pinned]) => pinned === serverKey && key !== serverAddressKey(address));
+    return this.keyPins.pinnedElsewhere(serverKey, address);
   }
 
   /**
    * Accepting an invitation that names the server's key: its sign-in at this
-   * address expects that key instead of a pinned one, until it ends. This is
-   * the only way a pinned key is ever replaced.
+   * address expects that key instead of a pinned one, until it ends.
+   * Remote pins are replaced only this way; a locally hosted instance can
+   * also supply its key through the main process before a protected sign-in.
    */
   public expectInvitedServerKey(address: ServerAddress, serverKey: string): () => void {
-    const key = serverAddressKey(address);
-    this.invitedServerKeys.set(key, serverKey);
-    return () => {
-      if (this.invitedServerKeys.get(key) === serverKey) this.invitedServerKeys.delete(key);
-    };
+    return this.keyPins.expectInvited(address, serverKey);
+  }
+
+  /**
+   * Accepting an owner link (`monky create`, owner-claim): the sign-in at this
+   * address carries its one-time claim, until it ends. The claim is never saved.
+   */
+  public expectOwnerClaim(address: ServerAddress, ownerClaim: string): () => void {
+    return this.keyPins.expectOwnerClaim(address, ownerClaim);
+  }
+
+  public ownerClaimFor(address: ServerAddress): string | undefined {
+    return this.keyPins.ownerClaimFor(address);
   }
 
   /**
@@ -280,18 +303,7 @@ export class ConnectionStore {
    * saved yet (an invitation being accepted) keeps it until it is saved.
    */
   public pinServerKey(address: ServerAddress, serverKey: string): void {
-    const key = serverAddressKey(address);
-    this.invitedServerKeys.delete(key);
-    const server = this.findSavedServer(address);
-    if (!server) {
-      this.unsavedServerKeys.set(key, serverKey);
-      return;
-    }
-    if (server.serverKey === serverKey) return;
-    clientLog.info('STORE', `Pinning the server key of ${server.host}:${server.port}`, { replaced: Boolean(server.serverKey) });
-    server.serverKey = serverKey;
-    this.saveSavedServers();
-    appEvents.emit('connection.saved_servers_changed');
+    this.keyPins.pin(address, serverKey);
   }
 
   /**
@@ -310,8 +322,7 @@ export class ConnectionStore {
       ...(source.iconUrl !== undefined ? { iconUrl: source.iconUrl } : {}),
       ...(source.serverId !== undefined ? { serverId: source.serverId } : {}),
     };
-    this.unsavedServerKeys.delete(serverAddressKey(address));
-    if (source.serverKey) this.unsavedServerKeys.set(serverAddressKey(address), source.serverKey);
+    this.keyPins.carry(address, source.serverKey);
     this.addSavedServer(added);
     return this.findSavedServer(address) ?? null;
   }
@@ -335,7 +346,7 @@ export class ConnectionStore {
     if (!server || server.name === name) return;
     server.name = name;
     try {
-      localStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
+      accountStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
     } catch (e) {}
   }
 
@@ -370,7 +381,7 @@ export class ConnectionStore {
 
   public loadRailLayout(): void {
     try {
-      const raw = localStorage.getItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY);
+      const raw = accountStorage.getItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY);
       if (!raw) {
         this.railLayout = [];
       } else {
@@ -391,7 +402,7 @@ export class ConnectionStore {
   public saveRailLayout(): void {
     this.dissolveSmallFolders();
     try {
-      localStorage.setItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY, JSON.stringify(this.railLayout));
+      accountStorage.setItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY, JSON.stringify(this.railLayout));
     } catch (e) {}
   }
 
@@ -572,7 +583,7 @@ export class ConnectionStore {
 
   public loadCreatedServers(): void {
     try {
-      const raw = localStorage.getItem('monky_created_servers');
+      const raw = accountStorage.getItem('monky_created_servers');
       if (!raw) {
         this.createdServers = [];
         return;
@@ -631,7 +642,7 @@ export class ConnectionStore {
     }
     if (!changed) return;
     try {
-      localStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
+      accountStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
     } catch (e) {}
   }
 
@@ -676,7 +687,7 @@ export class ConnectionStore {
     this.createdServers = this.createdServers.slice(0, 10);
 
     try {
-      localStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
+      accountStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
     } catch (e) {}
     this.syncCreatedServersIntoSavedServers();
   }
@@ -684,15 +695,34 @@ export class ConnectionStore {
   public removeCreatedServer(id: string): void {
     this.createdServers = this.createdServers.filter((s) => s.id !== id);
     try {
-      localStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
+      accountStorage.setItem('monky_created_servers', JSON.stringify(this.createdServers));
     } catch (e) {}
   }
 
-  public setIdentity(identity: { publicKey: string; clientId: string } | null): void {
+  public setIdentity(identity: { publicKey: string; clientId: string; guest?: boolean; nickname?: string } | null): void {
+    const guest = identity?.guest === true;
+    if (guest !== this.guest) this.switchAccountStorage(guest, identity?.nickname);
     clientLog.info('IDENTITY', `Identity ${identity ? 'set' : 'cleared'}`);
     this.publicKey = identity?.publicKey || '';
     this.clientId = identity?.clientId || '';
     this.hasIdentity = !!identity;
+  }
+
+  /**
+   * A guest starts with nothing this device saved and keeps what it adds in
+   * memory only (`utils/accountStorage.ts`); leaving guest mode brings back
+   * what is saved here. The guest's name is its first profile.
+   */
+  private switchAccountStorage(guest: boolean, nickname?: string): void {
+    for (const server of this.savedServers) setServerTransport(server, false);
+    this.keyPins.clearUnsaved();
+    setGuestStorage(guest);
+    this.guest = guest;
+    if (guest && nickname) accountStorage.setItem('monky_nickname', nickname);
+    favoritesStore.load();
+    settingsStore.useGuestAccount(guest);
+    this.loadAccountData();
+    appEvents.emit('connection.saved_servers_changed');
   }
 
   /**
@@ -717,7 +747,7 @@ export class ConnectionStore {
       'monky_profile_at',
     ]) {
       try {
-        localStorage.removeItem(key);
+        accountStorage.removeItem(key);
       } catch (e) {}
     }
     appEvents.emit('connection.saved_servers_changed');
@@ -725,7 +755,7 @@ export class ConnectionStore {
 
   private saveSavedServers(): void {
     try {
-      localStorage.setItem(ConnectionStore.SAVED_SERVERS_STORAGE_KEY, JSON.stringify(this.savedServers));
+      accountStorage.setItem(ConnectionStore.SAVED_SERVERS_STORAGE_KEY, JSON.stringify(this.savedServers));
     } catch (e) {}
   }
 

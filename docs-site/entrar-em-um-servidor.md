@@ -4,6 +4,27 @@ description: "Entre em um servidor do Monky por link de convite, pela rede local
 
 # Entrar Em Um Servidor
 
+## Entrada como convidado
+
+Na tela inicial de identidade, **Entrar como convidado** pede apenas o nome,
+no aplicativo e na web. O Monky gera uma chave temporária e prova sua posse
+com a mesma autenticação criptográfica das identidades permanentes. A chave
+não é salva nem exportada; fechar ou recarregar o aplicativo encerra essa
+identidade. Amigos e DMs desse modo também ficam somente na sessão atual.
+
+O convidado participa com as permissões normais enquanto estiver conectado.
+Quando seu último dispositivo sai de um servidor, a membresia e seus acessos
+são removidos imediatamente. Mensagens já publicadas conservam a autoria no
+histórico. Uma queda de conexão também encerra a membresia; a mesma sessão do
+aplicativo pode entrar novamente, sujeita aos limites atuais do servidor.
+
+Hospedagem e propriedade exigem uma identidade permanente. Convidados não
+assumem servidores sem dono e não podem hospedá-los. Para guardar uma
+identidade, crie ou importe uma permanente. Servidores antigos sem suporte
+a convidados recusam a entrada, em vez de cadastrar um membro permanente.
+
+## Entrar no servidor
+
 Na Home, clique no botão **+** no trilho de servidores e escolha
 **Entrar em um servidor**. O modal reúne quatro caminhos.
 
@@ -52,6 +73,16 @@ ela: quem entra a informa se o servidor exigir.
 Com a senha incluída, não é necessário receber endereço, porta ou senha
 separadamente: basta o convite e a confirmação no aplicativo.
 
+Para levar alguém direto a um canal, clique com o botão direito no canal e
+escolha **Copiar link do canal**. Esse link nunca leva a senha. Para quem já
+tem o servidor salvo no Monky, ele funciona como clicar no ícone do servidor no
+trilho: abre o servidor, sem a confirmação, e vai direto ao canal. Quem ainda
+não tem o servidor passa pela confirmação acima e chega ao canal depois de
+entrar. Um canal de voz abre a sala sem entrar na chamada. Se o canal tiver
+sido apagado ou se a pessoa não tiver acesso a ele, o Monky avisa e fica no
+servidor, sem revelar qual é o caso. Versões anteriores do Monky abrem só o
+servidor.
+
 Os dados ficam no fragmento após `#`, não em uma consulta ao site. Isso é
 codificação, não criptografia: qualquer pessoa com um convite que inclua
 senha poderá usá-la. O certificado HTTPS é o do site oficial; não é preciso
@@ -99,7 +130,23 @@ conectado; se não houver nenhum, mostra a Home.
 
 ## Vários dispositivos ao mesmo tempo
 
-Você pode entrar no mesmo servidor a partir de mais de um computador usando a mesma identidade — por exemplo, o desktop e o notebook. Cada dispositivo aparece como uma entrada própria na lista de voz, com um sufixo `(2)`, `(3)` para diferenciar, mas continua sendo uma única pessoa na lista de membros e ocupa apenas uma vaga do servidor.
+Em **Configurações → Meu Perfil**, selecione a subseção **Dispositivos
+conectados** no menu lateral. A lista aparece no próprio painel de
+configurações, disponível para identidades permanentes, não para convidados
+ou perfis sem identidade. Nela, consulte as
+sessões online da sua própria identidade, agrupadas pelo identificador do
+dispositivo. A lista alcança apenas os servidores atualmente conectados
+neste Monky que oferecem esse recurso; não há serviço central ou histórico
+de dispositivos offline.
+
+**Desconectar dispositivo** pede confirmação dentro do card, sem abrir outro
+modal, e encerra suas sessões alcançadas nesses
+servidores em comum. Não fecha o aplicativo remoto, não apaga a identidade e
+não impede uma nova conexão. Uma falha parcial é avisada e a lista pode ser
+atualizada. Dispositivos sem servidor em comum não podem ser vistos ou
+desconectados por esta tela.
+
+Você pode entrar no mesmo servidor a partir de mais de um dispositivo usando a mesma identidade — por exemplo, o desktop, o notebook e o celular. Cada dispositivo aparece como uma entrada própria na lista de voz, com um sufixo `(2)`, `(3)` para diferenciar, mas continua sendo uma única pessoa na lista de membros e ocupa apenas uma vaga do servidor.
 
 Alguns detalhes que valem saber:
 

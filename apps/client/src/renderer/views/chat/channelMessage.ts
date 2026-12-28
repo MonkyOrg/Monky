@@ -6,14 +6,16 @@ import { serverStore } from '../../stores/serverStore';
 import { fileIconName, formatBytes, getAttachmentUrl } from '../../utils/attachment';
 import { getAvatarUrl } from '../../utils/avatar';
 import { escapeHtml, html, trustedHtml, type SafeHtml } from '../../utils/html';
-import { renderCodeBlock, renderMarkdown } from '../../utils/markdown';
-import { serverMentionMatcher } from '../../utils/mentions';
+import { renderCodeBlock, renderMarkdown } from '@monky/client-core';
+import { serverMentionMatcher } from '@monky/client-core';
 import { renderForwardedBadge } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
-import { extractStickerIds, stripStickerTokens } from '../../utils/stickers';
+import { extractStickerIds, stripStickerTokens } from '@monky/client-core';
+import { attachmentRemovalKey } from '@monky/client-core';
 import { renderBotCommandContext } from '../botResponse';
 import { renderImageCarousel } from '../ImageCarousel';
-import { nativePollVoterProfile, renderNativePoll } from '../nativePoll';
+import { nativePollVoterProfile } from '@monky/client-core';
+import { renderNativePoll } from '../nativePoll';
 import type { ChatContext } from './chatContext';
 import { lockedAttributes } from '../../utils/desktopOnly';
 import {
@@ -56,7 +58,7 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
   if (m.isSystem) {
     return `
       <div class="system-message-row">
-        <span class="material-symbols-outlined md-14" style="color: var(--accent-primary);">info</span>
+        <span class="material-symbols-outlined md-14" style="color: var(--accent-primary);" aria-hidden="true">info</span>
         <span>${escapeHtml(m.content)}</span>
         <span style="font-size: 10px; color: var(--text-muted); margin-left: auto;">${time}</span>
       </div>
@@ -75,7 +77,7 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
   const badges = html`${isBot ? html`<span class="member-badge-bot">${t('botChat.badge')}</span>` : ''}${m.isEphemeral
     ? html`<span class="bot-private-cue"><span class="material-symbols-outlined md-14" aria-hidden="true">lock</span>${t('botChat.private')}</span>`
     : ''}`;
-  const author = { avatarUrl: getAvatarUrl(m.userAvatarUrl), author: m.userNickname, time, badges, lead: botContext, bot: isBot };
+  const author = { avatarUrl: getAvatarUrl(m.userAvatarUrl), author: m.userNickname, createdAt: m.createdAt, badges, lead: botContext, bot: isBot };
 
   // A deleted message keeps its place in the conversation with a placeholder
   // instead of vanishing, so nothing silently reshuffles under the reader
@@ -206,12 +208,12 @@ function renderStickers(stickers: AttachmentMeta[]): string {
         <div class="chat-sticker-wrap">
           <img class="chat-sticker" src="${getAttachmentUrl(a.url)}" alt="${a.originalName}" title="${a.originalName}" loading="lazy">
           <button type="button" class="chat-sticker-save" data-sticker-url="${a.url}" data-sticker-name="${a.originalName}" title="${t('chat.saveSticker')}" aria-label="${t('chat.saveSticker')}"${trustedHtml(lockedAttributes('mediaFolders', 'mediaLibrary'))}>
-            <span class="material-symbols-outlined md-14">bookmark_add</span>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">bookmark_add</span>
           </button>
         </div>
       ` : html`
-        <div class="chat-sticker chat-sticker--evicted" title="${t('chat.attachmentEvicted')}">
-          <span class="material-symbols-outlined md-24">hide_source</span>
+        <div class="chat-sticker chat-sticker--evicted" title="${t(attachmentRemovalKey(a))}">
+          <span class="material-symbols-outlined md-24" aria-hidden="true">hide_source</span>
         </div>
       `);
   return html`<div class="chat-stickers">${items}</div>`.toString();
@@ -233,9 +235,9 @@ export function renderAttachments(attachments?: AttachmentMeta[], message?: Chat
           ${renderAttachment(attachment, message)}
         </div>`).join('')}</div>
       <button type="button" class="image-carousel-arrow image-carousel-arrow--previous" data-carousel-move="-1"
-        aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined">chevron_left</span></button>
+        aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
       <button type="button" class="image-carousel-arrow image-carousel-arrow--next" data-carousel-move="1"
-        aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined">chevron_right</span></button>
+        aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
       <div class="image-carousel-dots" role="group" aria-label="${escapeHtml(t('community.images'))}">
         ${media.map((_, index) => `<button type="button" class="image-carousel-dot${index === 0 ? ' is-active' : ''}"
           data-carousel-index="${index}" aria-label="${escapeHtml(t('community.imagePosition', {
@@ -248,12 +250,16 @@ export function renderAttachments(attachments?: AttachmentMeta[], message?: Chat
 }
 
 function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
-  // FIFO eviction removed the binary: show a placeholder instead of a broken link.
+  // The file was removed while its message stays: say which file, and who removed it.
   if (!a.url) {
+    const reason = t(attachmentRemovalKey(a));
     return html`
-      <div class="attachment-evicted" title="${a.originalName}">
-        <span class="material-symbols-outlined md-18">hide_source</span>
-        <span>${t('chat.attachmentEvicted')}</span>
+      <div class="attachment-evicted" role="note" aria-label="${a.originalName}: ${reason}">
+        <span class="material-symbols-outlined md-24" aria-hidden="true">${a.removedBy === 'admin' ? 'delete' : 'hide_source'}</span>
+        <span class="attachment-evicted-meta" aria-hidden="true">
+          <span class="attachment-evicted-name" title="${a.originalName}">${a.originalName}</span>
+          <span class="attachment-evicted-reason">${reason}</span>
+        </span>
       </div>
     `.toString();
   }
@@ -273,14 +279,14 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
         title="${t('chat.copyImage')}"
         aria-label="${t('chat.copyImage')}"
       >
-        <span class="material-symbols-outlined md-18">content_copy</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">content_copy</span>
       </button>` : ''}
       <button
         type="button"
         class="chat-attachment-action chat-attachment-lightbox-trigger"
         title="${t('chat.openMediaViewer')}"
       >
-        <span class="material-symbols-outlined md-18">open_in_full</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">open_in_full</span>
       </button>
       <button
         type="button"
@@ -289,7 +295,7 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
         data-file-name="${name}"
         title="${t('common.download')}"
       >
-        <span class="material-symbols-outlined md-18">download</span>
+        <span class="material-symbols-outlined md-18" aria-hidden="true">download</span>
       </button>
     </div>
   `;
@@ -359,12 +365,12 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
       data-file-name="${name}"
       title="${t('common.download')} ${name}"
     >
-      <span class="material-symbols-outlined md-24 af-icon">${fileIconName(a.kind, a.mimeType, a.originalName)}</span>
+      <span class="material-symbols-outlined md-24 af-icon" aria-hidden="true">${fileIconName(a.kind, a.mimeType, a.originalName)}</span>
       <span class="af-meta">
         <span class="af-name">${name}</span>
         <span class="af-size">${formatBytes(a.sizeBytes)}</span>
       </span>
-      <span class="material-symbols-outlined md-20 af-dl">download</span>
+      <span class="material-symbols-outlined md-20 af-dl" aria-hidden="true">download</span>
     </button>
   `.toString();
 }

@@ -425,7 +425,7 @@ async function runShortcutTabSmoke(fixture) {
     })),
     registerSoundboardShortcuts: async list => { registered.push(list); return true; },
   };
-  const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) [role="dialog"][aria-labelledby="sb-keybind-title"]');
+  const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [role="dialog"][aria-labelledby="sb-keybind-title"]');
   const confirmation = () => document.querySelector('.modal-backdrop:not([data-ui-closing]):not([inert]) .dialog-card');
   const row = name => root.querySelector(`.sb-shortcut-row[data-soundname="${name}"]`);
   const chord = async ({ logical = false } = {}) => {
@@ -586,7 +586,7 @@ async function setupModalSmoke() {
     }), 'Both limiter disclosures must finish at their expected height');
   };
   const dismiss = async key => {
-    const selector = '.modal-backdrop:not([data-ui-closing]) .dialog-card';
+    const selector = ':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card';
     await until(() => document.querySelector(selector), 'Expected limiter error dialog');
     check(document.querySelector(`${selector} .dialog-message`).textContent === language.t(key), 'Failures use the selected language');
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -1000,7 +1000,7 @@ async function setupModalSmoke() {
         'Native mouse activation does not leave a keyboard focus ring on the settings button');
     },
     async closedByEscape() {
-      await until(() => !document.querySelector('.modal-backdrop:not([data-ui-closing]) .soundboard-modal-card'),
+      await until(() => !document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .soundboard-modal-card'),
         'Native Escape with quick settings collapsed must close the soundboard');
       check(!trigger() || trigger().closest('[data-ui-closing]'), 'Escape closes the soundboard once nothing inside it is open');
     },
@@ -1014,7 +1014,7 @@ async function setupModalSmoke() {
         'Clicking plain text in the soundboard leaves focus on the page with quick settings still open');
     },
     async escapedFromPage() {
-      check(document.querySelector('.modal-backdrop:not([data-ui-closing]) .soundboard-modal-card'),
+      check(document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .soundboard-modal-card'),
         'Escape from the page closes quick settings first and keeps the soundboard open');
       await settleSection(false);
       check(panel().inert && document.activeElement === trigger(), 'Closed quick settings hand focus back to their button');

@@ -1,5 +1,5 @@
 ---
-description: "Chat, voz, vídeo e compartilhamento de tela em servidores que você ou seu grupo hospeda, sem conta central. Baixe grátis para Windows e macOS."
+description: "Chat, voz, vídeo e compartilhamento de tela em servidores que você ou seu grupo hospeda, sem conta central. Baixe grátis para Windows, macOS, Android e iPhone."
 layout: home
 title: Monky
 titleTemplate: Chat, voz e vídeo em servidores seus
@@ -68,7 +68,7 @@ convite oferece o download.
 
 | Quero… | Comece aqui |
 | --- | --- |
-| Baixar o aplicativo | [Download para Windows e macOS](/download) |
+| Baixar o aplicativo | [Download para Windows, macOS, Android e iPhone](/download) |
 | Entender como o Monky funciona antes de criar um servidor | [Perguntas frequentes](/faq) |
 | Entrar com meus amigos | [Identidade e primeiros passos](/primeiros-passos) |
 | Ajustar o microfone ou a câmera | [Configurações do aplicativo](/configuracoes) |

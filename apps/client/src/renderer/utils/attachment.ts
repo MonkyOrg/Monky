@@ -1,34 +1,12 @@
 import { AttachmentKind } from '@monky/shared';
+import { resolveAttachmentUrl } from '@monky/client-core';
 import { networkClient } from '../core/NetworkClient';
 
-/** The only attachment address a server produces: `/attachments/<uuid>.<ext>` (#11). */
-const ATTACHMENT_PATH = /^\/attachments\/[A-Za-z0-9._-]+$/;
-
-/**
- * Resolves an attachment path served by the host (e.g. "/attachments/<file>")
- * against `baseUrl`, mirroring resolveAvatarUrl (#11). Returns an empty string
- * when there is no url (evicted), no connection, or the value is not one of the
- * server's own attachment paths: a hostile server cannot point the chat, the
- * forward or the sticker download at another address, a local file or markup.
- */
-export function resolveAttachmentUrl(url: string | null | undefined, baseUrl: string): string {
-  if (!url || !baseUrl || !ATTACHMENT_PATH.test(url)) return '';
-  return `${baseUrl}${url}`;
-}
+export { formatBytes, resolveAttachmentUrl } from '@monky/client-core';
 
 /** Attachment address on the server on screen; see `resolveAttachmentUrl`. */
 export function getAttachmentUrl(url?: string | null): string {
   return resolveAttachmentUrl(url, networkClient.getHttpBaseUrl());
-}
-
-/** Human-readable file size, e.g. 1536 -> "1.5 KB". */
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  const value = bytes / Math.pow(1024, i);
-  const rounded = value >= 100 || i === 0 ? Math.round(value) : Math.round(value * 10) / 10;
-  return `${rounded} ${units[i]}`;
 }
 
 /** Material Symbols icon name for a non-previewable attachment chip. */

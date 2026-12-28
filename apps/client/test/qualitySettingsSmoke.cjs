@@ -63,10 +63,11 @@ async function runQualitySettingsSmoke() {
   media.getUserMedia = denyMedia;
   media.getDisplayMedia = denyMedia;
   const [{ SettingsModal }, { settingsStore }, { appEvents }, { initTooltips }, language, { videoService },
-    { webRtcManager }, { ScreenSharePickerModal }, { SelectEnhancer }] = await Promise.all([
+    { webRtcManager }, { ScreenSharePickerModal }, { SelectEnhancer }, { COMPACT_VIEWPORT_QUERY }] = await Promise.all([
     import('/views/SettingsModal.ts'), import('/stores/settingsStore.ts'), import('/core/EventBus.ts'),
     import('/core/TooltipService.ts'), import('/i18n/index.ts'), import('/core/VideoService.ts'),
     import('/core/WebRtcManager.ts'), import('/views/ScreenSharePickerModal.ts'), import('/core/SelectEnhancer.ts'),
+    import('/utils/viewport.ts'),
   ]);
   const originalLanguage = language.getLanguage();
   const originalApi = window.api;
@@ -276,6 +277,31 @@ async function runQualitySettingsSmoke() {
       check(settingsStore.screenFormat === 'main' && settingsStore.preferredScreenCodec === 'h264'
         && !encodingRequests.some(command => 'screenFormat' in command),
       'Back in H.264 the format shows again; it never reaches encoder discovery (#890).');
+      const gpuCards = quality.querySelector('#screen-gpu-priority-choice');
+      if (window.api?.platform === 'darwin') {
+        const unavailable = quality.querySelector('#screen-gpu-priority-unavailable');
+        check(gpuCards && [...gpuCards.querySelectorAll('[data-screen-gpu-priority]')].length === 4
+          && [...gpuCards.querySelectorAll('[data-screen-gpu-priority]')].every(card => card.disabled)
+          && unavailable?.textContent === language.t('settings.screenGpuPriorityWindowsOnly'),
+        'macOS shows the capture GPU priority disabled, with why it only works on Windows.');
+        gpuCards.querySelector('[data-screen-gpu-priority="high"]').click();
+        check(settingsStore.screenCaptureGpuPriority === 'default', 'A disabled GPU priority card cannot be chosen.');
+      } else {
+        check(!quality.querySelector('#screen-gpu-priority-unavailable'), 'Windows needs no Windows-only notice.');
+        const gpuCard = value => gpuCards.querySelector(`[data-screen-gpu-priority="${value}"]`);
+        check(['default', 'normal', 'high', 'realtime'].every(value => gpuCard(value)?.classList.contains('input-mode-card'))
+          && gpuCard('default').getAttribute('aria-pressed') === 'true'
+          && gpuCard('realtime').textContent.includes(language.t('settings.screenGpuPriorityRealtime')),
+        'The capture GPU priority offers its four levels as cards, Automatic by default.');
+        gpuCard('high').click();
+        check(settingsStore.screenCaptureGpuPriority === 'high' && gpuCard('high').getAttribute('aria-pressed') === 'true'
+          && gpuCard('default').getAttribute('aria-pressed') === 'false'
+          && JSON.parse(localStorage.getItem('monky_settings')).screenCaptureGpuPriority === 'high'
+          && !encodingRequests.some(command => 'gpuPriority' in command),
+        'A chosen GPU priority is saved and never reaches encoder discovery.');
+        gpuCard('default').click();
+        check(settingsStore.screenCaptureGpuPriority === 'default', 'Automatic can be chosen again.');
+      }
       hardwareAvailable = false;
       screenCodec.value = 'av1';
       screenCodec.dispatchEvent(new Event('change', { bubbles: true }));
@@ -692,7 +718,7 @@ async function runQualitySettingsSmoke() {
           throw new Error('Picker UI must not prepare a source or capture native media.');
         },
         prepareScreenShareWindow: async () => { nativeCommands++; throw new Error('Choosing a method must not prepare its window.'); },
-        getDesktopSources: async () => { enumerations++; return enumerateSources(); },
+        getDesktopSources: async () => { enumerations++; return { sources: await enumerateSources(), failedTypes: [] }; },
         openExternal: async url => { sourceOpens.push(url); return { success: sourceOpenSuccess }; },
       };
       webRtcManager.getNativeScreenCapabilities = async () => capabilities;
@@ -802,22 +828,22 @@ async function runQualitySettingsSmoke() {
           audio: pickerRoot.querySelector('#chk-share-audio').checked, aspect: aspect.checked,
           preset: settingsStore.qualityPreset, profile: settingsStore.customProfile,
         });
-        guideTrigger.focus();
+        await settleMotion(pickerBackdrop, `${locale}/picker before game capture guide`);
+        guideTrigger.focus({ preventScroll: true });
         guideTrigger.click();
         const guide = document.querySelector('#game-capture-guide');
-        const guideBackdrop = guide.closest('.modal-backdrop');
-        await settled(() => guideBackdrop.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running'),
-          `${locale}/game capture guide entrance`);
+        const guideBackdrop = guide.closest('[data-modal-step]');
+        await settleMotion(guideBackdrop, `${locale}/game capture guide entrance`);
         const guideSearch = guide.querySelector('#game-capture-guide-search');
         const guideClose = guide.querySelector('#game-capture-guide-close');
         const guideFirst = guide.querySelector('[data-modal-close]');
         check(guideTrigger.textContent.includes(language.t('screenShare.gameGuideButton')) &&
           guideTrigger.getAttribute('aria-haspopup') === 'dialog' && guideTrigger.getAttribute('aria-expanded') === 'true',
         'The localized guide must open as an explicit informational dialog.');
-        check(pickerBackdrop.inert && document.activeElement === guideSearch &&
-          guide.getAttribute('role') === 'dialog' && guide.getAttribute('aria-modal') === 'true' &&
-          guide.getAttribute('aria-labelledby') === 'game-capture-guide-title',
-        'The second modal must focus its search field and make the parent picker inert.');
+        check(guideBackdrop && !pickerBackdrop.contains(guide) &&
+          document.querySelectorAll('.modal-backdrop:not([data-ui-closing])').length === 1 &&
+          document.activeElement === guideSearch && guide.getAttribute('aria-labelledby') === 'game-capture-guide-title',
+        'The guide opens as a step of the picker, not a second modal, and focuses its search field.');
         check(guide.querySelector('#game-capture-guide-intro').textContent === language.t('screenShare.gameGuideIntro') &&
           guide.querySelectorAll('[data-game-guide-entry]').length === 14 &&
           guide.querySelectorAll('[data-game-guide-group="normal"] [data-game-guide-entry]').length === 5,
@@ -826,9 +852,11 @@ async function runQualitySettingsSmoke() {
           'Game entries are advice, not controls that can select a window or start capture.');
         const guideBounds = guide.getBoundingClientRect();
         const guideBody = guide.querySelector('.game-capture-guide-body');
-        check(guideBounds.left >= 23 && guideBounds.top >= 23 && guideBounds.right <= innerWidth - 23 &&
-          guideBounds.bottom <= innerHeight - 23 && guide.scrollWidth <= guide.clientWidth + 1,
-        `The bilingual guide must fit the viewport: ${JSON.stringify(guideBounds.toJSON())}`);
+        const pickerBounds = pickerBackdrop.querySelector(':scope > .modal-card').getBoundingClientRect();
+        check(guideBounds.left >= pickerBounds.left && guideBounds.top >= pickerBounds.top &&
+          guideBounds.right <= pickerBounds.right + 1 && guideBounds.bottom <= pickerBounds.bottom + 1 &&
+          pickerBounds.top >= 0 && pickerBounds.bottom <= innerHeight + 1 && guide.scrollWidth <= guide.clientWidth + 1,
+        `The bilingual guide must fit inside the picker and the viewport: ${JSON.stringify(guideBounds.toJSON())}`);
         check(guideBody.clientHeight >= 48 && guideBody.scrollHeight > guideBody.clientHeight &&
           [guideSearch, guideClose, guide.querySelector('#game-capture-guide-source')].every(element => {
             const rect = element.getBoundingClientRect();
@@ -906,7 +934,7 @@ async function runQualitySettingsSmoke() {
         check(freshGuide.isConnected && freshGuide.querySelectorAll('[data-game-guide-entry]').length === 14 &&
           sourceOpens.length === externalCallsAfterClose && guideBackdrop.querySelector('#game-capture-guide-results'),
         'Retired guide controls must not search, close or navigate from a replacement modal.');
-        freshGuide.closest('.modal-backdrop').dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        pickerBackdrop.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
         await settled(() => !freshGuide.isConnected, `${locale}/game capture guide backdrop`);
         check(!freshGuide.isConnected && document.activeElement === guideTrigger && !pickerBackdrop.inert,
           'Backdrop dismissal also restores the picker without changing its selection.');
@@ -1021,8 +1049,12 @@ async function runQualitySettingsSmoke() {
         gameMethod.scrollIntoView({ block: 'nearest', behavior: 'instant' });
         await wait();
         const bounds = pickerRoot.getBoundingClientRect();
-        check(bounds.left >= 23 && bounds.top >= 23 && bounds.right <= innerWidth - 23 && bounds.bottom <= innerHeight - 23,
-          'The picker must retain a 24px viewport margin without provisional verification guidance.');
+        const compactPicker = matchMedia(COMPACT_VIEWPORT_QUERY).matches;
+        const pickerMargin = compactPicker ? 0 : 23;
+        check(bounds.left >= pickerMargin && bounds.top >= pickerMargin &&
+          bounds.right <= innerWidth - pickerMargin && bounds.bottom <= innerHeight - pickerMargin &&
+          (!compactPicker || bounds.width === innerWidth),
+          'The picker must retain desktop margins or fill the compact viewport without provisional verification guidance.');
         check(pickerRoot.scrollWidth <= pickerRoot.clientWidth + 1 &&
           [windowMethod, gameMethod, refresh, pickerRoot.querySelector('.share-aspect-option')]
             .every(element => element.scrollWidth <= element.clientWidth + 1),

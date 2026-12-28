@@ -20,10 +20,13 @@ import {
   type ServerSettingsUpdatedPayload,
 } from '@monky/shared';
 import type { ServerRecord, UserRecord } from '../../domain/entities';
+import { activeIdentityBan, identityBanNotice, type IdentityAccessRepository } from '../../domain/identityAccess';
+import type { IdentityBanNotice } from '@monky/shared';
 import { planServerSettingsUpdate, type ServerSettingsPatch, type ServerSettingsProblem } from '../../domain/serverSettings';
 import { CapacityEstimator } from '../../domain/services/CapacityEstimator';
-import { ICategoryRepository, IChannelRepository, IMentionRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
+import { ICategoryRepository, IChannelRepository, IMentionRepository, IServerOwnerClaimRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
 import { AvatarStorageService, publicImageUrl } from '../../infrastructure/security/AvatarStorageService';
+import { hashOwnerClaim, ownerClaimMatches } from '../../infrastructure/security/OwnerClaim';
 import { PasswordService } from '../../infrastructure/security/PasswordService';
 import type { ServerIdentity } from '../../infrastructure/security/ServerIdentity';
 import { Logger } from '../../infrastructure/logger/Logger';
@@ -68,6 +71,7 @@ export function serverSettingsPayload(server: ServerRecord, attachmentStorage: A
 }
 
 export interface AuthResult {
+  ban?: IdentityBanNotice;
   success: boolean;
   errorCode?: ProtocolErrorCode;
   errorMessage?: string;
@@ -78,6 +82,8 @@ export interface AuthResult {
   appearOffline?: boolean;
   /** The user arrived "be right back" (user-brb); applied only when negotiated. */
   brb?: boolean;
+  /** This device turned "Chamar a atenção" off (voice-attention); applied only when negotiated. */
+  voiceAttentionOff?: boolean;
   /** The user arrived with a custom status (custom-status); applied only when negotiated. */
   customStatus?: CustomStatus;
   /** True on the first connection of a member, which registers them on the server. */
@@ -91,6 +97,7 @@ export interface AuthResult {
 }
 
 interface PendingAuthChallenge {
+  guest: boolean;
   publicKey: string;
   clientId: string;
   nickname: string;
@@ -103,7 +110,10 @@ interface PendingAuthChallenge {
   /** The user wants to appear offline to everyone else (#561). */
   appearOffline: boolean;
   brb: boolean;
+  voiceAttentionOff: boolean;
   customStatus?: CustomStatus;
+  /** The secret of an owner link (owner-claim). Never logged. */
+  ownerClaim?: string;
 }
 
 /** The words clients have always received for a refused settings change. */
@@ -134,9 +144,10 @@ export class AuthService {
   private pendingChallenges = new Map<WebSocket, PendingAuthChallenge>();
   private attempts = new WeakMap<WebSocket, symbol>();
   private challengeTimers = new Map<WebSocket, ReturnType<typeof setTimeout>>();
+  private admissions = new Map<string, Promise<void>>();
 
   constructor(
-    private serverRepo: IServerRepository,
+    private serverRepo: IServerRepository & IServerOwnerClaimRepository,
     private userRepo: IUserRepository,
     private channelRepo: IChannelRepository,
     private mentionRepo: IMentionRepository,
@@ -146,7 +157,8 @@ export class AuthService {
     private permissionService: PermissionService,
     private roleService: RoleService,
     private serverIdentity: ServerIdentity,
-    private categoryRepo?: ICategoryRepository
+    private categoryRepo?: ICategoryRepository,
+    readonly identityAccess?: IdentityAccessRepository,
   ) {}
 
   public async createChallenge(
@@ -186,6 +198,10 @@ export class AuthService {
     }
 
     const publicKey = normalizePublicKeyHex(parseResult.data.publicKey);
+    if (parseResult.data.guest && (!this.identityAccess
+      || !payload.protocolOffer?.features.includes('guest-membership'))) {
+      return { success: false, errorCode: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, errorMessage: 'Atualize o Monky para entrar como convidado.' };
+    }
     try {
       this.getNodePublicKey(publicKey);
     } catch {
@@ -227,6 +243,7 @@ export class AuthService {
     const nonce = randomBytes(32).toString('hex');
     const serverKey = bindToServerKey ? this.serverIdentity.publicKey : undefined;
     this.pendingChallenges.set(ws, {
+      guest: parseResult.data.guest === true,
       publicKey,
       clientId: deriveClientIdFromPublicKey(publicKey),
       nickname: parseResult.data.nickname.trim(),
@@ -238,7 +255,9 @@ export class AuthService {
       deviceId: parseResult.data.deviceId || randomBytes(16).toString('hex'),
       appearOffline: parseResult.data.appearOffline === true,
       brb: parseResult.data.brb === true,
+      voiceAttentionOff: parseResult.data.voiceAttentionOff === true,
       customStatus: parseResult.data.customStatus,
+      ownerClaim: parseResult.data.ownerClaim,
     });
     const timer = setTimeout(() => this.clearChallenge(ws), 30_000);
     timer.unref();
@@ -303,6 +322,34 @@ export class AuthService {
     return await this.finishAuthentication(pending);
   }
 
+  /** Hold one identity's admission through binding the socket, not merely through building its snapshot. */
+  public async withIdentityAdmission(ws: WebSocket, operation: () => Promise<void>): Promise<void> {
+    const pending = this.pendingChallenges.get(ws);
+    if (!pending) return operation();
+    const admit = async () => {
+      try {
+        await operation();
+      } finally {
+        try {
+          if (pending.guest) {
+            const user = await this.userRepo.findByPublicKey(pending.publicKey);
+            if (user && !Array.from(this.getActiveOnlineUsers().values()).some(s => s.user.id === user.id)) {
+              this.identityAccess?.retireGuest(user.id);
+            }
+          }
+        } catch (error) {
+          Logger.error('NETWORK', 'Failed to retire an unused guest admission.', error);
+          throw error;
+        }
+      }
+    };
+    const previous = this.admissions.get(pending.publicKey) ?? Promise.resolve();
+    const admission = previous.then(admit, admit);
+    this.admissions.set(pending.publicKey, admission);
+    try { await admission; }
+    finally { if (this.admissions.get(pending.publicKey) === admission) this.admissions.delete(pending.publicKey); }
+  }
+
   public clearChallenge(ws: WebSocket): void {
     this.attempts.delete(ws);
     const timer = this.challengeTimers.get(ws);
@@ -311,7 +358,15 @@ export class AuthService {
     this.pendingChallenges.delete(ws);
   }
 
+  private static ownerClaimRefused(): AuthResult {
+    return { success: false, authFailed: true, errorCode: ProtocolErrorCode.OWNER_CLAIM_INVALID,
+      errorMessage: 'Este link de dono é inválido ou já foi usado.' };
+  }
+
   private async finishAuthentication(pending: PendingAuthChallenge): Promise<AuthResult> {
+    const ban = activeIdentityBan(this.identityAccess, pending.publicKey);
+    if (ban) return { success: false, authFailed: true, errorCode: ProtocolErrorCode.IDENTITY_BANNED,
+      errorMessage: 'Esta identidade está banida deste servidor.', ban: identityBanNotice(ban) };
     const server = await this.serverRepo.getServer();
     if (!server) {
       return {
@@ -347,6 +402,16 @@ export class AuthService {
       }
       userRecord = byClientId;
     }
+    // A temporary identity can never turn into a durable member simply by omitting the flag.
+    if (pending.guest && userRecord && !userRecord.guest) {
+      return { success: false, authFailed: true, errorCode: ProtocolErrorCode.BAD_REQUEST,
+        errorMessage: 'Uma identidade permanente não pode ser convertida em convidado.' };
+    }
+    pending.guest ||= Boolean(userRecord?.guest);
+    if (pending.guest && !server.ownerUserId) {
+      return { success: false, authFailed: true, errorCode: ProtocolErrorCode.GUEST_OWNER_REQUIRED,
+        errorMessage: 'Uma identidade permanente precisa assumir este servidor antes da entrada de convidados.' };
+    }
 
     // A member who once signed in bound to this server's key is refused with the
     // bare nonce: a server relaying this one's challenge to an app that never saw
@@ -361,10 +426,24 @@ export class AuthService {
       };
     }
 
+    // owner-claim: while an owner link is pending, only its secret makes someone
+    // the owner. A claim that does not fit (wrong, used, the server already owned,
+    // a guest) is refused instead of ignored, so its holder learns the link failed
+    // rather than silently joining as an ordinary member.
+    const pendingClaimHash = await this.serverRepo.getOwnerClaimHash();
+    const claimHash = pending.ownerClaim === undefined ? undefined : hashOwnerClaim(pending.ownerClaim);
+    if (pending.ownerClaim !== undefined && (pending.guest || server.ownerUserId || !pendingClaimHash
+      || !ownerClaimMatches(pending.ownerClaim, pendingClaimHash))) {
+      Logger.security(`Invalid owner link refused for nickname: ${pending.nickname}`);
+      return AuthService.ownerClaimRefused();
+    }
+
     // Only a brand-new member consumes a slot — an existing member must never be
     // locked out of their own server once it fills up. A cap of
-    // MAX_USERS_UNLIMITED means the owner opted out of any limit (#403).
-    if (!userRecord && server.maxUsers > LIMITS.MAX_USERS_UNLIMITED) {
+    // MAX_USERS_UNLIMITED means the owner opted out of any limit (#403). Nor
+    // is the owner claiming their server with its owner link.
+    const returningGuest = !!userRecord?.guest && !Array.from(onlineMap.values()).some(s => s.user.id === userRecord?.id);
+    if ((!userRecord || returningGuest) && !claimHash && server.maxUsers > LIMITS.MAX_USERS_UNLIMITED) {
       const memberCount = await this.userRepo.count();
       if (memberCount >= server.maxUsers) {
         return {
@@ -422,11 +501,25 @@ export class AuthService {
       userRecord.publicKey = userRecord.publicKey ?? pending.publicKey;
       userRecord.lastSeenAt = now;
     }
+    if (pending.guest) {
+      if (!this.identityAccess) throw new Error('Guest membership storage is unavailable.');
+      this.identityAccess.registerGuest(userRecord.id);
+      userRecord.guest = true;
+    }
 
     let rolesChanged = await this.roleService.ensureDefaultRolesAssigned(userRecord.id);
     if (pending.serverKey) await this.userRepo.requireServerKey(userRecord.id);
 
-    if (!server.ownerUserId) {
+    if (claimHash) {
+      // One statement checks and clears the claim, so of two sign-ins presenting
+      // it at once (different identities are not serialized) only one wins. The
+      // other stays a registered member but is told the link did not work.
+      if (!await this.serverRepo.consumeOwnerClaim(claimHash, userRecord.id)) return AuthService.ownerClaimRefused();
+      await this.roleService.assignAdminRole(userRecord.id);
+      server.ownerUserId = userRecord.id;
+      rolesChanged = true;
+    } else if (!server.ownerUserId && !pendingClaimHash) {
+      // Servers hosted from the app never set a claim: their first member is the owner.
       await this.serverRepo.updateServer({ ownerUserId: userRecord.id });
       await this.roleService.assignAdminRole(userRecord.id);
       server.ownerUserId = userRecord.id;
@@ -512,6 +605,7 @@ export class AuthService {
       serverDetails,
       appearOffline: pending.appearOffline,
       brb: pending.brb,
+      voiceAttentionOff: pending.voiceAttentionOff,
       customStatus: pending.customStatus,
       newMember,
       rolesChanged,

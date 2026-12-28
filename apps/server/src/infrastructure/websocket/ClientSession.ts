@@ -36,6 +36,8 @@ export interface ClientSession {
   intentionalLogout?: boolean;
   /** True when this connection has "appear offline" active (#561). */
   invisible?: boolean;
+  /** True when this device does not receive "Chamar a atenção" (voice-attention). */
+  voiceAttentionOff?: boolean;
   /** True when this connection is a bot, not a human user (#569). */
   isBot?: boolean;
   botVoiceTransports?: Map<string, { channelId: string; direction: 'send' | 'recv' }>;

@@ -2,11 +2,22 @@ import { z } from 'zod';
 import { ED25519_SPKI_PUBLIC_KEY_DER_HEX_LENGTH, ED25519_SPKI_PUBLIC_KEY_DER_PREFIX_HEX, LIMITS, PROTOCOL_VERSION } from './constants.js';
 import { CHANNEL_PERMISSIONS, EVERYONE_ROLE_ID, LEGACY_CHANNEL_PERMISSIONS, channelPermissionTargetKey } from './permissions.js';
 import { protocolOfferSchema } from './protocolCompatibility.js';
+import { ownerClaimSchema } from './serverAuth.js';
 import type { ServerUpdateSettingsPayload } from './protocol.js';
 import { screenShareIdSchema, nativeScreenRenditionSchema } from './screenSharing.js';
 export { screenShareIdSchema } from './screenSharing.js';
 
 export const messageReferenceSchema = z.string().min(1).max(128);
+export const chatTypingSchema = z.object({
+  channelId: messageReferenceSchema,
+  typing: z.boolean(),
+}).strict();
+export const chatTypingEventSchema = chatTypingSchema.extend({
+  userId: messageReferenceSchema,
+  sessionId: messageReferenceSchema,
+});
+export const CHAT_TYPING_INTERVAL_MS = 2_000;
+export const CHAT_TYPING_TTL_MS = 6_000;
 export const rtcTransportPurposeSchema = z.enum(['call', 'screen']);
 export const sfuCreateWebRtcTransportSchema = z.object({
   channelId: messageReferenceSchema,
@@ -306,6 +317,11 @@ export const nicknameSchema = z
     if (issue) context.addIssue({ code: z.ZodIssueCode.custom, message: NICKNAME_ISSUE_MESSAGES[issue] });
   });
 
+/** Servers predating the configurable limit use 2000; an unconnected composer uses the shared default. */
+export function messageLengthLimitFor(server: { maxMessageLength?: number } | null | undefined): number {
+  return server?.maxMessageLength ?? (server ? 2000 : LIMITS.MAX_MESSAGE_LENGTH);
+}
+
 export function createMessageContentSchema(limit: number = LIMITS.MAX_MESSAGE_LENGTH, allowEmpty = false) {
   return z.string().transform(value => value.trim())
     .refine(value => allowEmpty || value.length > 0, 'Mensagem não pode ser vazia')
@@ -335,6 +351,41 @@ const statusLine = (max: number) => z.string().trim().max(max)
   .refine((value) => !/\p{Cc}/u.test(value), 'Status com caracteres inválidos')
   .transform((value) => value || undefined);
 
+const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
+const REGIONAL_INDICATOR = /\p{Regional_Indicator}/u;
+/** The parts an emoji carries that never start a character: variation selectors, keycap, skin tones and tags. */
+const EMOJI_EXTEND = /[\ufe0e\ufe0f\u20e3\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]/u;
+
+/**
+ * How many characters a person sees in a run of emoji: the grapheme clusters of
+ * UAX #29 for the code points an emoji is made of. It is counted here rather than
+ * with Intl.Segmenter, which Hermes, the phone app's JavaScript engine, lacks.
+ */
+export function emojiGraphemeCount(value: string): number {
+  let clusters = 0;
+  let pictograph = false;
+  let joined = false;
+  let regional = 0;
+  for (const char of value) {
+    const zwj = char === '\u200d';
+    if (clusters > 0 && (zwj || EMOJI_EXTEND.test(char))) {
+      // A pictograph keeps its modifiers; a joiner right after it glues the next pictograph on.
+      joined = zwj && pictograph;
+      if (zwj) pictograph = false;
+      regional = 0;
+      continue;
+    }
+    const isPictograph = EXTENDED_PICTOGRAPHIC.test(char);
+    const isRegional = REGIONAL_INDICATOR.test(char);
+    // Flags are pairs of regional indicators.
+    if (!(isPictograph && joined) && !(isRegional && regional % 2 === 1)) clusters += 1;
+    pictograph = isPictograph;
+    joined = false;
+    regional = isRegional ? regional + 1 : 0;
+  }
+  return clusters;
+}
+
 /**
  * A single emoji grapheme as the picker yields it: pictographs plus their
  * modifiers, joiners, variation selectors and keycap or flag parts. Anything
@@ -344,8 +395,7 @@ const statusEmojiSchema = z.string().max(32)
   .regex(/^(?:\p{Extended_Pictographic}|\p{Emoji_Component}|\p{Emoji_Presentation}|\u200d|\ufe0f|\u20e3)+$/u, 'Emoji inválido')
   // Emoji_Component also covers plain digits, # and *: require an actual pictograph, flag or keycap.
   .refine((value) => /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(value), 'Emoji inválido')
-  .refine((value) => [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(value)].length === 1,
-    'Use apenas um emoji');
+  .refine((value) => emojiGraphemeCount(value) === 1, 'Use apenas um emoji');
 
 export const customStatusSchema = z.object({
   text: statusLine(LIMITS.MAX_CUSTOM_STATUS_TEXT_LENGTH).optional(),
@@ -359,6 +409,7 @@ export const customStatusSchema = z.object({
 }));
 
 export const authConnectSchema = z.object({
+  guest: z.boolean().optional(),
   protocolVersion: z.number().int().positive(),
   protocolOffer: protocolOfferSchema.optional(),
   publicKey: z
@@ -378,11 +429,15 @@ export const authConnectSchema = z.object({
   appearOffline: z.boolean().optional(),
   // "Be right back" status (user-brb); applied only when the feature is negotiated.
   brb: z.boolean().optional(),
+  // This device does not receive "Chamar a atenção" (voice-attention); applied only when negotiated.
+  voiceAttentionOff: z.boolean().optional(),
   // Custom status (custom-status); applied only when negotiated, and never with brb.
   customStatus: customStatusSchema.optional(),
   // Bot token for bot authentication (#569). Mutually exclusive with the
   // challenge-response flow: when present the server skips the nonce handshake.
   botToken: z.string().min(1).max(128).optional(),
+  // The secret of an owner link (owner-claim). Servers that predate it drop the field.
+  ownerClaim: ownerClaimSchema.optional(),
 });
 
 export const authChallengeResponseSchema = z.object({
@@ -610,27 +665,41 @@ export function isValidMessageContent(content: string): boolean {
 
 /**
  * Game presence and lobby invites (#675).
- */
-/**
+ *
  * The icon is checked by shape, not merely by length: base64 of a JPEG always
- * begins with `/9j/` (the FF D8 FF magic), so anything else never reaches an
- * `<img src>`. Deliberately not a data URI — the prefix is added by the client
- * that renders it, the same way the `steam://` URL is rebuilt rather than
- * accepted ready-made.
+ * begins with `/9j/` (the FF D8 FF magic) and of a PNG with `iVBORw0KGgo` (its
+ * eight-byte signature), so anything else never reaches an `<img src>`.
+ * Deliberately not a data URI — the prefix is added by the client that renders
+ * it, from the same magic, rather than accepted ready-made.
  */
-const activityIconSchema = z.string()
-  .max(LIMITS.MAX_ACTIVITY_ICON_LENGTH)
-  .regex(/^\/9j\/[A-Za-z0-9+/]*={0,2}$/, 'Ícone de atividade inválido');
+const BASE64_TAIL = '[A-Za-z0-9+/]*={0,2}$';
+const JPEG_ICON = new RegExp(`^/9j/${BASE64_TAIL}`);
+const PNG_ICON = new RegExp(`^iVBORw0KGgo${BASE64_TAIL}`);
+const activityIconSchema = z.string().max(LIMITS.MAX_ACTIVITY_ICON_LENGTH);
 
-export const userActivitySchema = z.object({
-  source: z.literal('steam'),
-  appId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  name: z.string().min(1).max(LIMITS.MAX_ACTIVITY_NAME_LENGTH),
+const activityBaseShape = {
+  name: z.string().trim().min(1).max(LIMITS.MAX_ACTIVITY_NAME_LENGTH),
   // Stamped by the player's own clock, so the reader clamps the elapsed time
   // instead of trusting it: a skewed clock must not show a negative counter.
   startedAt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
-  iconBase64: activityIconSchema.optional(),
-}).strict();
+};
+
+export const userActivitySchema = z.discriminatedUnion('source', [
+  z.object({
+    source: z.literal('steam'),
+    appId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+    ...activityBaseShape,
+    // Steam's own cache only holds JPEGs, and clients from before
+    // game-activity-detected render nothing else.
+    iconBase64: activityIconSchema.regex(JPEG_ICON, 'Ícone de atividade inválido').optional(),
+  }).strict(),
+  z.object({
+    source: z.literal('detected'),
+    ...activityBaseShape,
+    iconBase64: activityIconSchema
+      .refine(icon => JPEG_ICON.test(icon) || PNG_ICON.test(icon), 'Ícone de atividade inválido').optional(),
+  }).strict(),
+]);
 
 export const userUpdateActivitySchema = z.object({
   activity: userActivitySchema.nullable(),
@@ -653,3 +722,28 @@ export const gameShareResponseSchema = z.object({
   accepted: z.boolean(),
 }).strict();
 
+export const voiceAttentionSendSchema = z.object({
+  targetUserId: messageReferenceSchema,
+}).strict();
+
+export const voiceAttentionPreferenceSchema = z.object({
+  enabled: z.boolean(),
+}).strict();
+
+export const softMuteActionSchema = z.enum(['mute', 'deafen']);
+
+export const adminSoftMuteUserSchema = z.object({
+  targetUserId: messageReferenceSchema,
+  action: softMuteActionSchema,
+}).strict();
+
+export const adminSoftMuteResultSchema = z.object({
+  outcome: z.enum(['applied', 'already']),
+});
+
+export const voiceSoftMutedSchema = z.object({
+  fromUserId: messageReferenceSchema,
+  nickname: z.string(),
+  channelId: messageReferenceSchema,
+  action: softMuteActionSchema,
+});

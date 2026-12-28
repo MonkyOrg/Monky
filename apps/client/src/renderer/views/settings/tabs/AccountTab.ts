@@ -6,8 +6,9 @@ import { settingsStore } from '../../../stores/settingsStore';
 import { connectionStore } from '../../../stores/connectionStore';
 import { getLanguage, setLanguage, SUPPORTED_LANGUAGES, t, SupportedLanguage } from '../../../i18n';
 import { pickAndCropImage } from '../../ImageCropModal';
-import { showIdentityExportDialog, showIdentityImportDialog } from '../../IdentityDialogs';
-import { showBackupExportDialog, showBackupImportDialog } from '../../BackupDialogs';
+import { showIdentityExportDialog, showIdentityRestoreDialog } from '../../IdentityDialogs';
+import { html } from '../../../utils/html';
+import { renderSettingsCard, renderSettingsSection } from '../settingsLayout';
 import { showAlert } from '../../Dialog';
 import { attachInputEmojiPicker } from '../../../utils/inputEmojiPicker';
 import { nicknameError } from '../../../utils/nickname';
@@ -21,6 +22,8 @@ import { setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import { customStatusLabel } from '../../../utils/presenceTag';
 import type { TranslationKey } from '../../../i18n';
 import { lockedBlock } from '../../../utils/desktopOnly';
+import { mountOwnIdentitySessions, renderOwnIdentitySessions } from '../../OwnIdentitySessions';
+import { GameLibrarySettings } from '../GameLibrarySettings';
 
 const PRESENCE_OPTIONS: ReadonlyArray<{ status: PresenceStatus; icon: string; label: TranslationKey; description: TranslationKey }> = [
   { status: 'online', icon: 'circle', label: 'main.statusOnline', description: 'settings.presenceOnlineDesc' },
@@ -31,6 +34,9 @@ const PRESENCE_OPTIONS: ReadonlyArray<{ status: PresenceStatus; icon: string; la
 export class AccountTab {
   private detachEmojiPicker: (() => void) | null = null;
   private detachPresenceSync: (() => void) | null = null;
+  private detachIdentitySessions: (() => void) | null = null;
+  /** Games added by hand (#675); detection only runs on Windows. */
+  private gameLibrary: GameLibrarySettings | null = null;
   /**
    * The custom status editor opens inline, under the status cards. Opening it
    * as a second modal replaced the Settings card with a smaller one, which
@@ -54,6 +60,45 @@ export class AccountTab {
         aria-expanded="false" aria-controls="settings-custom-status-editor">
         <span class="material-symbols-outlined md-18" aria-hidden="true">edit</span></button>
     </div>`;
+  }
+
+  private renderGameLibrary(): string {
+    this.gameLibrary?.destroy();
+    this.gameLibrary = new GameLibrarySettings();
+    return this.gameLibrary.renderHtml().toString();
+  }
+
+  /** The account and the one file that carries it: exporting it, and restoring this same account from it. */
+  private renderIdentitySection(): string {
+    const ready = connectionStore.hasIdentity && !connectionStore.guest;
+    return renderSettingsSection({
+      id: 'identity',
+      label: t('identity.sectionTitle'),
+      icon: 'manage_accounts',
+      description: connectionStore.guest ? t('identity.guestHint') : ready ? t('identity.sectionReady') : t('identity.sectionMissing'),
+      content: html`
+        ${renderSettingsCard({
+          icon: 'fingerprint',
+          title: t('identity.clientIdLabel'),
+          description: html`<span class="identity-key-text">${connectionStore.clientId || '—'}</span>
+            <span class="identity-key-label">${t('identity.publicKeyLabel')}</span>
+            <span class="identity-key-text">${connectionStore.publicKey || '—'}</span>`,
+        })}
+        ${renderSettingsCard({
+          icon: 'download',
+          title: t('identity.exportTitle'),
+          description: t('identity.exportCardHint'),
+          control: html`<button type="button" id="btn-export-identity" class="btn btn-secondary"${ready ? null : html` disabled`}>
+            <span class="material-symbols-outlined md-16" aria-hidden="true">download</span>${t('identity.exportAction')}</button>`,
+        })}
+        ${renderSettingsCard({
+          icon: 'settings_backup_restore',
+          title: t('identity.restoreTitle'),
+          description: t('identity.restoreCardHint'),
+          control: html`<button type="button" id="btn-restore-identity" class="btn btn-secondary">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">settings_backup_restore</span>${t('identity.restoreAction')}</button>`,
+        })}`,
+    }).toString();
   }
 
   private openCustomEditor(container: HTMLElement): void {
@@ -116,17 +161,17 @@ export class AccountTab {
         <button type="button" id="settings-avatar-wrapper" class="settings-avatar-wrapper" title="${t('settings.avatarTitle')}">
           <img id="settings-avatar-preview" class="settings-avatar-img" src="${connectionStore.savedAvatarBase64 ? getAvatarUrl(connectionStore.savedAvatarBase64) : getAvatarUrl(serverStore.currentUser?.avatarUrl)}" alt="Avatar" data-fallback="avatar">
           <div class="settings-avatar-overlay">
-            <span class="material-symbols-outlined md-20">photo_camera</span>
+            <span class="material-symbols-outlined md-20" aria-hidden="true">photo_camera</span>
           </div>
         </button>
         <div style="flex: 1;">
           <div class="form-group" style="margin-bottom: 0;">
-            <label>${t('connection.nicknameLabel')}</label>
+            <label for="settings-nickname-input">${t('connection.nicknameLabel')}</label>
             <div style="display: flex; gap: 8px; margin-top: 6px;">
               <div class="input-with-emoji-container" style="flex: 1;">
                 <input id="settings-nickname-input" type="text" value="${escapeHtml(connectionStore.savedNickname || serverStore.currentUser?.nickname || '')}" style="width: 100%; padding-right: 36px;" maxlength="32">
                 <button type="button" id="btn-emoji-nickname" class="btn-input-emoji" title="${t('chat.emojiPickerTitle')}">
-                  <span class="material-symbols-outlined md-18">mood</span>
+                  <span class="material-symbols-outlined md-18" aria-hidden="true">mood</span>
                 </button>
               </div>
               <button id="btn-save-nickname" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">${t('common.save')}</button>
@@ -138,7 +183,7 @@ export class AccountTab {
       <!-- Status: online, "Volto já" or invisible (#561, user-brb) -->
       <div data-settings-section="visibility" data-settings-label="${escapeHtml(t('settings.appearOfflineSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label id="settings-presence-label" style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">radio_button_checked</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">radio_button_checked</span>
           ${t('settings.appearOfflineSection')}
         </label>
         <div class="input-mode-cards presence-cards" role="group" aria-labelledby="settings-presence-label">
@@ -156,7 +201,7 @@ export class AccountTab {
       <!-- Game activity (#675); detecting games needs the desktop (#858) -->
       ${lockedBlock('gamePresence', 'gamePresence', `<div data-settings-section="game-activity" data-settings-label="${escapeHtml(t('settings.gameActivitySection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">sports_esports</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">sports_esports</span>
           ${t('settings.gameActivitySection')}
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
@@ -173,12 +218,13 @@ export class AccountTab {
             <div id="game-share-suggestion-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.gameShareSuggestionHint')}</div>
           </div>
           ${renderSwitch({ id: 'toggle-game-share-suggestion', labelledBy: 'game-share-suggestion-label', describedBy: 'game-share-suggestion-hint', checked: settingsStore.suggestGameShare })}
-        </div>` : ''}
+        </div>
+        ${this.renderGameLibrary()}` : ''}
       </div>`)}
 
       <div data-settings-section="connections" data-settings-label="${escapeHtml(t('settings.connectionsSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">hub</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">hub</span>
           ${t('settings.connectionsSection')}
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
@@ -193,7 +239,7 @@ export class AccountTab {
       ${dmStore.available ? `
       <div data-settings-section="direct-messages" data-settings-label="${escapeHtml(t('settings.dmSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;" for="select-dm-max-file">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">forum</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">forum</span>
           ${t('settings.dmSection')}
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
@@ -213,7 +259,7 @@ export class AccountTab {
       <!-- Language (#16) -->
       <div data-settings-section="language" data-settings-label="${escapeHtml(t('settings.languageSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;" for="select-language">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">language</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">language</span>
           ${t('settings.languageSection')}
         </label>
         <select id="select-language">
@@ -227,58 +273,8 @@ export class AccountTab {
         </small>
       </div>
 
-      <div data-settings-section="identity" data-settings-label="${escapeHtml(t('identity.sectionTitle'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">manage_accounts</span>
-          ${t('identity.sectionTitle')}
-        </label>
-        <div style="padding: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-bottom: 10px;">
-            ${connectionStore.hasIdentity ? t('identity.sectionReady') : t('identity.sectionMissing')}
-          </div>
-          <div style="display: grid; gap: 6px; margin-bottom: 12px;">
-            <div style="font-size: 11px; color: var(--text-muted);">
-              ${t('identity.clientIdLabel')}
-              <div style="font-family: var(--font-mono); color: var(--text-primary); word-break: break-all;">${escapeHtml(connectionStore.clientId || '—')}</div>
-            </div>
-            <div style="font-size: 11px; color: var(--text-muted);">
-              ${t('identity.publicKeyLabel')}
-              <div style="font-family: var(--font-mono); color: var(--text-primary); word-break: break-all;">${escapeHtml(connectionStore.publicKey || '—')}</div>
-            </div>
-          </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" id="btn-export-identity" class="btn btn-secondary" ${connectionStore.hasIdentity ? '' : 'disabled'}>
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">qr_code_2</span>
-              ${t('identity.exportAction')}
-            </button>
-            <button type="button" id="btn-import-identity-settings" class="btn btn-secondary">
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">qr_code_scanner</span>
-              ${t('identity.importAction')}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div data-settings-section="backup" data-settings-label="${escapeHtml(t('backup.sectionTitle'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">backup</span>
-          ${t('backup.sectionTitle')}
-        </label>
-        <div style="padding: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="font-size: 12px; color: var(--text-secondary); line-height: 1.45; margin-bottom: 10px;">
-            ${t('backup.sectionIntro')}
-          </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" id="btn-export-backup" class="btn btn-secondary">
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">download</span>
-              ${t('backup.exportAction')}
-            </button>
-            <button type="button" id="btn-import-backup" class="btn btn-secondary">
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;">upload</span>
-              ${t('backup.importAction')}
-            </button>
-          </div>
-        </div>
-      </div>
+      ${this.renderIdentitySection()}
+      ${renderOwnIdentitySessions()}
     `;
   }
 
@@ -299,7 +295,10 @@ export class AccountTab {
     const selectLanguage = container.querySelector<HTMLSelectElement>('#select-language');
     const avatarWrapper = container.querySelector<HTMLElement>('#settings-avatar-wrapper');
     const btnExportIdentity = container.querySelector<HTMLButtonElement>('#btn-export-identity');
-    const btnImportIdentity = container.querySelector<HTMLButtonElement>('#btn-import-identity-settings');
+    const btnRestoreIdentity = container.querySelector<HTMLButtonElement>('#btn-restore-identity');
+    this.detachIdentitySessions?.();
+    this.detachIdentitySessions = mountOwnIdentitySessions(container);
+    this.gameLibrary?.mount(container);
 
     const btnEmojiNickname = container.querySelector<HTMLElement>('#btn-emoji-nickname');
     if (btnEmojiNickname && inputNickname) {
@@ -399,42 +398,20 @@ export class AccountTab {
     });
 
     btnExportIdentity?.addEventListener('click', async () => {
-      await showIdentityExportDialog(connectionStore.clientId || '');
+      await showIdentityExportDialog();
     });
 
-    btnImportIdentity?.addEventListener('click', async () => {
-      const imported = await showIdentityImportDialog();
-      if (imported) {
-        connectionStore.clientId = imported.clientId;
-        connectionStore.publicKey = imported.publicKey;
-        connectionStore.hasIdentity = true;
-        // Connections already open stay signed in as before; when they reconnect, they sign in as this identity.
-        for (const session of sessionManager.getAll()) session.client.adoptIdentity(imported);
-        // The imported identity brings its own friends and conversations.
-        void dmStore.reload();
-        const restored = imported.restoredScopes ?? [];
-        const message = imported.extrasFailed
-          ? `${t('identity.importSuccess')} ${t('backup.extrasRestoreFailed')}`
-          : restored.length > 0
-            ? `${t('identity.importSuccess')} ${t('backup.extrasRestored')}`
-            : t('identity.importSuccess');
-        // The settings reopen only after the notice is read: reopening first would put it behind them.
-        await showAlert({ title: t('identity.importTitle'), message });
-        callbacks.onReloadModal();
-      }
-    });
-
-    container.querySelector<HTMLButtonElement>('#btn-export-backup')?.addEventListener('click', async (event) => {
-      await showBackupExportDialog(event.currentTarget as HTMLElement);
-    });
-
-    container.querySelector<HTMLButtonElement>('#btn-import-backup')?.addEventListener('click', async (event) => {
-      const applied = await showBackupImportDialog(event.currentTarget as HTMLElement);
-      if (applied && applied.length > 0) callbacks.onReloadModal();
+    btnRestoreIdentity?.addEventListener('click', async () => {
+      // The settings reopen with what was restored: saved servers, profile and preferences.
+      if (await showIdentityRestoreDialog()) callbacks.onReloadModal();
     });
   }
 
   public cleanup(): void {
+    this.detachIdentitySessions?.();
+    this.detachIdentitySessions = null;
+    this.gameLibrary?.destroy();
+    this.gameLibrary = null;
     this.customEditor?.destroy();
     this.customEditor = null;
     this.detachEmojiPicker?.();

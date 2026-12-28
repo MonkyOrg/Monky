@@ -304,7 +304,12 @@ test('source specializations preserve pinned vendors and bind before stock Game 
       assert.match(bound, /out int hwnd, out int process_id, out int process_creation/u);
       assert.match(bound, /ms_fill_window_list\(p, INCLUDE_MINIMIZED, NULL\);/u);
       assert.doesNotMatch(bound, /EXCLUDE_MINIMIZED/u);
-    } else assert.match(bound, /monky_monitor_matches\(capture->handle, capture->monitor_id, capture->method\)/u);
+    } else {
+      assert.match(bound, /monky_monitor_matches\(capture->handle, capture->monitor_id, capture->method\)/u);
+      // A connected but disabled monitor listed first must not replace the output's active one in OBS either.
+      assert.doesNotMatch(bound, /EnumDisplayDevicesA/u);
+      assert.equal(bound.match(/monky_monitor_interface\(mi\.szDevice, device\.DeviceID/gu).length, 2);
+    }
     assert.throws(() => specialize(original.replace(name === 'game-capture'
       ? 'return open_process_proc(desired_access, inherit_handle, process_id);'
       : name === 'window-capture' ? '\t\twc->window = (wc->method == METHOD_WGC) ? ms_find_window_top_level('
@@ -345,4 +350,11 @@ test('both Windows helpers resolve monitors through the shared identity and neve
     assert.doesNotMatch(read(`${helper}/host.cpp`), /EnumDisplayDevicesW|EDD_GET_DEVICE_INTERFACE_NAME/u, helper);
   }
   assert.doesNotMatch(read('thumbnail/host.cpp'), /VerifyUnique/u);
+  // Every reader of a monitor interface picks the output's active monitor with the same rule.
+  const addon = fs.readFileSync(path.join(__dirname, '..', '..', 'screen-audio', 'src', 'win', 'window_enum.cpp'), 'utf8');
+  for (const [name, source] of [['screen-audio', addon], ['monitorIdentity', read('win/monitorIdentity.h')],
+    ['sourceBinding', read('capture/sourceBinding.c')]]) {
+    assert.match(source, /activeMonitor\.h"/u, name);
+    assert.doesNotMatch(source, /EnumDisplayDevices[AW]?\([^)]*, 0, /u, name);
+  }
 });

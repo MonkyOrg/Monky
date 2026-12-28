@@ -1,4 +1,5 @@
-import { customStatusSchema, LIMITS, type CustomStatus } from '@monky/shared';
+import { LIMITS, type CustomStatus } from '@monky/shared';
+import { publishableCustomStatus } from '@monky/client-core';
 import { t } from '../i18n';
 import { sessionManager } from '../core/SessionManager';
 import { settingsStore } from '../stores/settingsStore';
@@ -7,12 +8,10 @@ import { connectionStore } from '../stores/connectionStore';
 import { escapeHtml } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
 import { customStatusDotStyle, renderPresenceTag } from '../utils/presenceTag';
-import { COLOR_PRESETS } from '../utils/colors';
+import { COLOR_PRESETS, DEFAULT_CUSTOM_STATUS_COLOR } from '../utils/colors';
 import { ColorPicker } from './ColorPicker';
 import { EmojiPicker } from './EmojiPicker';
 import { showErrorToast } from './CopyToast';
-
-const DEFAULT_COLOR = '#5865f2';
 
 export type CustomStatusEditorResult = 'saved' | 'removed' | 'cancelled';
 
@@ -31,7 +30,7 @@ interface CustomStatusEditorOptions {
  */
 export class CustomStatusEditor {
   private root: HTMLElement | null = null;
-  private draft: CustomStatus = { color: DEFAULT_COLOR, showEmoji: true, showTag: true };
+  private draft: CustomStatus = { color: DEFAULT_CUSTOM_STATUS_COLOR, showEmoji: true, showTag: true };
   private readonly colorPicker: ColorPicker;
   private emojiPicker: EmojiPicker | null = null;
   private controller: AbortController | null = null;
@@ -42,7 +41,7 @@ export class CustomStatusEditor {
 
   public renderHtml(): string {
     const saved = settingsStore.customStatus;
-    this.draft = saved ? { ...saved } : { color: DEFAULT_COLOR, showEmoji: true, showTag: true };
+    this.draft = saved ? { ...saved } : { color: DEFAULT_CUSTOM_STATUS_COLOR, showEmoji: true, showTag: true };
     const id = this.options.idPrefix;
     return `<form class="custom-status-form" novalidate>
         <div class="custom-status-preview" aria-live="polite" data-custom-status-preview></div>
@@ -161,9 +160,7 @@ export class CustomStatusEditor {
 
   /** The draft as it would be published, or null while it has nothing to show. */
   private parsed(): CustomStatus | null {
-    const result = customStatusSchema.safeParse(this.draft);
-    if (!result.success) return null;
-    return result.data.text || result.data.emoji || result.data.tag ? result.data : null;
+    return publishableCustomStatus(this.draft);
   }
 
   private save(): void {

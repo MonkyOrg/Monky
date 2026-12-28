@@ -66,6 +66,10 @@ export class StageTelemetryMonitor {
   }
 
   applyOverlays(): void {
+    // Every card's switch in its options follows the setting, wherever it was changed.
+    this.root.querySelectorAll<HTMLInputElement>('.stage-telemetry-toggle').forEach(toggle => {
+      toggle.checked = settingsStore.screenShareTelemetryEnabled;
+    });
     this.root.querySelectorAll<HTMLButtonElement>('.stage-diagnostics-btn').forEach(button => {
       button.hidden = !settingsStore.screenShareTelemetryEnabled;
       const snapshot = this.snapshots.get(button.dataset.diagnosticsKey ?? '');

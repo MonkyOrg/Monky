@@ -1,9 +1,10 @@
 import {
-  DmKeyring, DmService, dmResult, installDmCrypto, sha256Hex, type DmExportData,
+  DmKeyring, DmService, MemoryDmFileStore, dmResult, installDmCrypto, localDmApi, sha256Hex, type DmExportData,
 } from '@monky/dm';
+import { nobleDmCrypto } from '@monky/dm/noble';
 import type { DmApi, DmEvent, DmExportMode, DmResult } from '@monky/shared';
 import { saveBlob } from './webFiles';
-import { webDmCrypto } from './webDmCrypto';
+import { webDownloads } from './webDownloads';
 import { WebDmStore } from './webDmStore';
 import { webIdentitySecret } from './webIdentity';
 import { deleteRecordsWithPrefix } from './webStorage';
@@ -14,13 +15,13 @@ import { deleteRecordsWithPrefix } from './webStorage';
  * IndexedDB. This module plays the part of the desktop's `dmIpc.ts`: one
  * store per identity, opened on first use, answering every call as data.
  */
-installDmCrypto(webDmCrypto);
+installDmCrypto(nobleDmCrypto);
 
 const STORE_PREFIX = 'dm/';
 
 interface OpenService {
   service: DmService;
-  store: WebDmStore;
+  store: WebDmStore | MemoryDmFileStore;
 }
 
 let opening: Promise<OpenService | null> | null = null;
@@ -32,7 +33,7 @@ function currentService(): Promise<OpenService | null> {
     const secret = await webIdentitySecret();
     if (!secret) return null;
     const keyring = new DmKeyring(secret.publicKey, secret.privateKeyDerBase64);
-    const store = await WebDmStore.open(`${STORE_PREFIX}${sha256Hex(keyring.identityPublicKey).slice(0, 16)}/`);
+    const store = secret.guest ? new MemoryDmFileStore() : await WebDmStore.open(`${STORE_PREFIX}${sha256Hex(keyring.identityPublicKey).slice(0, 16)}/`);
     const service = new DmService({
       keyring,
       store,
@@ -91,43 +92,14 @@ export async function importWebDirectMessages(data: unknown): Promise<void> {
   }
 }
 
-export const webDirectMessages: DmApi = {
-  snapshot: () => withDm(dm => dm.snapshot()),
-  conversation: (peer, before, limit) => withDm(dm => dm.getConversation(peer, before ?? null, limit)),
-  openConversation: (peer) => withDm(dm => dm.openConversation(peer)),
-  closeConversation: (peer) => withDm(dm => dm.closeConversation(peer)),
-  sendFriendRequest: (peer, nickname) => withDm(dm => dm.sendFriendRequest(peer, nickname)),
-  acceptFriend: (peer) => withDm(dm => dm.acceptFriend(peer)),
-  declineFriend: (peer) => withDm(dm => dm.declineFriend(peer)),
-  cancelFriendRequest: (peer) => withDm(dm => dm.cancelFriendRequest(peer)),
-  removeFriend: (peer) => withDm(dm => dm.removeFriend(peer)),
-  block: (peer, nickname) => withDm(dm => dm.block(peer, nickname)),
-  unblock: (peer) => withDm(dm => dm.unblock(peer)),
-  sendMessage: (input) => withDm(dm => dm.sendMessage(input)),
-  editMessage: (peer, id, content) => withDm(dm => dm.editMessage(peer, id, content)),
-  resendMessage: (peer, id) => withDm(dm => dm.resendMessage(peer, id)),
-  deleteMessage: (peer, id) => withDm(dm => dm.deleteMessage(peer, id)),
-  react: (peer, id, emoji, add) => withDm(dm => dm.react(peer, id, emoji, add)),
-  markRead: (peer) => withDm(dm => dm.markRead(peer)),
-  typing: (peer) => withDm(dm => dm.typing(peer)),
-  ingest: (item) => withDm(dm => dm.ingest(item)),
-  outgoing: (peers, force) => withDm(dm => dm.outgoing(peers, force === true)),
-  hello: (toFriends, announce) => withDm(dm => dm.hello(toFriends, announce !== false)),
-  helloTo: (peer) => withDm(dm => dm.helloTo(peer)),
-  pendingPeers: () => withDm(dm => dm.pendingPeers()),
-  observePeer: (peer) => withDm(dm => dm.observePeer(peer)),
-  setSelfNickname: (nickname) => withDm(dm => dm.setSelfNickname(nickname)),
-  setSelfProfile: (input) => withDm(dm => dm.setSelfProfile(input)),
-  updateSettings: (settings) => withDm(dm => dm.updateSettings(settings)),
-  readAttachment: (peer, id, fileId) => withDm(dm => dm.readAttachment(peer, id, fileId)),
-  saveAttachment: (peer, id, fileId) => withDm(dm => {
-    const file = dm.readAttachment(peer, id, fileId);
+export const webDirectMessages: DmApi = localDmApi({
+  withDm,
+  saveFile: (file) => {
     saveBlob(new Blob([new Uint8Array(file.data)], { type: file.mime || 'application/octet-stream' }), file.name || 'arquivo');
-    return true;
-  }),
-  retryAttachment: (peer, id, fileId) => withDm(dm => dm.retryAttachment(peer, id, fileId)),
+    webDownloads.record(file.name || 'arquivo', file.data.byteLength);
+  },
   onEvent(callback) {
     listeners.add(callback);
     return () => listeners.delete(callback);
   },
-};
+});

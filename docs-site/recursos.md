@@ -6,7 +6,9 @@ description: "Chat, voz, vídeo, compartilhamento de tela, soundboard, servidore
 
 Monky é um aplicativo de comunicação com servidores que você pode hospedar.
 Os guias de uso e as capturas deste site descrevem o cliente desktop para
-Windows e macOS; não é preciso programar ou instalar um bot para conversar.
+Windows e macOS. O app para Android e iPhone segue o layout da versão web no
+celular, e o que depende do computador aparece nele desativado, com o motivo.
+Não é preciso programar ou instalar um bot para conversar.
 
 ## Conversas e mídia
 
@@ -19,8 +21,11 @@ Windows e macOS; não é preciso programar ou instalar um bot para conversar.
 - **Vídeo:** câmera, efeitos de fundo e compartilhamento de tela/janela;
   imagem e som do compartilhamento só são recebidos quando você escolhe
   assistir. O áudio disponível depende da plataforma e da fonte.
-- **Jogos:** no Windows, mostre o jogo aberto na Steam e transmita só a janela
+- **Jogos:** no Windows, mostre o jogo aberto, da Steam, de outras lojas ou
+  adicionado por você, e transmita só a janela
   dele com um clique; quem está na chamada pode pedir para ver a partida.
+- **Chamar a atenção:** toque um som no Monky de quem está mutado na sua
+  chamada, mesmo com o áudio dela desligado.
 - **Soundboard:** biblioteca local, favoritos, busca, atalhos e permissões
   controladas pelo servidor.
 
@@ -38,6 +43,13 @@ servidores salvos e favoritos.
 Quem administra pode criar canais públicos/privados, configurar cargos,
 moderar membros, controlar recursos e consultar métricas e logs protegidos.
 O limite de membros considera cadastros, não apenas pessoas online.
+
+Nas listas, detalhes e prévias de eventos, links HTTP/HTTPS na localização
+abrem no navegador; locais presenciais continuam como texto. Ao ativar
+**Mostrar eventos encerrados**, clientes e servidores atualizados carregam
+o histórico em páginas de 20 conforme você rola, com skeletons durante a
+busca e **Carregar mais** disponível pelo teclado. Servidores antigos mantêm
+a lista anterior, limitada a 200 eventos.
 
 Comece por [Criar pelo aplicativo](/criar-seu-servidor). Para operação contínua,
 use o [CLI](/cli) e o [guia de VPS](/hospedar-em-vps).

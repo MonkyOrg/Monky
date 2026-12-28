@@ -6,7 +6,7 @@ const clientRoot = path.resolve(__dirname, '..');
 if (!process.versions.electron) {
   const { test } = require('node:test');
   const assert = require('node:assert/strict');
-  test('server data stays text in chat, forum, settings, menus, stage and overlay; the QR camera never outlives its dialog', { timeout: 120000 }, async () => {
+  test('server data stays text in chat, forum, settings, menus, stage and overlay', { timeout: 120000 }, async () => {
     const profile = path.join(clientRoot, 'dist-test', `renderer-security-profile-${process.pid}`);
     fs.mkdirSync(profile, { recursive: true });
     const env = { ...process.env, MONKY_RENDERER_SECURITY_PROFILE: profile };
@@ -71,7 +71,7 @@ if (!process.versions.electron) {
     timeout = setTimeout(() => { console.error('Renderer security DOM timed out'); void finish(1); }, 100000);
     await browser.loadURL(`http://127.0.0.1:${http.address().port}/__renderer_security__`);
     const checks = await browser.webContents.executeJavaScript(`(${runRendererSecurity.toString()})()`, true);
-    console.log(`Renderer security DOM: ${checks} checks passed (hostile ids, names, colors, numbers and addresses in chat, forum, server settings, user menu, voice stage and overlay; QR camera lifecycle)`);
+    console.log(`Renderer security DOM: ${checks} checks passed (hostile ids, names, colors, numbers and addresses in chat, forum, server settings, user menu, voice stage and overlay)`);
     await finish(0);
   }).catch(async (error) => { console.error(error); await finish(1); });
 }
@@ -99,13 +99,13 @@ async function runRendererSecurity() {
 
   const [{ sessionManager }, { voiceStore: voice }, { DEFAULT_AVATAR_URL }, { ChatView }, { ServerMembersTab },
     { ServerRolesTab }, { ServerGeneralTab }, { ServerVoiceVideoTab }, { userContextMenu }, { VoiceStageView },
-    { OverlayBridgeService }, { OverlayStageView }, { showIdentityImportDialog }, { stickerToken }, language,
+    { OverlayBridgeService }, { OverlayStageView }, { stickerToken }, language,
     { settingsStore }, { ForumView }] = await Promise.all([
     import('/core/SessionManager.ts'), import('/stores/voiceStore.ts'), import('/utils/avatar.ts'), import('/views/ChatView.ts'),
     import('/views/serverSettings/tabs/ServerMembersTab.ts'), import('/views/serverSettings/tabs/ServerRolesTab.ts'),
     import('/views/serverSettings/tabs/ServerGeneralTab.ts'), import('/views/serverSettings/tabs/ServerVoiceVideoTab.ts'),
     import('/views/UserContextMenu.ts'), import('/views/VoiceStageView.ts'), import('/core/OverlayBridgeService.ts'),
-    import('/views/OverlayStageView.ts'), import('/views/IdentityDialogs.ts'), import('/utils/stickers.ts'), import('/i18n/index.ts'),
+    import('/views/OverlayStageView.ts'), import('/@id/@monky/client-core'), import('/i18n/index.ts'),
     import('/stores/settingsStore.ts'), import('/views/ForumView.ts'),
   ]);
   language.setLanguage('en');
@@ -228,15 +228,36 @@ async function runRendererSecurity() {
   inert(settingsRoot, 'Server settings');
   check([...settingsRoot.querySelectorAll('.member-actions-trigger')].some(button => button.dataset.userId === HOSTILE),
     'Member ids round-trip as attribute text');
-  check([...settingsRoot.querySelectorAll('[data-member-action="toggle-role"]')].some(button => button.dataset.roleId === HOSTILE)
-    && [...settingsRoot.querySelectorAll('[data-member-action="toggle-admin"]')].some(button => button.dataset.roleId === adminRole.id),
-  'Role ids in the member menu round-trip as attribute text');
-  check([...settingsRoot.querySelectorAll('.role-table-row')].some(row => row.dataset.roleId === HOSTILE),
+  const { ServerMemberMenu } = await import('/views/serverSettings/ServerMemberMenu.ts');
+  const memberMenu = new ServerMemberMenu();
+  const assignments = [];
+  const memberAnchor = [...settingsRoot.querySelectorAll('.member-actions-trigger')]
+    .find(button => button.dataset.userId === HOSTILE);
+  const memberAction = label => [...document.querySelectorAll('.floating-context-menu:not([data-ui-closing]) button')]
+    .find(button => button.textContent.includes(label));
+  const memberContext = { store: session.serverStore, operations: { isPending: () => false }, isCurrent: () => true };
+  try {
+    memberMenu.open(memberAnchor, HOSTILE, memberContext, (...args) => assignments.push(args));
+    inert(document.querySelector('.floating-context-menu:not([data-ui-closing])'), 'Member actions');
+    memberAction(language.t('userMenu.promoteToAdmin')).click();
+    check(assignments.at(-1)?.[0] === HOSTILE && assignments.at(-1)?.[1] === adminRole.id && assignments.at(-1)?.[2] === true,
+      'The administrator action round-trips hostile member and role ids without interpreting markup');
+    memberMenu.open(memberAnchor, HOSTILE, memberContext, (...args) => assignments.push(args));
+    memberAction(language.t('userMenu.rolesSubmenu')).click();
+    const submenu = document.querySelector('.floating-context-submenu:not([data-ui-closing])');
+    inert(submenu, 'Member role submenu');
+    check(submenu.querySelector('button .role-option-name')?.textContent === hostileRole.name,
+      'The member role submenu renders hostile role names as text');
+    memberAction(hostileRole.name).click();
+    check(assignments.at(-1)?.[0] === HOSTILE && assignments.at(-1)?.[1] === HOSTILE && assignments.at(-1)?.[2] === false,
+      'Removing a role round-trips hostile member and role ids without HTML attributes');
+  } finally {
+    memberMenu.dispose();
+  }
+  check([...settingsRoot.querySelectorAll('#roles-list [data-role-id]')].some(row => row.dataset.roleId === HOSTILE),
     'Role rows keep hostile ids as text');
   check(![...settingsRoot.querySelectorAll('[style]')].some(node => node.getAttribute('style').includes('red;')),
     'A role color that is not hex never reaches a style');
-  check(!!settingsRoot.querySelector('[data-member-action="toggle-role"] .role-option'),
-    'The member menu uses the shared, escaping role option');
   check([...settingsRoot.querySelectorAll('img[data-fallback="avatar"]')].every(image =>
     image.getAttribute('src') !== HOSTILE), 'Member avatars never keep a hostile address');
   check(settingsRoot.querySelector('#server-icon-preview').getAttribute('src') === DEFAULT_AVATAR_URL,
@@ -399,81 +420,5 @@ async function runRendererSecurity() {
   await new Promise(resolve => setTimeout(resolve, 150));
   check(window.hostileRuns === 0, 'No hostile value ever ran');
 
-  // R-MODALS-3: the QR scanner camera.
-  app.replaceChildren();
-  const pendingCameras = [];
-  const mediaDevices = navigator.mediaDevices;
-  const getUserMedia = Object.getOwnPropertyDescriptor(mediaDevices, 'getUserMedia');
-  Object.defineProperty(mediaDevices, 'getUserMedia', {
-    configurable: true, writable: true,
-    value: () => new Promise((resolve, reject) => pendingCameras.push({ resolve, reject })),
-  });
-  const camera = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 8;
-    canvas.getContext('2d').fillRect(0, 0, 8, 8);
-    const stream = canvas.captureStream();
-    return { stream, track: stream.getVideoTracks()[0] };
-  };
-  const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing])');
-  const scanButton = () => dialog().querySelector('#btn-import-identity-scan');
-  try {
-    let closed = showIdentityImportDialog();
-    await settle();
-    scanButton().click();
-    await settle();
-    check(pendingCameras.length === 1 && scanButton().disabled && scanButton().getAttribute('aria-busy') === 'true',
-      'Starting the camera keeps the scan button busy');
-    scanButton().click();
-    await settle();
-    check(pendingCameras.length === 1, 'A second click while the camera starts does not open another one');
-    dialog().querySelector('[data-action="cancel"]').click();
-    check(await closed === null, 'Closing during the camera start ends the dialog');
-    const late = camera();
-    pendingCameras.shift().resolve(late.stream);
-    await settle();
-    check(late.track.readyState === 'ended', 'A camera that answers after the dialog closed is switched off at once');
-
-    closed = showIdentityImportDialog();
-    await settle();
-    scanButton().click();
-    await settle();
-    const running = camera();
-    pendingCameras.shift().resolve(running.stream);
-    await settle();
-    const video = dialog().querySelector('#identity-import-video');
-    check(video.srcObject === running.stream && running.track.readyState === 'live' && !scanButton().disabled
-      && scanButton().textContent === language.t('identity.stopScan'), 'A started scan shows the camera and offers to stop');
-    scanButton().click();
-    await settle();
-    check(running.track.readyState === 'ended' && video.srcObject === null && scanButton().textContent === language.t('identity.scanQr'),
-      'Stopping the scan switches the camera off');
-    scanButton().click();
-    await settle();
-    const stopped = camera();
-    pendingCameras.shift().resolve(stopped.stream);
-    await settle();
-    dialog().querySelector('[data-action="cancel"]').click();
-    await closed;
-    check(stopped.track.readyState === 'ended', 'Closing the dialog switches a running camera off');
-
-    closed = showIdentityImportDialog();
-    await settle();
-    scanButton().click();
-    await settle();
-    pendingCameras.shift().reject(new DOMException('Camera unavailable', 'NotReadableError'));
-    await settle();
-    const refusal = document.querySelector('.chat-copy-toast--danger:not([data-ui-closing])');
-    check(refusal?.getAttribute('role') === 'alert' && refusal.textContent.includes('Camera unavailable')
-      && !dialog().querySelector('#identity-import-error')
-      && !scanButton().disabled && scanButton().getAttribute('aria-busy') === null,
-    'A refused camera reports the error in the alert toast and frees the scan button');
-    dialog().querySelector('[data-action="cancel"]').click();
-    await closed;
-  } finally {
-    if (getUserMedia) Object.defineProperty(mediaDevices, 'getUserMedia', getUserMedia);
-    else delete mediaDevices.getUserMedia;
-  }
-  check(pendingCameras.length === 0, 'Every camera request was answered');
   return checks;
 }

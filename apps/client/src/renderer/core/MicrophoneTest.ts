@@ -1,7 +1,8 @@
 import { appEvents } from './EventBus';
-import { bindMicrophoneLevelMeter } from './MicrophoneLevelMeter';
+import { bindMicrophonePlayback } from './MicrophoneLevelMeter';
 import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutputRouting';
 import { settingsStore } from '../stores/settingsStore';
+import { voiceStore } from '../stores/voiceStore';
 
 type StopReason = 'device-changed' | 'disconnected';
 
@@ -12,22 +13,32 @@ export type MicrophoneTestState =
   | { status: 'error'; error: unknown };
 
 /**
+ * Not offered in a call: the call's echo canceller would take the playback for echo
+ * and cut the person's voice from what the others hear.
+ */
+export function microphoneTestAvailable(): boolean {
+  return voiceStore.currentVoiceChannelId === null;
+}
+
+/**
  * Explicit, local loopback only. The shared preview owns capture and never changes RTC tracks.
  * It plays on the voice output, where the call is heard, and stops rather than following a
  * change of device: moving a live loopback to other speakers could start feedback.
+ * The person follows it by ear and on the settings' level meter; `host` (its button)
+ * decides whether it may run: it stops when the host is hidden or removed.
  */
 export class MicrophoneTest {
   private active = false;
   private destroyed = false;
   private generation = 0;
   private playback: HTMLAudioElement | null = null;
-  private unbindMeter: (() => void) | null = null;
+  private unbindPreview: (() => void) | null = null;
   private unbindOutput: (() => void) | null = null;
   private unbind: Array<() => void> = [];
   private inputId = '';
   private outputId = '';
 
-  constructor(private readonly meter: HTMLElement, private readonly onState: (state: MicrophoneTestState) => void) {
+  constructor(private readonly host: HTMLElement, private readonly onState: (state: MicrophoneTestState) => void) {
     const devicesChanged = () => this.stop('device-changed');
     const visibilityChanged = () => { if (document.hidden) this.stop(); };
     this.unbind = [
@@ -40,14 +51,14 @@ export class MicrophoneTest {
     navigator.mediaDevices?.addEventListener('devicechange', devicesChanged);
     document.addEventListener('visibilitychange', visibilityChanged);
     const onMutation = () => {
-      if (!meter.isConnected) this.destroy();
+      if (!host.isConnected) this.destroy();
       else if (this.active && this.isHidden()) this.stop();
     };
     const observer = new MutationObserver(onMutation);
     observer.observe(document.body, { childList: true, subtree: true });
     const visibilityObserver = new MutationObserver(onMutation);
-    for (let parent = meter.parentElement; parent; parent = parent.parentElement) {
-      visibilityObserver.observe(parent, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+    for (let element: HTMLElement | null = host; element; element = element.parentElement) {
+      visibilityObserver.observe(element, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
     }
     this.unbind.push(
       () => navigator.mediaDevices?.removeEventListener('devicechange', devicesChanged),
@@ -58,7 +69,7 @@ export class MicrophoneTest {
   }
 
   private isHidden(): boolean {
-    for (let element: HTMLElement | null = this.meter; element; element = element.parentElement) {
+    for (let element: HTMLElement | null = this.host; element; element = element.parentElement) {
       if (element.hidden || getComputedStyle(element).display === 'none') return true;
     }
     return false;
@@ -70,7 +81,7 @@ export class MicrophoneTest {
   }
 
   public start(): void {
-    if (this.active || this.destroyed || !this.meter.isConnected || this.isHidden()) return;
+    if (this.active || this.destroyed || !this.host.isConnected || this.isHidden() || !microphoneTestAvailable()) return;
     this.active = true;
     this.inputId = settingsStore.selectedMicrophoneId;
     this.outputId = effectiveAudioOutput('voice');
@@ -79,13 +90,12 @@ export class MicrophoneTest {
     });
     this.onState({ status: 'starting' });
     try {
-      const unbind = bindMicrophoneLevelMeter(
-        this.meter,
-        (error) => { if (error && this.active) this.fail(error); },
+      const unbind = bindMicrophonePlayback(
         (stream) => { void this.setStream(stream); },
+        (error) => { if (error && this.active) this.fail(error); },
       );
       // Binding to an already-ready stream can synchronously fail before bind returns.
-      if (this.active) this.unbindMeter = unbind;
+      if (this.active) this.unbindPreview = unbind;
       else unbind();
     } catch (error) {
       this.fail(error);
@@ -145,14 +155,8 @@ export class MicrophoneTest {
     this.releasePlayback(this.playback);
     this.unbindOutput?.();
     this.unbindOutput = null;
-    this.unbindMeter?.();
-    this.unbindMeter = null;
-    const fill = this.meter.querySelector<HTMLElement>('.vad-meter-fill');
-    if (fill) {
-      fill.style.width = '0%';
-      fill.classList.remove('active');
-    }
-    this.meter.setAttribute('aria-valuenow', '0');
+    this.unbindPreview?.();
+    this.unbindPreview = null;
     if (wasActive) this.onState({ status: 'stopped', reason });
   }
 

@@ -4,12 +4,12 @@ import {
   MessageType, Permission, getMessageText, type ChatMessage, type ServerDetails, type ServerSettingsUpdatedPayload, type UserSummary,
 } from '@monky/shared';
 import { appEvents } from '../src/renderer/core/EventBus';
-import { chatMessageNotice, mentionsMember } from '../src/renderer/core/chatNotificationPolicy';
+import { chatMessageNotice, mentionsMember } from '@monky/client-core';
 import { syncSavedServer } from '../src/renderer/core/savedServerSync';
 import { bindServerStateEvents, reconcileChannelAccess } from '../src/renderer/core/serverStateEvents';
 import { sessionManager } from '../src/renderer/core/SessionManager';
 import { routeSessionEvent } from '../src/renderer/core/sessionRouting';
-import { serverMentionMatcher } from '../src/renderer/utils/mentions';
+import { serverMentionMatcher } from '@monky/client-core';
 import { connectionStore } from '../src/renderer/stores/connectionStore';
 import { settingsStore, type ResolvedChatSoundMode } from '../src/renderer/stores/settingsStore';
 import { voiceStore } from '../src/renderer/stores/voiceStore';

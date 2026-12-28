@@ -5,7 +5,7 @@ import {
 } from '../core/serverConnection';
 import { ensureHostedServerStarted, findOwnedServer } from '../core/hostedServerStart';
 import { voiceStore } from '../stores/voiceStore';
-import { settingsStore } from '../stores/settingsStore';
+import { settingsChanged, settingsStore } from '../stores/settingsStore';
 import { favoritesStore } from '../stores/favoritesStore';
 import {
   connectionStore,
@@ -17,14 +17,13 @@ import {
 } from '../stores/connectionStore';
 import { showConfirm, showAlert, showTextForm } from './Dialog';
 import { reportError } from '../utils/feedback';
-import { insecureServerError } from '../utils/secureServer';
+import { secureConnectionFailed } from '../utils/secureServer';
 import { showSecureServerHelp } from '../utils/secureServerHelp';
 import { checkServerOnline, fetchServerPreview } from '../utils/serverStatus';
-import {
-  confirmStopHostedServer,
-} from '../utils/hostedServer';
+import { deleteOwnedServer, stopOwnedServer } from './serverRail/hostedServerActions';
+import { prepareHostedServerJoin } from '../utils/hostedServer';
 import { resolveImageUrl, toAbsoluteServerIconUrl } from '../utils/avatar';
-import { parseServerHostInput, serverAddressKey } from '../utils/serverAddress';
+import { needsSecureConnection, parseServerHostInput, serverAddressKey } from '../utils/serverAddress';
 import { initialImageState } from '../utils/imageFallback';
 import { firstInitial } from '../utils/initial';
 import { followPointerReorder, onPrimaryPress } from '../utils/pointerReorder';
@@ -37,20 +36,14 @@ import { trustedProxiesModal } from './TrustedProxiesModal';
 import { autoTlsModal, describeAutoTlsError } from './AutoTlsModal';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { animateEnter } from '../utils/surfaceMotion';
-import { markSessionRead } from '../core/readState';
+import { markSessionRead } from '@monky/client-core';
 import { dmStore } from '../stores/dmStore';
-import type { ChatSoundMode } from '../stores/settingsStore';
 import type { HostServerStatus } from '@monky/shared';
-import { showErrorToast } from './CopyToast';
+import { discordWeb } from './discord/DiscordWebView';
+import { downloadsRail } from './serverRail/DownloadsRail';
+import { serverNotificationChoices, setServerNotifications } from './serverNotifications';
 
 type RailUnread = 'mention' | 'unread' | null;
-
-const NOTIFICATION_MODES: ReadonlyArray<{ mode: ChatSoundMode; label: 'chatSound.inheritGeneral' | 'chatSound.all' | 'chatSound.mentions' | 'chatSound.none' }> = [
-  { mode: 'inherit', label: 'chatSound.inheritGeneral' },
-  { mode: 'all', label: 'chatSound.all' },
-  { mode: 'mentions', label: 'chatSound.mentions' },
-  { mode: 'none', label: 'chatSound.none' },
-];
 
 type DraggedRailItem =
   | { type: 'server'; host: string; port: number }
@@ -103,6 +96,14 @@ export class ServerRailView {
 
   constructor() {
     appEvents.on('community.updated', () => this.render());
+    // A server's notifications can change from its header menu too; the rail shows it muted.
+    appEvents.on('settings.updated', update => {
+      if (settingsChanged(update, 'discordWebEnabled') || settingsChanged(update, 'chatSoundServerOverrides')) this.render();
+    });
+  }
+
+  unmountDownloads(): void {
+    downloadsRail.unmount();
   }
 
   private bindHostedStatus(): void {
@@ -147,22 +148,12 @@ export class ServerRailView {
   }
 
   private markServersRead(servers: readonly SavedServer[]): void {
-    ServerRailView.unreadSessions(servers).forEach(markSessionRead);
+    ServerRailView.unreadSessions(servers).forEach(session => markSessionRead({ chat: session.chatStore, client: session.client }));
     this.render();
   }
 
   private folderServers(folder: RailFolderNode): SavedServer[] {
     return folder.children.flatMap((child) => connectionStore.findSavedServer(child) ?? []);
-  }
-
-  private setServerNotifications(serverId: string, mode: ChatSoundMode): void {
-    try {
-      settingsStore.setServerChatSoundOverride(serverId, mode);
-    } catch (error) {
-      console.warn('[ServerRailView] Could not save server notifications', error);
-      showErrorToast(t('serverRail.notificationsSaveFailed'));
-    }
-    this.render();
   }
 
   public setHomeBadge(count: number): void {
@@ -197,9 +188,11 @@ export class ServerRailView {
 
     const markup = `
       <button class="server-rail-home" id="server-rail-home" title="${t('main.homeTitle')}" aria-current="${sessionManager.isHome() ? 'page' : 'false'}" ${busy ? 'disabled' : ''}>
-        <span class="material-symbols-outlined md-22">home</span>
+        <span class="material-symbols-outlined md-22" aria-hidden="true">home</span>
         ${this.homeBadgeCount > 0 ? `<span class="server-rail-home-badge">${this.homeBadgeCount}</span>` : ''}
       </button>
+      ${discordWeb.railButtonMarkup()}
+      ${downloadsRail.markup()}
       <div class="server-rail-divider"></div>
       <div class="server-rail-list">
         ${nodesHtml}
@@ -222,7 +215,14 @@ export class ServerRailView {
     this.renderedRail = railEl;
     this.renderedMarkup = markup;
 
-    railEl.querySelector('#server-rail-home')?.addEventListener('click', showHome);
+    railEl.querySelector('#server-rail-home')?.addEventListener('click', () => {
+      // Already on Home, Monky announces no navigation, so Monky takes the screen back here.
+      discordWeb.hide();
+      showHome();
+    });
+    railEl.querySelector('#server-rail-discord')?.addEventListener('click', () => discordWeb.toggle());
+    const downloads = railEl.querySelector<HTMLElement>('#server-rail-downloads');
+    if (downloads) downloadsRail.mount(downloads);
     railEl.querySelector('#server-rail-add')?.addEventListener('click', () => addServerModal.open());
 
     this.bindServerClicks();
@@ -460,7 +460,7 @@ export class ServerRailView {
         ? t('main.serverHostingCall', { name: label })
         : label;
     const badge = hasCall
-      ? `<span class="server-rail-badge" data-kind="call" title="${escapeHtml(t('main.callHereTooltip'))}"><span class="material-symbols-outlined md-14">${callIcon}</span></span>`
+      ? `<span class="server-rail-badge" data-kind="call" title="${escapeHtml(t('main.callHereTooltip'))}"><span class="material-symbols-outlined md-14" aria-hidden="true">${callIcon}</span></span>`
       : hasMention
         ? `<span class="server-rail-badge" data-kind="mention" title="${escapeHtml(t('main.mentionHereTooltip'))}"></span>`
         : hasUnread
@@ -643,6 +643,14 @@ export class ServerRailView {
       }], event.currentTarget as HTMLElement);
     });
 
+    railEl.querySelector('#server-rail-discord')?.addEventListener('contextmenu', (event) => {
+      const entries = discordWeb.railContextEntries();
+      if (!entries.length) return;
+      const mouseEvent = event as MouseEvent;
+      event.preventDefault();
+      contextMenu.open(mouseEvent.clientX, mouseEvent.clientY, entries, event.currentTarget as HTMLElement);
+    });
+
     railEl.querySelector('.server-rail-list')?.addEventListener('contextmenu', (event) => {
       const mouseEvent = event as MouseEvent;
       const target = event.target as HTMLElement | null;
@@ -747,16 +755,12 @@ export class ServerRailView {
         {
           label: t(mode === 'none' ? 'serverRail.unmute' : 'serverRail.mute'),
           icon: mode === 'none' ? 'notifications_active' : 'notifications_off',
-          onClick: () => this.setServerNotifications(serverId, mode === 'none' ? 'inherit' : 'none'),
+          onClick: () => setServerNotifications(serverId, mode === 'none' ? 'inherit' : 'none'),
         },
         {
           label: t('serverRail.notifications'),
           icon: 'notifications',
-          submenu: NOTIFICATION_MODES.map((option) => ({
-            label: t(option.label),
-            checked: option.mode === mode,
-            onClick: () => this.setServerNotifications(serverId, option.mode),
-          })),
+          submenu: serverNotificationChoices(serverId),
         },
       );
     }
@@ -795,7 +799,7 @@ export class ServerRailView {
           label: t('connection.deleteSavedServer'),
           icon: 'delete',
           danger: true,
-          onClick: () => { void this.deleteOwnedServer(owned); },
+          onClick: () => { void deleteOwnedServer(owned).then(() => this.render()); },
         },
       );
     }
@@ -831,10 +835,12 @@ export class ServerRailView {
       });
     }
 
-    entries.push({
+    // Created servers are restored into the rail on startup: removing their
+    // saved address would be temporary and looks like a second delete action.
+    if (!owned) entries.push({
       label: t('connection.removeFromSaved'),
       icon: 'close',
-      danger: !owned,
+      danger: true,
       onClick: () => {
         appEvents.emit('connection.manual_disconnect', { key: sessionKeyFor(server.host, server.port) });
         connectionStore.removeSavedServer(server.host, server.port);
@@ -857,43 +863,16 @@ export class ServerRailView {
   }
 
   private async stopOwnedServer(port: number): Promise<void> {
-    if (!window.api?.hostServerStop) return;
-    if (!(await confirmStopHostedServer(port))) return;
-    const result = await window.api.hostServerStop(port);
-    if (!result.success) {
-      await showAlert({ title: t('common.error'), message: t('connection.stopServerError'), variant: 'danger' });
-    }
-    this.render();
-  }
-
-  private async deleteOwnedServer(server: CreatedServer): Promise<void> {
-    const confirmed = await showConfirm({
-      title: t('connection.deleteSavedServer'),
-      message: t('connection.deleteServerMessage', { name: server.name }),
-      confirmLabel: t('common.delete'),
-      cancelLabel: t('common.cancel'),
-      variant: 'danger',
-    });
-    if (!confirmed) return;
     try {
-      const status = await window.api?.hostServerStatus?.();
-      const running = status?.servers.find((item) => item.serverId === server.id || item.port === server.port);
-      if (running) {
-        await this.stopOwnedServer(running.port);
-      }
-      const deleted = await window.api?.hostServerDeleteData?.(server.id);
-      connectionStore.removeCreatedServer(server.id);
-      connectionStore.removeSavedServer('127.0.0.1', server.port);
-      if (deleted && !deleted.success) {
-        await showAlert({ title: t('common.error'), message: deleted.error || t('connection.deleteServerError'), variant: 'danger' });
-      }
+      await stopOwnedServer(port);
     } catch (error: unknown) {
       await showAlert({
         title: t('common.error'),
-        message: error instanceof Error && error.message ? error.message : t('connection.deleteServerError'),
+        message: error instanceof Error && error.message ? error.message : t('connection.stopServerError'),
         variant: 'danger',
       });
     }
+    this.render();
   }
 
   private async editSavedServer(server: SavedServer): Promise<void> {
@@ -984,8 +963,7 @@ export class ServerRailView {
 
     for (const element of draggableNodes) {
       onPrimaryPress(element, (event) => {
-        // Touch scrolls the rail, as it always has; the mouse and the pen reorder it.
-        if (event.pointerType === 'touch' || this.connectingKey || this.draggedRailItem) return;
+        if (this.connectingKey || this.draggedRailItem) return;
         const item = this.railItemOf(element);
         if (!item) return;
         // The rail outlives the repaints that replace its items mid-drag; it keeps the pointer.
@@ -1173,14 +1151,19 @@ export class ServerRailView {
     connectionStore.moveServerToFolder(dragged.host, dragged.port, null, rootIndex);
   }
 
-  private async connectToSavedServer(server: SavedServer): Promise<void> {
+  /** Puts a saved server on screen, connecting it if needed; true once it is there. */
+  public async connectToSavedServer(server: SavedServer): Promise<boolean> {
     const targetUrl = getServerSessionForAddress(server.host, server.port)?.key ?? sessionKeyFor(server.host, server.port);
-    if (this.connectingKey) return;
+    if (this.connectingKey) return false;
 
     // Already connected in the background: switching back is just repointing
     // the views at the state that was kept alive (#400). No probe, no
     // confirmation, no reconnection.
-    if (showServerSession(targetUrl)) return;
+    if (showServerSession(targetUrl)) {
+      // Already on screen, Monky announces no navigation, so Monky takes the screen back here, as Home does.
+      discordWeb.hide();
+      return true;
+    }
 
     // Everything below is async and used to happen with no feedback at all: the
     // online probe alone can hang for 2.5s before the confirmation even shows up
@@ -1188,58 +1171,49 @@ export class ServerRailView {
     const isCurrent = captureServerBrowseIntent();
     this.setConnecting(ServerRailView.keyOf(server.host, server.port));
     try {
-      await this.runConnectToSavedServer(server, isCurrent);
+      return await this.runConnectToSavedServer(server, isCurrent);
     } catch (error: unknown) {
-      if (showSecureServerHelp(error)) return;
+      if (showSecureServerHelp(error)) return false;
       await showAlert({
-        title: t('main.serverOfflineTitle'),
+        title: t('connection.connectFailedTitle'),
         message: error instanceof Error && error.message ? error.message : t('connection.connectError'),
         variant: 'danger',
       });
+      return false;
     } finally {
       this.setConnecting(null);
     }
   }
 
-  private async runConnectToSavedServer(server: SavedServer, isCurrent: () => boolean): Promise<void> {
+  private async runConnectToSavedServer(server: SavedServer, isCurrent: () => boolean): Promise<boolean> {
     assertServerBrowseAvailable(server.host, server.port);
-    // The web cannot even ask a server without TLS whether it is online (#874).
-    const insecure = insecureServerError(server.host, server.port);
-    if (insecure) throw insecure;
-    // Probe without changing the visible session or the ongoing call.
-    const online = await checkServerOnline(server.host, server.port);
-    if (!isCurrent()) return;
     const mine = findOwnedServer(server.host, server.port);
     const label = server.name || server.host;
 
-    if (!online && !mine) {
-      await showAlert({
-        title: t('main.serverOfflineTitle'),
-        message: t('main.serverOfflineMessage', { name: label }),
-      });
-      return;
-    }
-
     // Starting is independent of both browsing and the current voice session.
-    if (!online && mine) {
-      const confirmed = await showConfirm({
-        title: t('main.serverOfflineStartTitle'),
-        message: t('main.serverOfflineStartMessage', { name: label }),
-        confirmLabel: t('main.serverOfflineStartConfirm'),
-        variant: 'warning',
-      });
-      if (!confirmed || !isCurrent()) return;
-
+    if (mine) {
       try {
-        await ensureHostedServerStarted(mine);
-        if (!isCurrent()) return;
+        if (!(await prepareHostedServerJoin(mine, isCurrent))) return false;
       } catch (error: unknown) {
         await showAlert({
           title: t('main.serverStartFailedTitle'),
           message: error instanceof Error && error.message ? error.message : t('main.serverStartFailedMessage'),
           variant: 'danger',
         });
-        return;
+        return false;
+      }
+    } else {
+      // Probe remote servers without changing the visible session or the ongoing call.
+      const online = await checkServerOnline(server.host, server.port);
+      if (!isCurrent()) return false;
+      // The web asks over TLS, so no answer may just mean the server has none (#874).
+      if (!online && needsSecureConnection(server.host)) throw secureConnectionFailed(server.host, server.port);
+      if (!online) {
+        await showAlert({
+          title: t('main.serverOfflineTitle'),
+          message: t('main.serverOfflineMessage', { name: label }),
+        });
+        return false;
       }
     }
 
@@ -1247,7 +1221,7 @@ export class ServerRailView {
       const identity = connectionStore.hasIdentity && connectionStore.clientId && connectionStore.publicKey
         ? { clientId: connectionStore.clientId, publicKey: connectionStore.publicKey }
         : await window.api.getIdentity();
-      if (!isCurrent()) return;
+      if (!isCurrent()) return false;
       connectionStore.setIdentity(identity);
       const nickname = connectionStore.savedNickname || t('connection.unknownUser');
       const res = await openServerSession(server.host, server.port, identity, nickname, server.password);
@@ -1258,8 +1232,9 @@ export class ServerRailView {
         password: server.password,
         lastConnected: Date.now(),
       });
+      return true;
     } catch (err: unknown) {
-      if (showSecureServerHelp(err)) return;
+      if (showSecureServerHelp(err)) return false;
       const message = err instanceof Error && err.message
         ? err.message
         : t('main.serverOfflineMessage', { name: server.name || server.host });
@@ -1268,9 +1243,10 @@ export class ServerRailView {
       // down that still-healthy server and dump the user on the home screen
       // (#400) — showing the error is enough.
       await showAlert({
-        title: t('main.serverOfflineTitle'),
+        title: t('connection.connectFailedTitle'),
         message,
       });
+      return false;
     }
   }
 }

@@ -3,14 +3,18 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { sanitizeDownloadFileName } from '@monky/shared';
 import { downloadToFile, suggestedDownloadName } from '../attachmentDownload';
+import type { DownloadManager } from '../downloadManager';
 import { mt } from '../i18n';
 import { webUrl } from './guards';
 import type { IpcRegistry } from './registry';
 
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : 'Unknown error';
 
-/** Images the person picks to send, and the files the app saves for them: a downloaded attachment or a CSV. */
-export function registerFilesIpc(registry: IpcRegistry, window: BrowserWindow): void {
+/**
+ * Images the person picks to send, and the files the app saves for them: a
+ * downloaded attachment, which goes into the list of downloads, or a CSV.
+ */
+export function registerFilesIpc(registry: IpcRegistry, window: BrowserWindow, downloads: DownloadManager): void {
   // Avatar Image Selection Dialog
   registry.handle('dialog:select-image', 'main', async () => {
     const result = await dialog.showOpenDialog(window, {
@@ -76,7 +80,16 @@ export function registerFilesIpc(registry: IpcRegistry, window: BrowserWindow): 
         return { success: false };
       }
 
-      await downloadToFile(parsedUrl.toString(), saveResult.filePath);
+      const task = downloads.start({ name: path.basename(saveResult.filePath), kind: 'file', fileCount: 1, path: saveResult.filePath });
+      try {
+        await downloadToFile(parsedUrl.toString(), saveResult.filePath, { signal: task.signal, onProgress: task.progress });
+        task.complete();
+      } catch (error) {
+        task.fail(error);
+        // Cancelled from the list of downloads: nothing to report.
+        if (task.signal.aborted) return { success: false };
+        throw error;
+      }
       return { success: true };
     } catch (error) {
       return { success: false, error: errorMessage(error) };

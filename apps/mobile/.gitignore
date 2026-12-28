@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+expo-env.d.ts
+
+# Generated native projects (`expo prebuild`)
+/ios
+/android
+
+# Native
+.kotlin/
+/modules/*/android/build/
+/modules/*/ios/build/
+*.orig.*
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*

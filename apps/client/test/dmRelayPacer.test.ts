@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { LIMITS, ProtocolErrorCode, type DmRelayItem } from '@monky/shared';
-import { RelayPacer } from '../src/renderer/core/dmRelayPacer';
+import { RelayPacer } from '@monky/client-core';
 
 const FRIEND = 'a'.repeat(64);
 /** A file chunk of 96 KiB costs about this much after the inner and outer base64. */

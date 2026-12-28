@@ -1,0 +1,5 @@
+{
+  "group": "novidades",
+  "pt-BR": "Os logs exportados ou enviados a um canal levam o seu apelido no nome do arquivo e começam com um cabeçalho que diz de quem são, o final da chave pública, a versão do Monky, o sistema e a hora local da exportação.",
+  "en": "Logs exported or sent to a channel carry your nickname in the file name and start with a header saying whose they are, the end of the public key, the Monky version, the system and the local export time."
+}

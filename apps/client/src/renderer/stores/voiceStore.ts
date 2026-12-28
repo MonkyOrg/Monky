@@ -3,6 +3,7 @@ import { emitOutsideRouting } from '../core/sessionRouting';
 import { settingsStore } from './settingsStore';
 import { clientLog } from '../core/ClientLogService';
 import { screenShareQualitySchema, type ScreenShareQuality, type VoiceConnectionHealth } from '@monky/shared';
+import { isMicrophoneSilenced, withDeafen } from '@monky/client-core';
 
 /** Restrictions the call's server imposes on this member. */
 export interface VoiceModeration {
@@ -20,6 +21,8 @@ export class VoiceStore {
    */
   public voiceSessionKey: string | null = null;
   public isMuted: boolean = settingsStore.isMuted;
+  /** A remotely requested call starts without physical capture, until a manual unmute. */
+  public microphoneCaptureDeferred = false;
   public isDeafened: boolean = settingsStore.isDeafened;
   public serverMuted: boolean = false;
   public serverDeafened: boolean = false;
@@ -43,6 +46,7 @@ export class VoiceStore {
   public screenAudioShareIds: string[] = [];
   /** Explicit receive intent belongs to the call, never to a mounted view. */
   private watchedScreenShares = new Map<string, Set<string>>();
+  private unwatchedCameraSessions = new Set<string>();
   /** Last published share ids per participant of the call, to tell new sources from old ones. */
   private screenShareRosters = new Map<string, Set<string>>();
   /**
@@ -74,6 +78,17 @@ export class VoiceStore {
 
   public isWatchingScreen(sessionId: string, shareId: string): boolean {
     return this.watchedScreenShares.get(sessionId)?.has(shareId) ?? false;
+  }
+
+  public isWatchingCamera(sessionId: string): boolean {
+    return this.currentVoiceChannelId !== null && !this.unwatchedCameraSessions.has(sessionId);
+  }
+
+  public setCameraWatching(sessionId: string, watching: boolean): void {
+    if (!this.currentVoiceChannelId || this.isWatchingCamera(sessionId) === watching) return;
+    if (watching) this.unwatchedCameraSessions.delete(sessionId);
+    else this.unwatchedCameraSessions.add(sessionId);
+    emitOutsideRouting(() => appEvents.emit('voice.camera_watch_changed', { sessionId, watching }));
   }
 
   public isWatchingAnyScreen(sessionId: string): boolean {
@@ -202,6 +217,7 @@ export class VoiceStore {
     const endedCall = !channelId && this.currentVoiceChannelId !== null;
     if (!channelId || channelId !== this.currentVoiceChannelId || sessionKey !== this.voiceSessionKey) {
       this.clearScreenWatching();
+      this.unwatchedCameraSessions.clear();
       this.setSpeaking(false);
     }
     const clearedModeration = (!channelId || sessionKey !== this.voiceSessionKey)
@@ -250,17 +266,10 @@ export class VoiceStore {
 
   public setDeafened(deafened: boolean): void {
     clientLog.info('AUDIO', `Deafened: ${deafened}`);
-    if (deafened && !this.isDeafened) {
-      // Entering deafen: remember whether the mic was already muted, then mute it.
-      this.micMutedBeforeDeafen = this.isMuted;
-      this.isMuted = true;
-    } else if (!deafened && this.isDeafened) {
-      // Leaving deafen: restore the mic only if it wasn't muted before deafening (#74).
-      if (!this.micMutedBeforeDeafen) {
-        this.isMuted = false;
-      }
-    }
-    this.isDeafened = deafened;
+    const next = withDeafen({ isMuted: this.isMuted, isDeafened: this.isDeafened, mutedBeforeDeafen: this.micMutedBeforeDeafen }, deafened);
+    this.isMuted = next.isMuted;
+    this.isDeafened = next.isDeafened;
+    this.micMutedBeforeDeafen = next.mutedBeforeDeafen;
     settingsStore.isDeafened = deafened;
     settingsStore.isMuted = this.isMuted;
     if (this.getEffectiveMuted()) this.setSpeaking(false);
@@ -294,7 +303,7 @@ export class VoiceStore {
   }
 
   public getEffectiveMuted(): boolean {
-    return this.isMuted || this.serverMuted || this.permissionMuted || this.isDeafened || this.serverDeafened;
+    return isMicrophoneSilenced(this, this);
   }
 
   public getEffectiveDeafened(): boolean {
@@ -407,6 +416,7 @@ export class VoiceStore {
   }
 
   public reset(): void {
+    this.microphoneCaptureDeferred = false;
     this.clearScreenWatching();
     const hadChannel = this.currentVoiceChannelId !== null;
     const wasReconnecting = this.isReconnecting;

@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "A conexão da Integração com IA agora serve para qualquer assistente MCP, não só o Codex CLI: copie a URL, a credencial ou um prompt pronto. Gerar nova credencial virou Conectar novamente e pede confirmação antes de desativar a credencial atual.",
+  "en": "The AI integration connection now works for any MCP assistant, not just Codex CLI: copy the URL, the credential or a ready-made prompt. Generate new credential is now Reconnect and asks for confirmation before disabling the current credential."
+}

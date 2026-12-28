@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Uma tela compartilhada em AV1 pelo app desktop volta a abrir para quem assiste pelo navegador ou pelo receptor Chromium numa chamada direta (P2P), em qualquer qualidade escolhida.",
+  "en": "A screen shared in AV1 from the desktop app opens again for viewers watching in a browser or through the Chromium receiver in a direct (P2P) call, at any quality they choose."
+}

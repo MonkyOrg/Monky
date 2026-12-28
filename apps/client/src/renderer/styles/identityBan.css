@@ -1,0 +1,73 @@
+.identity-ban-form {
+  display: grid;
+  gap: 18px;
+}
+
+.identity-ban-form > :is(.form-group, .dialog-checkbox, .modal-footer) {
+  margin: 0;
+}
+
+.identity-ban-form [data-ban-time] .form-group {
+  min-width: 0;
+  margin: 0;
+}
+
+.identity-ban-form [data-ban-time] label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.identity-bans-card {
+  max-width: 640px;
+}
+
+/* A ban lists its dates and reason under the name; on a narrow screen Unban drops below them. */
+.identity-bans-card [data-ban-key] {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.identity-bans-card [data-ban-key] > .settings-card-info {
+  flex: 1 1 260px;
+}
+
+.identity-bans-card [data-ban-key] .settings-card-desc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.identity-ban-status {
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-active);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.identity-ban-status[data-ban-status="active"] {
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  color: var(--danger-text);
+}
+
+.identity-ban-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+}
+
+.identity-ban-details dd {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.identity-ban-reason {
+  grid-column: 1 / -1;
+}
+
+.identity-ban-reason dd {
+  white-space: pre-wrap;
+}

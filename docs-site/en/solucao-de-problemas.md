@@ -13,7 +13,7 @@ are passing; TURN does not fix the login address.
 | macOS says the app "is damaged and can't be opened" | Check the source and checksum before changing quarantine. See [Download](/en/download#macos-the-application-is-damaged-and-can-t-be-opened) |
 | I can't connect to my friend's server | Check the process, address, TCP port and firewall. Behind CGNAT, use a VPN reachable by participants or publicly reachable hosting. TURN only helps media after connecting |
 | Nickname already in use | Nicknames are unique per server — pick another |
-| "This server's identity key changed" or "presented the identity key of another server" | The app refused to join so your sign-in is not handed to another server. If the owner changed the key (or recreated the server), ask them for a new invitation and join through it. If it is the same server at another address, add the address from the saved server's menu, under **Add address**. See [The signature is valid for one server only](/en/arquitetura#the-signature-is-valid-for-one-server-only) |
+| "This server's identity key changed" or "presented the identity key of another server" | The app refused to join so your sign-in is not handed to another server. For a server created and started in this Monky, join through its saved local address: the app checks its own instance's key. On another computer or at a remote address, if the owner changed the key (or recreated the server), ask for a new invitation and join through it. For the same server at another address, use **Add address** in the saved server's menu. See [The signature is valid for one server only](/en/arquitetura#the-signature-is-valid-for-one-server-only) |
 | I joined, but nobody hears me | Check Settings › Voice and Video, the meter, detection threshold, PTT, personal mute and any administrative restriction |
 | I hear someone, but their avatar does not indicate speech | Update the client. The indicator follows each microphone's decoded audio in P2P and SFU, even when RTP statistics report zero audio level. It is hidden while you are deafened; screen audio must not trigger it |
 | Everyone sounds choppy | Use the Light profile, ask broadcasters to do the same and prefer cable over Wi-Fi |
@@ -29,6 +29,29 @@ are passing; TURN does not fix the login address.
 | On macOS, screen sharing keeps asking for permission even though it is already allowed | The permission is stuck on the previous version — see [macOS: screen permission stops working after an update](#macos-screen-permission-stops-working-after-an-update) |
 | Bot online, but no commands | Check approved capabilities, your role and the channel switch. See [Bot troubleshooting](/en/bots#when-something-goes-wrong) |
 | A bot does not start, install by URL fails, or a bot feature (such as games) does not open for others | On the bot's machine, run `<bot> requirements` to see its ports and settings and `<bot> doctor` to find what is missing, including whether the server reaches its public ports. If another bot or service holds the port, choose another by running `<bot> setup` again or with `<bot> config env set`. See [Ports, settings and checks](/en/bots-distribuicao#portas-configuracoes-e-verificacao) and [Choosing the ports](/en/bots-distribuicao#escolher-as-portas) |
+
+## One person cannot be heard even though the call is connected
+
+Export both participants' logs under **Settings › Logs**, preferably before
+leaving and rejoining. Note who could not hear whom. “Connected” confirms the
+transport, not that every voice reached the speakers.
+
+On desktop and web, `Voice reception diagnostic` correlates each session and
+track with received packets and samples, decoder progress, AudioContext state,
+gain, deafen and the last level already measured before volume. `null` means a
+measurement is unavailable, not zero. Missing packets may be silence/DTX or mute;
+alone they do not prove a failure. Thirty seconds without packet or decoder
+progress also count as a state change. Even an active graph does not prove that the
+physical device is emitting sound. `Remote consumer created` confirms creation
+of an SFU receiver; `Voice playback failed` records an output preparation or
+playback start failure.
+
+These diagnostics reuse call statistics and the voice meter: they create no
+timers, network queries, analysers or recordings. After a six-second startup
+grace, changes are batched into **at most one entry per minute for the entire
+call**; unchanged state gets a summary every ten minutes. SFU receiver creation
+and closure and playback errors are separate events. Audio, device names and
+output device identifiers are not recorded.
 
 ## Antivirus: Avast and similar
 

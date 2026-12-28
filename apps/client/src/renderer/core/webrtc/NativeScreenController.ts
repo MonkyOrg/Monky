@@ -1,12 +1,15 @@
 import {
   getScreenShareProfile,
-  type NativeScreenCapabilities, type NativeScreenCaptureMode, type NativeScreenEndpointDiagnostics, type NativeScreenEvent,
+  type NativeScreenCapabilities, type NativeScreenCaptureKind, type NativeScreenCaptureMode,
+  type NativeScreenEndpointDiagnostics, type NativeScreenEvent,
   type NativeScreenPreviewState, type NativeScreenSource, type NativeScreenVideoProfile, type QualityProfile,
   type ScreenCodecPreference,
 } from '@monky/shared';
 import { videoService } from '../VideoService';
 import type { RemoteMediaRouter } from './RemoteMediaRouter';
-import { LocalScreenSources, type NativeScreenSourceWarning, type SourceInput } from './nativeScreen/LocalScreenSources';
+import {
+  LocalScreenSources, type NativeScreenSourceWarning, type SourceInput, type SourceSuccessor,
+} from './nativeScreen/LocalScreenSources';
 import { answerMainRequest } from './nativeScreen/MainRequestResponder';
 import {
   NativeScreenCalls, announceScreenChange, keyOf, reportScreenError, type Call, type NativeScreenCallContext,
@@ -109,9 +112,19 @@ export class NativeScreenController {
     return this.sources.applyQuality(profile);
   }
 
+  /** Moves a game share to its game's next window once its own hides or closes (#812). */
+  public followSource(shareId: string, successor: SourceSuccessor, captureKind: NativeScreenCaptureKind): void {
+    this.sources.follow(shareId, successor, captureKind);
+  }
+
   /** Keeps the share on air but stops capturing its audio, which a whole screen is taking over (#253). */
   public withdrawAudio(shareId: string): Promise<void> {
-    return this.sources.withdrawAudio(shareId);
+    return this.sources.setAudio(shareId, false);
+  }
+
+  /** Keeps the share on air and starts capturing its audio, the sound of a screen that stopped. */
+  public grantAudio(shareId: string): Promise<void> {
+    return this.sources.setAudio(shareId, true);
   }
 
   public settingsIssue(profile: QualityProfile, codec: ScreenCodecPreference): 'profile' | 'codec' | null {

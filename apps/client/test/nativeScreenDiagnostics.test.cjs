@@ -175,3 +175,59 @@ test('native decoder replacement, transition and retirement cannot reuse a previ
   assert.equal(sampler.sample(target, [observation(2, 365, 5000000)]).fps, null);
   assert.equal(sampler.sample(target, []).reason, 'unavailable');
 });
+
+function loadMain(name) {
+  const filename = path.resolve(__dirname, '..', 'src', 'main', 'nativeScreen', `${name}.ts`);
+  const compiled = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const exports = {};
+  vm.runInThisContext(`(function(exports) { ${compiled}\n})`, { filename })(exports);
+  return exports;
+}
+
+test('a native share is logged degraded only after repeated render lag, recovered after repeated good intervals', () => {
+  const { PublishQualityMonitor } = loadMain('publishHealth');
+  const logs = [];
+  let now = 0;
+  const monitor = new PublishQualityMonitor((message, data, level) => logs.push({ message, data, level }), () => now);
+  const counters = { rendered: 0, lagged: 0, packets: 0, observed: 0 };
+  const sample = (lagged, { capturePaused = false } = {}) => {
+    now += 2000;
+    counters.rendered += 120; counters.lagged += lagged; counters.packets += 120 - lagged; counters.observed += 120 - lagged;
+    return monitor.sample({
+      health: { obsTotalFrames: counters.rendered, obsLaggedFrames: counters.lagged, encoderTotalFrames: counters.rendered,
+        encoderSkippedFrames: 0, outputPackets: counters.packets, outputBytes: counters.packets * 1000, keyframes: 2 },
+      sender: { observed: counters.observed, admitted: counters.observed, awaitingIdr: 0, inputBackpressure: 0,
+        keyframeRequests: 0, nativeRecoveryRequests: 0, bitrateSettingsUpdates: 0, sourcePausedPackets: 0,
+        settingsKbps: 6000, allocationKbps: 7000, capturePaused, paused: false },
+      video: { fps: 60, maxBitrateKbps: 8000 },
+    });
+  };
+  assert.equal(sample(0), null, 'The first report is only a baseline.');
+  assert.equal(sample(30).renderLagPct, 25);
+  assert.deepEqual(logs, [], 'One bad interval is a hiccup, not an episode.');
+  const degraded = sample(30);
+  assert.equal(degraded.encodedFps, 45);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].message, 'publish-quality degraded');
+  assert.equal(logs[0].level, 'WARN');
+  assert.deepEqual(logs[0].data.reasons, ['render-lag', 'low-fps']);
+  assert.equal(logs[0].data.allocationKbps, 7000);
+  assert.equal(sample(0, { capturePaused: true }), null, 'A hidden source sends nothing on purpose.');
+  sample(0); sample(0);
+  assert.equal(logs.length, 1);
+  sample(0);
+  assert.equal(logs[1].message, 'publish-quality recovered');
+  assert.deepEqual(logs[1].data.reasons, ['render-lag', 'low-fps']);
+  assert.equal(logs[1].data.renderLagPct, 25);
+  // A restarted host starts its counters over: that interval measures nothing.
+  counters.rendered = 0; counters.lagged = 0; counters.packets = 0; counters.observed = 0;
+  assert.equal(sample(0), null);
+  monitor.reset();
+  assert.equal(logs.at(-1).message, 'publish-quality summary');
+  assert.equal(logs.at(-1).data.episodes, 1);
+  assert.deepEqual(logs.at(-1).data.reasons, ['render-lag:2', 'low-fps:2']);
+  monitor.reset();
+  assert.equal(logs.filter(log => log.message === 'publish-quality summary').length, 1, 'Reset is idempotent.');
+});

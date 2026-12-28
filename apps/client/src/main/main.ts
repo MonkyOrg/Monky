@@ -1,6 +1,7 @@
 import { setMainStdioLogger } from './mainStdio';
 import { markStartup, reportStartupWhenPainted } from './startupTiming';
 import { app, BrowserWindow, dialog, ipcMain as electronIpcMain, IpcMainEvent, Menu, screen, session, shell } from 'electron';
+import os from 'os';
 import path from 'path';
 import { setupIpcHandlers } from './ipcHandlers';
 import { flushDirectMessages } from './dm/dmIpc';
@@ -433,7 +434,7 @@ function createWindow(deferShow = false): void {
 
   let minimizeToTray = !developmentQa;
 
-  clientLogger = new ClientLogger();
+  clientLogger = new ClientLogger({ version: app.getVersion(), system: `${process.platform} ${process.arch} ${os.release()}` });
   setMainStdioLogger(clientLogger);
   clientLogger.write({
     timestamp: new Date().toISOString(),

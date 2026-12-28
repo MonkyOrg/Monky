@@ -1,26 +1,8 @@
+import { DURATION_UNITS as UNITS, type DurationUnit } from '@monky/client-core';
 import { t } from '../../i18n';
 import { html, type SafeHtml } from '../../utils/html';
 
-export type DurationUnit = 'minutes' | 'hours' | 'days';
-
-const UNITS: readonly DurationUnit[] = ['minutes', 'hours', 'days'];
-const MINUTES: Readonly<Record<DurationUnit, number>> = { minutes: 1, hours: 60, days: 1440 };
-/** Each unit reaches the same longest duration: 30 days. */
-const LONGEST: Readonly<Record<DurationUnit, number>> = { minutes: 43_200, hours: 720, days: 30 };
-
-export function isDurationUnit(value: string | undefined): value is DurationUnit {
-  return UNITS.some(unit => unit === value);
-}
-
-/** How many minutes `value` of `unit` lasts. */
-export function durationMinutes(value: string, unit: DurationUnit): number {
-  return Number(value) * MINUTES[unit];
-}
-
-/** The largest value the duration field accepts in `unit`. */
-export function longestDuration(unit: DurationUnit): number {
-  return LONGEST[unit];
-}
+export { durationMinutes, isDurationUnit, longestDuration, type DurationUnit } from '@monky/client-core';
 
 interface NumberControl {
   /** Data attribute naming the input, such as `poll-duration` for `data-poll-duration`. */
@@ -40,9 +22,9 @@ export function renderNumberControl(control: NumberControl): SafeHtml {
       min="${control.min}" max="${control.max}" value="${control.value}" aria-label="${control.label}"
       placeholder="${control.placeholder ?? ''}" ${control.disabled ? 'disabled' : ''}>
     <button type="button" data-number-step="-1" aria-label="${t('poll.decrement', { field: control.label })}">
-      <span class="material-symbols-outlined md-16">remove</span></button>
+      <span class="material-symbols-outlined md-16" aria-hidden="true">remove</span></button>
     <button type="button" data-number-step="1" aria-label="${t('poll.increment', { field: control.label })}">
-      <span class="material-symbols-outlined md-16">add</span></button>
+      <span class="material-symbols-outlined md-16" aria-hidden="true">add</span></button>
   </div>`;
 }
 

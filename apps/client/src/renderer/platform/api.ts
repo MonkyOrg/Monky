@@ -31,6 +31,17 @@ export interface BotStorageApi {
 }
 
 /** A capture the browser's own dialog handed over; `sourceId` names it in the screen commands. */
+/** The downloads the app saved and their progress (DOWNLOADS_IPC); on the web, the page keeps the list itself. */
+export interface DownloadsApi {
+  list: Invoke<'downloads:list'>;
+  cancel: Invoke<'downloads:cancel'>;
+  open: Invoke<'downloads:open'>;
+  show: Invoke<'downloads:show'>;
+  remove: Invoke<'downloads:remove'>;
+  clear: Invoke<'downloads:clear'>;
+  onChanged: Subscribe<'downloads:changed'>;
+}
+
 export interface BrowserDisplayCapture {
   sourceId: string;
   /** What the browser says was chosen (a tab title, a window, a screen). */
@@ -47,6 +58,7 @@ export interface BrowserDisplayCapture {
  * browser tab can do.
  */
 export interface PlatformCapabilities {
+  automation: boolean;
   /** Window frame drawn by the app (minimize, maximize, close). */
   windowControls: boolean;
   /** A screen share popped out into its own always-on-top window. */
@@ -82,6 +94,12 @@ export interface PlatformCapabilities {
   localExecution: boolean;
   /** Bot screens and the storage they keep on this device. */
   botScreens: boolean;
+  /** Personal top-level browsing, in a disposable desktop session. */
+  miniappBrowser: boolean;
+  /** The official Discord web app, drawn inside Monky's rail and main area. */
+  discordWeb: boolean;
+  /** The app's own interface size (Accessibility); a browser tab has its own zoom instead. */
+  interfaceZoom: boolean;
   /** Friends and direct messages. */
   directMessages: boolean;
   /** Soundboard sounds and stickers. */
@@ -93,6 +111,8 @@ export interface PlatformCapabilities {
   mediaFolderPicker: boolean;
   /** Several files saved one by one into a chosen folder; otherwise they come together in a ZIP. */
   folderDownloads: boolean;
+  /** A finished download is opened, or shown in its folder, from the list of downloads; a browser keeps its own. */
+  openDownloads: boolean;
   /** Bots may save a sound into the soundboard folder (downloads from any https address). */
   botSoundDownloads: boolean;
   /**
@@ -114,10 +134,29 @@ export interface PlatformCapabilities {
  * on the web, `platform/web/webPlatform.ts`.
  */
 export interface PlatformApi {
+  getAutomationSnapshot: Invoke<'automation:snapshot'>;
+  mutateAutomation: Invoke<'automation:mutate'>;
+  automationReady: Invoke<'automation:ready'>;
+  replyAutomation: Invoke<'automation:reply'>;
+  onAutomationRequest: Subscribe<'automation:request'>;
+  onAutomationCancel: Subscribe<'automation:cancel'>;
+  onAutomationChanged: Subscribe<'automation:changed'>;
   capabilities: PlatformCapabilities;
   /** Returns the URL of a document only the miniapp's own frame may load. */
   createBotScreenDocument: Invoke<'bot-screen-document:create'>;
   removeBotScreenDocument: Invoke<'bot-screen-document:remove'>;
+  openMiniappBrowser: Invoke<'miniapp-browser:open'>;
+  miniappBrowserCommand: Invoke<'miniapp-browser:owner'>;
+  captureMiniappBrowser: Invoke<'miniapp-browser:capture'>;
+  onMiniappBrowserClosed: Subscribe<'miniapp-browser:closed'>;
+  openDiscordWeb: Invoke<'discord-web:open'>;
+  discordWebCommand: Invoke<'discord-web:command'>;
+  /** Hands files the person dropped on Discord's page to it, as if dropped there; only files from the disk go. */
+  discordWebDrop: (drop: { x: number; y: number; files: readonly File[] }) => Promise<void>;
+  onDiscordWebClosed: Subscribe<'discord-web:closed'>;
+  onDiscordWebFrame: Subscribe<'discord-web:frame'>;
+  onDiscordWebCursor: Subscribe<'discord-web:cursor'>;
+  onDiscordWebFullscreen: Subscribe<'discord-web:fullscreen'>;
   /** How the documents of `createBotScreenDocument` are isolated and loaded. */
   botScreenDocuments: BotScreenDocumentHost;
   botStorage: BotStorageApi;
@@ -142,21 +181,20 @@ export interface PlatformApi {
   getIdentityStatus: Invoke<'identity:status'>;
   /** Creates an identity when there is no readable one; an unreadable file is set aside, never deleted. */
   createIdentity: Invoke<'identity:create'>;
+  createGuestIdentity: Invoke<'identity:guest'>;
   getIdentity: Invoke<'identity:get'>;
   getClientId: Invoke<'identity:get-client-id'>;
   signChallenge: Invoke<'identity:sign-challenge'>;
   exportIdentity: Invoke<'identity:export'>;
-  /**
-   * Imports an identity code. A code of another identity than the one in use answers `confirm-replace`
-   * without writing anything; calling again with `replace` set to that public key switches to it.
-   */
+  /** Reads an identity file with its password, without importing it: whose it is and what it carries. */
+  inspectIdentity: Invoke<'identity:inspect'>;
+  /** Imports an identity file; one of another account than the one in use is refused (sign out first). */
   importIdentity: Invoke<'identity:import'>;
   /** Deletes the identity, friends and DMs from this computer, then relaunches Monky. */
   logOut: Invoke<'identity:logout'>;
   dm: DmApi;
   saveBackupFile: Invoke<'backup:save-file'>;
   openBackupFile: Invoke<'backup:open-file'>;
-  encryptBackup: Invoke<'backup:encrypt'>;
   decryptBackup: Invoke<'backup:decrypt'>;
   hostServerStart: Invoke<'server-host:start'>;
   hostServerStop: Invoke<'server-host:stop'>;
@@ -246,9 +284,12 @@ export interface PlatformApi {
   maximize: Invoke<'window:maximize'>;
   toggleMaximize: Invoke<'window:toggle-maximize'>;
   setWindowInServer: Invoke<'window:set-in-server'>;
+  setWindowZoom: Invoke<'window:set-zoom'>;
   fitHomeWindowToContent: Invoke<'window:fit-home-content'>;
   close: Invoke<'window:close'>;
   getAppVersion: Invoke<'app:get-version'>;
+  getScreenReaderActive: Invoke<'app:screen-reader-active'>;
+  onScreenReaderChanged: Subscribe<'app:screen-reader-changed'>;
   /** Reveals the window and tells the crash recovery that the renderer started. */
   signalRendererReady: () => void;
   reportFatalBootstrap: Invoke<'crash-recovery:bootstrap-failed'>;
@@ -261,6 +302,8 @@ export interface PlatformApi {
   getUpdateOutcome: Invoke<'updater:outcome'>;
   getReleaseNotes: Invoke<'updater:release-notes'>;
   getReleaseHistory: Invoke<'updater:release-history'>;
+  listPreviousVersions: Invoke<'updater:previous-versions'>;
+  selectUpdateVersion: Invoke<'updater:select-version'>;
   onUpdateProgress: Subscribe<'updater:progress'>;
   onUpdateDownloaded: Subscribe<'updater:downloaded'>;
   onUpdateError: Subscribe<'updater:error'>;
@@ -269,6 +312,7 @@ export interface PlatformApi {
   fetchLinkPreview: Invoke<'link-preview:fetch'>;
   downloadFile: Invoke<'app:download-file'>;
   downloadFiles: Invoke<'app:download-files'>;
+  downloads: DownloadsApi;
   saveRecentSound: Invoke<'app:save-recent-sound'>;
   saveCsvFile: Invoke<'app:save-csv-file'>;
   saveEventCalendar: Invoke<'community:save-event-calendar'>;
@@ -287,7 +331,12 @@ export interface PlatformApi {
   // Presença de jogo (#675)
   setGamePresenceEnabled: Invoke<'game-presence:set-enabled'>;
   getCurrentGameActivity: Invoke<'game-presence:get-current'>;
+  listCustomGames: Invoke<'game-presence:list-custom'>;
+  listGameCandidates: Invoke<'game-presence:list-candidates'>;
+  addCustomGame: Invoke<'game-presence:add-custom'>;
+  removeCustomGame: Invoke<'game-presence:remove-custom'>;
   findGameWindows: Invoke<'game-share:find-windows'>;
+  followGameWindow: Invoke<'game-share:follow-window'>;
   /** Seconds since the last keyboard or mouse input in the whole system, for the AFK channel. */
   getSystemIdleSeconds: Invoke<'system:get-idle-seconds'>;
   onGamePresenceChanged: Subscribe<'game-presence:changed'>;
@@ -315,6 +364,7 @@ export interface PlatformApi {
   getClientLogConfig: Invoke<'client-log:get-config'>;
   setClientLogConfig: Invoke<'client-log:set-config'>;
   exportClientLogs: Invoke<'client-log:export'>;
+  bundleClientLogs: Invoke<'client-log:bundle'>;
   getClientLogSize: Invoke<'client-log:get-size'>;
   clearClientLogs: Invoke<'client-log:clear'>;
   platform: string;

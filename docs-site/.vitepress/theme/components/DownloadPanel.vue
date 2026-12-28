@@ -6,7 +6,7 @@ import type { ReleaseAsset, ReleaseInfo } from '../../../download.data';
 const props = defineProps<{ lang?: string }>();
 const isEn = computed(() => props.lang === 'en');
 
-type OsKey = 'windows' | 'mac' | 'linux';
+type OsKey = 'windows' | 'mac' | 'linux' | 'android' | 'ios';
 
 const t = computed(() =>
   isEn.value
@@ -27,6 +27,12 @@ const t = computed(() =>
         appleSiliconHint: 'M1, M2, M3 and newer.',
         intel: 'Intel',
         intelHint: 'Macs with an Intel processor.',
+        android: 'Android',
+        apk: 'APK',
+        apkHint: 'Android 7.0 or newer. Allow installing from this source when Android asks.',
+        ios: 'iPhone and iPad',
+        ipa: 'IPA (manual install)',
+        ipaHint: 'No Apple signature: install it from a computer with AltStore or Sideloadly. iOS 16.4 or newer.',
         recommended: 'Detected on your system',
         linuxTitle: 'On Linux?',
         linuxBody:
@@ -60,6 +66,12 @@ const t = computed(() =>
         appleSiliconHint: 'M1, M2, M3 e mais novos.',
         intel: 'Intel',
         intelHint: 'Macs com processador Intel.',
+        android: 'Android',
+        apk: 'APK',
+        apkHint: 'Android 7.0 ou mais novo. Permita instalar desta fonte quando o Android pedir.',
+        ios: 'iPhone e iPad',
+        ipa: 'IPA (instalação manual)',
+        ipaHint: 'Sem assinatura da Apple: instale pelo computador com o AltStore ou o Sideloadly. iOS 16.4 ou mais novo.',
         recommended: 'Detectado no seu sistema',
         linuxTitle: 'Está no Linux?',
         linuxBody:
@@ -87,10 +99,12 @@ const detectedOs = ref<OsKey | null>(null);
 
 onMounted(() => {
   const ua = navigator.userAgent;
-  // Android also carries "Linux" in the UA, so Windows and macOS are matched first.
-  if (/Windows|Win32|Win64/i.test(ua)) detectedOs.value = 'windows';
-  else if (/Macintosh|Mac OS X|iPhone|iPad|iPod/i.test(ua)) detectedOs.value = 'mac';
-  else if (/Linux|Android|X11|CrOS/i.test(ua)) detectedOs.value = 'linux';
+  // Phones first: Android also carries "Linux" in the UA, and iPhones "Mac OS X".
+  if (/Android/i.test(ua)) detectedOs.value = 'android';
+  else if (/iPhone|iPad|iPod/i.test(ua)) detectedOs.value = 'ios';
+  else if (/Windows|Win32|Win64/i.test(ua)) detectedOs.value = 'windows';
+  else if (/Macintosh|Mac OS X/i.test(ua)) detectedOs.value = 'mac';
+  else if (/Linux|X11|CrOS/i.test(ua)) detectedOs.value = 'linux';
 });
 
 // macOS architecture is not exposed outside Chromium, so both Macs are always
@@ -132,6 +146,19 @@ const platforms = computed(() => {
         },
         { asset: current.macX64, label: t.value.intel, hint: t.value.intelHint, primary: false },
       ],
+    },
+    {
+      key: 'android' as OsKey,
+      icon: '\u{1F916}',
+      title: t.value.android,
+      options: [{ asset: current.android, label: t.value.apk, hint: t.value.apkHint, primary: true }],
+    },
+    {
+      key: 'ios' as OsKey,
+      icon: '\u{1F4F1}',
+      title: t.value.ios,
+      // Not a one-tap install, so it never looks like the main way in.
+      options: [{ asset: current.ios, label: t.value.ipa, hint: t.value.ipaHint, primary: false }],
     },
   ]
     .map((platform) => ({

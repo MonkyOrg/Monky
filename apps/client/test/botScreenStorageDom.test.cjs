@@ -81,7 +81,7 @@ if (!process.versions.electron) {
   const frames = () => window.webContents.mainFrame.frames.filter((frame) => {
     try { return frame.url.startsWith('monky-miniapp:'); } catch { return false; }
   });
-  const dialog = '.modal-backdrop:not([data-ui-closing]) .dialog-card';
+  const dialog = ':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card';
   const pressEnter = async () => {
     for (const type of ['keyDown', 'keyUp']) {
       await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {

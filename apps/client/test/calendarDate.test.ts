@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarDate, calendarValue, quarterHourOptions, shiftCalendarMonth } from '../src/renderer/utils/calendarDate';
+import { calendarDate, calendarValue, quarterHourOptions, shiftCalendarMonth } from '@monky/client-core';
 
 test('calendar values preserve date components independently of the local timezone', () => {
   for (const value of ['2024-02-29', '2026-12-31', '2027-01-01', '0001-01-01', '0099-12-31', '9999-12-31']) {

@@ -6,7 +6,7 @@ const root = path.resolve(__dirname, '..');
 if (!process.versions.electron) {
   const { test } = require('node:test');
   const assert = require('node:assert/strict');
-  test('events, native actions, forums and banner cropping work in both locales', { timeout: 240000 }, async () => {
+  test('events, native actions, forums and banner cropping work in both locales', { timeout: 330000 }, async () => {
     const profile = path.join(root, 'dist-test', `community-profile-${process.pid}`);
     fs.mkdirSync(profile, { recursive: true });
     const env = { ...process.env, MONKY_COMMUNITY_PROFILE: profile };
@@ -67,7 +67,8 @@ if (!process.versions.electron) {
     browser = new BrowserWindow({ show: false, width: 800, height: 600,
       webPreferences: { contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, offscreen: true } });
     browser.webContents.debugger.attach('1.3');
-    timeout = setTimeout(() => { console.error('Community DOM timeout'); void finish(1); }, 210000);
+    // A watchdog against a hang, not a speed check: both locales take about 205 s on the macOS runner.
+    timeout = setTimeout(() => { console.error('Community DOM timeout'); void finish(1); }, 300000);
     for (const locale of ['pt-BR', 'en']) {
       await browser.loadURL(`http://127.0.0.1:${vite.httpServer.address().port}/__community__`);
       await browser.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
@@ -77,8 +78,9 @@ if (!process.versions.electron) {
         features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }],
       });
       const inviteModule = '/@fs/' + path.resolve(root, '..', '..', 'packages', 'shared', 'src', 'serverInvites.ts').replaceAll('\\', '/');
+      const coreModule = '/@fs/' + path.resolve(root, '..', '..', 'packages', 'client-core', 'src', 'index.ts').replaceAll('\\', '/');
       await browser.webContents.executeJavaScript(`window.recordFeed = ${recordFeed}; void 0`);
-      await browser.webContents.executeJavaScript(`window.communityRegression = (${regression.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(inviteModule)}); void 0`);
+      await browser.webContents.executeJavaScript(`window.communityRegression = (${regression.toString()})(${JSON.stringify(locale)}, ${JSON.stringify(inviteModule)}, ${JSON.stringify(coreModule)}); void 0`);
       for (;;) {
         const step = await browser.webContents.executeJavaScript('window.communityRegression.next().catch(error => ({ failure: error.stack || String(error) }))', true);
         if (step.failure) throw new Error(step.failure);
@@ -119,12 +121,13 @@ if (!process.versions.electron) {
           const point = await browser.webContents.executeJavaScript(`(() => {
             const box = document.querySelector('#sidebar-layout-fixture .server-dropdown-toggle').getBoundingClientRect();
             return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
-          })()`);
+          })()`, true);
           browser.webContents.sendInputEvent({ type: 'mouseMove', ...point });
           await browser.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
         }
         if (step.value === 'event-confirm-start') {
-          const point = await browser.webContents.executeJavaScript(`(() => {
+          const point = await browser.webContents.executeJavaScript(`(async () => {
+            await Promise.allSettled(document.getAnimations().map(animation => animation.finished));
             const box = document.querySelector('[data-event-action=confirm-start]').getBoundingClientRect();
             return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
           })()`);
@@ -294,12 +297,12 @@ if (!process.versions.electron) {
   }).catch(error => { console.error(error); void finish(1); });
 }
 
-async function* regression(locale, inviteModule) {
+async function* regression(locale, inviteModule, coreModule) {
   const { selectEnhancer } = await import('/core/SelectEnhancer.ts');
   selectEnhancer.init();
   const { dateTimeControls } = await import('/core/DateTimeControls.ts');
   dateTimeControls.init();
-  const { CommunityFeed } = await import('/core/CommunityFeed.ts');
+  const { createCommunityFeed } = await import('/core/CommunityFeed.ts');
   const { ServerCommunityView } = await import('/views/ServerCommunityView.ts');
   const { openNativePollWizard } = await import('/views/NativePollWizard.ts');
   const { imageCarouselNavigationButton, moveImageCarousel, renderImageCarouselEditor } = await import('/views/ImageCarousel.ts');
@@ -313,7 +316,7 @@ async function* regression(locale, inviteModule) {
   const { ProtocolRequestError, RequestTimeoutError, getActiveNetworkClient, setActiveNetworkClient } = await import('/core/NetworkClient.ts');
   const { appEvents } = await import('/core/EventBus.ts');
   const { setLanguage, t } = await import('/i18n/index.ts');
-  const { translateProtocolError } = await import('/i18n/protocolErrors.ts');
+  const { translateProtocolError } = await import(coreModule);
   const { parseServerInviteLink } = await import(inviteModule);
   setLanguage(locale);
   localStorage.clear();
@@ -638,6 +641,7 @@ async function* regression(locale, inviteModule) {
   const revokedEvents = new Set();
   const hiddenEvent = id => deletedEvents.has(id) || revokedEvents.has(id);
   let historyGate = null;
+  let historyFailure = null;
   let uploadedCommunityImages = 0;
   const cancelled = [];
   const calls = [], listeners = new Set();
@@ -680,7 +684,21 @@ async function* regression(locale, inviteModule) {
       }
       if (type === 'COMMUNITY_GET') {
         if (!payload?.includeEnded) return structuredClone(snapshot);
-        const answer = structuredClone({ ...snapshot, events: [...snapshot.events, ...endedEvents.filter(entry => !hiddenEvent(entry.id))] });
+        const answer = structuredClone({ ...snapshot, events: [...snapshot.events, ...endedEvents.filter(entry => !hiddenEvent(entry.id))].slice(0, 200) });
+        if (historyGate) await historyGate;
+        return answer;
+      }
+      if (type === 'EVENT_HISTORY_GET') {
+        if (historyFailure) throw historyFailure;
+        let entries = endedEvents.filter(entry => !hiddenEvent(entry.id))
+          .sort((a, b) => b.startsAt - a.startsAt || a.id.localeCompare(b.id));
+        if (payload.ids) entries = entries.filter(entry => payload.ids.includes(entry.id));
+        else if (payload.after) entries = entries.filter(entry => entry.startsAt < payload.after.startsAt
+          || (entry.startsAt === payload.after.startsAt && entry.id > payload.after.id));
+        const page = entries.slice(0, payload.limit ?? 20);
+        const last = page.at(-1);
+        const answer = structuredClone({ events: page,
+          nextCursor: !payload.ids && entries.length > page.length ? { startsAt: last.startsAt, id: last.id } : null });
         if (historyGate) await historyGate;
         return answer;
       }
@@ -825,7 +843,7 @@ async function* regression(locale, inviteModule) {
   };
   const emit = (type, payload, requestId) => { for (const listener of listeners) listener(type, payload, requestId); };
   const root = document.getElementById('root');
-  const feed = new CommunityFeed(client, server);
+  const feed = createCommunityFeed(client, server);
   await feed.load();
   const notices = [];
   const offNotice = appEvents.on('community.event_started', notice => notices.push(notice));
@@ -1382,7 +1400,7 @@ async function* regression(locale, inviteModule) {
       .map(item => item.textContent.trim()).join(',') === 'Owner,Audience Member'
     && votersModal.querySelector('[data-native-poll-voters-group=no] .native-poll-voters-empty')?.textContent === t('poll.noVotersForOption'),
   'The votes list shows every voter per answer with current member names');
-  votersModal.closest('.modal-backdrop').querySelector('[data-community-close]').click();
+  votersModal.closest('[data-modal-step], .modal-backdrop').querySelector('[data-community-close]').click();
   await flush();
   document.querySelector('.live-action-detail-modal [data-community-close]').click();
   await flush();
@@ -1559,15 +1577,15 @@ async function* regression(locale, inviteModule) {
       base64: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
     })) };
   document.querySelector('[data-carousel-dropzone]').click();
-  const activeCrop = selector => document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card')?.querySelector(selector);
+  const activeCrop = selector => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card')?.querySelector(selector);
   await until(() => activeCrop('[data-action=confirm]')?.disabled === false);
-  const pollBatchModal = document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card');
+  const pollBatchModal = document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card');
   const firstPollZoom = activeCrop('.crop-zoom-slider');
   firstPollZoom.value = '1.5';
   firstPollZoom.dispatchEvent(new Event('input'));
   activeCrop('[data-action=confirm]').click();
   await until(() => activeCrop('.crop-counter')?.textContent.includes('2'));
-  check(document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card') === pollBatchModal,
+  check(document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card') === pollBatchModal,
     'Selecting multiple poll images keeps one crop modal open while advancing to the next image');
   await until(() => activeCrop('[data-action=previous]')?.disabled === false);
   activeCrop('[data-action=previous]').click();
@@ -1587,7 +1605,7 @@ async function* regression(locale, inviteModule) {
     && pollCarousel.querySelectorAll('.image-carousel-dot').length === 2
     && !pollCarousel.querySelector('[data-carousel-edit="back"]').disabled,
   'Selecting multiple images at once opens the large carousel on the latest image');
-  await until(() => !pollCarousel.closest('.modal-backdrop').inert);
+  await until(() => !pollCarousel.closest('[data-modal-step], .modal-backdrop').inert);
   const reorderButton = pollCarousel.querySelector('[data-carousel-edit="back"]');
   reorderButton.click();
   const reorderedCarousel = document.querySelector('.native-poll-image-editor [data-image-carousel]');
@@ -1921,12 +1939,13 @@ async function* regression(locale, inviteModule) {
     server.knownMembers.set(id, { id, nickname: `Scroll Member ${index}`, avatarUrl: null, status: 'DISCONNECTED' });
   }
   document.querySelector('[data-create-event]').click();
-  const eventListBackdrop = document.querySelector('.event-list-modal').closest('.modal-backdrop');
+  const eventListBackdrop = document.querySelector('.event-list-modal').closest('[data-modal-step], .modal-backdrop');
   const eventListCard = eventListBackdrop.querySelector('.modal-card');
-  check(eventListBackdrop.inert && (eventListBackdrop.hidden || eventListCard.hidden || eventListCard.hasAttribute('data-ui-closing')),
-    'Opening the wizard immediately suspends the outgoing event list');
+  check(document.querySelector('.event-wizard').closest('[data-modal-step]') && [...eventListCard.children].every(child => child.inert),
+    'Opening the wizard makes it a step that immediately covers the event list');
   await flush();
-  check(eventListBackdrop.hidden || eventListCard.hidden, 'The parent event list is hidden when the modal transition finishes');
+  check(eventListCard.getAttribute('aria-hidden') === 'true' && !eventListCard.hidden,
+    'The event list stays in place behind the wizard, out of reach and of the accessibility tree');
   yield 'event-location';
   check(!document.querySelector('[data-event-next]').disabled, 'Wizard keeps Next actionable so validation can explain missing data');
   document.querySelector('[data-event-next]').click();
@@ -1959,7 +1978,7 @@ async function* regression(locale, inviteModule) {
     await flush();
   }
   yield 'event-channel-open';
-  check(picker() && !document.querySelector('.event-wizard').closest('.modal-backdrop').inert,
+  check(picker() && !document.querySelector('.event-wizard').closest('[data-modal-step], .modal-backdrop').inert,
     'The searchable channel dropdown stays inside the same active wizard');
   check(picker().querySelectorAll('[role=option][aria-disabled=false]').length === 1 && !picker().textContent.includes('Forum'),
     'Voice selection lists voice channels only, not text or forum containers');
@@ -1975,7 +1994,7 @@ async function* regression(locale, inviteModule) {
   search.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
   check(search.getAttribute('aria-activedescendant') === picker().querySelector('[role=option][aria-disabled=false]').id, 'Search results are reachable with the keyboard');
   search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-  check(!picker() && !document.querySelector('.event-wizard').closest('.modal-backdrop').hidden &&
+  check(!picker() && !document.querySelector('.event-wizard').closest('[data-modal-step], .modal-backdrop').hidden &&
     document.activeElement === channelSelect(), 'Selecting a channel keeps the wizard and restores focus');
   await flush();
   yield 'event-voice';
@@ -2215,13 +2234,13 @@ async function* regression(locale, inviteModule) {
   'The event image trigger shows loading and blocks duplicate native picker requests');
   resolveEventImages();
   await until(() => activeCrop('[data-action=confirm]')?.disabled === false);
-  const eventBatchModal = document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card');
+  const eventBatchModal = document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card');
   for (let index = 0; index < 2; index++) {
     await until(() => activeCrop('[data-action=confirm]')?.disabled === false);
     activeCrop('[data-action=confirm]').click();
     if (index === 0) {
       await until(() => activeCrop('.crop-counter')?.textContent.includes('2'));
-      check(document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card') === eventBatchModal,
+      check(document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card') === eventBatchModal,
         'Selecting multiple event images advances inside one crop modal instead of reopening it');
     }
     await flush();
@@ -2234,7 +2253,7 @@ async function* regression(locale, inviteModule) {
   check(!!eventAdjust, 'Event image editor exposes a later framing adjustment for the active image');
   eventAdjust.click();
   await until(() => activeCrop('[data-action=confirm]')?.disabled === false);
-  check(document.querySelectorAll('.modal-backdrop:not([data-ui-closing]) .crop-modal-card').length === 1,
+  check(document.querySelectorAll(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card').length === 1,
     'Readjusting an event image opens one crop surface over the existing wizard');
   activeCrop('[data-action=confirm]').click();
   await until(() => !document.querySelector('.crop-modal-card'));
@@ -2403,6 +2422,16 @@ async function* regression(locale, inviteModule) {
   document.querySelector('[data-input=title]').dispatchEvent(new Event('input', { bubbles: true }));
   document.querySelector('[data-event-next]').click();
   await flush();
+  const previewLink = document.querySelector('.server-event-wizard [data-event-location-link]');
+  const previewApi = window.api;
+  const previewOpened = [];
+  window.api = { ...(previewApi ?? {}), openExternal: async url => { previewOpened.push(url); return { success: true }; } };
+  check(previewLink?.getAttribute('href') === 'https://example.test/event', 'An external event location is a real link in its wizard preview');
+  previewLink.click();
+  await flush();
+  check(previewOpened.join() === 'https://example.test/event' && document.querySelector('.server-event-wizard'),
+    'The preview opens its location through the external-navigation bridge without leaving the wizard');
+  if (previewApi === undefined) delete window.api; else window.api = previewApi;
   document.querySelector('[data-event-submit]').click();
   await flush();
   check(calls.some(call => call.type === 'EVENT_SAVE' && call.payload.title === 'External event' &&
@@ -2467,7 +2496,7 @@ async function* regression(locale, inviteModule) {
   document.querySelector('[data-location=channel]').click();
   openChannel();
   picker().querySelector('input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-  check(!picker() && !document.querySelector('.event-wizard').closest('.modal-backdrop').hidden, 'Escape returns from the picker to the wizard');
+  check(!picker() && !document.querySelector('.event-wizard').closest('[data-modal-step], .modal-backdrop').hidden, 'Escape returns from the picker to the wizard');
   await flush();
   openChannel();
   emit('message.COMMUNITY_SNAPSHOT', { ...snapshot, events: [] }, 'history-request');
@@ -2494,6 +2523,43 @@ async function* regression(locale, inviteModule) {
   server.currentUser = { id: 'member', sessionId: 'member-session' };
   allowed = false;
   root.querySelector('[data-community=events]').click();
+  const locationApi = window.api;
+  const openedLocations = [];
+  window.api = { ...(locationApi ?? {}), openExternal: async url => { openedLocations.push(url); return { success: true }; } };
+  emit('message.COMMUNITY_SNAPSHOT', { ...snapshot, events: [{ ...event, location: {
+    kind: 'external', label: 'Online: https://example.test/event?a=1&b=2, ou www.example.test/meet.',
+  } }] });
+  const locationLinks = [...document.querySelectorAll('.event-list-modal [data-event-location-link]')];
+  check(locationLinks.length === 2 && locationLinks[0].getAttribute('href') === 'https://example.test/event?a=1&b=2'
+    && locationLinks[1].getAttribute('href') === 'https://www.example.test/meet',
+    'Event locations reuse automatic links, preserve query parameters, and leave surrounding text and punctuation intact');
+  locationLinks[0].click();
+  await flush();
+  check(openedLocations.length === 1 && !document.querySelector('.event-detail-modal'),
+    'Clicking a location link opens the browser, not the clickable event card');
+  locationLinks[1].focus();
+  yield 'keyboard-enter';
+  await flush();
+  check(openedLocations.at(-1) === 'https://www.example.test/meet' && !document.querySelector('.event-detail-modal'),
+    'A real keyboard Enter opens the location link without opening the card');
+  document.querySelector('.event-list-modal [data-event-action=detail]').click();
+  const detailsLocation = document.querySelector('.event-detail-modal [data-event-location-link]');
+  check(detailsLocation?.getAttribute('href') === 'https://example.test/event?a=1&b=2', 'The event details use the same linked location');
+  detailsLocation.click();
+  await flush();
+  check(openedLocations.length === 3 && document.querySelectorAll('.event-detail-modal').length === 1,
+    'The detail location also opens externally without creating another event dialog');
+  document.querySelector('.event-detail-modal [data-community-close]').click();
+  await flush();
+  const { renderServerEventLocation } = await import('/views/ServerEventCard.ts');
+  const locationFixture = document.createElement('div');
+  locationFixture.innerHTML = String(renderServerEventLocation('external', '<img src=x onerror=alert(1)> Praça Central; javascript:alert(1); file:///C:/secret'));
+  check(!locationFixture.querySelector('img, a') && locationFixture.textContent.includes('Praça Central'),
+    'Physical locations and unsafe schemes stay escaped plain text');
+  locationFixture.innerHTML = String(renderServerEventLocation('voice', 'https://example.test/channel-name'));
+  check(!locationFixture.querySelector('a'), 'Channel names are not mistaken for external event locations');
+  if (locationApi === undefined) delete window.api; else window.api = locationApi;
+  emit('message.COMMUNITY_SNAPSHOT', snapshot);
   const eventCard = document.querySelector('.event-list-modal [data-event-openable=true]');
   check(eventCard && !eventCard.querySelector('.community-event-footer [data-event-action=detail]')
     && getComputedStyle(eventCard).cursor === 'pointer',
@@ -2572,10 +2638,12 @@ async function* regression(locale, inviteModule) {
   detail().querySelector('[data-event-tab=details]').click();
   detail().querySelector('[data-event-tab=interested]').click();
   const revokedRequest = calls.at(-1).requestId;
+  server.userRoles = [{ userId: server.currentUser.id, roleIds: ['access-change-fixture'] }];
   emit('message.ROLES_LIST', {});
   check(!detail() && cancelled.includes(revokedRequest), 'ACL invalidation cancels requests and closes interested-member data immediately');
   interestedGate({ id: event.id, users: [], nextCursor: null });
   await flush();
+  delete server.userRoles;
   interestedMode = 'normal';
   feed.requestOpenEvent('historic');
   await flush();
@@ -2784,8 +2852,8 @@ async function* regression(locale, inviteModule) {
   showCards(['card-b', 'card-c'], ['poll-a', 'poll-b', 'poll-c']);
   const controlsBeforeCancel = calls.filter(call => call.type === 'EVENT_CONTROL').length;
   menuItem(t('community.cancelEvent')).click();
-  await until(() => document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action=confirm]'));
-  document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action=confirm]').click();
+  await until(() => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action=confirm]'));
+  document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action=confirm]').click();
   await until(() => calls.filter(call => call.type === 'EVENT_CONTROL').length > controlsBeforeCancel);
   await flush();
   const cancelControl = calls.filter(call => call.type === 'EVENT_CONTROL').at(-1).payload;
@@ -2893,7 +2961,7 @@ async function* regression(locale, inviteModule) {
       'Focus falls back from the closed dialog to the list title, not to the body or another event');
     document.querySelectorAll('.chat-copy-toast').forEach(toast => toast.remove());
     feed.requestOpenEvent('historic');
-    const linkDialog = () => [...document.querySelectorAll('.modal-backdrop:not([data-ui-closing]) .community-modal')].at(-1);
+    const linkDialog = () => [...document.querySelectorAll(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .community-modal')].at(-1);
     await until(() => linkDialog() && document.querySelector('.chat-copy-toast--danger:not([data-ui-closing])'));
     check(!detail() && !linkDialog().querySelector('[data-event-id]'), 'A link to the deleted event does not bring its old copy back');
     linkDialog().querySelector('[data-community-close]').click();
@@ -2976,8 +3044,115 @@ async function* regression(locale, inviteModule) {
     historyGate = null;
     snapshot = historyBaseline;
   }
-  document.querySelector('.event-list-modal [data-community-close]').click();
+  // Without the new feature the checks above use the unchanged legacy history request.
+  check(!calls.some(call => call.type === 'EVENT_HISTORY_GET'), 'Legacy servers retain COMMUNITY_GET history instead of receiving an unsupported cursor request');
+  server.serverDetails.protocol.features.push('event-history-cursor');
+  endedEvents = Array.from({ length: 500 }, (_, index) => ({
+    ...event, id: `lazy-${String(index).padStart(3, '0')}`, title: `Past event ${index}`,
+    startsAt: now - Math.floor(index / 3), status: 'ended',
+  }));
+  const pagedCalls = () => calls.filter(call => call.type === 'EVENT_HISTORY_GET');
+  const historyCards = () => [...document.querySelectorAll('.event-list-modal [data-event-id^="lazy-"]')];
+  const historyScroller = document.querySelector('.event-list-modal');
+  const togglePagedHistory = checked => {
+    const toggle = document.querySelector('.event-list-modal [data-history]');
+    toggle.checked = checked;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  let releasePage;
+  historyGate = new Promise(resolve => { releasePage = resolve; });
+  const legacyBeforePaging = historyGets();
+  togglePagedHistory(true);
+  check(document.querySelector('.event-history-page .skeleton')
+    && document.querySelector('.event-history-page').getAttribute('aria-busy') === 'true',
+    'Enabling past events immediately shows accessible skeletons while its first page is pending');
+  await until(() => pagedCalls().length === 1 || historyGets() > legacyBeforePaging);
+  check(pagedCalls().length === 1 && pagedCalls()[0].payload.limit === 20 && historyCards().length === 0,
+    'A 500-event history initially requests only 20, not the entire history');
+  historyGate = null;
+  releasePage();
+  await until(() => historyCards().length === 20);
   await flush();
+  check(pagedCalls().length === 1 && !document.querySelector('.event-history-page .skeleton'),
+    'The first page replaces skeletons and does not eagerly fetch the other 480 events');
+  const firstHistoryCard = historyCards()[0];
+  const firstHistoryButton = firstHistoryCard.querySelector('[data-event-action=detail]');
+  firstHistoryButton.focus({ preventScroll: true });
+  historyGate = new Promise(resolve => { releasePage = resolve; });
+  historyScroller.scrollTop = historyScroller.scrollHeight;
+  await until(() => pagedCalls().length === 2);
+  check(document.querySelector('.event-history-page .skeleton') && historyCards().length === 20,
+    'Scrolling to the end requests one more page and shows skeletons below existing cards');
+  check(pagedCalls()[1].payload.after.id === 'lazy-019' && pagedCalls()[1].payload.limit === 20,
+    'The next page starts after the exact previous timestamp/id cursor');
+  const scrollBeforePage = historyScroller.scrollTop;
+  historyGate = null;
+  releasePage();
+  await until(() => historyCards().length === 40);
+  await flush();
+  check(historyCards()[0] === firstHistoryCard && document.activeElement === firstHistoryButton,
+    'Appending a page preserves existing card elements and keyboard focus');
+  check(Math.abs(historyScroller.scrollTop - scrollBeforePage) < 1, 'Appending an old-event page preserves the exact reading scroll position');
+  const beforeRefresh = pagedCalls().length;
+  revokedEvents.add('lazy-000');
+  emit('message.COMMUNITY_SNAPSHOT', structuredClone(snapshot));
+  await until(() => !document.querySelector('.event-list-modal [data-event-id="lazy-000"]'));
+  await until(() => pagedCalls().length === beforeRefresh + 2);
+  check(pagedCalls().slice(beforeRefresh).every(call => call.payload.ids.length === 20)
+    && historyCards().length === 39,
+    'Revocation revalidates only the 40 already loaded ids in bounded batches, not all 500 events');
+  revokedEvents.delete('lazy-000');
+  togglePagedHistory(false);
+  historyGate = new Promise(resolve => { releasePage = resolve; });
+  togglePagedHistory(true);
+  await until(() => pagedCalls().length === beforeRefresh + 3);
+  const cancelledPage = pagedCalls().at(-1).requestId;
+  togglePagedHistory(false);
+  historyGate = null;
+  releasePage();
+  await flush();
+  check(cancelled.includes(cancelledPage) && !historyCards().length && !document.querySelector('.event-history-page'),
+    'Disabling paginated history cancels its request and discards late pages and skeletons');
+  historyFailure = new RequestTimeoutError('EVENT_HISTORY_GET');
+  togglePagedHistory(true);
+  await until(() => document.querySelector('.event-history-page [data-event-history-more]')?.textContent === t('community.retry'));
+  check(document.querySelector('.chat-copy-toast--danger:not([data-ui-closing])')?.textContent.includes(t('community.historyLoadError')),
+    'A failed page reports a localized alert toast and offers retry without leaving an error in the list layout');
+  historyFailure = null;
+  historyScroller.scrollTop = 0;
+  document.querySelector('[data-event-history-more]').click();
+  await until(() => historyCards().length === 20);
+  check(historyCards().length === 20, 'Retry successfully restores the bounded first page');
+  const completePagesBaseline = pagedCalls().length - 1;
+  document.querySelector('[data-event-history-more]').focus({ preventScroll: true });
+  yield 'keyboard-enter';
+  await until(() => historyCards().length === 40);
+  check(historyCards().length === 40, 'The load-more fallback is usable through a real keyboard Enter');
+  for (let count = 60; count <= 500; count += 20) {
+    historyScroller.scrollTop = historyScroller.scrollHeight;
+    await until(() => historyCards().length === count);
+  }
+  check(pagedCalls().length - completePagesBaseline === 25
+    && new Set(historyCards().map(card => card.dataset.eventId)).size === 500
+    && !document.querySelector('.event-history-page'),
+    'Scrolling reaches all 500 events in exactly 25 bounded pages without duplicates or a stranded final skeleton');
+  togglePagedHistory(false);
+  historyScroller.scrollTop = 0;
+  togglePagedHistory(true);
+  await until(() => historyCards().length === 20);
+  historyGate = new Promise(resolve => { releasePage = resolve; });
+  const beforeClose = pagedCalls().length;
+  historyScroller.scrollTop = historyScroller.scrollHeight;
+  await until(() => pagedCalls().length === beforeClose + 1);
+  const closingRequest = pagedCalls().at(-1).requestId;
+  document.querySelector('.event-list-modal [data-community-close]').click();
+  historyGate = null;
+  releasePage();
+  await flush();
+  check(cancelled.includes(closingRequest) && !document.querySelector('.event-list-modal'),
+    'Closing the list cancels the pending page and its late result cannot remount the dialog');
+  endedEvents = [];
+  server.serverDetails.protocol.features = server.serverDetails.protocol.features.filter(feature => feature !== 'event-history-cursor');
   root.querySelector('[data-community=actions]').click();
   await flush();
   const pollMenu = id => document.querySelector(`.live-action-list-modal [data-live-poll-card="${id}"] [data-live-action-menu]`);
@@ -3005,7 +3180,7 @@ async function* regression(locale, inviteModule) {
     'When the live action of an open menu closes, the menu closes and focus moves to the list title instead of the card now in its place');
   staleClose.click();
   await flush();
-  check(staleClose && !document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action=confirm]'),
+  check(staleClose && !document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action=confirm]'),
     'An item of that closed menu asks nothing about another live action');
   document.querySelector('.live-action-list-modal [data-community-close]').click();
   await flush();
@@ -3013,7 +3188,7 @@ async function* regression(locale, inviteModule) {
   emit('message.COMMUNITY_SNAPSHOT', structuredClone(snapshot));
   restored.destroy();
   feed.dispose();
-  const pendingFeed = new CommunityFeed(client, server);
+  const pendingFeed = createCommunityFeed(client, server);
   pendingFeed.requestOpenEvent('historic');
   const pendingView = new ServerCommunityView(root, pendingFeed, async () => {});
   await flush();
@@ -4051,7 +4226,7 @@ async function* regression(locale, inviteModule) {
     const sidebarMain = new MainView(sidebar);
     sidebarMain.renderChannels();
     sidebarMain.attachEvents();
-    const sidebarFeed = new CommunityFeed(client, chatServer);
+    const sidebarFeed = createCommunityFeed(client, chatServer);
     sidebarFeed.snapshot = {
       settings: { eventsEnabled: true, bannerUrl: '/avatars/cover.png' },
       events: [], liveActions: [action],
@@ -4166,7 +4341,7 @@ async function* regression(locale, inviteModule) {
   const pixels = canvas.getContext('2d');
   pixels.fillStyle = 'red'; pixels.fillRect(0, 0, 600, 600);
   pixels.fillStyle = 'blue'; pixels.fillRect(600, 0, 600, 600);
-  const cropControl = selector => document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card')?.querySelector(selector);
+  const cropControl = selector => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card')?.querySelector(selector);
   for (const [shape, width, height] of [['banner', 1000, 400], ['avatar', 512, 512]]) {
     const crop = openImageCropper(canvas.toDataURL(), shape);
     await until(() => cropControl('[data-action=confirm]')?.disabled === false);
@@ -4212,13 +4387,13 @@ async function* regression(locale, inviteModule) {
   await until(() => cropControl('.crop-counter')?.textContent.includes('2'));
   cropControl('[data-action=cancel]').click();
   check(await cancelledBatch === null
-    && !document.querySelector('.modal-backdrop:not([data-ui-closing]) .crop-modal-card'),
+    && !document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .crop-modal-card'),
     'Cancelling one batch image cancels the complete crop session without partial results');
   const pending = [];
   const raceListeners = new Set();
   const delayed = { ...client, onEvent: listener => { raceListeners.add(listener); return () => raceListeners.delete(listener); },
     sendRequest: () => new Promise(resolve => pending.push(resolve)) };
-  const racing = new CommunityFeed(delayed, server);
+  const racing = createCommunityFeed(delayed, server);
   const first = racing.load();
   for (const listener of raceListeners) listener('message.CHANNEL_UPDATED', {});
   pending[0](snapshot);
@@ -4229,7 +4404,7 @@ async function* regression(locale, inviteModule) {
   check(racing.snapshot.events.length === 0, 'Stale private snapshots are not restored');
   racing.dispose();
   const keptListeners = new Set(), keptPending = [];
-  const kept = new CommunityFeed({ ...client,
+  const kept = createCommunityFeed({ ...client,
     onEvent: listener => { keptListeners.add(listener); return () => keptListeners.delete(listener); },
     sendRequest: () => new Promise(resolve => keptPending.push(resolve)) }, server);
   const keptLoad = kept.load();

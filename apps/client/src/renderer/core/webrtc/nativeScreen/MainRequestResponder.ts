@@ -1,4 +1,25 @@
+import { MessageType, ProtocolErrorCode, type NativeScreenRpcMethod } from '@monky/shared';
 import { messageOf, type Call, type NativeScreenCalls, type NativeScreenRequest } from './NativeScreenCall';
+
+/** Requests that only give back media the server handed this connection; the server echoes them as their acknowledgement. */
+const RELEASE_METHODS: ReadonlySet<NativeScreenRpcMethod> = new Set([
+  MessageType.SFU_CLOSE_WEBRTC_TRANSPORT, MessageType.SFU_PRODUCER_CLOSED, MessageType.SFU_CONSUMER_CLOSED,
+]);
+
+/**
+ * Leaving or switching voice rooms releases everything the connection held in the SFU, and the server then
+ * answers a late release of those ids as not belonging to this session. The native runtime only releases ids
+ * the server gave this very connection, so that refusal proves the media is already gone, not a lack of permission.
+ */
+async function relayRequest(call: Call, method: NativeScreenRpcMethod, payload: Readonly<Record<string, unknown>>): Promise<unknown> {
+  try {
+    return await call.context.client.relayRequest(method, payload);
+  } catch (error) {
+    if (RELEASE_METHODS.has(method) && error instanceof Error && 'code' in error
+      && error.code === ProtocolErrorCode.PERMISSION_DENIED) return { ...payload };
+    throw error;
+  }
+}
 
 /**
  * Main asks the renderer to carry the call's signaling, an SFU request or a presentation stop, and waits
@@ -18,7 +39,7 @@ export async function answerMainRequest(
       if (request.type === 'signal') {
         await calls.sendSignal(call, request.signal);
       } else {
-        value = await call.context.client.relayRequest(request.method, request.payload);
+        value = await relayRequest(call, request.method, request.payload);
         if (value === undefined) throw new Error('Native SFU RPC returned no acknowledgement.');
       }
     }

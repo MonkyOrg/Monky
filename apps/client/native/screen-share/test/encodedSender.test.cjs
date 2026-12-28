@@ -458,20 +458,55 @@ test(`${reason}: native dependency recovery consumes no rejected copy and waits 
 });
 }
 
-test('persistent recovery rejection is bounded and unknown errors never become recovery success', async () => {
+test('real IDRs refused as stale end the share at the stale bound, distinct from a missing IDR', async () => {
   const m = model(); m.flow.setConnected(true); m.flow.setDemand(true);
   m.flow.engine.submitEncodedFrame = () => {
     throw Object.assign(new Error('stale IDR'), { code: 'ERR_RTC_ENCODED_RECOVERY', status: 8 });
   };
-  for (let id = 1; id <= m.bound; id++) m.flow.packet(m.frame(id, true));
-  assert.equal(m.flow.snapshot().nativeRecoveryRejections, m.bound);
-  assert.throws(() => m.flow.packet(m.frame(m.bound + 1, true)), /fresh IDR within the live recovery bound/);
+  const staleBound = m.flow.snapshot().staleRecoveryIdrBound;
+  assert.equal(staleBound, 10);
+  // Each GOP still delivers its real IDR on time; native refuses every one as too old.
+  let id = 1;
+  for (let refused = 0; refused < staleBound; refused++) {
+    m.flow.packet(m.frame(id++, true));
+    for (let delta = 0; delta < 119; delta++) m.flow.packet(m.frame(id++));
+  }
+  assert.equal(m.flow.snapshot().staleRecoveryIdrs, staleBound);
+  assert.equal(m.flow.snapshot().refusedRecoverySubmissions, staleBound);
+  assert.throws(() => m.flow.packet(m.frame(id++, true)), /Real IDRs kept arriving too late for native admission/);
   m.flow.engine.submitEncodedFrame = () => {
     throw Object.assign(new Error('terminal recovery failure'), { code: 'ERR_RTC_ENCODED_RECOVERY', status: 7 });
   };
-  assert.throws(() => m.flow.packet(m.frame(3, true)), /terminal recovery/);
+  assert.throws(() => m.flow.packet(m.frame(id++, true)), /terminal recovery/);
   assert.equal(m.flow.snapshot().retainedNativeCopies, 0);
   await m.flow.close();
+});
+
+test('real IDRs refused as stale restart the encoder IDR window and the share resumes on a fresh one', async () => {
+  const m = model(); m.flow.setConnected(true); m.flow.setDemand(true);
+  m.flow.packet(m.frame(1, true));
+  // A CPU-starved publisher runs more than 500 ms behind: native refuses every
+  // real IDR of the next three keyint GOPs as input-expired.
+  const fresh = 3 * 120 + 121;
+  const submit = m.flow.engine.submitEncodedFrame;
+  let generation = 1, sequence = 0;
+  m.flow.engine.submitEncodedFrame = (sourceId, frame) => {
+    if (frame.frameId >= fresh) return submit(sourceId, frame);
+    m.flow.feedback({ target: 7, data: { sourceId: 7, sequence: ++sequence, kind: 'recovery',
+      reason: 'input-expired', frameId: frame.frameId, generation: ++generation,
+      mode: 'next-real-idr', maximumWaitMs: 1500, keyframeConfirmed: false } });
+    throw Object.assign(new Error('Expired encoded input'), { code: 'ERR_RTC_ENCODED_RECOVERY', status: 8 });
+  };
+  for (let id = 2; id < fresh; id++) m.flow.packet(m.frame(id, id % 120 === 1));
+  assert.equal(m.flow.snapshot().nativeRecoveryRejections, 4);
+  assert.equal(m.flow.snapshot().refusedRecoverySubmissions, 4);
+  assert.equal(m.flow.snapshot().staleRecoveryIdrs, 3);
+  m.flow.packet(m.frame(fresh, true));
+  assert.deepEqual(m.submitted.map(frame => frame.frameId), [1, fresh]);
+  assert.equal(m.flow.snapshot().awaitingRealIdr, false);
+  assert.equal(m.flow.snapshot().refusedRecoverySubmissions, 0);
+  assert.equal(m.flow.snapshot().staleRecoveryIdrs, 0);
+  await m.flow.close(); assert.deepEqual(m.errors, []);
 });
 
 test('every recovery reason the native encoded source sends is accepted by the addon and the sender', () => {

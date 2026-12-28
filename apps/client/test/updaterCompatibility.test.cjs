@@ -15,9 +15,9 @@ function fixture(compatibility, options = {}) {
   let metadataCalls = 0;
   let updaterLoads = 0;
   let fetchSignal;
-  const request = async (_url, init) => {
+  const request = async (url, init) => {
     fetchSignal = init.signal;
-    if (options.fetch) return options.fetch(init.signal);
+    if (options.fetch) return options.fetch(init.signal, String(url));
     return new Response(JSON.stringify({
       tag_name: 'v18.0.0-beta', prerelease: true, assets: [
         { name: 'Monky-18.0.0-beta-mac-arm64.dmg', browser_download_url: 'https://github.com/asset.dmg' },
@@ -29,11 +29,13 @@ function fixture(compatibility, options = {}) {
     cancel() { this.cancelled = true; this.onCancel?.(); }
     dispose() {}
   }
+  const feedChecks = [];
   const updater = {
     on: (name, handler) => events.set(name, handler),
     setFeedURL: (value) => actions.push({ feed: value }),
     checkForUpdates: async () => {
       actions.push('check');
+      feedChecks.push({ allowDowngrade: updater.allowDowngrade });
       if (options.feedCheck) await options.feedCheck();
       return { updateInfo: { version: options.feedVersion ?? '18.0.0-beta' } };
     },
@@ -45,7 +47,7 @@ function fixture(compatibility, options = {}) {
   };
   const dependencies = new Map([
     ['electron', {
-      app: { isPackaged: true, getVersion: () => '17.0.3-beta', getPath: () => 'synthetic-temp' },
+      app: { isPackaged: true, getVersion: () => options.version ?? '17.0.3-beta', getPath: () => 'synthetic-temp' },
       net: { fetch: request },
       shell: { openPath: async () => { actions.push('openDmg'); return ''; } },
     }],
@@ -80,7 +82,7 @@ function fixture(compatibility, options = {}) {
       require(id) {
         if (id === 'electron-updater') updaterLoads++;
         if (dependencies.has(id)) return dependencies.get(id);
-        if (id === './updateVersions') return load('updateVersions');
+        if (id === './updateVersions' || id === './appVersion') return load(id.slice(2));
         assert.ok(['fs', 'https', 'path'].includes(id), `Unexpected dependency ${id}`);
         return require(id);
       },
@@ -100,7 +102,7 @@ function fixture(compatibility, options = {}) {
   load('updater').registerUpdaterIpc(registry, { window: options.window ?? { isDestroyed: () => false },
     getInventory: options.inventory ?? (async () => []) });
   return { handlers, actions, events, sent, updater, load, metadataCalls: () => metadataCalls, fetchSignal: () => fetchSignal,
-    updaterLoads: () => updaterLoads };
+    updaterLoads: () => updaterLoads, feedChecks };
 }
 
 test('desktop detection does not fetch bot metadata or warn remote-only users', async () => {
@@ -346,4 +348,157 @@ test('a recreated window registers the updater again and hears the download in p
   resume();
   assert.equal((await pending).cancelled, true);
   secondRegistry.dispose();
+});
+
+const windowsAssets = version => [
+  { name: 'latest.yml', browser_download_url: `https://github.com/asset/${version}/latest.yml` },
+  { name: `Monky-${version}-win-x64-setup.exe`, browser_download_url: `https://github.com/asset/${version}/setup.exe` },
+];
+const listing = [
+  { tag_name: 'v42.34.0-beta', prerelease: true, published_at: '2026-12-12T00:00:00Z', assets: windowsAssets('42.34.0-beta') },
+  { tag_name: 'v42.33.1', published_at: '2026-12-11T00:00:00Z', assets: windowsAssets('42.33.1') },
+  { tag_name: 'v42.33.1-beta', prerelease: true, assets: windowsAssets('42.33.1-beta') },
+  { tag_name: 'v42.30.2', published_at: '2026-12-09T23:26:59Z', assets: windowsAssets('42.30.2') },
+  { tag_name: 'v42.29.0', draft: true, assets: windowsAssets('42.29.0') },
+  { tag_name: 'v42.28.0', assets: [{ name: 'Monky-42.28.0-mac-arm64.dmg', browser_download_url: 'https://github.com/asset.dmg' }] },
+  { tag_name: 'v36.0.0', assets: windowsAssets('36.0.0') },
+  { tag_name: 'v35.0.8-beta', prerelease: true, assets: windowsAssets('35.0.8-beta') },
+  { tag_name: 'v34.0.7-beta', prerelease: true, assets: windowsAssets('34.0.7-beta') },
+];
+/** GitHub as the updater reads it: the listing, one release per tag and the migrations at a tag. */
+function github(requests, migrations = () => ['001_initial.sql', '064_owner_claim.sql'], pages = { 1: listing }) {
+  return async (_signal, url) => {
+    requests.push(url);
+    const tag = /\/releases\/tags\/(v[^/?]+)$/.exec(url);
+    if (tag) {
+      const release = listing.find(item => item.tag_name === decodeURIComponent(tag[1]));
+      return release ? new Response(JSON.stringify(release)) : new Response('{}', { status: 404 });
+    }
+    const ref = /\/contents\/apps\/server\/src\/infrastructure\/database\/migrations\?ref=(v[^&]+)$/.exec(url);
+    if (ref) return new Response(JSON.stringify(migrations(decodeURIComponent(ref[1])).map(name => ({ name, type: 'file' }))));
+    const page = /\/releases\?per_page=100&page=(\d+)$/.exec(url);
+    if (page && pages[page[1]]) {
+      const next = pages[Number(page[1]) + 1] ? Number(page[1]) + 1 : null;
+      return new Response(JSON.stringify(pages[page[1]]), next ? {
+        headers: { link: `<https://api.github.com/repositories/1/releases?per_page=100&page=${next}>; rel="next"` },
+      } : {});
+    }
+    return assert.fail(`Unexpected request ${url}`);
+  };
+}
+
+test('every older release is listed, those this computer cannot install disabled with the reason', async () => {
+  const requests = [];
+  const f = fixture(manifest, { version: '42.33.1-beta', fetch: github(requests) });
+  const result = await f.handlers.get(shared.UPDATER_IPC.previousVersions)(null, 1);
+  assert.equal(result.ok, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.versions)), [
+    { version: '42.30.2', publishedAt: '2026-12-09T23:26:59Z' },
+    { version: '42.28.0', publishedAt: null, unavailable: 'installer' },
+    { version: '36.0.0', publishedAt: null },
+    { version: '35.0.8-beta', publishedAt: null },
+    { version: '34.0.7-beta', publishedAt: null, unavailable: 'protocol' },
+  ], 'newer, current and draft releases are not previous versions');
+  assert.equal(result.hasMore, false);
+  assert.deepEqual({ ...result.newest }, { stable: '42.33.1', beta: '42.34.0-beta' });
+  assert.equal(requests.length, 1, 'one page is read, and nothing is hosted here to check');
+  await f.handlers.get(shared.UPDATER_IPC.previousVersions)(null, 1);
+  assert.equal(requests.length, 1, 'the heavy page is reused for a while');
+  for (const page of [0, -1, 1.5, '2', null, 101]) {
+    assert.equal((await f.handlers.get(shared.UPDATER_IPC.previousVersions)(null, page)).ok, false);
+  }
+  assert.equal(requests.length, 1, 'an invalid page never reaches GitHub');
+  assert.deepEqual(f.actions, []);
+});
+
+test('versions that cannot open the hosted servers are found by probing only a few tags', async () => {
+  const requests = [];
+  const withOwnerClaim = tag => shared.compareReleaseVersions(tag, 'v42.30.2') >= 0;
+  const f = fixture(manifest, {
+    version: '42.33.1-beta',
+    fetch: github(requests, tag => withOwnerClaim(tag) ? ['001_initial.sql', '064_owner_claim.sql'] : ['001_initial.sql']),
+    inventory: async () => [{ serverId: 'a', serverName: 'Hosted', bots: [], migrations: ['001_initial.sql', '064_owner_claim.sql'] }],
+  });
+  const result = await f.handlers.get(shared.UPDATER_IPC.previousVersions)(null, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.versions.map(version => [version.version, version.unavailable ?? 'ok']))), [
+    ['42.30.2', 'ok'], ['42.28.0', 'installer'], ['36.0.0', 'hosted-data'], ['35.0.8-beta', 'hosted-data'],
+    ['34.0.7-beta', 'protocol'],
+  ]);
+  const probes = requests.filter(url => url.includes('/contents/'));
+  assert.ok(probes.length <= 2 && probes.every(url => !/ref=v(42\.28\.0|34\.0\.7-beta)$/.test(url)),
+    'only installable versions are probed, by halving');
+  assert.equal((await f.handlers.get(shared.UPDATER_IPC.selectVersion)(null, '36.0.0', 'back-a')).ok, false,
+    'choosing a version still checks the hosted servers');
+});
+
+test('pages load one at a time, and a page older than a known refusal needs no probe', async () => {
+  const requests = [];
+  const withOwnerClaim = tag => shared.compareReleaseVersions(tag, 'v42.30.2') >= 0;
+  const pages = { 1: listing.slice(0, 4), 2: listing.slice(4, 7), 3: listing.slice(7) };
+  const f = fixture(manifest, {
+    version: '42.33.1-beta',
+    fetch: github(requests, tag => withOwnerClaim(tag) ? ['001_initial.sql', '064_owner_claim.sql'] : ['001_initial.sql'], pages),
+    inventory: async () => [{ serverId: 'a', serverName: 'Hosted', bots: [], migrations: ['001_initial.sql', '064_owner_claim.sql'] }],
+  });
+  const read = async page => {
+    const before = requests.length;
+    const result = await f.handlers.get(shared.UPDATER_IPC.previousVersions)(null, page);
+    const asked = requests.slice(before);
+    return {
+      versions: JSON.parse(JSON.stringify(result.versions.map(version => [version.version, version.unavailable ?? 'ok']))),
+      hasMore: result.hasMore,
+      pages: asked.filter(url => url.includes('&page=')).length,
+      probes: asked.filter(url => url.includes('/contents/')).length,
+    };
+  };
+  assert.deepEqual(await read(1), { versions: [['42.30.2', 'ok']], hasMore: true, pages: 1, probes: 1 },
+    'opening reads a single page, however many there are');
+  assert.deepEqual(await read(2), { versions: [['42.28.0', 'installer'], ['36.0.0', 'hosted-data']], hasMore: true, pages: 1, probes: 1 });
+  assert.deepEqual(await read(3), {
+    versions: [['35.0.8-beta', 'hosted-data'], ['34.0.7-beta', 'protocol']], hasMore: false, pages: 1, probes: 0,
+  }, 'older than a version known to refuse the hosted data, it refuses it too');
+});
+
+test('a version that lacks a migration of a hosted server is refused and never becomes the download', async () => {
+  const requests = [];
+  const f = fixture(manifest, {
+    version: '42.33.1-beta', fetch: github(requests),
+    inventory: async () => [
+      { serverId: 'a', serverName: '<Newer data>', bots: [], migrations: ['001_initial.sql', '065_future.sql'] },
+      { serverId: 'b', serverName: 'Known data', bots: [], migrations: ['001_initial.sql'] },
+    ],
+  });
+  const result = await f.handlers.get(shared.UPDATER_IPC.selectVersion)(null, '42.30.2', 'back-a');
+  assert.deepEqual(JSON.parse(JSON.stringify(result)), { ok: false, blockedServers: ['<Newer data>'] });
+  assert.ok(requests.some(url => url.endsWith('?ref=v42.30.2')), 'the migrations are read at the chosen tag');
+  assert.equal((await f.handlers.get(shared.UPDATER_IPC.download)(null, '42.30.2', 'back-a')).ok, false);
+  assert.deepEqual(f.actions, []);
+});
+
+test('a version every hosted server can run on downloads with the downgrade allowed, and only then', async () => {
+  const f = fixture(manifest, {
+    version: '42.33.1-beta', fetch: github([]), feedVersion: '42.30.2',
+    inventory: async () => [{ serverId: 'a', serverName: 'Hosted', bots: [], migrations: ['001_initial.sql', '064_owner_claim.sql'] }],
+  });
+  assert.equal((await f.handlers.get(shared.UPDATER_IPC.selectVersion)(null, '42.30.2', 'back-a')).ok, true);
+  assert.equal((await f.handlers.get(shared.UPDATER_IPC.preflight)(null, '42.30.2', 'back-a')).ok, true);
+  assert.equal((await f.handlers.get(shared.UPDATER_IPC.download)(null, '42.30.2', 'back-a')).ok, true);
+  assert.equal(f.actions[0].feed.url, 'https://github.com/MonkyOrg/Monky/releases/download/v42.30.2');
+  assert.deepEqual(f.feedChecks, [{ allowDowngrade: true }]);
+
+  const update = fixture(manifest);
+  await update.handlers.get(shared.UPDATER_IPC.check)();
+  assert.equal((await update.handlers.get(shared.UPDATER_IPC.download)(null, '18.0.0-beta')).ok, true);
+  assert.deepEqual(update.feedChecks, [{ allowDowngrade: false }], 'an ordinary update never accepts an older release');
+});
+
+test('choosing a previous version without hosted servers does not read migrations, and odd versions never reach GitHub', async () => {
+  const requests = [];
+  const f = fixture(manifest, { version: '42.33.1-beta', fetch: github(requests) });
+  for (const version of ['42.33.1-beta', '42.34.0', '34.0.7-beta', '../42.30.2', null]) {
+    assert.equal((await f.handlers.get(shared.UPDATER_IPC.selectVersion)(null, version, 'back-a')).ok, false);
+  }
+  assert.deepEqual(requests, []);
+  assert.equal((await f.handlers.get(shared.UPDATER_IPC.selectVersion)(null, '36.0.0', 'back-b')).ok, true);
+  assert.deepEqual(requests.map(url => url.replace('https://api.github.com/repos/MonkyOrg/Monky', '')), ['/releases/tags/v36.0.0']);
 });

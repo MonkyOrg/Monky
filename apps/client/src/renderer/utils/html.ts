@@ -1,16 +1,9 @@
-/**
- * Escapes a string for safe interpolation into HTML, preventing XSS when
- * rendering user-provided content (nicknames, messages, server names, etc.).
- */
-export function escapeHtml(str: string | null | undefined): string {
-  if (str == null) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
+import { escapeHtml } from '@monky/shared';
+
+// The one escaping rule every client uses, also for the Markdown the core renders. It lives in
+// @monky/shared because the main process renders pages with this module, and only @monky/shared
+// ships with the desktop application.
+export { escapeHtml };
 
 /**
  * Markup that may go into the page as it is: built by `html`, or vouched for
@@ -64,4 +57,22 @@ export function html(strings: TemplateStringsArray, ...values: readonly HtmlValu
     markup += renderHtmlValue(value) + strings[index + 1];
   });
   return new SafeHtml(markup);
+}
+
+/**
+ * Parses markup into nodes owned by the page. A template parses in a document
+ * with no window, and iOS WebKit plays a <video> born there once it is adopted
+ * but never paints it: the stage showed black cameras and screens. Importing
+ * makes fresh nodes in this document, keeping the template's parsing rules.
+ */
+export function htmlFragment(markup: string): DocumentFragment {
+  const template = document.createElement('template');
+  template.innerHTML = markup;
+  return document.importNode(template.content, true);
+}
+
+/** The first element a piece of markup renders, owned by the page. */
+export function htmlElement(markup: string): HTMLElement | null {
+  const element = htmlFragment(markup.trim()).firstElementChild;
+  return element instanceof HTMLElement ? element : null;
 }

@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "As bordas verdes agora indicam também sons baixos recebidos dos microfones, no Monky e no Light. As opções de supressão de ruído explicam melhor seus usos, diferenças e limites.",
+  "en": "Green activity indicators now also show quiet sounds received from microphones in Monky and Light. Noise suppression options explain their uses, differences and limitations more clearly."
+}

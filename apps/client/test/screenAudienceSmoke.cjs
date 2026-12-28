@@ -39,7 +39,7 @@ async function runScreenAudienceSmoke() {
   window.api = {
     platform: 'win32',
     nativeScreenCommand: deny,
-    getDesktopSources: async () => [{ id: 'window:1', type: 'window', name: 'Owned fixture', thumbnailDataUrl: '', appIconDataUrl: null }],
+    getDesktopSources: async () => ({ sources: [{ id: 'window:1', type: 'window', name: 'Owned fixture', thumbnailDataUrl: '', appIconDataUrl: null }], failedTypes: [] }),
     getDesktopSourcePreviews: async () => [],
   };
   let picker, overlay, preview = '', previewScroll = 0;
@@ -142,7 +142,7 @@ async function runScreenAudienceSmoke() {
       preview = document.body.innerHTML;
       previewScroll = card.scrollTop;
       picker.close();
-      check(!document.querySelector('.modal-backdrop:not([data-ui-closing]) #share-audience-popup'), 'Closing modal retires the dropdown.');
+      check(!document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) #share-audience-popup'), 'Closing modal retires the dropdown.');
 
       overlay = new OverlayConfigModal();
       overlay.open();

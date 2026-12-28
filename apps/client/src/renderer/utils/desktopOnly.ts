@@ -1,6 +1,6 @@
 import '../styles/desktopOnly.css';
 import { getLanguage, t, type SupportedLanguage, type TranslationKey } from '../i18n';
-import { featureAvailability } from '../platform/capabilities';
+import { browserCapturesDisplay, featureAvailability } from '../platform/capabilities';
 import type { PlatformCapabilities } from '../platform/api';
 import { openExternalUrl } from './feedback';
 import { escapeHtml } from './html';
@@ -18,6 +18,7 @@ const DOWNLOAD_PAGES: Readonly<Record<SupportedLanguage, string>> = {
 };
 
 const FEATURE_NAMES = {
+  automation: 'automation.title',
   hostServer: 'desktopOnly.feature.hostServer',
   overlay: 'desktopOnly.feature.overlay',
   pushToTalk: 'desktopOnly.feature.pushToTalk',
@@ -37,6 +38,10 @@ const FEATURE_NAMES = {
   screenAutoPip: 'desktopOnly.feature.screenAutoPip',
   mediaLibrary: 'desktopOnly.feature.mediaLibrary',
   directMessages: 'desktopOnly.feature.directMessages',
+  miniappBrowser: 'desktopOnly.feature.miniappBrowser',
+  discordWeb: 'desktopOnly.feature.discordWeb',
+  interfaceZoom: 'desktopOnly.feature.interfaceZoom',
+  openDownloads: 'desktopOnly.feature.openDownloads',
 } as const satisfies Readonly<Record<string, TranslationKey>>;
 
 export type DesktopFeature = keyof typeof FEATURE_NAMES;
@@ -49,14 +54,18 @@ export function desktopFeatureName(feature: DesktopFeature): string {
   return t(FEATURE_NAMES[feature]);
 }
 
-/** Features a browser lacks for a reason worth naming: this browser, not the web version, cannot do them. */
-const FEATURE_REASONS: Partial<Readonly<Record<DesktopFeature, TranslationKey>>> = {
-  screenShare: 'desktopOnly.reason.screenShare',
+/** Features a browser lacks for a reason worth naming: this browser or device, not the web version, cannot do them. */
+const FEATURE_REASONS: Partial<Readonly<Record<DesktopFeature, () => TranslationKey>>> = {
+  // A browser without the encoder has a sibling that shares; a device whose browser cannot capture may have none
+  // (Android Chrome has no getDisplayMedia — platform limit, not a Monky defect).
+  screenShare: () => browserCapturesDisplay() ? 'desktopOnly.reason.screenShare' : 'screenShare.deviceUnavailable',
+  // The browser zooms the page itself.
+  interfaceZoom: () => 'desktopOnly.reason.interfaceZoom',
 };
 
 /** The tooltip of a locked `feature`: why it is locked, or just where it works. */
 function lockedTooltip(feature: DesktopFeature): string {
-  return t(FEATURE_REASONS[feature] ?? 'desktopOnly.tooltip');
+  return t(FEATURE_REASONS[feature]?.() ?? 'desktopOnly.tooltip');
 }
 
 /** Whether `capability` is shown locked here, rather than working or hidden. */
@@ -194,6 +203,7 @@ let offer: ModalShell | null = null;
 export function showDesktopOnly(feature: DesktopFeature, returnFocus?: Element): void {
   if (offer && !offer.closed) return;
   const shell = openModal({
+    stack: true,
     card: `<div class="modal-card dialog-card desktop-only-dialog">
       <div class="modal-header">
         <div class="modal-title desktop-only-dialog__title">

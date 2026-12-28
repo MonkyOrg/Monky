@@ -53,7 +53,7 @@ async function runScreenViewersSmoke() {
           === language.t(people.length ? 'stage.viewersWatching' : 'stage.viewersEmpty'),
           'The compact card does not repeat the total count or self-inclusive sentence');
         const extra = Math.max(0, new Set(people).size - 2);
-        check((button.querySelector('.stage-viewers-more')?.textContent ?? '') === (extra ? `+${extra}` : ''),
+        check((button.querySelector('.avatar-stack-more')?.textContent ?? '') === (extra ? `+${extra}` : ''),
           '+N counts only viewers beyond the two visible avatars');
         check(popup.querySelectorAll('li').length === new Set(people).size, 'List contains every session exactly once');
         check(button.querySelectorAll('img').length === Math.min(2, new Set(people).size), 'At most two avatars');
@@ -61,11 +61,13 @@ async function runScreenViewersSmoke() {
         check(document.querySelector('video') === video && root.querySelector('button') === button,
           'Audience refresh never replaces the video or focusable trigger');
       }
-      check(button.querySelector('.stage-viewers-more').textContent === '+2', 'Extra viewers use +N');
+      check(button.querySelector('.avatar-stack-more').textContent === '+2', 'Extra viewers use +N');
       button.dispatchEvent(new PointerEvent('pointerenter'));
-      check(popup.matches(':popover-open') && button.getAttribute('aria-expanded') === 'true', 'Hover reveals full list');
+      check(!popup.matches(':popover-open') && button.getAttribute('aria-expanded') === 'false',
+        'Hover alone never opens the list');
       button.click();
-      check(cardClicks === 0 && popup.matches(':popover-open'), 'Click pins hover without toggling card focus');
+      check(cardClicks === 0 && popup.matches(':popover-open') && button.getAttribute('aria-expanded') === 'true',
+        'Click opens the full list without toggling card focus');
       popup.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       check(popup.hasAttribute('data-ui-closing') || !popup.matches(':popover-open'), 'Escape closes the list logically immediately');
       button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));

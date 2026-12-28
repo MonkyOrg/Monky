@@ -1,0 +1,80 @@
+/* "Jogos adicionados" under Settings → Account → Game activity (#675). */
+.game-library {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.game-library .btn {
+  gap: 4px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.game-library-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.game-library-list:empty {
+  display: none;
+}
+
+.game-library-panel {
+  padding: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.game-library-panel-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.game-library-panel .form-group {
+  margin-bottom: 0;
+}
+
+.game-library-panel .form-group input {
+  width: 100%;
+}
+
+.game-library-program {
+  min-width: 0;
+}
+
+.game-library-program .input-mode-card-title {
+  min-width: 0;
+}
+
+.game-library-program-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.game-library-program-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.game-library-program .input-mode-card-description {
+  overflow-wrap: anywhere;
+}
+
+.game-library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-library-actions-spacer {
+  flex: 1;
+}

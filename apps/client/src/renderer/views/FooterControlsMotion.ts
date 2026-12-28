@@ -1,3 +1,4 @@
+import { onReducedMotionChange, prefersReducedMotion } from '../utils/motionPreference';
 const glyphSelector = ':scope > .audio-state-icon, :scope > .material-symbols-outlined';
 
 /** Observe only the footer controls, including changes made by native shortcuts. */
@@ -23,7 +24,6 @@ function bindControlGlyphMotion(
   controls: HTMLButtonElement[],
   dynamic?: { root: HTMLElement; selector: string },
 ): () => void {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const motions = new Map<HTMLButtonElement, { animations: Animation[]; decoration?: HTMLElement }>();
   const unbind = new Map<HTMLButtonElement, () => void>();
   const signature = (button: HTMLButtonElement) => [
@@ -50,7 +50,7 @@ function bindControlGlyphMotion(
     cancel(button);
     const glyph = button.querySelector<HTMLElement>(glyphSelector);
     // A locked control (#858) suggests no action: no hover or press motion.
-    if (reducedMotion.matches || button.disabled || button.hidden || button.style.display === 'none'
+    if (prefersReducedMotion() || button.disabled || button.hidden || button.style.display === 'none'
       || !button.isConnected || !glyph || button.hasAttribute('data-desktop-only')) return;
     const motion: { animations: Animation[]; decoration?: HTMLElement } = { animations: [] };
     motions.set(button, motion);
@@ -140,13 +140,12 @@ function bindControlGlyphMotion(
     if (!dynamic) observer.observe(button, observation);
   }
   if (dynamic) observer.observe(dynamic.root, observation);
-  const stopMotion = () => {
-    if (reducedMotion.matches) controls.forEach(cancel);
-  };
-  reducedMotion.addEventListener('change', stopMotion);
+  const offReducedMotion = onReducedMotionChange(reduced => {
+    if (reduced) controls.forEach(cancel);
+  });
   return () => {
     observer.disconnect();
-    reducedMotion.removeEventListener('change', stopMotion);
+    offReducedMotion();
     unbind.forEach((off) => off());
     unbind.clear();
     controls.forEach(cancel);
@@ -320,6 +319,9 @@ function playHover(glyph: HTMLElement, play: Play, decorate: Decorate): Animatio
       }
       return replaceGlyph();
     }
+    case 'rotate_right':
+      // Viewer screen turn (#925): a full spin reads as "rotate", and stays above the 480 ms default.
+      return transform(['rotate(0deg)', 'rotate(90deg)', 'rotate(180deg)', 'rotate(270deg)', 'rotate(360deg)'], 760);
     case 'stop_circle': {
       const layer = decorate('stop', '<circle cx="12" cy="12" r="9"/>'
         + '<rect data-stop x="8" y="8" width="8" height="8" rx="1" fill="currentColor" stroke="none"/>');

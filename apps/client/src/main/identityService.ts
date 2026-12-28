@@ -3,12 +3,14 @@ import { app, safeStorage } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import {
-  SecretEnvelopeError, deriveClientIdFromPublicKey, memberAuthChallenge, normalizePublicKeyHex, openIdentityExport,
+  SecretEnvelopeError, deriveClientIdFromPublicKey, describeDmExport, memberAuthChallenge, normalizePublicKeyHex, openIdentityExport,
   sealIdentityExport, serverAuthChallenge, serverChallengeBindingSchema,
+  nicknameSchema,
   type AppIdentityStatus, type IdentityUnreadableReason, type ServerChallengeBinding, type SignChallengeResult,
 } from '@monky/shared';
-import { fileErrorCode, renameFileSync, writeFileAtomicSync } from './atomicFile';
+import { renameFileSync, fileErrorCode, writeFileAtomicSync } from './atomicFile';
 import { secretEnvelopeError } from './secretEnvelope';
+import { mt } from './i18n';
 import { DmKeyring } from '@monky/dm';
 import './dm/nodeDmBackend';
 
@@ -22,25 +24,26 @@ interface StoredIdentityRecord {
 }
 
 export interface AppIdentity {
+  guest?: boolean;
+  nickname?: string;
   publicKey: string;
   clientId: string;
 }
 
-/** An import may carry the servers/settings backup exported alongside it (#472). */
+/** An import may carry the profile/servers/settings backup exported alongside it (#472). */
 export interface AppIdentityImport extends AppIdentity {
   extras?: string;
   /** Friends (and optionally DM history) exported with the identity (#743). Main-process only. */
   dm?: unknown;
 }
 
-/**
- * What an import did. `confirm-replace`: the code belongs to another identity
- * than the one in use, and nothing was written; importing again with
- * `replace` set to that public key switches to it.
- */
-export type IdentityImportOutcome =
-  | (AppIdentityImport & { status: 'imported' })
-  | (AppIdentity & { status: 'confirm-replace' });
+/** What an identity file holds, without importing it. */
+export interface AppIdentityFileSummary extends AppIdentity {
+  current: boolean;
+  extras?: string;
+  friends: boolean;
+  history: boolean;
+}
 
 interface LoadedIdentity extends AppIdentity {
   privateKeyDerBase64: string;
@@ -75,6 +78,7 @@ type StoredIdentity =
  * failure used to look like "no identity".
  */
 let loaded: LoadedIdentity | null = null;
+let guestIdentity: LoadedIdentity | null = null;
 
 function getIdentityFilePath(): string {
   return path.join(app.getPath('userData'), IDENTITY_FILE_NAME);
@@ -162,6 +166,7 @@ function readStoredIdentity(): StoredIdentity {
 }
 
 function loadIdentity(): StoredIdentity {
+  if (guestIdentity) return { kind: 'ready', identity: guestIdentity };
   if (loaded) return { kind: 'ready', identity: loaded };
   const stored = readStoredIdentity();
   if (stored.kind === 'ready') loaded = stored.identity;
@@ -178,31 +183,30 @@ function requireIdentity(): LoadedIdentity {
   return readyIdentity(loadIdentity());
 }
 
-/** A free `identity.<kind>-<time>.json` next to identity.json, for a copy that must not be lost. */
-function asidePath(kind: 'unreadable' | 'replaced'): string {
+/** A free `identity.unreadable-<time>.json` next to identity.json, for a copy that must not be lost. */
+function asidePath(): string {
   const directory = path.dirname(getIdentityFilePath());
-  const stamp = `identity.${kind}-${Date.now()}`;
+  const stamp = `identity.unreadable-${Date.now()}`;
   let aside = path.join(directory, `${stamp}.json`);
   for (let copy = 1; fs.existsSync(aside); copy += 1) aside = path.join(directory, `${stamp}-${copy}.json`);
   return aside;
 }
 
 /**
- * Writes `identity` as the identity of this computer, never losing the one it
- * replaces: a file that could not be read is renamed to
- * `identity.unreadable-<time>.json`, so it can still be recovered if, say, the
- * keychain opens it again later; another identity in use is first saved as
- * `identity.replaced-<time>.json`.
+ * Writes `identity` as the identity of this computer. A file that could not be
+ * read is renamed to `identity.unreadable-<time>.json`, never deleted, so it
+ * can still be recovered if, say, the keychain opens it again later. Another
+ * readable identity is never replaced: switching accounts means signing out.
  */
 function storeIdentity(identity: LoadedIdentity, current: StoredIdentity = loadIdentity()): void {
-  if (current.kind === 'unreadable') {
-    renameFileSync(getIdentityFilePath(), asidePath('unreadable'));
-  } else if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey) {
-    // Written from memory and synced before identity.json changes, so a crash in between loses neither.
-    writeFileAtomicSync(asidePath('replaced'), encodeIdentity(current.identity));
+  if (guestIdentity) current = readStoredIdentity();
+  if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey) {
+    throw new Error(mt('identity.importOtherAccount'));
   }
+  if (current.kind === 'unreadable') renameFileSync(getIdentityFilePath(), asidePath());
   persistIdentity(identity);
   loaded = identity;
+  guestIdentity = null;
 }
 
 function generateIdentity(): LoadedIdentity {
@@ -224,7 +228,18 @@ function createFrom(current: StoredIdentity): LoadedIdentity {
 }
 
 function publicIdentity(identity: LoadedIdentity): AppIdentity {
-  return { publicKey: identity.publicKey, clientId: identity.clientId };
+  return { publicKey: identity.publicKey, clientId: identity.clientId,
+    ...(identity.guest ? { guest: true, nickname: identity.nickname } : {}) };
+}
+export function createGuestIdentity(nickname: string): AppIdentity {
+  const name = nicknameSchema.parse(nickname);
+  if (loadIdentity().kind === 'ready') throw new Error('Sign out before entering as a guest.');
+  guestIdentity = { ...generateIdentity(), guest: true, nickname: name };
+  return publicIdentity(guestIdentity);
+}
+
+export function isGuestIdentity(): boolean {
+  return guestIdentity !== null;
 }
 
 export function getIdentityStatus(): AppIdentityStatus {
@@ -239,8 +254,8 @@ export function hasIdentity(): boolean {
 
 /**
  * Every file that may hold this computer's private key: identity.json, the
- * copies kept aside when it was replaced or could not be read, and the
- * temporary files an interrupted write leaves next to any of them.
+ * copies kept aside when it could not be read (or, by older versions, when it
+ * was replaced), and the temporary files an interrupted write leaves next to any of them.
  */
 function isIdentityFileName(name: string): boolean {
   const target = /^\.(.+)\.[0-9a-f]+\.tmp$/.exec(name)?.[1] ?? name;
@@ -253,6 +268,7 @@ function isIdentityFileName(name: string): boolean {
  * cannot be removed leaves the account as it was for another try.
  */
 export function deleteIdentity(): void {
+  if (guestIdentity) { guestIdentity = null; return; }
   const filePath = getIdentityFilePath();
   const directory = path.dirname(filePath);
   let names: string[] = [];
@@ -337,6 +353,7 @@ export function createDmKeyring(): DmKeyring | null {
 
 /** Seals the identity in the format that `monky create` also reads (#490). */
 export async function exportIdentity(password: string, extras?: string, dm?: unknown): Promise<string> {
+  if (guestIdentity) throw new Error('Temporary guest identities cannot be exported.');
   const identity = requireIdentity();
   try {
     return await sealIdentityExport({
@@ -353,40 +370,43 @@ export async function exportIdentity(password: string, extras?: string, dm?: unk
   }
 }
 
-/**
- * Imports an exported identity. When this computer already uses another
- * identity, nothing is written until the user confirms: the call answers
- * `confirm-replace`, and importing again with `replace` set to the public key
- * it named switches identities, keeping the previous one aside.
- */
-export async function importIdentity(
-  exportedIdentity: string, password: string, replace?: string,
-): Promise<IdentityImportOutcome> {
-  let identity: LoadedIdentity;
-  let extras: string | undefined;
-  let dm: unknown;
+/** Opens an identity file with its password; nothing is written. */
+async function openExport(exportedIdentity: string, password: string): Promise<{ identity: LoadedIdentity; extras?: string; dm?: unknown }> {
   try {
     const payload = await openIdentityExport(exportedIdentity, password);
-    extras = payload.extras;
-    dm = payload.dm;
     try {
-      identity = createIdentityFromPrivateKey(payload.privateKeyDerBase64);
+      return { identity: createIdentityFromPrivateKey(payload.privateKeyDerBase64), extras: payload.extras, dm: payload.dm };
     } catch {
       throw new SecretEnvelopeError('invalid_content');
     }
   } catch (error) {
     throw secretEnvelopeError(error, 'identity');
   }
+}
+
+/** What the file holds, so the person sees it before anything is restored. */
+export async function inspectIdentityExport(exportedIdentity: string, password: string): Promise<AppIdentityFileSummary> {
+  const { identity, extras, dm } = await openExport(exportedIdentity, password);
   const current = loadIdentity();
-  if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey && replace !== identity.publicKey) {
-    return { status: 'confirm-replace', ...publicIdentity(identity) };
+  return {
+    ...publicIdentity(identity),
+    current: current.kind === 'ready' && current.identity.publicKey === identity.publicKey,
+    ...(extras ? { extras } : {}),
+    ...describeDmExport(dm),
+  };
+}
+
+/**
+ * Imports an identity file: on a computer without a usable identity, or to
+ * restore the identity already in use. Another account in use (a guest one
+ * included) is never replaced: switching accounts means signing out first.
+ */
+export async function importIdentity(exportedIdentity: string, password: string): Promise<AppIdentityImport> {
+  const { identity, extras, dm } = await openExport(exportedIdentity, password);
+  const current = loadIdentity();
+  if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey) {
+    throw new Error(mt('identity.importOtherAccount'));
   }
   storeIdentity(identity, current);
-  return {
-    status: 'imported',
-    publicKey: identity.publicKey,
-    clientId: identity.clientId,
-    extras,
-    dm,
-  };
+  return { ...publicIdentity(identity), extras, dm };
 }

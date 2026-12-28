@@ -38,7 +38,12 @@ AV1 usa Main, 8 bits, 4:2:0, BT.709 limitado e L1T1. As larguras dos perfis
 AV1 são alinhadas a oito pixels antes do probe e anúncio (480p usa 848×480),
 evitando padding visível do AMF; H.264 mantém seus perfis existentes. Um receptor
 sem o codec/nível necessário recebe um erro explícito para escolher H.264;
-Automático não promete transcodificação por espectador. O cabeçalho do keyframe
+Automático não promete transcodificação por espectador. Um receptor AV1 pode
+responder com um `level-idx` menor que o 23 da oferta (o Chromium e o celular
+respondem o nível que o decodificador aceita); ele é servido sempre que esse
+nível cobre a sequência real. Como o WebRTC só escolhe o codec de envio quando o
+`level-idx` coincide, o encoder externo lista ao WebRTC uma implementação AV1
+por nível. O cabeçalho do keyframe
 real é a fonte de verdade, pois o extradata AMF anterior ao primeiro frame pode
 estar desatualizado.
 
@@ -239,6 +244,10 @@ Probes/calibração executam no filho usando o relógio RTC original; timestamps
 QPC/renderer e limites de incerteza permanecem inalterados. Capabilities
 síncronas descrevem o build verificado, conferido novamente no filho antes
 de `ready`; snapshots síncronos são cache, diagnósticos solicitam observação nova.
+Uma chamada feita antes de o processo próprio nascer (como os diagnósticos lidos
+logo depois de um Watch reconectar) espera, na ordem, até o `initialize` ser
+enviado: o host trata qualquer chamada antes do `initialize` como violação de
+contrato e sai com código 74.
 
 Chamadas comuns têm 128 créditos/32 MiB. A retirada usa uma reserva independente
 de 64 créditos/64 KiB para `releaseFrame`, `close`, `resource.close` e
@@ -262,6 +271,10 @@ sequência, confirmações de feedback e provas de encerramento não são altera
 os prazos de retirada também não aumentaram. `maxBackpressureMs` registra a
 espera observada, não um teto de latência. O build nativo exige a regressão de
 pipe com leitura do pai atrasada por 1200 ms, sem GPU.
+Depois do STOP a ponte descarta os AUs restantes em vez de oferecê-los ao envio:
+um AU ainda à espera (ou com falha) da admissão nativa manteria a pipe pausada,
+e o processo do host só fecha quando essa pipe chega ao EOF.
+`live.discardedAfterStop` conta esses AUs.
 
 Um despacho ao RTC que continua pendente depois de 500 ms, como quando a pilha
 de rede do sistema fica bloqueada por um firewall reconstruindo seus filtros,
@@ -334,6 +347,12 @@ A cada ciclo, a captura confere só o nome GDI e os limites, que vêm de metadad
 em cache. As miniaturas seguem a mesma regra, com o mesmo código
 (`src/win/monitorIdentity.h`): leem a interface uma vez, ao começar. No processo
 principal, a mesma leitura acompanha os eventos de tela do Electron.
+Uma saída de vídeo pode listar mais de um monitor: o que está conectado, mas
+desativado nas configurações de tela do Windows, também aparece, às vezes em
+primeiro e em todas as saídas. Todos os leitores (Main, captura, miniaturas e o
+módulo do OBS) usam o primeiro monitor ativo da saída, com o mesmo código
+(`src/win/activeMonitor.h`); ler só o primeiro dava a todas as telas a interface do
+monitor desativado, e nenhuma podia ser compartilhada.
 Minimizar ou ocultar uma janela/jogo é tratado como pausa, não como perda da
 identidade: uma janela minimizada também pode ser escolhida, e a prévia fica
 pausada até ela ser restaurada. O título também não faz parte
@@ -729,6 +748,43 @@ autorizam trocar de método. Se Normal também falhar, o erro é explícito.
 Para esses jogos, Normal pode exigir modo janela/sem bordas; não há garantia
 de compatibilidade. O guia pesquisável no seletor resume limitações publicadas
 pelo OBS, não uma lista completa de jogos homologados no Monky.
+
+Uma falha de captura (inclusive a que inicia esse fallback) leva o motivo ao
+log persistente em `nativeDiagnostics`, lido do stderr retido do host no
+momento em que a falha é registrada (`runtime/captureFailureEvidence.cjs`).
+Uma entrada `capture-failure` traz o `code`, um `reason` fixo (um texto
+conhecido do host/runtime ou um modelo de log do OBS; senão `unrecognized`),
+a tag `obsModule` da linha do OBS, os últimos `stage`, `boundary`, `phase` e
+`elapsedMs` que o host registrou antes de falhar, a primeira falha registrada
+(`failureCode`, `failureStage`, `failureReason`, `failureElapsedMs`) e, numa
+saída não solicitada, `exitCode`/`exitSignal`. Até doze eventos recentes e
+distintos do OBS (passos de injeção e hook da Captura de Jogo, falhas do
+graphics-hook repassadas, texturas compartilhadas D3D11, chamadas WGC e NVENC)
+viram entradas `capture-obs-event`, com `count` e, quando existem, `win32`,
+`status`, `hresult` e `operation`. O Main reconstrói cada campo com as mesmas
+listas permitidas e faixas antes de gravar; texto de mensagem, nomes de fonte e
+de janela, executáveis e caminhos nunca entram no log. O motivo só é tão preciso
+quanto a linha do OBS por trás dele: um hook que falha em silêncio deixa apenas
+o estágio e o prazo. A falha da Captura de Jogo que inicia o fallback só é
+registrada depois que o host dela encerra, porque as últimas linhas do OBS
+chegam ao stderr depois do envelope de erro.
+
+O host também escreve no stderr duas linhas de diagnóstico próprias
+(`runtime/captureDiagnostics.cjs`). Uma vez, depois de criar o dispositivo
+D3D11, `screen-capture-gpu-scheduling` informa a prioridade de GPU pedida
+(`--gpu-priority=normal|high|realtime`; sem o argumento, fica a que o
+libobs-d3d11 pede sozinho: REALTIME, ou HIGH com o agendamento de GPU por
+hardware), a classe e a prioridade de thread lidas de volta e o estado do
+HAGS. Enquanto captura, a cada dois segundos, `screen-capture-health` traz os
+contadores do canvas (`obsTotalFrames`, `obsLaggedFrames`, quadros renderizados
+tarde), do codificador (`encoderTotalFrames`, `encoderSkippedFrames`) e da
+saída. As linhas de saúde não ficam no stderr retido, para não empurrar para
+fora as linhas do OBS que servem de evidência. O Main junta esses contadores
+aos do envio (alocação do controle de congestionamento, quadros descartados à
+espera de um IDR, pedidos de recuperação) e registra `publish-quality degraded`,
+`recovered` e um resumo a cada dez minutos, como o monitor de qualidade da voz.
+Um aviso `VBV underflow` do x264, rotina do controle de taxa em cenas pesadas,
+não é tratado como falha mesmo no modo estrito de avisos.
 
 ## Build a partir de um checkout
 

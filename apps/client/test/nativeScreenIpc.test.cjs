@@ -553,6 +553,9 @@ function fixture(t, { gpu, directory, role = 'publisher', platform = 'win32',
   };
 }
 
+const LOG_OWNER = { nickname: 'Ana Souza', publicKey: '302a300506032b6570032100' + 'ab'.repeat(29) + 'c0ffee' };
+const LOG_SOURCE = { version: '9.8.7', system: 'win32 x64 10.0.26100' };
+
 function persistentLogger(t, { saveDialog } = {}) {
   const directory = path.join(__dirname, `native-log-test-${randomUUID()}`);
   fs.mkdirSync(directory);
@@ -570,7 +573,7 @@ function persistentLogger(t, { saveDialog } = {}) {
       return dialogResult;
     } },
   } : require(name), module);
-  const logger = new module.exports.ClientLogger();
+  const logger = new module.exports.ClientLogger(LOG_SOURCE);
   t.after(async () => {
     const stream = logger.writeStream;
     logger.shutdown();
@@ -630,7 +633,7 @@ test('failed preflight before source creation persists only selected diagnostics
   assert.equal(f.logs.filter(entry => entry.level === 'ERROR').length, 1, 'The IPC wrapper must not duplicate the same error.');
   await assert.rejects(f.invoke({ action: 'join', password: secret, iceServers: secret }));
   await f.command({ action: 'leave' });
-  const exported = await logger.exportLogs();
+  const exported = await logger.exportLogs(LOG_OWNER);
   assert.equal(exported.success, true);
   const text = fs.readFileSync(exportPath, 'utf8');
   assert.match(text, /SCREEN_SHARE/);
@@ -661,7 +664,7 @@ test('disabled persistent logging writes no lifecycle events and does not replay
   logger.setConfig({ enabled: true });
   await f.join();
   await f.command({ action: 'leave' });
-  assert.equal((await logger.exportLogs()).success, true);
+  assert.equal((await logger.exportLogs(LOG_OWNER)).success, true);
   const text = fs.readFileSync(exportPath, 'utf8');
   assert.match(text, /call-joined/);
   assert.doesNotMatch(text, /source-admission|source-admitted|preflight|nativeDiagnostics|nvEnc|h264-color/);
@@ -702,7 +705,7 @@ test('nested NVENC and H264 failures export exact allowlisted native measurement
   assert.deepEqual(diagnostics.find(value => value.kind === 'h264-color'),
     { kind: 'h264-color', fullRange: true, primaries: 6, transfer: 6, matrix: 6 });
   await f.command({ action: 'leave' });
-  assert.equal((await logger.exportLogs()).success, true);
+  assert.equal((await logger.exportLogs(LOG_OWNER)).success, true);
   const text = fs.readFileSync(exportPath, 'utf8');
   const exported = text.split('\n').filter(line => line.startsWith('{')).map(line => JSON.parse(line))
     .find(entry => entry.message === 'Native screen source-admission failed');
@@ -749,7 +752,7 @@ test('export keeps logging active while Save As is open and flushes those events
   const f = fixture(t, { logger });
   await f.join();
   const stream = logger.writeStream;
-  const exporting = logger.exportLogs();
+  const exporting = logger.exportLogs(LOG_OWNER);
   await opened.promise;
   try {
     assert.equal(logger.writeStream, stream);
@@ -773,10 +776,42 @@ test('persistent screen logs use existing rotation and report export write failu
   const f = fixture(t, { logger });
   await f.join(); await f.command({ action: 'leave' });
   dialogResult.filePath = path.join(directory, 'missing-directory', 'export.jsonl');
-  assert.equal((await logger.exportLogs()).success, false, 'An asynchronous output error is not a successful export.');
+  assert.equal((await logger.exportLogs(LOG_OWNER)).success, false, 'An asynchronous output error is not a successful export.');
   dialogResult.filePath = exportPath;
-  assert.equal((await logger.exportLogs()).success, true);
+  assert.equal((await logger.exportLogs(LOG_OWNER)).success, true);
   assert.match(fs.readFileSync(exportPath, 'utf8'), /call-retirement-result/);
+});
+
+test('logs sent to a channel keep the newest whole lines that fit the server file limit', async t => {
+  const { logger, directory } = persistentLogger(t);
+  const oldPath = path.join(directory, 'client-logs', 'session-old.jsonl');
+  fs.writeFileSync(oldPath, '{"old":1}\n{"old":2}\n');
+  fs.utimesSync(oldPath, new Date(1_000), new Date(1_000));
+  logger.setConfig({ enabled: true });
+  logger.write({ timestamp: '2026-01-01T00:00:00.000Z', level: 'INFO', category: 'APP', message: 'newest entry' });
+
+  const whole = await logger.bundleLogs(1024 * 1024, LOG_OWNER);
+  assert.equal(whole.success, true);
+  assert.equal(whole.truncated, false);
+  assert.match(whole.fileName, /^monky-logs-Ana-Souza-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.txt$/, 'The file is named after its owner.');
+  assert.match(whole.content, /^Monky client logs\nUser: Ana Souza \(public key …abababc0ffee\)\nApp: v9\.8\.7 · win32 x64 10\.0\.26100\nExported: .+\n/,
+    'The file opens with whose logs these are and which app wrote them.');
+  const top = whole.content.slice(0, whole.content.indexOf('\n--- session-'));
+  assert.match(whole.content.slice(top.length), /^\n--- session-old\.jsonl \(0\.0 KB\) ---\n\{"old":1\}\n\{"old":2\}\n\n--- session-.+newest entry/s,
+    'Sessions keep the exported layout, oldest first.');
+  const current = whole.content.slice(whole.content.indexOf('\n--- session-', top.length + 1));
+  const oldHeader = whole.content.slice(top.length, whole.content.indexOf('{"old":1}'));
+  const fixed = Buffer.byteLength(top);
+
+  const partial = await logger.bundleLogs(fixed + Buffer.byteLength(current) + Buffer.byteLength(oldHeader) + 11, LOG_OWNER);
+  assert.equal(partial.truncated, true);
+  assert.equal(partial.content.slice(top.length), `${oldHeader}{"old":2}\n${current}`, 'The oldest line goes first, and no line is cut.');
+
+  const newestOnly = await logger.bundleLogs(fixed + Buffer.byteLength(current) + 5, LOG_OWNER);
+  assert.equal(newestOnly.truncated, true);
+  assert.ok(newestOnly.content.startsWith(top.slice(0, top.indexOf('Exported:'))), 'The owner is never cut with the oldest entries.');
+  assert.equal(newestOnly.content.slice(top.length), current, 'A session whose header does not fit is left out whole.');
+  assert.ok(Buffer.byteLength(newestOnly.content) <= fixed + Buffer.byteLength(current) + 5);
 });
 
 test('publisher diagnostics correlate profiles, demand, fallback and teardown without per-frame or polling logs', async t => {
@@ -967,6 +1002,59 @@ test('asynchronous capture and preview failures persist bounded diagnostics with
   assert.doesNotMatch(JSON.stringify(f.logs), /secret-|password/);
   assert.equal(f.ports[0].port1.listenerCount('message'), 0);
   assert.equal(endpoint.closed, true);
+});
+
+test('capture failures log the OBS reason, native stage and hook steps the capture host left, without its text', async t => {
+  const { attachCaptureEvidence } = require('../native/screen-share/runtime/captureFailureEvidence.cjs');
+  const f = fixture(t);
+  await f.join();
+  const { source } = await f.addSource('game', { captureKind: 'game' });
+  await f.command({ action: 'preview-start', shareId: source.shareId,
+    sourceInstanceId: source.instanceId, presentationId: randomUUID() });
+  const endpoint = f.endpoints[0];
+  const obs = text => `[game-capture: 'secret-source-name'] ${text}`;
+  const trace = (stage, phase, elapsedMs, failure = null) => JSON.stringify({ schemaVersion: 1,
+    kind: 'screen-capture-stage', runId: 'b'.repeat(32), helperProcessId: 7, qpc: '1', qpcFrequency: '10000000',
+    stage, boundary: 'returned', phase, elapsedMs, phaseLimitMs: phase === 'preparing' ? 15000 : 10000, failure });
+  const fatal = obs('inject process failed: -1');
+  const stderr = [trace('prepare.prepared-envelope', 'preparing', 812), trace('start.source', 'starting', 1702),
+    obs(String.raw`attempting to hook process: C:\secret-path\secret-game.exe`), obs('using helper (compatibility hook)'),
+    fatal, trace('retire.begin', 'stopping', 4711,
+      { code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION', message: fatal, stage: 'start.source' })].join('\n');
+  const logged = () => f.logs.findLast(entry => entry.message === 'Native screen capture-diagnostic failed');
+
+  endpoint.options.onDiagnostic(attachCaptureEvidence(Object.assign(new Error(fatal),
+    { code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION' }), () => stderr));
+  assert.deepEqual(logged().data.nativeCodes, ['ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION']);
+  assert.deepEqual(logged().data.nativeDiagnostics, [
+    { kind: 'capture-failure', code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION', reason: 'game-inject-helper-failed',
+      obsModule: 'game-capture', stage: 'start.source', boundary: 'returned', phase: 'starting', elapsedMs: 1702,
+      phaseLimitMs: 10000, failureCode: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION', failureStage: 'start.source',
+      failureReason: 'game-inject-helper-failed', failureElapsedMs: 4711, exitCode: null, exitSignal: null },
+    { kind: 'capture-obs-event', reason: 'game-hook-attempt', count: 1 },
+    { kind: 'capture-obs-event', reason: 'game-inject-helper-compatibility', count: 1 },
+    { kind: 'capture-obs-event', reason: 'game-inject-helper-failed', status: -1, count: 1 },
+  ]);
+
+  endpoint.options.onDiagnostic(attachCaptureEvidence(new Error('OBS host preparation timed out.'),
+    () => [trace('admission', 'preparing', 2), trace('prepare.win-capture.obs-init-module', 'preparing', 240)].join('\n')));
+  const [timeout] = logged().data.nativeDiagnostics;
+  assert.equal(timeout.reason, 'preparation-timeout');
+  assert.equal(timeout.stage, 'prepare.win-capture.obs-init-module');
+  assert.equal(timeout.phase, 'preparing');
+  assert.equal(timeout.elapsedMs, 240);
+
+  // Neither unknown native text nor a forged, untyped evidence property reaches the log.
+  endpoint.options.onDiagnostic(attachCaptureEvidence(Object.assign(new Error('secret window title at C:\\secret-path'),
+    { code: 'ERR_SCREEN_CAPTURE_SOURCE_INITIALIZATION' }), () => obs('secret-free-text')));
+  assert.equal(logged().data.nativeDiagnostics[0].reason, 'unrecognized');
+  endpoint.options.onDiagnostic(Object.assign(new Error('forged'), { captureEvidence: {
+    kind: 'capture-failure', code: 'secret-code', reason: 'secret-reason', stage: 'secret-stage', obsModule: 'secret-module',
+    obsEvents: [{ reason: 'game-hook-attempt', count: 1, operation: 'secret-operation', path: 'secret-path' }],
+  } }));
+  assert.deepEqual(logged().data.nativeDiagnostics.slice(-1), [{ kind: 'capture-obs-event', reason: 'game-hook-attempt', count: 1 }]);
+  assert.equal(logged().data.nativeDiagnostics[0].reason, 'unrecognized');
+  assert.doesNotMatch(JSON.stringify(f.logs), /secret-/);
 });
 
 test('a failed diagnostic sink cannot bypass native ownership guards or prevent teardown', async t => {
@@ -1835,17 +1923,37 @@ test('without a process snapshot, distinct applications still share audio and on
   await assert.rejects(f.addSource('same-app'), /screenShare\.appAudioAlreadyShared/);
 });
 
-test('a same-share replacement may give up its audio, never acquire it, and then frees its application', async t => {
+test('a same-share replacement may give up its audio and take it back only where nothing else holds it', async t => {
   const f = fixture(t);
   await f.join();
   const audible = (await f.addSource()).source;
   const silent = (await f.addSource(audible.shareId, { replacesSourceInstanceId: audible.instanceId, audio: false })).source;
   assert.equal(silent.audio, false);
   assert.notEqual(silent.instanceId, audible.instanceId);
-  await assert.rejects(f.addSource(audible.shareId, { replacesSourceInstanceId: silent.instanceId }),
-    /Quality replacement must name/);
   assert.equal((await f.addSource('same-app-again')).source.audio, true, 'Withdrawn audio no longer reserves the application');
-  assert.equal((await f.command({ action: 'stats' })).publishers.length, 2);
+  await assert.rejects(f.addSource(audible.shareId, { replacesSourceInstanceId: silent.instanceId }),
+    /screenShare\.appAudioAlreadyShared/, 'Taking the audio back respects the application another share holds');
+  await f.command({ action: 'source-remove', shareId: 'same-app-again' });
+  const restored = (await f.addSource(audible.shareId, { replacesSourceInstanceId: silent.instanceId })).source;
+  assert.equal(restored.audio, true);
+  assert.equal(restored.shareId, audible.shareId);
+  assert.equal((await f.command({ action: 'stats' })).publishers.length, 1);
+  assert.equal(f.captures.length, 0);
+});
+
+test('a silent screen takes over the system sound once the screen that carried it stops', async t => {
+  const f = fixture(t);
+  await f.join();
+  const monitor = { captureKind: 'monitor', desktopSourceId: monitorId };
+  await f.addSource('first-screen', monitor);
+  const second = (await f.addSource('second-screen', { ...monitor, audio: false })).source;
+  await assert.rejects(f.addSource(second.shareId, { ...monitor, replacesSourceInstanceId: second.instanceId }),
+    /Whole-system screen audio/, 'The system sound has one owner at a time');
+  await f.command({ action: 'source-remove', shareId: 'first-screen' });
+  const audible = (await f.addSource(second.shareId, { ...monitor, replacesSourceInstanceId: second.instanceId })).source;
+  assert.equal(audible.audio, true);
+  assert.notEqual(audible.instanceId, second.instanceId);
+  assert.equal((await f.command({ action: 'stats' })).publishers.length, 1);
   assert.equal(f.captures.length, 0);
 });
 
@@ -2398,6 +2506,34 @@ test('global shutdown and a source-gone monitor share the same pending endpoint 
   assert.equal(stops, 1);
 });
 
+test('Stop pressed while a lost source is still retiring joins that retirement instead of starting another', async t => {
+  // 42.13.11-beta: the shared window closed, the user pressed Stop 4 s later and Main ran
+  // two concurrent retirements of the same source, each reporting the same failures.
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const f = fixture(t), gate = deferred();
+  await f.join(); await f.participants();
+  const source = (await f.addSource()).source;
+  await f.command({ action: 'signal', signal: {
+    fromSessionId: 'viewer', targetSessionId: 'publisher', publisherSessionId: 'publisher',
+    channelId: f.config.channelId, shareId: source.shareId, sourceInstanceId: source.instanceId,
+    subscriptionId: randomUUID(), action: 'watch', quality: 'source', backend: 'native',
+  } });
+  const endpoint = f.endpoints[0], close = endpoint.close.bind(endpoint);
+  endpoint.close = async () => { await gate.promise; await close(); };
+  f.closeWindow();
+  t.mock.timers.tick(250);
+  await tick();
+  const stopping = f.command({ action: 'source-remove', shareId: source.shareId });
+  await tick();
+  gate.resolve();
+  await stopping;
+  const count = message => f.logs.filter(entry => entry.message === `Native screen ${message}`).length;
+  assert.equal(count('source-retirement'), 1);
+  assert.equal(count('source-retirement-result'), 1);
+  assert.equal(endpoint.closed, true);
+  assert.equal((await f.command({ action: 'stats' })).publishers.length, 0);
+});
+
 test('cancelling pending audio admission releases only its own reservation', async t => {
   const gpu = deferred(), f = fixture(t, { gpu });
   await f.join();
@@ -2466,6 +2602,8 @@ test('focused local preview starts without spectators, pauses on blur and honors
   assert.equal(f.endpoints[0].previewDemand, true);
   assert.equal(f.sent.some(event => event.type === 'signal' || event.type === 'rpc'), false);
   assert.equal(f.captures.length, 0, 'A local video preview never captures application audio.');
+  f.endpoints[0].options.onState({ type: 'capture-mode', capture: { mode: 'normal', ready: true } });
+  await tick();
   await f.focus(false);
   assert.equal(f.endpoints[0].closed, true);
   assert.equal(f.sent.findLast(event => event.type === 'preview-state').state, 'paused');
@@ -2484,6 +2622,91 @@ test('focused local preview starts without spectators, pauses on blur and honors
   assert.equal(f.endpoints[2].previewDemand, true);
 });
 
+for (const [kind, mode] of [['window', 'normal'], ['game', 'game'], ['game', 'normal']]) {
+  test(`initial ${kind} capture confirms ${mode} despite focus changes without spectators`, async t => {
+    const f = fixture(t);
+    await f.join();
+    const { source } = await f.addSource('initial-capture-verification', { captureKind: kind });
+    await f.focus(false);
+    const presentationId = randomUUID();
+    await f.command({ action: 'preview-start', shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId });
+    assert.equal(f.endpoints.length, 1, 'Starting a share must verify capture even while the local preview is paused');
+    const endpoint = f.endpoints[0];
+    assert.equal(endpoint.demand, 0, 'Capture verification must not manufacture a spectator');
+    assert.equal(f.sent.findLast(event => event.type === 'preview-state').state, 'paused');
+    endpoint.options.onState({ type: 'capture-mode', capture: { mode: kind === 'game' ? 'game' : 'normal', ready: false } });
+    for (let index = 0; index < 3; index++) {
+      await f.focus(true);
+      await f.focus(false);
+    }
+    assert.equal(f.endpoints.length, 1, 'Focus changes must not repeatedly restart capture verification');
+    assert.equal(endpoint.closed, false);
+    assert.equal(f.sent.some(event => event.type === 'capture-mode'), false, 'An attempt is still not a confirmed method');
+    if (kind === 'game' && mode === 'normal') endpoint.options.onState({ type: 'capture-fallback' });
+    endpoint.options.onState({ type: 'capture-mode', capture: { mode, ready: true } });
+    await tick();
+    assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode').map(event => event.mode), [mode]);
+    assert.equal(endpoint.closed, true, 'After confirmation, an unfocused preview without spectators releases capture');
+    assert.equal((await f.command({ action: 'stats' })).publishers.length, 1, 'Verification must not stop the share announcement');
+    assert.equal(f.sent.some(event => event.type === 'signal' || event.type === 'rpc'), false);
+    assert.equal(f.captures.length, 0, 'Verifying the video method must not capture application audio');
+    assert.equal(f.sent.findLast(event => event.type === 'preview-state').state, 'paused');
+  });
+}
+
+test('stopping an unconfirmed screen share cancels verification and ignores its late mode', async t => {
+  const f = fixture(t);
+  await f.join();
+  const { source } = await f.addSource('cancel-capture-verification', { captureKind: 'game' });
+  await f.focus(false);
+  const presentationId = randomUUID();
+  await f.command({ action: 'preview-start', shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId });
+  assert.equal(f.endpoints.length, 1);
+  const endpoint = f.endpoints[0];
+  await f.command({ action: 'source-remove', shareId: source.shareId });
+  assert.equal(endpoint.closed, true, 'Cancel must release an in-flight verification immediately');
+  const sent = f.sent.length;
+  endpoint.options.onState({ type: 'capture-mode', capture: { mode: 'game', ready: true } });
+  assert.equal(f.sent.length, sent, 'Retired verification must not confirm a mode in a different presentation');
+});
+
+for (const mode of ['normal', 'game']) {
+  for (const beforePreview of [false, true]) {
+    test(`confirmed native ${mode} method reaches a paused preview without preview frames (${beforePreview ? 'cached' : 'new'} metadata)`, async t => {
+      const f = fixture(t);
+      await f.join(); await f.participants();
+      const { source } = await f.addSource('paused-capture-method', { captureKind: mode === 'game' ? 'game' : 'window' });
+      await f.command({ action: 'signal', signal: {
+        fromSessionId: 'viewer', targetSessionId: 'publisher', publisherSessionId: 'publisher',
+        channelId: f.config.channelId, shareId: source.shareId, sourceInstanceId: source.instanceId,
+        subscriptionId: randomUUID(), action: 'watch', quality: 'source', backend: 'native',
+      } });
+      const endpoint = f.endpoints[0];
+      const notice = { type: 'capture-mode', capture: { mode, ready: true } };
+      endpoint.options.onState({ type: 'capture-mode', capture: { mode, ready: false } });
+      if (beforePreview) endpoint.options.onState(notice);
+      assert.equal(f.sent.some(event => event.type === 'capture-mode'), false, 'A mode requires its owned preview presentation.');
+      const presentationId = randomUUID();
+      await f.command({ action: 'preview-start', shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId });
+      await f.focus(false);
+      if (!beforePreview) {
+        assert.equal(f.sent.some(event => event.type === 'capture-mode'), false,
+          'An attempted mode must not be presented as confirmed, even when the preview is paused');
+        endpoint.options.onState(notice);
+      }
+      assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode'), [{
+        type: 'capture-mode', callId: f.config.callId, publisherSessionId: 'publisher',
+        shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId, mode,
+      }], 'The confirmed method must not depend on receiving or decoding a local preview frame.');
+      assert.equal(f.sent.findLast(event => event.type === 'preview-state').state, 'paused');
+      assert.equal(endpoint.previewDemand, false, 'Reporting metadata must not resume the paused preview.');
+      endpoint.options.onState(notice);
+      endpoint.options.onState({ type: 'capture-mode', capture: { mode: mode === 'game' ? 'normal' : 'game', ready: false } });
+      assert.equal(f.sent.filter(event => event.type === 'capture-mode').length, 1, 'Unchanged native metadata is emitted once.');
+    });
+  }
+}
+
 test('Game fallback emits one local notice, preserves its announcement/audio hub and starts future profiles in Normal', async t => {
   const f = fixture(t);
   await f.join(); await f.participants();
@@ -2492,19 +2715,24 @@ test('Game fallback emits one local notice, preserves its announcement/audio hub
   await f.command({ action: 'preview-start', shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId });
   const endpoint = f.endpoints[0];
   const original = endpoint.options.target;
+  endpoint.options.onState({ type: 'capture-mode', capture: { mode: 'game', ready: true } });
   endpoint.options.onState({ type: 'capture-fallback' });
   endpoint.options.onState({ type: 'capture-fallback' });
   assert.equal(f.sent.filter(event => event.type === 'capture-fallback').length, 1);
   assert.equal(f.sent.some(event => event.type === 'error'), false);
   assert.equal((await f.command({ action: 'stats' })).publishers[0].source.instanceId, source.instanceId);
-  assert.equal(f.sent.some(event => event.type === 'capture-mode'), false, 'A fallback attempt has not confirmed Normal yet.');
+  assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode').map(event => event.mode), ['game'],
+    'A fallback attempt must wait for the native Normal method report.');
+  endpoint.options.onState({ type: 'capture-mode', capture: { mode: 'normal', ready: false } });
+  assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode').map(event => event.mode), ['game'],
+    'Attempting Normal must not confirm a successful fallback');
   endpoint.options.onState({ type: 'capture-mode', capture: { mode: 'normal', ready: true } });
   for (let index = 0; index < 3; index++)
     endpoint.options.onPreview({ data: new Uint8Array([1]), timestampUs: 1000 + index, keyframe: true });
-  assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode'), [{
+  assert.deepEqual(f.sent.filter(event => event.type === 'capture-mode'), ['game', 'normal'].map(mode => ({
     type: 'capture-mode', callId: f.config.callId, publisherSessionId: 'publisher',
-    shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId, mode: 'normal',
-  }]);
+    shareId: source.shareId, sourceInstanceId: source.instanceId, presentationId, mode,
+  })));
   await f.command({ action: 'signal', signal: {
     fromSessionId: 'viewer', targetSessionId: 'publisher', publisherSessionId: 'publisher',
     channelId: f.config.channelId, shareId: source.shareId, sourceInstanceId: source.instanceId,
@@ -2531,6 +2759,8 @@ test('losing application focus pauses only the local preview while an opted-in s
   };
   await f.command({ action: 'signal', signal: watch });
   assert.equal(f.endpoints.length, 1);
+  f.endpoints[0].options.onState({ type: 'capture-mode', capture: { mode: 'normal', ready: true } });
+  await tick();
   await f.focus(false);
   assert.equal(f.endpoints[0].closed, false);
   assert.equal(f.endpoints[0].demand, 1);

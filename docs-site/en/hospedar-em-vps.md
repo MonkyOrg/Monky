@@ -26,9 +26,13 @@ monky create
 monky status
 ```
 
-`monky create` asks where to store the data, asks for the owner identity code
-and offers to start the server at the end. On a VPS, prefer a path outside your
-home directory, such as `/srv/monky`.
+`monky create` asks where to store the data, offers to start the server and,
+last, prints the [owner link](/en/cli#monky-create). Open that link on the
+computer where you use your Monky account: it makes you the server owner, works
+only once and must not be shared. Nothing from your identity has to be copied to
+the VPS. If the link is lost before being used, generate another with
+[`monky owner-link`](/en/cli#monky-owner-link). On a VPS, prefer a path outside
+your home directory, such as `/srv/monky`.
 
 The server runs as a PM2-managed process. **Returning after a reboot requires
 configuring the startup service**, not merely an `online` status:

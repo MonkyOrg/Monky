@@ -5,6 +5,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { ObsHostBridge } = require('./captureProcess.cjs');
 const protocol = require('./capturePackets.cjs');
+const { GPU_PRIORITIES } = require('./captureDiagnostics.cjs');
 
 class CaptureBridge extends ObsHostBridge {
   constructor(options, dependencies = {}) {
@@ -20,6 +21,8 @@ class CaptureBridge extends ObsHostBridge {
     const bitrateCeilingKbps = options.bitrateCeilingKbps ?? 80000;
     assert.ok(Number.isSafeInteger(bitrateCeilingKbps) && bitrateCeilingKbps >= video.bitrateKbps
       && bitrateCeilingKbps <= 80000 && bitrateCeilingKbps % 50 === 0, 'Invalid capture bitrate ceiling.');
+    const gpuPriority = options.gpuPriority ?? 'default';
+    assert.ok(GPU_PRIORITIES.includes(gpuPriority), 'Unknown capture GPU priority.');
     assert.equal(typeof onPacket, 'function'); assert.equal(typeof onNotice, 'function');
     let owner;
     super({
@@ -35,6 +38,7 @@ class CaptureBridge extends ObsHostBridge {
         `--scale-mode=${video.scaleMode}`,
         ...(encoder === 'obs_nvenc_av1_tex' ? [`--bitrate-ceiling=${bitrateCeilingKbps}`] : []),
         ...(h264Profile === 'constrained-baseline' ? ['--h264-profile=constrained-baseline'] : []),
+        ...(gpuPriority === 'default' ? [] : [`--gpu-priority=${gpuPriority}`]),
       ],
       validateRetirement: bridge => {
         const terminal = bridge.stopped ?? bridge.failure;
@@ -57,6 +61,7 @@ class CaptureBridge extends ObsHostBridge {
     this.isSourcePaused = options.isSourcePaused ?? null;
     assert.ok(this.isSourcePaused === null || typeof this.isSourcePaused === 'function');
     this.liveSequence = 0; this.liveRequests = new Map(); this.liveEof = false;
+    this.liveDiscarding = false; this.discardedPackets = 0;
     this.liveFrames = new protocol.LiveFrames(message => this.receiveLive(message), video.fps);
   }
 
@@ -114,6 +119,12 @@ class CaptureBridge extends ObsHostBridge {
   receiveLive(message) {
     if (message.type === 'packet') {
       assert.ok(this.liveHello, 'Live AU preceded host identity.');
+      // Nothing is transmitted after STOP. An AU still waiting for (or failing) its native admission
+      // must not keep the pipe paused: the host process only closes once this pipe reaches its EOF.
+      if (this.liveDiscarding) {
+        this.discardedPackets++;
+        return undefined;
+      }
       const result = this.onPacket(this.prepared?.configuration?.codec === 'av1'
         ? { ...message.frame, codec: 'av1' } : message.frame);
       assert.ok(result === undefined || result === false, 'Live AU admission must be synchronous, without a JS frame queue.');
@@ -155,10 +166,15 @@ class CaptureBridge extends ObsHostBridge {
 
   feedback(verb, value) {
     assert.ok(verb === 'bitrate' || verb === 'idr');
-    assert.ok(this.prepared && this.child && !this.stopping && !this.firstError && this.liveHello);
-    assert.ok(this.liveSequence < Number.MAX_SAFE_INTEGER && this.liveRequests.size < 4, 'Capture feedback queue exceeded its bound.');
     if (verb === 'bitrate') assert.ok(Number.isInteger(value) && value >= 50 && value <= 80000 && value % 50 === 0);
     else assert.equal(value, 0);
+    // Feedback racing a failure or STOP that already began is not applied. It settles with that same
+    // failure (already reported once) or a cancellation, never a second contract error in the cascade.
+    if (this.firstError) return Promise.reject(this.firstError);
+    if (this.liveDiscarding || this.stopping)
+      return Promise.reject(new DOMException('Live host feedback stopped.', 'AbortError'));
+    assert.ok(this.prepared && this.child && this.liveHello);
+    assert.ok(this.liveSequence < Number.MAX_SAFE_INTEGER && this.liveRequests.size < 4, 'Capture feedback queue exceeded its bound.');
     const sequence = ++this.liveSequence, stream = this.child.stdio[4];
     assert.ok(stream.writableLength < 4096, 'Live feedback pipe is backpressured.');
     return new Promise((resolve, reject) => {
@@ -204,6 +220,7 @@ class CaptureBridge extends ObsHostBridge {
     for (const request of this.liveRequests.values()) {
       clearTimeout(request.timer); request.reject(new DOMException('Live host feedback stopped.', 'AbortError'));
     }
+    this.liveDiscarding = true;
     this.resumePackets();
     this.liveStopTask = super.stop().catch(error => {
       // A media error is not proof that teardown failed. Keep that error, but
@@ -236,6 +253,7 @@ class CaptureBridge extends ObsHostBridge {
       lastPacket: this.liveFrames.lastFrame ?? null, closed: this.liveFrames.closed ?? null,
       eof: this.liveEof, pendingFeedback: this.liveRequests.size, feedbackCommands: this.liveSequence,
       packetBackpressured: this.packetBackpressured === true, framingBufferedBytes: this.liveFrames.bufferedBytes,
+      discardedAfterStop: this.discardedPackets,
       queuedJavaScriptFrames: 0 } };
   }
 }

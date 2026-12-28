@@ -1,16 +1,16 @@
 import { StickerEntry } from '@monky/shared';
-import { EMOJI_CATALOG, EmojiGroupId } from '../emoji/emojiCatalog';
+import { EMOJI_CATALOG, EMOJI_GROUP_ICONS, normalizeSearchString, searchEmojis, type EmojiGroupId } from '@monky/client-core';
 import { recentEmojis } from '../emoji/recentEmojis';
 import { stickerService } from '../core/StickerService';
 import { settingsStore } from '../stores/settingsStore';
 import { t, tCount, TranslationKey } from '../i18n';
 import { escapeHtml } from '../utils/html';
-import { animateEnter, ownSurface, removeWithMotion } from '../utils/surfaceMotion';
-import { normalizeSearchString } from '../utils/search';
+import { animateEnter, ownSurface, positionAnchoredSurface, removeWithMotion } from '../utils/surfaceMotion';
 import { scrollWithin, smoothScrollTo } from '../utils/scroll';
 import { requestIdle } from '../utils/idleCallback';
 import { platformSupports } from '../platform/capabilities';
 import { mediaFolderLabel, mediaSourceButton, picksMediaFolder } from '../platform/mediaFolders';
+import { COMPACT_VIEWPORT_QUERY, TOUCH_POINTER_QUERY, viewportBounds } from '../utils/viewport';
 
 type PickerTab = 'emojis' | 'stickers';
 
@@ -29,19 +29,6 @@ export interface EmojiPickerOptions {
   floating?: boolean;
 }
 
-/** One representative emoji per category, used as the quick-nav icon. */
-const GROUP_ICONS: Record<EmojiGroupId, string> = {
-  smileys: '😀',
-  people: '👋',
-  nature: '🐻',
-  food: '🍔',
-  travel: '✈️',
-  activities: '⚽',
-  objects: '💡',
-  symbols: '❤️',
-  flags: '🏁',
-};
-
 /** Translated category headings, mapped explicitly so the keys stay type-checked. */
 const GROUP_LABEL_KEYS: Record<EmojiGroupId, TranslationKey> = {
   smileys: 'emojiPicker.group.smileys',
@@ -54,9 +41,6 @@ const GROUP_LABEL_KEYS: Record<EmojiGroupId, TranslationKey> = {
   symbols: 'emojiPicker.group.symbols',
   flags: 'emojiPicker.group.flags',
 };
-
-/** Searching the whole catalog can match hundreds of emojis; only show the first ones. */
-const MAX_SEARCH_RESULTS = 240;
 
 /** Glyphs drawn beyond each edge of the visible area, as a fraction of its height. */
 const GLYPH_MARGIN = 0.5;
@@ -131,11 +115,12 @@ export class EmojiPicker {
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-label', t('chat.emojiPickerTitle'));
     root.innerHTML = this.renderShell();
-    this.options.container.appendChild(root);
+    const compact = matchMedia(COMPACT_VIEWPORT_QUERY).matches;
+    (compact ? document.body : this.options.container).appendChild(root);
     this.root = root;
     this.options.anchor.setAttribute('aria-expanded', 'true');
 
-    if (this.options.floating) {
+    if (compact || this.options.floating) {
       this.positionFloating(root);
     }
 
@@ -144,33 +129,29 @@ export class EmojiPicker {
     this.unbind.push(ownSurface(root, this.options.anchor));
     animateEnter(root);
 
-    root.querySelector<HTMLInputElement>('.emoji-picker-search-input')?.focus({ preventScroll: true });
+    if (matchMedia(TOUCH_POINTER_QUERY).matches) {
+      root.tabIndex = -1;
+      root.focus({ preventScroll: true });
+    } else root.querySelector<HTMLInputElement>('.emoji-picker-search-input')?.focus({ preventScroll: true });
   }
 
   private positionFloating(root: HTMLElement): void {
-    const anchorRect = this.options.anchor.getBoundingClientRect();
-    const pickerWidth = 360;
-    const pickerHeight = this.options.emojiOnly ? 380 : 420;
-
-    // By default, open below the anchor if there is room, otherwise open above
-    let top = anchorRect.bottom + 6;
-    if (top + pickerHeight > window.innerHeight - 12) {
-      top = Math.max(12, anchorRect.top - pickerHeight - 6);
-    }
-
-    // Align right edge of picker with right edge of anchor
-    let left = anchorRect.right - pickerWidth;
-    if (left < 12) {
-      left = 12;
-    }
-    if (left + pickerWidth > window.innerWidth - 12) {
-      left = Math.max(12, window.innerWidth - pickerWidth - 12);
-    }
-
     root.style.position = 'fixed';
-    root.style.top = `${Math.round(top)}px`;
-    root.style.left = `${Math.round(left)}px`;
     root.style.zIndex = '10005';
+    const compact = matchMedia(COMPACT_VIEWPORT_QUERY).matches;
+    root.classList.toggle('emoji-picker--compact', compact);
+    if (compact) {
+      const viewport = viewportBounds();
+      const height = Math.min(420, viewport.height);
+      Object.assign(root.style, {
+        left: `${viewport.left}px`, top: 'auto', bottom: `${Math.max(0, innerHeight - viewport.bottom)}px`,
+        width: `${viewport.width}px`, height: `${height}px`, maxHeight: `${height}px`,
+      });
+      return;
+    }
+    positionAnchoredSurface(root, this.options.anchor, {
+      matchWidth: false, alignEnd: true, margin: 12, maxHeight: this.options.emojiOnly ? 380 : 420,
+    });
   }
 
   public close(): void {
@@ -196,20 +177,26 @@ export class EmojiPicker {
     const tabsHtml = this.options.emojiOnly ? '' : `
       <div class="emoji-picker-tabs">
         <button type="button" class="emoji-picker-tab" data-picker-tab="emojis">
-          <span class="material-symbols-outlined md-16">mood</span>
+          <span class="material-symbols-outlined md-16" aria-hidden="true">mood</span>
           ${t('emojiPicker.tabEmojis')}
         </button>
         <button type="button" class="emoji-picker-tab" data-picker-tab="stickers">
-          <span class="material-symbols-outlined md-16">gesture</span>
+          <span class="material-symbols-outlined md-16" aria-hidden="true">gesture</span>
           ${t('emojiPicker.tabStickers')}
         </button>
       </div>
     `;
 
     return `
+      <div class="emoji-picker-mobile-header">
+        <strong>${t('chat.emojiPickerTitle')}</strong>
+        <button type="button" class="btn btn-icon" data-picker-close aria-label="${t('common.close')}">
+          <span class="material-symbols-outlined" aria-hidden="true">close</span>
+        </button>
+      </div>
       ${tabsHtml}
       <div class="emoji-picker-search">
-        <span class="material-symbols-outlined md-16">search</span>
+        <span class="material-symbols-outlined md-16" aria-hidden="true">search</span>
         <input type="text" class="emoji-picker-search-input" spellcheck="false">
       </div>
       <div class="emoji-picker-body"></div>
@@ -220,6 +207,13 @@ export class EmojiPicker {
   private bindShell(): void {
     const root = this.root;
     if (!root) return;
+    const close = root.querySelector<HTMLButtonElement>('[data-picker-close]');
+    const onClose = () => {
+      this.close();
+      this.options.anchor.focus({ preventScroll: true });
+    };
+    close?.addEventListener('click', onClose);
+    this.unbind.push(() => close?.removeEventListener('click', onClose));
 
     root.querySelectorAll<HTMLElement>('[data-picker-tab]').forEach((btn) => {
       const onClick = () => {
@@ -230,7 +224,7 @@ export class EmojiPicker {
         const search = root.querySelector<HTMLInputElement>('.emoji-picker-search-input');
         if (search) search.value = '';
         this.renderBody();
-        search?.focus();
+        if (!matchMedia(TOUCH_POINTER_QUERY).matches) search?.focus();
       };
       btn.addEventListener('click', onClick);
       this.unbind.push(() => btn.removeEventListener('click', onClick));
@@ -320,16 +314,27 @@ export class EmojiPicker {
     document.addEventListener('keydown', onKeyDown, true);
     this.unbind.push(() => document.removeEventListener('keydown', onKeyDown, true));
 
-    if (this.options.floating) {
+    if (this.options.floating || root.classList.contains('emoji-picker--compact')) {
+      // A floating picker follows its button; the compact sheet sits on the screen's edge,
+      // so a chat scrolling under it (a new message, the keyboard) must not close it.
       const onScroll = (event: Event) => {
+        if (root.classList.contains('emoji-picker--compact')) return;
         if (!(event.target instanceof Node) || !root.contains(event.target)) this.close();
       };
-      const onResize = () => this.close();
+      const onResize = () => {
+        if (root.classList.contains('emoji-picker--compact') && matchMedia(COMPACT_VIEWPORT_QUERY).matches) {
+          this.positionFloating(root);
+        } else this.close();
+      };
       window.addEventListener('scroll', onScroll, true);
       window.addEventListener('resize', onResize);
+      window.visualViewport?.addEventListener('resize', onResize);
+      window.visualViewport?.addEventListener('scroll', onResize);
       this.unbind.push(() => {
         window.removeEventListener('scroll', onScroll, true);
         window.removeEventListener('resize', onResize);
+        window.visualViewport?.removeEventListener('resize', onResize);
+        window.visualViewport?.removeEventListener('scroll', onResize);
       });
     }
   }
@@ -407,20 +412,11 @@ export class EmojiPicker {
     const footer = this.footerEl;
     if (!body || !footer) return;
 
-    // The catalog terms are already accent-folded, so the query must be too.
-    const query = normalizeSearchString(this.query).trim();
+    const query = this.query.trim();
 
     let html: string;
     if (query) {
-      const matches: string[] = [];
-      for (const group of EMOJI_CATALOG) {
-        for (const [char, name, terms] of group.emojis) {
-          if (!terms.includes(query)) continue;
-          matches.push(this.renderEmojiButton(char, name));
-          if (matches.length >= MAX_SEARCH_RESULTS) break;
-        }
-        if (matches.length >= MAX_SEARCH_RESULTS) break;
-      }
+      const matches = searchEmojis(query).map(([char, name]) => this.renderEmojiButton(char, name));
       html = matches.length
         ? `<div class="emoji-picker-grid">${matches.join('')}</div>`
         : this.renderEmptyState('search_off', t('emojiPicker.noResults'), '');
@@ -444,7 +440,7 @@ export class EmojiPicker {
           ${EMOJI_CATALOG.map(
             (group) => `
               <button type="button" class="emoji-picker-nav-btn" data-goto-group="${group.id}" title="${t(GROUP_LABEL_KEYS[group.id])}" aria-label="${t(GROUP_LABEL_KEYS[group.id])}">
-                ${GROUP_ICONS[group.id]}
+                ${EMOJI_GROUP_ICONS[group.id]}
               </button>
             `
           ).join('')}
@@ -587,7 +583,7 @@ export class EmojiPicker {
         ${tCount('emojiPicker.stickersFound', all.length)}
       </span>
       <button type="button" class="btn btn-secondary emoji-picker-refresh-btn" title="${t('emojiPicker.refresh')}" aria-label="${t('emojiPicker.refresh')}">
-        <span class="material-symbols-outlined md-14">refresh</span>
+        <span class="material-symbols-outlined md-14" aria-hidden="true">refresh</span>
       </button>
       ${this.renderFolderButton(t('emojiPicker.changeFolder'))}
     `;
@@ -628,7 +624,7 @@ export class EmojiPicker {
       // the grid was indistinguishable from the feature not working at all.
       return `
         <button type="button" class="emoji-picker-item emoji-picker-sticker emoji-picker-sticker--too-large" disabled title="${escapeHtml(t('emojiPicker.stickerTooLarge', { name: sticker.name }))}">
-          <span class="material-symbols-outlined md-18">warning</span>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">warning</span>
         </button>
       `;
     }
@@ -643,7 +639,7 @@ export class EmojiPicker {
     const source = mediaSourceButton('stickers', label);
     return `
       <button type="button" class="btn btn-secondary emoji-picker-folder-btn">
-        <span class="material-symbols-outlined md-14">${source.icon}</span>
+        <span class="material-symbols-outlined md-14" aria-hidden="true">${source.icon}</span>
         ${source.label}
       </button>
     `;
@@ -676,7 +672,7 @@ export class EmojiPicker {
   private renderEmptyState(icon: string, title: string, description: string): string {
     return `
       <div class="emoji-picker-empty">
-        <span class="material-symbols-outlined md-32">${icon}</span>
+        <span class="material-symbols-outlined md-32" aria-hidden="true">${icon}</span>
         <div class="emoji-picker-empty-title">${title}</div>
         ${description ? `<div class="emoji-picker-empty-desc">${description}</div>` : ''}
       </div>

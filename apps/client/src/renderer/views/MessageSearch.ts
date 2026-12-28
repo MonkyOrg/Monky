@@ -1,7 +1,7 @@
 import { getMessageText, MentionMatcher, MESSAGE_SEARCH_PAGE_SIZE, MessageType, type AttachmentMeta, type ChannelSummary,
   type ChatMessage, type MessageSearchPayload, type MessageSearchResultPayload, type UserSummary } from '@monky/shared';
 import { getLanguage, t } from '../i18n';
-import { messageSearchEn, messageSearchPtBR } from '../i18n/messageSearch';
+import { messageSearchEn, messageSearchPtBR } from '@monky/client-core';
 import { appEvents } from '../core/EventBus';
 import type { NetworkClient } from '../core/NetworkClient';
 import '../styles/community.css';
@@ -9,8 +9,9 @@ import './MessageSearch.css';
 import { openCommunityModal } from './CommunityModal';
 import { cancelSurfaceMotion, hideWithMotion, showWithMotion } from '../utils/surfaceMotion';
 import { getAvatarUrl } from '../utils/avatar';
-import { dateFieldValue, formatCalendarValue, setDateFieldValue, todayCalendarValue } from '../utils/calendarDate';
-import { renderMarkdown } from '../utils/markdown';
+import { formatCalendarValue, todayCalendarValue } from '@monky/client-core';
+import { dateFieldValue, setDateFieldValue } from '../utils/calendarDate';
+import { renderMarkdown } from '@monky/client-core';
 import { serverDate } from '../utils/serverTime';
 import { fileIconName, formatBytes, getAttachmentUrl } from '../utils/attachment';
 import { downloadLightboxFile, lightboxModal, type LightboxMedia } from './LightboxModal';
@@ -107,6 +108,8 @@ export class MessageSearch {
     this.launch.className = 'message-search-launch';
     this.launch.placeholder = text('messageSearch.placeholder');
     this.launch.setAttribute('aria-label', text('messageSearch.title'));
+    // It opens the results below: a combobox is the role that may tell it is open.
+    this.launch.setAttribute('role', 'combobox');
     this.launch.setAttribute('aria-expanded', 'false');
     this.bar.hidden = !options.canRead();
     this.closeButton.type = 'button';
@@ -187,6 +190,17 @@ export class MessageSearch {
     const detachLanguage = appEvents.on('i18n.language_changed', () => this.invalidate());
     this.unwatch = () => { detachEvents(); detachLanguage(); };
     this.renderLaunchState();
+  }
+
+  public mount(header: HTMLElement, host: HTMLElement): void {
+    this.close(false);
+    header.append(this.bar);
+    for (const surface of [this.panel, this.suggestions]) {
+      cancelSurfaceMotion(surface);
+      surface.hidden = true;
+      surface.replaceChildren();
+      host.append(surface);
+    }
   }
 
   public open(channelId?: string): void {

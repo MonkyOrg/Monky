@@ -49,7 +49,7 @@ if (!process.versions.electron) {
           server.middlewares.use((request, response, next) => {
             if (request.url !== '/__modal_shell__') return next();
             response.setHeader('Content-Type', 'text/html');
-            response.end('<!doctype html><html><head><link rel="stylesheet" href="/styles/theme.css"></head><body></body></html>');
+            response.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles/fonts.css"><link rel="stylesheet" href="/styles/theme.css"><link rel="stylesheet" href="/styles/responsive.css"></head><body></body></html>');
           });
         },
       }],
@@ -72,12 +72,17 @@ if (!process.versions.electron) {
       callback({ cancel: new URL(details.url).origin !== origin });
     });
     timeout = setTimeout(() => { console.error('Modal shell DOM regression timed out'); void finish(1); }, 100000);
-    for (const language of ['pt-BR', 'en']) {
+    const { emulateViewport } = require('./mobileViewport.cjs');
+    for (const [language, width, height] of [
+      ['pt-BR', 1100, 900], ['en', 1100, 900], ['pt-BR', 390, 844],
+      ['en', 390, 844], ['pt-BR', 844, 390], ['en', 844, 390],
+    ]) {
       await browser.loadURL(`${origin}/__modal_shell__`);
+      await emulateViewport(browser.webContents, width, height);
       await browser.webContents.executeJavaScript('localStorage.clear(); sessionStorage.clear();', true);
       const checks = await browser.webContents.executeJavaScript(`(${runRegression.toString()})(${JSON.stringify(language)})`, true);
       if (browser.isVisible()) throw new Error('The modal shell regression must remain offscreen');
-      console.log(`Modal shell (${language}): ${checks} checks passed`);
+      console.log(`Modal shell (${language}, ${width}x${height}): ${checks} checks passed`);
     }
     await finish(0);
   }).catch(async (error) => { console.error(error); await finish(1); });
@@ -178,20 +183,59 @@ async function runRegression(language) {
   check(shell.closed && reasons.at(-1) === 'button', 'data-modal-close buttons close');
   await settled();
 
-  // 2. Nested dialogs: only the top one owns the keyboard; the owner's end closes its children at once.
+  // 2. A dialog opened from inside a modal is a step of it (#490): no second modal, nothing behind it blinks.
   const parent = openModal({ card: '<div class="modal-card"><h2>Parent</h2><button type="button" id="parent-action">Act</button></div>' });
-  parent.card.querySelector('#parent-action').focus();
-  const child = openModal({ card: '<div class="modal-card"><h2>Child</h2><button type="button" id="child-action">Act</button></div>' });
-  check(parent.element.inert, 'The parent waits behind its child');
-  await until(() => parent.card.hidden, 'The parent card did not give way to the child');
-  check(open().length === 2 && open().at(-1) === child.element, 'The child is the top modal');
+  const parentAction = parent.card.querySelector('#parent-action');
+  parentAction.focus();
+  const child = openModal({ card: '<div class="modal-card"><h2>Child</h2><button type="button" id="child-action">Act</button>'
+    + '<button type="button" id="child-close" data-modal-close>Close</button></div>' });
+  check(open().length === 1 && child.element.matches('[data-modal-step]') && !parent.element.contains(child.element),
+    'The child opens as a step over the parent content instead of stacking a second modal');
+  check(!parent.card.hidden && !parent.card.hasAttribute('data-ui-closing') && parentAction.inert
+    && parentAction.hasAttribute('data-modal-step-covered'), 'The parent card stays on screen; only the content the step covers is put away');
+  await Promise.allSettled(parent.element.getAnimations({ subtree: true }).map(animation => animation.finished));
+  await new Promise(resolve => requestAnimationFrame(resolve));
+  const stepBox = child.element.getBoundingClientRect();
+  const parentBox = parent.card.getBoundingClientRect();
+  check(stepBox.left >= parentBox.left && stepBox.right <= parentBox.right && stepBox.top >= parentBox.top && stepBox.bottom <= parentBox.bottom,
+    'The step is drawn inside the parent card');
+  check(document.activeElement === child.card.querySelector('#child-action') && child.card.getAttribute('aria-modal') === 'true'
+    && parent.card.getAttribute('aria-hidden') === 'true', 'Focus enters the step, announced as the one open dialog');
+  let parentClicks = 0;
+  parent.card.addEventListener('click', () => { parentClicks++; });
+  parent.card.addEventListener('change', () => { parentClicks++; });
+  child.card.querySelector('#child-action').click();
+  child.card.querySelector('#child-action').dispatchEvent(new Event('change', { bubbles: true }));
+  check(parentClicks === 0, 'Clicks and changes inside a step never reach the handlers of the screen it covers');
+  check(key('Tab').defaultPrevented === false || child.card.contains(document.activeElement), 'Tab stays inside the step');
   key('Escape');
-  check(child.closed && !parent.closed, 'Escape closes only the top modal');
-  await until(() => !parent.card.hidden && !parent.element.inert, 'The parent did not come back');
-  check(document.activeElement === parent.card.querySelector('#parent-action'), 'Focus returns inside the parent');
-  const owned = openModal({ card: '<div class="modal-card"><h2>Owned</h2><button type="button">Act</button></div>', signal: parent.signal });
+  check(child.closed && !parent.closed && !child.element.isConnected, 'Escape closes only the step');
+  check(!parentAction.inert && !parentAction.hasAttribute('data-modal-step-covered') && document.activeElement === parentAction
+    && !parent.card.hasAttribute('aria-hidden'), 'The covered content, its focus and the dialog semantics come back');
+  parentAction.focus();
+  const outside = openModal({ card: '<div class="modal-card"><h2>Outside</h2><button type="button">Act</button></div>' });
+  parent.element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  check(outside.closed && !parent.closed, 'A press outside closes the step first, not the modal around it');
+  parentAction.focus();
+  const viaButton = openModal({ card: '<div class="modal-card"><h2>Step</h2><button type="button" id="step-close" data-modal-close>Close</button></div>' });
+  viaButton.card.querySelector('#step-close').click();
+  check(viaButton.closed && !parent.closed, "A step's close button closes the step, not the modal around it");
+  parentAction.focus();
+  const owned = openModal({ card: '<div class="modal-card"><h2>Owned</h2><button type="button">Act</button></div>' });
   parent.close();
-  check(owned.closed && !owned.element.isConnected, 'A child bound to its owner leaves with it, at once');
+  check(owned.closed && !owned.element.isConnected, 'A step leaves with the modal it belongs to, at once');
+  await settled();
+
+  // A short confirmation stays over its modal, which keeps showing behind it.
+  const behind = openModal({ card: '<div class="modal-card"><h2>Behind</h2><button type="button" id="behind-action">Act</button></div>' });
+  behind.card.querySelector('#behind-action').focus();
+  const confirmation = openModal({ stack: true, card: '<div class="modal-card"><h2>Confirm</h2><button type="button">OK</button></div>' });
+  check(open().length === 2 && open().at(-1) === confirmation.element && behind.element.inert, 'The confirmation is the top modal');
+  await until(() => !confirmation.element.getAnimations().length, 'The confirmation did not settle');
+  check(!behind.card.hidden && !behind.card.hasAttribute('data-ui-closing'), 'The modal behind a confirmation never disappears');
+  key('Escape');
+  check(confirmation.closed && !behind.closed && !behind.element.inert, 'Escape closes only the confirmation');
+  behind.close();
   await settled();
 
   // 3. A popup owned by the dialog keeps Escape for itself.
@@ -237,6 +281,13 @@ async function runRegression(language) {
     check(!element.style.zIndex, `${name} has no fixed z-index`);
     if (focusInside) check(dialogCard.contains(document.activeElement), `${name} takes the focus`);
     check(!dialogCard.querySelector('.error-banner, [data-community-error], .dialog-input-error'), `${name} has no loose error area`);
+    if (matchMedia('(max-width: 960px)').matches) {
+      await Promise.allSettled(element.getAnimations({ subtree: true }).map(animation => animation.finished));
+      const box = dialogCard.getBoundingClientRect();
+      check(box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1 && box.bottom <= innerHeight + 1,
+        `${name} fits the mobile viewport (${Math.round(box.top)}..${Math.round(box.bottom)} of ${innerHeight})`);
+      check(dialogCard.scrollWidth <= dialogCard.clientWidth + 1, `${name} has no horizontal clipping on mobile`);
+    }
     key('Escape');
     await until(() => !element.isConnected || element.hasAttribute('data-ui-closing'), `${name} did not close on Escape`);
     check(document.activeElement === trigger, `${name} gives the focus back`);
@@ -253,7 +304,7 @@ async function runRegression(language) {
   let linkedDone = false;
   const linked = showConfirm({ message: 'Reach it', link: { label: 'How to', url: 'https://docs.example/reach' } });
   void linked.then(() => { linkedDone = true; });
-  const docsLink = await until(() => document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action="open-link"]'), 'The docs link did not render');
+  const docsLink = await until(() => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action="open-link"]'), 'The docs link did not render');
   check(docsLink.textContent.includes('How to') && docsLink.tagName === 'BUTTON', 'The link is a labelled button');
   docsLink.click();
   await until(() => opened.length === 1, 'Clicking the link did not open it');
@@ -271,7 +322,7 @@ async function runRegression(language) {
   const naming = showConfirmWithText({ message: 'Name it', textInput: { label: 'Name', value: 'ok', validate: value => value.includes('/') ? 'No slashes' : undefined } });
   let namingDone = false;
   void naming.then(() => { namingDone = true; });
-  const nameField = await until(() => document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-dialog-input]'), 'The text dialog did not open');
+  const nameField = await until(() => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-dialog-input]'), 'The text dialog did not open');
   const confirmButton = nameField.closest('.modal-card').querySelector('[data-action="confirm"]');
   nameField.value = 'a/b';
   nameField.dispatchEvent(new Event('input', { bubbles: true }));
@@ -295,13 +346,12 @@ async function runRegression(language) {
     getReleaseNotes: async () => ({ ok: true, body: '' }),
     getReleaseHistory: async () => ({ ok: true, releases: [] }),
     openExternal: async () => ({ success: false }),
-    exportIdentity: async () => 'MONKY-ID:fixture',
+    exportIdentity: async () => 'MONKY-ID2:fixture',
   };
-  const { showBackupExportDialog } = await import('/views/BackupDialogs.ts');
-  await contract('Backup', () => showBackupExportDialog());
-  const { showIdentityExportDialog, showIdentityImportDialog } = await import('/views/IdentityDialogs.ts');
-  await contract('Identity export', () => showIdentityExportDialog('fixture-client'));
+  const { showIdentityExportDialog, showIdentityImportDialog, showIdentityRestoreDialog } = await import('/views/IdentityDialogs.ts');
+  await contract('Identity export', () => showIdentityExportDialog());
   check(await contract('Identity import', () => showIdentityImportDialog()) === null, 'Escape cancels the import');
+  check(await contract('Identity restore', () => showIdentityRestoreDialog()) === false, 'Escape cancels the restore');
   const { showLogoutDialog } = await import('/views/LogoutDialog.ts');
   await contract('Logout', () => showLogoutDialog());
   const { showUpdateCompatibility } = await import('/views/UpdateCompatibilityDialog.ts');
@@ -316,14 +366,14 @@ async function runRegression(language) {
 
   // An external link that cannot open is explained in the toast, never in the layout.
   void changelogModal.open();
-  const github = await until(() => document.querySelector('.modal-backdrop:not([data-ui-closing]) #changelog-github'), 'The changelog did not reopen');
+  const github = await until(() => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) #changelog-github'), 'The changelog did not reopen');
   github.click();
   check((await until(toast, 'No toast for a link that did not open')).textContent.includes(t('changelog.openFailed')),
     'A link that did not open is reported in the toast');
   changelogModal.close();
   await settled();
 
-  // Importing an identity from Settings: the notice is read above them, and only then do they reopen (#490).
+  // Restoring a backup from Settings opens as a step of them, never as a second modal over them.
   const { SettingsModal } = await import('/views/SettingsModal.ts');
   const { topModal } = await import('/utils/surfaceMotion.ts');
   const settings = new SettingsModal();
@@ -338,25 +388,18 @@ async function runRegression(language) {
   settings.voiceVideoTab.deactivate = () => {};
   settings.voiceVideoTab.activateCameraPreview = () => {};
   settings.aboutTab.loadAppVersion = async () => {};
-  window.api.importIdentity = async () => ({ status: 'imported', publicKey: 'imported-key', clientId: 'imported-client' });
   await settings.open();
   const before = document.querySelector('.modal-backdrop--settings');
-  before.querySelector('#btn-import-identity-settings').click();
-  (await until(() => document.querySelector('.modal-backdrop:not([data-ui-closing]) #btn-import-identity-run'),
-    'The identity import did not open from Settings')).click();
-  const notice = await until(() => [...document.querySelectorAll('.modal-backdrop:not([data-ui-closing]) .dialog-card')]
-    .find(dialogCard => dialogCard.textContent.includes(t('identity.importSuccess'))), 'The import notice did not appear');
+  before.querySelector('#btn-restore-identity').click();
+  const restoreStep = await until(() => document.querySelector('[data-modal-step] #btn-restore-identity-open'),
+    'The restore did not open as a step of Settings');
   await settled();
-  check(topModal() === notice.closest('.modal-backdrop') && !notice.hidden && !notice.closest('[inert]')
-    && before.isConnected && document.querySelectorAll('.modal-backdrop--settings').length === 1,
-  'The import notice is read above the settings, which wait for it before reopening');
-  notice.querySelector('[data-action="confirm"]').click();
-  const reopened = await until(() => {
-    const current = document.querySelector('.modal-backdrop--settings:not([data-ui-closing])');
-    return current !== before && current;
-  }, 'The settings did not reopen after the notice');
+  check(topModal() === before && document.querySelectorAll('.modal-backdrop:not([data-ui-closing])').length === 1,
+    'Restoring stays inside the settings, without a second modal');
+  restoreStep.closest('[data-modal-step]').querySelector('[data-action="cancel"]').click();
+  await until(() => !document.querySelector('#btn-restore-identity-open'), 'The restore step did not close');
   await settled();
-  check(topModal() === reopened && !before.isConnected, 'The settings reopen once the notice is read');
+  check(before.isConnected && topModal() === before, 'Closing the restore returns to the settings');
   settings.close();
   await settled();
 
@@ -391,7 +434,8 @@ async function runRegression(language) {
   const setSinkId = HTMLMediaElement.prototype.setSinkId;
   const previousSpeaker = settingsStore.selectedSpeakerId;
   HTMLMediaElement.prototype.setSinkId = async function(id) {
-    if (id === 'broken-media') throw new DOMException('Speaker unavailable', 'NotFoundError');
+    // A connected device that refuses (a missing one falls back to the system default instead).
+    if (id === 'broken-media') throw new DOMException('Speaker refused', 'NotAllowedError');
   };
   settingsStore.selectedSpeakerId = 'broken-media';
   document.querySelectorAll('.chat-copy-toast').forEach(item => item.remove());

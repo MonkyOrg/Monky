@@ -1,16 +1,15 @@
 import { escapeHtml } from '../utils/html';
 import { enterModal, exitModal, handlesModalKey } from '../utils/modalSurface';
-import { Permission } from '@monky/shared';
+import { soundboardRestriction } from '@monky/client-core';
 import { soundboardService, SoundItem } from '../core/SoundboardService';
 import { settingsStore } from '../stores/settingsStore';
 import { serverStore } from '../stores/serverStore';
 import { voiceStore } from '../stores/voiceStore';
-import { isCallInAfkChannel } from '../core/voiceControls';
 import { sessionManager } from '../core/SessionManager';
 import { favoritesStore, soundFavoriteKey } from '../stores/favoritesStore';
 import { appEvents } from '../core/EventBus';
 import { clientLog } from '../core/ClientLogService';
-import { t, tCount } from '../i18n';
+import { t, tCount, tTouch } from '../i18n';
 import { mediaFolderLabel, mediaSourceButton, picksMediaFolder } from '../platform/mediaFolders';
 import { showAlert, showConfirm, showConfirmWithText } from './Dialog';
 import { SoundboardPlayersBar } from './SoundboardPlayersBar';
@@ -54,13 +53,10 @@ export class SoundboardModal {
     const voiceServer = voiceStore.voiceSessionKey ? sessionManager.get(voiceStore.voiceSessionKey)?.serverStore : undefined;
     const permissionStore = voiceServer ?? serverStore;
     const voiceChannelId = voiceServer ? voiceStore.currentVoiceChannelId : null;
-    const serverGrantsSoundboard = permissionStore.hasPermission(Permission.USE_SOUNDBOARD);
     // A channel can deny the soundboard on its own; the notice names where the
     // denial comes from, and SPEAK also keeps sounds out of the call.
-    const restriction = permissionStore.serverDetails?.allowSoundboard === false ? 'soundboard.disabledByAdmin'
-      : !(voiceChannelId ? permissionStore.hasPermission(Permission.USE_SOUNDBOARD, voiceChannelId) : serverGrantsSoundboard)
-        ? (voiceChannelId && serverGrantsSoundboard ? 'soundboard.noChannelPermission' : 'soundboard.noPermission')
-        : voiceChannelId && voiceStore.permissionMuted ? (isCallInAfkChannel() ? 'afk.muted' : 'soundboard.noSpeakPermission') : null;
+    const restriction = soundboardRestriction(permissionStore,
+      voiceChannelId ? { channelId: voiceChannelId, permissionMuted: voiceStore.permissionMuted } : null);
 
     this.modalEl = document.createElement('div');
     this.modalEl.className = 'modal-backdrop';
@@ -72,11 +68,11 @@ export class SoundboardModal {
           <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
             <span class="material-symbols-outlined" style="color: var(--accent-primary);" aria-hidden="true">music_note</span>
             <span id="sb-modal-title">Soundboard</span>
-            <span id="sb-sound-count" style="font-size: 11px; background: var(--bg-tertiary); padding: 2px 8px; border-radius: 12px; color: var(--text-muted); font-weight: 500;">
+            <span id="sb-sound-count" style="font-size: 11px; background: var(--bg-tertiary); padding: 2px 8px; border-radius: var(--radius-lg); color: var(--text-muted); font-weight: 500;">
               ${t('common.loading')}
             </span>
             <div class="sb-help-badge" title="${t('soundboard.formatsBadge')}" style="margin-left: 2px;">
-              <span class="material-symbols-outlined md-16">help</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">help</span>
             </div>
           </div>
           <button type="button" id="modal-close" class="modal-close-btn" aria-label="${t('common.close')}">&times;</button>
@@ -98,7 +94,7 @@ export class SoundboardModal {
           <!-- Volume & Mute Controls -->
           <div style="display: flex; align-items: center; gap: 12px;">
             <button id="sb-btn-mute" class="btn btn-icon ${settingsStore.soundboardMuted ? 'danger-active' : ''}" style="width: 28px; height: 28px; padding: 0;" title="${settingsStore.soundboardMuted ? t('soundboard.unmuteTitle') : t('soundboard.muteTitle')}">
-              <span class="material-symbols-outlined md-16">${settingsStore.soundboardMuted ? 'volume_off' : 'volume_up'}</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">${settingsStore.soundboardMuted ? 'volume_off' : 'volume_up'}</span>
             </button>
             
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -114,13 +110,19 @@ export class SoundboardModal {
         </div>
 
         ${renderSoundboardSettings()}
-        <div id="sb-modal-players" class="sb-modal-players" aria-label="${t('soundboard.playbackProgress')}"></div>
+        <div class="sb-now-playing">
+          <div class="sb-now-playing-idle">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">music_note</span>
+            <span>${t('soundboard.nothingPlaying')}</span>
+          </div>
+          <div id="sb-modal-players" class="sb-modal-players" aria-label="${t('soundboard.playbackProgress')}"></div>
+        </div>
         <p id="sb-file-status" class="sb-file-status" role="status" hidden></p>
 
         <!-- Search Bar & View Mode Switcher (#288, #326) -->
         <div style="padding: 10px 20px 6px; background: var(--bg-card); display: flex; flex-direction: column; gap: 6px;">
           <div style="position: relative; width: 100%; display: flex; align-items: center;">
-            <span class="material-symbols-outlined md-18" style="position: absolute; left: 10px; color: var(--text-muted); pointer-events: none;">search</span>
+            <span class="material-symbols-outlined md-18" style="position: absolute; left: 10px; color: var(--text-muted); pointer-events: none;" aria-hidden="true">search</span>
             <input
               id="sb-search-input"
               type="text"
@@ -129,7 +131,7 @@ export class SoundboardModal {
               style="width: 100%; height: 32px; padding: 0 32px 0 34px; font-size: 12px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-md); color: var(--text-primary);"
             />
             <button id="sb-search-clear" type="button" class="btn btn-icon" style="position: absolute; right: 6px; width: 20px; height: 20px; padding: 0; color: var(--text-muted); display: ${this.searchQuery ? 'inline-flex' : 'none'};" title="${t('common.clear')}">
-              <span class="material-symbols-outlined md-16">close</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">close</span>
             </button>
           </div>
 
@@ -145,7 +147,7 @@ export class SoundboardModal {
               aria-label="${t('soundboard.viewGrid')}"
               aria-pressed="${settingsStore.soundboardViewMode === 'grid'}"
             >
-              <span class="material-symbols-outlined md-18">grid_view</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">grid_view</span>
             </button>
             <button
               id="sb-btn-view-list"
@@ -156,7 +158,7 @@ export class SoundboardModal {
               aria-label="${t('soundboard.viewList')}"
               aria-pressed="${settingsStore.soundboardViewMode === 'list'}"
             >
-              <span class="material-symbols-outlined md-18">view_list</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">view_list</span>
             </button>
           </div>
         </div>
@@ -185,7 +187,7 @@ export class SoundboardModal {
         <!-- Footer -->
         <div class="modal-footer" style="padding: 12px 20px; border-top: 1px solid var(--border-color); background: var(--bg-card);">
           <div style="font-size: 11px; color: var(--text-muted); flex: 1;">
-            ${t('soundboard.footerHint')}
+            ${tTouch('soundboard.footerHint')}
           </div>
           <button type="button" id="sb-btn-close" class="btn btn-secondary" style="padding: 6px 16px; font-size: 12px;">${t('common.close')}</button>
         </div>
@@ -207,13 +209,13 @@ export class SoundboardModal {
     if (!settingsStore.soundboardFolderPath) {
       return `
         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; min-height: 180px; text-align: center; color: var(--text-muted); gap: 12px;">
-          <span class="material-symbols-outlined" style="font-size: 48px; color: var(--text-dim);">folder_special</span>
+          <span class="material-symbols-outlined" style="font-size: 48px; color: var(--text-dim);" aria-hidden="true">folder_special</span>
           <div>
             <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">${t('soundboard.emptyFolderTitle')}</div>
             <div style="font-size: 12px; max-width: 340px;">${t('soundboard.emptyFolderDesc')}</div>
           </div>
           <button type="button" id="sb-btn-select-folder-empty" class="btn btn-primary" style="font-size: 12px; padding: 8px 18px; margin-top: 6px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 6px;">folder_open</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 6px;" aria-hidden="true">folder_open</span>
             ${t('soundboard.chooseFolderButton')}
           </button>
         </div>
@@ -224,13 +226,13 @@ export class SoundboardModal {
       const source = mediaSourceButton('soundboard', t('soundboard.changeFolderButton'));
       return `
         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; min-height: 180px; text-align: center; color: var(--text-muted); gap: 12px;">
-          <span class="material-symbols-outlined" style="font-size: 48px; color: var(--text-dim);">audio_file</span>
+          <span class="material-symbols-outlined" style="font-size: 48px; color: var(--text-dim);" aria-hidden="true">audio_file</span>
           <div>
             <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">${t('soundboard.noAudioFilesTitle')}</div>
             <div style="font-size: 12px; max-width: 340px;">${t(picksMediaFolder() ? 'soundboard.noAudioFilesDesc' : 'media.noSoundsStoredDesc')}</div>
           </div>
           <button type="button" id="sb-btn-select-folder-empty" class="btn btn-secondary" style="font-size: 12px; padding: 6px 14px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 6px;">${source.icon}</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 6px;" aria-hidden="true">${source.icon}</span>
             ${source.label}
           </button>
         </div>
@@ -249,7 +251,7 @@ export class SoundboardModal {
     if (filteredSounds.length === 0) {
       return `
         <div class="favorite-motion-empty" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; min-height: 180px; text-align: center; color: var(--text-muted); gap: 10px;">
-          <span class="material-symbols-outlined" style="font-size: 40px; color: var(--text-dim);">search_off</span>
+          <span class="material-symbols-outlined" style="font-size: 40px; color: var(--text-dim);" aria-hidden="true">search_off</span>
           <div>
             <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">${t('soundboard.noSearchResultsTitle')}</div>
             <div style="font-size: 12px; max-width: 320px;">${t('soundboard.noSearchResultsDesc', { query: escapeHtml(this.searchQuery) })}</div>
@@ -279,7 +281,7 @@ export class SoundboardModal {
                 ${renderFavoriteToggle(soundFavoriteKey(s.filePath), s.name, favoritesStore.isSoundFavorite(s.filePath))}
                 <!-- Play Sound Button -->
                 <button type="button" class="sb-sound-btn" data-filepath="${escapeHtml(s.filePath)}" data-soundname="${escapeHtml(s.name)}" title="${escapeHtml(t('soundboard.playSoundTitle', { name: s.name, size: (s.sizeBytes / 1024).toFixed(0) }))}" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 28px 8px 6px; background: transparent; border: none; color: var(--text-primary); cursor: pointer; text-align: center; outline: none; width: 100%;">
-                  <span class="material-symbols-outlined sb-sound-icon" aria-hidden="true" style="color: var(--accent-primary); font-size: 26px;">${isPlaying ? 'volume_up' : 'play_circle'}</span>
+                  <span class="material-symbols-outlined sb-sound-icon" aria-hidden="true" style="color: var(--accent-primary); font-size: 24px;">${isPlaying ? 'volume_up' : 'play_circle'}</span>
                   <span style="font-size: 12px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; width: 100%; word-break: break-word;">
                     ${escapeHtml(s.name)}
                   </span>
@@ -289,16 +291,16 @@ export class SoundboardModal {
                 <!-- Shortcut Badge or Add Shortcut Button -->
                 <div style="padding: 4px 6px 8px; display: flex; align-items: center; justify-content: center;">
                   ${shortcut && shortcut.display ? `
-                    <div class="sb-shortcut-badge" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.shortcutBadgeTitle', { combo: escapeHtml(shortcut.display) })}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: rgba(88, 101, 242, 0.15); border: 1px solid rgba(88, 101, 242, 0.4); border-radius: 4px; font-family: var(--font-mono); font-size: 10px; color: #ffffff; cursor: pointer; max-width: 100%;">
-                      <span class="material-symbols-outlined" style="font-size: 11px; color: var(--accent-primary);">keyboard</span>
+                    <div class="sb-shortcut-badge" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.shortcutBadgeTitle', { combo: escapeHtml(shortcut.display) })}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: color-mix(in srgb, var(--accent-primary) 15%, transparent); border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 10px; color: var(--white); cursor: pointer; max-width: 100%;">
+                      <span class="material-symbols-outlined" style="font-size: 11px; color: var(--accent-primary);" aria-hidden="true">keyboard</span>
                       <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 70px;">${escapeHtml(shortcut.display)}</span>
                       <button type="button" class="sb-btn-remove-shortcut" data-soundname="${escapeHtml(s.name)}" title="${t('soundboard.removeShortcut')}" style="background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; padding: 0; margin-left: 2px;">
-                        <span class="material-symbols-outlined" style="font-size: 12px;">close</span>
+                        <span class="material-symbols-outlined" style="font-size: 12px;" aria-hidden="true">close</span>
                       </button>
                     </div>
                   ` : `
-                    <button type="button" class="sb-btn-add-shortcut" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.addShortcut')}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: transparent; border: 1px dashed var(--border-color); border-radius: 4px; font-size: 10px; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;">
-                      <span class="material-symbols-outlined" style="font-size: 11px;">keyboard</span>
+                    <button type="button" class="sb-btn-add-shortcut" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.addShortcut')}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: transparent; border: 1px dashed var(--border-color); border-radius: var(--radius-sm); font-size: 10px; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;">
+                      <span class="material-symbols-outlined" style="font-size: 11px;" aria-hidden="true">keyboard</span>
                       <span>${t('soundboard.shortcut')}</span>
                     </button>
                   `}
@@ -337,7 +339,7 @@ export class SoundboardModal {
                      below stop the click from reaching it. -->
                 <div style="flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 2px 0;">
                   <div style="width: 28px; height: 28px; border-radius: 50%; background: ${isPlaying ? 'var(--accent-primary)' : 'rgba(255,255,255,0.06)'}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                    <span class="material-symbols-outlined sb-sound-icon" aria-hidden="true" style="color: ${isPlaying ? '#ffffff' : 'var(--accent-primary)'}; font-size: 18px;">${isPlaying ? 'volume_up' : 'play_arrow'}</span>
+                    <span class="material-symbols-outlined sb-sound-icon" aria-hidden="true" style="color: ${isPlaying ? 'var(--white)' : 'var(--accent-primary)'}; font-size: 18px;">${isPlaying ? 'volume_up' : 'play_arrow'}</span>
                   </div>
                   <span style="font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1;">
                     ${escapeHtml(s.name)}
@@ -351,16 +353,16 @@ export class SoundboardModal {
                 <!-- Shortcut Badge or Add Shortcut Button -->
                 <div style="display: flex; align-items: center; flex-shrink: 0;">
                   ${shortcut && shortcut.display ? `
-                    <div class="sb-shortcut-badge" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.shortcutBadgeTitle', { combo: escapeHtml(shortcut.display) })}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: rgba(88, 101, 242, 0.15); border: 1px solid rgba(88, 101, 242, 0.4); border-radius: 4px; font-family: var(--font-mono); font-size: 10px; color: #ffffff; cursor: pointer;">
-                      <span class="material-symbols-outlined" style="font-size: 11px; color: var(--accent-primary);">keyboard</span>
+                    <div class="sb-shortcut-badge" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.shortcutBadgeTitle', { combo: escapeHtml(shortcut.display) })}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: color-mix(in srgb, var(--accent-primary) 15%, transparent); border: 1px solid color-mix(in srgb, var(--accent-primary) 40%, transparent); border-radius: var(--radius-sm); font-family: var(--font-mono); font-size: 10px; color: var(--white); cursor: pointer;">
+                      <span class="material-symbols-outlined" style="font-size: 11px; color: var(--accent-primary);" aria-hidden="true">keyboard</span>
                       <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 80px;">${escapeHtml(shortcut.display)}</span>
                       <button type="button" class="sb-btn-remove-shortcut" data-soundname="${escapeHtml(s.name)}" title="${t('soundboard.removeShortcut')}" style="background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; padding: 0; margin-left: 2px;">
-                        <span class="material-symbols-outlined" style="font-size: 12px;">close</span>
+                        <span class="material-symbols-outlined" style="font-size: 12px;" aria-hidden="true">close</span>
                       </button>
                     </div>
                   ` : `
-                    <button type="button" class="sb-btn-add-shortcut" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.addShortcut')}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: transparent; border: 1px dashed var(--border-color); border-radius: 4px; font-size: 10px; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;">
-                      <span class="material-symbols-outlined" style="font-size: 11px;">keyboard</span>
+                    <button type="button" class="sb-btn-add-shortcut" data-soundname="${escapeHtml(s.name)}"${lockedAttributes('globalShortcuts', 'soundboardShortcuts')} title="${t('soundboard.addShortcut')}" style="display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; background: transparent; border: 1px dashed var(--border-color); border-radius: var(--radius-sm); font-size: 10px; color: var(--text-muted); cursor: pointer; transition: all 0.15s ease;">
+                      <span class="material-symbols-outlined" style="font-size: 11px;" aria-hidden="true">keyboard</span>
                       <span>${t('soundboard.shortcut')}</span>
                     </button>
                   `}
@@ -525,7 +527,7 @@ export class SoundboardModal {
   private folderButtonContent(): string {
     const source = mediaSourceButton('soundboard',
       t(settingsStore.soundboardFolderPath ? 'soundboard.changeFolder' : 'soundboard.chooseFolder'));
-    return `<span class="material-symbols-outlined md-14" style="margin-right: 4px;">${source.icon}</span>
+    return `<span class="material-symbols-outlined md-14" style="margin-right: 4px;" aria-hidden="true">${source.icon}</span>
         ${source.label}`;
   }
 
@@ -614,7 +616,7 @@ export class SoundboardModal {
       settingsStore.save();
       if (btnMute) {
         btnMute.className = `btn btn-icon ${settingsStore.soundboardMuted ? 'danger-active' : ''}`;
-        btnMute.innerHTML = `<span class="material-symbols-outlined md-16">${settingsStore.soundboardMuted ? 'volume_off' : 'volume_up'}</span>`;
+        btnMute.innerHTML = `<span class="material-symbols-outlined md-16" aria-hidden="true">${settingsStore.soundboardMuted ? 'volume_off' : 'volume_up'}</span>`;
         btnMute.setAttribute('title', settingsStore.soundboardMuted ? t('soundboard.unmuteTitle') : t('soundboard.muteTitle'));
       }
     });

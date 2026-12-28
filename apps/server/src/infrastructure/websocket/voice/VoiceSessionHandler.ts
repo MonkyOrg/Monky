@@ -363,7 +363,15 @@ export class VoiceSessionHandler {
       this.host.sendError(session.ws, ProtocolErrorCode.PERMISSION_DENIED, 'Voice admission changed; retry with the current caller context.', requestId);
       return;
     }
-    result.voiceState = await this.applyPermissionMuted(session.sessionId, await this.resolvePermissionMuted(session, payload.channelId)) ?? result.voiceState;
+    const sessionId = session.sessionId;
+    // Still in the room it joined. A kick, a drop or a move landing while the
+    // SFU applies the mute ended this stay: its arrival must not be announced.
+    const stayed = () => this.host.signaling.getVoiceState(sessionId)?.channelId === payload.channelId;
+    result.voiceState = await this.applyPermissionMuted(sessionId, await this.resolvePermissionMuted(session, payload.channelId)) ?? result.voiceState;
+    if (!stayed()) {
+      this.host.sendError(session.ws, ProtocolErrorCode.BAD_REQUEST, 'A entrada no canal de voz foi interrompida', requestId);
+      return;
+    }
     if (session.isBot) {
       // The command authorizes admission only. Playback can outlive it; the
       // channel-scoped grant is subsequently checked against the creator's ACLs.
@@ -413,7 +421,7 @@ export class VoiceSessionHandler {
     await this.host.broadcastToChannel(payload.channelId, {
       type: MessageType.VOICE_USER_JOINED,
       payload: joinPayload,
-    });
+    }, undefined, stayed);
     // Capture and send without an await: membership can change while a scoped
     // broadcast resolves permissions. The joining client needs today's roster,
     // not the auth snapshot from before its connection finished.
@@ -884,13 +892,10 @@ export class VoiceSessionHandler {
   }
 
   private async handleAdminMoveUser(session: ClientSession, payload: AdminMoveUserPayload, requestId?: string): Promise<void> {
-    const previous = this.host.signaling.getVoiceState(payload.targetSessionId);
+    let previous = this.host.signaling.getVoiceState(payload.targetSessionId);
     const target = this.host.findSession(payload.targetSessionId);
     if (!previous || !target?.user) {
       this.host.sendError(session.ws, ProtocolErrorCode.BAD_REQUEST, 'Usuário não está em um canal de voz.', requestId);
-      return;
-    }
-    if (previous.channelId === payload.channelId) {
       return;
     }
     if (!(await this.host.requirePermission(session, Permission.MOVE_MEMBERS, requestId))) return;
@@ -898,6 +903,22 @@ export class VoiceSessionHandler {
     // moved does not need to see it: VIEW_CHANNEL only gates seeing a room and
     // joining it by oneself, so being brought in by someone allowed is fine.
     if (!(await this.host.requireChannelAccess(session, payload.channelId, requestId))) return;
+    const current = this.host.signaling.getVoiceState(payload.targetSessionId);
+    if (!current) {
+      this.host.sendError(session.ws, ProtocolErrorCode.BAD_REQUEST, 'Usuário não está em um canal de voz.', requestId);
+      return;
+    }
+    previous = current;
+    if (current.channelId === payload.channelId) {
+      // Already there, typically moved by someone else a moment ago: nothing to
+      // do, and the requester's view is answered with where they are. Not an
+      // ADMIN_MOVE_USER echo, which a moderator moving themselves would follow.
+      this.host.send(session.ws, {
+        type: MessageType.VOICE_STATE_CHANGED, requestId,
+        payload: { voiceState: current } satisfies VoiceStateChangedPayload,
+      });
+      return;
+    }
     const afkChannelId = await this.host.channels.getAfkChannelId();
     if (payload.channelId === afkChannelId) {
       this.host.sendError(session.ws, ProtocolErrorCode.PERMISSION_DENIED,
@@ -952,6 +973,18 @@ export class VoiceSessionHandler {
     // Set before the membership moves, which already starts a presence pass.
     const leaving = { userId: previous.userId, channelId: previous.channelId };
     this.movingOut.set(previous.sessionId, leaving);
+    // Still in the room it was moved into. A kick, a drop or another move can
+    // land while the SFU applies the mute, and then this move is over.
+    const stayed = () => this.host.signaling.getVoiceState(previous.sessionId)?.channelId === channelId;
+    // The old room has heard nothing yet, so it still learns the connection
+    // left it, unless it is back inside. No requestId: the requester's answer
+    // is the error, which an earlier correlated event would pre-empt.
+    const interrupted = (): { success: false; errorCode: ProtocolErrorCode; errorMessage: string } => {
+      if (this.host.signaling.getVoiceState(previous.sessionId)?.channelId !== previous.channelId) {
+        this.announceVoiceDeparture(previous);
+      }
+      return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST, errorMessage: 'A movimentação foi interrompida.' };
+    };
     let voiceState: VoiceParticipantState;
     try {
       const joinResult = await this.host.signaling.joinVoiceChannel(
@@ -973,11 +1006,13 @@ export class VoiceSessionHandler {
       // Resolved once inside: being in a room is what lets someone moved in see it.
       voiceState = await this.applyPermissionMuted(previous.sessionId, await this.resolvePermissionMuted(target, channelId))
         ?? joinResult.voiceState;
+      if (!stayed()) return interrupted();
 
       this.host.sfuSignaling.closeSfuSession(previous.sessionId, previous.channelId);
       // The destination has to be in the member's list before they are told to
       // follow the move, or their client would have no room to join.
       await this.host.syncVoicePresenceVisibility();
+      if (!stayed()) return interrupted();
       this.sendVoiceNotice(previous.sessionId, {
         type: MessageType.ADMIN_MOVE_USER,
         requestId,
@@ -1003,7 +1038,7 @@ export class VoiceSessionHandler {
         voiceState,
         user: voiceRosterUser(target.user),
       } satisfies VoiceUserJoinedPayload,
-    });
+    }, undefined, stayed);
     return { success: true };
   }
 

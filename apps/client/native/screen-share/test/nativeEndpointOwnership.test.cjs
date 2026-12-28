@@ -16,7 +16,7 @@ function fixture({ incomplete = false, role = 'receive', mode = 'p2p', audio = f
   target = { hwnd: 12345, expectedProcessId: 56789 }, captureEncoder = 'auto', captureModule, preserveAspectRatio,
   video = { width: 1920, height: 1080, fps: 120, maxBitrateKbps: 20000 }, quality = 'source',
   captureRuntime = {}, captureDirectory = path.resolve(__dirname, 'modeled-capture'), timers, send = async () => {}, h264Profile,
-  codec } = {}) {
+  codec, gpuPriority } = {}) {
   let finish, closeCalls = 0, engineOptions;
   const contract = require('../runtime/nativeRtc/engine/contract.json');
   const capabilities = { abiVersion: contract.abiVersion, contractRevision: contract.contractRevision,
@@ -49,6 +49,7 @@ function fixture({ incomplete = false, role = 'receive', mode = 'p2p', audio = f
       video, ...(codec ? { codec } : {}) },
     quality, destination: { frame, presentationId: randomUUID() },
     target, captureEncoder, preserveAspectRatio, captureDirectory, ...(h264Profile ? { h264Profile } : {}),
+    ...(gpuPriority ? { gpuPriority } : {}),
     ...(audio ? { audio: { sinkId: '', muted: true, volume: 0, maxBitrateBps: 128000,
       captureModule: captureModule ?? { createPacketCapture() { assert.fail('Preview-only demand cannot capture PCM.'); } },
       output: { webContents, frame, expectedUrl: frame.url,
@@ -397,13 +398,13 @@ test('cached failure logs retain the blocked native operation before recent call
 const captureFailure = (code = 'ERR_SCREEN_CAPTURE_GAME_UNAVAILABLE') => Object.assign(new Error(code), { code });
 
 async function captureFixture(t, { failures = [captureFailure()], packetBeforeFailure = false, retirementGate,
-  retirementFails = false, expectCloseFailure = false } = {}) {
+  retirementFails = false, expectCloseFailure = false, gpuPriority } = {}) {
   const directory = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'monky-game-fallback-')));
   const hosts = [], bitrates = [];
   let allowRetirement = !retirementFails;
   const f = fixture({
     role: 'publish', target: targets[1], captureEncoder: 'h264_texture_amf', preserveAspectRatio: true,
-    captureDirectory: directory,
+    captureDirectory: directory, gpuPriority,
     captureRuntime: {
       host: { kind: 'verified-native-screen-capture-host', executable: path.join(directory, 'modeled-host.exe'), sha256: 'a'.repeat(64) },
       obs: { kind: 'verified-stock-obs-runtime', version: '32.1.1', binaryDirectory: directory, stockDirectory: directory },
@@ -508,6 +509,41 @@ test('rejected Game Capture retires before one same-window Normal retry without 
   ]);
   assert.equal(f.states.filter(state => state.type === 'capture-fallback').length, 1);
   assert.equal(f.diagnostics.length, 1);
+  assert.deepEqual(f.errors, []);
+});
+
+test('the chosen GPU priority reaches the Windows host, and its diagnostics become pipeline states', async t => {
+  const f = await captureFixture(t, { failures: [], gpuPriority: 'realtime' });
+  await f.start();
+  const host = f.hosts[0];
+  assert.ok(host.modeledArguments.includes('--gpu-priority=realtime'));
+  const gpu = { requested: 'realtime', result: 'applied', priorityClass: 'realtime', threadPriority: 7, hags: 'disabled' };
+  host.onCaptureDiagnostic({ kind: 'gpu-scheduling', value: gpu });
+  const health = { obsTotalFrames: 120, obsLaggedFrames: 9, encoderTotalFrames: 120, encoderSkippedFrames: 0,
+    outputPackets: 118, outputBytes: 4096, keyframes: 2 };
+  host.onCaptureDiagnostic({ kind: 'health', value: health });
+  assert.deepEqual(f.states.find(state => state.type === 'capture-gpu'), { type: 'capture-gpu', gpu });
+  const reported = f.states.find(state => state.type === 'capture-health');
+  assert.deepEqual(reported.health, health);
+  assert.deepEqual(reported.video, { fps: f.endpoint.profile.fps, maxBitrateKbps: f.endpoint.profile.maxBitrateKbps });
+  assert.equal(reported.sender.settingsKbps, f.endpoint.flow.currentKbps);
+  assert.equal(reported.sender.allocationKbps, null);
+  for (const name of ['observed', 'admitted', 'awaitingIdr', 'nativeRecoveryRequests', 'sourcePausedPackets'])
+    assert.ok(Number.isSafeInteger(reported.sender[name]), name);
+  assert.throws(() => fixture({ role: 'publish', gpuPriority: 'maximum' }), /Unknown capture GPU priority/);
+  assert.deepEqual(f.errors, []);
+});
+
+test('a rejected Game Capture is reported only after its host retired, when its last OBS lines have arrived', async t => {
+  const f = await captureFixture(t);
+  const retiredWhenReported = [];
+  f.endpoint.onDiagnostic = error => {
+    f.diagnostics.push(error);
+    retiredWhenReported.push(f.hosts[0].nativeClosed === true);
+  };
+  await f.start();
+  assert.equal(f.diagnostics.length, 1);
+  assert.deepEqual(retiredWhenReported, [true]);
   assert.deepEqual(f.errors, []);
 });
 
@@ -826,6 +862,67 @@ test('P2P CONTROL resolves on enqueue, before its acknowledgement, and a failed 
     connectionId: 'pair-1', generation: 1 }], 'The publisher retires exactly that viewer, as for a rejected send.');
   await assert.rejects(f.endpoint.broker.send('viewer', ice('candidate:4')), error => error === failure);
   assert.equal(deliveries.length, 2);
+});
+
+// A viewer that stops while its P2P peer is still being created, then watches the same pipeline again.
+async function reconnectAfterCancelledConnect(t, { closeDuring }) {
+  const f = fixture({ role: 'publish', mode: 'p2p' });
+  t.after(async () => { f.finish({ closed: true }); await f.endpoint.close(); });
+  await f.endpoint.ready;
+  const gates = { connect: Promise.withResolvers(), configure: Promise.withResolvers() };
+  const reached = { connect: Promise.withResolvers(), configure: Promise.withResolvers() };
+  const received = [];
+  let peerId = 0;
+  t.mock.method(f.endpoint.broker, 'connect', async () => {
+    reached.connect.resolve();
+    await gates.connect.promise;
+    return ++peerId;
+  });
+  t.mock.method(f.endpoint.broker, 'closePeer', async () => {});
+  t.mock.method(f.endpoint.broker, 'receive', async (remote, control) => {
+    received.push(control.connectionId);
+    return { accepted: true };
+  });
+  const request = f.engine.request;
+  t.mock.method(f.engine, 'request', async (id, operation, ...rest) => {
+    if (operation !== 'peer.configureBitrate') return request(id, operation, ...rest);
+    reached.configure.resolve();
+    await gates.configure.promise;
+    return {};
+  });
+  const pair = (connectionId, generation) => ({ connectionId, generation, iceServers: [] });
+  const first = f.endpoint.connectPeer('viewer', pair('pair-1', 1));
+  if (closeDuring === 'configure') gates.connect.resolve();
+  await reached[closeDuring].promise;
+  const closed = f.endpoint.closePeer('viewer');
+  gates.connect.resolve();
+  gates.configure.resolve();
+  await assert.rejects(first, { name: 'AbortError' });
+  await closed;
+  gates.configure = Promise.withResolvers();
+  const second = f.endpoint.connectPeer('viewer', pair('pair-2', 2));
+  const control = f.endpoint.receiveControl('viewer', { protocol: 'monky-native-screen-p2p', version: 1,
+    callId: f.endpoint.source.instanceId, channelId: 'channel', connectionId: 'pair-2', generation: 2,
+    type: 'ice', turn: 1, candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex: 0 });
+  return { f, gates, received, second, control };
+}
+
+test('a P2P connect cancelled before it returned leaves no refused readiness for the next connection', async t => {
+  const { gates, received, second, control } = await reconnectAfterCancelledConnect(t, { closeDuring: 'connect' });
+  gates.configure.resolve();
+  assert.equal(await second, 2);
+  assert.deepEqual(await control, { accepted: true }, 'The new pair\'s CONTROL reaches its broker.');
+  assert.deepEqual(received, ['pair-2']);
+});
+
+test('preparation of a closed P2P connect cannot admit CONTROL before the next connection is prepared', async t => {
+  const { gates, received, second, control } = await reconnectAfterCancelledConnect(t, { closeDuring: 'configure' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(received, [], 'CONTROL waits for the new peer\'s own preparation.');
+  gates.configure.resolve();
+  assert.equal(await second, 2);
+  assert.deepEqual(await control, { accepted: true });
+  assert.deepEqual(received, ['pair-2']);
 });
 
 for (const mode of ['p2p', 'sfu']) {

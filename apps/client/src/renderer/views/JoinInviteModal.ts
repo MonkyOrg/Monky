@@ -1,5 +1,7 @@
 import { LIMITS, getNicknameIssue, normalizeNickname, serverInviteSchema, type ServerInvite } from '@monky/shared';
 import { getServerSessionForAddress, openServerSession, updateSessionAvatar } from '../core/serverConnection';
+import { requestChannelOpen } from '../core/serverLinks';
+import { sessionManager } from '../core/SessionManager';
 import { connectionStore } from '../stores/connectionStore';
 import { recordProfileChange } from '../core/profileSync';
 import { clientLog } from '../core/ClientLogService';
@@ -38,6 +40,8 @@ export class JoinInviteModal {
         </div>
         <p>${escapeHtml(t('invite.review', { name: invite.name ?? 'Monky' }))}</p>
         ${invite.eventId ? `<p>${escapeHtml(t('community.invitedEventHint'))}</p>` : ''}
+        ${invite.channelId ? `<p>${escapeHtml(t('invite.channelHint'))}</p>` : ''}
+        ${invite.ownerClaim ? `<p data-invite-owner>${escapeHtml(t('invite.ownerClaimHint'))}</p>` : ''}
         <dl style="display: grid; grid-template-columns: auto 1fr; gap: 8px; margin: 0;">
           <dt>${t('connection.hostLabel')}</dt><dd style="overflow-wrap: anywhere; margin: 0;" data-invite-host>${escapeHtml(invite.tls ? `wss://${invite.host}` : invite.host)}</dd>
           <dt>${t('connection.portLabel')}</dt><dd style="margin: 0;" data-invite-port>${invite.port}</dd>
@@ -122,16 +126,21 @@ export class JoinInviteModal {
         const identity = await window.api.getIdentity();
         if (shell.closed) return;
         connectionStore.setIdentity(identity);
-        const reused = getServerSessionForAddress(invite.host, invite.port)?.client.getStatus() === 'CONNECTED';
+        const existing = getServerSessionForAddress(invite.host, invite.port);
+        // An owner link signs in again: a session already open there was made without its claim.
+        if (invite.ownerClaim && existing) sessionManager.remove(existing.key);
+        const reused = !invite.ownerClaim && existing?.client.getStatus() === 'CONNECTED';
         // The invitation says how the server is reached; one without TLS stays plain.
         if (!reused) setServerTransport(invite, invite.tls === true);
         // The key the invitation names is expected at this address, whatever was pinned there (#821).
         const forgetInvitedKey = invite.serverKey ? connectionStore.expectInvitedServerKey(invite, invite.serverKey) : null;
+        const forgetOwnerClaim = invite.ownerClaim ? connectionStore.expectOwnerClaim(invite, invite.ownerClaim) : null;
         let result: Awaited<ReturnType<typeof openServerSession>>;
         try {
           result = await openServerSession(invite.host, invite.port, identity, name, serverPassword);
         } finally {
           forgetInvitedKey?.();
+          forgetOwnerClaim?.();
         }
         if (shell.closed) return;
         if (!reused) {
@@ -145,11 +154,13 @@ export class JoinInviteModal {
           });
           await updateSessionAvatar(invite.host, invite.port, avatar);
         }
-        const eventSession = invite.eventId ? getServerSessionForAddress(invite.host, invite.port) : undefined;
+        const session = getServerSessionForAddress(invite.host, invite.port);
+        const eventSession = invite.eventId ? session : undefined;
         if (invite.eventId && !eventSession) throw new Error(t('community.loadError'));
         joined = true;
         shell.close('api');
         if (invite.eventId && eventSession) eventSession.community.requestOpenEvent(invite.eventId);
+        if (invite.channelId && session) requestChannelOpen(session.key, invite.channelId);
         await window.api.maximize?.().catch(() => clientLog.warn('APP', 'Could not maximize after joining the invited server'));
       } catch (error: unknown) {
         clientLog.warn('CONNECTION', 'Could not join the invited server');

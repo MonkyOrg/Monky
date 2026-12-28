@@ -355,10 +355,12 @@ export const LIMITS = {
     MESSAGE_DELETE_UNDO_SECONDS: 60,
     MAX_MESSAGE_DELETE_UNDO_SECONDS: 86400,
     MAX_MESSAGE_LENGTH: 16000,
-    // Game titles come from Steam's own manifests (#675); the cap only guards
-    // against a tampered manifest, not against normal names.
+    // Game titles come from the stores' own install data, the executable
+    // catalogue or the person (#675); the cap guards against tampered data, not
+    // against normal names.
     MAX_ACTIVITY_NAME_LENGTH: 128,
-    // Steam caches app icons as 32x32 JPEGs, a couple of KB at most. The cap is
+    // Steam caches app icons as 32x32 JPEGs and executables carry 32x32 PNGs, a
+    // few KB at most. The cap is
     // three orders of magnitude below MAX_AVATAR_SIZE on purpose: this field is
     // never a place to put bulk data, and the server has no maxPayload of its own.
     MAX_ACTIVITY_ICON_LENGTH: 32 * 1024,
@@ -370,6 +372,9 @@ export const LIMITS = {
     // how long the same person waits before asking the same player again.
     GAME_SHARE_REQUEST_TIMEOUT_MS: 30000,
     GAME_SHARE_REQUEST_COOLDOWN_MS: 60000,
+    // "Chamar a atenção" (voice-attention): how long the same person waits before
+    // calling the same person again, so the cue cannot be turned into a siren.
+    VOICE_ATTENTION_COOLDOWN_MS: 10000,
     MAX_AVATAR_SIZE: 5 * 1024 * 1024, // 5 MB
     MAX_USERS_DEFAULT: 20,
     // Sentinel stored in `max_users` when the owner chose not to cap membership
@@ -490,6 +495,10 @@ export const LIMITS = {
     MAX_BOT_AUDIO_PREVIEW_REQUESTS: 100,
     MAX_BOT_AUDIO_PREVIEW_HANDLERS: 4,
     MAX_SOUNDBOARD_FILE_SIZE: 3 * 1024 * 1024,
+    /** One sound of a server's pack (server-sound-pack): app cues are short, so 1 MB holds a few seconds even as WAV. */
+    MAX_SERVER_SOUND_SIZE: 1024 * 1024,
+    /** A pack sound longer than this is not played: the app's own default plays instead. */
+    SERVER_SOUND_MAX_DURATION_MS: 5000,
     RECENT_SOUND_CACHE_DEFAULT_LIMIT: 20,
     RECENT_SOUND_CACHE_MIN_LIMIT: 1,
     RECENT_SOUND_CACHE_MAX_LIMIT: 100,
@@ -613,7 +622,7 @@ export type ManagedToolRepository = "yt-dlp/yt-dlp" | "yt-dlp/FFmpeg-Builds" | "
 
 ## `MessageType` {#messagetype}
 
-[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L85)
+[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L88)
 
 ```ts
 export enum MessageType {
@@ -624,6 +633,8 @@ export enum MessageType {
     COMMUNITY_ACK = 'COMMUNITY_ACK',
     EVENT_SAVE = 'EVENT_SAVE',
     EVENT_GET = 'EVENT_GET',
+    EVENT_HISTORY_GET = 'EVENT_HISTORY_GET',
+    EVENT_HISTORY_LIST = 'EVENT_HISTORY_LIST',
     EVENT_GET_INTERESTED = 'EVENT_GET_INTERESTED',
     EVENT_INTERESTED_LIST = 'EVENT_INTERESTED_LIST',
     EVENT_SAVED = 'EVENT_SAVED',
@@ -665,6 +676,7 @@ export enum MessageType {
     BOT_SCREEN_UPDATE = 'BOT_SCREEN_UPDATE',
     BOT_SCREEN_CLOSE = 'BOT_SCREEN_CLOSE',
     BOT_SCREEN_END = 'BOT_SCREEN_END',
+    BOT_BROWSER_PUBLISH = 'BOT_BROWSER_PUBLISH',
     BOT_SCREEN_LIST = 'BOT_SCREEN_LIST',
     BOT_SCREEN_SNAPSHOT = 'BOT_SCREEN_SNAPSHOT',
     BOT_SCREEN_LIST_RESULT = 'BOT_SCREEN_LIST_RESULT',
@@ -746,6 +758,12 @@ export enum MessageType {
     ADMIN_KICK_VOICE = 'ADMIN_KICK_VOICE',
     ADMIN_MOVE_USER = 'ADMIN_MOVE_USER',
     MEMBER_KICK = 'MEMBER_KICK',
+    IDENTITY_SESSIONS_GET = 'IDENTITY_SESSIONS_GET',
+    IDENTITY_SESSION_DISCONNECT = 'IDENTITY_SESSION_DISCONNECT',
+    IDENTITY_BAN = 'IDENTITY_BAN',
+    IDENTITY_UNBAN = 'IDENTITY_UNBAN',
+    IDENTITY_BANS_GET = 'IDENTITY_BANS_GET',
+    IDENTITY_BAN_HISTORY_GET = 'IDENTITY_BAN_HISTORY_GET',
     RTC_SIGNAL = 'RTC_SIGNAL',
     NATIVE_SCREEN_SIGNAL = 'NATIVE_SCREEN_SIGNAL',
     NATIVE_SCREEN_SIGNAL_ACK = 'NATIVE_SCREEN_SIGNAL_ACK',
@@ -785,6 +803,26 @@ export enum MessageType {
     GAME_SHARE_ANSWERED = 'GAME_SHARE_ANSWERED',
     /** Server -> player: the ask is over (answered elsewhere, expired, already sharing), close the prompt (#763). */
     GAME_SHARE_CLOSED = 'GAME_SHARE_CLOSED',
+    /** Client -> server: call the attention of someone in the same voice channel (voice-attention). */
+    VOICE_ATTENTION_SEND = 'VOICE_ATTENTION_SEND',
+    /** Server -> caller: the call reached the person, or they turned the calls off (voice-attention). */
+    VOICE_ATTENTION_SENT = 'VOICE_ATTENTION_SENT',
+    /** Server -> called person: someone in the call wants their attention (voice-attention). */
+    VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
+    /** Client -> server: this device receives attention calls, or not (voice-attention). */
+    VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
+    /** Client -> server: mute someone's microphone, or deafen them, in a way they can undo themselves (voice-soft-mute). */
+    ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
+    /** Server -> moderator: the person was asked to mute or deafen, or already was (voice-soft-mute). */
+    ADMIN_SOFT_MUTE_RESULT = 'ADMIN_SOFT_MUTE_RESULT',
+    /** Server -> person: a moderator muted or deafened this device; turning it back on is up to them (voice-soft-mute). */
+    VOICE_SOFT_MUTED = 'VOICE_SOFT_MUTED',
+    /** Client -> server: put a sound in the server's pack, replacing the app's default for everyone (server-sound-pack). */
+    SERVER_SOUND_SET = 'SERVER_SOUND_SET',
+    /** Client -> server: take a sound out of the server's pack, so the app's default plays again (server-sound-pack). */
+    SERVER_SOUND_REMOVE = 'SERVER_SOUND_REMOVE',
+    /** Server -> members: the server's whole sound pack, after any change to it (server-sound-pack). */
+    SERVER_SOUND_PACK_UPDATED = 'SERVER_SOUND_PACK_UPDATED',
     SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
     // SFU Client <-> Server Messages (#515)
     SFU_GET_ROUTER_RTP_CAPABILITIES = 'SFU_GET_ROUTER_RTP_CAPABILITIES',
@@ -892,6 +930,11 @@ export enum MessageType {
     USER_JOINED = 'USER_JOINED',
     USER_LEFT = 'USER_LEFT',
     MEMBER_KICKED = 'MEMBER_KICKED',
+    IDENTITY_SESSIONS = 'IDENTITY_SESSIONS',
+    IDENTITY_SESSION_DISCONNECTED = 'IDENTITY_SESSION_DISCONNECTED',
+    IDENTITY_BANS = 'IDENTITY_BANS',
+    IDENTITY_BAN_HISTORY = 'IDENTITY_BAN_HISTORY',
+    IDENTITY_BANNED = 'IDENTITY_BANNED',
     USER_UPDATED = 'USER_UPDATED',
     USER_CONNECTION_STATE = 'USER_CONNECTION_STATE',
     CHANNEL_CREATED = 'CHANNEL_CREATED',
@@ -936,7 +979,7 @@ export enum MessageType {
 [Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/constants.ts#L1)
 
 ```ts
-export const PROTOCOL_VERSION = 40;
+export const PROTOCOL_VERSION = 41;
 ```
 
 ## `ProtocolErrorCode` {#protocolerrorcode}
@@ -945,6 +988,8 @@ export const PROTOCOL_VERSION = 40;
 
 ```ts
 export enum ProtocolErrorCode {
+    IDENTITY_BANNED = 'IDENTITY_BANNED',
+    GUEST_OWNER_REQUIRED = 'GUEST_OWNER_REQUIRED',
     AUTH_INVALID_PASSWORD = 'AUTH_INVALID_PASSWORD',
     NICKNAME_ALREADY_EXISTS = 'NICKNAME_ALREADY_EXISTS',
     NICKNAME_INVALID = 'NICKNAME_INVALID',
@@ -989,6 +1034,7 @@ export enum ProtocolErrorCode {
     BOT_INTERACTION_INVALID = 'BOT_INTERACTION_INVALID',
     BOT_SCREEN_CONFLICT = 'BOT_SCREEN_CONFLICT',
     BOT_SCREEN_NOT_FOUND = 'BOT_SCREEN_NOT_FOUND',
+    MINIAPP_BROWSER_DESKTOP_REQUIRED = 'MINIAPP_BROWSER_DESKTOP_REQUIRED',
     BOT_COMMAND_BUSY = 'BOT_COMMAND_BUSY',
     BOT_VOICE_REQUIRED = 'BOT_VOICE_REQUIRED',
     BOT_VOICE_CHANNEL_MISMATCH = 'BOT_VOICE_CHANNEL_MISMATCH',
@@ -1019,7 +1065,7 @@ export enum ProtocolErrorCode {
 
 ## `runBotCli` {#runbotcli}
 
-[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/bot-sdk/src/cli/index.ts#L121)
+[Source and validation](https://github.com/MonkyOrg/Monky/blob/main/packages/bot-sdk/src/cli/index.ts#L123)
 
 ```ts
 export function runBotCli(packageRoot: string, args?: string[]): Promise<void>;

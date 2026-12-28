@@ -1,7 +1,7 @@
 import type { ChatMessage, CommandPresentation } from '@monky/shared';
 import { getAvatarUrl } from '../utils/avatar';
 import { escapeHtml } from '../utils/html';
-import { formatCommandContext } from '../utils/botInputs';
+import { formatCommandContext } from '@monky/client-core';
 
 export function renderBotCommandContext(message: Pick<ChatMessage, 'botCommand'>, presentation?: CommandPresentation): string {
   const context = message.botCommand;

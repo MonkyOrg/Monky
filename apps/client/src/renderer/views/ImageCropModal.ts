@@ -107,10 +107,10 @@ export function openImageCropperBatch(
           <div class="crop-loading skeleton" role="status" aria-label="${escapeHtml(t('common.loading'))}"></div>
         </div>
         <div class="crop-zoom-row">
-          <span class="material-symbols-outlined md-18">zoom_out</span>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">zoom_out</span>
           <input class="crop-zoom-slider" type="range" min="1" max="${MAX_ZOOM}" step="0.01" value="1" disabled>
-          <span class="material-symbols-outlined md-18">zoom_in</span>
-          <button type="button" class="btn btn-secondary" data-action="rotate" aria-label="${t('crop.rotate')}" disabled><span class="material-symbols-outlined md-20">rotate_right</span></button>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">zoom_in</span>
+          <button type="button" class="btn btn-secondary" data-action="rotate" aria-label="${t('crop.rotate')}" disabled><span class="material-symbols-outlined md-20" aria-hidden="true">rotate_right</span></button>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary crop-reset" data-action="reset" disabled>${t('crop.reset')}</button>

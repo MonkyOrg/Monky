@@ -13,7 +13,7 @@ voz e vídeo estejam passando; TURN não corrige o endereço de login.
 | macOS diz que o app "está danificado e não pode ser aberto" | Confira origem e checksum antes de alterar a quarentena. Veja [Download](/download#macos-o-aplicativo-esta-danificado-e-nao-pode-ser-aberto) |
 | Não consigo conectar no servidor do meu amigo | Confirme processo, endereço, porta TCP e firewall. Em CGNAT, use uma rede VPN acessível aos participantes ou uma hospedagem publicamente alcançável. TURN só ajuda a mídia depois de conectar |
 | Nickname já em uso | Nicknames são únicos por servidor — escolha outro |
-| "A chave de identidade deste servidor mudou" ou "apresentou a chave de identidade de outro servidor" | O app recusou entrar para não entregar o seu login a outro servidor. Se o dono trocou a chave (ou recriou o servidor), peça a ele um convite novo e entre por ele. Se for o mesmo servidor em outro endereço, adicione o endereço pelo menu do servidor salvo, em **Adicionar endereço**. Veja [A assinatura vale para um servidor só](/arquitetura#a-assinatura-vale-para-um-servidor-so) |
+| "A chave de identidade deste servidor mudou" ou "apresentou a chave de identidade de outro servidor" | O app recusou entrar para não entregar o seu login a outro servidor. Para um servidor criado e iniciado neste Monky, entre pelo endereço local salvo: o app confere a chave da sua própria instância. Em outro computador ou endereço remoto, se o dono trocou a chave (ou recriou o servidor), peça um convite novo e entre por ele. Se for o mesmo servidor em outro endereço, use **Adicionar endereço** no menu do servidor salvo. Veja [A assinatura vale para um servidor só](/arquitetura#a-assinatura-vale-para-um-servidor-so) |
 | Entrei, mas ninguém me ouve | Confira Configurações › Voz e Vídeo, o medidor, o limite de detecção, PTT, mute pessoal e eventual bloqueio administrativo |
 | Ouço uma pessoa, mas o avatar não indica sua fala | Atualize o cliente. O indicador acompanha o áudio decodificado de cada microfone em P2P e SFU, mesmo quando as estatísticas RTP informam nível zero. Ele fica oculto enquanto você está ensurdecido; áudio de tela não deve acioná-lo |
 | Ouço todo mundo cortando | Use o perfil Leve, peça o mesmo a quem transmite e prefira cabo a Wi-Fi |
@@ -29,6 +29,30 @@ voz e vídeo estejam passando; TURN não corrige o endereço de login.
 | No macOS, o compartilhamento de tela pede autorização mesmo já estando liberado | A permissão ficou presa na versão anterior — veja [macOS: a permissão de tela para de valer após atualizar](#macos-a-permissao-de-tela-para-de-valer-apos-atualizar) |
 | Bot online, mas sem comandos | Confira capacidades aprovadas, permissão do cargo e switch do canal. Veja [Diagnóstico de bots](/bots#quando-algo-nao-funciona) |
 | Bot não inicia, a instalação por URL falha ou um recurso do bot (como jogos) não abre para os outros | Na máquina do bot, rode `<bot> requirements` para ver as portas e configurações e `<bot> doctor` para saber o que falta, inclusive se o servidor consegue acessar as portas públicas. Se a porta estiver com outro bot ou serviço, escolha outra refazendo o `<bot> setup` ou com `<bot> config env set`. Veja [Portas, configurações e verificação](/bots-distribuicao#portas-configuracoes-e-verificacao) e [Escolher as portas](/bots-distribuicao#escolher-as-portas) |
+
+## Uma pessoa fica sem som, mesmo com a chamada conectada
+
+Exporte os logs dos dois participantes em **Configurações › Logs**, de preferência
+antes de sair e entrar novamente. Anote quem não ouvia quem. A indicação
+“conectada” confirma o transporte, não que cada voz chegou aos alto-falantes.
+
+No desktop e na web, `Voice reception diagnostic` correlaciona cada sessão e
+trilha com pacotes e amostras recebidos, avanço do decodificador, estado do
+AudioContext, ganho, ensurdecimento e o último nível já medido antes do volume.
+`null` significa que a medição não está disponível, não zero. Ausência de pacotes
+pode ser silêncio/DTX ou mute; sozinha não comprova falha. Trinta segundos sem
+avanço dos pacotes ou do decodificador também contam como mudança de estado.
+Mesmo um gráfico ativo
+não comprova que o dispositivo físico está emitindo som. `Remote consumer created`
+confirma a criação do receptor SFU; `Voice playback failed` registra uma falha
+ao preparar a saída ou iniciar a reprodução.
+
+Esses diagnósticos reutilizam as estatísticas da chamada e o medidor de voz:
+não criam timers, consultas de rede, analisadores ou gravações. Após seis segundos
+de preparo, mudanças são agrupadas em **no máximo uma entrada por minuto para a
+chamada inteira**; sem mudanças, há um resumo a cada dez minutos. Criação e
+fechamento de receptores SFU e erros de reprodução são eventos separados.
+Áudio, nomes de dispositivos e identificadores de saída não são gravados.
 
 ## Antivírus: Avast e similares
 

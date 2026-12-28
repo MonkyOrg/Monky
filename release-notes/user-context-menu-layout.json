@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O menu de um membro ficou organizado: todas as ações aparecem numa lista só, com ícone e texto alinhados, e só expulsar, bloquear e banir ficam em vermelho. Abaixo do nome aparece o cargo do membro, e em janelas baixas o menu rola em vez de sair da tela.",
+  "en": "A member's menu is now tidy: every action is in one list, with its icon and text aligned, and only kicking, blocking and banning are red. The member's role appears under their name, and on short windows the menu scrolls instead of running off the screen."
+}

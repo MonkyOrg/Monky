@@ -3,16 +3,21 @@ import {
   type BotInstalledPayload, type BotInstallPreview,
   type BotPermissionsSnapshot, type DevelopmentQaConfig, type DevelopmentQaReport,
 } from '@monky/shared';
-import { connectionStore } from '../stores/connectionStore';
+import { connectionStore, type CreatedServer } from '../stores/connectionStore';
 import { settingsStore } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { sessionManager } from './SessionManager';
 import { joinCallOnSession, openServerSession } from './serverConnection';
+import { captureScreenShareCall } from './screenShareControls';
+import { startScreenShare } from './screenShareStart';
+import { ensureHostedServerStarted } from './hostedServerStart';
 import { addServerModal } from '../views/addServer/AddServerModal';
+import { settingsModal } from '../views/SettingsModal';
 import { webRtcManager } from './WebRtcManager';
 import { localExecutionFor } from './LocalExecutionController';
 import { getCommandPresentation } from '@monky/shared';
 import { getLanguage } from '../i18n';
+import { restoreScrollWithMotion } from '../utils/scroll';
 
 async function until(check: () => boolean, description: string, signal: AbortSignal): Promise<void> {
   const deadline = performance.now() + 30_000;
@@ -52,6 +57,49 @@ function qaToneBase64(frequency: number): string {
   return btoa(binary);
 }
 
+/**
+ * The owner's prepared screens, started as the picker would: the monitor and the
+ * Monky window. Computer audio is enabled only with the explicit QA option.
+ * Only Monky's own window is chosen, so no other application is brought forward.
+ */
+async function sharePreparedScreens(signal: AbortSignal, screenAudio: boolean): Promise<number> {
+  const { sources } = await window.api.getDesktopSources({ metadataOnly: true });
+  const monitor = sources.find(source => source.type === 'screen' && !source.unidentified);
+  const ownWindow = sources.find(source => source.type === 'window' && source.isOwnWindow && !source.unidentified);
+  if (!monitor || !ownWindow) throw new Error('Prepared screens need a monitor and the Monky window to capture.');
+  const call = captureScreenShareCall();
+  for (const [index, source] of [monitor, ownWindow].entries()) {
+    signal.throwIfAborted();
+    await startScreenShare({
+      mode: index === 0 ? 'replace' : 'add', sourceId: source.id, label: source.name,
+      captureKind: source.type === 'screen' ? 'monitor' : 'window', audio: screenAudio && index === 0, audioHandover: null,
+      macSystemMix: screenAudio, preserveAspectRatio: true,
+    }, {
+      call, isOpen: () => !signal.aborted, isSelected: () => !signal.aborted,
+      confirmExtraScreen: async () => true, confirmAudioTakeover: async () => false,
+      confirmMacSystemAudio: async () => screenAudio, captureBlocked: () => null,
+    });
+  }
+  await until(() => voiceStore.screenShareIds.length === 2, 'two prepared screens on air', signal);
+  return voiceStore.screenShareIds.length;
+}
+
+/** The member watches every screen the owner prepared, as a "Watch broadcast" click on each would. */
+async function watchPreparedScreens(sessionKey: string, channelId: string, signal: AbortSignal): Promise<number> {
+  const session = sessionManager.get(sessionKey);
+  if (!session) throw new Error('The prepared call session is gone.');
+  const sharer = () => session.participants.getInVoiceChannel(channelId).find(participant =>
+    !session.serverStore.isMySession(participant.user.sessionId) && (participant.voiceState?.screenShareIds?.length ?? 0) >= 2);
+  await until(() => !!sharer(), "the owner's two prepared screens", signal);
+  const state = sharer()?.voiceState;
+  const shareIds = state?.screenShareIds ?? [];
+  if (!state?.sessionId) throw new Error("The owner's prepared screens have no call session.");
+  for (const shareId of shareIds) webRtcManager.setRemoteScreenWatching(state.sessionId, shareId, true);
+  await until(() => shareIds.every(shareId => voiceStore.isWatchingScreen(state.sessionId, shareId)),
+    "watching the owner's prepared screens", signal);
+  return shareIds.length;
+}
+
 export async function prepareDevelopmentQaProfile(config: DevelopmentQaConfig): Promise<void> {
   // Use the real identity service in the already isolated Main profile.
   await window.api.getIdentity();
@@ -89,11 +137,37 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       await publish('ready');
       return;
     }
+    if (config.scenario === 'updates') {
+      if (!config.hostedPort) throw new Error('The updates QA scenario needs the port of its hosted server.');
+      settingsStore.updateBetaChannel = true;
+      settingsStore.save();
+      const channel = await window.api.setUpdateChannel(true);
+      if (!channel.ok) throw new Error(channel.error || 'The beta update channel could not be selected.');
+      const now = Date.now();
+      const hosted: CreatedServer = {
+        id: `qa-hosted-${config.runId.slice(0, 8)}`, name: 'QA Hospedado', port: config.hostedPort,
+        textChannel: 'geral', voiceChannel: 'Geral', createdAt: now, lastStarted: now,
+      };
+      // The real start creates its database with every migration of this build.
+      await ensureHostedServerStarted(hosted);
+      const status = await window.api.hostServerStatus();
+      if (!status.servers.some((server) => server.serverId === hosted.id && server.port === hosted.port)) {
+        throw new Error('The server hosted by the QA app is not running.');
+      }
+      await settingsModal.open('about');
+      await until(() => !!document.querySelector('#btn-previous-version'), 'About and Updates settings', owner.signal);
+      await publish('ready');
+      return;
+    }
     const identity = await window.api.getIdentity();
     const auth = await openServerSession(config.server.host, config.server.port, identity, config.nickname, config.server.password, { timeoutMs: 30_000 });
     const session = sessionManager.getActive();
-    if (!session || session.client.getStatus() !== 'CONNECTED' || !session.serverStore.hasPermission(Permission.MANAGE_SERVER)) {
-      throw new Error('Prepared QA did not authenticate as the first real server owner.');
+    const isMember = config.role === 'member';
+    if (!session || session.client.getStatus() !== 'CONNECTED' ||
+        session.serverStore.hasPermission(Permission.MANAGE_SERVER) !== !isMember) {
+      throw new Error(isMember
+        ? 'Prepared QA did not authenticate as an ordinary server member.'
+        : 'Prepared QA did not authenticate as the first real server owner.');
     }
     const text = auth.server.channels.find((channel) => channel.type === 'TEXT');
     const voice = auth.server.channels.find((channel) => channel.type === 'VOICE');
@@ -120,13 +194,19 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       if (document.querySelector('.forum-post-row') || session.chatStore.getMessages(text.id).length !== 0) {
         throw new Error('The empty QA scenario unexpectedly contains threads or chat messages.');
       }
-    } else {
+    } else if (!isMember) {
       const seed = '**QA preparado / Prepared QA**\nPerfil, servidor e dados isolados / Isolated profile, server and data.';
       session.client.send(MessageType.CHAT_SEND, { channelId: text.id, content: seed });
       await until(() => session.chatStore.getMessages(text.id).some((message) => message.content === seed), 'authenticated seeded message acknowledgement', owner.signal);
+    } else {
+      // A message of someone else in the owner's chat, to act on that person from it.
+      const greeting = 'Oi! Sou o membro comum / Hi! I am the ordinary member.';
+      session.client.send(MessageType.CHAT_SEND, { channelId: text.id, content: greeting });
+      await until(() => session.chatStore.getMessages(text.id).some((message) => message.content === greeting
+        && message.userId === auth.currentUser.id), 'authenticated member message acknowledgement', owner.signal);
     }
 
-    if (config.scenario === 'connected' && !config.smoke) {
+    if (config.scenario === 'connected' && !config.smoke && !isMember) {
       // Outside a call the real client plays a sound locally and keeps it with
       // RECENT_SOUND_RECORD: the server relays SOUNDBOARD_PLAY only to the call
       // its author is in.
@@ -193,7 +273,13 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       await publish('ready');
       return;
     }
-    if (config.bot) {
+    if (config.bot && isMember) {
+      await until(() => session.chatStore.getCommands().length > 0,
+        'existing authenticated bot command catalog', owner.signal);
+      report.botId = session.chatStore.getCommands()[0]?.botId;
+      if (!report.botId) throw new Error('The QA member did not receive the installed bot command catalog.');
+      report.commandCount = session.chatStore.getCommands().filter(command => command.botId === report.botId).length;
+    } else if (config.bot) {
       if (!session.serverStore.hasPermission(Permission.MANAGE_BOTS)) throw new Error('The QA owner cannot review bot capabilities.');
       const preview = await session.client.sendRequest<BotInstallPreview>(
         MessageType.BOT_INSTALL_PREVIEW, { manifestUrl: config.bot.manifestUrl }, undefined, 30_000);
@@ -297,6 +383,45 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       (await import('../views/ServerSettingsModal')).serverSettingsModal.open('general');
       if (!document.querySelector('.server-settings-modal-card')) throw new Error('The real server-settings UI did not open.');
     }
+    if (config.joinVoice) {
+      sessionManager.saveCustomStatus({ emoji: '💻', tag: 'QA STATUS', text: 'QA', color: '#FF0000', showEmoji: true, showTag: true });
+      await until(() => session.serverStore.currentUser?.customStatus?.tag === 'QA STATUS',
+        'custom status acknowledged by the QA server', owner.signal);
+      await joinCallOnSession(session.key, voice.id);
+      await until(() => voiceStore.currentVoiceChannelId === voice.id, 'prepared voice channel', owner.signal);
+      report.voiceChannelId = voice.id;
+      report.muted = voiceStore.isMuted;
+      if (!report.muted) throw new Error('Prepared QA must join voice with its microphone muted.');
+      if (isMember) {
+        const voiceButton = document.querySelector<HTMLElement>(
+          `.channel-item[data-channel-id="${CSS.escape(voice.id)}"][data-channel-type="VOICE"]`,
+        );
+        if (!voiceButton || !auth.currentUser.sessionId) throw new Error('The prepared voice room or member session is unavailable.');
+        voiceButton.click();
+        const ownTile = `[data-kind="voice"][data-session-id="${CSS.escape(auth.currentUser.sessionId)}"]`;
+        await until(() => !!document.querySelector(`.stage-card${ownTile}`), 'member voice tile', owner.signal);
+        document.querySelector<HTMLElement>(`.stage-card${ownTile}`)?.click();
+        await until(() => !!document.querySelector(`.stage-focused-main${ownTile}`)
+          && document.querySelector<HTMLElement>('.stage-mini-card')?.dataset.tooltip?.includes('QA STATUS') === true,
+        'focused member and host thumbnail with custom status', owner.signal);
+      }
+    }
+    if (config.screens === 'share') {
+      if (config.screenCodec) {
+        // As choosing it in Settings → Quality and sharing: this codec, on the hardware encoder.
+        settingsStore.screenEncodingStrategy = 'manual';
+        settingsStore.preferredScreenCodec = config.screenCodec;
+        settingsStore.save();
+      }
+      report.screens = await sharePreparedScreens(owner.signal, config.screenAudio === true);
+      report.screenAudio = voiceStore.screenAudioShareIds.length > 0;
+    }
+    if (config.screens === 'watch') {
+      report.screens = await watchPreparedScreens(session.key, voice.id, owner.signal);
+      // The broadcasts and their controls are on the stage, where the person starts testing.
+      document.querySelector<HTMLButtonElement>(`[data-channel-id="${CSS.escape(voice.id)}"][data-channel-type="VOICE"]`)?.click();
+      await until(() => !!document.querySelector('.voice-stage-container .stage-call-controls'), 'stage of the prepared call', owner.signal);
+    }
     if (session.client.getStatus() !== 'CONNECTED') throw new Error('The QA session disconnected during preparation.');
     if (config.scenario === 'voice' || config.scenario === 'voice-receive' || config.scenario === 'music') {
       const current = webRtcManager.getVoiceStatus();
@@ -305,6 +430,25 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       }
       report.peers = current.connectedP2pPeers.length;
       report.muted = voiceStore.isMuted;
+    }
+    if (config.scenario === 'connected' && !config.joinVoice) {
+      const chatButton = document.querySelector<HTMLElement>(
+        `[data-channel-id="${CSS.escape(text.id)}"][data-channel-type="TEXT"]`,
+      );
+      if (!chatButton) throw new Error('The prepared chat channel control is unavailable.');
+      chatButton.click();
+      await until(() => {
+        const feed = document.querySelector<HTMLElement>('#chat-messages-feed');
+        return !!feed && feed.querySelectorAll('.chat-message-row').length >= 40 &&
+          feed.scrollHeight > feed.clientHeight;
+      }, 'scrollable chat history', owner.signal);
+      const feed = document.querySelector<HTMLElement>('#chat-messages-feed');
+      if (!feed) throw new Error('The prepared chat history is unavailable.');
+      // Hidden smoke windows restore fixture state; visible QA uses the normal animated reveal.
+      if (config.smoke) feed.scrollTo({ top: feed.scrollHeight, behavior: 'instant' });
+      else restoreScrollWithMotion(feed, feed.scrollHeight);
+      await until(() => feed.scrollHeight - feed.scrollTop - feed.clientHeight <= 1,
+        'newest message in the scrollable chat history', owner.signal);
     }
     await publish('ready');
   } catch (error: unknown) {

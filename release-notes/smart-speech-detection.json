@@ -1,0 +1,5 @@
+{
+  "group": "novidades",
+  "pt-BR": "Nova opção experimental Silero em Voz e Vídeo: detecta fala localmente para reduzir ruídos enviados nas pausas, mantendo o filtro escolhido e o push-to-talk. Vem desativada e acrescenta um buffer de 160 ms para proteger o início das palavras.",
+  "en": "New experimental Silero option in Voice and Video: detects speech locally to reduce noise sent during pauses while keeping your suppressor and push-to-talk. It is off by default and adds a 160 ms buffer to protect word beginnings."
+}

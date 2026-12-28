@@ -9,6 +9,7 @@ const {
   nativeScreenRenditionSchema, nativeScreenEndpointDiagnosticsSchema, screenShareProfileKey,
 } = require('@monky/shared');
 const { createCaptureBridge, cloneCaptureTarget: cloneSource, captureEncoderProfile } = require('./captureBackend.cjs');
+const { GPU_PRIORITIES } = require('./captureDiagnostics.cjs');
 const { LiveSenderFlow } = require('./encodedSender.cjs');
 const { NativeRtcCommands, assertNativeRtcEngineClosed } = require('./nativeRtcCommands.cjs');
 const { NativeP2pBroker } = require('./nativeP2pBroker.cjs');
@@ -85,6 +86,8 @@ class NativeScreenEndpoint {
     this.audioApplied = true;
     this.target = target ? cloneSource(target) : null;
     this.captureEncoder = options.captureEncoder ?? 'auto';
+    this.gpuPriority = options.gpuPriority ?? 'default';
+    assert.ok(GPU_PRIORITIES.includes(this.gpuPriority), 'Unknown capture GPU priority.');
     // The compatible format's Constrained Baseline (#858): its encoder and its engine negotiate only that profile.
     this.h264Profile = options.h264Profile ?? 'main';
     this.preserveAspectRatio = options.preserveAspectRatio ?? true;
@@ -161,13 +164,15 @@ class NativeScreenEndpoint {
         });
         this.transport = new NativeP2pTransport(this.broker, error => this.report(error), {
           audioPublication: source.audio,
-          preparePeer: async (peerId, remoteSessionId) => {
+          preparePeer: async (peerId, remoteSessionId, attempt) => {
             if (this.role === 'publish') await this.commands.request('peer.configureBitrate', peerId, {
               startBitrateBps: Math.min(5000000, this.profile.maxBitrateKbps * 1000),
               maxBitrateBps: this.profile.maxBitrateKbps * 1000,
             });
             else await this.commands.request('peer.configureVideoPlayout', peerId, { minimumDelayMs: 0 });
             this.abort.signal.throwIfAborted();
+            // A closed attempt must not mark a later connection of the same remote as prepared.
+            if (this.connections.get(remoteSessionId) !== attempt) throw cancelled();
             this.peerReady(remoteSessionId).resolve();
           },
         });
@@ -448,10 +453,12 @@ class NativeScreenEndpoint {
       await this.startCaptureAttempt(this.target);
     } catch (error) {
       if (!this.canRetryGameCapture(error, this.target)) throw error;
-      this.onDiagnostic(error);
       this.recoveringHost = this.host;
-      this.assertSourceCurrent();
-      await this.stopCaptureHost(this.host);
+      // Logged once the host retired: its last OBS lines (why the hook failed) reach stderr after its error.
+      try {
+        this.assertSourceCurrent();
+        await this.stopCaptureHost(this.host);
+      } finally { this.onDiagnostic(error); }
       assert.equal(this.host.snapshot().nativeClosed, true, 'Game Capture must retire before switching to Normal.');
       assert.equal(this.host.liveFrames.packets, 0, 'A running capture cannot restart its encoded timeline in place.');
       assert.equal(this.flow.inFlight.size, 0);
@@ -470,6 +477,28 @@ class NativeScreenEndpoint {
   canRetryGameCapture(error, target) {
     return target.kind === 'game' && !this.abort.signal.aborted && gameStartupFailures.has(error.code)
       && this.captureMode === null && this.host?.liveFrames.packets === 0;
+  }
+
+  /** The Windows host's GPU scheduling and periodic counters, with the sender's, for Main's log. */
+  captureDiagnostic(diagnostic) {
+    if (this.closing || this.stopRequested) return;
+    if (diagnostic.kind === 'gpu-scheduling') {
+      this.observe({ type: 'capture-gpu', gpu: diagnostic.value });
+      return;
+    }
+    if (!this.flow) return;
+    const flow = this.flow.snapshot();
+    const allocation = flow.feedback?.bitrateBps;
+    this.observe({ type: 'capture-health', health: diagnostic.value,
+      video: { fps: this.profile.fps, maxBitrateKbps: this.profile.maxBitrateKbps },
+      sender: {
+        observed: flow.observed, admitted: flow.admitted, awaitingIdr: flow.awaitingIdr,
+        inputBackpressure: flow.inputBackpressure, keyframeRequests: flow.keyframeRequests,
+        nativeRecoveryRequests: flow.nativeRecoveryRequests, bitrateSettingsUpdates: flow.bitrateSettingsUpdates,
+        sourcePausedPackets: flow.sourcePausedPackets, settingsKbps: flow.currentSettingsKbps,
+        allocationKbps: Number.isInteger(allocation) ? Math.round(allocation / 1000) : null,
+        capturePaused: flow.capturePaused, paused: flow.paused,
+      } });
   }
 
   async stopCaptureHost(host) {
@@ -502,10 +531,12 @@ class NativeScreenEndpoint {
       this.abort.signal.throwIfAborted();
     }
     const { width, height, fps, maxBitrateKbps } = this.profile;
+    const windowsHost = this.runtime.host.kind === 'verified-native-screen-capture-host';
     this.host = createCaptureBridge({
       host: this.runtime.host, runtime: this.runtime.obs, runId, runDirectory: this.runDirectory,
       encoder: this.captureEncoder,
       ...(this.source.codec === 'av1' ? {} : { h264Profile: this.h264Profile }),
+      ...(windowsHost ? { gpuPriority: this.gpuPriority, onCaptureDiagnostic: diagnostic => this.captureDiagnostic(diagnostic) } : {}),
       bitrateCeilingKbps: maxBitrateKbps,
       video: { width, height, fps, bitrateKbps: Math.min(5000, maxBitrateKbps),
         scaleMode: this.preserveAspectRatio ? 'fit' : 'stretch' },
@@ -543,10 +574,22 @@ class NativeScreenEndpoint {
     assert.ok(!this.connections.has(remoteSessionId));
     if (this.role === 'receive') assert.equal(remoteSessionId, this.publisherSessionId);
     await this.broker.setRoster(remoteSessionId, this.role === 'receive' ? [this.source.shareId] : []);
-    this.connections.set(remoteSessionId, configuration);
+    // Each connection attempt is its own object, so late work of a closed attempt can recognize itself.
+    const attempt = { ...configuration };
+    this.connections.set(remoteSessionId, attempt);
     let peerId;
-    try { peerId = await this.transport.connect(remoteSessionId, configuration); }
-    catch (error) { this.peerReady(remoteSessionId).reject(error); throw error; }
+    try { peerId = await this.transport.connect(remoteSessionId, attempt); }
+    catch (error) {
+      // closePeer() already rejected and removed a closed attempt's readiness; recreating it here
+      // would leave a stale entry that refuses (or prematurely admits) the next connection's CONTROL.
+      if (this.connections.get(remoteSessionId) === attempt) {
+        this.connections.delete(remoteSessionId);
+        this.peerReadiness.get(remoteSessionId)?.reject(error);
+        this.peerReadiness.delete(remoteSessionId);
+        this.refreshCapture();
+      }
+      throw error;
+    }
     if (this.role === 'receive') {
       if (this.audio) {
         await this.broker.setAudioMuted(remoteSessionId, this.source.shareId, this.audioMuted);

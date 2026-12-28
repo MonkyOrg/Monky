@@ -2,17 +2,17 @@ import {
   SERVER_INVITE_FRAGMENT_PREFIX, ZipTooLargeError, decodeServerInviteToken, eventCalendarExportSchema, fetchReleaseHistory,
   fetchVersionReleaseNotes, sanitizeDownloadFileName, storedZipParts, uniqueFileName,
   type AudioPreviewCancellation, type AudioPreviewInput, type AudioPreviewResult,
-  type EditorCommand, type FileBatchDownloadFile, type FileBatchDownloadRequest, type FileBatchDownloadResult,
+  type DownloadTask, type EditorCommand, type FileBatchDownloadFile, type FileBatchDownloadRequest, type FileBatchDownloadResult,
   type HostServerStatus, type LinkPreviewData, type ServerInviteResult,
 } from '@monky/shared';
 import type { PlatformApi, PlatformCapabilities } from '../api';
 import { t } from '../../i18n';
 import { IMAGE_ACCEPT, base64ToBytes, bytesToBase64, pickFiles, readImageSelection, saveBlob, saveText } from './webFiles';
 import {
-  createWebIdentity, deleteWebIdentity, exportWebIdentity, getWebClientId, getWebIdentity, getWebIdentityStatus, importWebIdentity,
-  signWebChallenge,
+  createWebIdentity, deleteWebIdentity, exportWebIdentity, getWebClientId, getWebIdentity, getWebIdentityStatus, importWebIdentity, inspectWebIdentity,
+  signWebChallenge, createWebGuestIdentity,
 } from './webIdentity';
-import { openWebBackup, sealWebBackup } from './webSecretEnvelope';
+import { openWebBackup } from './webSecretEnvelope';
 import {
   exportWebDirectMessages, importWebDirectMessages, resetWebDirectMessages, webDirectMessages, wipeWebDirectMessages,
 } from './webDirectMessages';
@@ -20,8 +20,9 @@ import { embeddedReleaseRequest } from './webReleases';
 import { createWebMediaLibrary, supportsDirectoryPicker } from './webMediaLibrary';
 import { createWebBotScreenDocument, removeWebBotScreenDocument, webBotScreenDocumentHost } from './webBotScreens';
 import { webBotStorage, wipeWebBotStorage } from './webBotStorage';
+import { fetchWithProgress, webDownloads } from './webDownloads';
 import { createEventCalendar } from '../../utils/eventCalendar';
-import { clearWebLogs, exportWebLogs, getWebLogConfig, getWebLogSize, setWebLogConfig, writeWebLog } from './webClientLog';
+import { bundleWebLogs, clearWebLogs, exportWebLogs, getWebLogConfig, getWebLogSize, setWebLogConfig, writeWebLog } from './webClientLog';
 import { WebScreenRuntime, webScreenCapabilities } from './webScreen/webScreenRuntime';
 
 /**
@@ -53,12 +54,17 @@ export function webCapabilities(): PlatformCapabilities {
     browserScreenPicker: true,
     screenEncoderChoice: false,
     localExecution: false,
+    automation: false,
     botScreens: true,
+    miniappBrowser: false,
+    discordWeb: false,
+    interfaceZoom: false,
     directMessages: true,
     mediaFolders: true,
     mediaFolderPicker: supportsDirectoryPicker(),
     botSoundDownloads: false,
     folderDownloads: false,
+    openDownloads: false,
     durableIdentity: false,
     plainRemoteServers: false,
   };
@@ -94,24 +100,25 @@ function openExternal(url: string): Promise<{ success: boolean }> {
   return Promise.resolve({ success: true });
 }
 
+/** Downloads into the page, with its progress in the list of downloads, then hands the file to the browser. */
 async function downloadFromUrl(url: string, fileName: string): Promise<{ success: boolean; error?: string }> {
+  const task = webDownloads.start(fileName, 'file');
   try {
-    const response = await fetch(url);
-    if (!response.ok) return { success: false, error: `HTTP ${response.status}` };
-    saveBlob(await response.blob(), fileName);
+    const bytes = await fetchWithProgress(url, task);
+    saveBlob(new Blob([bytes]), fileName);
+    task.complete();
     return { success: true };
   } catch (error: unknown) {
+    task.fail(error);
+    // Cancelled from the list of downloads: nothing to report.
+    if (task.signal.aborted) return { success: false };
     return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
 /** The bytes of one file of a batch: a server attachment, or a DM attachment kept in this browser. */
-async function batchFileBytes(file: FileBatchDownloadFile): Promise<Uint8Array> {
-  if ('url' in file) {
-    const response = await fetch(file.url);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return new Uint8Array(await response.arrayBuffer());
-  }
+async function batchFileBytes(file: FileBatchDownloadFile, task: DownloadTask, base: number): Promise<Uint8Array> {
+  if ('url' in file) return fetchWithProgress(file.url, task, base);
   const result = await webDirectMessages.readAttachment(file.dm.peer, file.dm.messageId, file.dm.fileId);
   if (!result.ok) throw new Error(result.error.message);
   return new Uint8Array(result.value.data);
@@ -119,18 +126,29 @@ async function batchFileBytes(file: FileBatchDownloadFile): Promise<Uint8Array> 
 
 /** A browser saves one download per file, so a batch always arrives as one ZIP, named as on the desktop. */
 async function downloadBatchAsZip(request: FileBatchDownloadRequest): Promise<FileBatchDownloadResult> {
+  const archive = `${sanitizeDownloadFileName(request.archiveName).replace(/\.zip$/i, '')}.zip`;
+  const task = webDownloads.start(archive, 'zip', request.files.length);
   try {
     const used = new Set<string>();
     const entries: Array<{ name: string; data: Uint8Array }> = [];
+    let received = 0;
     for (const file of request.files) {
       const name = uniqueFileName(sanitizeDownloadFileName(file.fileName), (candidate) => used.has(candidate.toLowerCase()));
       used.add(name.toLowerCase());
-      entries.push({ name, data: await batchFileBytes(file) });
+      const data = await batchFileBytes(file, task, received);
+      received += data.length;
+      task.progress(received, null);
+      task.fileDone();
+      entries.push({ name, data });
     }
+    task.signal.throwIfAborted();
     const parts = storedZipParts(entries).map((part) => new Uint8Array(part));
-    saveBlob(new Blob(parts, { type: 'application/zip' }), `${sanitizeDownloadFileName(request.archiveName).replace(/\.zip$/i, '')}.zip`);
+    saveBlob(new Blob(parts, { type: 'application/zip' }), archive);
+    task.complete();
     return { status: 'saved', saved: entries.length };
   } catch (error: unknown) {
+    task.fail(error);
+    if (task.signal.aborted) return { status: 'cancelled' };
     // A ZIP missing some of the files would look complete; nothing is saved.
     return { status: 'failed', saved: 0, error: error instanceof ZipTooLargeError ? t('chat.zipTooLargeWeb')
       : error instanceof Error ? error.message : String(error) };
@@ -204,9 +222,13 @@ function onFragmentInvite(callback: () => void): () => void {
 
 async function logOut(): Promise<{ success: boolean; error?: string }> {
   try {
+    const guest = (await getWebIdentity())?.guest === true;
     await deleteWebIdentity();
-    await wipeWebDirectMessages();
-    await wipeWebBotStorage();
+    if (guest) await resetWebDirectMessages();
+    else {
+      await wipeWebDirectMessages();
+      await wipeWebBotStorage();
+    }
     // The desktop relaunches; a tab starts over by loading the page again.
     setTimeout(() => window.location.reload(), 0);
     return { success: true };
@@ -256,39 +278,49 @@ function isLinkPreview(value: unknown): value is LinkPreviewData {
 export function createWebPlatformApi(): PlatformApi {
   return {
     capabilities: webCapabilities(),
+    getAutomationSnapshot: unsupported('automation'),
+    mutateAutomation: unsupported('automation'),
+    automationReady: unsupported('automation'),
+    replyAutomation: unsupported('automation'),
+    onAutomationRequest: never,
+    onAutomationCancel: never,
+    onAutomationChanged: never,
     platform: 'web',
 
     // Identity.
     getIdentityStatus: getWebIdentityStatus,
-    createIdentity: createWebIdentity,
+    createIdentity: async () => {
+      const identity = await createWebIdentity();
+      await resetWebDirectMessages();
+      return identity;
+    },
+    createGuestIdentity: async nickname => {
+      const identity = await createWebGuestIdentity(nickname);
+      await resetWebDirectMessages();
+      return identity;
+    },
     getIdentity: getWebIdentity,
     getClientId: getWebClientId,
     signChallenge: signWebChallenge,
     exportIdentity: async (password, extras, dmMode) =>
       exportWebIdentity(password, extras, await exportWebDirectMessages(dmMode ?? 'none')),
-    importIdentity: async (code, password, replace) => {
-      const { outcome, dm } = await importWebIdentity(code, password, replace);
-      // Another identity opens another DM store; the friends that came with it join that one.
-      if (outcome.status === 'imported') {
-        await resetWebDirectMessages();
-        await importWebDirectMessages(dm);
-      }
-      return outcome;
+    inspectIdentity: inspectWebIdentity,
+    importIdentity: async (code, password) => {
+      const { identity, dm } = await importWebIdentity(code, password);
+      // The DM store reopens for this identity; the friends that came with it merge into it.
+      await resetWebDirectMessages();
+      await importWebDirectMessages(dm);
+      return identity;
     },
     logOut,
     dm: webDirectMessages,
     saveBackupFile: (contents, suggestedName) => {
-      saveText(contents, suggestedName || 'monky-backup.monkybackup', 'application/json');
+      saveText(contents, suggestedName || 'monky.monkybackup', 'application/json');
       return Promise.resolve({ success: true });
     },
     openBackupFile: async () => {
       const [file] = await pickFiles({ accept: '.monkybackup,.json,application/json' });
-      return file ? { success: true, contents: await file.text() } : { success: false };
-    },
-    encryptBackup: async (contents, password) => {
-      if (!contents) return { success: false, error: t('secret.backupInvalid') };
-      try { return { success: true, payload: await sealWebBackup(contents, password) }; }
-      catch (error: unknown) { return { success: false, error: error instanceof Error ? error.message : String(error) }; }
+      return file ? { success: true, contents: await file.text(), name: file.name } : { success: false };
     },
     decryptBackup: async (payload, password) => {
       if (!payload) return { success: false, error: t('secret.backupInvalid') };
@@ -308,11 +340,15 @@ export function createWebPlatformApi(): PlatformApi {
     onServerInviteAvailable: onFragmentInvite,
     setLanguage: done,
     getAppVersion: () => Promise.resolve(__MONKY_VERSION__),
+    // A browser never tells a page whether a screen reader is on.
+    getScreenReaderActive: () => Promise.resolve(null),
+    onScreenReaderChanged: never,
     minimize: done,
     maximize: done,
     toggleMaximize: done,
     close: done,
     setWindowInServer: done,
+    setWindowZoom: done,
     fitHomeWindowToContent: done,
     onWindowInactive: never,
     onWindowActive: never,
@@ -336,6 +372,8 @@ export function createWebPlatformApi(): PlatformApi {
     getUpdateOutcome: () => Promise.resolve(null),
     getReleaseNotes: (tag) => fetchVersionReleaseNotes(__MONKY_VERSION__, tag, embeddedReleaseRequest),
     getReleaseHistory: (page, before) => fetchReleaseHistory(__MONKY_VERSION__, page, before, embeddedReleaseRequest),
+    listPreviousVersions: unsupported('App updates'),
+    selectUpdateVersion: unsupported('App updates'),
     onUpdateProgress: never,
     onUpdateDownloaded: never,
     onUpdateError: never,
@@ -366,6 +404,7 @@ export function createWebPlatformApi(): PlatformApi {
     },
     downloadFile: downloadFromUrl,
     downloadFiles: downloadBatchAsZip,
+    downloads: webDownloads.api,
     saveRecentSound: (input) => {
       saveBlob(new Blob([base64ToBytes(input.base64)], { type: input.mimeType }), input.fileName);
       return Promise.resolve({ success: true });
@@ -410,12 +449,13 @@ export function createWebPlatformApi(): PlatformApi {
     // remote screens play in the browser receiver, never in a native presentation.
     ...new WebScreenRuntime().api(),
     attachNativeScreenPresentation: unsupported('Native screen presentation'),
-    getDesktopSources: () => Promise.resolve([]),
+    getDesktopSources: () => Promise.resolve({ sources: [], failedTypes: [] }),
     getDesktopSourcePreviews: () => Promise.resolve([]),
     cancelDesktopSourcePreviews: done,
     prepareScreenShareWindow: () => Promise.resolve(false),
     ensureScreenPermission: () => Promise.resolve(true),
     findGameWindows: () => Promise.resolve([]),
+    followGameWindow: () => Promise.resolve(null),
 
     // Soundboard and stickers: a folder (File System Access) or the browser's storage.
     ...createWebMediaLibrary(),
@@ -447,6 +487,10 @@ export function createWebPlatformApi(): PlatformApi {
     onPttCaptured: never,
     setGamePresenceEnabled: done,
     getCurrentGameActivity: () => Promise.resolve(null),
+    listCustomGames: () => Promise.resolve([]),
+    listGameCandidates: () => Promise.resolve([]),
+    addCustomGame: unsupported('Game presence'),
+    removeCustomGame: () => Promise.resolve([]),
     getSystemIdleSeconds: () => Promise.resolve(0),
     onGamePresenceChanged: never,
 
@@ -471,6 +515,17 @@ export function createWebPlatformApi(): PlatformApi {
 
     // Bots that run on this computer, and their screens and storage.
     createBotScreenDocument: createWebBotScreenDocument,
+    openMiniappBrowser: unsupported('miniappBrowser'),
+    miniappBrowserCommand: unsupported('miniappBrowser'),
+    captureMiniappBrowser: unsupported('miniappBrowser'),
+    onMiniappBrowserClosed: never,
+    openDiscordWeb: unsupported('discordWeb'),
+    discordWebCommand: unsupported('discordWeb'),
+    discordWebDrop: unsupported('discordWeb'),
+    onDiscordWebClosed: never,
+    onDiscordWebFrame: never,
+    onDiscordWebCursor: never,
+    onDiscordWebFullscreen: never,
     removeBotScreenDocument: removeWebBotScreenDocument,
     botScreenDocuments: webBotScreenDocumentHost(),
     botStorage: webBotStorage,
@@ -494,6 +549,7 @@ export function createWebPlatformApi(): PlatformApi {
     getClientLogConfig: getWebLogConfig,
     setClientLogConfig: setWebLogConfig,
     exportClientLogs: exportWebLogs,
+    bundleClientLogs: bundleWebLogs,
     getClientLogSize: getWebLogSize,
     clearClientLogs: clearWebLogs,
   };

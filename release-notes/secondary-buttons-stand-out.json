@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Os botões secundários, como Exportar dados e Cancelar, não se confundem mais com o card em que estão. Eles ganharam um fundo um tom mais claro que a superfície ao redor, sem contorno, como os outros botões do app.",
+  "en": "Secondary buttons, such as Export data and Cancel, no longer blend into the card that holds them. They now have a background one shade lighter than the surface around them, with no outline, like the app's other buttons."
+}

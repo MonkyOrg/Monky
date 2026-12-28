@@ -276,7 +276,7 @@ async function runLiveAudioDeviceSmoke() {
     const recoveredOutput = audio.getLocalAudioStream().getAudioTracks()[0];
     check(recoverySender.track === recoveredOutput && rtc.localAudioTrack === recoveredOutput,
       'Recovery publishes to the real existing sendrecv transceiver');
-    check(audio.noiseSuppressorNode && audio.analyser && audio.vadInterval && recoveredOutput !== audio.getRawMicrophoneStream().getAudioTracks()[0],
+    check(audio.chain?.suppression && audio.analyser && audio.vadInterval && recoveredOutput !== audio.getRawMicrophoneStream().getAudioTracks()[0],
       'Recovery builds the real RNNoise/VAD processed graph, not a permanent raw bypass');
     check(!recoveredOutput.enabled && !voice.microphoneOpen && settings.selectedMicrophoneId === 'recovered-p2p',
       'PTT stays closed and preference commits only after initial publication');
@@ -345,40 +345,39 @@ async function runLiveAudioDeviceSmoke() {
     rtc.replaceMicrophoneTrack = publishMicrophone;
 
     // The older asynchronous graph must never wire into a newer selection.
-    const loadWorklet = AudioWorklet.prototype.addModule;
-    const pendingModules = [];
+    const postToWorker = Worker.prototype.postMessage;
+    const pendingEngines = [];
     settings.noiseSuppressionEnabled = true;
-    AudioWorklet.prototype.addModule = function(url, options) {
-      return new Promise((resolve, reject) => {
-        pendingModules.push(() => loadWorklet.call(this, url, options).then(resolve, reject));
-      });
+    Worker.prototype.postMessage = function(message, transfer) {
+      if (message?.type !== 'prepare') return postToWorker.call(this, message, transfer);
+      pendingEngines.push(() => postToWorker.call(this, message, transfer));
     };
-    const nextPendingModule = async () => {
-      for (let attempt = 0; attempt < 100 && pendingModules.length === 0; attempt++) await tick();
-      const finish = pendingModules.shift();
-      if (!finish) throw new Error('Expected an asynchronous worklet load');
+    const nextPendingEngine = async () => {
+      for (let attempt = 0; attempt < 200 && pendingEngines.length === 0; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+      const finish = pendingEngines.shift();
+      if (!finish) throw new Error('Expected an asynchronous noise suppression engine load');
       return finish;
     };
     const graphAbort = new AbortController();
     const graphPending = devices.selectAudioDevice('input', 'cancel-graph', graphAbort.signal);
-    const resolveWorklet = await nextPendingModule();
+    const resolveEngine = await nextPendingEngine();
     const abandonedContext = audio.audioContext;
-    const abandonedDestination = audio.destinationNode.stream;
+    const abandonedOutput = audio.chain.output;
     graphAbort.abort();
-    resolveWorklet();
+    resolveEngine();
     await reject(graphPending, 'AbortError', 'Picker cancellation interrupts asynchronous graph construction');
-    check(allStopped(captures.at(-1)) && allStopped(abandonedDestination) && abandonedContext.state === 'closed'
-      && !audio.audioContext && !recoverySender.track, 'Cancelled graph releases its raw and destination tracks and context');
+    check(allStopped(captures.at(-1)) && allStopped(abandonedOutput) && abandonedContext.state === 'closed'
+      && !audio.audioContext && !recoverySender.track, 'Cancelled graph releases its raw and output tracks and context');
 
     const initialGraph = audio.startMicrophone('superseded-start');
     const initialGraphCheck = reject(initialGraph, 'AbortError', 'Selection supersedes an unfinished startup graph');
-    const resolveInitialWorklet = await nextPendingModule();
+    const resolveInitialEngine = await nextPendingEngine();
     const initialRaw = audio.getRawMicrophoneStream();
-    AudioWorklet.prototype.addModule = loadWorklet;
+    Worker.prototype.postMessage = postToWorker;
     await devices.selectAudioDevice('input', 'after-initial-graph');
-    resolveInitialWorklet();
+    resolveInitialEngine();
     await initialGraphCheck;
-    check(allStopped(initialRaw) && audio.noiseSuppressorNode && recoverySender.track === audio.getLocalAudioStream().getAudioTracks()[0],
+    check(allStopped(initialRaw) && audio.chain?.suppression && recoverySender.track === audio.getLocalAudioStream().getAudioTracks()[0],
       'Initial graph completion cannot damage the selected recovery graph');
     audio.stopMicrophone();
     await recoverySender.replaceTrack(null);
@@ -512,7 +511,7 @@ async function runLiveAudioDeviceSmoke() {
       check(audio.getRawMicrophoneStream() === noiseInput
         && audio.getLocalAudioStream().getAudioTracks()[0] === noiseOutput,
         `${mode}: input capture and outgoing RTC track remain stable`);
-      check(!!audio.noiseSuppressorNode === !['browser', 'off'].includes(mode),
+      check((audio.chain.suppression ?? null) === (['browser', 'off'].includes(mode) ? null : mode),
         `${mode}: actual worklet or browser/direct graph is selected`);
       check(noiseConstraints.at(-1).noiseSuppression === (mode === 'browser'),
         `${mode}: browser suppression is not stacked with a worklet`);
@@ -521,22 +520,25 @@ async function runLiveAudioDeviceSmoke() {
     }
     audio.stopMicrophone();
     await audio.startMicrophone();
-    const failureContext = audio.audioContext;
-    const actualAddModule = failureContext.audioWorklet.addModule.bind(failureContext.audioWorklet);
-    failureContext.audioWorklet.addModule = async () => { throw new Error('Missing worklet asset'); };
+    const postToChain = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function(message, transfer) {
+      const missing = message?.type === 'prepare' && message.assets
+        ? { ...message, assets: { ...message.assets, scriptUrl: new URL('/missing-noise-engine.js', location.href).href } }
+        : message;
+      return postToChain.call(this, missing, transfer);
+    };
     await reject(devices.selectNoiseSuppression('speex'), undefined, 'A missing engine asset rejects selection');
-    check(settings.noiseSuppressionMode === 'browser' && audio.graphReady && !audio.noiseSuppressorNode,
+    check(settings.noiseSuppressionMode === 'browser' && audio.graphReady && !audio.chain.suppression,
       'Failed noise selection preserves the previous working graph and preference');
-    failureContext.audioWorklet.addModule = actualAddModule;
+    Worker.prototype.postMessage = postToChain;
     await devices.selectNoiseSuppression('speex');
-    check(settings.noiseSuppressionMode === 'speex' && audio.noiseSuppressorNode,
-      'A failed worklet load can be retried successfully');
-    const failedProcessor = audio.noiseSuppressorNode;
-    failedProcessor.onprocessorerror();
+    check(settings.noiseSuppressionMode === 'speex' && audio.chain.suppression === 'speex',
+      'A failed engine load can be retried successfully');
+    audio.chain.worker.dispatchEvent(new MessageEvent('message', { data: { type: 'failed', message: 'Engine crashed' } }));
     check(!voice.microphoneOpen && !audio.getLocalAudioStream().getAudioTracks()[0].enabled,
       'Processor errors stop microphone transmission rather than sending raw audio');
     await devices.selectNoiseSuppression('off');
-    check(audio.graphReady && !audio.noiseSuppressorNode, 'Explicitly disabling suppression recovers from a processor error');
+    check(audio.graphReady && !audio.chain.suppression, 'Explicitly disabling suppression recovers from a processor error');
     check(settings.lastNoiseSuppressionMode === 'speex', 'Disabling retains the last selected engine for the quick toggle');
     audio.stopMicrophone();
     voice.currentVoiceChannelId = null;
@@ -678,6 +680,49 @@ async function runLiveAudioDeviceSmoke() {
       'Disabling advanced outputs restores general routing everywhere');
     check(settings.audioOutputDevices.voice === 'voice-output' && settings.audioOutputDevices.screen === 'screen-output',
       'Disabling advanced mode does not discard category choices');
+
+    // A saved speaker that is no longer connected (unplugged while the app was closed, or by another
+    // window's choice): alerts, chat players, the soundboard and the call fall back to the system default.
+    const goneSpeaker = 'unplugged-speaker';
+    const presentElementSink = HTMLMediaElement.prototype.setSinkId;
+    const presentContextSink = AudioContext.prototype.setSinkId;
+    HTMLMediaElement.prototype.setSinkId = async function(id) {
+      if (id === goneSpeaker) throw new DOMException('Requested device not found', 'NotFoundError');
+      return presentElementSink.call(this, id);
+    };
+    AudioContext.prototype.setSinkId = async function(id) {
+      if (id === goneSpeaker) throw new DOMException('Requested device not found', 'NotFoundError');
+      return presentContextSink.call(this, id);
+    };
+    const { appEvents: outputEvents } = await import('/core/EventBus.ts');
+    let outputNotices = 0;
+    const offOutputNotices = outputEvents.on('audio.output_fallback', () => { outputNotices++; });
+    const savedSpeaker = settings.selectedSpeakerId;
+    try {
+      settings.selectedSpeakerId = goneSpeaker;
+      outputEvents.emit('settings.updated', { keys: ['selectedSpeakerId'] });
+      const fellBack = () => outputs.every(element => element.sinkId === '') && boardContext.sinkId === ''
+        && sinkByContext.get(voiceContext) === '' && sinkByContext.get(screenContext) === '';
+      for (let attempt = 0; attempt < 100 && !fellBack(); attempt++) await tick();
+      check(fellBack(), 'Alerts, chat players, the soundboard and the call play on the system default instead of going silent');
+      effects.play('mic_mute');
+      const lateClip = document.createElement('video');
+      document.body.append(lateClip);
+      await routeChatMedia(lateClip);
+      for (let attempt = 0; attempt < 100 && effects.audioMap.mic_mute.sinkId !== ''; attempt++) await tick();
+      check(lateClip.sinkId === '' && effects.audioMap.mic_mute.sinkId === '',
+        'Players that start while the speaker is missing go straight to the system default');
+      lateClip.remove();
+      check(outputNotices === 1, `The missing speaker is announced once, not once per player or sound (got ${outputNotices})`);
+    } finally {
+      HTMLMediaElement.prototype.setSinkId = presentElementSink;
+      AudioContext.prototype.setSinkId = presentContextSink;
+      offOutputNotices();
+      settings.selectedSpeakerId = savedSpeaker;
+      await devices.selectAudioDevice('output', savedSpeaker);
+    }
+    check(outputs.every(element => element.sinkId === savedSpeaker) && boardContext.sinkId === savedSpeaker,
+      'Choosing the speaker again moves every player back to it');
 
     const [{ AudioOutputControls }, { NoiseSuppressionControl }] = await Promise.all([
       import('/views/settings/AudioOutputControls.ts'), import('/views/settings/NoiseSuppressionControl.ts'),
@@ -901,9 +946,9 @@ async function runLiveAudioDeviceSmoke() {
         'Ending real screen playback keeps both received microphones attached');
 
       const independentScreen = new RemoteMediaRouter(() => ({ get: () => undefined }));
-      const warnings = [];
-      const warn = console.warn;
-      console.warn = (...args) => { warnings.push(args); warn(...args); };
+      const { appEvents: routerEvents } = await import('/core/EventBus.ts');
+      let outputNotices = 0;
+      const offOutputNotices = routerEvents.on('audio.output_fallback', () => { outputNotices++; });
       try {
         await independentScreen.setOutputDeviceIds('missing-voice-headset', 'available-screen-speakers');
         independentScreen.routeScreenAudioTrack('independent-screen', received.get(toneStreams[2].id));
@@ -914,11 +959,10 @@ async function runLiveAudioDeviceSmoke() {
         await waitFor(() => independentGraph.gain.context.sinkId === 'available-screen-speakers'
           && independentSignal.rms() > 0.005, 'Missing voice headset blocked valid independent screen output');
         check(true, 'A disconnected voice headset does not prevent real received screen audio on available speakers');
-        check(warnings.some(args => String(args[0]).includes('voice echo-reference')
-          && args[1]?.name === 'NotFoundError'),
-          'Voice-reference failure is reported explicitly instead of being silently ignored');
+        check(independentScreen.getScreenAudioElement('independent-screen').sinkId === '' && outputNotices === 1,
+          'A disconnected voice headset is announced once and the echo reference falls back to the system default');
       } finally {
-        console.warn = warn;
+        offOutputNotices();
         independentScreen.closeAllMedia();
       }
     } finally {

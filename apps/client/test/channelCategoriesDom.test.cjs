@@ -24,6 +24,8 @@ if (!process.versions.electron) {
   });
 } else {
   const { app, BrowserWindow } = require('electron');
+  const { emulateViewport } = require('./mobileViewport.cjs');
+  const { installReorderClock } = require('./pointerReorderClock.cjs');
   app.setPath('userData', process.env.MONKY_CATEGORY_PROFILE);
   app.on('window-all-closed', () => {});
   let vite, browser, timeout;
@@ -47,7 +49,7 @@ if (!process.versions.electron) {
           server.middlewares.use((request, response, next) => {
             if (request.url !== '/__categories__') return next();
             response.setHeader('Content-Type', 'text/html');
-            response.end(`<!doctype html><html><head><link rel="stylesheet" href="/styles/theme.css"><link rel="stylesheet" href="/styles/dropdowns.css">${fonts}</head><body></body></html>`);
+            response.end(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles/theme.css"><link rel="stylesheet" href="/styles/dropdowns.css">${fonts}</head><body></body></html>`);
           });
         },
       }],
@@ -60,6 +62,10 @@ if (!process.versions.electron) {
       contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, offscreen: true,
     } });
     browser.webContents.debugger.attach('1.3');
+    const touch = (type, point) => browser.webContents.debugger.sendCommand('Input.dispatchTouchEvent', {
+      type, touchPoints: point ? [{ x: point.x, y: point.y }] : [],
+    });
+    const frames = () => browser.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     // Native input and its effects land asynchronously; poll instead of trusting a fixed sleep.
     const pageBecomes = (expression, timeout = 5000) => browser.webContents.executeJavaScript(`new Promise(resolve => {
       const started = performance.now();
@@ -237,17 +243,22 @@ if (!process.versions.electron) {
       await new Promise(resolve => setTimeout(resolve, 80));
       return { targetBefore, targetAfter };
     };
-    timeout = setTimeout(() => { console.error('Category DOM timeout'); void finish(1); }, 90000);
+    let phase = 'loading';
+    timeout = setTimeout(() => { console.error(`Category DOM timeout: ${phase}`); void finish(1); }, 90000);
     for (const locale of ['pt-BR', 'en']) {
+      phase = `${locale} loading`;
       await browser.loadURL(`http://127.0.0.1:${vite.httpServer.address().port}/__categories__`);
+      await emulateViewport(browser.webContents, 1100, 850, { mobile: false });
       await resize(1100);
       await browser.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
       await browser.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', {
         features: [{ name: 'prefers-reduced-motion', value: locale === 'pt-BR' ? 'reduce' : 'no-preference' }],
       });
+      phase = `${locale} forms`;
       const initial = await browser.webContents.executeJavaScript(`(${regression.toString()})(${JSON.stringify(locale)})
         .then(() => null).catch(error => ({ failure: error.stack || String(error) }))`, true);
       if (initial?.failure) throw new Error(initial.failure);
+      phase = `${locale} desktop controls`;
       await browser.webContents.executeJavaScript(
         'Promise.allSettled(document.getAnimations({ subtree: true }).map(animation => animation.finished))'
       );
@@ -260,6 +271,22 @@ if (!process.versions.electron) {
       browser.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'SPACE' });
       if (!await pageBecomes(`document.querySelector('[data-collapse-category="category"]')?.getAttribute('aria-expanded') === 'true'`)) {
         throw new Error('Space did not expand the focused category button');
+      }
+      // The tree is one Tab stop: the arrows go from the category to its rooms,
+      // Shift+F10 opens a room's menu and Escape hands the focus back to the room.
+      await key('ArrowDown');
+      if (!await pageBecomes(`document.activeElement?.matches('.channel-item[data-channel-id]') && document.activeElement.tabIndex === 0
+        && [...document.querySelectorAll('#channel-categories-list [tabindex="0"]')].length === 1`)) {
+        throw new Error('The down arrow did not move to the first room as the tree\'s only Tab stop');
+      }
+      await key('F10', ['shift']);
+      if (!await pageBecomes(`document.querySelector('.floating-context-menu:not([data-ui-closing])')?.contains(document.activeElement)`)) {
+        throw new Error('Shift+F10 did not open the room\'s menu with the focus in it');
+      }
+      await key('Escape');
+      if (!await pageBecomes(`document.activeElement?.matches('.channel-item[data-channel-id]')
+        && !document.querySelector('.floating-context-menu:not([data-ui-closing])')`)) {
+        throw new Error('Escape did not give the focus back to the room');
       }
       const points = await browser.webContents.executeJavaScript(`(() => {
         const point = (selector, yRatio = 0.5) => {
@@ -377,7 +404,7 @@ if (!process.versions.electron) {
             body: body.scrollWidth - body.clientWidth, right: card.getBoundingClientRect().right,
             sync: sync.querySelector('[aria-hidden="true"]')?.textContent === 'sync' &&
               syncStyle.fontFamily === getComputedStyle(body).fontFamily &&
-              syncStyle.fontSize === '11px' && syncStyle.cursor === 'pointer' &&
+              syncStyle.fontSize === '12px' && syncStyle.cursor === 'pointer' &&
               sync.getBoundingClientRect().height >= 32 && sync.getBoundingClientRect().height <= 48 &&
               sync.getBoundingClientRect().right <= card.querySelector('.channel-sync-status').getBoundingClientRect().right,
             footer: footer.bottom <= innerHeight, icons: document.fonts.check('18px "Material Symbols Outlined"'),
@@ -428,6 +455,7 @@ if (!process.versions.electron) {
         throw new Error('Saving synchronization did not preserve live category inheritance');
       }
       // Shared root: loose channels sit anywhere among categories, moved with a real pointer.
+      phase = `${locale} desktop shared root`;
       const treeLayout = adjacent => browser.webContents.executeJavaScript(`window.categoryTreeFixture(${adjacent})`);
       const layout = await treeLayout(false);
       if (JSON.stringify(layout) !== JSON.stringify(['gap:', 'category:voice|text', ':loose', 'destination:', ':tail', 'end:'])) {
@@ -499,6 +527,76 @@ if (!process.versions.electron) {
       await browser.webContents.executeJavaScript(`document.querySelector('[data-category-channels=""]').style.minHeight = ''`);
       await dragChannelToSelector(await rootPoint('.channel-item[data-channel-id="loose"]'), '.channel-tree-end-dropzone', 0.5, false);
       await rootRequest(['category', 'destination', 'tail', 'loose'], 'A loose channel did not move to the end of the list');
+      await installReorderClock(browser.webContents);
+      await emulateViewport(browser.webContents, 412, 915);
+      for (const kind of ['channel', 'category']) {
+        phase = `${locale} mobile ${kind}`;
+        await treeLayout(false);
+        const from = await rootPoint(kind === 'channel'
+          ? '.channel-item[data-channel-id="voice"]'
+          : '[data-category-id="destination"] > .category-title');
+        await touch('touchStart', from);
+        if (!await pageBecomes('window.reorderHold.pending() === 1')) throw new Error(`Touch did not arm ${kind} reordering`);
+        await browser.webContents.executeJavaScript('window.reorderHold.activate()');
+        const active = kind === 'channel' ? '.channel-dragging' : '.category-dragging';
+        if (!await pageBecomes(`!!document.querySelector('${active}')`)) throw new Error(`Holding did not highlight the ${kind}`);
+        await frames();
+        await browser.webContents.executeJavaScript(`Promise.allSettled(document.querySelector('.channels-list-container')
+          .getAnimations({ subtree: true }).map(animation => animation.finished))`);
+        const to = await rootPoint(kind === 'channel'
+          ? '.channel-item[data-channel-id="text"]'
+          : '[data-category-id="category"] > .category-title', kind === 'channel' ? 0.9 : 0.2);
+        await touch('touchMove', to);
+        await frames();
+        if (!await pageBecomes(`!!document.querySelector('${active}')`)) throw new Error(`Native pan took over the held ${kind}`);
+        await touch('touchEnd');
+        const request = kind === 'channel'
+          ? `payload.categoryId === 'category' && payload.orderedIds.join(',') === 'text,voice'`
+          : `payload.categoryId === null && payload.orderedIds.join(',') === 'destination,category,loose,tail'`;
+        if (!await pageBecomes(`window.categoryTestRequests.some(({type,payload}) => type === 'CHANNEL_REORDER' && ${request})`)) {
+          throw new Error(`Held ${kind} did not commit its touch drop: ${JSON.stringify(await browser.webContents.executeJavaScript('window.categoryTestRequests'))}`);
+        }
+        phase = `${locale} mobile scrolling`;
+        if (!await pageBecomes(`!document.querySelector('${active}')`)) throw new Error(`Touch release left the ${kind} highlighted`);
+      }
+      const scrollStart = await browser.webContents.executeJavaScript('window.categoryTouchScrollFixture()');
+      await touch('touchStart', scrollStart);
+      for (let step = 1; step <= 8; step++) {
+        await touch('touchMove', { x: scrollStart.x, y: scrollStart.y - step * 14 });
+      }
+      // Rest the finger before lifting it: a native fling in this offscreen window crashes Electron's main process.
+      const scrollEnd = { x: scrollStart.x, y: scrollStart.y - 8 * 14 };
+      for (let rest = 0; rest < 3; rest++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        await touch('touchMove', scrollEnd);
+      }
+      await touch('touchEnd');
+      if (!await pageBecomes(`document.querySelector('.channels-list-container').scrollTop > 40`)) {
+        throw new Error('An immediate real touch on channel handles did not scroll the overflowing list');
+      }
+      if (!await browser.webContents.executeJavaScript(`window.reorderHold.pending() === 0
+        && window.categoryTestRequests.length === 0 && !document.querySelector('.channel-dragging, .category-dragging')`)) {
+        throw new Error('Scrolling channels left a pending hold or changed their order');
+      }
+      await browser.webContents.executeJavaScript('window.categoryTouchScrollFixture()');
+      await frames();
+      phase = `${locale} mobile teardown`;
+      const pendingFrom = await rootPoint('.channel-item[data-channel-id="voice"]');
+      await touch('touchStart', pendingFrom);
+      if (!await pageBecomes('window.reorderHold.pending() === 1')) {
+        const probe = await browser.webContents.executeJavaScript(`({
+          point: ${JSON.stringify(pendingFrom)},
+          hit: document.elementFromPoint(${pendingFrom.x}, ${pendingFrom.y})?.outerHTML.slice(0, 400),
+          scrollTop: document.querySelector('.channels-list-container').scrollTop,
+          events: window.categoryTestMouseEvents.slice(-5)
+        })`);
+        throw new Error(`The teardown probe did not arm a hold: ${JSON.stringify(probe)}`);
+      }
+      await browser.webContents.executeJavaScript('window.categoryTestCleanup()');
+      if (!await browser.webContents.executeJavaScript('window.reorderHold.pending() === 0')) {
+        throw new Error('Destroying the view did not cancel its pending reorder hold');
+      }
+      await touch('touchEnd');
       console.log(`Category DOM ${locale}: forms, mixed groups, keyboard, menus, scoped persistence passed`);
     }
     await finish(0);
@@ -1031,6 +1129,59 @@ async function regression(locale) {
   store.setServerDetails(details, user);
   view.renderChannels();
 
+  {
+    // Channel links: copied from the channel menu, opened by the server view on screen.
+    const [{ sessionManager }, { connectionStore }, { requestChannelOpen, takeChannelRequest }, { serverInviteFromLink }, { voiceStore }] = await Promise.all([
+      import('/core/SessionManager.ts'), import('/stores/connectionStore.ts'), import('/core/serverLinks.ts'),
+      import('/views/ServerInviteCard.ts'), import('/stores/voiceStore.ts'),
+    ]);
+    const serverKey = `302a300506032b6570032100${'ab'.repeat(32)}`;
+    const saved = { host: '203.0.113.7', port: 3000, name: 'Server', lastConnected: 1, password: 'fixture-only-password', serverKey };
+    connectionStore.savedServers.push(saved);
+    const original = { getActive: sessionManager.getActive, getActiveKey: sessionManager.getActiveKey, isHome: sessionManager.isHome };
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async value => { copied = value; } } });
+    sessionManager.getActive = () => ({ key: 'server', client: { getHttpBaseUrl: () => 'http://203.0.113.7:3000' }, serverStore: store, participants: participantManager });
+    sessionManager.getActiveKey = () => 'server';
+    sessionManager.isHome = () => false;
+    try {
+      view.channels.openChannelMenu('text', 10, 10);
+      const copyLink = menuItems().find(item => menuLabel(item) === t('channelMenu.copyLink'));
+      check(copyLink && !copyLink.disabled, 'every channel offers to copy its link');
+      copyLink.click();
+      await flush();
+      const invite = serverInviteFromLink(copied);
+      check(invite?.channelId === 'text' && invite.host === saved.host && invite.port === saved.port && invite.name === details.name
+        && invite.serverKey === serverKey && !Object.hasOwn(invite, 'password'),
+      'the copied link names the channel, the server and its pinned key, never the password');
+      check(document.querySelector('.chat-copy-toast-label')?.textContent === t('channelMenu.linkCopied'), 'copying confirms with the shared toast');
+
+      // This view binds only its sidebar; the app routes `navigation.channel_requested` here.
+      const open = (sessionKey, channelId) => { requestChannelOpen(sessionKey, channelId); view.openRequestedChannel(); };
+      const requestsBefore = requests.length;
+      open('server', 'voice');
+      check(view.activeContentView === 'stage' && view.viewedVoiceChannelId === 'voice' && !voiceStore.currentVoiceChannelId
+        && requests.length === requestsBefore, 'a voice room link shows the room without joining the call');
+      check(takeChannelRequest('server') === null, 'the request is handed over once');
+
+      open('server', 'gone');
+      check([...document.querySelectorAll('.chat-copy-toast')].some(toast => toast.textContent.includes(t('channelLink.unavailable'))),
+        'a channel that is gone or hidden is explained the same way');
+
+      open('elsewhere', 'text');
+      check(view.viewedVoiceChannelId === 'voice' && takeChannelRequest('elsewhere') === null,
+        'a link for another server neither opens here nor waits to surface on a later visit');
+    } finally {
+      Object.assign(sessionManager, original);
+      if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+      else delete navigator.clipboard;
+      connectionStore.savedServers.splice(connectionStore.savedServers.indexOf(saved), 1);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.querySelectorAll('.chat-copy-toast').forEach(toast => toast.remove());
+    }
+  }
+
   // Reordering is a pointer drag: synthetic pointer events drive its real handlers,
   // aimed through elementFromPoint like a user would.
   const pointAt = (element, yRatio = 0.5) => {
@@ -1201,6 +1352,24 @@ async function regression(locale) {
     return [...document.querySelectorAll('#channel-categories-list > *')].map(element =>
       `${element.classList.contains('channel-tree-end-dropzone') ? 'end' : element.matches('[data-root-gap]') ? 'gap' : element.dataset.categoryId}:` +
       [...element.querySelectorAll('.channel-item')].map(item => item.dataset.channelId).join('|'));
+  };
+  window.categoryTouchScrollFixture = () => {
+    window.categoryTreeFixture();
+    store.setServerDetails({ ...store.serverDetails, channels: [...store.serverDetails.channels,
+      ...Array.from({ length: 20 }, (_, index) => ({ ...channel(`scroll-${index}`, 'TEXT', category.id), position: index + 10 })),
+    ] }, user);
+    view.renderChannels();
+    list.style.height = '260px';
+    list.style.flex = 'none';
+    list.scrollTop = 0;
+    const bounds = list.getBoundingClientRect();
+    const items = [...list.querySelectorAll('.channel-reorder-handle')].filter(item => {
+      const box = item.getBoundingClientRect();
+      return box.top >= bounds.top + 16 && box.bottom <= bounds.bottom - 16;
+    });
+    const box = items.at(-1)?.getBoundingClientRect();
+    if (!box || list.scrollHeight <= list.clientHeight) throw new Error('The channel touch fixture must overflow with a visible handle');
+    return { x: Math.round(box.left + 60), y: Math.round(box.top + box.height / 2) };
   };
   // Kept for the real key event dispatched from Electron after returning.
   window.categoryTestCleanup = () => { off(); view.destroy(); };

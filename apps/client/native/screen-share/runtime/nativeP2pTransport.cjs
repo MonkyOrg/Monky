@@ -64,7 +64,7 @@ class NativeP2pTransport extends NativeScreenTransport {
       const peerId = await this.broker.connect(sessionId, configuration);
       if (this.closing || !peer.active) throw cancelled();
       if (this.preparePeer) {
-        const preparing = this.preparePeer(peerId, sessionId);
+        const preparing = this.preparePeer(peerId, sessionId, configuration);
         if (typeof preparing?.then !== 'function') throw new Error('Native peer preparation must return its actual Promise.');
         await preparing;
       }

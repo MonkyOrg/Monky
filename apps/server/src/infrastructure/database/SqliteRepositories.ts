@@ -4,9 +4,9 @@ import { SqliteCategoryRepository } from './SqliteCategoryRepository';
 import { SqliteChannelPermissions } from './SqliteChannelPermissions';
 import { partialUpdate } from './partialUpdate';
 import { indexMessageMentions } from './messageSearchMentions';
-import { ChannelType, LIMITS, REACTION_LIMITS, botCommandContextSchema, botMessageLocalizationsSchema } from '@monky/shared';
-import { AttachmentRecord, BotRecord, ChannelRecord, MentionRecord, MessageRecord, NewServerRecord, RoleRecord, ServerRecord, UserRecord, UserRoleRecord } from '../../domain/entities';
-import { IAttachmentRepository, IBotRepository, IChannelRepository, IMentionRepository, IMessageRepository, IRoleRepository, IServerIdentityRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
+import { ChannelType, LIMITS, REACTION_LIMITS, botCommandContextSchema, botMessageLocalizationsSchema, type AttachmentRemover, type ServerFilesCursor, type ServerFilesSort } from '@monky/shared';
+import { AttachmentRecord, BotRecord, ChannelRecord, MentionRecord, MessageRecord, NewServerRecord, RoleRecord, ServerRecord, StoredFileQuery, StoredFileRecord, UserRecord, UserRoleRecord } from '../../domain/entities';
+import { IAttachmentRepository, IBotRepository, IChannelRepository, IMentionRepository, IMessageRepository, IRoleRepository, IServerIdentityRepository, IServerOwnerClaimRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
 import { SERVER_SETTING_DEFAULTS } from '../../domain/serverSettings';
 
 /**
@@ -112,7 +112,7 @@ const BOT_COLUMNS: { readonly [K in keyof BotRecord]?: string } = {
   keyProofRequired: 'key_proof_required',
 };
 
-export class SqliteServerRepository implements IServerRepository, IServerIdentityRepository {
+export class SqliteServerRepository implements IServerRepository, IServerIdentityRepository, IServerOwnerClaimRepository {
   constructor(private db: IDatabaseDriver) {}
 
   async getLifecycleSettings(): Promise<Pick<ServerRecord, 'name' | 'turnEnabled' | 'voiceMode'> | null> {
@@ -207,36 +207,54 @@ export class SqliteServerRepository implements IServerRepository, IServerIdentit
     if (!stored) throw new Error('The server identity was not stored.');
     return stored;
   }
+
+  async getOwnerClaimHash(): Promise<string | null> {
+    const row: unknown = this.db.prepare('SELECT owner_claim_hash AS hash FROM server_meta LIMIT 1').get();
+    return row && typeof row === 'object' && 'hash' in row && typeof row.hash === 'string' ? row.hash : null;
+  }
+
+  async setOwnerClaimHash(hash: string): Promise<void> {
+    this.db.prepare('UPDATE server_meta SET owner_claim_hash = ? WHERE id = (SELECT id FROM server_meta LIMIT 1)').run(hash);
+  }
+
+  async consumeOwnerClaim(hash: string, userId: string): Promise<boolean> {
+    return this.db.prepare(
+      'UPDATE server_meta SET owner_user_id = ?, owner_claim_hash = NULL WHERE owner_claim_hash = ? AND owner_user_id IS NULL'
+    ).run(userId, hash).changes > 0;
+  }
 }
 
 export class SqliteUserRepository implements IUserRepository {
   constructor(private db: IDatabaseDriver) {}
+  private static readonly COLUMNS = 'id, client_id as clientId, public_key as publicKey, nickname, avatar_path as avatarPath, created_at as createdAt, last_seen_at as lastSeenAt, EXISTS (SELECT 1 FROM guest_memberships g WHERE g.user_id = users.id) AS guest';
+  private static readonly ACTIVE = `NOT EXISTS (SELECT 1 FROM guest_memberships g WHERE g.user_id = users.id AND g.active = 0)
+    AND NOT EXISTS (SELECT 1 FROM identity_bans b WHERE b.public_key = users.public_key AND (b.expires_at IS NULL OR b.expires_at > ?))`;
 
   async findById(id: string): Promise<UserRecord | null> {
     const row = this.db.prepare(
-      'SELECT id, client_id as clientId, public_key as publicKey, nickname, avatar_path as avatarPath, created_at as createdAt, last_seen_at as lastSeenAt FROM users WHERE id = ?'
-    ).get(id) as UserRecord | undefined;
+      `SELECT ${SqliteUserRepository.COLUMNS} FROM users WHERE id = ? AND ${SqliteUserRepository.ACTIVE}`
+    ).get(id, Date.now()) as UserRecord | undefined;
     return row || null;
   }
 
   async findByClientId(clientId: string): Promise<UserRecord | null> {
     const row = this.db.prepare(
-      'SELECT id, client_id as clientId, public_key as publicKey, nickname, avatar_path as avatarPath, created_at as createdAt, last_seen_at as lastSeenAt FROM users WHERE client_id = ?'
+      `SELECT ${SqliteUserRepository.COLUMNS} FROM users WHERE client_id = ?`
     ).get(clientId) as UserRecord | undefined;
     return row || null;
   }
 
   async findByPublicKey(publicKey: string): Promise<UserRecord | null> {
     const row = this.db.prepare(
-      'SELECT id, client_id as clientId, public_key as publicKey, nickname, avatar_path as avatarPath, created_at as createdAt, last_seen_at as lastSeenAt FROM users WHERE public_key = ?'
+      `SELECT ${SqliteUserRepository.COLUMNS} FROM users WHERE public_key = ?`
     ).get(publicKey) as UserRecord | undefined;
     return row || null;
   }
 
   async findByNickname(nickname: string): Promise<UserRecord | null> {
     const row = this.db.prepare(
-      'SELECT id, client_id as clientId, public_key as publicKey, nickname, avatar_path as avatarPath, created_at as createdAt, last_seen_at as lastSeenAt FROM users WHERE nickname = ? COLLATE NOCASE'
-    ).get(nickname) as UserRecord | undefined;
+      `SELECT ${SqliteUserRepository.COLUMNS} FROM users WHERE nickname = ? COLLATE NOCASE AND ${SqliteUserRepository.ACTIVE}`
+    ).get(nickname, Date.now()) as UserRecord | undefined;
     return row || null;
   }
 
@@ -266,12 +284,12 @@ export class SqliteUserRepository implements IUserRepository {
 
   async listAll(): Promise<UserRecord[]> {
     return this.db.prepare(
-      'SELECT id, client_id as clientId, public_key as publicKey, nickname, avatar_path as avatarPath, created_at as createdAt, last_seen_at as lastSeenAt FROM users'
-    ).all() as UserRecord[];
+      `SELECT ${SqliteUserRepository.COLUMNS} FROM users WHERE ${SqliteUserRepository.ACTIVE}`
+    ).all(Date.now()) as UserRecord[];
   }
 
   async count(): Promise<number> {
-    const row = this.db.prepare('SELECT COUNT(*) as total FROM users').get() as { total: number } | undefined;
+    const row = this.db.prepare(`SELECT COUNT(*) as total FROM users WHERE ${SqliteUserRepository.ACTIVE}`).get(Date.now()) as { total: number } | undefined;
     return row?.total ?? 0;
   }
 
@@ -288,7 +306,7 @@ export class SqliteUserRepository implements IUserRepository {
     if (ids.length === 0) return [];
     const placeholders = ids.map(() => '?').join(', ');
     return this.db.prepare(
-      `SELECT id, client_id as clientId, public_key as publicKey, nickname, avatar_path as avatarPath, created_at as createdAt, last_seen_at as lastSeenAt FROM users WHERE id IN (${placeholders})`
+      `SELECT ${SqliteUserRepository.COLUMNS} FROM users WHERE id IN (${placeholders})`
     ).all(...ids) as UserRecord[];
   }
 }
@@ -772,14 +790,39 @@ interface SqliteAttachmentRow {
   height: number | null;
   durationMs: number | null;
   evicted: number;
+  removedBy: string | null;
   createdAt: number;
+}
+
+/** Which column a page of the managers' list is ordered by, and in which direction. */
+const STORED_ORDER: Readonly<Record<ServerFilesSort, { column: string; direction: 'ASC' | 'DESC' }>> = {
+  newest: { column: 'a.created_at', direction: 'DESC' },
+  oldest: { column: 'a.created_at', direction: 'ASC' },
+  largest: { column: 'a.size_bytes', direction: 'DESC' },
+};
+
+/** `LIKE` matches `%` and `_` literally only when escaped. */
+function likePattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+}
+
+/** The columns of an attachment row, of `table` when the query joins others. */
+function attachmentColumns(table = ''): string {
+  return [
+    'id', 'message_id as messageId', 'channel_id as channelId', 'user_id as userId', 'kind', 'filename',
+    'original_name as originalName', 'mime_type as mimeType', 'size_bytes as sizeBytes', 'width', 'height',
+    'duration_ms as durationMs', 'evicted', 'removed_by as removedBy', 'created_at as createdAt',
+  ].map((column) => `${table}${column}`).join(', ');
 }
 
 export class SqliteAttachmentRepository implements IAttachmentRepository {
   constructor(private db: IDatabaseDriver) {}
 
-  private static readonly SELECT =
-    'SELECT id, message_id as messageId, channel_id as channelId, user_id as userId, kind, filename, original_name as originalName, mime_type as mimeType, size_bytes as sizeBytes, width, height, duration_ms as durationMs, evicted, created_at as createdAt FROM message_attachments';
+  private static readonly SELECT = `SELECT ${attachmentColumns()} FROM message_attachments`;
+
+  /** Files the cleanup may take: kept, and not held for a deletion that can still be undone. */
+  private static readonly EVICTABLE = `evicted = 0
+        AND NOT EXISTS (SELECT 1 FROM message_deletion_backups b WHERE b.message_id = message_attachments.message_id AND b.expires_at > ?)`;
 
   private map(r: SqliteAttachmentRow): AttachmentRecord {
     return {
@@ -796,13 +839,14 @@ export class SqliteAttachmentRepository implements IAttachmentRepository {
       height: r.height,
       durationMs: r.durationMs,
       evicted: Boolean(r.evicted),
+      removedBy: r.removedBy === 'admin' || r.removedBy === 'storage' ? r.removedBy : null,
       createdAt: r.createdAt,
     };
   }
 
   async create(att: AttachmentRecord): Promise<void> {
     this.db.prepare(
-      'INSERT INTO message_attachments (id, message_id, channel_id, user_id, kind, filename, original_name, mime_type, size_bytes, width, height, duration_ms, evicted, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO message_attachments (id, message_id, channel_id, user_id, kind, filename, original_name, mime_type, size_bytes, width, height, duration_ms, evicted, removed_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     ).run(
       att.id,
       att.messageId,
@@ -817,6 +861,7 @@ export class SqliteAttachmentRepository implements IAttachmentRepository {
       att.height ?? null,
       att.durationMs ?? null,
       att.evicted ? 1 : 0,
+      att.evicted ? att.removedBy ?? 'storage' : null,
       att.createdAt
     );
   }
@@ -856,15 +901,88 @@ export class SqliteAttachmentRepository implements IAttachmentRepository {
 
   async listOldestActive(limit: number): Promise<AttachmentRecord[]> {
     const rows = this.db
-      .prepare(`${SqliteAttachmentRepository.SELECT} WHERE evicted = 0
-        AND NOT EXISTS (SELECT 1 FROM message_deletion_backups b WHERE b.message_id = message_attachments.message_id AND b.expires_at > ?)
-        ORDER BY created_at ASC LIMIT ?`)
+      .prepare(`${SqliteAttachmentRepository.SELECT} WHERE ${SqliteAttachmentRepository.EVICTABLE}
+        ORDER BY created_at ASC, id ASC LIMIT ?`)
       .all(Date.now(), limit) as SqliteAttachmentRow[];
     return rows.map((r) => this.map(r));
   }
 
-  async markEvicted(id: string): Promise<void> {
-    this.db.prepare("UPDATE message_attachments SET evicted = 1, filename = '' WHERE id = ?").run(id);
+  async markRemoved(ids: readonly string[], removedBy: AttachmentRemover): Promise<AttachmentRecord[]> {
+    if (ids.length === 0) return [];
+    return this.db.transaction(() => {
+      const placeholders = ids.map(() => '?').join(', ');
+      const rows = (this.db
+        .prepare(`${SqliteAttachmentRepository.SELECT} WHERE id IN (${placeholders}) AND evicted = 0`)
+        .all(...ids) as SqliteAttachmentRow[]).map((r) => this.map(r));
+      if (rows.length === 0) return [];
+      const removed = rows.map((r) => r.id);
+      this.db
+        .prepare(`UPDATE message_attachments SET evicted = 1, filename = '', removed_by = ?
+          WHERE id IN (${removed.map(() => '?').join(', ')})`)
+        .run(removedBy, ...removed);
+      const messageIds = [...new Set(rows.flatMap((r) => r.messageId ? [r.messageId] : []))];
+      if (messageIds.length > 0) {
+        this.db
+          .prepare(`UPDATE messages SET revision = revision + 1 WHERE id IN (${messageIds.map(() => '?').join(', ')})`)
+          .run(...messageIds);
+      }
+      return rows;
+    })();
+  }
+
+  async removalCutoff(bytes: number): Promise<ServerFilesCursor | null> {
+    if (!(bytes > 0)) return null;
+    // `freed` is what the files before each one add up to: the cleanup takes a file while that is short of `bytes`.
+    const row = this.db
+      .prepare(`SELECT created_at as value, id FROM (
+          SELECT id, created_at, SUM(size_bytes) OVER (ORDER BY created_at ASC, id ASC
+            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS freed
+          FROM message_attachments WHERE ${SqliteAttachmentRepository.EVICTABLE})
+        WHERE COALESCE(freed, 0) < ? ORDER BY created_at DESC, id DESC LIMIT 1`)
+      .get(Date.now(), bytes) as ServerFilesCursor | undefined;
+    return row ?? null;
+  }
+
+  async listStored(query: StoredFileQuery): Promise<StoredFileRecord[]> {
+    if (query.channelIds.length === 0 || query.limit <= 0) return [];
+    const { where, params } = this.storedFilter(query);
+    const order = STORED_ORDER[query.sort];
+    const comparison = order.direction === 'DESC' ? '<' : '>';
+    const page = query.after
+      ? { sql: ` AND (${order.column} ${comparison} ? OR (${order.column} = ? AND a.id ${comparison} ?))`,
+        params: [query.after.value, query.after.value, query.after.id] }
+      : { sql: '', params: [] };
+    const rows = this.db
+      .prepare(`SELECT ${attachmentColumns('a.')}, u.nickname as uploaderName
+        FROM message_attachments a
+        JOIN messages m ON m.id = a.message_id AND m.deleted_at IS NULL
+        LEFT JOIN users u ON u.id = a.user_id
+        WHERE ${where}${page.sql}
+        ORDER BY ${order.column} ${order.direction}, a.id ${order.direction} LIMIT ?`)
+      .all(...params, ...page.params, query.limit) as Array<SqliteAttachmentRow & { uploaderName: string | null }>;
+    return rows.map((r) => ({ ...this.map(r), messageId: r.messageId ?? '', uploaderName: r.uploaderName }));
+  }
+
+  async countStored(query: Omit<StoredFileQuery, 'after' | 'limit'>): Promise<{ count: number; bytes: number }> {
+    if (query.channelIds.length === 0) return { count: 0, bytes: 0 };
+    const { where, params } = this.storedFilter(query);
+    const row = this.db
+      .prepare(`SELECT COUNT(*) as count, COALESCE(SUM(a.size_bytes), 0) as bytes
+        FROM message_attachments a
+        JOIN messages m ON m.id = a.message_id AND m.deleted_at IS NULL
+        WHERE ${where}`)
+      .get(...params) as { count: number; bytes: number } | undefined;
+    return { count: row?.count ?? 0, bytes: row?.bytes ?? 0 };
+  }
+
+  /** Kept files of sent messages in the channels given, whose name contains the query. */
+  private storedFilter(query: Pick<StoredFileQuery, 'channelIds' | 'query'>): { where: string; params: unknown[] } {
+    const text = query.query?.trim();
+    return {
+      where: `a.evicted = 0 AND a.channel_id IN (${query.channelIds.map(() => '?').join(', ')})${
+        text ? " AND a.original_name LIKE ? ESCAPE '\\'" : ''}`,
+      params: [...query.channelIds, ...(text ? [likePattern(text)] : [])],
+    };
   }
 
   async listPendingBefore(timestamp: number): Promise<AttachmentRecord[]> {

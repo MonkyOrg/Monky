@@ -4,7 +4,7 @@ import {
 } from '@monky/shared';
 import { audioPreviewService } from '../../core/AudioPreviewService';
 import { getLanguage, t } from '../../i18n';
-import { botInputError, convertBotInputValues, initialBotInputValues } from '../../utils/botInputs';
+import { botInputError, convertBotInputValues, initialBotInputValues } from '@monky/client-core';
 import { escapeHtml } from '../../utils/html';
 import { preserveViewState } from '../../utils/preserveViewState';
 import { scrollWithin } from '../../utils/scroll';

@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "No app para Android e iPhone, os membros, cargos e banimentos das configurações do servidor seguem o visual do app. Os banimentos não têm mais o botão Atualizar, pois se recarregam sozinhos, e toda busca usa a mesma caixa de pesquisa, com botão para limpar.",
+  "en": "In the Android and iPhone app, the members, roles and bans in the server settings now follow the app's look. Bans no longer have a Refresh button, since they reload on their own, and every search uses the same search box, with a button to clear it."
+}

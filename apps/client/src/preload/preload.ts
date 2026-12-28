@@ -1,14 +1,17 @@
-import { contextBridge, ipcRenderer, sharedTexture } from 'electron';
+import { contextBridge, ipcRenderer, sharedTexture, webUtils } from 'electron';
 import nativePcmPlayoutWorklet from '@monky/screen-share/runtime/nativePcmPlayout.worklet.js?raw';
 import type { NativeScreenPresentationController } from '@monky/screen-share/renderer';
 import * as nativeAudioProtocol from '@monky/shared';
 import {
   APP_RENDERER_READY, APP_SHUTDOWN_EVENT, APP_SHUTDOWN_IPC, AUDIO_PREVIEW_IPC, BOT_SCREEN_DOCUMENT_IPC, BOT_STORAGE_CHANGED,
+  MINIAPP_BROWSER_IPC, MINIAPP_BROWSER_CLOSED, DISCORD_WEB_IPC, DISCORD_WEB_CLOSED, DISCORD_WEB_FRAME, DISCORD_WEB_CURSOR,
+  DISCORD_WEB_FULLSCREEN,
   BOT_STORAGE_IPC, CRASH_RECOVERY_IPC, DESKTOP_SOURCES_IPC, DEVELOPMENT_QA_IPC, DM_EVENT, DM_IPC, EDITOR_COMMAND_IPC,
-  EVENT_CALENDAR_IPC, FILE_BATCH_DOWNLOAD_IPC, HOSTING_SKILL_IPC, LOCAL_EXECUTION_CHANGED, LOCAL_EXECUTION_IPC,
+  DOWNLOADS_CHANGED, DOWNLOADS_IPC, EVENT_CALENDAR_IPC, FILE_BATCH_DOWNLOAD_IPC, HOSTING_SKILL_IPC, LOCAL_EXECUTION_CHANGED, LOCAL_EXECUTION_IPC,
   LOCAL_EXECUTION_TASK_FAILED, MEDIA_FOLDERS_IPC, NATIVE_SCREEN_EVENT, NATIVE_SCREEN_IPC, SERVER_INVITE_AVAILABLE,
   SERVER_INVITE_IPC, SHORTCUT_IPC, SOUND_DOWNLOAD_IPC, SOUND_DOWNLOAD_PROGRESS, SOUNDBOARD_FILES_IPC, UPDATER_IPC,
   nativeScreenEventSchema,
+  AUTOMATION_IPC, AUTOMATION_REQUEST, AUTOMATION_CANCEL, AUTOMATION_CHANGED,
   type ConfiguredMediaFolders,
 } from '@monky/shared';
 import type { PlatformApi } from '../renderer/platform/api';
@@ -86,12 +89,21 @@ window.addEventListener('beforeunload', () => {
   nativePresentationErrors.clear();
 });
 const api: PlatformApi = {
+  getAutomationSnapshot: () => invoke(AUTOMATION_IPC.snapshot),
+  mutateAutomation: input => invoke(AUTOMATION_IPC.mutate, input),
+  automationReady: () => invoke(AUTOMATION_IPC.ready),
+  replyAutomation: reply => invoke(AUTOMATION_IPC.reply, reply),
+  onAutomationRequest: callback => subscribe(AUTOMATION_REQUEST, callback),
+  onAutomationCancel: callback => subscribe(AUTOMATION_CANCEL, callback),
+  onAutomationChanged: callback => subscribe(AUTOMATION_CHANGED, callback),
   capabilities: {
+    automation: true,
     windowControls: true, screenPictureInPicture: true, documentPictureInPicture: false, automaticPictureInPicture: true, hostServer: true, lanDiscovery: true, overlay: true, globalShortcuts: true, tray: true,
     autoStart: true, autoUpdate: true, gamePresence: true, nativeScreenAudio: true, screenShare: true,
     browserScreenPicker: false, screenEncoderChoice: true,
-    localExecution: true, botScreens: true, directMessages: true, mediaFolders: true, mediaFolderPicker: true, botSoundDownloads: true, folderDownloads: true,
+    localExecution: true, botScreens: true, directMessages: true, mediaFolders: true, mediaFolderPicker: true, botSoundDownloads: true, folderDownloads: true, openDownloads: true,
     durableIdentity: true, plainRemoteServers: true,
+    miniappBrowser: true, discordWeb: true, interfaceZoom: true,
   },
   nativeScreenCommand: command => {
     if (command?.action === 'watch') prepareNativeAudio();
@@ -116,11 +128,13 @@ const api: PlatformApi = {
   setLanguage: language => invoke('app:set-language', language),
   getIdentityStatus: () => invoke('identity:status'),
   createIdentity: () => invoke('identity:create'),
+  createGuestIdentity: (nickname) => invoke('identity:guest', nickname),
   getIdentity: () => invoke('identity:get'),
   getClientId: () => invoke('identity:get-client-id'),
   signChallenge: (nonceHex, binding) => invoke('identity:sign-challenge', nonceHex, binding),
   exportIdentity: (password, extras, dmMode) => invoke('identity:export', password, extras, dmMode),
-  importIdentity: (exportedIdentity, password, replace) => invoke('identity:import', exportedIdentity, password, replace),
+  inspectIdentity: (exportedIdentity, password) => invoke('identity:inspect', exportedIdentity, password),
+  importIdentity: (exportedIdentity, password) => invoke('identity:import', exportedIdentity, password),
   logOut: () => invoke('identity:logout'),
   dm: {
     snapshot: () => invoke(DM_IPC.snapshot),
@@ -159,6 +173,21 @@ const api: PlatformApi = {
   openBackupFile: () => invoke('backup:open-file'),
   takeServerInvite: () => invoke(SERVER_INVITE_IPC.take),
   createBotScreenDocument: (html, consent) => invoke(BOT_SCREEN_DOCUMENT_IPC.create, html, consent),
+  openMiniappBrowser: input => invoke(MINIAPP_BROWSER_IPC.open, input),
+  miniappBrowserCommand: command => invoke(MINIAPP_BROWSER_IPC.owner, command),
+  captureMiniappBrowser: requestId => invoke(MINIAPP_BROWSER_IPC.capture, requestId),
+  onMiniappBrowserClosed: callback => subscribe(MINIAPP_BROWSER_CLOSED, callback),
+  openDiscordWeb: () => invoke(DISCORD_WEB_IPC.open),
+  discordWebCommand: command => invoke(DISCORD_WEB_IPC.command, command),
+  discordWebDrop: async ({ x, y, files }) => {
+    // Files from the disk have a path; anything else dropped (a picture from a page) has none and is left out.
+    const paths = files.map(file => webUtils.getPathForFile(file)).filter(path => path !== '');
+    if (paths.length) await invoke(DISCORD_WEB_IPC.drop, { x, y, paths });
+  },
+  onDiscordWebClosed: callback => subscribe(DISCORD_WEB_CLOSED, callback),
+  onDiscordWebFrame: callback => subscribe(DISCORD_WEB_FRAME, callback),
+  onDiscordWebCursor: callback => subscribe(DISCORD_WEB_CURSOR, callback),
+  onDiscordWebFullscreen: callback => subscribe(DISCORD_WEB_FULLSCREEN, callback),
   botScreenDocuments: { isolation: 'origin', loaderLoads: 0 },
   removeBotScreenDocument: url => invoke(BOT_SCREEN_DOCUMENT_IPC.remove, url),
   botStorage: {
@@ -173,7 +202,6 @@ const api: PlatformApi = {
     onChanged: callback => subscribe(BOT_STORAGE_CHANGED, callback),
   },
   onServerInviteAvailable: callback => subscribe(SERVER_INVITE_AVAILABLE, callback),
-  encryptBackup: (contents, password) => invoke('backup:encrypt', contents, password),
   decryptBackup: (payload, password) => invoke('backup:decrypt', payload, password),
   hostServerStart: options => invoke('server-host:start', options),
   hostServerStop: port => invoke('server-host:stop', port),
@@ -259,9 +287,12 @@ const api: PlatformApi = {
   maximize: () => invoke('window:maximize'),
   toggleMaximize: () => invoke('window:toggle-maximize'),
   setWindowInServer: inServer => invoke('window:set-in-server', inServer),
+  setWindowZoom: factor => invoke('window:set-zoom', factor),
   fitHomeWindowToContent: contentHeight => invoke('window:fit-home-content', contentHeight),
   close: () => invoke('window:close'),
   getAppVersion: () => invoke('app:get-version'),
+  getScreenReaderActive: () => invoke('app:screen-reader-active'),
+  onScreenReaderChanged: callback => subscribe('app:screen-reader-changed', callback),
   signalRendererReady: () => {
     send(APP_RENDERER_READY);
     void invoke(CRASH_RECOVERY_IPC.ready).catch((error: unknown) => {
@@ -278,6 +309,8 @@ const api: PlatformApi = {
   getUpdateOutcome: () => invoke(UPDATER_IPC.outcome),
   getReleaseNotes: tag => invoke(UPDATER_IPC.releaseNotes, tag),
   getReleaseHistory: (page, before) => invoke(UPDATER_IPC.releaseHistory, page, before),
+  listPreviousVersions: page => invoke(UPDATER_IPC.previousVersions, page),
+  selectUpdateVersion: (version, requestId) => invoke(UPDATER_IPC.selectVersion, version, requestId),
   onUpdateProgress: callback => subscribe('updater:progress', callback),
   onUpdateDownloaded: callback => subscribe('updater:downloaded', callback),
   onUpdateError: callback => subscribe('updater:error', callback),
@@ -286,6 +319,15 @@ const api: PlatformApi = {
   fetchLinkPreview: url => invoke('link-preview:fetch', url),
   downloadFile: (url, fileName) => invoke('app:download-file', url, fileName),
   downloadFiles: request => invoke(FILE_BATCH_DOWNLOAD_IPC, request),
+  downloads: {
+    list: () => invoke(DOWNLOADS_IPC.list),
+    cancel: id => invoke(DOWNLOADS_IPC.cancel, id),
+    open: (id, confirmedRisky) => invoke(DOWNLOADS_IPC.open, id, confirmedRisky),
+    show: id => invoke(DOWNLOADS_IPC.show, id),
+    remove: id => invoke(DOWNLOADS_IPC.remove, id),
+    clear: () => invoke(DOWNLOADS_IPC.clear),
+    onChanged: callback => subscribe(DOWNLOADS_CHANGED, callback),
+  },
   saveRecentSound: input => invoke('app:save-recent-sound', input),
   saveCsvFile: (content, fileName) => invoke('app:save-csv-file', content, fileName),
   saveEventCalendar: input => invoke(EVENT_CALENDAR_IPC, input),
@@ -302,7 +344,12 @@ const api: PlatformApi = {
   setMinimizeToTray: enabled => invoke('app:set-minimize-to-tray', enabled),
   setGamePresenceEnabled: enabled => invoke('game-presence:set-enabled', enabled),
   getCurrentGameActivity: () => invoke('game-presence:get-current'),
+  listCustomGames: () => invoke('game-presence:list-custom'),
+  listGameCandidates: () => invoke('game-presence:list-candidates'),
+  addCustomGame: (candidateId, name) => invoke('game-presence:add-custom', candidateId, name),
+  removeCustomGame: id => invoke('game-presence:remove-custom', id),
   findGameWindows: () => invoke('game-share:find-windows'),
+  followGameWindow: currentSourceId => invoke('game-share:follow-window', currentSourceId),
   getSystemIdleSeconds: () => invoke('system:get-idle-seconds'),
   onGamePresenceChanged: callback => subscribe('game-presence:changed', callback),
   openOverlay: config => invoke('overlay:open', config),
@@ -327,7 +374,8 @@ const api: PlatformApi = {
   writeClientLog: entry => invoke('client-log:write', entry),
   getClientLogConfig: () => invoke('client-log:get-config'),
   setClientLogConfig: config => invoke('client-log:set-config', config),
-  exportClientLogs: () => invoke('client-log:export'),
+  exportClientLogs: owner => invoke('client-log:export', owner),
+  bundleClientLogs: (maxBytes, owner) => invoke('client-log:bundle', maxBytes, owner),
   getClientLogSize: () => invoke('client-log:get-size'),
   clearClientLogs: () => invoke('client-log:clear'),
   platform: process.platform,

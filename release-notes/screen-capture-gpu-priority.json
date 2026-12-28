@@ -1,0 +1,5 @@
+{
+  "group": "novidades",
+  "pt-BR": "Nova opção nas configurações, aba Qualidade e compartilhamento: a prioridade da captura de tela na placa de vídeo, para a transmissão não engasgar quando um jogo ocupa a placa inteira. O registro do app agora mostra quando a transmissão perde quadros e por quê.",
+  "en": "New option in the Quality & sharing settings tab: the screen capture's priority on the graphics card, so the stream stops stuttering when a game takes the whole card. The app log now shows when the stream loses frames and why."
+}

@@ -1,6 +1,5 @@
 import { appEvents } from '../../core/EventBus';
 import { sessionManager } from '../../core/SessionManager';
-import { webRtcManager } from '../../core/WebRtcManager';
 import { gameShareSuggestion } from '../../core/GameShareSuggestion';
 import { overlayBridgeService } from '../../core/OverlayBridgeService';
 import { voiceStore } from '../../stores/voiceStore';
@@ -9,9 +8,14 @@ import { getBotVoiceContext } from '../../utils/botVoice';
 import { screenShareFailureMessage } from '../../utils/screenShareFailure';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../../utils/surfaceVisibility';
 import { chooseSharesToStop, screenShareChooser, stopChosenShares } from '../ScreenShareChooser';
+import {
+  stopWatchingFrom, stopWatchingScreens, watchedScreens, type WatchedScreenSelection,
+} from '../stage/StageWatchControls';
 import type { BotScreenDock } from '../BotScreenDock';
 import { showAlert } from '../Dialog';
 import { t, tCount } from '../../i18n';
+import { COMPACT_VIEWPORT_QUERY } from '../../utils/viewport';
+import { WatchedScreenMini } from './WatchedScreenMini';
 
 export interface CallNoticesHost {
   /** The layout the notices are drawn in. */
@@ -34,6 +38,9 @@ export class CallNotices {
   // 'participants.updated' events don't rebuild it on every speaking change,
   // which would flicker the button and drop its listener (#282).
   private signature: string | null = null;
+  private readonly compact = window.matchMedia(COMPACT_VIEWPORT_QUERY);
+  private mini: WatchedScreenMini | null = null;
+  private miniLayout: HTMLElement | null = null;
 
   constructor(private readonly host: CallNoticesHost) {}
 
@@ -61,7 +68,14 @@ export class CallNotices {
       appEvents.on('voice.screen_watch_changed', () => this.updateScreenShare()),
       appEvents.on('game_share.live_changed', () => this.updateScreenShare()),
     ];
-    return () => unbind.forEach(off => off());
+    const compact = () => this.updateScreenShare();
+    this.compact.addEventListener('change', compact);
+    return () => {
+      unbind.forEach(off => off());
+      this.compact.removeEventListener('change', compact);
+      this.mini?.destroy();
+      this.mini = null;
+    };
   }
 
   /**
@@ -81,16 +95,34 @@ export class CallNotices {
       }));
   }
 
-  private getWatchedRemoteScreens(): Array<{ sessionId: string; shareId: string }> {
-    const channelId = voiceStore.currentVoiceChannelId;
+  private stopWatching(selection: WatchedScreenSelection = { all: true }): void {
+    stopWatchingScreens(selection);
+    this.updateScreenShare();
+  }
+
+  /** Whether the watched screen is floating; when it can't, the notice row stays the way to stop. */
+  private syncMini(screen: { sessionId: string; shareId: string } | null): boolean {
+    const layout = this.host.root.querySelector<HTMLElement>('.main-layout');
     const session = voiceStore.voiceSessionKey ? sessionManager.get(voiceStore.voiceSessionKey) : undefined;
-    if (!channelId || !session) return [];
-    return voiceStore.getScreenWatchers().flatMap(([sessionId, shareIds]) => {
-      const participant = session.participants.get(sessionId);
-      if (!participant || participant.voiceState?.channelId !== channelId
-        || session.serverStore.isMySession(participant.user.sessionId)) return [];
-      return shareIds.map(shareId => ({ sessionId, shareId }));
-    });
+    const participant = screen && session?.participants.get(screen.sessionId);
+    if (!layout || !screen || !session || !participant) {
+      this.mini?.destroy();
+      return false;
+    }
+    if (!this.mini || this.miniLayout !== layout) {
+      this.mini?.destroy();
+      this.miniLayout = layout;
+      this.mini = new WatchedScreenMini({
+        layout,
+        openStage: () => this.host.openVoiceStage(),
+        stopWatching: () => this.stopWatching(),
+      });
+    }
+    const stream = screen.shareId === 'legacy'
+      ? participant.remoteScreenStreams.values().next().value
+      : participant.remoteScreenStreams.get(screen.shareId);
+    this.mini.sync({ stream: stream ?? null, name: session.participants.displayName(participant) });
+    return true;
   }
 
   /**
@@ -103,8 +135,8 @@ export class CallNotices {
     const slot = this.host.root.querySelector<HTMLElement>('#screenshare-notice-slot');
     if (!slot) return;
 
-    const watchedScreens = this.getWatchedRemoteScreens();
-    const watchedSessions = new Set(watchedScreens.map(screen => screen.sessionId));
+    const watched = watchedScreens();
+    const watchedSessions = new Set(watched.map(screen => screen.sessionId));
     const sharers = this.getRemoteScreenSharers().filter(sharer => !watchedSessions.has(sharer.id));
     // While the game strip shows the game share as live, it is the status (#763).
     const isSelfSharing = voiceStore.isScreenSharing && !gameShareSuggestion.isLive();
@@ -113,17 +145,20 @@ export class CallNotices {
       .filter((screen) => !this.host.botScreenDock()?.isWatching(screen.id)
         && !voice.session.botScreenStore.isInvitationDismissed(screen.id)) : [];
     const loadFailed = voice?.session.botScreenStore.loadFailed ?? false;
+    // On a phone the watched screen floats over the conversation instead of taking a row.
+    const floating = this.syncMini(this.compact.matches && watched.length > 0 && this.host.contentView() !== 'stage'
+      ? watched[0] : null);
     // The count re-renders the stop button when a second screen turns it into a menu.
     const selfShareCount = isSelfSharing ? voiceStore.screenShareIds.length : 0;
     const signature = JSON.stringify([
-      this.host.contentView(), isSelfSharing, selfShareCount, watchedScreens, sharers, voice?.session.key, voice?.channelId,
+      this.host.contentView(), isSelfSharing, selfShareCount, floating ? [] : watched, sharers, voice?.session.key, voice?.channelId,
       screens.map((screen) => [screen.id, screen.instanceId, screen.title]), loadFailed,
     ]);
     if (signature === this.signature) return;
     this.signature = signature;
 
     if ((this.host.contentView() === 'stage'
-      || (watchedScreens.length === 0 && sharers.length === 0 && !isSelfSharing))
+      || ((watched.length === 0 || floating) && sharers.length === 0 && !isSelfSharing))
       && screens.length === 0 && !loadFailed) {
       slot.innerHTML = '';
       return;
@@ -135,7 +170,7 @@ export class CallNotices {
     if (isSelfSharing && this.host.contentView() !== 'stage') {
       parts.push(`
         <div class="screenshare-notice screenshare-notice--self">
-          <span class="material-symbols-outlined md-16 screenshare-notice-icon">screen_share</span>
+          <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">screen_share</span>
           <span class="screenshare-notice-text">${t('main.screenShareSelfNotice')}</span>
           <button id="screenshare-self-stop-btn" class="screenshare-notice-btn screenshare-notice-btn--danger"
             aria-haspopup="${selfShareCount > 1 ? 'menu' : 'false'}">${t('screenShare.stopSharing')}</button>
@@ -143,14 +178,15 @@ export class CallNotices {
       `);
     }
 
-    if (watchedScreens.length > 0 && this.host.contentView() !== 'stage') {
+    if (watched.length > 0 && !floating && this.host.contentView() !== 'stage') {
       parts.push(`
-        <div class="screenshare-notice screenshare-notice--self screenshare-notice--stacked">
-          <span class="material-symbols-outlined md-16 screenshare-notice-icon">visibility</span>
+        <div class="screenshare-notice screenshare-notice--stacked">
+          <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">visibility</span>
           <span class="screenshare-notice-text">${t('main.screenShareWatchingNotice')}</span>
           <div class="screenshare-notice-actions">
             <button type="button" id="screenshare-viewer-stage-btn" class="screenshare-notice-btn">${t('main.screenShareBackToStage')}</button>
-            <button type="button" id="screenshare-viewer-stop-btn" class="screenshare-notice-btn screenshare-notice-btn--danger">${t('stage.stopWatching')}</button>
+            <button type="button" id="screenshare-viewer-stop-btn" class="screenshare-notice-btn screenshare-notice-btn--neutral"
+              aria-haspopup="${watched.length > 1 ? 'menu' : 'false'}">${t('stage.stopWatching')}</button>
           </div>
         </div>
       `);
@@ -174,7 +210,7 @@ export class CallNotices {
       const single = sharers.length === 1;
       parts.push(`
         <div class="screenshare-notice">
-          <span class="material-symbols-outlined md-16 screenshare-notice-icon">screen_share</span>
+          <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">screen_share</span>
           <span class="screenshare-notice-text" title="${label}">${label}</span>
           <button id="screenshare-notice-btn" class="screenshare-notice-btn">${single ? t('main.screenShareWatch') : t('main.screenShareGoToStage')}</button>
         </div>
@@ -235,12 +271,9 @@ export class CallNotices {
 
     this.host.root.querySelector<HTMLElement>('#screenshare-viewer-stage-btn')?.addEventListener('click', () => this.host.openVoiceStage());
 
-    this.host.root.querySelector<HTMLElement>('#screenshare-viewer-stop-btn')?.addEventListener('click', () => {
-      for (const [sessionId, shareIds] of voiceStore.getScreenWatchers()) {
-        for (const shareId of shareIds) webRtcManager.setRemoteScreenWatching(sessionId, shareId, false);
-      }
-      this.updateScreenShare();
-    });
+    // Stop watching; with several broadcasts it asks which one first, like stopping one's own screens.
+    const viewerStop = this.host.root.querySelector<HTMLElement>('#screenshare-viewer-stop-btn');
+    viewerStop?.addEventListener('click', () => stopWatchingFrom(viewerStop, selection => this.stopWatching(selection)));
 
     // Watch remote sharer handler
     if (sharers.length > 0) {
@@ -343,7 +376,7 @@ export class CallNotices {
 
     slot.innerHTML = `
       <div class="screenshare-notice screenshare-notice--self">
-        <span class="material-symbols-outlined md-16 screenshare-notice-icon">picture_in_picture_alt</span>
+        <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">picture_in_picture_alt</span>
         <span class="screenshare-notice-text">${t('overlay.overlayActive')}</span>
         <button id="overlay-notice-stop-btn" class="screenshare-notice-btn screenshare-notice-btn--danger">${t('overlay.stopOverlayBtn')}</button>
       </div>

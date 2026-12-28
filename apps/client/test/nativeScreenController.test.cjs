@@ -11,9 +11,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 const shared = require('@monky/shared');
+const clientCore = require('@monky/client-core');
 const rendererRoot = path.resolve(__dirname, '..', 'src', 'renderer');
 // The controller and its parts under nativeScreen/ run for real; every other renderer module must be modeled.
-const realModules = ['core/webrtc/NativeScreenController', 'core/webrtc/nativeScreen/', 'core/webrtc/browserScreenCodecs', 'utils/qualityProfileLimits'];
+const realModules = ['core/webrtc/NativeScreenController', 'core/webrtc/nativeScreen/', 'core/webrtc/browserScreenDecoding', 'utils/qualityProfileLimits', 'utils/inlineVideo'];
 const compiledModules = new Map();
 function compileRendererModule(filename) {
   let run = compiledModules.get(filename);
@@ -78,7 +79,7 @@ const profile = (width = 1280, height = 720, fps = 60) => ({
 });
 const cancelled = () => new DOMException('Modeled operation was cancelled.', 'AbortError');
 
-function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false, commandResult = () => undefined, capabilities = {
+function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false, commandResult = () => undefined, mediaRouter, capabilities = {
   capture: true, captureAudio: true, receive: true, backend: 'libobs-amf', reason: null,
 } } = {}) {
   const appBus = new EventEmitter();
@@ -105,7 +106,7 @@ function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false
     addTrack(track) { if (!this.tracks.includes(track)) this.tracks.push(track); }
     removeTrack(track) { this.tracks = this.tracks.filter(value => value !== track); }
   }
-  class Video {
+  class Video extends EventTarget {
     srcObject = null;
     pause() {}
     setAttribute() {}
@@ -199,7 +200,8 @@ function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false
   let visibleContext = context;
   const dependencies = {
     '@monky/shared': shared,
-    'core/webrtc/BrowserScreenSubscription': { BrowserScreenSubscription: class {
+    // The core runs for real, but for the browser receiver, which these scenarios model.
+    '@monky/client-core': { ...clientCore, BrowserScreenSubscription: class {
       starts = 0;
       closes = 0;
       constructor(options) {
@@ -252,7 +254,7 @@ function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false
     window: { api }, document: { createElement: () => new Video(), body: { append: element => elements.set(element.id, element) } },
     MediaStream: Stream, navigator,
   });
-  const controller = new exports.NativeScreenController(() => visibleContext, async stream => { retired.push(stream); });
+  const controller = new exports.NativeScreenController(() => visibleContext, async stream => { retired.push(stream); }, mediaRouter);
   const attachRemote = () => participants.set('publisher', { user: { sessionId: 'publisher', clientId: 'remote-client' },
     voiceState: { channelId: 'room', nativeScreenShares: [remote] }, remoteScreenStreams: new Map() });
   const local = async (selection = input) => {
@@ -294,12 +296,11 @@ function fixture(t, { iceServers = [], receiver = 'native', allowBrowser = false
       status = 'RECONNECTING'; connectionId = 'replacement-connection';
       for (const listener of networkListeners) listener('network.status', status);
     },
-    request: (command, type = 'rpc') => {
+    request: (command, type = 'rpc', rpc = { method: shared.MessageType.SFU_GET_PRODUCERS, payload: { channelId: 'room' } }) => {
       const requestId = randomUUID(), gate = deferred();
       replyGates.set(requestId, gate);
       emit({ type, requestId, callId: command.callId,
-        ...(type === 'rpc' ? { method: shared.MessageType.SFU_GET_PRODUCERS, payload: { channelId: 'room' } }
-          : { presentationId: randomUUID() }) });
+        ...(type === 'rpc' ? rpc : { presentationId: randomUUID() }) });
       return gate.promise;
     },
   };
@@ -360,6 +361,25 @@ test('a codec refusal that reaches the call is reported as unsupported, not as t
   for (const listener of f.networkListeners) listener(`message.${shared.MessageType.SFU_NEW_PRODUCER}`, producer);
   for (let i = 0; i < 10; i++) await tick();
   assert.equal(f.controller.getWatchState('publisher', f.remote.shareId)?.reason, 'unsupported');
+});
+
+test('Chromium screen audio gets the per-user volume once; the router applies the master level itself', async t => {
+  const volumes = [];
+  const mediaRouter = {
+    routeScreenAudioTrack() {}, setScreenAudioMuted() {},
+    setScreenAudioVolume: (sessionId, volume) => { volumes.push([sessionId, volume]); },
+    async cleanupScreenAudio() {},
+  };
+  const f = fixture(t, { receiver: 'chromium', allowBrowser: true, mediaRouter });
+  f.audio({ volume: 150, outputVolume: 50 });
+  f.watching(true);
+  await f.controller.sync();
+  f.browsers[0].options.onTrack({ kind: 'audio', stop() {} });
+  for (let i = 0; i < 5; i++) await tick();
+  assert.deepEqual(volumes.at(-1), ['publisher', 150]);
+  f.audio({ volume: 80, outputVolume: 200 });
+  await f.controller.updateAudio();
+  assert.deepEqual(volumes.at(-1), ['publisher', 80], 'The master output level must not be applied twice.');
 });
 
 for (const failure of ['capabilities', 'watch']) {
@@ -703,6 +723,13 @@ test('a minimized shared window is exposed to its publisher stage and outranks a
 test('fallback notifies once and keeps Normal for quality/reconnect without replacing the current source or options', async t => {
   const f = fixture(t);
   const source = await f.local({ ...input, captureKind: 'game', preserveAspectRatio: true });
+  await f.controller.attachLocalPreview(source.shareId);
+  const preview = f.commands.findLast(command => command.action === 'preview-start');
+  f.emit({ type: 'capture-mode', publisherSessionId: 'self', shareId: source.shareId, sourceInstanceId: source.instanceId,
+    presentationId: preview.presentationId, mode: 'game' });
+  f.emit({ type: 'preview-state', publisherSessionId: 'self', shareId: source.shareId,
+    sourceInstanceId: source.instanceId, state: 'playing' });
+  assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game');
   const before = f.commands.length;
   const event = { type: 'capture-fallback', publisherSessionId: 'self', shareId: source.shareId, sourceInstanceId: source.instanceId };
   f.emit({ ...event, sourceInstanceId: randomUUID() });
@@ -719,7 +746,7 @@ test('fallback notifies once and keeps Normal for quality/reconnect without repl
   assert.equal(capture.desktopSourceId, input.desktopSourceId);
   assert.equal(capture.preserveAspectRatio, true);
   assert.equal(capture.audioBitrateKbps, input.audioBitrateKbps);
-  assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'Retrying Normal is not proof of frames.');
+  assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'A fallback attempt must await the native method report.');
   await f.controller.applyQuality(profile());
   const replacement = f.commands.findLast(command => command.action === 'source-add');
   assert.equal(replacement.captureKind, 'window');
@@ -736,7 +763,8 @@ test('capture badge updates are presentation/source scoped for local preview and
   f.emit({ ...local, presentationId: randomUUID() });
   assert.equal(f.controller.getCaptureMode('self', source.shareId), null);
   f.emit(local);
-  assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'A waiting preview must not advertise a retired pipeline.');
+  assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game',
+    'Main reports the native capture method independently of local preview playback.');
   f.emit({ type: 'preview-state', publisherSessionId: 'self', shareId: source.shareId,
     sourceInstanceId: source.instanceId, state: 'playing' });
   assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game');
@@ -754,7 +782,7 @@ test('capture badge updates are presentation/source scoped for local preview and
   assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game', 'Different renditions may use different methods.');
   f.emit({ type: 'preview-state', publisherSessionId: 'self', shareId: source.shareId,
     sourceInstanceId: source.instanceId, state: 'paused' });
-  assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'A paused preview has no current capture rendition.');
+  assert.equal(f.controller.getCaptureMode('self', source.shareId), 'game', 'Pausing the preview does not change the confirmed capture method.');
   f.emit({ type: 'state', publisherSessionId: 'publisher', shareId: f.remote.shareId,
     sourceInstanceId: f.remote.instanceId, presentationId: watch.presentationId, state: 'closed' });
   f.emit(remote);
@@ -764,6 +792,34 @@ test('capture badge updates are presentation/source scoped for local preview and
   f.emit(remote);
   assert.equal(f.controller.getCaptureMode('publisher', f.remote.shareId), null);
 });
+
+for (const mode of ['normal', 'game']) {
+  test(`confirmed ${mode} capture mode survives paused or frozen previews but not a source replacement`, async t => {
+    const f = fixture(t);
+    const source = await f.local({ ...input, captureKind: mode === 'game' ? 'game' : 'window' });
+    await f.controller.attachLocalPreview(source.shareId);
+    const preview = f.commands.findLast(command => command.action === 'preview-start');
+    const scope = { publisherSessionId: 'self', shareId: source.shareId, sourceInstanceId: source.instanceId };
+    assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'The requested method is not a native confirmation.');
+    f.emit({ ...scope, type: 'preview-state', state: 'playing' });
+    f.emit({ ...scope, type: 'capture-mode', presentationId: preview.presentationId, mode });
+    for (const state of ['paused', 'waiting', 'unavailable', 'playing']) {
+      f.emit({ ...scope, type: 'preview-state', state });
+      f.emit({ ...scope, type: 'source-visibility', hidden: true });
+      assert.equal(f.controller.getCaptureMode('self', source.shareId), mode,
+        `A hidden source with a ${state} preview retains its confirmed method.`);
+      f.emit({ ...scope, type: 'source-visibility', hidden: false });
+      f.emit({ ...scope, type: 'source-occlusion', occluded: true, engine: 'chromium' });
+      assert.equal(f.controller.getCaptureMode('self', source.shareId), mode,
+        `A covered source with a ${state} preview retains its confirmed method.`);
+      f.emit({ ...scope, type: 'source-occlusion', occluded: false, engine: 'chromium' });
+    }
+    await f.controller.applyQuality(profile());
+    assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'A replacement must obtain its own native confirmation.');
+    f.emit({ ...scope, type: 'capture-mode', presentationId: preview.presentationId, mode });
+    assert.equal(f.controller.getCaptureMode('self', source.shareId), null, 'Late metadata cannot label a replacement source.');
+  });
+}
 
 for (const reason of ['capture-failed', 'source-unavailable', 'unsupported', 'capacity-exceeded']) {
   test(`remote ${reason} survives closure; retry starts a fresh presentation`, async t => {
@@ -985,6 +1041,70 @@ test('two concurrent reconnect syncs cannot retire the source restored by the fi
   assert.equal(f.announceCount(), 1);
 });
 
+test('a followed game share moves to the next window once its own hides, under the same share id (#812)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(t), old = await f.local();
+  const asked = [];
+  let next = null;
+  f.controller.followSource(old.shareId, async current => { asked.push(current); return next; }, 'game');
+  const hidden = { type: 'source-visibility', publisherSessionId: 'self', shareId: old.shareId,
+    sourceInstanceId: old.instanceId, hidden: true };
+  // Game Capture did not work on the client's window; the match gets its own try.
+  f.emit({ type: 'capture-fallback', publisherSessionId: 'self', shareId: old.shareId, sourceInstanceId: old.instanceId });
+  assert.equal(f.captures.get(old.shareId).captureKind, 'window');
+  f.emit(hidden);
+  f.emit(hidden);
+  await settle();
+  assert.deepEqual(asked, [input.desktopSourceId], 'one search, however many hide notices arrive');
+  assert.equal(f.commands.filter(command => command.action === 'source-add').length, 1, 'a minimized game alone stays put');
+
+  next = 'window:456:0';
+  t.mock.timers.tick(1500);
+  await settle();
+  const moved = f.commands.filter(command => command.action === 'source-add').at(-1);
+  assert.equal(moved.shareId, old.shareId, 'viewers keep watching the same share');
+  assert.equal(moved.desktopSourceId, next);
+  assert.equal(moved.captureKind, 'game');
+  assert.equal(f.captures.get(old.shareId).desktopSourceId, next);
+  assert.notEqual(f.captures.get(old.shareId).source.instanceId, old.instanceId);
+  assert.equal(f.events.some(([type]) => type === 'local.screen_ended_externally'), false);
+  assert.equal(f.announceCount(), 1);
+});
+
+test('a followed game share whose window closed waits for the next one, and ends only if none shows up (#812)', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const f = fixture(t), old = await f.local();
+  let next = null;
+  f.controller.followSource(old.shareId, async () => next, 'game');
+  f.emit({ type: 'error', publisherSessionId: 'self', shareId: old.shareId, sourceInstanceId: old.instanceId,
+    reason: 'source-unavailable', message: 'gone' });
+  f.emit({ type: 'state', publisherSessionId: 'self', shareId: old.shareId, sourceInstanceId: old.instanceId, state: 'closed' });
+  await settle();
+  assert.equal(f.events.some(([type]) => type === 'native_screen.source_failed' || type === 'local.screen_ended_externally'), false,
+    'the match closing is not the share ending while the client may still come back');
+  t.mock.timers.tick(1500);
+  await settle();
+  next = 'window:789:0';
+  t.mock.timers.tick(1500);
+  await settle();
+  const moved = f.commands.filter(command => command.action === 'source-add').at(-1);
+  assert.equal(moved.shareId, old.shareId);
+  assert.equal(moved.desktopSourceId, next);
+  assert.equal(f.events.some(([type]) => type === 'local.screen_ended_externally'), false);
+
+  const current = f.captures.get(old.shareId).source;
+  next = null;
+  f.emit({ type: 'state', publisherSessionId: 'self', shareId: old.shareId, sourceInstanceId: current.instanceId, state: 'closed' });
+  await settle();
+  for (let elapsed = 0; elapsed < 6000; elapsed += 1500) {
+    t.mock.timers.tick(1500);
+    await settle();
+  }
+  assert.deepEqual(f.events.filter(([type]) => type === 'native_screen.source_failed' || type === 'local.screen_ended_externally'),
+    [['native_screen.source_failed', { reason: 'source-unavailable', shareId: old.shareId }],
+      ['local.screen_ended_externally', old.shareId]]);
+});
+
 test('withdrawing audio replaces the same share in place, silent, and keeps it on air', async t => {
   const f = fixture(t), old = await f.local();
   assert.equal(old.audio, true);
@@ -1002,6 +1122,24 @@ test('withdrawing audio replaces the same share in place, silent, and keeps it o
   assert.equal(f.commands.filter(command => command.action === 'source-add').length, 2, 'A silent share has nothing to give up');
   await f.controller.applyQuality(profile());
   assert.equal(f.commands.filter(command => command.action === 'source-add').at(-1).audio, false, 'Later quality changes keep it silent');
+});
+
+test('granting audio replaces a silent share in place, audible, and keeps it on air', async t => {
+  const f = fixture(t), old = await f.local();
+  await f.controller.withdrawAudio(old.shareId);
+  const silent = f.captures.get(old.shareId).source;
+  await f.controller.grantAudio(old.shareId);
+  const replacement = f.commands.filter(command => command.action === 'source-add').at(-1);
+  assert.equal(replacement.shareId, old.shareId);
+  assert.equal(replacement.replacesSourceInstanceId, silent.instanceId);
+  assert.equal(replacement.audio, true);
+  assert.deepEqual(replacement.video, silent.video, 'Only the audio changes');
+  assert.equal(f.captures.get(old.shareId).source.audio, true);
+  assert.equal(f.commands.some(command => command.action === 'source-remove'), false, 'The share never leaves the call');
+  await f.controller.grantAudio(old.shareId);
+  assert.equal(f.commands.filter(command => command.action === 'source-add').length, 3, 'An audible share has nothing to take');
+  await f.controller.applyQuality(profile());
+  assert.equal(f.commands.filter(command => command.action === 'source-add').at(-1).audio, true, 'Later quality changes keep its sound');
 });
 
 test('roster sync and late old Closed cannot restore or terminate a profile replacement', async t => {
@@ -1269,6 +1407,30 @@ test('Main requests are replied to outside source queues and use the captured ca
   assert.equal(f.requests.length, 1);
   assert.equal(f.requests[0].owner, 'call-client');
   assert.deepEqual(f.replies[0].value, { acknowledged: true });
+});
+
+test('a media release the server already performed when the call left voice is acknowledged, other refusals are not', async t => {
+  // 42.13.11-beta: switching to a voice room on another server sent VOICE_LEAVE first; the server released the
+  // share's SFU media and refused its late SFU_CLOSE_WEBRTC_TRANSPORT as "not yours" (PERMISSION_DENIED).
+  const f = fixture(t);
+  const denied = () => Object.assign(new Error('protocolError.permissionDenied'), { code: shared.ProtocolErrorCode.PERMISSION_DENIED });
+  f.context.client.relayRequest = async () => { throw denied(); };
+  const replies = [];
+  f.hook(async command => {
+    if (command.action !== 'source-add') return;
+    const transport = { channelId: 'room', transportId: 'transport-1', purpose: 'screen' };
+    replies.push(await f.request(command, 'rpc', { method: shared.MessageType.SFU_CLOSE_WEBRTC_TRANSPORT, payload: transport }));
+    replies.push(await f.request(command, 'rpc', { method: shared.MessageType.SFU_PRODUCER_CLOSED,
+      payload: { channelId: 'room', producerId: 'producer-1' } }));
+    replies.push(await f.request(command, 'rpc', { method: shared.MessageType.SFU_PRODUCER_SET_PAUSED,
+      payload: { channelId: 'room', producerId: 'producer-1', paused: true, purpose: 'screen' } }));
+    replies.push(await f.request(command));
+  });
+  await f.local();
+  assert.deepEqual(replies.map(reply => reply.ok), [true, true, false, false]);
+  assert.deepEqual(replies[0].value, { channelId: 'room', transportId: 'transport-1', purpose: 'screen' });
+  assert.deepEqual(replies[1].value, { channelId: 'room', producerId: 'producer-1' });
+  assert.equal(replies[2].error, 'protocolError.permissionDenied');
 });
 
 test('presentation-stop acknowledgements carry explicit null rather than undefined JSON', async t => {

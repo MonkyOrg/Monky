@@ -37,7 +37,11 @@ AV1 uses Main, 8-bit 4:2:0, limited-range BT.709 and L1T1. AV1 profile widths
 are aligned to eight pixels before probing and announcement (480p uses 848×480),
 avoiding visible AMF padding; H.264 retains its existing profiles. Receivers
 without the required codec/level receive an explicit error directing them to
-H.264; Automatic does not promise per-viewer transcoding. Actual keyframe
+H.264; Automatic does not promise per-viewer transcoding. An AV1 receiver may
+answer with a `level-idx` below the offer's 23 (Chromium and the phone answer the
+level their decoder accepts); it is served whenever that level covers the actual
+sequence. Because WebRTC picks a send codec only when the `level-idx` matches,
+the external encoder lists one AV1 implementation per level. Actual keyframe
 sequence headers are authoritative because pre-frame AMF extradata may be stale.
 
 ## Native RTC process isolation
@@ -241,7 +245,10 @@ from the serialized byte copy. Audio probes/calibration run in the child using
 the original RTC clock; QPC/renderer timestamps and uncertainty limits are not
 modified. Synchronous capabilities describe the verified build and are checked
 against the real child DLL before `ready`. Synchronous snapshots are cached;
-diagnostics request a fresh native observation.
+diagnostics request a fresh native observation. A call issued before the owned
+process has spawned (such as diagnostics read right after a Watch reconnects)
+waits, in order, until `initialize` has been sent: the host treats any call ahead
+of `initialize` as a contract violation and exits with code 74.
 
 Ordinary calls have 128 credits/32 MiB. Retirement has a separate reserve of
 64 credits/64 KiB for `releaseFrame`, `close`, `resource.close` and
@@ -264,6 +271,10 @@ does not authorize presenting stale media. Timestamps, sequence, feedback ACKs
 and closure proofs are unchanged; retirement deadlines have not increased.
 `maxBackpressureMs` reports the observed wait, not a latency ceiling. The native
 build requires the device-free pipe regression with parent reads delayed 1200 ms.
+After STOP the bridge discards the remaining AUs instead of offering them to the
+sender: an AU still awaiting (or failing) its native admission would otherwise
+keep the pipe paused, and the host process only closes once that pipe reaches
+EOF. `live.discardedAfterStop` counts them.
 
 An RTC dispatch still outstanding after 500 ms, such as when the system network
 stack is blocked by a firewall rebuilding its filters, fences the stale queued
@@ -334,7 +345,12 @@ another program writes to the registry froze every screen. Each capture tick
 checks only the GDI name and bounds, which come from cached metadata. Thumbnails
 follow the same rule with the same code (`src/win/monitorIdentity.h`): they read
 the interface once, when they start. The main
-process follows Electron's screen events for the same read. Minimizing or hiding a window/game is treated as a pause,
+process follows Electron's screen events for the same read. A display output can
+list more than one monitor: one connected but disabled in the Windows display
+settings is listed too, sometimes first and under every output. Every reader (Main,
+capture, thumbnails and the OBS module) takes the output's first active monitor with
+the same code (`src/win/activeMonitor.h`); reading only the first one gave every
+screen the disabled monitor's interface, and none could be shared. Minimizing or hiding a window/game is treated as a pause,
 not an identity loss: a minimized window can also be selected, and its preview
 stays paused until it is restored. The title is not
 part of the identity either: browsers, editors and players rename their window
@@ -710,6 +726,43 @@ do not authorize a method switch. If Normal also fails, the error is explicit.
 For these games, Normal may require windowed/borderless mode; compatibility
 is not guaranteed. The picker's searchable guide summarizes OBS-documented
 limitations, not a complete list of games certified for Monky.
+
+A capture failure (including the one that starts this fallback) carries its
+reason into the persistent log as `nativeDiagnostics`, read from the host's
+retained stderr when the failure is logged
+(`runtime/captureFailureEvidence.cjs`). A `capture-failure` entry has the
+`code`, a fixed `reason` (a known host/runtime text or OBS log template, else
+`unrecognized`), the `obsModule` tag of the OBS line, the last `stage`,
+`boundary`, `phase` and `elapsedMs` the host traced before failing, the first
+traced failure (`failureCode`, `failureStage`, `failureReason`,
+`failureElapsedMs`) and, for an unrequested exit, `exitCode`/`exitSignal`.
+Up to twelve recent distinct OBS events (Game Capture injection and hook
+steps, relayed graphics-hook failures, D3D11 shared textures, WGC calls,
+NVENC calls) become `capture-obs-event` entries with a `count` and, when
+present, `win32`, `status`, `hresult` and `operation`. Main rebuilds every
+field from the same allowlists and ranges before writing it; message text,
+source and window names, executables and paths are never logged. A reason is
+only as precise as the OBS line behind it: a hook that fails silently leaves
+only the stage and the deadline. The Game Capture failure that starts the
+fallback is logged only once its host retired, because its last OBS lines
+reach stderr after the error envelope.
+
+The host also writes two diagnostic lines of its own to stderr
+(`runtime/captureDiagnostics.cjs`). Once its D3D11 device exists,
+`screen-capture-gpu-scheduling` reports the requested GPU priority
+(`--gpu-priority=normal|high|realtime`; without it, the one libobs-d3d11 asks
+for on its own: REALTIME, or HIGH under hardware-accelerated GPU scheduling),
+the class and thread priority read back, and the HAGS state. While capturing,
+every two seconds, `screen-capture-health` carries the canvas counters
+(`obsTotalFrames`, `obsLaggedFrames`, frames rendered late), the encoder's
+(`encoderTotalFrames`, `encoderSkippedFrames`) and the output's. Health lines
+are not kept in the retained stderr, so they never push out the OBS lines that
+serve as evidence. Main joins these counters with the sender's (congestion
+control allocation, frames dropped while waiting for an IDR, recovery requests)
+and logs `publish-quality degraded`, `recovered` and a summary every ten
+minutes, like the voice quality monitor. An x264 `VBV underflow` warning,
+routine rate control on heavy scenes, is not treated as a failure even in
+strict warning mode.
 
 ## Building from a checkout
 

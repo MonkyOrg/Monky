@@ -1,9 +1,13 @@
-import { LIMITS, MessageType, Permission, eventSaveSchema, eventTimeInZone, type EventSave, type ServerEventPublic } from '@monky/shared';
+import { LIMITS, Permission, eventSaveSchema, type EventSave, type ServerEventPublic } from '@monky/shared';
 import type { CommunityFeed } from '../core/CommunityFeed';
 import { getLanguage, t } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { resolveAvatarUrl } from '../utils/avatar';
-import { dateFieldValue, formatCalendarValue, todayCalendarValue } from '../utils/calendarDate';
+import {
+  eventInputTime, eventSchedule, eventScheduleProblemText, formatCalendarValue, saveCommunityEvent, todayCalendarValue,
+  type EventScheduleProblem,
+} from '@monky/client-core';
+import { dateFieldValue } from '../utils/calendarDate';
 import { reportError } from '../utils/feedback';
 import { cancelModalStep } from '../utils/modalSteps';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
@@ -14,18 +18,10 @@ import {
   bindImageDropzone, editCarouselList, imageCarouselNavigationButton, moveImageCarousel, renderImageCarouselEditor,
   renderImageDropzone,
 } from './ImageCarousel';
-import { renderServerEventCard } from './ServerEventCard';
+import { bindServerEventLocationLinks, renderServerEventCard } from './ServerEventCard';
 import { ResourceAudiencePicker } from './ResourceAudiencePicker';
 import { mountWizard } from './community/wizardShell';
-import { canCreateEvent, canManageEvent, isActivityChannel } from './community/communityAccess';
-
-function inputTime(timestamp: number, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-  }).formatToParts(timestamp);
-  const part = (type: string) => parts.find((entry) => entry.type === type)!.value;
-  return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`;
-}
+import { canCreateEvent, canManageEvent, isActivityChannel } from '@monky/client-core';
 
 export function openServerEventWizard(feed: CommunityFeed, existing?: ServerEventPublic): CommunityModal | undefined {
   const canManageExisting = () => !!existing && canManageEvent(feed.server, existing);
@@ -57,8 +53,8 @@ export function openServerEventWizard(feed: CommunityFeed, existing?: ServerEven
     startsAt: Date.now() + 3_600_000, endsAt: Date.now() + 7_200_000, repeat: 'none',
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
-  let starts = inputTime(draft.startsAt, draft.timeZone);
-  let ends = inputTime(draft.endsAt ?? draft.startsAt + 3_600_000, draft.timeZone);
+  let starts = eventInputTime(draft.startsAt, draft.timeZone);
+  let ends = eventInputTime(draft.endsAt ?? draft.startsAt + 3_600_000, draft.timeZone);
   let endDate = ends.split('T')[0] || todayCalendarValue();
   let endTime = ends.split('T')[1] ?? '';
   let scheduleExpanded = false;
@@ -82,9 +78,9 @@ export function openServerEventWizard(feed: CommunityFeed, existing?: ServerEven
     <h2 tabindex="-1">${t('community.locationTitle')}</h2><p class="event-wizard-hint">${t('community.locationHint')}</p>
     <div class="community-location-cards">${(['channel', 'external'] as const).map(kind => `
       <button class="event-location-option" type="button" data-location="${kind}" aria-pressed="${locationChosen && (kind === 'channel' ? draft.location.kind !== 'external' : draft.location.kind === 'external')}">
-        <span class="material-symbols-outlined md-22">${kind === 'channel' ? 'forum' : 'location_on'}</span>
+        <span class="material-symbols-outlined md-22" aria-hidden="true">${kind === 'channel' ? 'forum' : 'location_on'}</span>
         <span><strong>${t(`community.${kind}`)}</strong><small>${t(kind === 'channel' ? 'community.channelHint' : 'community.externalHint')}</small></span>
-        <span class="material-symbols-outlined md-18 event-location-selected">check_circle</span>
+        <span class="material-symbols-outlined md-18 event-location-selected" aria-hidden="true">check_circle</span>
       </button>`).join('')}</div>
     ${!locationChosen ? '' : draft.location.kind !== 'external' ? `<div class="event-channel-types" role="group" aria-label="${escapeHtml(t('community.channelType'))}">
       ${(['voice', 'text'] as const).map(kind => `<button type="button" class="event-channel-type" data-channel-type="${kind}" aria-pressed="${draft.location.kind === kind}">
@@ -215,42 +211,19 @@ export function openServerEventWizard(feed: CommunityFeed, existing?: ServerEven
     return true;
   };
   const validateDetails = (): boolean => {
-    if (!draft.title.trim()) {
-      showInvalid(t('community.titleRequired'), ['[data-input=title]']);
+    const schedule = eventSchedule({ title: draft.title, timeZone: draft.timeZone, starts, endDate, endTime, isNew: !existing });
+    if (!schedule.ok) {
+      const fields: Record<EventScheduleProblem, string[]> = {
+        titleRequired: ['[data-input=title]'],
+        timeZoneInvalid: ['[data-input=zone]'],
+        futureRequired: ['[data-input=start-date]', '[data-input=start-time]'],
+        endRequired: ['[data-input=end-date]', '[data-input=end-time]'],
+        endAfterStart: ['[data-input=end-date]', '[data-input=end-time]'],
+      };
+      showInvalid(eventScheduleProblemText(schedule.problem), fields[schedule.problem]);
       return false;
     }
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: draft.timeZone }).format();
-    } catch {
-      showInvalid(t('community.timeZoneInvalid'), ['[data-input=zone]']);
-      return false;
-    }
-    let startsAt: number;
-    try {
-      startsAt = eventTimeInZone(starts, draft.timeZone);
-    } catch {
-      showInvalid(t('community.futureRequired'), ['[data-input=start-date]', '[data-input=start-time]']);
-      return false;
-    }
-    if (!existing && startsAt <= Date.now()) {
-      showInvalid(t('community.futureRequired'), ['[data-input=start-date]', '[data-input=start-time]']);
-      return false;
-    }
-    if (!endDate || !endTime) {
-      showInvalid(t('community.endRequired'), ['[data-input=end-date]', '[data-input=end-time]']);
-      return false;
-    }
-    let endsAt: number;
-    try {
-      endsAt = eventTimeInZone(`${endDate}T${endTime}`, draft.timeZone);
-    } catch {
-      showInvalid(t('community.endRequired'), ['[data-input=end-date]', '[data-input=end-time]']);
-      return false;
-    }
-    if (endsAt <= startsAt) {
-      showInvalid(t('community.endAfterStart'), ['[data-input=end-date]', '[data-input=end-time]']);
-      return false;
-    }
+    const { startsAt, endsAt } = schedule;
     if (!audience.isValid()) {
       showInvalid(t('audience.empty'), ['[data-audience-toggle]']);
       return false;
@@ -268,17 +241,10 @@ export function openServerEventWizard(feed: CommunityFeed, existing?: ServerEven
     if (saving) return;
     void modal.run(async () => {
       const payload = { ...draft, audience: audience.value(), imageSources: imageSources() };
-      // The cover images travel inside this one message. Past the transport limit the
-      // server would drop the connection, and the draft would close with it.
-      const envelope = JSON.stringify({ type: MessageType.EVENT_SAVE, requestId: crypto.randomUUID(), payload });
-      if (new TextEncoder().encode(envelope).byteLength > LIMITS.WS_MAX_PAYLOAD_BYTES) {
-        reportError(t('community.eventImagesTooLarge'));
-        return;
-      }
       saving = true;
       wizard.sync();
       try {
-        await feed.client.sendRequest(MessageType.EVENT_SAVE, payload);
+        await saveCommunityEvent(feed.client, payload);
         modal.close();
       } finally {
         saving = false;
@@ -320,6 +286,7 @@ export function openServerEventWizard(feed: CommunityFeed, existing?: ServerEven
     }
     wizard.sync();
   }, { signal: modal.signal });
+  bindServerEventLocationLinks(viewport, modal.signal);
   viewport.addEventListener('click', (event) => {
     if (event.target instanceof Element && event.target.closest('[data-resource-audience]')) return;
     const summary = event.target instanceof Element ? event.target.closest('.event-schedule-options > summary') : null;

@@ -230,9 +230,9 @@ async function runAutomaticScreenPipSmoke() {
       check(!selected() && miniTile?.classList.contains('stage-mini-card')
         && placeholder().classList.contains('stage-pip-placeholder--mini')
         && miniTile.querySelector('.stage-pip-return-btn')?.getAttribute('aria-label') === language.t('stage.pictureInPictureBringBackLabel')
-        && !miniTile.querySelector('.stage-pip-btn, .stage-fullscreen-btn, .stage-loading-overlay')
-        && miniTile.querySelector('.stage-stopwatch-btn') && stage.focusedTileKeys.join() === keys[0],
-      'Manual PiP takes the broadcast off the stage and out of focus, leaving a localized bring-back placeholder');
+        && !miniTile.querySelector('.stage-pip-btn, .stage-fullscreen-btn, .stage-loading-overlay, .stage-card-controls')
+        && stage.focusedTileKeys.join() === keys[0],
+      'Manual PiP takes the broadcast off the stage and out of focus, leaving only a localized bring-back placeholder in the strip');
       check(manualVideo.closest('.screen-pip-host') && !manualVideo.paused && manualVideo.srcObject === streams[1],
         'The stage video keeps playing hidden while the manual PiP shows it');
       placeholder().click();

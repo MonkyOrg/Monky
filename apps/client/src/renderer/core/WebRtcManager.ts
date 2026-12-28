@@ -3,6 +3,7 @@ import {
   MessageType,
   nativeScreenFailureReason,
   QUALITY_PRESETS,
+  DEFAULT_QUALITY_PRESET,
   QualityPresetType,
   QualityProfile,
   screenViewersResultSchema,
@@ -27,10 +28,12 @@ import { voiceStore } from '../stores/voiceStore';
 import { videoService } from './VideoService';
 import { RemoteMediaRouter } from './webrtc/RemoteMediaRouter';
 import { RemoteMediaSink } from './webrtc/RemoteMediaSink';
-import { RemoteVadMonitor } from './webrtc/RemoteVadMonitor';
-import { P2pMeshTransport } from './webrtc/p2p/P2pMeshTransport';
-import { SfuCallSession } from './webrtc/sfu/SfuCallSession';
-import type { VoiceTransport } from './webrtc/VoiceTransport';
+import {
+  P2pMeshTransport, RemoteVadMonitor, SfuCallSession, VoiceQualityMonitor, VoiceReceptionMonitor,
+  isOwnOtherDevice, isPeerInCall, type VoiceTransport,
+} from '@monky/client-core';
+import { rendererVoiceEnv } from './webrtc/voiceEnv';
+import { cameraEffectsStore } from '../stores/cameraEffectsStore';
 import { t } from '../i18n';
 import { ScreenShareUserError } from '../utils/screenShareFailure';
 import {
@@ -38,6 +41,7 @@ import {
   type ScreenVideoDiagnostics, type NativeScreenSourceWarning,
 } from './webrtc/NativeScreenController';
 import { overlayBridgeService } from './OverlayBridgeService';
+import { BrowserMiniappMedia } from './webrtc/BrowserMiniappMedia';
 import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutputRouting';
 
 /**
@@ -60,6 +64,7 @@ export class WebRtcManager {
   private vadMonitor: RemoteVadMonitor;
   private remoteMedia: RemoteMediaSink;
   private nativeScreens: NativeScreenController;
+  readonly browserMiniappMedia: BrowserMiniappMedia;
 
   /** Timer of the call-wide link measurement, running while the call has links. */
   private callStatsTimer: ReturnType<typeof setInterval> | null = null;
@@ -68,6 +73,15 @@ export class WebRtcManager {
   private callStatsSampling = false;
   /** Last measured ping of the call, shared by every view that shows it. */
   private callPing: number | null = null;
+  /** Logs when the call's audio breaks up, from the same measurement as the ping. */
+  private readonly voiceQuality = new VoiceQualityMonitor({
+    warn: (message, data) => clientLog.warn('AUDIO', message, data),
+    info: (message, data) => clientLog.info('AUDIO', message, data),
+  }, () => this.voiceQualityContext());
+  private readonly voiceReception = new VoiceReceptionMonitor(
+    data => clientLog.info('AUDIO', 'Voice reception diagnostic', data),
+    () => ({ channelId: voiceStore.currentVoiceChannelId, transport: this.activeTransport }),
+  );
   private localAudioTrack: MediaStreamTrack | null = null;
   private localCameraTrack: MediaStreamTrack | null = null;
   private cameraTrackRevision = 0;
@@ -100,6 +114,7 @@ export class WebRtcManager {
       () => this.voiceParticipants, this.mediaRouter, this.vadMonitor,
       peerSessionId => this.isOwnOtherDevice(peerSessionId),
       deviceId => this.nativeScreens.setOutputDeviceId(deviceId),
+      peerSessionId => voiceStore.isWatchingCamera(peerSessionId),
     );
     this.p2p = new P2pMeshTransport({
       client: () => this.signalClient,
@@ -114,6 +129,7 @@ export class WebRtcManager {
       linkConnected: () => this.startCallStats(),
       reconnect: (peerSessionId, initiator) => this.connectToPeer(peerSessionId, initiator),
       removePeer: peerSessionId => this.removePeer(peerSessionId),
+      env: rendererVoiceEnv,
     });
     this.sfu = new SfuCallSession({
       client: () => this.signalClient,
@@ -129,10 +145,19 @@ export class WebRtcManager {
       cameraFailed: (track, error) => this.dropFailedCamera(track, error),
       applyQuality: () => this.applyBitrateConstraints(),
       mediaFlowing: () => this.startCallStats(),
+      voice: {
+        channelId: () => voiceStore.currentVoiceChannelId,
+        permissionMuted: () => voiceStore.permissionMuted,
+        isReconnecting: () => voiceStore.isReconnecting,
+        setReconnecting: reconnecting => voiceStore.setReconnecting(reconnecting),
+        setConnectionHealth: health => voiceStore.setConnectionHealth(health),
+      },
+      env: rendererVoiceEnv,
     });
     this.nativeScreens = new NativeScreenController(
       () => this.nativeScreenContext(), stream => overlayBridgeService.retireScreenStream(stream), this.mediaRouter,
     );
+    this.browserMiniappMedia = new BrowserMiniappMedia(() => this.nativeScreenContext());
     this.setupSignalListeners();
   }
 
@@ -182,11 +207,12 @@ export class WebRtcManager {
   }
 
   public getLocalScreenState(): VoiceStateUpdatePayload {
-    const screenShareIds = [...voiceStore.screenShareIds];
+    const browsers = this.browserMiniappMedia.localSources();
+    const screenShareIds = [...voiceStore.screenShareIds, ...browsers.map(source => source.shareId)];
     const nativeScreenShares = videoService.getNativeScreenCaptures()
       .map(capture => voiceStore.permissionMuted ? { ...capture.source, audio: false } : capture.source)
-      .filter(source => screenShareIds.includes(source.shareId));
-    return { screenShareIds, nativeScreenShares, isScreenSharing: voiceStore.isScreenSharing,
+      .filter(source => screenShareIds.includes(source.shareId)).concat(browsers);
+    return { screenShareIds, nativeScreenShares, isScreenSharing: screenShareIds.length > 0,
       isSharingScreenAudio: !voiceStore.permissionMuted && nativeScreenShares.some(source => source.audio) };
   }
 
@@ -292,10 +318,23 @@ export class WebRtcManager {
     }
   }
 
+  /** Moves a local share to the window `successor` names once its own hides or closes (#812). */
+  public followScreenSource(
+    shareId: string, successor: (desktopSourceId: string) => Promise<string | null>, captureKind: NativeScreenCaptureKind,
+  ): void {
+    this.nativeScreens.followSource(shareId, successor, captureKind);
+  }
+
   /** Keeps a local share on air without its audio, e.g. when a whole screen takes the sound over (#253). */
   public async withdrawScreenAudio(shareId: string): Promise<void> {
     await this.nativeScreens.withdrawAudio(shareId);
     voiceStore.removeScreenAudioShare(shareId);
+  }
+
+  /** Gives a local share on air the sound of a screen that stopped, without taking it off the air. */
+  public async grantScreenAudio(shareId: string): Promise<void> {
+    await this.nativeScreens.grantAudio(shareId);
+    if (videoService.getNativeScreenCapture(shareId)?.source.audio) voiceStore.addScreenAudioShare(shareId);
   }
 
   // Resolves with the active native shares now using the profile, or null after a reported failure.
@@ -352,6 +391,7 @@ export class WebRtcManager {
       this.updateScreenAudio();
       void this.nativeScreens.sync().catch(error => this.nativeScreens.report(error));
     });
+    appEvents.on('voice.camera_watch_changed', ({ sessionId }) => this.remoteMedia.syncCameraWatching(sessionId));
     appEvents.on('voice.screen_quality_changed', () => {
       void this.nativeScreens.sync().catch(error => this.nativeScreens.report(error));
     });
@@ -495,6 +535,12 @@ export class WebRtcManager {
     voiceStore.setScreenWatching(peerSessionId, shareId, watching);
   }
 
+  public setRemoteCameraWatching(peerSessionId: string, watching: boolean): void {
+    if (!this.isPeerInOurCall(peerSessionId) || peerSessionId === this.currentSessionId
+      || !this.voiceParticipants.get(peerSessionId)?.voiceState?.isCameraOn) return;
+    voiceStore.setCameraWatching(peerSessionId, watching);
+  }
+
   /** Source discovery is voice metadata, independent of whether RTP is flowing. */
   public reconcileScreenSources(): void {
     const channelId = voiceStore.currentVoiceChannelId;
@@ -530,6 +576,8 @@ export class WebRtcManager {
     this.callStatsTimer = null;
     this.callStatsEpoch++;
     this.callStatsSampling = false;
+    this.voiceQuality.reset();
+    this.voiceReception.reset();
     if (this.callPing !== null) this.publishCallPing(null);
   }
 
@@ -544,11 +592,40 @@ export class WebRtcManager {
     this.callStatsSampling = true;
     try {
       const sfu = (this.activeTransport ?? (this.isSfuMode() ? 'sfu' : 'p2p')) === 'sfu';
-      const ping = await (sfu ? this.sfu : this.p2p).samplePing();
-      if (epoch === this.callStatsEpoch) this.publishCallPing(ping);
+      const sample = await (sfu ? this.sfu : this.p2p).sampleStats();
+      if (epoch !== this.callStatsEpoch) return;
+      this.publishCallPing(sample.ping);
+      this.voiceQuality.sample(sample);
+      if (clientLog.isEnabled()) {
+        const channelId = voiceStore.currentVoiceChannelId;
+        const peers = channelId ? this.voiceParticipants.getInVoiceChannel(channelId) : [];
+        this.voiceReception.sample(sample, peers.flatMap(peer => {
+          const sessionId = peer.voiceState?.sessionId;
+          return sessionId && sessionId !== this.currentSessionId && !this.isOwnOtherDevice(sessionId)
+            ? [this.mediaRouter.voicePlaybackSnapshot(sessionId)] : [];
+        }));
+      } else {
+        this.voiceReception.reset();
+      }
     } finally {
       if (epoch === this.callStatsEpoch) this.callStatsSampling = false;
     }
+  }
+
+  /** What else the call is doing, logged with its voice quality to tell the causes apart. */
+  private voiceQualityContext(): Record<string, unknown> {
+    const channelId = voiceStore.currentVoiceChannelId;
+    const screens = this.getLocalScreenState();
+    return {
+      transport: this.activeTransport ?? (this.isSfuMode() ? 'sfu' : 'p2p'),
+      participants: channelId ? this.voiceParticipants.getInVoiceChannel(channelId).length : 0,
+      noiseSuppression: settingsStore.noiseSuppressionMode,
+      camera: videoService.getCameraState().publishing ? cameraEffectsStore.snapshot.settings.mode : 'off',
+      screens: screens.screenShareIds?.length ?? 0,
+      nativeScreens: (screens.nativeScreenShares ?? []).map(source =>
+        `${source.codec ?? 'h264'} ${source.video.height}p${source.video.fps}${source.audio ? '+audio' : ''}`),
+      visibility: typeof document === 'undefined' ? null : document.visibilityState,
+    };
   }
 
   private publishCallPing(ping: number | null): void {
@@ -556,32 +633,14 @@ export class WebRtcManager {
     emitOutsideRouting(() => appEvents.emit('voice.ping_updated', ping));
   }
 
-  /**
-   * Whether this peer is in the very call we are in right now (#466).
-   *
-   * The server relays RTC signals by session id alone, without checking voice
-   * channels, so this is the only place that can tell an offer belonging to our
-   * call apart from one left over from a call that has already moved on.
-   * Requiring a known voice state on our own channel is safe because the join
-   * broadcast always reaches us before any signal from that peer: both travel
-   * the same socket, and the server queues the broadcast while handling the
-   * join, before the peer could even send its first offer.
-   */
+  /** Whether this peer is in the very call we are in right now (#466). */
   private isPeerInOurCall(peerSessionId: string): boolean {
-    const channelId = voiceStore.currentVoiceChannelId;
-    if (!channelId) return false;
-    return this.voiceParticipants.get(peerSessionId)?.voiceState?.channelId === channelId;
+    return isPeerInCall(this.voiceParticipants, voiceStore.currentVoiceChannelId, peerSessionId);
   }
 
-  /**
-   * Another device of our own in the same call. We still link up with it so its
-   * camera works — only the microphone is dropped, since playing it would feed
-   * the speakers of one device into the microphone of the other (#309).
-   */
+  /** Another device of our own in the same call: linked for its camera, its microphone never played (#309). */
   private isOwnOtherDevice(peerSessionId: string): boolean {
-    const myUserId = this.voiceServerStore.currentUser?.id;
-    if (!myUserId || peerSessionId === this.currentSessionId) return false;
-    return this.voiceParticipants.get(peerSessionId)?.user.id === myUserId;
+    return isOwnOtherDevice(this.voiceParticipants, { userId: this.voiceServerStore.currentUser?.id, sessionId: this.currentSessionId }, peerSessionId);
   }
 
   public syncBotVoiceReception(peerSessionId: string): void {
@@ -706,7 +765,7 @@ export class WebRtcManager {
 
   private getQualityProfile(): QualityProfile {
     return { ...(this.currentPreset === 'CUSTOM' ? settingsStore.customProfile
-      : QUALITY_PRESETS[this.currentPreset] || QUALITY_PRESETS.NORMAL) };
+      : QUALITY_PRESETS[this.currentPreset] || QUALITY_PRESETS[DEFAULT_QUALITY_PRESET]) };
   }
 
   private async applyBitrateConstraints(): Promise<void> {
@@ -757,6 +816,7 @@ export class WebRtcManager {
     if (!preserveWatchIntent) voiceStore.retainScreenShares(peerSessionId, []);
     this.p2p.remove(peerSessionId);
     this.remoteMedia.peerGone(peerSessionId);
+    if (!preserveWatchIntent) voiceStore.setCameraWatching(peerSessionId, true);
   }
 
   public suspendForVoiceReconnect(preserveLocalTracks = false): void {
@@ -776,6 +836,7 @@ export class WebRtcManager {
   }
 
   public async prepareForQuit(): Promise<void> {
+    await this.browserMiniappMedia.closeAll();
     await this.nativeScreens.prepareShutdown();
   }
 
@@ -787,6 +848,7 @@ export class WebRtcManager {
   }
 
   private endCallMedia(): void {
+    void this.browserMiniappMedia.closeAll().catch(error => clientLog.error('SCREEN_SHARE', 'Browser media retirement failed', { error: String(error) }));
     void this.nativeScreens.close().catch(error => this.nativeScreens.report(error));
     this.cameraTrackRevision++;
     this.cameraTrackChange = null;

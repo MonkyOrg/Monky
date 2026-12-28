@@ -258,9 +258,9 @@ async function runRegression(config) {
   check(document.querySelector('.chat-copy-toast:not([data-ui-closing])')?.textContent.includes(t('serverMonitor.timeout')), 'timeouts are localized');
   check(localReads === 0 && scheduled.size === 0, 'timeout has no local fallback or retries');
   const switchOpening = modal.openRemote(second);
-  const otherServerLogs = document.querySelector('.modal-backdrop:not([data-ui-closing]) #monitor-title').closest('.modal-backdrop');
+  const otherServerLogs = document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) #monitor-title').closest('.modal-backdrop');
   sessionManager.activate(first.key);
-  check(!document.querySelector('.modal-backdrop:not([data-ui-closing]) [role="dialog"]') && !otherServerLogs.isConnected,
+  check(!document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [role="dialog"]') && !otherServerLogs.isConnected,
     'switching servers removes the other server\'s monitor at once, with no exit animation');
   requests[4].resolve(result('server-b', 3));
   await switchOpening;
@@ -274,7 +274,7 @@ async function runRegression(config) {
   check(logListeners.size === 0 && statusListeners.size === 0, 'local close removes IPC listeners even during loading');
   resolveLocal({ ...baseStats, dataDir: 'local-host' });
   await localOpening;
-  check(!document.querySelector('.modal-backdrop:not([data-ui-closing]) [role="dialog"]') && scheduled.size === 0,
+  check(!document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [role="dialog"]') && scheduled.size === 0,
     'late local response cannot reopen or retain a timer');
   localStatsRead = async () => ({ ...baseStats, dataDir: 'local-host', sfuMediaPort: 40001 });
   opener.focus();
@@ -286,7 +286,7 @@ async function runRegression(config) {
   document.querySelector('#btn-clear-logs').click();
   check(localClears === 0, 'local clear is also display-only');
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-  check(!document.querySelector('.modal-backdrop:not([data-ui-closing]) [role="dialog"]'), 'Escape closes the monitor');
+  check(!document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [role="dialog"]'), 'Escape closes the monitor');
   check(document.activeElement === opener, 'closing restores keyboard focus');
   check(logListeners.size === 0 && statusListeners.size === 0 && scheduled.size === 0, 'all local subscriptions and timers are released');
   check(listenerCount() === initialListeners, 'all monitor event subscriptions are released');

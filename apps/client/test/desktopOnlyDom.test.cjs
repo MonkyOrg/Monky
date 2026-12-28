@@ -50,7 +50,7 @@ if (!process.versions.electron) {
           server.middlewares.use((request, response, next) => {
             if (request.url !== '/__desktop_only__') return next();
             response.setHeader('Content-Type', 'text/html');
-            response.end('<!doctype html><html><head><link rel="stylesheet" href="/styles/theme.css"></head>'
+            response.end('<!doctype html><html><head><link rel="stylesheet" href="/styles/fonts.css"><link rel="stylesheet" href="/styles/theme.css"></head>'
               + '<body><div id="app"></div></body></html>');
           });
         },
@@ -103,7 +103,7 @@ if (!process.versions.electron) {
       browser.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point });
       await frames();
     };
-    const dialogs = 'document.querySelectorAll(".modal-backdrop:not([data-ui-closing]) .desktop-only-dialog").length';
+    const dialogs = 'document.querySelectorAll(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .desktop-only-dialog").length';
     const closeOffer = async () => {
       await key('Escape');
       await waitFor(`${dialogs} === 0`, 'The offer did not close');
@@ -130,10 +130,10 @@ if (!process.versions.electron) {
         // A real click opens one offer naming the feature; the control's own handler never runs.
         await click('#locked');
         await waitFor(`${dialogs} === 1`, 'A click on a locked control opens the offer');
-        await check(`document.querySelector(".modal-backdrop:not([data-ui-closing]) .desktop-only-dialog").textContent.includes(window.qa.t("desktopOnly.feature.overlay"))
-          && !!document.querySelector(".modal-backdrop:not([data-ui-closing]) .desktop-only-dialog [data-action=download]")`, 'The offer names the feature and offers the download');
+        await check(`document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .desktop-only-dialog").textContent.includes(window.qa.t("desktopOnly.feature.overlay"))
+          && !!document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .desktop-only-dialog [data-action=download]")`, 'The offer names the feature and offers the download');
         await check(`(() => {
-          const card = document.querySelector(".modal-backdrop:not([data-ui-closing]) .desktop-only-dialog");
+          const card = document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .desktop-only-dialog");
           const actions = card.querySelectorAll(".desktop-only-dialog__actions button");
           return actions.length === 1 && actions[0].dataset.action === "download"
             && card.querySelectorAll("[data-modal-close]").length === 1 && !!card.querySelector(".modal-header [data-modal-close]");
@@ -144,7 +144,7 @@ if (!process.versions.electron) {
         await check(`${dialogs} === 1`, 'A second activation does not stack another offer');
 
         // Download opens the page of the language, then the offer closes and focus returns.
-        await evaluate('document.querySelector(".modal-backdrop:not([data-ui-closing]) .desktop-only-dialog [data-action=download]").click()');
+        await evaluate('document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .desktop-only-dialog [data-action=download]").click()');
         await waitFor(`${dialogs} === 0`, 'The offer closes after opening the page');
         await check(`JSON.stringify(window.qa.opened) === JSON.stringify([${JSON.stringify(language === 'en'
           ? 'https://monkyorg.github.io/Monky/en/download.html' : 'https://monkyorg.github.io/Monky/download.html')}])`,
@@ -156,20 +156,30 @@ if (!process.versions.electron) {
         await click('#locked-switch');
         await waitFor(`${dialogs} === 1`, 'A click inside a locked block opens the offer');
         await check('document.querySelector("#locked-switch").checked === false && window.qa.changes === 0', 'The locked switch did not toggle');
-        await check('document.querySelector(".modal-backdrop:not([data-ui-closing]) .desktop-only-dialog").textContent.includes(window.qa.t("desktopOnly.feature.gamePresence"))',
+        await check('document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .desktop-only-dialog").textContent.includes(window.qa.t("desktopOnly.feature.gamePresence"))',
           'The block names its own feature');
         await closeOffer();
 
         // A feature this browser lacks for a reason explains that reason, not only where it works.
         await evaluate('import("/utils/desktopOnly.ts").then(({ showDesktopOnly }) => showDesktopOnly("screenShare"))');
         await waitFor(`${dialogs} === 1`, 'The screen-sharing offer opens');
-        await check(`document.querySelector(".modal-backdrop:not([data-ui-closing]) .desktop-only-dialog__message").textContent
+        await check(`document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .desktop-only-dialog__message").textContent
           === window.qa.t("desktopOnly.reason.screenShare")`, 'The screen-sharing offer names why this browser cannot share');
+        await closeOffer();
+        // A phone browser without screen capture points to a computer: another browser on it may not capture either.
+        await evaluate(`Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: undefined, configurable: true });
+          import("/utils/desktopOnly.ts").then(({ showDesktopOnly }) => showDesktopOnly("screenShare"))`);
+        await waitFor(`${dialogs} === 1`, 'The screen-sharing offer opens on a device without screen capture');
+        await check(`document.querySelector(":is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .desktop-only-dialog__message").textContent
+          === window.qa.t("screenShare.deviceUnavailable")`, 'A device that cannot capture its screen says so, instead of sending to another browser');
+        await evaluate('delete navigator.mediaDevices.getDisplayMedia');
         await closeOffer();
 
         // Keyboard: Enter and Space offer the app; Tab moves past. Focus events only reach a focused page, and an
         // unshown window on a CI runner is not one: the shared helper shows and focuses it, and waits until it is.
         await focusTooltipPreview(browser);
+        // Showing the native window can deliver a resize that dismisses tooltips on the next frame.
+        await frames();
         await evaluate('document.querySelector("#before").focus()');
         await key('Tab');
         await check('document.activeElement === window.qa.button', 'Tab reaches the locked control in order');
@@ -297,6 +307,29 @@ if (!process.versions.electron) {
         await evaluate('window.qa.settings.close()');
         await waitFor('!document.querySelector(".settings-modal-card")', 'Settings closed');
 
+        for (const width of [320, 390, 600]) {
+          browser.setContentSize(width, 844);
+          await frames();
+          await evaluate('void window.qa.settings.open()');
+          await waitFor('document.querySelectorAll(".settings-sidebar .settings-tab-btn > .desktop-only-badge").length >= 2',
+            'The settings index has its desktop-only category badges');
+          await evaluate('document.fonts.ready');
+          await evaluate(`Promise.allSettled(document.getAnimations().filter(animation =>
+            animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished))`);
+          const badgeEnds = await evaluate(`(() => {
+            const badges = [...document.querySelectorAll(".settings-sidebar .settings-tab-btn > .desktop-only-badge")];
+            return badges.map(badge => badge.parentElement.getBoundingClientRect().right - badge.getBoundingClientRect().right);
+          })()`);
+          if (!badgeEnds.every(end => end >= 32 && end <= 56) || Math.max(...badgeEnds) - Math.min(...badgeEnds) > 1) {
+            throw new Error(`At ${width}px, settings badges must align beside their chevrons: ${JSON.stringify(badgeEnds)}`);
+          }
+          checks++;
+          await evaluate('window.qa.settings.close()');
+          await waitFor('!document.querySelector(".settings-modal-card")', 'Compact settings closed');
+        }
+        browser.setContentSize(1000, 800);
+        await frames();
+
         // Add Server: the dialog explains its locked options once, at the top; they stay quiet.
         await evaluate('import("/views/addServer/AddServerModal.ts").then(({ addServerModal }) => { window.qa.addServer = addServerModal; addServerModal.open(); })');
         await waitFor(`${summary('#add-server-modal')}?.textContent.includes(window.qa.t("desktopOnly.someOptionsDialog"))`,
@@ -388,7 +421,7 @@ async function setup(language) {
   const { UserControlBar } = await import('/views/main/UserControlBar.ts');
   const footer = document.createElement('div');
   footer.id = 'qa-footer';
-  footer.innerHTML = new UserControlBar({ root: footer, toggleCamera: async () => {} })
+  footer.innerHTML = new UserControlBar({ root: footer, toggleCamera: async () => {}, openVoiceStage() {} })
     .markup({ nickname: 'QA', avatarUrl: null }).toString();
   qa.footerIcons = ['#media-btn-screen', '#media-btn-soundboard'].map((selector) => {
     const button = footer.querySelector(selector);
@@ -416,6 +449,7 @@ async function setup(language) {
     document.addEventListener(type, (event) => note(type, event.target?.id || event.target?.className || '', event.key || ''), true);
   }
   window.addEventListener('blur', () => note('window-blur'));
+  window.addEventListener('resize', () => note('window-resize'));
   document.addEventListener('visibilitychange', () => note('visibility', document.visibilityState));
   const tip = document.querySelector('.monky-tooltip');
   new MutationObserver(() => note('tooltip', tip.hidden ? 'hidden' : 'shown', tip.textContent))
