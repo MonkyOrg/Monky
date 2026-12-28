@@ -1,4 +1,5 @@
-import { createServerInviteLink, MessageType, PUBLIC_IP_INTERFACE_NAME, ServerInviteInfoPayload, ServerNetworkInterface } from '@monky/shared';
+import { createServerInviteLink, MessageType, ServerInviteInfoPayload, ServerNetworkInterface } from '@monky/shared';
+import { describeServerInterface, inviteTipKey, parseInviteInfo } from '@monky/client-core';
 import { v4 as uuidv4 } from 'uuid';
 import { getActiveNetworkClient, networkClient, type NetworkClient } from '../core/NetworkClient';
 import { serverStore } from '../stores/serverStore';
@@ -15,58 +16,6 @@ import { parseServerUrl } from '../utils/serverAddress';
 
 /** The select value of the TLS address of this connection. */
 const TLS_OPTION = '__tls__';
-
-function isNetworkInterface(value: unknown): value is ServerNetworkInterface {
-  return !!value && typeof value === 'object'
-    && 'name' in value && typeof value.name === 'string'
-    && 'address' in value && typeof value.address === 'string'
-    && 'description' in value && typeof value.description === 'string'
-    && 'family' in value && (value.family === 'IPv4' || value.family === 'IPv6')
-    && 'type' in value && (value.type === 'public' || value.type === 'lan' || value.type === 'vpn' || value.type === 'loopback')
-    && (!('secure' in value) || value.secure === undefined || value.secure === true);
-}
-
-function parseInviteInfo(value: unknown): ServerInviteInfoPayload {
-  if (!value || typeof value !== 'object'
-    || !('port' in value) || typeof value.port !== 'number' || !Number.isInteger(value.port) || value.port < 1 || value.port > 65535
-    || !('serverName' in value) || typeof value.serverName !== 'string'
-    || !('networkInterfaces' in value) || !Array.isArray(value.networkInterfaces)
-    || !value.networkInterfaces.every(isNetworkInterface)) throw new Error('Invalid server invite information');
-  return { port: value.port, serverName: value.serverName, networkInterfaces: value.networkInterfaces };
-}
-
-/**
- * The server's `description` is always Portuguese, so the label is rebuilt in
- * the app language from the same name/address hints the server classifies by.
- */
-function describeServerInterface(iface: ServerNetworkInterface): string {
-  const name = iface.name;
-  const lowerName = name.toLowerCase();
-  // Adapter names like "Wi-Fi" or "Radmin VPN" only repeat the label; numbered or custom names still help tell adapters apart.
-  const named = (label: string): string => {
-    const key = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
-    const nameKey = key(name);
-    if (!nameKey || key(label).includes(nameKey) || /^(wifi|ethernet|wlan|wireless)$/.test(nameKey)) return label;
-    return t('invite.ifaceNamed', { label, name });
-  };
-  switch (iface.type) {
-    case 'loopback':
-      return t('invite.ifaceLoopback');
-    case 'public':
-      return name === PUBLIC_IP_INTERFACE_NAME ? t('invite.ifacePublic') : named(t('invite.ifaceExternal'));
-    case 'vpn': {
-      if (lowerName.includes('radmin') || iface.address.startsWith('26.')) return named('Radmin VPN');
-      if (lowerName.includes('hamachi') || iface.address.startsWith('25.')) return named('Hamachi VPN');
-      if (lowerName.includes('tailscale')) return named('Tailscale');
-      if (lowerName.includes('zerotier')) return named('ZeroTier');
-      return named(t('invite.ifaceVpnGeneric'));
-    }
-    case 'lan':
-      if (/wi-?fi|wlan|wireless/.test(lowerName)) return named(t('invite.ifaceLanWifi'));
-      if (/ethernet|^eth|^en[ops]?\d/.test(lowerName)) return named(t('invite.ifaceLanCable'));
-      return named(t('invite.ifaceLan'));
-  }
-}
 
 export class InviteModal {
   private shell: ModalShell | null = null;
@@ -145,7 +94,7 @@ export class InviteModal {
           <!-- Password Option -->
           <div style="border-top: 1px solid var(--border-color); padding-top: 10px; margin-top: 2px; display: flex; flex-direction: column; gap: 8px;">
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-              <label for="chk-invite-password" style="font-size: 12px; font-weight: 500; color: var(--text-primary); cursor: pointer; user-select: none;">${t('invite.includePassword')}</label>
+              <label for="chk-invite-password" style="font-size: 12px; font-weight: 500; color: var(--text-primary); cursor: pointer; user-select: none; -webkit-user-select: none;">${t('invite.includePassword')}</label>
               <label class="toggle-switch">
                 <input id="chk-invite-password" type="checkbox" role="switch" ${this.knownPassword ? '' : 'disabled'}>
                 <span class="toggle-slider"></span>
@@ -161,8 +110,8 @@ export class InviteModal {
         </div>
 
         <!-- Dynamic Context Tip Box -->
-        <div id="invite-tip-box" style="background: rgba(88, 101, 242, 0.1); border: 1px solid rgba(88, 101, 242, 0.3); border-radius: var(--radius-md); padding: 10px 12px; font-size: 11px; color: var(--text-secondary); line-height: 1.4; display: flex; gap: 8px; align-items: flex-start;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary); flex-shrink: 0; margin-top: 1px;">info</span>
+        <div id="invite-tip-box" style="background: color-mix(in srgb, var(--accent-primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent-primary) 30%, transparent); border-radius: var(--radius-md); padding: 10px 12px; font-size: 11px; color: var(--text-secondary); line-height: 1.4; display: flex; gap: 8px; align-items: flex-start;">
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary); flex-shrink: 0; margin-top: 1px;" aria-hidden="true">info</span>
           <div id="invite-tip-text">
             ${t('invite.tip')}
           </div>
@@ -170,7 +119,7 @@ export class InviteModal {
 
         <div class="modal-footer">
           <button type="button" id="btn-copy-invite" class="btn btn-primary" disabled style="width: 100%; font-size: 13px; padding: 10px 16px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <span class="material-symbols-outlined md-18">content_copy</span>
+            <span class="material-symbols-outlined md-18" aria-hidden="true">content_copy</span>
             <span>${t('invite.copyButton')}</span>
           </button>
         </div>
@@ -376,35 +325,11 @@ export class InviteModal {
 
     const tipText = this.modalEl.querySelector('#invite-tip-text') as HTMLElement | null;
     if (!tipText) return;
-    if (selectedAddress === TLS_OPTION) {
-      tipText.innerHTML = t('invite.tipTls');
-      return;
-    }
-
     const iface = this.networkInterfaces.find((i) => i.address === selectedAddress);
-    if (iface?.secure) {
-      tipText.innerHTML = t('invite.tipSecure', { port: this.selectedPort });
-      return;
-    }
-    const type = iface ? iface.type : 'custom';
-
-    switch (type) {
-      case 'public':
-        tipText.innerHTML = t('invite.tipPublic', { port: this.selectedPort });
-        break;
-      case 'vpn':
-        tipText.innerHTML = t('invite.tipVpn');
-        break;
-      case 'lan':
-        tipText.innerHTML = t('invite.tipLan');
-        break;
-      case 'loopback':
-        tipText.innerHTML = t('invite.tipLoopback');
-        break;
-      default:
-        tipText.innerHTML = t('invite.tipCustom', { port: this.selectedPort });
-        break;
-    }
+    const key = selectedAddress === TLS_OPTION ? inviteTipKey({ tls: true })
+      : inviteTipKey({ type: iface?.type ?? 'custom', secure: iface?.secure });
+    // The tips are the app's own text, with bold words in it.
+    tipText.innerHTML = t(key, { port: this.selectedPort });
   }
 
   private attachEvents(): void {

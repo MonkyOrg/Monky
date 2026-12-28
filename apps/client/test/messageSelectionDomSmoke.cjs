@@ -292,10 +292,12 @@ async function runSmoke(window) {
     await fixture('settle()');
     check(sameIds(await selectedIds(), ['m1', 'm4']), 'A drag that starts on a selected row deselects the range');
 
+    await fixture('centerRow("m6")');
     const m6 = await point(row('m6'));
     await mouse({ type: 'mouseMoved', ...m6 });
     await mouse({ type: 'mousePressed', ...m6, button: 'left', buttons: 1, clickCount: 1 });
-    await wait(400);
+    await until('state().then(value => value.dragging && value.selected.includes("m6"))',
+      'Holding the button on a row starts a drag selection without moving');
     value = await state();
     check(value.dragging && value.selected.includes('m6'), 'Holding the button on a row starts a drag selection without moving');
     await mouse({ type: 'mouseReleased', ...m6, button: 'left', buttons: 0, clickCount: 1 });
@@ -381,7 +383,7 @@ async function runSmoke(window) {
     check(layout.itemInset >= 10 && layout.itemRadius >= 6, `Destinations have inner spacing and rounded corners: ${JSON.stringify(layout)}`);
     check(layout.rowInset >= 40 && layout.rowRadius >= 6, `A selected message keeps room around its content: ${JSON.stringify(layout)}`);
     // Several destinations: each card toggles, and the button counts them.
-    const destination = id => `.modal-backdrop:not([data-ui-closing]) .forward-modal .forward-destination[data-forward-key="channel:${id}"]`;
+    const destination = id => `:is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .forward-modal .forward-destination[data-forward-key="channel:${id}"]`;
     value = await state();
     check(value.forwardConfirmDisabled === true && value.forwardPressed.length === 0, 'Nothing is forwarded before a destination is picked');
     await click(destination('other'));
@@ -409,7 +411,7 @@ async function runSmoke(window) {
     await click(destination('third'));
     // The server refuses the first send as too fast: the forward waits and sends it again instead of failing.
     await fixture('refuseNextSend()');
-    await click('.modal-backdrop:not([data-ui-closing]) .forward-modal [data-forward-confirm]');
+    await click(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .forward-modal [data-forward-confirm]');
     value = await until('state().then(value => value.forwards.length === 2 && !value.active && !value.forwardDestinations.length ? value : null)',
       'Forwarding to two destinations sends twice and leaves selection mode', 15000).catch(async (error) => {
       const snapshot = await state();
@@ -497,7 +499,7 @@ async function runSmoke(window) {
 
 async function installFixture() {
   const [{ ChatView }, { sessionManager }, language, { stickerToken }, { ProtocolRequestError }] = await Promise.all([
-    import('/views/ChatView.ts'), import('/core/SessionManager.ts'), import('/i18n/index.ts'), import('/utils/stickers.ts'),
+    import('/views/ChatView.ts'), import('/core/SessionManager.ts'), import('/i18n/index.ts'), import('/@id/@monky/client-core'),
     import('/core/NetworkClient.ts'),
   ]);
   const root = document.getElementById('app');
@@ -592,7 +594,7 @@ async function installFixture() {
   const media = name => `/attachments/${name}`;
   const image = (messageId, name) => ({ id: `${messageId}-${name.replace(/[^A-Za-z0-9-]/g, '')}`, messageId, kind: 'image', url: media(name), originalName: name,
     mimeType: 'image/png', sizeBytes: 100, createdAt: 1 });
-  const openDialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+  const openDialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
 
   const prepare = async () => {
     view?.destroy();
@@ -659,6 +661,14 @@ async function installFixture() {
     },
     focusRow(id) { find(`[data-message-id="${id}"].chat-message-row`).focus({ preventScroll: true }); },
     scrollFeedTop() { feed().scrollTop = 0; return settle(); },
+    centerRow(id) {
+      const container = feed();
+      const bounds = container.getBoundingClientRect();
+      const row = find(`[data-message-id="${id}"].chat-message-row`).getBoundingClientRect();
+      // A stationary hold must stay outside both auto-scroll edge zones.
+      container.scrollTop += (row.top + row.bottom - bounds.top - bounds.bottom) / 2;
+      return settle();
+    },
     feedRect() { return feed().getBoundingClientRect().toJSON(); },
     lastVisibleIndex() {
       const bottom = feed().getBoundingClientRect().bottom;
@@ -698,12 +708,12 @@ async function installFixture() {
       };
     },
     async chooseAndConfirm(choice) {
-      find(`.modal-backdrop:not([data-ui-closing]) [data-dialog-choice="${choice}"]`).click();
-      find('.modal-backdrop:not([data-ui-closing]) [data-action="confirm"]').click();
+      find(`:is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-dialog-choice="${choice}"]`).click();
+      find(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action="confirm"]').click();
       await settle();
     },
     async confirmDialog() {
-      find('.modal-backdrop:not([data-ui-closing]) [data-action="confirm"]').click();
+      find(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [data-action="confirm"]').click();
       await settle();
     },
     async openGalleryLightbox() {

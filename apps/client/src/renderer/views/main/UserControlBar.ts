@@ -42,6 +42,7 @@ export interface UserControlBarHost {
   readonly root: HTMLElement;
   /** The camera of the call; a stage on screen redraws its own tile. */
   toggleCamera(): Promise<void>;
+  openVoiceStage(): void;
 }
 
 function presenceIndicator(): { className: PresenceStatus; label: string; style: string } {
@@ -87,24 +88,24 @@ export class UserControlBar {
         <div id="voice-connection-row-slot"></div>
         <div class="user-media-bar" id="user-media-bar">
           <div class="audio-control-group camera-control-group">
-            <button id="media-btn-camera" class="btn btn-icon media-bar-btn-lg ${voiceStore.isCameraOn ? 'broadcasting-pulse active' : ''}" title="${t('main.toggleCamera')}">
-              <span class="material-symbols-outlined md-18">${voiceStore.isCameraOn ? 'videocam_off' : 'videocam'}</span>
+            <button id="media-btn-camera" data-haptic="impact" class="btn btn-icon media-bar-btn-lg ${voiceStore.isCameraOn ? 'broadcasting-pulse active' : ''}" title="${t('main.toggleCamera')}">
+              <span class="material-symbols-outlined md-18" aria-hidden="true">${voiceStore.isCameraOn ? 'videocam_off' : 'videocam'}</span>
             </button>
             <button type="button" class="audio-device-trigger" data-audio-device="camera" aria-label="${t('cameraEffects.quickOptions')}" title="${t('cameraEffects.quickOptions')}">
               <span class="material-symbols-outlined md-14" aria-hidden="true">keyboard_arrow_up</span>
             </button>
           </div>
-          <button id="media-btn-screen" class="btn btn-icon media-bar-btn-lg ${voiceStore.isScreenSharing ? 'broadcasting-pulse active' : ''}" title="${t('main.shareScreen')}"${trustedHtml(lockedAttributes('screenShare', 'screenShare'))}>
-            <span class="material-symbols-outlined md-18">${voiceStore.isScreenSharing ? 'stop_screen_share' : 'screen_share'}</span>
+          <button id="media-btn-screen" data-haptic="impact" class="btn btn-icon media-bar-btn-lg ${voiceStore.isScreenSharing ? 'broadcasting-pulse active' : ''}" title="${t('main.shareScreen')}"${trustedHtml(lockedAttributes('screenShare', 'screenShare'))}>
+            <span class="material-symbols-outlined md-18" aria-hidden="true">${voiceStore.isScreenSharing ? 'stop_screen_share' : 'screen_share'}</span>
           </button>
           <button id="media-btn-soundboard" class="btn btn-icon media-bar-btn-lg" title="${t('main.openSoundboard')}"${trustedHtml(lockedAttributes('mediaFolders', 'mediaLibrary'))}>
-            <span class="material-symbols-outlined md-18">music_note</span>
+            <span class="material-symbols-outlined md-18" aria-hidden="true">music_note</span>
           </button>
         </div>
         <div class="user-control-main">
           <div id="user-profile-btn" class="user-profile-summary" title="${t('main.profileSettings')}">
             <div class="user-avatar-container">
-              <img id="main-user-avatar" class="user-avatar-main ${voiceStore.isSpeaking ? 'speaking' : ''}" src="${getAvatarUrl(profile.avatarUrl)}" data-fallback="avatar">
+              <img id="main-user-avatar" class="user-avatar-main ${voiceStore.isSpeaking ? 'speaking' : ''}" src="${getAvatarUrl(profile.avatarUrl)}" alt="" data-fallback="avatar">
               ${renderPresenceDot()}
             </div>
             <div class="user-info-text">
@@ -120,7 +121,7 @@ export class UserControlBar {
               </button>
             </div>
             <div class="audio-control-group">
-              <button id="bar-btn-deafen" class="btn btn-icon ${voiceStore.isDeafened ? 'danger-active' : ''}" aria-pressed="${voiceStore.isDeafened}" title="${deafenTitle}">
+              <button id="bar-btn-deafen" data-haptic="impact" class="btn btn-icon ${voiceStore.isDeafened ? 'danger-active' : ''}" aria-pressed="${voiceStore.isDeafened}" title="${deafenTitle}">
                 ${trustedHtml(renderAudioStateIcon(voiceStore.isDeafened ? 'headset_off' : 'headphones', moderation.serverDeafened))}
               </button>
               <button type="button" class="audio-device-trigger" data-audio-device="output" aria-label="${t('settings.outputDevice')}" title="${t('settings.outputDevice')}">
@@ -128,10 +129,10 @@ export class UserControlBar {
               </button>
             </div>
             <button id="bar-btn-settings" class="btn btn-icon" title="${t('connection.settingsTitle')}">
-              <span class="material-symbols-outlined md-18">settings</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">settings</span>
             </button>
             ${profile.server === undefined ? '' : html`<button id="bar-btn-disconnect" class="btn btn-icon" style="color: var(--danger);" title="${t('main.disconnectFrom', { name: profile.server })}">
-              <span class="material-symbols-outlined md-18">logout</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">logout</span>
             </button>`}
           </div>
         </div>
@@ -276,31 +277,32 @@ export class UserControlBar {
 
     slot.innerHTML = String(html`
       <div class="voice-connection-row ${connectionClass}" id="voice-connection-row">
-        <div class="voice-conn-info">
+        <button type="button" class="voice-conn-info" aria-label="${t('responsive.returnToCall')}: ${vc.name}">
           <span class="material-symbols-outlined md-16 voice-conn-signal ${quality}" aria-hidden="true">${icon}</span>
-          <div class="voice-conn-text">
+          <span class="voice-conn-text">
             <span class="voice-conn-status" role="status">${statusText}</span>
             <span class="voice-conn-channel" id="sidebar-voice-channel">${vc.name}</span>
             ${serverName ? html`<span class="voice-conn-server">${serverName}</span>` : ''}
-          </div>
+          </span>
           <span class="voice-conn-ping" id="sidebar-voice-ping" title="${t('main.averagePing')}">-- ms</span>
-        </div>
+        </button>
         <div class="voice-conn-actions">
           <div class="audio-control-group noise-control-group">
             <button type="button" id="sidebar-btn-rnnoise" class="btn btn-icon voice-conn-rnnoise ${noiseEnabled ? 'rnnoise-active' : ''}" title="${noiseTitle}" aria-label="${noiseTitle}" aria-pressed="${noiseEnabled}">
-              <span class="material-symbols-outlined md-18">graphic_eq</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">graphic_eq</span>
             </button>
             <button type="button" class="audio-device-trigger" data-audio-device="noise" aria-label="${t('audioNoise.quickOptions')}" title="${t('audioNoise.quickOptions')}">
               <span class="material-symbols-outlined md-14" aria-hidden="true">keyboard_arrow_up</span>
             </button>
           </div>
-          <button id="sidebar-btn-leave-voice" class="btn btn-icon voice-conn-leave" title="${t('main.leaveCall')}">
-            <span class="material-symbols-outlined md-18">call_end</span>
+          <button id="sidebar-btn-leave-voice" data-haptic="heavy" class="btn btn-icon voice-conn-leave" title="${t('main.leaveCall')}">
+            <span class="material-symbols-outlined md-18" aria-hidden="true">call_end</span>
           </button>
         </div>
       </div>
     `);
 
+    slot.querySelector('.voice-conn-info')?.addEventListener('click', () => this.host.openVoiceStage());
     const btnRnnoise = slot.querySelector<HTMLButtonElement>('#sidebar-btn-rnnoise');
     btnRnnoise?.addEventListener('click', async () => {
       if (btnRnnoise.disabled) return;

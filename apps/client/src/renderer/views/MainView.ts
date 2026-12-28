@@ -9,6 +9,7 @@ import { ProtocolRequestError } from '../core/NetworkClient';
 import { sessionManager } from '../core/SessionManager';
 import { isForegroundEvent } from '../core/sessionRouting';
 import { isVoiceAdmissionPending, joinCallOnSession, rejoinCallOnSession } from '../core/serverConnection';
+import { takeChannelRequest } from '../core/serverLinks';
 import { participantManager } from '../core/ParticipantManager';
 import { accessSignature, serverStore } from '../stores/serverStore';
 import { voiceStore } from '../stores/voiceStore';
@@ -38,6 +39,7 @@ import { MemberList } from './main/MemberList';
 import { ServerHeader } from './main/ServerHeader';
 import { UserControlBar } from './main/UserControlBar';
 import { CallNotices } from './main/CallNotices';
+import { ResponsiveShell } from './main/ResponsiveShell';
 
 /**
  * The screen around the conversation: a server's layout (rail, header,
@@ -73,8 +75,13 @@ export class MainView {
   private readonly members: MemberList;
   private readonly footer: UserControlBar;
   private readonly notices: CallNotices;
+  private readonly responsive = new ResponsiveShell();
 
   public setActiveContentView(view: 'chat' | 'stage'): void {
+    // Compact voice chat replaces the stage; desktop voice chat accompanies it.
+    if (view === 'stage' && this.voiceChatChannelId && this.container.querySelector('.main-layout[data-compact]')) {
+      this.closeVoiceChannelChat(false);
+    }
     const changed = this.activeContentView !== view;
     if (changed && view === 'chat') this.voiceStageView?.openAutomaticPictureInPicture();
     this.activeContentView = view;
@@ -97,6 +104,7 @@ export class MainView {
 
   constructor(container: HTMLElement, private readonly homeView?: HomeView) {
     this.container = container;
+    if (homeView) homeView.onNavigate = () => this.responsive.showContent();
     // The parts call back through these methods, so a navigation always takes the same path.
     this.header = new ServerHeader(container);
     this.channels = new ChannelSidebar({
@@ -114,7 +122,9 @@ export class MainView {
       root: container, watchLive: sessionId => this.watchLive(sessionId),
       openMiniapp: id => this.openVoiceStage(undefined, id),
     });
-    this.footer = new UserControlBar({ root: container, toggleCamera: () => this.toggleCamera() });
+    this.footer = new UserControlBar({
+      root: container, toggleCamera: () => this.toggleCamera(), openVoiceStage: () => this.openVoiceStage(),
+    });
     this.notices = new CallNotices({
       root: container,
       contentView: () => this.activeContentView,
@@ -172,41 +182,41 @@ export class MainView {
     const markup = String(html`
       <div class="main-layout${settingsStore.navigationSidebarHidden ? ' main-layout--navigation-hidden' : ''}${settingsStore.membersSidebarHidden ? ' main-layout--members-hidden' : ''}">
         <!-- Server Rail: saved servers + home (#29) -->
-        <div class="server-rail" id="server-rail"></div>
+        <nav class="server-rail" id="server-rail" aria-label="${t('a11y.regionServers')}" data-region></nav>
 
         <!-- Left Sidebar: Channels & User Controls -->
         <div class="channels-sidebar">
           <div class="channels-resizer" id="channels-resizer" title="${t('main.resizeHandle')}" aria-label="${t('main.resizeHandle')}"></div>
           ${this.header.markup(server)}
 
-          <div class="channels-list-container" tabindex="0">
+          <nav class="channels-list-container" tabindex="-1" aria-label="${t('a11y.regionChannels')}" data-region>
             <div id="server-community" hidden></div>
             <div id="channel-categories-list"></div>
-          </div>
+          </nav>
 
           ${this.footer.markup({ nickname: user.nickname, avatarUrl: user.avatarUrl, server: server.name })}
           ${this.sidebarEdgeTab('navigation')}
         </div>
 
         <!-- Center: Chat Feed or Voice Stage -->
-        <div class="main-center-column">
+        <main class="main-center-column" aria-label="${server.name}" data-region>
           ${this.sidebarToggleButton('navigation')}
           ${this.sidebarToggleButton('members')}
           ${this.sidebarEdgeTab('navigation', true)}
           ${this.sidebarEdgeTab('members', true)}
           <div id="server-tools" class="server-tools" ${this.activeContentView === 'stage' ? 'hidden' : ''}></div>
           <div id="main-center-stage" class="main-content-area"></div>
-        </div>
+        </main>
 
         <!-- Right Sidebar: Connected Members -->
-        <aside id="voice-channel-chat-panel" class="voice-channel-chat-panel" aria-label="${t('chat.voiceChannelBadge')}" hidden></aside>
-        <div class="members-sidebar">
+        <aside id="voice-channel-chat-panel" class="voice-channel-chat-panel" aria-label="${t('chat.voiceChannelBadge')}" data-region hidden></aside>
+        <aside class="members-sidebar" aria-labelledby="members-count-label" data-region>
           <div class="members-header">
             <span id="members-count-label">${t('main.membersCount', { count: 0 })}</span>
           </div>
-          <div id="members-list-items" class="members-list"></div>
+          <div id="members-list-items" class="members-list" role="list" aria-labelledby="members-count-label"></div>
           ${this.sidebarEdgeTab('members')}
-        </div>
+        </aside>
       </div>
     `);
     const preserved = preserve && replaceAroundLiveChild(this.container, markup, '.main-layout', '#main-center-stage');
@@ -272,6 +282,7 @@ export class MainView {
     }
     this.mountServerTools();
     this.finishLayout(navigating);
+    this.openRequestedChannel();
   }
 
   private renderHomeShell(): void {
@@ -283,12 +294,12 @@ export class MainView {
 
     this.container.innerHTML = String(html`
       <div class="main-layout main-layout--home">
-        <div class="server-rail" id="server-rail"></div>
-        <aside class="home-sidebar-shell" aria-label="${t('home.sidebarLabel')}">
+        <nav class="server-rail" id="server-rail" aria-label="${t('a11y.regionServers')}" data-region></nav>
+        <aside class="home-sidebar-shell" aria-label="${t('home.sidebarLabel')}" data-region>
           <div id="home-sidebar-root" class="home-sidebar-root"></div>
           ${this.footer.markup({ nickname: connectionStore.savedNickname.trim() || t('home.defaultNickname'), avatarUrl: ownAvatarSource() })}
         </aside>
-        <main class="main-center-column home-center-column">
+        <main class="main-center-column home-center-column" data-region>
           <div id="server-tools" class="server-tools" hidden></div>
           <div id="main-center-stage" class="main-content-area home-main-content"></div>
         </main>
@@ -371,6 +382,8 @@ export class MainView {
 
   /** What both layouts end with: the call row, the notices above the card and the entry animation. */
   private finishLayout(navigating: boolean): void {
+    const layout = this.container.querySelector<HTMLElement>('.main-layout');
+    if (layout) this.unbindEvents.push(this.responsive.bind(layout));
     this.footer.updateVoiceConnectionRow();
     this.notices.renderAll();
     gameShareSuggestion.render(false);
@@ -426,6 +439,7 @@ export class MainView {
     this.viewedVoiceSessionKey = sessionKey;
     this.setActiveContentView('stage');
     this.voiceStageView?.setChannel(channelId);
+    this.responsive.showContent();
     this.updateScreenShareNotice();
   }
 
@@ -443,6 +457,7 @@ export class MainView {
     let lastPermissionMuted = voiceStore.permissionMuted;
     let lastVoiceChannelId = voiceStore.currentVoiceChannelId;
     this.unbindEvents.push(
+      appEvents.on('navigation.channel_requested', () => this.openRequestedChannel()),
       appEvents.on('server.updated', () => {
         this.renderChannels();
         this.renderMembers();
@@ -572,6 +587,7 @@ export class MainView {
   /** Folding is a layout preference, so it is saved and applied by classes: a re-render of the layout reads it again. */
   private bindSidebarToggles(): () => void {
     const toggle = (sidebar: 'navigation' | 'members'): void => {
+      if (this.responsive.toggle(sidebar)) return;
       const hidden = !(sidebar === 'navigation' ? settingsStore.navigationSidebarHidden : settingsStore.membersSidebarHidden);
       settingsStore.setSidebarHidden(sidebar, hidden);
       this.container.querySelector('.main-layout')?.classList.toggle(`main-layout--${sidebar}-hidden`, hidden);
@@ -618,12 +634,14 @@ export class MainView {
   }
 
   public destroy(): void {
+    serverRailView.unmountDownloads();
     this.displayedChannelId = this.navigationKey = null;
     this.forumView?.destroy();
     this.communityView?.destroy();
     this.messageSearch?.destroy();
     categoryModal.close();
     this.homeView?.suspend();
+    if (this.homeView) this.homeView.onNavigate = null;
     this.channels.destroy();
     this.unbindListeners();
     soundboardPlayersBar.unmount();
@@ -685,6 +703,7 @@ export class MainView {
     this.viewedVoiceSessionKey = sessionKey;
     this.setActiveContentView('stage');
     this.voiceStageView?.setChannel(channelId);
+    this.responsive.showContent();
     if (watchSessionId) this.voiceStageView?.watchScreenShare(watchSessionId);
     if (botScreenId) this.voiceStageView?.watchBotScreen(botScreenId);
     this.renderChannels();
@@ -770,6 +789,30 @@ export class MainView {
     this.footer.updateVoiceConnectionRow();
   }
 
+  /**
+   * The channel a link pointed at, on the server now on screen. A voice room
+   * shows its stage without joining: entering a call stays the person's click.
+   * A channel that is gone and one this member cannot see answer the same,
+   * so the link reveals nothing about a private channel.
+   */
+  private openRequestedChannel(): void {
+    const sessionKey = sessionManager.getActiveKey();
+    if (!sessionKey || sessionManager.isHome() || !serverStore.serverDetails) return;
+    const channelId = takeChannelRequest(sessionKey);
+    if (!channelId) return;
+    const channel = serverStore.getChannel(channelId);
+    if (!channel) {
+      reportError(t('channelLink.unavailable'));
+      return;
+    }
+    if (channel.type !== 'VOICE') this.activateTextChannel(channelId);
+    else {
+      // The chat of another room would sit next to this one's stage.
+      if (this.voiceChatChannelId !== channelId) this.closeVoiceChannelChat(false);
+      this.showVoiceRoom(channelId);
+    }
+  }
+
   private activateTextChannel(channelId: string): void {
     this.channels.clearTextChannelDragHover();
     this.viewedVoiceChannelId = null;
@@ -778,6 +821,7 @@ export class MainView {
     serverStore.setActiveTextChannel(channelId);
     this.setActiveContentView('chat');
     this.showSelectedChannel(channelId);
+    this.responsive.showContent();
     this.renderChannels();
     this.updateScreenShareNotice();
   }
@@ -785,12 +829,19 @@ export class MainView {
   private openVoiceChannelChat(channelId: string): void {
     const channel = serverStore.getChannel(channelId);
     if (channel?.type !== 'VOICE' || !serverStore.hasPermission(Permission.READ_MESSAGES, channelId)) return;
+    this.showVoiceRoom(channelId, true);
+  }
+
+  /** A voice room's stage on screen, joined or not, with its chat when asked or when that is the one open. */
+  private showVoiceRoom(channelId: string, withChat = false): void {
+    // Decided before the stage takes over: on a compact layout it closes the chat it replaces.
+    const chat = withChat || this.voiceChatChannelId === channelId;
     this.viewedVoiceChannelId = channelId;
     this.viewedVoiceSessionKey = sessionManager.getActiveKey();
-    this.voiceChatChannelId = channelId;
     this.setActiveContentView('stage');
     this.voiceStageView?.setChannel(channelId);
-    this.mountVoiceChannelChat(channelId, true);
+    if (chat) this.mountVoiceChannelChat(channelId, true);
+    this.responsive.showContent();
     this.renderChannels();
     this.updateScreenShareNotice();
   }
@@ -988,6 +1039,13 @@ export class MainView {
     }
     if (voiceStore.voiceSessionKey !== session.key || voiceStore.currentVoiceChannelId !== channelId) return false;
     return true;
+  }
+
+  /** Joins a room of a connected server, showing its stage when that server is the one on screen. */
+  public async enterVoiceChannelOf(sessionKey: string, channelId: string): Promise<boolean> {
+    if (sessionManager.getActiveKey() === sessionKey && !sessionManager.isHome()) await this.enterVoiceChannel(channelId);
+    else await joinCallOnSession(sessionKey, channelId);
+    return voiceStore.voiceSessionKey === sessionKey && voiceStore.currentVoiceChannelId === channelId;
   }
 
   public async rejoinVoiceChannel(channelId: string, moveId?: string): Promise<void> {

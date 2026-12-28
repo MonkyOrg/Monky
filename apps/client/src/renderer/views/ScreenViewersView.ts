@@ -3,6 +3,7 @@ import { webRtcManager } from '../core/WebRtcManager';
 import { serverStore } from '../stores/serverStore';
 import { t } from '../i18n';
 import { getAvatarUrl } from '../utils/avatar';
+import { renderAvatarStack } from '../utils/avatarStack';
 import { escapeHtml } from '../utils/html';
 import { animateEnter, cancelSurfaceMotion, hideWithMotion } from '../utils/surfaceMotion';
 
@@ -10,8 +11,6 @@ import { animateEnter, cancelSurfaceMotion, hideWithMotion } from '../utils/surf
 export class ScreenViewersView {
   private readonly events = new AbortController();
   private timer?: number;
-  private hoverTimer?: number;
-  private pinned = false;
   private failed = false;
   private signature = '';
   private readonly button: HTMLButtonElement;
@@ -26,28 +25,21 @@ export class ScreenViewersView {
     this.popup = root.querySelector('div')!;
     this.paint(null);
     const options = { signal: this.events.signal };
-    const cancelHover = () => window.clearTimeout(this.hoverTimer);
-    const closeSoon = () => {
-      cancelHover();
-      this.hoverTimer = window.setTimeout(() => { if (!this.pinned) this.close(); }, 160);
-    };
-    this.button.addEventListener('pointerenter', () => { cancelHover(); this.open(); }, options);
-    this.button.addEventListener('pointerleave', closeSoon, options);
-    this.popup.addEventListener('pointerenter', cancelHover, options);
-    this.popup.addEventListener('pointerleave', closeSoon, options);
+    // Click or keyboard only: a pointer passing over the badge on its way elsewhere must not open the list.
     this.button.addEventListener('click', event => {
-      this.pinned = !this.pinned;
-      if (this.pinned) {
-        this.open();
-        if (event.detail === 0) this.popup.focus();
-      } else this.close();
+      if (this.button.getAttribute('aria-expanded') === 'true') {
+        this.close();
+        return;
+      }
+      this.open();
+      if (event.detail === 0) this.popup.focus();
     }, options);
     root.addEventListener('keydown', event => {
       if (event.key === 'Escape') {
         event.preventDefault(); event.stopPropagation();
         this.close(); this.button.focus();
       } else if (event.key === 'ArrowDown' && event.target === this.button) {
-        event.preventDefault(); this.pinned = true; this.open(); this.popup.focus();
+        event.preventDefault(); this.open(); this.popup.focus();
       }
     }, options);
     for (const type of ['click', 'dblclick', 'pointerdown', 'wheel', 'contextmenu']) {
@@ -76,7 +68,6 @@ export class ScreenViewersView {
   }
 
   private close(): void {
-    this.pinned = false;
     if (this.button.getAttribute('aria-expanded') !== 'true') return;
     this.button.setAttribute('aria-expanded', 'false');
     hideWithMotion(this.popup, 'popover', () => {
@@ -113,8 +104,7 @@ export class ScreenViewersView {
       `<img src="${escapeHtml(viewer.avatar)}" alt="" data-fallback="avatar">`;
     this.button.setAttribute('aria-label', summary);
     this.button.innerHTML = `<span class="material-symbols-outlined md-16" aria-hidden="true">visibility</span>
-      <span class="stage-viewers-avatars" aria-hidden="true">${viewers.slice(0, 2).map(avatar).join('')}</span>
-      ${viewers.length > 2 ? `<span class="stage-viewers-more" aria-hidden="true">+${viewers.length - 2}</span>` : ''}
+      ${renderAvatarStack(viewers.map(viewer => viewer.avatar))}
       <span class="stage-viewers-summary">${escapeHtml(compactSummary)}</span>`;
     this.popup.setAttribute('aria-label', summary);
     this.popup.innerHTML = `<strong>${escapeHtml(summary)}</strong>
@@ -143,11 +133,9 @@ export class ScreenViewersView {
   public destroy(): void {
     this.events.abort();
     window.clearTimeout(this.timer);
-    window.clearTimeout(this.hoverTimer);
     cancelSurfaceMotion(this.popup);
     this.popup.hidePopover();
     this.popup.hidden = true;
-    this.pinned = false;
     this.button.setAttribute('aria-expanded', 'false');
   }
 }

@@ -16,6 +16,8 @@ struct FakeMonitor {
   const wchar_t* deviceId = L"";
   RECT bounds{};
   bool connected = true;
+  // A connected monitor disabled in the Windows settings, listed before this output's active one.
+  const wchar_t* disabledId = nullptr;
 };
 
 struct FakeDisplays {
@@ -50,10 +52,14 @@ inline BOOL WINAPI FakeInfo(HMONITOR handle, LPMONITORINFO info) {
 
 inline BOOL WINAPI FakeDevice(LPCWSTR name, DWORD index, PDISPLAY_DEVICEW device, DWORD flags) {
   ++Displays().interfaceReads;
-  if (index != 0 || flags != EDD_GET_DEVICE_INTERFACE_NAME) return FALSE;
-  for (const auto& monitor : Displays().monitors)
-    if (monitor.connected && std::wcscmp(monitor.name, name) == 0)
-      return wcscpy_s(device->DeviceID, monitor.deviceId) == 0;
+  if (flags != EDD_GET_DEVICE_INTERFACE_NAME) return FALSE;
+  for (const auto& monitor : Displays().monitors) {
+    if (!monitor.connected || std::wcscmp(monitor.name, name) != 0) continue;
+    const DWORD active = monitor.disabledId ? 1 : 0;
+    if (index > active) return FALSE;
+    device->StateFlags = index == active ? DISPLAY_DEVICE_ACTIVE | DISPLAY_DEVICE_ATTACHED : 0;
+    return wcscpy_s(device->DeviceID, index == active ? monitor.deviceId : monitor.disabledId) == 0;
+  }
   return FALSE;
 }
 
@@ -107,6 +113,19 @@ void RunMonitorIdentityChecks(Check check) {
   const MonitorBinding absent(selected, fakes);
   check(absent.status() == MonitorStatus::kUnresolved && absent.Verify() == MonitorStatus::kUnresolved &&
         absent.monitor() == nullptr, "An absent interface fell back to another display");
+
+  // A connected monitor disabled in Windows is listed first under every output: each output is still its
+  // active monitor, and the disabled one is never a capture target.
+  reset();
+  for (auto& monitor : Displays().monitors) monitor.disabledId = L"\\\\?\\DISPLAY#OFF#{9}";
+  const MonitorBinding beside(selected, fakes);
+  check(beside.status() == MonitorStatus::kMatches && beside.monitor() == second &&
+        beside.VerifyUnique() == MonitorStatus::kMatches,
+        "A disabled monitor listed first hid the output's active monitor");
+  auto disabled = selected;
+  disabled.deviceId = L"\\\\?\\DISPLAY#OFF#{9}";
+  check(MonitorBinding(disabled, fakes).status() == MonitorStatus::kUnresolved,
+        "A disabled monitor was bound to an active output");
 
   check(ValidMonitorIdentity(selected), "A canonical monitor identity was refused");
   const auto rejected = [&](auto mutate) {

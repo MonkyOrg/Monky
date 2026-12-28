@@ -33,38 +33,59 @@ restrições da chamada.
 Altere seu nickname e foto nesta aba. **Idioma** aplica Português (Brasil)
 ou English imediatamente e salva a preferência neste computador.
 
-Em **Identidade**, exporte ou importe sua identidade criptográfica para continuar
-sendo reconhecido nos servidores. Veja os cuidados em
+Em **Identidade e backup**, **Exportar identidade** salva um arquivo
+`.monkybackup` protegido por senha. Ele sempre leva sua conta e seu perfil
+(nome e foto). Escolha o que mais vai junto: **Servidores salvos** (com as
+senhas deles), **Amigos**, **Histórico das conversas** e **Configurações do
+app**. Só o histórico começa desmarcado, porque pode deixar o arquivo bem
+maior. Microfone, câmera e alto-falante nunca vão, porque são deste
+computador. Veja os cuidados em
 [Primeiros passos](/primeiros-passos#guarde-um-backup-da-identidade).
 
-**Servidores e configurações** exporta um `.monkybackup` protegido pela senha
-que você escolher, com a mesma regra de senha da exportação da identidade.
-Selecione o que deseja incluir/restaurar; esses dados
-também podem acompanhar a exportação da identidade. A lista de servidores
-pode conter senhas e não é gravada em texto aberto nesse backup.
-Sem a senha escolhida, não há recuperação do arquivo. Arquivos de versões
-anteriores continuam abrindo; os novos só abrem no Monky atualizado, e uma
-versão anterior responde "Arquivo de backup inválido".
-
-Ao exportar a identidade, marque **Amigos** para levar sua lista de amizades e,
-opcionalmente, **Histórico das conversas** para levar as mensagens diretas.
+**Restaurar backup** traz de volta, de um arquivo desta mesma conta, as partes
+que você escolher. Perfil, servidores e configurações substituem os atuais;
+amigos e conversas são somados aos que você já tem. Um arquivo de outra conta
+é recusado: para entrar com outra conta, use **Sair** e importe o arquivo na
+tela inicial. Backups de servidores e configurações exportados por versões
+anteriores também podem ser restaurados aqui.
 Em **Mensagens diretas**, escolha o **Tamanho máximo de arquivo recebido**: seus
 amigos veem esse limite e não conseguem enviar arquivos maiores. Veja
 [Amigos e mensagens diretas](/amigos-e-mensagens-diretas).
 
 ### Atividade de jogo
 
-No Windows, o Monky reconhece o jogo aberto na **Steam**. Por enquanto é só
-isso: jogos de outras lojas ou launchers (Epic, Riot, Battle.net, EA, Ubisoft,
-GOG) e jogos abertos fora da Steam não aparecem, e no macOS a atividade de jogo
-não funciona. Só o nome e o ícone do jogo saem do seu computador; a lista de
-processos e os caminhos dos executáveis ficam nele.
+No Windows, o Monky reconhece o jogo aberto de quatro jeitos, nesta ordem:
 
-- **Mostrar o jogo que estou jogando** (desligado por padrão): quem está nos
+1. Pela **Steam**, que informa o jogo que ela abriu.
+2. Pelos jogos que você adicionou à mão, em **Jogos adicionados**.
+3. Pelos dados que **Epic**, **GOG**, **EA app**, **Ubisoft Connect**,
+   **Battle.net**, **Riot Client** e **Xbox** guardam no computador sobre os
+   jogos que instalaram. Do Xbox, só os jogos instalados na pasta `XboxGames`.
+   Nos jogos da Riot, a pasta inteira conta: o League of Legends aparece desde
+   o cliente, e a partida continua como o mesmo jogo.
+4. Por uma lista de jogos conhecidos, que liga o nome do executável ao nome do
+   jogo.
+
+Um jogo que nenhum desses caminhos reconhece não aparece até você adicioná-lo.
+No macOS, a atividade de jogo não funciona. Só o nome, o ícone e o início do
+jogo saem do seu computador; a lista de programas, a loja e os caminhos dos
+executáveis ficam nele.
+
+- **Mostrar o jogo que estou jogando** (ligado por padrão): quem está nos
   seus servidores vê o jogo ao clicar em você e na lista do canal de voz.
 - **Sugerir compartilhar o jogo** (ligado por padrão): em um canal de voz,
   mostra acima dos seus controles um atalho para transmitir o jogo. Funciona
   mesmo sem mostrar o jogo para os outros.
+- As duas opções podem ser desligadas separadamente. Escolhas já salvas são
+  mantidas ao atualizar o Monky.
+- **Jogos adicionados**: com o jogo aberto, clique em **Adicionar jogo**,
+  escolha o programa dele na lista de janelas abertas e dê um nome. O nome
+  aparece para os outros enquanto o programa estiver aberto. A lista fica só
+  neste computador.
+
+Pessoas com uma versão anterior do Monky veem o jogo pelo nome, com o ícone
+genérico. Num servidor que ainda não foi atualizado, só os jogos da Steam
+aparecem.
 
 Veja [Compartilhar um jogo](/usando-o-app#compartilhar-um-jogo).
 
@@ -83,7 +104,8 @@ Em **Qualidade e compartilhamento**, os presets, codec e valores personalizados 
 **Telemetria de vídeo**. **Voz e Vídeo** concentra dispositivos, processamento
 de áudio e prévias. Para ver FPS, resolução e bitrate sobre câmera/tela, use
 **Qualidade e compartilhamento → Telemetria de vídeo**: o switch, a posição e o modo ficam salvos
-e são aplicados sem reiniciar a transmissão.
+e são aplicados sem reiniciar a transmissão. A engrenagem de **Opções** de cada vídeo no palco também
+liga e desliga a telemetria, e nela fica **Copiar diagnóstico**.
 
 O botão de copiar inclui até 20 amostras recentes do vídeo. Atualizar o layout
 do mesmo palco ou recriar somente a prévia local não apaga as medições RTP da
@@ -200,12 +222,15 @@ diferente da captura nativa de tela.
 
 O **Formato do vídeo** aparece abaixo de **Codificação de tela** só quando a tela
 sai em H.264, e decide quem consegue assistir. **Melhor qualidade**, o padrão no
-app desktop e na versão web, usa o H.264 Main, que o Chrome, o Edge e o app
-desktop assistem. **Compatível** usa H.264 Constrained Baseline, que todos
-assistem, inclusive o Firefox e o Safari; um 4K acima de 64 FPS é reduzido,
+app desktop e na versão web, usa o H.264 Main, que o Chrome, o Edge, o Safari
+(inclusive no iPhone e no iPad) e o app desktop assistem. **Compatível** usa
+H.264 Constrained Baseline, que todos assistem, inclusive o Firefox; um 4K acima de 64 FPS é reduzido,
 porque o Firefox decodifica esse perfil só até o nível 5.2. O formato não muda o
 codec: o Automático continua escolhendo o AV1 quando disponível, e com AV1 a
 opção some e não tem efeito. A escolha vale a partir do próximo compartilhamento.
+Quem transmite pelo Safari, inclusive no iPhone, envia no Compatível e com até
+a área de um 720p, a 30 FPS nesse tamanho: o encoder do Safari não emite
+quadros acima do nível 3.1 do H.264.
 
 Qualquer alteração de qualidade — preset, resolução, FPS, bitrate, codec ou
 Hardware/Software — valida a combinação antes de aplicá-la. Se necessário, o
@@ -233,7 +258,7 @@ indicador **Normal** ou **Jogo** conforme o modo confirmado para aquele fluxo,
 inclusive nas miniaturas. Enquanto não houver confirmação por imagem, o
 indicador fica oculto; escolher Captura de jogo não basta para exibir Jogo.
 
-Ao assistir a uma tela nativa, **Qualidade recebida** solicita um perfil real
+Ao assistir a uma tela nativa, **Qualidade recebida**, na engrenagem de **Opções** do card, solicita um perfil real
 ao transmissor: **Máxima da fonte** ou perfis com tetos de **1080p/60**,
 **720p/60** e **480p/30**. Todos respeitam o limite de quem transmite;
 opções equivalentes não se repetem. O teto de 480p usa 852×480 para
@@ -352,10 +377,10 @@ chamada, sem transmitir o teste para outras pessoas.
 
 | Opção | Uso e limites |
 | --- | --- |
-| RNNoise | Motor neural usado por padrão no Monky. |
-| Speex | Filtro clássico de baixo custo, adequado a ruídos constantes. |
+| RNNoise | Ponto de partida recomendado e motor neural padrão; ruídos como teclado e respiração ainda podem passar. |
+| Speex | Filtro clássico de baixo custo, adequado a chiado e ventiladores constantes; menos indicado para ruídos variados. |
 | GTCRN | Rede neural alternativa focada em voz; trabalha internamente em 16 kHz, limitando a fidelidade de música e sons agudos. |
-| WebRTC (nativo) | Supressão integrada ao processamento WebRTC do aplicativo. |
+| WebRTC (nativo) | Supressão integrada ao processamento WebRTC; resultado varia por navegador e plataforma. |
 | Desativada | Sem supressão de ruído; cancelamento de eco e ganho automático continuam ativos. |
 
 Todos os motores processam localmente e seus arquivos acompanham o aplicativo.
@@ -363,11 +388,38 @@ A intensidade percebida varia com o microfone e o ambiente; nenhum motor é
 melhor em todas as situações. A supressão nativa não é aplicada por cima
 dos motores RNNoise, Speex ou GTCRN.
 
+Compare com a mesma frase e o mesmo ruído, usando fones. Esses filtros não
+identificam qual voz é a sua: outras pessoas, TV e música ainda podem passar.
+O cancelamento de eco é separado da supressão e permanece ativo em todos os
+modos. Para impedir envio de ruído nas pausas, ajuste a sensibilidade de voz
+ou use Push to Talk. A borda verde indica também áudio baixo recebido acima
+do silêncio do codec; não significa que o filtro reconheceu fala.
+
 A troca mantém a track enviada à chamada e respeita mute e PTT. O botão rápido
 de supressão desativa o processamento ou restaura o último motor escolhido.
 Use a seta ao lado desse botão para escolher o motor sem sair da tela atual
 ou abrir diretamente suas configurações.
 Uma falha é informada; o app não troca silenciosamente para áudio sem filtro.
+
+### Detecção inteligente de fala
+
+Em **Voz e Vídeo**, o switch **Detecção inteligente de fala (Silero)** é uma
+opção experimental, desativada por padrão. Na atividade de voz, substitui o
+slider de sensibilidade por um detector de fala, sem substituir o motor de
+supressão. O slider permanece visível e desativado enquanto a opção está ligada.
+No push-to-talk, a tecla continua controlando o envio, sem esse buffer.
+
+O modelo, sua licença e o runtime acompanham o aplicativo e a versão web;
+não há envio de áudio para uma IA externa nem download de modelos de um CDN.
+O buffer de **160 ms** acrescenta atraso para recuperar o início de palavras
+detectadas um pouco depois. Ele é descartado ao mutar, trocar a entrada ou o
+modo: fala antiga não deve reaparecer ao reabrir o microfone.
+
+Use **Testar microfone** para comparar o resultado; a prévia continua local e
+independente do mute/PTT da chamada. O detector reduz a abertura por ruídos,
+mas não identifica sua voz: outras pessoas e TV ainda podem ativá-lo, e fala
+muito curta ou baixa pode ser perdida. Uma falha interrompe o envio com aviso,
+sem retornar silenciosamente à detecção por volume.
 
 ### Saídas de áudio por categoria
 
@@ -535,6 +587,13 @@ O teto é aplicado depois de misturar os soundboards, inclusive suas prévias
 locais, e depois do volume escolhido: vários sons simultâneos também respeitam
 o limite. Voz, música e o áudio recebido pelos outros participantes não mudam.
 
+No app para Android e iPhone, o mesmo limitador fica na tela **Soundboard**, em
+**Ajustes da soundboard**, com o mesmo teto, a mesma escala e o mesmo medidor.
+O celular não toca os sons por um grafo de áudio, então cada som passa pelo teto
+antes de começar: um teto novo vale a partir do próximo som, e sons simultâneos
+são limitados um a um. No iPhone, sons OGG e WebM tocam sem o limite, porque o
+sistema não os decodifica.
+
 A decisão considera a energia do áudio ao longo do tempo, ponderada pela
 frequência, em vez de apenas seu maior pico. Uma proteção separada evita
 picos digitais excessivos. O processamento antecipa aproximadamente 100 ms
@@ -617,7 +676,7 @@ compartilhamento, recepção de tela e telemetria; os perfis continuam incluindo
 **PiP automático** vem ativado em **Qualidade e compartilhamento**. Ao sair do
 palco, minimizar o Monky ou escondê-lo na bandeja, a transmissão que
 você está assistindo em foco abre numa janela flutuante. Só trocar de janela ou
-de aplicativo (Alt+Tab), com o Monky ainda aberto na tela, não abre o PiP. Com duas transmissões
+de aplicativo (Alt+Tab), com o Monky ainda aberto na tela, não abre o PiP. Com várias transmissões
 em foco, entra a colocada em foco mais recentemente. Câmeras, sua própria
 prévia e transmissões ainda não assistidas não são abertas automaticamente.
 Um aviso explica a ação e onde desativá-la. O PiP continua ao navegar pelo
@@ -664,8 +723,8 @@ e da rede, e não garantem essa taxa sustentada em todo Mac.
 | Perfil | Áudio | Câmera | Tela | Quando usar |
 |---|---|---|---|---|
 | Leve | 24 kbps | 360p | 360p / 30 FPS | Internet lenta ou instável |
-| Padrão | 32 kbps | 480p | 720p / 30 FPS | Uso geral (recomendado) |
-| Nítido | 48 kbps | 720p | 1080p / 30 FPS | Textos, código e documentos |
+| Equilibrado | 32 kbps | 480p | 720p / 30 FPS | Conexões mais limitadas |
+| Nítido | 48 kbps | 720p | 1080p / 30 FPS | Uso geral, textos, código e documentos (padrão e recomendado) |
 | Fluido | 64 kbps | 1080p | 1080p / 60 FPS | Jogos e vídeos |
 | Ultra | 64 kbps | 1080p | 1440p / 60 FPS | Monitores 1440p |
 | Cinema | 64 kbps | 1080p | 4K / 60 FPS | Internet e GPU fortes |
@@ -675,7 +734,9 @@ Nenhum perfil fica abaixo de 30 FPS, e a câmera sempre usa 30 FPS. Se o
 encoder não aceitar o perfil (por exemplo, H.264 por hardware AMD em 4K/120),
 o Monky reduz o FPS, avisa e salva o resultado como Personalizado.
 Configurações antigas em Gaming ou no antigo Ultra (1080p a 60 FPS) passam
-para Fluido, o mesmo degrau.
+para Fluido, o mesmo degrau. Quem estava no antigo Padrão (720p), o perfil
+inicial até então, passa uma vez para o Nítido; quem escolher o Equilibrado
+depois disso continua nele.
 
 São alvos de configuração, não uma garantia de FPS ou bitrate observado.
 Dispositivo, codec, rede, número de participantes e conteúdo afetam o resultado.
@@ -725,9 +786,10 @@ duas vezes. No Windows, o som de um aplicativo inclui o dos programas que ele
 abriu, então o mesmo vale para aplicativos ligados entre si, como um launcher e
 o jogo que ele abriu. Já o som de uma tela inteira é o de todo o computador e inclui o
 dos aplicativos: enquanto uma tela compartilha som, nenhum outro
-compartilhamento pode levar som. Nesses casos, o compartilhamento não começa;
-um aviso explica o motivo e destaca o switch de áudio, que precisa ser
-desligado para continuar. No macOS, o som de qualquer compartilhamento é o do
+compartilhamento pode levar som. Por isso, o seletor abre com o switch de áudio
+desligado, e a nova fonte entra sem som; se você ligá-lo mesmo assim, o
+compartilhamento não começa, e um aviso explica o motivo e destaca o switch de
+áudio. No macOS, o som de qualquer compartilhamento é o do
 computador inteiro, então só um compartilhamento por vez leva som.
 
 No Windows, se aplicativos já estão com som e você compartilha uma tela com
@@ -735,6 +797,18 @@ som, por **Adicionar tela** ou **Trocar Fonte**, o Monky pergunta qual som usar.
 **Usar o som da tela** passa o som para a tela, e as janelas continuam
 transmitindo sem som. **Manter o som dos aplicativos**, ou fechar a pergunta,
 compartilha a tela sem som.
+
+Ao parar a tela inteira que leva o som enquanto outros compartilhamentos
+continuam no ar, o som pode passar adiante. Se houver outra tela compartilhada,
+a mais antiga recebe o som: o Monky pergunta antes, e **Não perguntar
+novamente** guarda a sua resposta. Se só restarem aplicativos, uma lista mostra
+cada um para você marcar quais passam a levar o próprio som (no macOS, só um).
+Parar um aplicativo nunca passa o som dele adiante. Escolha **Perguntar**,
+**Passar sempre** ou **Nunca passar** em **Configurações → Qualidade e
+compartilhamento → Quando a tela que leva o som parar**; com **Passar sempre**,
+a lista de aplicativos continua aparecendo quando não sobra nenhuma tela. No
+palco, a tela ou o aplicativo que leva o som mostra **Com som** ao lado do nome,
+para você e para quem assiste.
 
 Escolher o card de Captura de jogo não inicia a captura nem testa o aplicativo:
 é preciso confirmar em **Compartilhar**, **Trocar Fonte** ou **Adicionar tela**.
@@ -798,17 +872,46 @@ de menção ou os eventos publicados pelo servidor; esses controles pertencem
 Em **Sons Personalizados**, todos os efeitos do aplicativo têm controles de
 prévia, escolha de arquivo e restauração: microfone, áudio recebido,
 entrada/saída da chamada, início/fim de compartilhamento, notificação do chat,
-pressionar/soltar push-to-talk e reconexão. Os arquivos escolhidos persistem
+pressionar/soltar push-to-talk, reconexão e chamada de atenção. Os arquivos escolhidos persistem
 ao reiniciar, inclusive nos efeitos cujo padrão é sintetizado.
 Restaurar um efeito recupera seu arquivo ou tom original; **Restaurar todos**
 remove todas as substituições. Isso não ativa notificações de chat nem sons
 de PTT que você tenha desligado nas respectivas opções.
 
+### Sons dos servidores {#sons-dos-servidores}
+
+Um servidor pode ter sons próprios para o app
+([Sons do app](/administrar-servidor#sons-do-app)), mas o Monky sempre começa
+com os sons dele, em qualquer servidor. Em **Sons dos servidores**, escolha:
+
+- **Sons do Monky** (padrão): os sons do app, onde quer que você esteja.
+- **Sons de um servidor**: os do servidor escolhido na lista, onde quer que
+  você esteja. O Monky guarda os endereços desses sons, então eles continuam
+  tocando enquanto o servidor estiver no ar, mesmo sem você conectado nele.
+
+Ao conectar num servidor com sons próprios, ou entrar numa chamada dele, um
+aviso oferece **Usar sons do servidor**. **Agora não** só volta a perguntar
+quando você abrir o Monky de novo; **Não mostrar novamente** vale para aquele
+servidor. O aviso não aparece para o servidor cujos sons você já usa.
+
+Os seus **Sons Personalizados** sempre têm prioridade, e a lista mostra
+**Do servidor** nos sons que vêm do servidor escolhido.
+
+### Chamadas de atenção {#chamadas-de-atencao}
+
+**Receber chamadas de atenção** vem ligado. Com ele, quem está no mesmo canal
+de voz pode [chamar a sua atenção](/usando-o-app#chamar-a-atencao): o Monky toca
+um som por alguns segundos, mesmo com o microfone ou o áudio desligados, e mostra
+quem chamou. Desligado, nada toca neste dispositivo, e quem tentar chamar recebe
+o aviso de que você desativou as chamadas. A escolha vale por dispositivo.
+
 ### Notificações por servidor e mensagens não lidas
 
 Clique com o botão direito em um servidor na barra lateral para **Silenciar
 servidor** ou escolher, em **Notificações do servidor**, entre seguir a
-configuração geral, todas as mensagens, apenas menções ou silenciar. A escolha
+configuração geral, todas as mensagens, apenas menções ou silenciar. A mesma
+escolha fica no menu do nome do servidor, acima dos canais, em **Notificações do
+servidor**, para qualquer membro. A escolha
 vale só para aquele servidor, fica salva neste dispositivo e cada canal ainda
 pode sobrescrevê-la pelo próprio menu. Servidores silenciados mostram um sino
 cortado; menções continuam destacadas em vermelho.
@@ -861,6 +964,16 @@ Consulte os eventos do cliente para identificar em qual etapa uma operação
 falhou. Antes de compartilhar logs, revise seu conteúdo e remova dados
 sensíveis. O [Monitor do Servidor](/criar-seu-servidor#monitor-do-servidor)
 é uma consulta separada, sujeita às permissões daquele servidor.
+
+### Enviar logs para um canal
+
+Em **Configurações → Logs**, **Enviar para um canal** publica os logs como um
+arquivo de texto em um canal de texto de qualquer servidor ao qual você esteja
+conectado. Escolha o servidor e o canal e clique em **Enviar**; os dois campos
+aceitam busca pelo nome. Só ficam disponíveis os canais onde você pode enviar
+arquivos. Todos com acesso ao canal
+podem ler o arquivo. Quando os logs passam do limite de tamanho de arquivo do
+servidor, só os registros mais recentes vão, e a mensagem avisa isso.
 
 ### Diagnosticar compartilhamento de tela
 

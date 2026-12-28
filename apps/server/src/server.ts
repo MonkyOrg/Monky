@@ -29,8 +29,10 @@ import { ChatService } from './application/services/ChatService';
 import { PermissionService } from './application/services/PermissionService';
 import { ServerMonitorService } from './application/services/ServerMonitorService';
 import { ServerAuditService } from './application/services/ServerAuditService';
+import { ServerFilesService } from './application/services/ServerFilesService';
 import { SqliteServerAuditRepository } from './infrastructure/database/SqliteServerAuditRepository';
 import { RecentSoundCacheService } from './application/services/RecentSoundCacheService';
+import { ServerSoundPackService } from './application/services/ServerSoundPackService';
 import { RoleService } from './application/services/RoleService';
 import { SignalingService } from './application/services/SignalingService';
 import { UserService } from './application/services/UserService';
@@ -454,6 +456,16 @@ export class MonkyServer {
     const acmeChallenges = new AcmeChallenges();
     const acmeOverrides = acmeTestOverrides();
     const publicIp = async (): Promise<string | null> => acmeOverrides.publicIp || getPublicIp();
+    let serverSounds: ServerSoundPackService | undefined;
+    try {
+      const sounds = new ServerSoundPackService(config.dataDir);
+      if ((await sounds.initialize()).recoveredCorruptIndex) {
+        Logger.warn('SOUNDBOARD', 'Recovered a corrupt server sound pack index; the app defaults play until sounds are added again.');
+      }
+      serverSounds = sounds;
+    } catch (error) {
+      Logger.error('SOUNDBOARD', 'The server sound pack is unavailable; members hear the app defaults.', error);
+    }
 
     // No deadline for a whole request: Node's default of 5 minutes cut large
     // uploads on slow links. An upload stops on inactivity or below a minimum
@@ -461,7 +473,7 @@ export class MonkyServer {
     // answered (HttpRouter). The head keeps its own deadline, set explicitly
     // because Node derives it from requestTimeout and would turn it off as well (S-WS-11).
     const httpServer = http.createServer({ requestTimeout: 0, headersTimeout: 60_000 }, createHttpRequestListener([
-      ...publicRoutes({ avatars: avatarStorage, preview: describePreview, inviteInfo: describeInvite }),
+      ...publicRoutes({ avatars: avatarStorage, serverSounds, preview: describePreview, inviteInfo: describeInvite }),
       ...acmeRoutes(acmeChallenges),
       ...attachmentRoutes({
         attachments: attachmentService,
@@ -568,7 +580,9 @@ export class MonkyServer {
       ),
       pollService,
       recentSoundCache,
+      serverSounds,
       audit: new ServerAuditService(serverRecord.id, new SqliteServerAuditRepository(db), rateLimiter),
+      serverFiles: new ServerFilesService(attachmentService, attachmentRepo, channelService),
       botStorageService: botStorage,
       trustedProxies: config.trustedProxies,
       inviteInfo: describeInvite,

@@ -1,11 +1,12 @@
 import { settingsStore } from '../../../stores/settingsStore';
-import { t } from '../../../i18n';
+import { t, tTouch } from '../../../i18n';
 import { escapeHtml } from '../../../utils/html';
 import { setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import { bindPttIndicators, renderPttIndicator } from '../../PttIndicator';
 import { bindMicrophoneLevelMeter } from '../../../core/MicrophoneLevelMeter';
 import { audioDeviceError, populateAudioDeviceSelect, selectAudioDevice, selectedAudioDevice } from '../../../core/AudioDeviceService';
-import { MicrophoneTest } from '../../../core/MicrophoneTest';
+import { recoverSavedMediaDevices } from '../../../core/mediaDeviceRecovery';
+import { MicrophoneTest, microphoneTestAvailable } from '../../../core/MicrophoneTest';
 import { NoiseSuppressionControl } from '../NoiseSuppressionControl';
 import { AudioOutputControls } from '../AudioOutputControls';
 import { CameraEffectsControl } from '../CameraEffectsControl';
@@ -15,6 +16,9 @@ import { renderLoadingSkeleton } from '../../../utils/loadingSkeleton';
 import { reportError } from '../../../utils/feedback';
 import { lockedAttributes, lockedBadge } from '../../../utils/desktopOnly';
 import { bindMasterVolumeControls, renderMasterVolumeControl } from '../../MasterVolumeControl';
+import { audioProcessor } from '../../../core/AudioProcessor';
+import { renderSwitch } from '../../../utils/formControls';
+import { renderSettingsCard, renderSettingsSection } from '../settingsLayout';
 
 export class VoiceVideoTab {
   private unbindVadMeter: (() => void) | null = null;
@@ -33,11 +37,11 @@ export class VoiceVideoTab {
     return `
       <!-- Device Header with Refresh Button -->
       <div data-settings-section="input-devices" data-settings-label="${escapeHtml(t('settings.devicesSection'))}" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-        <span style="font-size: 13px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.5px;">
-          ${t('settings.devicesSection')}
+        <span class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">settings_input_component</span>${t('settings.devicesSection')}
         </span>
-        <button id="btn-refresh-devices" class="btn btn-secondary" style="font-size: 11px; padding: 3px 8px; height: 26px;" title="${t('settings.refreshDevicesTitle')}">
-          <span class="material-symbols-outlined md-14" style="margin-right: 4px;">refresh</span>
+        <button id="btn-refresh-devices" class="btn btn-secondary" style="gap: 4px; font-size: 12px; padding: 6px 12px;" title="${t('settings.refreshDevicesTitle')}">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">refresh</span>
           ${t('settings.refreshDevices')}
         </button>
       </div>
@@ -45,26 +49,21 @@ export class VoiceVideoTab {
       <!-- Audio Inputs -->
       <div class="form-group">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">mic</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">mic</span>
           ${t('settings.microphone')}
         </label>
-        <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
-        <div class="voice-video-device-control" data-device-control hidden><select id="select-mic">
-          <option value="">${t('settings.loadingMics')}</option>
-        </select></div>
-        <div id="mic-device-status" class="audio-device-status" role="status"></div>
-      </div>
-
-      <div class="form-group">
-        <div class="microphone-test-row">
-          <button id="btn-microphone-test" type="button" class="btn btn-secondary microphone-test-button" aria-pressed="false" aria-controls="microphone-test-meter" aria-describedby="microphone-test-hint microphone-test-status">
+        <div class="microphone-select-row">
+          <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
+          <div class="voice-video-device-control" data-device-control hidden><select id="select-mic" aria-label="${escapeHtml(t('settings.microphone'))}">
+            <option value="">${t('settings.loadingMics')}</option>
+          </select></div>
+          <button id="btn-microphone-test" type="button" class="btn btn-secondary microphone-test-button" aria-pressed="false" aria-describedby="microphone-test-hint microphone-test-unavailable microphone-test-status"${microphoneTestAvailable() ? '' : ' disabled'}>
             ${t('settings.microphoneTestStart')}
           </button>
-          <div id="microphone-test-meter" class="vad-meter microphone-test-meter" role="meter" aria-label="${t('settings.vadMeterTitle')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-            <div class="vad-meter-fill"></div>
-          </div>
         </div>
+        <div id="mic-device-status" class="audio-device-status" role="status"></div>
         <div id="microphone-test-hint" class="audio-device-status">${t('settings.microphoneTestHint')}</div>
+        <div id="microphone-test-unavailable" class="audio-device-status"${microphoneTestAvailable() ? ' hidden' : ''}>${t('settings.microphoneTestInCall')}</div>
         <div id="microphone-test-status" class="audio-device-status" role="status"></div>
       </div>
 
@@ -75,7 +74,7 @@ export class VoiceVideoTab {
       <!-- Input Mode Selector (#186); push-to-talk needs the desktop (#858) -->
       <div data-settings-section="input-mode" data-settings-label="${escapeHtml(t('settings.inputMode'))}" class="form-group" style="margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">keyboard_voice</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard_voice</span>
           ${t('settings.inputMode')}
         </label>
         <div class="input-mode-cards" role="group" aria-label="${t('settings.inputMode')}">
@@ -90,20 +89,27 @@ export class VoiceVideoTab {
         </div>
       </div>
 
+      ${renderSettingsSection({
+        id: 'speech-detection', icon: 'record_voice_over', label: t('settings.speechDetectionSection'),
+        content: renderSettingsCard({
+          icon: 'record_voice_over', title: t('settings.speechDetection'), titleId: 'speech-detection-title',
+          description: t('settings.speechDetectionDescription'),
+          control: renderSwitch({ id: 'speech-detection', labelledBy: 'speech-detection-title', checked: settingsStore.speechDetectionEnabled }),
+        }),
+      })}
       <!-- VAD Sensitivity Container -->
       <div id="container-vad-settings" data-settings-section="sensitivity" data-settings-label="${escapeHtml(t('settings.vadLabel'))}" class="form-group" style="display: ${settingsStore.inputMode === 'voice_activity' ? 'block' : 'none'};">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">tune</span>
-          ${t('settings.vadLabel')}
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">tune</span>
+          <span id="vad-label-text">${t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionMeterLabel' : 'settings.vadLabel')}</span>
         </label>
-        <div style="display: flex; align-items: center; gap: 12px;">
-          <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" value="${settingsStore.vadSensitivity}" style="--slider-progress: ${(Math.min(160, Math.max(0, settingsStore.vadSensitivity)) / 160) * 100}%; flex: 1;">
+        <div class="vad-level-slider">
+          <div id="vad-meter" class="vad-meter" title="${t('settings.vadMeterTitle')}">
+            <div id="vad-meter-fill" class="vad-meter-fill"></div>
+          </div>
+          <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" aria-label="${escapeHtml(t('settings.vadLabel'))}" aria-describedby="vad-hint" value="${settingsStore.vadSensitivity}"${settingsStore.speechDetectionEnabled ? ' hidden' : ''}>
         </div>
-        <div id="vad-meter" class="vad-meter" title="${t('settings.vadMeterTitle')}">
-          <div id="vad-meter-fill" class="vad-meter-fill"></div>
-          <div id="vad-meter-threshold" class="vad-meter-threshold"></div>
-        </div>
-        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.vadHint')}</div>
+        <div id="vad-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.vadHint')}</div>
       </div>
 
       <!-- PTT Configuration Container (#186) -->
@@ -114,7 +120,7 @@ export class VoiceVideoTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-weight: 600;">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">keyboard</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard</span>
                 ${t('settings.pttShortcut')}
               </label>
               <div id="ptt-key-desc" style="font-size: 11px; color: var(--text-muted);">
@@ -122,7 +128,7 @@ export class VoiceVideoTab {
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span id="ptt-key-badge" style="font-family: monospace; font-size: 12px; font-weight: 700; background: var(--bg-modifier-selected, rgba(255,255,255,0.08)); padding: 4px 10px; border-radius: 4px; border: 1px solid var(--border-color); color: var(--text-primary); min-width: 48px; text-align: center;">
+              <span id="ptt-key-badge" style="font-family: var(--font-mono); font-size: 12px; font-weight: 700; background: var(--bg-active); padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); color: var(--text-primary); min-width: 48px; text-align: center;">
                 ${settingsStore.pttKey?.display || 'V'}
               </span>
               <button id="btn-record-ptt-key" class="btn btn-secondary" style="font-size: 11px; padding: 4px 10px; height: 28px;">
@@ -136,7 +142,7 @@ export class VoiceVideoTab {
         <div class="form-group" style="margin-bottom: 10px;">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
             <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 0;">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">timer</span>
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">timer</span>
               ${t('settings.pttReleaseDelay')}
             </label>
             <span id="ptt-delay-value" style="font-size: 11px; font-weight: 700; color: var(--accent-primary);">
@@ -154,7 +160,7 @@ export class VoiceVideoTab {
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
             <div>
               <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-ptt-sound">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">volume_up</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_up</span>
                 ${t('settings.pttSoundCue')}
               </label>
               <div style="font-size: 11px; color: var(--text-muted);">
@@ -174,11 +180,11 @@ export class VoiceVideoTab {
       <!-- Audio Outputs -->
       <div class="form-group" id="group-speaker" data-settings-section="output-device" data-settings-label="${escapeHtml(t('audioOutputs.general'))}">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">headphones</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">headphones</span>
           ${t('audioOutputs.general')}
         </label>
         <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
-        <div class="voice-video-device-control" data-device-control hidden><select id="select-speaker">
+        <div class="voice-video-device-control" data-device-control hidden><select id="select-speaker" aria-label="${escapeHtml(t('audioOutputs.general'))}">
           <option value="">${t('settings.loadingOutputs')}</option>
         </select></div>
         <div id="speaker-device-status" class="audio-device-status" role="status"></div>
@@ -189,11 +195,11 @@ export class VoiceVideoTab {
       <!-- Camera Inputs -->
       <div class="form-group" id="group-camera" data-settings-section="camera" data-settings-label="${escapeHtml(t('settings.camera'))}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">videocam</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">videocam</span>
           ${t('settings.camera')}
         </label>
         <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
-        <div class="voice-video-device-control" data-device-control hidden><select id="select-cam">
+        <div class="voice-video-device-control" data-device-control hidden><select id="select-cam" aria-label="${escapeHtml(t('settings.camera'))}">
           <option value="">${t('settings.loadingCameras')}</option>
         </select></div>
         <div id="camera-device-status" class="audio-device-status" role="status"></div>
@@ -207,10 +213,10 @@ export class VoiceVideoTab {
     this.unbindInputMode.forEach((off) => off());
     this.unbindInputMode = [bindPttIndicators(container), bindMasterVolumeControls(container)];
     const testButton = container.querySelector<HTMLButtonElement>('#btn-microphone-test');
-    const testMeter = container.querySelector<HTMLElement>('#microphone-test-meter');
     const testStatus = container.querySelector<HTMLElement>('#microphone-test-status');
-    if (testButton && testMeter) {
-      const microphoneTest = new MicrophoneTest(testMeter, (state) => {
+    const testUnavailable = container.querySelector<HTMLElement>('#microphone-test-unavailable');
+    if (testButton) {
+      const microphoneTest = new MicrophoneTest(testButton, (state) => {
         const active = state.status === 'starting' || state.status === 'playing';
         testButton.textContent = t(active ? 'settings.microphoneTestStop' : 'settings.microphoneTestStart');
         testButton.setAttribute('aria-pressed', String(active));
@@ -220,13 +226,20 @@ export class VoiceVideoTab {
             ? audioDeviceError(state.error) : t('settings.microphoneTestFailed');
         } else if (state.status === 'starting') testStatus.textContent = t('settings.microphoneTestStarting');
         else if (state.status === 'playing') testStatus.textContent = t('settings.microphoneTestPlaying');
-        else if (state.reason === 'device-changed') testStatus.textContent = t('settings.microphoneTestDeviceChanged');
-        else if (state.reason === 'disconnected') testStatus.textContent = t('settings.microphoneTestDisconnected');
+        else if (state.reason === 'device-changed') testStatus.textContent = tTouch('settings.microphoneTestDeviceChanged');
+        // Joining a call is explained by the unavailable note, not by an invitation to start again.
+        else if (state.reason === 'disconnected' && microphoneTestAvailable()) testStatus.textContent = tTouch('settings.microphoneTestDisconnected');
         else testStatus.textContent = '';
       });
       this.microphoneTest = microphoneTest;
       const toggleTest = () => microphoneTest.toggle();
       testButton.addEventListener('click', toggleTest);
+      const refreshAvailability = () => {
+        const available = microphoneTestAvailable();
+        testButton.disabled = !available;
+        if (testUnavailable) setSurfaceVisible(testUnavailable, !available, 'notice');
+      };
+      this.unbindInputMode.push(appEvents.on('voice.channel_changed', refreshAvailability));
       this.unbindInputMode.push(() => {
         testButton.removeEventListener('click', toggleTest);
         microphoneTest.destroy();
@@ -241,6 +254,40 @@ export class VoiceVideoTab {
     this.audioOutputControls.attachEvents(container);
     this.cameraEffectsControl.attachEvents(container);
     const btnRefreshDevices = container.querySelector<HTMLButtonElement>('#btn-refresh-devices');
+    const speechSwitch = container.querySelector<HTMLInputElement>('#speech-detection');
+    const refreshSpeechControls = () => {
+      if (sliderVad) setSurfaceVisible(sliderVad, !settingsStore.speechDetectionEnabled, 'notice');
+      const label = container.querySelector<HTMLElement>('#vad-label-text');
+      if (label) label.textContent = t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionMeterLabel' : 'settings.vadLabel');
+      const hint = container.querySelector<HTMLElement>('#vad-hint');
+      if (hint) hint.textContent = t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionSensitivityHint' : 'settings.vadHint');
+    };
+    const speechAbort = new AbortController();
+    const changeSpeech = async () => {
+      if (!speechSwitch) return;
+      const enabled = speechSwitch.checked;
+      speechSwitch.disabled = true;
+      try {
+        await audioProcessor.setSpeechDetection(enabled, speechAbort.signal);
+        if (speechAbort.signal.aborted) return;
+        settingsStore.speechDetectionEnabled = enabled;
+        settingsStore.save();
+        refreshSpeechControls();
+      } catch (error) {
+        if (!speechAbort.signal.aborted) reportError(t('settings.speechDetectionFailed'), { log: 'AUDIO', error });
+      } finally {
+        if (!speechAbort.signal.aborted) {
+          speechSwitch.checked = settingsStore.speechDetectionEnabled;
+          speechSwitch.disabled = false;
+        }
+      }
+    };
+    speechSwitch?.addEventListener('change', changeSpeech);
+    this.unbindInputMode.push(() => {
+      speechAbort.abort();
+      speechSwitch?.removeEventListener('change', changeSpeech);
+    });
+    refreshSpeechControls();
 
     // Input mode cards keep the same persisted modes without native radios.
     const containerVad = container.querySelector<HTMLElement>('#container-vad-settings');
@@ -439,19 +486,14 @@ export class VoiceVideoTab {
     this.unbindInputMode.push(() => selectCam?.removeEventListener('change', changeCamera));
 
     sliderVad?.addEventListener('input', () => {
-      const val = parseInt(sliderVad.value, 10);
-      sliderVad.style.setProperty('--slider-progress', `${(Math.min(160, Math.max(0, val)) / 160) * 100}%`);
-      settingsStore.vadSensitivity = val;
+      settingsStore.vadSensitivity = parseInt(sliderVad.value, 10);
       settingsStore.saveSoon();
-      this.updateVadThresholdLine(container, val);
     });
     sliderVad?.addEventListener('change', () => settingsStore.save());
 
     btnRefreshDevices?.addEventListener('click', async () => {
       await this.refreshDevices(container);
     });
-
-    this.updateVadThresholdLine(container, settingsStore.vadSensitivity);
   }
 
   public async refreshDevices(container: HTMLElement): Promise<void> {
@@ -463,6 +505,8 @@ export class VoiceVideoTab {
     });
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
+      // A saved device found again under a new ID is shown as chosen, not as unavailable.
+      recoverSavedMediaDevices(devices);
       if (!isCurrent()) return;
       const selectMic = container.querySelector<HTMLSelectElement>('#select-mic');
       const selectSpeaker = container.querySelector<HTMLSelectElement>('#select-speaker');
@@ -513,14 +557,6 @@ export class VoiceVideoTab {
           element.setAttribute('aria-busy', 'false');
         });
       }
-    }
-  }
-
-  private updateVadThresholdLine(container: HTMLElement, threshold: number): void {
-    const line = container.querySelector<HTMLElement>('#vad-meter-threshold');
-    if (line) {
-      const pct = Math.min(100, Math.max(0, (threshold / 160) * 100));
-      line.style.left = `${pct}%`;
     }
   }
 

@@ -11,6 +11,9 @@
 
 #include <array>
 #include <functional>
+#include <initializer_list>
+#include <string_view>
+#include <utility>
 
 namespace monky::native_rtc::engine {
 
@@ -27,8 +30,32 @@ inline void RunEncodedVideoChecks(const std::function<void(bool, const char*)>& 
         check(sv::IsBt709LimitedCompatible(sps), "Limited-range colour contract changed");
         sps.fullRange = true;
         check(!sv::IsBt709LimitedCompatible(sps), "Full-range H264 cannot enter the limited-range pipeline");
+        check(sv::PresentableColor(sps) == sv::VideoColor{1, 1, 1, true},
+              "A receiver must present unspecified full-range H264 as full-range BT.709");
       }
     }
+  }
+  // What an iPhone's Safari or a camera may describe: receivers present it, senders still publish BT.709 limited.
+  for (const sv::VideoColor colour : {sv::VideoColor{6, 6, 6, true}, sv::VideoColor{5, 6, 5, false},
+                                      sv::VideoColor{12, 13, 6, true}, sv::VideoColor{7, 7, 7, false}}) {
+    sv::H264Sps sps;
+    sps.colorPrimaries = colour.primaries; sps.transferCharacteristics = colour.transfer;
+    sps.matrixCoefficients = colour.matrix; sps.fullRange = colour.fullRange;
+    check(sv::PresentableColor(sps) == colour, "A described SDR H264 colour was not presentable as itself");
+    check(!sv::IsBt709LimitedCompatible(sps), "A non-BT.709-limited colour entered the sender's pipeline");
+    const auto names = sv::NameVideoColor(colour);
+    check(names.primaries && names.transfer && names.matrix &&
+              std::string_view(names.range) == (colour.fullRange ? "full" : "limited"),
+          "A presentable colour has no Electron name");
+  }
+  // HDR, wide gamut, constant luminance, identity and reserved codes stay out: Electron could not show them.
+  for (const auto [member, value] : std::initializer_list<std::pair<std::optional<std::uint8_t> sv::H264Sps::*, std::uint8_t>>{
+           {&sv::H264Sps::colorPrimaries, 9}, {&sv::H264Sps::transferCharacteristics, 16},
+           {&sv::H264Sps::transferCharacteristics, 18}, {&sv::H264Sps::matrixCoefficients, 0},
+           {&sv::H264Sps::matrixCoefficients, 9}, {&sv::H264Sps::colorPrimaries, 3}}) {
+    sv::H264Sps sps;
+    sps.*member = value;
+    check(!sv::PresentableColor(sps), "An HDR, wide-gamut or reserved H264 colour was presentable");
   }
   for (unsigned value = 0; value <= 255; ++value) {
     if (value == 1 || value == 2) continue;
@@ -187,6 +214,17 @@ inline void RunEncodedVideoChecks(const std::function<void(bool, const char*)>& 
           "Both screen endpoints must offer the one screen AV1 format, with absent parameters at their default");
     check(Av1ReceiveLevel(webrtc::SdpVideoFormat("AV1")) == 5,
           "Absent AV1 level must retain its specified Level3.1 default");
+    const auto implementations = av1.encoder_factory->GetImplementations();
+    const auto implemented = [&](const webrtc::SdpVideoFormat& receiver) {
+      return std::any_of(implementations.begin(), implementations.end(),
+          [&](const auto& format) { return format.IsSameCodec(receiver); });
+    };
+    check(implemented(webrtc::SdpVideoFormat("AV1")) && std::all_of(implementations.begin(), implementations.end(),
+        [](const auto& format) { return policy::IsScreenAv1Format(format); }),
+        "WebRTC must find an AV1 implementation for a receiver that leaves its level at the default");
+    for (const unsigned level : {0u, 8u, 12u, 23u})
+      check(implemented(webrtc::SdpVideoFormat("AV1", {{"profile", "0"}, {"level-idx", std::to_string(level)}, {"tier", "0"}})),
+          "WebRTC must find an AV1 implementation at every receiver level the source may serve");
   }
   const webrtc::RateControlSettings encoded_rates(*bundle.field_trials);
   check(bundle.field_trials->IsDisabled("WebRTC-FrameDropper") &&

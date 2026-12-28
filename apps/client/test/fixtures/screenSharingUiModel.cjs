@@ -163,6 +163,13 @@ class ModelElement {
     return child;
   }
   append(...children) { for (const child of children) this.appendChild(child); }
+  prepend(...children) {
+    for (const child of [...children].reverse()) {
+      child.remove();
+      this.children.unshift(child);
+      child.parentElement = this;
+    }
+  }
   replaceChildren(...children) {
     for (const child of this.children) if (typeof child !== 'string') child.parentElement = null;
     this.children = [];
@@ -314,6 +321,7 @@ function fixture(language = 'en') {
     preferredScreenCodec: 'h264', screenEncodingMode: 'hardware', screenEncodingStrategy: 'automatic',
     screenSharePreviewPauseWhenUnfocused: true,
     screenShareTelemetryEnabled: false, screenShareTelemetryPosition: 'top-right', screenShareTelemetryMode: 'simple',
+    screenAudioHandoff: 'ask',
     save() { saves++; appEvents.emit('settings.updated'); },
   };
   const voiceStore = {
@@ -359,6 +367,12 @@ function fixture(language = 'en') {
     async withdrawScreenAudio(shareId) {
       traces.push(['withdraw-audio', shareId]);
       voiceStore.removeScreenAudioShare(shareId);
+    },
+    async grantScreenAudio(shareId) {
+      traces.push(['grant-audio', shareId]);
+      if (controls.grantError) throw controls.grantError;
+      captures.get(shareId).source.audio = true;
+      voiceStore.addScreenAudioShare(shareId);
     },
     assertScreenSharingSettings(profile, codec) {
       traces.push(['assert-settings', profile, codec]);
@@ -457,13 +471,18 @@ function fixture(language = 'en') {
   }
   const mediaQuery = new ModelElement(document);
   mediaQuery.matches = true;
+  const compactViewport = new ModelElement(document);
+  compactViewport.matches = false;
   const api = {
     platform: 'win32', nativeScreenCommand: async command => {
       if (command.action === 'probe-encoding') return { kind: 'encoding', availability: await controls.encoding(command) };
       if (command.action === 'cancel-encoding-probe') { traces.push(['cancel-encoding', command.probeId]); return { kind: 'ok' }; }
       throw new Error('Model must not perform other native IPC');
     },
-    getDesktopSources: options => { enumerations++; return controls.sources(options); },
+    getDesktopSources: options => {
+      enumerations++;
+      return Promise.resolve(controls.sources(options)).then(list => Array.isArray(list) ? { sources: list, failedTypes: [] } : list);
+    },
     ensureScreenPermission: () => { permissionChecks++; return controls.screenPermission(); },
     getDesktopSourcePreviews: request => controls.previews ? controls.previews(request) : Promise.resolve([]),
     cancelDesktopSourcePreviews: async () => { traces.push(['cancel-previews']); },
@@ -481,7 +500,7 @@ function fixture(language = 'en') {
     'core/EventBus': { appEvents },
     'core/VideoService': { videoService },
     'core/WebRtcManager': { webRtcManager },
-    'stores/settingsStore': { settingsStore },
+    'stores/settingsStore': { settingsStore, SCREEN_AUDIO_HANDOFFS: ['ask', 'always', 'never'] },
     'stores/voiceStore': { voiceStore },
     'core/screenShareControls': {
       captureScreenShareCall: () => ({ isCurrent: () => controls.current, serverStore }),
@@ -510,6 +529,10 @@ function fixture(language = 'en') {
     'views/Dialog': {
       showAlert: async value => alerts.push(value),
       showConfirm: async value => {
+        confirms.push(value);
+        return typeof controls.confirm === 'function' ? controls.confirm(value) : controls.confirm;
+      },
+      showConfirmWithOption: async value => {
         confirms.push(value);
         return typeof controls.confirm === 'function' ? controls.confirm(value) : controls.confirm;
       },
@@ -545,6 +568,8 @@ function fixture(language = 'en') {
     'utils/surfaceMotion': {
       animateEnter() {},
       cancelSurfaceMotion() {},
+      cancelCompactPageTransition() {},
+      transitionCompactPage(_root, update) { update(); },
       removeWithMotion(element) { element.remove(); },
       hideWithMotion(element, _kind, onHidden) { element.hidden = true; onHidden?.(); },
       ownSurface(surface, anchor) {
@@ -553,17 +578,20 @@ function fixture(language = 'en') {
       },
     },
     'utils/modalShell': { openModal },
+    'utils/haptics': { haptic() {} },
   };
   const allowed = new Set([
     'views/ScreenSharePickerModal', 'views/GameCaptureGuideModal', 'views/CopyToast', 'views/settings/tabs/QualityTab', 'views/settings/qualityOptions',
     'views/ScreenEncodingControls', 'core/screenEncoding', 'core/screenShareStart', 'views/screenShare/captureRules',
-    'views/screenShare/extraScreens', 'views/screenShare/screenFormatChoices', 'utils/formControls',
+    'views/screenShare/extraScreens', 'views/screenShare/screenFormatChoices', 'views/screenShare/liveScreens',
+    'views/screenShare/audioHandoff', 'utils/formControls',
     'views/ResourceAudiencePicker',
     'utils/feedback', 'utils/screenShareFailure', 'core/ClientLogService',
-    'views/settings/SettingsSectionNavigation', 'i18n/index', 'i18n/locales/en', 'i18n/locales/pt-BR',
-    'i18n/locales/community', 'i18n/locales/serverAudit', 'i18n/locales/botStorage', 'i18n/locales/browserHome', 'i18n/messageSearch',
+    'views/settings/SettingsSectionNavigation', 'views/settings/CompactSettingsNavigation', 'views/settings/settingsLayout', 'utils/viewport',
+    'i18n/index', 'i18n/locales/en', 'i18n/locales/pt-BR',
+    'i18n/locales/browserHome', 'i18n/locales/discordWeb', 'i18n/locales/automation',
     'utils/html', 'utils/buttonLoading', 'utils/loadingSkeleton', 'utils/qualityProfileLimits', 'utils/avatar', 'utils/colors',
-    'utils/serverAddress', 'utils/rovingFocus', 'platform/capabilities', 'utils/desktopOnly',
+    'utils/serverAddress', 'utils/rovingFocus', 'utils/motionPreference', 'platform/capabilities', 'utils/desktopOnly',
   ]);
   function load(name) {
     if (Object.hasOwn(stubs, name)) return stubs[name];
@@ -577,7 +605,8 @@ function fixture(language = 'en') {
     modules.set(name, module.exports);
     vm.runInNewContext(compiled.get(filename), {
       module, exports: module.exports, document, window: {
-        api, matchMedia: () => mediaQuery, setTimeout, clearTimeout, innerWidth: 1280, innerHeight: 800,
+        api, matchMedia: query => query.includes('max-width') ? compactViewport : mediaQuery,
+        setTimeout, clearTimeout, innerWidth: 1280, innerHeight: 800,
         addEventListener() {}, removeEventListener() {},
       },
       localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) },
@@ -589,6 +618,7 @@ function fixture(language = 'en') {
       setTimeout, clearTimeout, console: { warn: (...value) => warnings.push(value), error: (...value) => warnings.push(value) },
       require(request) {
         if (request === '@monky/shared') return shared;
+        if (request === '@monky/client-core') return require('@monky/client-core');
         if (request.endsWith('.css')) return {};
         assert.ok(request.startsWith('.'), `Unexpected network/device dependency: ${request}`);
         let resolved = path.posix.normalize(path.posix.join(path.posix.dirname(name), request));
@@ -617,10 +647,12 @@ function fixture(language = 'en') {
     picker, quality, SettingsSectionNavigation, i18n, load, mountQuality, document, api, controls, sources, source,
     notifyNativeFailure: appEventHandler('native_screen.source_failed', {
       t: i18n.t, showAlert: stubs['views/Dialog'].showAlert,
+      // On the desktop a terminal failure stays in a dialog; a phone's toast is checked in shellNavigationDom.
+      mediaFailure: (title, message) => stubs['views/Dialog'].showAlert({ title, message, variant: 'danger' }),
       showInfoToast: (message, durationMs) => traces.push(['info-toast', message, durationMs]),
     }),
     notifyCaptureFallback: appEventHandler('native_screen.capture_fallback', {
-      t: i18n.t, showInfoToast: (message, durationMs) => traces.push(['info-toast', message, durationMs]),
+      t: i18n.t, showWarningToast: (message, durationMs) => traces.push(['warning-toast', message, durationMs]),
       showAlert: stubs['views/Dialog'].showAlert,
     }),
     settingsStore, serverStore, voiceStore, streams, captures, labels, chooser, capabilities, createStream, traces, alerts, confirms, warnings, events, observers, mediaQuery,

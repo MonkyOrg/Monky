@@ -13,23 +13,41 @@ export function cameraDeviceSelectionError(error: unknown): string {
   return error instanceof CameraPreferenceError ? t('cameraEffects.deviceSaveFailed') : cameraEffectErrorMessage(error);
 }
 
-export function populateCameraDeviceSelect(select: HTMLSelectElement, devices: readonly MediaDeviceInfo[]): string {
+export interface CameraDeviceChoice {
+  readonly deviceId: string;
+  readonly label: string;
+  readonly selected: boolean;
+  readonly disabled: boolean;
+}
+
+/** The cameras a person can pick, the system default first and a saved camera that is gone last. */
+export function cameraDeviceChoices(devices: readonly MediaDeviceInfo[], selected = settingsStore.selectedCameraId): {
+  choices: CameraDeviceChoice[]; status: string;
+} {
   const cameras = devices.filter((device) => device.kind === 'videoinput');
-  select.replaceChildren(new Option(t('audioDevices.systemDefault'), ''));
+  const choices: CameraDeviceChoice[] = [{ deviceId: '', label: t('audioDevices.systemDefault'), selected: selected === '', disabled: false }];
   for (const [index, device] of cameras.entries()) {
     if (device.deviceId && device.deviceId !== 'default') {
-      select.add(new Option(device.label || `${t('settings.camera')} ${index + 1}`, device.deviceId));
+      choices.push({
+        deviceId: device.deviceId, label: device.label || `${t('settings.camera')} ${index + 1}`,
+        selected: device.deviceId === selected, disabled: false,
+      });
     }
   }
-  const selected = settingsStore.selectedCameraId;
-  const missing = selected !== '' && !Array.from(select.options).some((option) => option.value === selected);
-  if (missing) {
-    const option = new Option(t('audioDevices.unavailableDevice'), selected);
-    option.disabled = true;
-    select.add(option);
-  }
-  select.value = selected;
-  return missing ? t('audioDevices.unavailableDevice') : cameras.length ? '' : t('settings.noCameraDetected');
+  const missing = selected !== '' && !choices.some((choice) => choice.deviceId === selected);
+  if (missing) choices.push({ deviceId: selected, label: t('audioDevices.unavailableDevice'), selected: true, disabled: true });
+  return { choices, status: missing ? t('audioDevices.unavailableDevice') : cameras.length ? '' : t('settings.noCameraDetected') };
+}
+
+export function populateCameraDeviceSelect(select: HTMLSelectElement, devices: readonly MediaDeviceInfo[]): string {
+  const { choices, status } = cameraDeviceChoices(devices);
+  select.replaceChildren(...choices.map((choice) => {
+    const option = new Option(choice.label, choice.deviceId);
+    option.disabled = choice.disabled;
+    return option;
+  }));
+  select.value = settingsStore.selectedCameraId;
+  return status;
 }
 
 export async function selectCameraDevice(deviceId: string): Promise<void> {

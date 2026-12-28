@@ -277,8 +277,8 @@ async function runDom(fixture) {
   const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]):not([inert]) .dialog-card');
   check(getComputedStyle(root().querySelector('.sb-modal-body')).overflow === 'hidden'
     && getComputedStyle(root().querySelector('#sb-sounds-container')).overflowY === 'auto'
-    && getComputedStyle(root().querySelector('.sb-modal-players')).flexShrink === '0',
-  'Soundboard controls and playback stack stay fixed while only the sound library scrolls');
+    && getComputedStyle(root().querySelector('.sb-modal-players')).position === 'absolute',
+  'Soundboard controls stay fixed, the playback dock floats and only the sound library scrolls');
   check(getComputedStyle(root().querySelector('.sb-modal-local-warning')).marginBottom === '6px',
     'Local preview warning keeps breathing room before the sound library');
   const openMenu = fileName => {
@@ -297,7 +297,7 @@ async function runDom(fixture) {
   const exactStatus = text => document.querySelector('#sb-file-status')?.textContent === text;
   const name = fileName => soundboardService.getSounds().find(sound => sound.fileName === fileName);
   // Play controls by file, in the open (not closing) soundboard: the grid card's button or the whole list row.
-  const activeCard = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .soundboard-modal-card');
+  const activeCard = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .soundboard-modal-card');
   const soundButton = fileName => [...activeCard().querySelectorAll('.sb-sound-btn')]
     .find(element => element.dataset.filepath === name(fileName).filePath);
   const soundGlyph = fileName => soundButton(fileName).querySelector('.sb-sound-icon').textContent;
@@ -385,7 +385,7 @@ async function runDom(fixture) {
   check(!popup(), 'Closing parent removes dropdown');
   await modal.open();
   check(!root().querySelector('input[type="radio"], input[type="checkbox"]:not([role="switch"])'), 'No standalone native choices');
-  const shortcutDialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) [role="dialog"][aria-labelledby="sb-keybind-title"]');
+  const shortcutDialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) [role="dialog"][aria-labelledby="sb-keybind-title"]');
   [...root().querySelectorAll('.sb-btn-add-shortcut')].find(button => button.dataset.soundname === 'tone').click();
   check(shortcutDialog()?.getAttribute('aria-modal') === 'true' && shortcutDialog().querySelector('strong')?.textContent === 'tone',
     'The soundboard and the settings share one accessible shortcut dialog');
@@ -475,8 +475,27 @@ async function runDom(fixture) {
   const baselineListeners = () => [...appEvents.listeners.entries()].reduce((sum, [key, value]) =>
     sum + (key.startsWith('soundboard.') ? value.size : 0), 0);
   // Real media progression; both views must bind the same element and stop controller.
+  await document.fonts.ready;
+  await Promise.allSettled(root().getAnimations({ subtree: true })
+    .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+    .map(animation => animation.finished));
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const searchTop = () => root().querySelector('#sb-search-input').getBoundingClientRect().top - root().getBoundingClientRect().top;
+  const searchTopBeforePlayback = searchTop();
+  check(getComputedStyle(root().querySelector('.sb-now-playing-idle')).opacity === '1'
+    && root().querySelector('.sb-now-playing-idle').textContent.includes(t('soundboard.nothingPlaying')),
+  'The idle player strip says nothing is playing');
   await soundboardService.playSound(name('tone.wav').filePath);
   await until(() => root().querySelector('#sb-modal-players .sb-notice-bar') && soundboardService.getActivePlaybacks().length === 1, 'Modal progress did not appear');
+  const searchTopAfterPlayback = searchTop();
+  check(Math.abs(searchTopAfterPlayback - searchTopBeforePlayback) < 1,
+    `Starting a sound does not push the search and the library down: ${JSON.stringify({ before: searchTopBeforePlayback, after: searchTopAfterPlayback })}`);
+  const stripBox = root().querySelector('.sb-now-playing').getBoundingClientRect();
+  const playerBox = root().querySelector('#sb-modal-players .sb-notice-bar').getBoundingClientRect();
+  check(playerBox.top >= stripBox.top && playerBox.bottom <= stripBox.bottom && playerBox.width >= stripBox.width - 40,
+    'The modal player fills the fixed strip');
+  await until(() => getComputedStyle(root().querySelector('.sb-now-playing-idle')).opacity === '0',
+    'The idle text must give its place to the player');
   const playback = soundboardService.getActivePlaybacks()[0];
   await until(() => playback.audio.duration === 3, 'Real media duration unavailable');
   playback.audio.currentTime = 1.25;
@@ -603,7 +622,7 @@ async function runDom(fixture) {
       'Recent sound preview stop releases its local playback');
     const allowSoundboard = session.serverStore.hasPermission;
     const reopen = async () => { modal.close(); await wait(50); await modal.open(); };
-    const restriction = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .sb-modal-notice--danger > span:last-child')?.textContent.trim();
+    const restriction = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .sb-modal-notice--danger > span:last-child')?.textContent.trim();
     session.serverStore.hasPermission = (permission, channelId) => permission !== shared.Permission.USE_SOUNDBOARD || !channelId;
     await reopen();
     check(restriction() === t('soundboard.noChannelPermission'),
@@ -857,7 +876,7 @@ async function runDom(fixture) {
       }
       check(baselineListeners() === listenerCount, 'Repeated editor/modal teardown leaves exact listener baseline');
       actions('delete', 'tone.wav').click(); modal.close();
-      check(!document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card'), 'Closing parent aborts delete confirmation');
+      check(!document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card'), 'Closing parent aborts delete confirmation');
       await modal.open(); check(!!name('tone.wav'), 'Aborted confirmation preserves original');
       check(settingsStore.soundboardVolume === 37 && settingsStore.soundboardLoudnessLimit === 4 && !settingsStore.soundboardLimiterEnabled, 'All file operations preserve volume/limiter preferences');
       check(JSON.parse(localStorage.getItem('monky_settings')).soundboardLoudnessLimit === 4, 'Ceiling remains persisted');

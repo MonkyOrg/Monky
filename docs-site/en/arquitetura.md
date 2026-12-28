@@ -48,13 +48,22 @@ The repository is a monorepo with npm workspaces:
 |---|---|
 | `apps/client` | The Electron app — the interface, and also the host when you host from the app itself. The same renderer builds the web version (`npm run build:web`) |
 | `apps/server` | The server: WebSocket, SQLite and the [Monky CLI](/en/cli) |
+| `apps/mobile` | The Android and iOS app, in React Native (Expo). It has its own lockfile and stays outside the root workspaces |
 | `apps/light` | Native headless core under development; not the published desktop client covered by the user guides |
 | `packages/shared` | The contract between the two: protocol types, validators, limits and quality profiles |
-| `packages/dm` | Friends and direct messages: the same engine on the desktop and in the web version, with crypto and storage supplied by each |
+| `packages/client-core` | The client core, without DOM, Electron or Node: connection, sessions, server and chat state, the message rules (composing, editing, deleting, forwarding, mentions, Markdown, emojis and polls), the community feed, identity, the voice transports (P2P and SFU), the reception of shared screens, the app sounds (synthesized cues, servers' sound packs and the soundboard rules) and the direct messages transport and store. The desktop, the web version and the phone use the same one |
+| `packages/dm` | Friends and direct messages: the same engine on the desktop, in the web version and on the phone, with storage supplied by each. The desktop uses Node's crypto; the web and the phone use `@monky/dm/noble` |
 | `packages/bot-sdk` | SDK, bot contracts, voice connection, local execution and bot CLI packaging |
 
 `packages/shared` is what stops client and server from drifting apart: both
 import the **same** types and the **same** validators.
+
+`packages/client-core` does the same between the clients. Each app hands the core
+what only it has (the log, the storage, how to sign with the identity, how to open
+a WebSocket) and the core does the rest, so a connection, chat or call rule is
+written once. A test of the package refuses any use of `window`, `document` or
+`localStorage` in it. The mobile app draws its own interface in React Native on
+top of it; Light keeps its C++ core.
 
 Light's implementation and current limitations live in its
 [own README](https://github.com/MonkyOrg/Monky/blob/main/apps/light/README.en.md).
@@ -276,7 +285,7 @@ carry a second implementation of capture, quality preferences or codec rules.
 | Serialized RTP parameter changes | `webrtc/rtpSenderParameters.ts`: overlapping updates do not overwrite each other's transaction |
 | Receiving and associating remote media with the UI | `webrtc/RemoteMediaRouter`, shared by both modes |
 | Native capture/encoding/transport and Main-process ownership | `nativeScreenSharing.ts` and `native/screen-share` |
-| Native-screen subscriptions/presentation or compatible Chromium reception | `webrtc/nativeScreen/RemoteScreenPresentations.ts` (automatic reconnection in `RewatchPolicy.ts`) and `webrtc/BrowserScreenSubscription.ts` |
+| Native-screen subscriptions/presentation or compatible Chromium reception | `webrtc/nativeScreen/RemoteScreenPresentations.ts` (automatic reconnection in `RewatchPolicy.ts`) and `BrowserScreenSubscription` (`packages/client-core/src/voice/screen`, the same receiver as the web version and the phone) |
 
 The renderer does not publish screens: the voice connection carries only the
 microphone and camera. Each screen is captured, encoded and sent by its native
@@ -285,21 +294,41 @@ as an optional receiver of those screens, when selected in settings
 (`BrowserScreenSubscription`, over P2P or SFU).
 
 In the web version, the same command and event contract as the native source
-is answered by `src/renderer/platform/web/webScreen`: the capture comes from
+is answered by `src/renderer/platform/web/webScreen`, over the publisher in
+`packages/client-core/src/voice/screen` (`WebScreenPublisher`): the capture comes from
 the browser's own dialog (`getDisplayMedia`), each requested profile is a copy
 of the capture scaled down by the browser, and it is sent as H.264 over a
 connection of its own per viewer in P2P or through a pair of screen producers
 on the SFU, with the same `monky-native-screen-p2p` protocol and rendition
-data. The default format is H.264 Main, a better picture that only Chrome, Edge
-and the desktop watch; the publisher can choose Constrained Baseline (`42e0..`,
-packetization-mode 1), which every receiver decodes, Firefox and Safari
-included. The codec is pinned by `setCodecPreferences` in P2P and by the
+data. When the browser ignores the copy's scaling (Safari, on the iPhone
+included), the encoder scales it through the sender's `scaleResolutionDownBy`;
+on the SFU it is applied with `setParameters`, because mediasoup's Safari
+handler does not hand the encodings to the browser. WebKit pins its H.264
+encoder to the level it lists, 3.1, and emits no frame above it: there the
+rendition stays within 3,600 macroblocks (the area of a 720p, in any shape)
+and at the FPS that level allows (`browserScreenProfile.ts`). The default format is H.264 Main, a better picture that Chrome, Edge,
+Safari and the desktop watch. Safari, on the iPhone and iPad included, does not
+list Main but decodes it: its receiver negotiates the Main payloads under the
+Constrained High name (`640c..`), which covers the B-frame-free Main that
+screens send, and the answer goes back to the publisher with the original
+profile (`browserScreenCodecs.ts`). The publisher can choose Constrained
+Baseline (`42e0..`, packetization-mode 1), which every receiver decodes,
+Firefox included. The codec is pinned by `setCodecPreferences` in P2P and by the
 producer's codec on the SFU, even when the browser would use its hardware
 encoder. The renderer above it does not change; the picker is the browser's
 dialog (`views/screenShare/BrowserScreenSharePicker.ts`), and the web version
 always watches with the browser's receiver. A browser without the share's
 profile or codec (Firefox facing H.264 Main or AV1) gets a message naming the
 format, not the generic connection failure.
+
+On Android phones, `apps/mobile/src/app/call/screenShare.ts` publishes the
+screen through the same `WebScreenPublisher`. The capture comes from Android's
+MediaProjection, through react-native-webrtc, which cannot copy tracks: every
+rendition sends the capture itself, scaled down by its own encoder
+(`copiesCapture: false`). The format is always Compatible, the H.264
+Constrained Baseline phones' hardware encoders produce. A device without that
+encoder, and the iPhone, which would need a ReplayKit extension, show the
+button disabled with the reason.
 
 The desktop app offers the same pair of formats in Quality & sharing, with
 Better quality as its default. The format is an H.264 profile and does not
@@ -342,6 +371,15 @@ decoder handles reception of that codec. Mach rights transfer IOSurfaces to Main
 release requires Chromium's actual reference-retirement proof. Original audio
 uses Mach timestamps, not QPC. Per-decoder counters and native clocks measure
 FPS without confusing the requested profile with observed delivery.
+
+Both native receivers accept the colour the H.264 SPS declares, as long as it
+is SDR: limited or full range, and BT.709, BT.601, SMPTE 240M, sRGB or
+Display P3 primaries, transfer and matrix (`h264_bitstream.cc`). iPhone
+screens arrive in full range. VideoToolbox converts them to limited range and
+Media Foundation delivers the actual range; on both, the colour space travels
+with each frame to `importSharedTexture`, so the stage draws the right
+colours. HDR (BT.2020, PQ, HLG) is still refused. Safari on iPhone does not
+capture screen sound, so those shares arrive without audio.
 
 Each demanded profile owns a pipeline; viewers of the same profile share
 capture/encoding, but not viewing authorization. Limits are four profiles per
@@ -788,6 +826,19 @@ Mute and deafen disable the track (`enabled = false`) instead of removing it. Th
 way there is no need to renegotiate the connection on every click of the mute
 button.
 
+The phone has no audio graph to analyse:
+`apps/mobile/src/app/call/voiceActivity.ts` reads, every 50 ms, the energy
+WebRTC measures from the microphone in the sender's `media-source` stats,
+measured before muting. With an open microphone, the voice only goes out while
+the person speaks, as on the desktop, and the same reading lights the speaker's
+ring. The call audio goes out and comes in through the same device (speaker,
+earpiece, wired, USB or Bluetooth headset), chosen by the native `monky-call`
+module. Android only takes a call to Bluetooth when it is chosen as the
+communication device, so the app's System default picks it whenever it is connected. Microphone and
+output are separate lists, as on the desktop, but picking one changes the other:
+in a call, Android and iPhone listen and play through the same device. The
+choice is kept for the next calls.
+
 ### Video and screen sharing
 
 The camera follows the resolution and FPS of the selected quality profile.
@@ -883,8 +934,8 @@ they configure the actual native capture/encoder/transport pipeline:
 | Profile | Audio | Camera | Screen |
 |---|---|---|---|
 | **Light** | 24 kbps | 640×360 @ 30fps · 300 kbps | 640×360 @ 30fps · 700 kbps |
-| **Standard** | 32 kbps | 854×480 @ 30fps · 500 kbps | 1280×720 @ 30fps · 2500 kbps |
-| **Sharp** | 48 kbps | 1280×720 @ 30fps · 1000 kbps | 1920×1080 @ 30fps · 4500 kbps |
+| **Balanced** | 32 kbps | 854×480 @ 30fps · 500 kbps | 1280×720 @ 30fps · 2500 kbps |
+| **Sharp** (default) | 48 kbps | 1280×720 @ 30fps · 1000 kbps | 1920×1080 @ 30fps · 4500 kbps |
 | **Smooth** | 64 kbps | 1920×1080 @ 30fps · 2000 kbps | 1920×1080 @ 60fps · 8000 kbps |
 | **Ultra** | 64 kbps | 1920×1080 @ 30fps · 2000 kbps | 2560×1440 @ 60fps · 12000 kbps |
 | **Cinema** | 64 kbps | 1920×1080 @ 30fps · 2000 kbps | 3840×2160 @ 60fps · 25000 kbps |
@@ -960,8 +1011,13 @@ apps/
     src/application/         business rules (services)
     src/infrastructure/      WebSocket, database, security, logs
     src/cli/                 the Monky CLI
+  mobile/
+    src/                     screens, call and platform of the mobile app
+    modules/monky-call/      call audio and background service (Kotlin/Swift)
+    modules/monky-sound/     soundboard limiter, the desktop's (Kotlin/Swift)
 packages/
   shared/                    protocol, validators, limits, profiles
+  client-core/               connection, sessions, state and voice of the clients
   dm/                        friends and direct messages (desktop and web)
 ```
 

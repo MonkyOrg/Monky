@@ -3,7 +3,7 @@ import { clientLog } from '../core/ClientLogService';
 import { t } from '../i18n';
 import { openExternalUrl } from '../utils/feedback';
 import { escapeHtml } from '../utils/html';
-import { joinInviteModal } from './JoinInviteModal';
+import { openServerInvite } from './openServerInvite';
 
 /**
  * Invitation links carry the whole server address after `#`, which the docs
@@ -22,6 +22,7 @@ function inviteName(invite: ServerInvite): string {
 
 function inviteHeading(invite: ServerInvite, sent: boolean): string {
   if (invite.eventId) return t(sent ? 'invite.cardEventSent' : 'invite.cardEventReceived');
+  if (invite.channelId) return t(sent ? 'invite.cardChannelSent' : 'invite.cardChannelReceived');
   return t(sent ? 'invite.cardSent' : 'invite.cardReceived');
 }
 
@@ -41,7 +42,7 @@ export function renderServerInviteCard(invite: ServerInvite, link: string, sent:
           <span class="chat-invite-card-address" title="${escapeHtml(address)}">${escapeHtml(address)}</span>
         </span>
         <button type="button" class="btn btn-primary chat-invite-card-join" data-server-invite-link="${escapeHtml(link)}"
-          aria-label="${escapeHtml(t('invite.cardJoinLabel', { name }))}">${escapeHtml(t('invite.cardJoin'))}</button>
+          aria-label="${escapeHtml(t(invite.channelId ? 'invite.cardOpenChannelLabel' : 'invite.cardJoinLabel', { name }))}">${escapeHtml(t(invite.channelId ? 'invite.cardOpenChannel' : 'invite.cardJoin'))}</button>
       </div>
     </div>
   `;
@@ -56,18 +57,18 @@ function inviteAddress(invite: ServerInvite): string {
 export function renderComposeServerInvite(invite: ServerInvite): string {
   return `
     <div class="compose-link-preview-text">
-      <div class="compose-link-preview-site">${escapeHtml(t(invite.eventId ? 'invite.cardComposeEvent' : 'invite.cardCompose'))}</div>
+      <div class="compose-link-preview-site">${escapeHtml(t(invite.eventId ? 'invite.cardComposeEvent' : invite.channelId ? 'invite.cardComposeChannel' : 'invite.cardCompose'))}</div>
       <div class="compose-link-preview-title">${escapeHtml(inviteName(invite))}</div>
       <div class="compose-link-preview-desc">${escapeHtml(inviteAddress(invite))}</div>
     </div>
   `;
 }
 
-/** Opens the review dialog for an invitation link; returns false for any other link. */
+/** Opens an invitation link (the join review, or the channel it points at); returns false for any other link. */
 export function openServerInviteLink(url: string | null | undefined): boolean {
   const invite = serverInviteFromLink(url);
   if (!invite) return false;
-  joinInviteModal.open(invite).catch(() => clientLog.warn('CONNECTION', 'Could not open the invitation from chat'));
+  openServerInvite(invite).catch(() => clientLog.warn('CONNECTION', 'Could not open the invitation from chat'));
   return true;
 }
 

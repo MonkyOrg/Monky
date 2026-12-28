@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { HttpGetError, httpGet } from './net/httpGet';
 import { sanitizeDownloadFileName } from '@monky/shared';
@@ -38,6 +39,21 @@ function downloadError(error: unknown): unknown {
   return error;
 }
 
+export interface DownloadToFileOptions {
+  /** The connection may stay silent this long, before or during the body. */
+  idleTimeoutMs?: number;
+  /** Cancels the download; nothing is left at the destination. */
+  signal?: AbortSignal;
+  /** Bytes received so far, of the size the server announced (null when it did not). */
+  onProgress?: (receivedBytes: number, totalBytes: number | null) => void;
+}
+
+/** The size the server announced for the body, when it is a plain byte count. */
+function announcedLength(value: string | string[] | undefined): number | null {
+  const length = Number(Array.isArray(value) ? value[0] : value);
+  return value !== undefined && Number.isSafeInteger(length) && length >= 0 ? length : null;
+}
+
 /**
  * Downloads a web URL (an attachment of a connected server, possibly on the
  * LAN) into `destPath` through a temporary file. Any http(s) host is allowed,
@@ -45,7 +61,8 @@ function downloadError(error: unknown): unknown {
  * every hop must stay on http(s) (see `httpGet`). The download fails once the
  * connection stays silent for `idleTimeoutMs`, before or during the body.
  */
-export async function downloadToFile(url: string, destPath: string, idleTimeoutMs = IDLE_TIMEOUT_MS): Promise<void> {
+export async function downloadToFile(url: string, destPath: string, options: DownloadToFileOptions = {}): Promise<void> {
+  const { idleTimeoutMs = IDLE_TIMEOUT_MS, signal, onProgress } = options;
   let address: URL;
   try {
     address = new URL(url);
@@ -55,13 +72,23 @@ export async function downloadToFile(url: string, destPath: string, idleTimeoutM
   const tempPath = `${destPath}.downloading`;
   try {
     const response = await httpGet(address, {
-      allows: () => true, headers: { 'User-Agent': 'Monky-App' }, idleTimeoutMs,
+      allows: () => true, headers: { 'User-Agent': 'Monky-App' }, idleTimeoutMs, signal,
     });
     if (response.status !== 200) {
       response.body.resume();
       throw new Error(`HTTP ${response.status}`);
     }
-    await pipeline(response.body, fs.createWriteStream(tempPath));
+    const total = announcedLength(response.headers['content-length']);
+    let received = 0;
+    onProgress?.(0, total);
+    const counter = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        received += chunk.length;
+        onProgress?.(received, total);
+        done(null, chunk);
+      },
+    });
+    await pipeline(response.body, counter, fs.createWriteStream(tempPath), { signal });
     try {
       await fs.promises.rm(destPath, { force: true });
       await fs.promises.rename(tempPath, destPath);
@@ -70,6 +97,8 @@ export async function downloadToFile(url: string, destPath: string, idleTimeoutM
       await fs.promises.copyFile(tempPath, destPath);
     }
   } catch (error) {
+    // Cancelling closes the connection first, which would otherwise read as a dropped download.
+    if (signal?.aborted) throw signal.reason instanceof Error ? signal.reason : new DOMException('Download cancelled', 'AbortError');
     throw downloadError(error);
   } finally {
     await fs.promises.rm(tempPath, { force: true }).catch(() => undefined);

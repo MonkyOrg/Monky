@@ -18,7 +18,9 @@ import { showAlert } from '../Dialog';
 import { showErrorToast } from '../CopyToast';
 import { screenShareChooser } from '../ScreenShareChooser';
 import { ResourceAudiencePicker, type AudienceTexts } from '../ResourceAudiencePicker';
-import { hasUnownedAudio, planBrowserAudio, type LiveScreens } from './captureRules';
+import { hasUnownedAudio, planBrowserAudio } from './captureRules';
+import { liveScreens } from './liveScreens';
+import { browserScreenUnavailableKey } from './browserScreenAvailability';
 import { confirmExtraScreen } from './extraScreens';
 import { isDesktopOnly, setDesktopOnly } from '../../utils/desktopOnly';
 
@@ -28,15 +30,6 @@ const SCREEN_AUDIENCE_TEXTS: AudienceTexts = {
   empty: 'screenShare.privateEmpty', selected: 'screenShare.privateSelected', roles: 'screenShare.privateRoles',
   members: 'screenShare.privateUsers', more: 'screenShare.privateMore',
 };
-
-
-function liveScreens(): LiveScreens {
-  return {
-    shareIds: voiceStore.screenShareIds,
-    audioShareIds: voiceStore.screenAudioShareIds,
-    capture: shareId => videoService.getNativeScreenCapture(shareId),
-  };
-}
 
 /**
  * Screen sharing where the browser chooses what to share (#858). The app keeps its own choices, sound and
@@ -98,7 +91,7 @@ export class BrowserScreenSharePicker {
           <div>
             <label id="share-audio-text" for="chk-share-audio">${t('screenShare.browserAudio')}</label>
             ${renderSwitch({ id: 'chk-share-audio', labelledBy: 'share-audio-text', describedBy: 'share-audio-description',
-              checked: !hasUnownedAudio(liveScreens()), className: 'share-audio-toggle' })}
+              checked: planBrowserAudio({ mode: 'add' }, liveScreens()).kind === 'free', className: 'share-audio-toggle' })}
           </div>
           <p id="share-audio-description" class="audio-device-status">${t('screenShare.browserAudioDescription')}</p>
         </div>
@@ -157,13 +150,14 @@ export class BrowserScreenSharePicker {
       this.formats = capabilities.browserFormats ?? [];
       this.capabilitiesKnown = true;
       const info = modal.querySelector<HTMLElement>('#share-capture-info');
-      if (info && !capabilities.capture) info.textContent = t('screenShare.browserUnavailable');
+      if (info && !capabilities.capture) info.textContent = t(browserScreenUnavailableKey(capabilities.reason));
       this.renderFormats(modal);
       this.update();
     }, (error: unknown) => {
       console.error('[ScreenShare] Browser capture capabilities are unavailable:', error);
       const info = modal.querySelector<HTMLElement>('#share-capture-info');
-      if (this.shell === shell && info) info.textContent = t('screenShare.browserUnavailable');
+      // Without a reason from the runtime, keep the generic browser message — not the Android platform one.
+      if (this.shell === shell && info) info.textContent = t(browserScreenUnavailableKey(undefined));
     });
   }
 

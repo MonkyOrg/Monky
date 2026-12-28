@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { MessageType, SCREEN_SHARE_LIMITS } from '@monky/shared';
+import { MessageType, SCREEN_SHARE_LIMITS, type NativeScreenCapabilities, type NativeScreenCaptureKind } from '@monky/shared';
 import {
   captureScreenShareCall, notifyScreenShareState, screenShareLimit, stopLocalScreenShares,
 } from '../src/renderer/core/screenShareControls';
@@ -8,6 +8,7 @@ import { SessionManager, sessionManager } from '../src/renderer/core/SessionMana
 import { videoService } from '../src/renderer/core/VideoService';
 import { webRtcManager } from '../src/renderer/core/WebRtcManager';
 import { voiceStore } from '../src/renderer/stores/voiceStore';
+import { startGameShare, type GameShareAudioSelection } from '../src/renderer/core/gameShareStart';
 
 function gate() {
   let release = () => {};
@@ -71,6 +72,273 @@ test('stopping an audio-associated share keeps the other screen and notifies the
     target: f.call.key, type: MessageType.VOICE_STATE_UPDATE,
     payload: { screenShareIds: ['second'], nativeScreenShares: [], isScreenSharing: true, isSharingScreenAudio: false },
   }]);
+});
+
+function gameShareFixture(context: TestContext) {
+  const f = fixture(context);
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    api: {
+      platform: 'win32',
+      prepareScreenShareWindow: async () => false,
+    },
+  } });
+  context.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+  });
+  context.mock.method(webRtcManager, 'getNativeScreenCapabilities', async (): Promise<NativeScreenCapabilities> => ({
+    capture: true, captureAudio: true, receive: true, backend: 'libaom-software', reason: null,
+    captureKinds: ['window', 'game', 'monitor'],
+  }));
+  context.mock.method(videoService, 'getScreenSourceId', (id: string) => id === 'game' ? 'window:game' : 'window:other');
+  context.mock.method(videoService, 'getActiveSourceIds', () =>
+    new Set([...f.captures].map(id => videoService.getScreenSourceId(id))));
+  const stream = { id: 'game', getTracks: () => [] };
+  const starts: boolean[] = [];
+  const captureKinds: NativeScreenCaptureKind[] = [];
+  const handedOver: string[] = [];
+  const restored: string[] = [];
+  const replacements: string[][] = [];
+  context.mock.method(webRtcManager, 'withdrawScreenAudio', async (shareId: string) => {
+    handedOver.push(shareId);
+    voiceStore.removeScreenAudioShare(shareId);
+  });
+  context.mock.method(webRtcManager, 'grantScreenAudio', async (shareId: string) => {
+    restored.push(shareId);
+    voiceStore.addScreenAudioShare(shareId);
+  });
+  context.mock.method(webRtcManager, 'startNativeScreenShare', async (
+    _id: string, audio: boolean, wanted: () => boolean, kind: NativeScreenCaptureKind, _preserveAspectRatio: boolean,
+    replacement?: { shareIds: readonly string[]; retirePrevious: () => Promise<void> },
+  ) => {
+    assert.equal(wanted(), true);
+    starts.push(audio);
+    captureKinds.push(kind);
+    if (replacement) {
+      replacements.push([...replacement.shareIds]);
+      await replacement.retirePrevious();
+    }
+    f.captures.add('game');
+    assert.equal(wanted(), true, 'Registering the new capture must not cancel its own preview');
+    return stream;
+  });
+  const claimed: string[] = [];
+  const nativeAudio = (kinds: Readonly<Record<string, NativeScreenCaptureKind>>) => {
+    f.native(...Object.keys(kinds));
+    const getCapture = videoService.getNativeScreenCapture.bind(videoService);
+    context.mock.method(videoService, 'getNativeScreenCapture', (shareId: string) => {
+      const capture = getCapture(shareId);
+      return capture ? { ...capture, captureKind: kinds[shareId] } : null;
+    });
+  };
+  return { ...f, starts, captureKinds, claimed, handedOver, restored, replacements, nativeAudio,
+    start: (choice: GameShareAudioSelection['choice'] = 'game', shareIds = [...voiceStore.screenAudioShareIds]) =>
+      startGameShare('window:game', id => claimed.push(id), { choice, shareIds }) };
+}
+
+test('the game shortcut explicitly requests Game Capture on Windows', async context => {
+  const f = gameShareFixture(context);
+  await f.start();
+  assert.deepEqual(f.captureKinds, ['game']);
+  assert.deepEqual(f.claimed, ['game']);
+});
+
+test('the game shortcut uses the available window capture on macOS', async context => {
+  const f = gameShareFixture(context);
+  Object.defineProperty(window.api, 'platform', { value: 'darwin' });
+  await f.start();
+  assert.deepEqual(f.captureKinds, ['window']);
+  assert.deepEqual(f.claimed, ['game']);
+});
+
+for (const legacy of [false, true]) {
+  test(`Windows ${legacy ? 'legacy' : 'window-only'} capture cannot silently replace Game Capture`, async context => {
+    const f = gameShareFixture(context);
+    f.add('other');
+    f.nativeAudio({ other: 'monitor' });
+    voiceStore.addScreenAudioShare('other');
+    const capabilities = await webRtcManager.getNativeScreenCapabilities();
+    context.mock.method(webRtcManager, 'getNativeScreenCapabilities', async () => ({
+      ...capabilities, captureKinds: legacy ? undefined : ['window'],
+    }));
+    await assert.rejects(f.start(), /Captura de jogo|Game Capture/);
+    assert.deepEqual(f.captureKinds, []);
+    assert.deepEqual(f.handedOver, []);
+    assert.deepEqual(voiceStore.screenAudioShareIds, ['other']);
+    assert.deepEqual(voiceStore.screenShareIds, ['other']);
+  });
+}
+
+test('the game starts beside another screen without replacing it or duplicating its system audio', async context => {
+  const f = gameShareFixture(context);
+  f.add('other');
+  voiceStore.addScreenAudioShare('other');
+  await f.start('current');
+  assert.deepEqual(voiceStore.screenShareIds, ['other', 'game']);
+  assert.deepEqual(voiceStore.screenAudioShareIds, ['other']);
+  assert.deepEqual(f.starts, [false]);
+  assert.deepEqual(f.claimed, ['game']);
+  assert.deepEqual(f.stopped, []);
+});
+
+test('choosing game sound hands over existing audio without stopping either video', async context => {
+  const f = gameShareFixture(context);
+  f.add('other');
+  voiceStore.addScreenAudioShare('other');
+  f.nativeAudio({ other: 'monitor' });
+  await f.start();
+  assert.deepEqual(f.starts, [true]);
+  assert.deepEqual(f.replacements, [['other']]);
+  assert.deepEqual(f.handedOver, ['other']);
+  assert.deepEqual(voiceStore.screenShareIds, ['other', 'game']);
+  assert.deepEqual(voiceStore.screenAudioShareIds, ['game']);
+  assert.deepEqual(f.stopped, []);
+});
+
+for (const kind of ['window', 'game'] as const) {
+  test(`another application's ${kind} keeps its audio when the game starts, without a takeover`, async context => {
+    const f = gameShareFixture(context);
+    f.add('other');
+    f.nativeAudio({ other: kind });
+    voiceStore.addScreenAudioShare('other');
+    await f.start('game', []);
+    assert.deepEqual(f.starts, [true]);
+    assert.deepEqual(f.replacements, []);
+    assert.deepEqual(f.handedOver, []);
+    assert.deepEqual(voiceStore.screenShareIds, ['other', 'game']);
+    assert.deepEqual(voiceStore.screenAudioShareIds, ['other', 'game']);
+    assert.deepEqual(f.stopped, []);
+  });
+}
+
+test('on macOS, even a window carries system sound and needs explicit takeover consent', async context => {
+  const f = gameShareFixture(context);
+  Object.defineProperty(window.api, 'platform', { value: 'darwin' });
+  f.add('other');
+  f.nativeAudio({ other: 'window' });
+  voiceStore.addScreenAudioShare('other');
+  await f.start('game', []);
+  assert.deepEqual(f.starts, [], 'No consent to retire the existing system audio');
+  await f.start('game', ['other']);
+  assert.deepEqual(f.starts, [true]);
+  assert.deepEqual(f.handedOver, ['other']);
+  assert.deepEqual(voiceStore.screenAudioShareIds, ['game']);
+});
+
+test('a failed game admission leaves the chosen previous audio untouched', async context => {
+  const f = gameShareFixture(context);
+  f.add('other');
+  voiceStore.addScreenAudioShare('other');
+  context.mock.method(webRtcManager, 'startNativeScreenShare', async () => { throw new Error('admission failed'); });
+  await assert.rejects(f.start(), /admission failed/);
+  assert.deepEqual(f.handedOver, []);
+  assert.deepEqual(voiceStore.screenAudioShareIds, ['other']);
+  assert.deepEqual(f.stopped, []);
+});
+
+test('a failed game start restores audio already handed over while keeping the previous video', async context => {
+  const f = gameShareFixture(context);
+  f.add('other');
+  f.native('other');
+  voiceStore.addScreenAudioShare('other');
+  context.mock.method(webRtcManager, 'startNativeScreenShare', async (
+    _id: string, _audio: boolean, _wanted: () => boolean, _kind: string, _preserveAspectRatio: boolean,
+    replacement: { retirePrevious: () => Promise<void> },
+  ) => {
+    await replacement.retirePrevious();
+    throw new Error('preview failed');
+  });
+  await assert.rejects(f.start(), /preview failed/);
+  assert.deepEqual(f.handedOver, ['other']);
+  assert.deepEqual(f.restored, ['other']);
+  assert.deepEqual(voiceStore.screenAudioShareIds, ['other']);
+  assert.deepEqual(voiceStore.screenShareIds, ['other']);
+  assert.deepEqual(f.stopped, []);
+});
+
+test('new audio started after the choice cannot be taken over without consent', async context => {
+  const f = gameShareFixture(context);
+  f.add('other');
+  voiceStore.addScreenAudioShare('other');
+  await f.start('game', []);
+  assert.deepEqual(f.starts, []);
+  assert.deepEqual(f.handedOver, []);
+  assert.deepEqual(voiceStore.screenAudioShareIds, ['other']);
+});
+
+test('a failed audio restoration reports both failures instead of claiming the old sound is back', async context => {
+  const f = gameShareFixture(context);
+  f.add('other');
+  f.native('other');
+  voiceStore.addScreenAudioShare('other');
+  context.mock.method(webRtcManager, 'startNativeScreenShare', async (
+    _id: string, _audio: boolean, _wanted: () => boolean, _kind: string, _preserveAspectRatio: boolean,
+    replacement: { retirePrevious: () => Promise<void> },
+  ) => {
+    await replacement.retirePrevious();
+    throw new Error('preview failed');
+  });
+  context.mock.method(webRtcManager, 'grantScreenAudio', async () => { throw new Error('restore failed'); });
+  await assert.rejects(f.start(), error => error instanceof AggregateError
+    && error.errors.length === 2 && error.errors[0].message === 'preview failed'
+    && error.errors[1].message === 'restore failed');
+  assert.deepEqual(voiceStore.screenAudioShareIds, []);
+  assert.deepEqual(voiceStore.screenShareIds, ['other']);
+});
+
+test('permission revoked during game startup prevents restoring previously shared sound', async context => {
+  const f = gameShareFixture(context);
+  f.add('other');
+  f.native('other');
+  voiceStore.addScreenAudioShare('other');
+  context.mock.method(webRtcManager, 'startNativeScreenShare', async (
+    _id: string, _audio: boolean, _wanted: () => boolean, _kind: string, _preserveAspectRatio: boolean,
+    replacement: { retirePrevious: () => Promise<void> },
+  ) => {
+    await replacement.retirePrevious();
+    voiceStore.permissionMuted = true;
+    throw new Error('preview cancelled');
+  });
+  await assert.rejects(f.start(), /preview cancelled/);
+  assert.deepEqual(f.restored, []);
+  assert.deepEqual(voiceStore.screenAudioShareIds, []);
+});
+
+test('an already shared game is claimed instead of captured twice', async context => {
+  const f = gameShareFixture(context);
+  f.add('game');
+  await f.start();
+  assert.deepEqual(f.starts, []);
+  assert.deepEqual(f.claimed, ['game']);
+  assert.deepEqual(voiceStore.screenShareIds, ['game']);
+});
+
+test('adding the game respects the call server share limit', async context => {
+  const f = gameShareFixture(context);
+  f.add('one');
+  f.add('two');
+  await assert.rejects(f.start(), /2/);
+  assert.deepEqual(f.starts, []);
+  assert.deepEqual(f.claimed, []);
+  assert.deepEqual(voiceStore.screenShareIds, ['one', 'two']);
+});
+
+test('a late capability response cannot start the game in a successor call', async context => {
+  const f = gameShareFixture(context);
+  const pending = gate();
+  const capabilities = context.mock.method(webRtcManager, 'getNativeScreenCapabilities', async () => {
+    await pending.promise;
+    return { captureAudio: true };
+  });
+  const starting = f.start();
+  await Promise.resolve();
+  assert.equal(capabilities.mock.callCount(), 1);
+  voiceStore.setChannel('next-room', f.visible.key);
+  pending.release();
+  await starting;
+  assert.deepEqual(f.starts, []);
+  assert.deepEqual(f.claimed, []);
 });
 
 test('stopping a different share preserves the associated audio and stopping the final share ends it', async context => {

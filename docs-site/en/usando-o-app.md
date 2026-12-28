@@ -12,6 +12,28 @@ is underneath.
 
 <AppScreenshot src="/screenshots/conversa-en.png" alt="A demo conversation with servers and channels on the left, messages in the center and members on the right." caption="Windows client capture using demo data. The names, conversation and bot were created for this guide." />
 
+## Small screens
+
+In the browser and the app, windows up to 960 pixels wide show one panel at a
+time. On touch screens without a hovering pointer, this mode also covers
+tablets up to 1440 pixels wide in either orientation. Navigation brings together
+the server rail, channels or direct messages,
+and your profile card. Selecting a conversation opens it full-screen; the
+header's back arrow or **Esc** returns to navigation without losing the draft.
+On a server, the members button opens the member list separately.
+
+Conversations have a rounded composer that grows with the text, with actions
+and the character count on their own row, without keyboard hints in the
+placeholder or the desktop control footer. Menus and dialogs enter and leave
+smoothly; screen navigation slides when supported by the browser and respects
+reduced-motion preferences. During a call, the stage has its own
+compact controls; **More actions** opens additional options in a bottom sheet.
+Away from the stage, the call notice lets you disconnect. Voice chat and forum
+discussions use the available width. Settings open as a vertical category
+index: choosing a category opens a full page, and the back arrow or **Esc**
+returns to the index. Widening the window restores your desktop panel
+preferences.
+
 ## Channels and categories
 
 People allowed to manage channels can drag channels to reorder them or move them
@@ -81,7 +103,7 @@ to voice.
 The search bar is in the panel's header; filters and results open inside it.
 Use **Ctrl+F** to search messages in that voice channel.
 
-Right-click a participant to adjust their individual volume. The setting applies only on this computer and to that device: if the same person is connected from two machines, each one gets its own volume.
+Click a participant in the voice room list, or right-click their card in the call, to adjust their individual volume: there are shortcuts for mute, 25%, 50%, 100% and 200%, the slider settles on 25% steps when released near those marks, and scrolling over it adjusts in 5% steps. The setting applies only on this computer and to that device: if the same person is connected from two machines, each one gets its own volume.
 
 The call follows you: switching servers in the left column keeps it running, and the icon of the server hosting it stays marked. Joining a voice channel on another server moves the call there. See [Several servers at once](/en/entrar-em-um-servidor#several-servers-at-once).
 
@@ -108,6 +130,13 @@ until you choose an image. This also applies to chroma key with an image
 replacement; unprocessed video is never published as a fallback.
 
 People allowed to watch see a **LIVE** badge. Click the card to spotlight it or use fullscreen.
+The card keeps the volume, **Stop watching** and fullscreen in sight; the **Options** gear
+holds received quality, rotate screen, Picture-in-Picture and telemetry. Cards in the strip beside the
+focus show only the picture and the name.
+Clicking another card while one is spotlighted brings it into focus too, with no limit:
+three or more cards share a grid that follows the size of the stage. With cards in focus,
+the strip with the others fades after a few seconds without moving the mouse and comes back
+when you move it, click, scroll or use the keyboard on the stage.
 Clicking the **LIVE** badge or the screen-share icon next to someone's name asks
 whether you want to watch and opens the stage on that broadcast; see
 [Watching shared screens](/en/configuracoes#watching-shared-screens).
@@ -158,8 +187,8 @@ different one, stop the stream and start again.
 
 On clients and servers supporting viewer lists (protocol 30), each screen-share
 card shows up to two avatars and **+N watching** for the rest, without repeating
-the total count. Hover, click, or use the
-keyboard to open the complete list; **Escape** closes it. Everyone in the call
+the total count. The small cards in the strip beside the focus do not show the badge.
+Click or use the keyboard to open the complete list; merely hovering does not open it. **Escape** closes it. Everyone in the call
 who can see the stream can inspect its viewers, even without watching.
 Private streams remain restricted to their authorized audience.
 
@@ -172,17 +201,58 @@ The local preview is not counted as a viewer.
 
 ### Sharing a game {#sharing-a-game}
 
-On Windows, with a Steam game open and you in a voice channel, Monky shows a
+On Windows, with a recognized game open and you in a voice channel, Monky shows a
 shortcut with the game's name above your controls. **Share** asks for
-confirmation and streams only the game window, with its audio, to the people
+confirmation and streams only the game window using **Game Capture** to the people
 in the channel; **Stop** ends it.
 The shortcut depends on **Suggest sharing my game**, in
 [My Profile → Game activity](/en/configuracoes#game-activity).
+
+When the game switches windows, the stream goes along: in League of Legends it
+moves from the client to the match and back to the client at the end, with
+nothing to do for you or the viewers. Minimizing the game (alt-tab) does not
+switch windows. A window chosen in the regular screen picker stays that window.
+
+The shortcut stays available while you stream another screen or application.
+If a screen already carries the whole system sound, confirmation asks whether
+to keep it or move audio to the game window, without stopping any video.
+Windows from different applications can keep their own audio alongside the
+game's, without this extra question.
+
+The stream indicator shows **Game** or **Normal** only after native capture
+confirms the method by producing frames, without waiting for the local preview
+to display them. The initial attempt continues when you return to the game, even
+without spectators and with the local preview paused by loss of focus. After
+confirmation, this pause releases capture again when nobody is watching. A
+minimized window must become visible to produce its first frames.
+Until then, the local stream shows **Awaiting capture**, never
+just the requested method. The last confirmed method remains visible when the
+preview is paused or the stream is frozen. If the backend needs to
+fall back to **Normal** capture, Monky notifies you and does not label it as
+Game Capture. This notice has a yellow warning icon and highlight and disappears
+after **10 seconds**. Dismiss it earlier with **X**; another notice can replace it in the
+same slot. If the device does not offer
+Game Capture, the shortcut reports that before changing your current streams.
 
 If someone in the same call shows the game they are playing, their card offers
 **Ask to watch the match** while they are not streaming. They receive the
 request with **Share** and **Not now**, and nothing is streamed unless they
 accept. The call's server must run a version that supports this request.
+
+### Getting someone's attention {#getting-someones-attention}
+
+When someone in the call is muted or distracted, right-click them, in the voice
+channel or in the member list, and choose **Get their attention**. Their Monky
+plays a sound for a few seconds, even with their microphone or audio off, and
+shows a notice with your name. If their microphone or audio is off, the notice
+has a button to turn it back on.
+
+The option only appears for people in the same voice channel as you. So it
+cannot become a siren, the same person can only be called again after a few
+seconds. Anyone who does not want these turns them off in
+[Notifications and Sounds → Attention calls](/en/configuracoes#attention-calls),
+and whoever tries to call them is told so. Both people's Monky, and the call's
+server, must run a version that supports this feature.
 
 ## Events
 
@@ -250,6 +320,13 @@ action, not a native creator type.
 
 Each text channel has history saved on the server, avatars, timestamps, basic formatting and an anti-flood limit of 10 messages every 5 seconds.
 
+When both the app and server support typing indicators, names appear above the
+message field, including in voice-channel chats and forum discussions. Multiple
+people are grouped together, and only members who can read the channel receive
+the indicator. It clears when someone sends, leaves the field or stops typing.
+No draft text is transmitted by the indicator or saved in history. Invisible
+members do not appear as typing.
+
 On compatible servers, your messages show **Sending**, **Sent to server**, or
 **Failed to send** beside their timestamp. Confirmation means the server received
 the message, not that someone read it. **Try again** retries the same message
@@ -305,7 +382,7 @@ Hover over a message (or reach its buttons with `Tab`) to reveal a floating tool
 
 After deleting a message, **Undo** restores the same message, including its blocks, attachments and reactions, for **60 seconds** by default. Switching channels or reconnecting does not cancel the server-controlled time window. Only the person who deleted it can undo; restoring someone else's message still requires moderation permission. Authors cannot reverse a moderator's deletion. Reply references show the restored message again without creating another message or repeating mention notifications.
 
-Use **Server settings → Notifications → Deletion undo window (seconds)**, or the CLI key `messageDeleteUndoSeconds`, to set **1 to 86,400 seconds**. Changes apply only to future deletions. Restoration is no longer possible once the deadline expires. Content is kept in a private temporary server backup during the window and removed in the next periodic cleanup after expiry, together with the attached files: an attachment's old link stops working. This feature requires both client and server to support protocol **27**; earlier clients cannot apply restorations.
+Use **Server settings → Notifications and Sounds → Messages → Deletion undo window (seconds)**, or the CLI key `messageDeleteUndoSeconds`, to set **1 to 86,400 seconds**. Changes apply only to future deletions. Restoration is no longer possible once the deadline expires. Content is kept in a private temporary server backup during the window and removed in the next periodic cleanup after expiry, together with the attached files: an attachment's old link stops working. This feature requires both client and server to support protocol **27**; earlier clients cannot apply restorations.
 
 `Ctrl+C` copies selected text with its displayed formatting; `Ctrl+Shift+C` copies the same text without formatting. On macOS, use `Cmd` instead of `Ctrl`. Without a selection, the shortcut acts only on the focused message, never the entire conversation. **Copy message**, both in the toolbar and under **More options**, defaults to formatted copying, just like `Ctrl+C`. Those buttons also respect a selection within the message. In the menu, clicking the label, `Enter` or `Space` performs that copy; hovering, clicking the arrow or pressing `→` opens **Copy with formatting**, **Copy Markdown** and **Copy without formatting**. Use `←` or `Escape` to go back and `Tab` to leave.
 
@@ -356,7 +433,7 @@ A mention takes the whole nickname: `@Lucas` does not ping someone called "Lu", 
 
 The first entry on the list is `@everyone` (or `@todos` — both tokens work in any language), which notifies everybody who can see that channel. Private channels stay private: people without access are not notified.
 
-Server admins can turn this off under **Server settings → Notifications →
+Server admins can turn this off under **Server settings → Notifications and Sounds → Messages →
 Allow everyone mention**, or through the CLI with `allowEveryoneMention`.
 It is on by default.
 

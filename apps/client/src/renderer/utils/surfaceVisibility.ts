@@ -1,8 +1,9 @@
 import { cancelSurfaceMotion, hideWithMotion, motionDuration, reducedMotion, showWithMotion, type SurfaceKind } from './surfaceMotion';
 import { revealWithin, scrollParentOf } from './scroll';
+import { onReducedMotionChange } from './motionPreference';
 
 const expansions = new Map<HTMLElement, () => void>();
-let preference: MediaQueryList | undefined;
+let watchingPreference = false;
 
 /**
  * A panel the user just opened inside a modal must not unfold below the fold.
@@ -76,10 +77,10 @@ export function setSurfaceVisible(
     reveal(element, revealIn);
     return;
   }
-  if (!preference) {
-    preference = matchMedia('(prefers-reduced-motion: reduce)');
-    preference.addEventListener('change', () => {
-      if (preference?.matches) for (const finish of [...expansions.values()]) finish();
+  if (!watchingPreference) {
+    watchingPreference = true;
+    onReducedMotionChange(reduced => {
+      if (reduced) for (const finish of [...expansions.values()]) finish();
     });
   }
   const overflow = element.style.overflow;

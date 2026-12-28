@@ -7,6 +7,7 @@ const { authoredOggPreview } = require(path.join(__dirname, 'fixtures', 'authore
 const clientRoot = path.resolve(__dirname, '..');
 const output = path.join(clientRoot, 'dist-test');
 const sharedModule = '/@fs/' + path.resolve(clientRoot, '..', '..', 'packages', 'shared', 'src', 'index.ts').replace(/\\/g, '/');
+const coreModule = '/@fs/' + path.resolve(clientRoot, '..', '..', 'packages', 'client-core', 'src', 'index.ts').replace(/\\/g, '/');
 
 if (!process.versions.electron) {
   fs.mkdirSync(output, { recursive: true });
@@ -111,6 +112,12 @@ if (!process.versions.electron) {
         preview.destroy();
       }
     };
+    if (process.argv.includes('--settings-only')) {
+      const checks = await window.webContents.executeJavaScript(`(${runSettingsNavigationSmoke.toString()})()`, true);
+      console.log(`Settings preview lifecycle: ${checks} checks passed`);
+      await finish(0);
+      return;
+    }
     if (process.argv.includes('--sidebar-only')) {
       const checks = await window.webContents.executeJavaScript(`(${runSidebarPttSmoke.toString()})()`, true);
       await captureBotVoiceIndicators();
@@ -133,7 +140,7 @@ if (!process.versions.electron) {
       return;
     }
     if (process.argv.includes('--surfaces-only')) {
-      await window.webContents.executeJavaScript(`(${runDomSmoke.toString()})(${JSON.stringify(sharedModule)})`, true);
+      await window.webContents.executeJavaScript(`(${runDomSmoke.toString()})(${JSON.stringify(sharedModule)}, ${JSON.stringify(coreModule)})`, true);
       const result = await window.webContents.executeJavaScript('window.commandDomCaptureComposer()', true);
       await runMessageToolbarPointerSmoke(window);
       await window.webContents.executeJavaScript('window.commandDomCleanup()', true);
@@ -169,7 +176,7 @@ if (!process.versions.electron) {
       await finish(0);
       return;
     }
-    await window.webContents.executeJavaScript(`(${runDomSmoke.toString()})(${JSON.stringify(sharedModule)})`, true);
+    await window.webContents.executeJavaScript(`(${runDomSmoke.toString()})(${JSON.stringify(sharedModule)}, ${JSON.stringify(coreModule)})`, true);
     for (const withArguments of [true, false]) {
       await window.webContents.executeJavaScript(`window.commandSpaceFixture.prepare(${withArguments})`, true);
       await window.webContents.debugger.sendCommand('Input.dispatchKeyEvent', {
@@ -2692,6 +2699,8 @@ async function runSettingsNavigationSmoke() {
   };
   try {
     await modal.open();
+    check(!document.querySelector('.compact-settings-back').checkVisibility(),
+      'Desktop settings do not show the compact back control or let it change the header height');
     check(starts === 0 && cameraActivations === 0, 'Opening account settings must not start hidden media previews');
     check(qualityActivations === 0, 'Opening settings on another tab must not start the screen encoder checks');
     modal.close();
@@ -3487,11 +3496,11 @@ async function runSidebarPttSmoke() {
   }
 }
 
-async function runDomSmoke(sharedModule) {
+async function runDomSmoke(sharedModule, coreModule) {
   const [{ ChatView }, chats, servers, networks, events, inputs, catalog, language, proxies, botEvents, { Permission }] = await Promise.all([
     import('/views/ChatView.ts'), import('/stores/chatStore.ts'), import('/stores/serverStore.ts'),
-    import('/core/NetworkClient.ts'), import('/core/EventBus.ts'), import('/utils/botInputs.ts'),
-    import('/utils/commandCatalog.ts'), import('/i18n/index.ts'), import('/core/activeProxy.ts'), import('/core/botChatEvents.ts'),
+    import('/core/NetworkClient.ts'), import('/core/EventBus.ts'), import(coreModule),
+    import(coreModule), import('/i18n/index.ts'), import('/core/activeProxy.ts'), import('/core/botChatEvents.ts'),
     import(sharedModule),
   ]);
   let checks = 0;
@@ -3608,8 +3617,8 @@ async function runDomSmoke(sharedModule) {
   await document.fonts.ready;
   await frame();
   // Chat actions and both emoji picker modes share the real renderer DOM.
-  const [{ recentEmojis, RECENT_EMOJIS_KEY }, { contextMenu }, { userContextMenu }] = await Promise.all([
-    import('/emoji/recentEmojis.ts'), import('/views/ContextMenu.ts'), import('/views/UserContextMenu.ts'),
+  const [{ recentEmojis }, { RECENT_EMOJIS_KEY }, { contextMenu }, { userContextMenu }] = await Promise.all([
+    import('/emoji/recentEmojis.ts'), import('/@id/@monky/client-core'), import('/views/ContextMenu.ts'), import('/views/UserContextMenu.ts'),
   ]);
   localStorage.removeItem(RECENT_EMOJIS_KEY);
   const original = { id: 'chat-original', channelId: 'one', userId: 'bob', userNickname: 'Bob', content: 'Original <safe>', createdAt: 1 };

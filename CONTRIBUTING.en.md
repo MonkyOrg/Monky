@@ -163,6 +163,38 @@ To try the CLI out without touching your real servers, point the `MONKY_HOME`
 variable at a throwaway folder — that is where the machine's server registry
 lives.
 
+### Mobile app (Android and iOS)
+
+The phone app lives in `apps/mobile`, in React Native (Expo SDK 58), on top of
+the shared core `packages/client-core`. It has its own `package-lock.json`
+and stays outside the root workspaces, so the desktop's `npm ci` downloads
+nothing of it. To build the APK you need **JDK 17** and the **Android SDK**
+(with `ANDROID_HOME` pointing at it); on Windows, also install the SDK's CMake
+3.31 (`cmake;3.31.6`), whose ninja accepts the build's long paths.
+
+```bash
+npm run build:mobile-deps        # builds shared, dm and client-core, which the app imports
+cd apps/mobile
+npm ci
+npm test                         # the app's types and tests
+npm run android                  # builds apps/mobile/dist/Monky-<version>-android.apk
+npm run ios                      # macOS only: builds apps/mobile/dist/Monky-<version>-ios.ipa, unsigned
+```
+
+`npm run android -- --arch=x86_64` builds for the emulator only, much faster.
+The APK is signed with the debug key, fine for testing; the release signs it
+with the key in the `MONKY_ANDROID_*` variables (see `scripts/buildAndroid.cjs`).
+In the emulator the computer is `10.0.2.2`: a test server on `--port 3917`
+shows up on the phone as `10.0.2.2:3917`. The phone's screen sharing uses the
+hardware H.264 encoder, which the emulator lacks: there the button shows
+disabled with the reason, and sending can only be tested on a physical device.
+Push notifications do not exist yet: they depend on Firebase (Android) and
+Apple (iOS) credentials. iOS only compiles on macOS, with Xcode 26.4 or newer and CocoaPods.
+The `.ipa` carries no Apple signature: an iPhone installs it through AltStore or
+Sideloadly; TestFlight and the App Store need the Apple Developer Program. CI
+builds the APK and the `.ipa` on every PR (job artifacts), and the release
+publishes both.
+
 ### Prepared QA without skipping the test target
 
 Use `npm run qa -- <scenario>` to build this branch and open **the real app**
@@ -171,7 +203,7 @@ and the installed application are unchanged. No installed profile is copied.
 
 | Scenario | Preconfigured | Deliberately left to test |
 |---|---|---|
-| `connected` (default) | Fresh identity, real first-owner authentication, channels and sample message | The chat feature under test |
+| `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
 | `empty-forum` | Empty forum and chat, 20 members including you, 10 roles including built-ins, and events enabled | Empty thread search and scrolling members/roles in private visibility |
 | `server-settings` | Connected owner and the real General settings panel | Editing/applying settings |
 | `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; the labeled fixture is not production music |
@@ -180,6 +212,7 @@ and the installed application are unchanged. No installed profile is copied.
 | `login` | Home with loopback address, nickname and test password filled | Submitting the form and authenticating |
 | `bot-install` | Connected server and bot URL filled in settings | Installing/linking the bot |
 | `tool-consent` | Installed bot, registered catalog and local command filled | Selecting the command, consenting and preparing tools |
+| `updates` | Fresh identity, the app presenting itself as a beta above every tagged release (`MONKY_SIM_VERSION`), beta channel on, a server hosted by the app itself (`QA Hospedado`) and Settings open at **About and Updates** | Choosing and installing a previous version. In development the install stops at the download, with the notice that the app is not packaged |
 | `music` | Production MonkyBot, voice and real local preparation | Mandatory human consent; ready is reported only after authorization and verified tools. Playback is not invoked automatically |
 
 ```powershell
@@ -189,10 +222,15 @@ npm run qa -- voice
 npm run qa -- voice-receive
 npm run qa -- bot-install --bot=fixture
 npm run qa -- tool-consent --bot=fixture
+npm run qa -- updates
 npm run qa -- music --bot-root="C:\Projects\MonkyBot"
 npm run qa -- connected --smoke
 npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projects\MonkyBot"
+npm run qa -- connected --two-clients --in-voice
+npm run qa -- connected --two-clients --in-voice --watching
+npm run qa -- connected --in-voice --sfu
+npm run qa -- connected --two-clients --with-files
 ```
 
 `--bot=fixture` is an explicitly labeled SDK fixture, never a MonkyBot substitute.
@@ -219,13 +257,53 @@ To test the bot's voice admission, use `connected --bot-root=...`, not
 
 `connected --two-clients` opens two real instances: **QA Host**, the server owner,
 and **QA Espectador**, an ordinary member. They use distinct profiles and identities
-on the same disposable server; the second does not gain administrative permissions,
-repeat the sample data or reinstall the bot. With `--bot-root`, both receive the
+on the same disposable server, with 60 sample messages in `qa-chat` for scrolling
+and typing-indicator checks. Without `--in-voice`, both open at the end of that
+history; `QA_READY` waits until the chat scrolls and its newest message is visible.
+The second does not gain administrative permissions,
+repeat the sample data or reinstall the bot, and posts one message in the text
+channel so the owner has someone else's message to act on. With `--bot-root`, both receive the
 real catalog already installed by the owner. Manually join the same voice room in
 both windows to test `/browser`: the caller controls the site and the other sees
 its image, without remote control. The launcher neither runs the command nor grants
 local consent. Closing one window leaves the other open to check host departure;
 closing both or pressing `Ctrl+C` stops the server and bot and deletes both profiles.
+
+`--in-voice` (only with `connected`) puts every instance in the first voice room
+with its microphone muted before **QA_READY**, so call-only actions (disconnecting
+or moving a member, getting their attention, per-person volume) are ready to test
+right away. With `--two-clients`, owner and member are in the same call.
+Participants receive a sample status with an emoji and a `QA STATUS` tag.
+The member's window focuses its own card and leaves the owner in the thumbnail
+strip, ready to check the name and avatar, with the status in the thumbnail's hover tooltip.
+
+`--watching` (with `--two-clients --in-voice`) has **QA Host** share two screens
+without sound, its monitor and its own window, and **QA Espectador** watch both
+from the stage before **QA_READY**. Use it for what only exists while watching
+broadcasts, such as stopping one of several. The launcher captures only the
+monitor and Monky's own window, never bringing another application forward.
+To test the audio choice when adding a game, append `--screen-audio`: the monitor
+also shares computer audio with the local spectator, and **QA_READY** confirms
+`ready.screenAudio: true`. Without this option, both screens remain silent.
+The screens' codec follows the app's automatic choice; `--screen-codec=h264` (or
+`av1`) picks another one in **QA Host**'s settings, as someone would in Quality
+and sharing, on the hardware encoder. Use `h264` for what only happens with
+H.264 Main, such as an Android phone watching the desktop's screen.
+
+`--sfu` (only with `connected`) starts the server in SFU voice mode: voice and
+screens go through the server instead of P2P. Use it for what only happens on
+the SFU, such as a web version screen watched by the desktop's native receiver.
+**QA_READY** carries an `invite` to the disposable server: with
+`npm run dev:web --workspace=apps/client` running, open the web version's address
+followed by the invite's fragment (`http://localhost:5174/#~...`) to join as a
+second participant.
+
+`--with-files` (only with `connected`) posts 17 files in `qa-chat` from QA Ana,
+QA Bruno and QA Carla: recordings, images, a PDF, a ZIP, an `.exe` (which asks
+for confirmation before opening) and a 400 MB backup. Downloads from this server
+run at 20 MB/s, like a real link, so their progress can be followed. Storage is left 93% full, above the 75% at which the server
+settings file list marks the next files to be removed; uploading a file of about
+40 MB makes the automatic cleanup remove them.
 
 Wait for **QA_READY**, not merely a visible window. The launcher checks that the
 window is visible in interactive mode and hidden with `--smoke`. Server health, authentication,
@@ -558,6 +636,34 @@ gh secret set MAC_CSC_KEY_PASSWORD < ~/Monky-mac-signing/monky-mac-signing-passw
   Developer ID with notarization changes that. Without one, signing skips
   Apple's timestamp, which only notarization requires and which would add
   several minutes to the release.
+
+### Android signing key
+
+Android installs a version over the previous one only when both carry the same
+signature. A release with another key would make everyone uninstall the app,
+losing the identity and the settings on the phone. That is why the Android
+release signs with the key in the `MONKY_ANDROID_*` secrets of the `release`
+environment, always the same one.
+
+To create it, once, with JDK 17:
+
+```bash
+node scripts/create-android-signing-key.js --out ~/Monky-android-signing
+gh secret set MONKY_ANDROID_KEYSTORE_BASE64 --env release < ~/Monky-android-signing/monky-android-release.keystore.base64
+gh secret set MONKY_ANDROID_KEYSTORE_PASSWORD --env release < ~/Monky-android-signing/monky-android-keystore-password.txt
+gh secret set MONKY_ANDROID_KEY_PASSWORD --env release < ~/Monky-android-signing/monky-android-keystore-password.txt
+gh secret set MONKY_ANDROID_KEY_ALIAS --env release --body monky
+```
+
+- Keep the keystore and its password in a password manager and delete the
+  folder. The key is valid for 30 years; losing it stops every update from
+  installing over the app.
+- Treat it as a credential: whoever holds the key can publish an APK that
+  Android accepts as an update of Monky.
+- In PowerShell, pass the files with `cmd /c "gh secret set ... < file"`: the
+  PowerShell pipe appends a line break, which would become part of the password.
+- Without the secrets, the release ships without an APK, with a warning in the
+  workflow: a debug-signed APK could never be updated.
 
 > 🤖 If you are an AI agent working in this repository, the complete and
 > mandatory flow is in [`AGENTS.md`](AGENTS.md).

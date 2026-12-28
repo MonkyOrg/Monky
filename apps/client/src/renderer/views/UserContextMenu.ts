@@ -1,9 +1,10 @@
-import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload, MessageType, normalizePublicKeyHex, Permission, UserSummary, voiceRestrictionsUpdatedSchema } from '@monky/shared';
+import { AdminDeafenUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload, MessageType, normalizePublicKeyHex, UserSummary, voiceRestrictionsUpdatedSchema, type SoftMuteAction } from '@monky/shared';
 import { openIdentityBanDialog } from './IdentityBanDialog';
-import { canBanIdentity } from '../utils/identityBan';
-import { escapeHtml, html, trustedHtml } from '../utils/html';
-import { activityIconSrc } from '../utils/activityIcon';
-import { avatarFileExtension, getAvatarUrl } from '../utils/avatar';
+import { escapeHtml, html, trustedHtml, type SafeHtml } from '../utils/html';
+import {
+  activityIconSrc, changeMemberRole, formatElapsed, memberAdminActions, memberRoleChangedMessage, type SoftMuteOption,
+} from '@monky/client-core';
+import { getAvatarUrl } from '../utils/avatar';
 import { renderRoleOption } from '../utils/roleOption';
 import { settingsStore, type SaveTiming } from '../stores/settingsStore';
 import { getActiveServerStore, serverStore } from '../stores/serverStore';
@@ -16,56 +17,63 @@ import { participantManager, ParticipantViewModel } from '../core/ParticipantMan
 import { getActiveNetworkClient, networkClient } from '../core/NetworkClient';
 import { errorMessage, reportError } from '../utils/feedback';
 import { showErrorToast, showSuccessToast } from './CopyToast';
-import { canManageAdmins, changeMemberRole, memberRoleChangedMessage } from './memberActions';
-import { downloadLightboxFile, lightboxModal } from './LightboxModal';
+import { kickMember } from './memberActions';
+import { openAvatarViewer } from './avatarViewer';
 import { warnIfMoveBlocked } from '../utils/channelAccess';
-import { afkChannelIdOf } from '../utils/voiceRooms';
 import { t } from '../i18n';
-import { animateEnter, ownSurface, removeWithMotion, topModal } from '../utils/surfaceMotion';
+import { animateEnter, ownSurface, ownsSurface, removeWithMotion, topModal } from '../utils/surfaceMotion';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
+import { nextIndex } from '../utils/rovingFocus';
 import { botSettingsMenuItem } from './BotSettingsModal';
 import { dmStore } from '../stores/dmStore';
 import { gameShareRequests } from '../core/GameShareRequests';
-import { canAskToWatchGame } from '../core/gameShareEligibility';
+import { canAskToWatchGame } from '@monky/client-core';
+import { voiceAttention } from '../core/VoiceAttention';
+import { voiceSoftMute } from '../core/VoiceSoftMute';
+import { canCallAttention as canCallAttentionOf } from '@monky/client-core';
 import { confirmBlock, openDirectMessage, reportDmFailure, sendFriendRequest } from './home/friendActions';
+
+const VOLUME_PRESETS = [0, 25, 50, 100, 200] as const;
+/** Releasing the dragged slider this close to a multiple of 25% lands on it. */
+const VOLUME_SNAP_STEP = 25;
+const VOLUME_SNAP_RANGE = 3;
+const VOLUME_WHEEL_STEP = 5;
 
 export class UserContextMenu {
   private menuEl: HTMLElement | null = null;
+  /**
+   * The row or name the menu was opened from: clicking it again closes the menu
+   * instead of reopening it, and focus goes back to it when the menu closes.
+   */
+  private anchor: Element | null = null;
   private unbindGlobalListeners: Array<() => void> = [];
+  /** Each submenu row and its list; an open list lives in <body>, outside the scrolling menu. */
+  private submenus = new Map<HTMLElement, HTMLElement>();
+  private submenuCloseTimer = 0;
+  private static readonly VIEWPORT_MARGIN_PX = 12;
   private static readonly SUBMENU_GAP_PX = 2;
-  private static readonly SUBMENU_MIN_WIDTH_PX = 192;
+  private static readonly SUBMENU_MAX_HEIGHT_PX = 320;
+  /** Lets the pointer cross the gap between a row and its submenu. */
+  private static readonly SUBMENU_CLOSE_DELAY_MS = 150;
 
-  public open(x: number, y: number, user: UserSummary): void {
+  public open(x: number, y: number, user: UserSummary, anchor?: Element): void {
     this.close();
+    this.anchor = anchor ?? null;
 
     const isSelf = this.isSelf(user);
     const currentVol = isSelf ? 100 : settingsStore.getUserVolume(this.resolveVolumeTarget(user), user.clientId);
     const avatarSrc = getAvatarUrl(user.avatarUrl);
     // Sem foto o que se abriria é o logo padrão, então o olho não aparece (#406).
     const hasAvatar = !!user.avatarUrl;
-    // Kick and move still require a live voice connection; mute/deafen target the identity.
     const targetState = this.resolveVoiceTarget(user)?.voiceState;
     const targetPermissionMuted = !!targetState?.permissionMuted;
-    // Nobody is brought to the AFK room by hand: it only receives idle members.
-    const afkChannelId = afkChannelIdOf(serverStore.serverDetails);
-    const voiceChannels = (serverStore.serverDetails?.channels ?? []).filter((channel) =>
-      channel.type === 'VOICE' && channel.id !== afkChannelId && serverStore.hasPermission(Permission.MOVE_MEMBERS));
     const roleIds = new Set(serverStore.getUserRoleIds(user.id));
-    const manageableRoles = serverStore.roles
-      .filter((role) => !role.isDefault && !serverStore.isAdminRole(role))
-      .sort((a, b) => b.position - a.position);
-
-    const canMuteMembers = serverStore.hasPermission(Permission.MUTE_MEMBERS);
-    const canDeafenMembers = serverStore.hasPermission(Permission.DEAFEN_MEMBERS);
-    const canKickMembers = !!targetState && serverStore.hasPermission(Permission.KICK_MEMBERS);
-    const canMoveMembers = !!targetState && serverStore.hasPermission(Permission.MOVE_MEMBERS) && voiceChannels.length > 0;
-    const canManageRoles = !user.isBot && serverStore.hasPermission(Permission.MANAGE_ROLES) && manageableRoles.length > 0;
-    // Promoting/demoting admins is also available straight from the member list (#273).
-    const adminRole = serverStore.getAdminRole();
-    const isTargetAdmin = !!adminRole && roleIds.has(adminRole.id);
-    const canManageAdmin = !user.isBot && user.id !== serverStore.ownerId && canManageAdmins(serverStore);
-    const canBan = canBanIdentity(serverStore, user.id);
-    const showAdminSection = canBan || canMuteMembers || canDeafenMembers || canKickMembers || canMoveMembers || canManageRoles || canManageAdmin;
+    // The same moderation the phone's member card offers, by the same rules.
+    const admin = memberAdminActions(serverStore, {
+      user, isSelf, voiceState: targetState,
+      voiceStates: participantManager.getSessionsOfUser(user.id)
+        .flatMap(participant => participant.voiceState ? [participant.voiceState] : []),
+    });
 
     // Jogo em andamento (#675) e o pedido para ver a partida (#763).
     const targetActivity = user.activity ?? null;
@@ -78,6 +86,19 @@ export class UserContextMenu {
       targetVoiceStates: participantManager.getSessionsOfUser(user.id)
         .flatMap(participant => participant.voiceState ? [participant.voiceState] : []),
     });
+    const canCallAttention = canCallAttentionOf({
+      isSelf,
+      isBot: !!user.isBot,
+      features: serverStore.serverDetails?.protocol?.features,
+      myVoiceChannelId: voiceStore.currentVoiceChannelId,
+      targetVoiceChannelIds: participantManager.getSessionsOfUser(user.id)
+        .flatMap(participant => participant.voiceState ? [participant.voiceState.channelId] : []),
+    });
+
+    // The subtitle names the member's highest role; the menu is about the person, not only audio.
+    const topRole = serverStore.roles
+      .filter((role) => !role.isDefault && roleIds.has(role.id))
+      .sort((a, b) => b.position - a.position)[0];
 
     this.menuEl = document.createElement('div');
     this.menuEl.className = 'user-context-menu';
@@ -88,13 +109,13 @@ export class UserContextMenu {
           <button type="button" id="ctx-view-avatar" class="context-menu-avatar-button" title="${t('userMenu.viewAvatar')}" aria-label="${t('userMenu.viewAvatar')}">
             ${avatarImg}
             <span class="context-menu-avatar-overlay">
-              <span class="material-symbols-outlined md-18">visibility</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">visibility</span>
             </span>
           </button>
         ` : avatarImg}
         <div class="context-menu-user-info">
           <span class="context-menu-nickname">${escapeHtml(user.nickname)}</span>
-          <span class="context-menu-subtext">${t('userMenu.audioSettings')}</span>
+          ${topRole ? html`<span class="context-menu-subtext">${topRole.name}</span>` : ''}
         </div>
       </div>
 
@@ -124,21 +145,21 @@ export class UserContextMenu {
 
       ${this.renderFriendSection(user, isSelf)}
 
-      ${user.isBot ? `<button type="button" class="btn btn-secondary" data-action="bot-settings">
-        <span class="material-symbols-outlined md-18" aria-hidden="true">settings</span>
-        ${t('botSettings.title')}
-      </button>` : ''}
+      ${canCallAttention || user.isBot ? html`<div class="context-menu-actions">
+        ${canCallAttention ? renderMenuRow({ action: 'call-attention', icon: 'notifications_active', label: t('userMenu.callAttention') }) : ''}
+        ${user.isBot ? renderMenuRow({ action: 'bot-settings', icon: 'settings', label: t('botSettings.title') }) : ''}
+      </div>` : ''}
 
-      ${isSelf ? `
-      <div style="display: flex; flex-direction: column; gap: 8px;">
-        <button type="button" class="btn btn-secondary" data-action="self-mute"></button>
-        <button type="button" class="btn btn-secondary" data-action="self-deafen"></button>
+      ${isSelf ? html`
+      <div class="context-menu-actions">
+        ${renderMenuRow({ action: 'self-mute', icon: 'mic_off', label: '' })}
+        ${renderMenuRow({ action: 'self-deafen', icon: 'headset_off', label: '' })}
       </div>
       ` : `
       <div class="context-menu-volume-section">
         <div class="context-menu-volume-header">
           <div class="context-menu-volume-title">
-            <span id="ctx-volume-icon" class="material-symbols-outlined md-18" style="color: var(--accent-primary);">
+            <span id="ctx-volume-icon" class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">
               ${this.getVolumeIcon(currentVol)}
             </span>
             <span>${t('userMenu.voiceVolume')}</span>
@@ -158,70 +179,58 @@ export class UserContextMenu {
             style="--slider-fill: ${(currentVol / 200) * 100}%;"
           >
         </div>
+        <div class="context-menu-volume-ticks" aria-hidden="true">
+          ${Array.from({ length: 200 / VOLUME_SNAP_STEP + 1 }, () => '<span></span>').join('')}
+        </div>
 
         <div class="context-menu-quick-btns">
-          <button id="ctx-vol-0" class="btn-ctx-quick" title="${t('userMenu.muteUserTitle')}">${t('userMenu.volumeMuted')}</button>
-          <button id="ctx-vol-100" class="btn-ctx-quick" title="${t('userMenu.restoreVolume')}">100%</button>
-          <button id="ctx-vol-200" class="btn-ctx-quick" title="200%">200%</button>
+          ${VOLUME_PRESETS.map((volume) => this.renderVolumePreset(volume, currentVol)).join('')}
         </div>
       </div>
       `}
 
-      ${showAdminSection ? `
+      ${admin.any ? `
       <div class="context-menu-divider"></div>
-      <div style="display: flex; flex-direction: column; gap: 8px;">
-        <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px;">
-          ${t('userMenu.adminActions')}
-        </div>
-        ${canMuteMembers ? `<button type="button" class="btn btn-secondary" data-action="server-mute" disabled aria-busy="true">${t('userMenu.loadingRestrictions')}</button>` : ''}
-        ${canDeafenMembers ? `<button type="button" class="btn btn-secondary" data-action="server-deafen" disabled aria-busy="true">${t('userMenu.loadingRestrictions')}</button>` : ''}
-        ${canKickMembers ? `<button type="button" class="btn btn-secondary" data-action="kick-voice">${t('userMenu.kickFromVoice')}</button>` : ''}
-        ${canBan ? `<button type="button" class="btn btn-danger" data-action="ban-identity">${t('identity.banAction')}</button>` : ''}
-        ${canMoveMembers ? `
+      <div class="context-menu-section-label">${t('userMenu.adminActions')}</div>
+      <div class="context-menu-actions">
+        ${this.renderSoftMuteRow('mute', admin.softMute)}
+        ${this.renderSoftMuteRow('deafen', admin.softDeafen)}
+        ${admin.serverMute ? renderMenuRow({ action: 'server-mute', icon: 'mic_off', label: t('userMenu.loadingRestrictions'), loading: true }) : ''}
+        ${admin.serverDeafen ? renderMenuRow({ action: 'server-deafen', icon: 'headset_off', label: t('userMenu.loadingRestrictions'), loading: true }) : ''}
+        ${admin.moveTargets.length ? html`
           <div class="ctx-submenu-wrap">
-            <button type="button" class="btn btn-secondary ctx-submenu-trigger">
-              <span style="display: inline-flex; align-items: center; gap: 8px; width: 100%;">
-                <span class="material-symbols-outlined md-16">move_down</span>
-                <span>${t('userMenu.moveToChannel')}</span>
-                <span class="material-symbols-outlined md-16" style="margin-left: auto;">chevron_right</span>
-              </span>
-            </button>
-            <div class="ctx-submenu">
-              ${voiceChannels.map((channel) => html`
+            ${renderMenuRow({ icon: 'move_down', label: t('userMenu.moveToChannel'), submenu: true })}
+            <div class="ctx-submenu" role="menu">
+              ${admin.moveTargets.map((channel) => html`
                 <button type="button" class="ctx-submenu-item" data-action="move-user" data-channel-id="${channel.id}">
-                  <span class="material-symbols-outlined md-16">volume_up</span>
+                  <span class="material-symbols-outlined md-16" aria-hidden="true">volume_up</span>
                   <span>${channel.name}</span>
                 </button>
-              `).join('')}
+              `)}
             </div>
           </div>
         ` : ''}
-        ${canManageRoles ? `
+        ${admin.roles.length ? html`
           <div class="ctx-submenu-wrap">
-            <button type="button" class="btn btn-secondary ctx-submenu-trigger">
-              <span style="display: inline-flex; align-items: center; gap: 8px; width: 100%;">
-                <span class="material-symbols-outlined md-16">admin_panel_settings</span>
-                <span>${t('userMenu.manageRoles')}</span>
-                <span class="material-symbols-outlined md-16" style="margin-left: auto;">chevron_right</span>
-              </span>
-            </button>
-            <div class="ctx-submenu">
-              ${manageableRoles.map((role) => html`
+            ${renderMenuRow({ icon: 'admin_panel_settings', label: t('userMenu.manageRoles'), submenu: true })}
+            <div class="ctx-submenu" role="menu">
+              ${admin.roles.map((role) => html`
                 <button type="button" class="ctx-submenu-item" data-action="toggle-role" data-role-id="${role.id}">
                   ${trustedHtml(renderRoleOption(role, roleIds.has(role.id)))}
                 </button>
-              `).join('')}
+              `)}
             </div>
           </div>
         ` : ''}
-        ${canManageAdmin ? html`
-          <button type="button" class="btn btn-secondary" data-action="toggle-admin" data-role-id="${adminRole?.id}">
-            <span style="display: inline-flex; align-items: center; gap: 8px; width: 100%;">
-              <span class="material-symbols-outlined md-16">${isTargetAdmin ? 'remove_moderator' : 'shield_person'}</span>
-              <span>${isTargetAdmin ? t('userMenu.removeAdmin') : t('userMenu.promoteToAdmin')}</span>
-            </span>
-          </button>
-        ` : ''}
+        ${admin.adminRole ? renderMenuRow({
+          action: 'toggle-admin',
+          roleId: admin.adminRole.id,
+          icon: admin.isAdmin ? 'remove_moderator' : 'shield_person',
+          label: admin.isAdmin ? t('userMenu.removeAdmin') : t('userMenu.promoteToAdmin'),
+        }) : ''}
+        ${admin.kickVoice ? renderMenuRow({ action: 'kick-voice', icon: 'logout', label: t('userMenu.kickFromVoice'), danger: true }) : ''}
+        ${admin.kickMember ? renderMenuRow({ action: 'kick-member', icon: 'person_remove', label: t('userMenu.kickMember'), danger: true }) : ''}
+        ${admin.ban ? renderMenuRow({ action: 'ban-identity', icon: 'gavel', label: t('identity.banAction'), danger: true }) : ''}
       </div>
       ` : ''}
     `;
@@ -234,13 +243,14 @@ export class UserContextMenu {
     this.updateActiveQuickButton(currentVol);
 
     const rect = this.menuEl.getBoundingClientRect();
+    const margin = UserContextMenu.VIEWPORT_MARGIN_PX;
     let posX = x;
     let posY = y;
 
-    if (posX + rect.width > window.innerWidth - 12) posX = window.innerWidth - rect.width - 12;
-    if (posY + rect.height > window.innerHeight - 12) posY = window.innerHeight - rect.height - 12;
-    if (posX < 12) posX = 12;
-    if (posY < 12) posY = 12;
+    if (posX + rect.width > window.innerWidth - margin) posX = window.innerWidth - rect.width - margin;
+    if (posY + rect.height > window.innerHeight - margin) posY = window.innerHeight - rect.height - margin;
+    if (posX < margin) posX = margin;
+    if (posY < margin) posY = margin;
 
     this.menuEl.style.left = `${posX}px`;
     this.menuEl.style.top = `${posY}px`;
@@ -248,39 +258,107 @@ export class UserContextMenu {
     if (owner) this.unbindGlobalListeners.push(ownSurface(this.menuEl, owner));
     animateEnter(this.menuEl);
 
-    this.syncSubmenuPlacement();
     this.attachEvents(user, targetPermissionMuted);
+    this.focusables(this.menuEl)[0]?.focus({ preventScroll: true });
   }
 
-  private syncSubmenuPlacement(): void {
-    if (!this.menuEl) return;
-
-    const submenuWraps = this.menuEl.querySelectorAll('.ctx-submenu-wrap');
-    submenuWraps.forEach((wrapEl) => {
-      const wrap = wrapEl as HTMLElement;
-      wrap.classList.remove('flip-left');
-
-      const wrapRect = wrap.getBoundingClientRect();
-      const spaceRight = window.innerWidth - wrapRect.right;
-      const spaceLeft = wrapRect.left;
-      const needsFlip = spaceRight < UserContextMenu.SUBMENU_MIN_WIDTH_PX + UserContextMenu.SUBMENU_GAP_PX
-        && spaceLeft > spaceRight;
-
-      wrap.classList.toggle('flip-left', needsFlip);
-    });
+  /** What Tab and the arrows move through: the menu's controls, or an open submenu's. */
+  private focusables(scope: HTMLElement): HTMLElement[] {
+    return [...scope.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')]
+      .filter((element) => element.getClientRects().length > 0);
   }
 
   /**
-   * Nudges an open submenu up when it would run past the bottom of the window,
-   * which long voice-channel lists easily do (#258).
+   * Keyboard movement in the menu: Tab and Shift+Tab go round inside it, the
+   * up and down arrows step between its controls (the volume slider keeps
+   * them), the right arrow opens a submenu and the left one closes it.
    */
-  private syncSubmenuVerticalOffset(wrap: HTMLElement): void {
-    const submenu = wrap.querySelector<HTMLElement>('.ctx-submenu');
-    if (!submenu) return;
+  private moveFocus(event: KeyboardEvent): void {
+    const menu = this.menuEl;
+    const active = document.activeElement;
+    if (!menu || !(active instanceof HTMLElement)) return;
+    const openWrap = [...this.submenus.keys()].find((wrap) => wrap.classList.contains('open'));
+    const openSubmenu = openWrap ? this.submenus.get(openWrap) : undefined;
+    const scope = openSubmenu?.contains(active) ? openSubmenu : menu.contains(active) ? menu : null;
+    if (!scope) return;
+    const items = this.focusables(scope);
+    const index = items.indexOf(active);
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      const next = items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length];
+      next?.focus({ preventScroll: true });
+      return;
+    }
+    if (scope === openSubmenu && event.key === 'ArrowLeft') {
+      event.preventDefault();
+      this.openOnlySubmenu(null);
+      openWrap?.querySelector<HTMLElement>('.ctx-submenu-trigger')?.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key === 'ArrowRight' && active.classList.contains('ctx-submenu-trigger')) {
+      const wrap = active.closest<HTMLElement>('.ctx-submenu-wrap');
+      const submenu = wrap ? this.submenus.get(wrap) : undefined;
+      if (!wrap || !submenu) return;
+      event.preventDefault();
+      this.openOnlySubmenu(wrap);
+      this.focusables(submenu)[0]?.focus({ preventScroll: true });
+      return;
+    }
+    if (active instanceof HTMLInputElement && active.type === 'range') return;
+    const next = nextIndex(event.key, index, items.length);
+    if (next === null) return;
+    event.preventDefault();
+    items[next].focus({ preventScroll: true });
+  }
 
-    submenu.style.top = '0px';
-    const overflow = submenu.getBoundingClientRect().bottom - (window.innerHeight - 12);
-    if (overflow > 0) submenu.style.top = `${-overflow}px`;
+  /**
+   * Submenus open in <body>, as in the app's other context menus: inside the
+   * menu they would be clipped by its scrolling and carried by its entrance
+   * motion. They open beside the menu, on the side with room, and are nudged
+   * up when a long list would run past the bottom (#258).
+   */
+  private placeSubmenu(wrap: HTMLElement, submenu: HTMLElement): void {
+    if (!this.menuEl) return;
+    const margin = UserContextMenu.VIEWPORT_MARGIN_PX;
+    const gap = UserContextMenu.SUBMENU_GAP_PX;
+    // The menu's layout box, not its rect: an entrance transform would shrink it and
+    // put the submenu over the menu once the motion ends.
+    const menu = { left: this.menuEl.offsetLeft, right: this.menuEl.offsetLeft + this.menuEl.offsetWidth };
+    const row = wrap.getBoundingClientRect();
+    submenu.style.maxHeight = `${Math.max(0, Math.min(UserContextMenu.SUBMENU_MAX_HEIGHT_PX, window.innerHeight - margin * 2))}px`;
+    // offset* ignore the entrance transform, which would shrink the measured box.
+    const width = submenu.offsetWidth;
+    const height = submenu.offsetHeight;
+    const spaceRight = window.innerWidth - margin - menu.right - gap;
+    const spaceLeft = menu.left - margin - gap;
+    const left = width <= spaceRight || spaceRight >= spaceLeft ? menu.right + gap : menu.left - gap - width;
+    submenu.style.left = `${Math.max(margin, Math.min(left, window.innerWidth - margin - width))}px`;
+    submenu.style.top = `${Math.max(margin, Math.min(row.top, window.innerHeight - margin - height))}px`;
+  }
+
+  private setSubmenuOpen(wrap: HTMLElement, open: boolean): void {
+    if (wrap.classList.contains('open') === open) return;
+    const submenu = this.submenus.get(wrap);
+    wrap.classList.toggle('open', open);
+    wrap.querySelector('.ctx-submenu-trigger')?.setAttribute('aria-expanded', String(open));
+    if (!submenu) return;
+    if (open && submenu.parentElement !== document.body) document.body.appendChild(submenu);
+    setSurfaceVisible(submenu, open, 'popover');
+    if (open) this.placeSubmenu(wrap, submenu);
+  }
+
+  /** Only one submenu is open at a time, so "Move" never hangs open next to "Roles". */
+  private openOnlySubmenu(wrap: HTMLElement | null): void {
+    window.clearTimeout(this.submenuCloseTimer);
+    for (const other of this.submenus.keys()) {
+      if (other !== wrap) this.setSubmenuOpen(other, false);
+    }
+    if (wrap) this.setSubmenuOpen(wrap, true);
+  }
+
+  private closeSubmenuSoon(wrap: HTMLElement): void {
+    window.clearTimeout(this.submenuCloseTimer);
+    this.submenuCloseTimer = window.setTimeout(() => this.setSubmenuOpen(wrap, false), UserContextMenu.SUBMENU_CLOSE_DELAY_MS);
   }
 
   private getVolumeIcon(volume: number): string {
@@ -295,18 +373,20 @@ export class UserContextMenu {
       const percentage = Math.max(0, Math.min(100, (volume / 200) * 100));
       slider.style.setProperty('--slider-fill', `${percentage}%`);
       // Vermelho quando acima de 100% para indicar amplificação
-      slider.style.setProperty('--slider-color', volume > 100 ? '#ed4245' : 'var(--accent-primary)');
+      slider.style.setProperty('--slider-color', volume > 100 ? 'var(--danger)' : 'var(--accent-primary)');
     }
   }
 
-  private updateActiveQuickButton(volume: number): void {
-    if (!this.menuEl) return;
-    const btns = this.menuEl.querySelectorAll('.btn-ctx-quick');
-    btns.forEach((b) => b.classList.remove('active'));
+  private renderVolumePreset(volume: number, currentVol: number): string {
+    const label = volume === 0 ? t('userMenu.volumeMuted') : `${volume}%`;
+    const title = volume === 0 ? t('userMenu.muteUserTitle') : volume === 100 ? t('userMenu.restoreVolume') : `${volume}%`;
+    return `<button type="button" id="ctx-vol-${volume}" class="btn-ctx-quick${volume === currentVol ? ' active' : ''}" data-volume="${volume}" title="${title}">${label}</button>`;
+  }
 
-    if (volume === 0) this.menuEl.querySelector('#ctx-vol-0')?.classList.add('active');
-    else if (volume === 100) this.menuEl.querySelector('#ctx-vol-100')?.classList.add('active');
-    else if (volume === 200) this.menuEl.querySelector('#ctx-vol-200')?.classList.add('active');
+  private updateActiveQuickButton(volume: number): void {
+    this.menuEl?.querySelectorAll<HTMLElement>('.btn-ctx-quick').forEach((button) => {
+      button.classList.toggle('active', button.dataset.volume === String(volume));
+    });
   }
 
   private applyVolume(user: UserSummary, volume: number, timing: SaveTiming = 'now'): void {
@@ -348,6 +428,22 @@ export class UserContextMenu {
     }
   }
 
+  /**
+   * Same confirmation and rules as the Members tab. The question is dropped if
+   * the server on screen changes, so the answer never reaches another server.
+   */
+  private kickMember(user: UserSummary): void {
+    const client = getActiveNetworkClient();
+    const store = getActiveServerStore();
+    const controller = new AbortController();
+    const unbind = appEvents.on('session.changed', () => controller.abort());
+    void kickMember((...message) => client.sendRequest(...message), store, user.id, controller.signal)
+      .catch((err: unknown) => {
+        if (getActiveNetworkClient() === client) reportError(errorMessage(err, t('userMenu.actionFailed')));
+      })
+      .finally(unbind);
+  }
+
   private async runAdminAction(action: () => Promise<unknown>): Promise<void> {
     const menu = this.menuEl;
     try {
@@ -374,17 +470,25 @@ export class UserContextMenu {
       if (!parsed.success || parsed.data.userId !== targetUserId) throw new Error(t('userMenu.actionFailed'));
       let restrictions = parsed.data;
       let busy = false;
+      // Applying a server mute or deafen stops the person from speaking or hearing: it reads as a danger action.
+      const setDanger = (button: HTMLButtonElement, applying: boolean) => {
+        button.classList.toggle('danger', applying);
+      };
       const updateLabels = () => {
         if (this.menuEl !== menu) return;
         if (mute) {
-          mute.textContent = t(restrictions.serverMuted ? 'userMenu.serverUnmute' : 'userMenu.serverMute');
+          setMenuRow(mute, restrictions.serverMuted ? 'mic' : 'mic_off',
+            t(restrictions.serverMuted ? 'userMenu.serverUnmute' : 'userMenu.serverMute'));
+          setDanger(mute, !restrictions.serverMuted);
           const blockedUnmute = targetPermissionMuted && restrictions.serverMuted;
           mute.disabled = busy || blockedUnmute;
           mute.setAttribute('aria-busy', String(busy));
           mute.title = blockedUnmute ? t('permissions.permissionMuted') : '';
         }
         if (deafen) {
-          deafen.textContent = t(restrictions.serverDeafened ? 'userMenu.serverUndeafen' : 'userMenu.serverDeafen');
+          setMenuRow(deafen, restrictions.serverDeafened ? 'headphones' : 'headset_off',
+            t(restrictions.serverDeafened ? 'userMenu.serverUndeafen' : 'userMenu.serverDeafen'));
+          setDanger(deafen, !restrictions.serverDeafened);
           deafen.disabled = busy;
           deafen.setAttribute('aria-busy', String(busy));
         }
@@ -418,6 +522,22 @@ export class UserContextMenu {
     }
   }
 
+  /** "Mutar microfone" or "Ensurdecer": the person's own mute or deafen, which they can undo (voice-soft-mute). */
+  private renderSoftMuteRow(action: SoftMuteAction, option: SoftMuteOption): SafeHtml | string {
+    if (option === 'hidden') return '';
+    const deafen = action === 'deafen';
+    const label = option === 'already'
+      ? t(deafen ? 'userMenu.softDeafenAlready' : 'userMenu.softMuteAlready')
+      : t(deafen ? 'userMenu.softDeafen' : 'userMenu.softMute');
+    return renderMenuRow({
+      action: deafen ? 'soft-deafen' : 'soft-mute',
+      icon: deafen ? 'hearing_disabled' : 'voice_over_off',
+      label,
+      title: option === 'already' ? label : t(deafen ? 'userMenu.softDeafenHint' : 'userMenu.softMuteHint'),
+      disabled: option === 'already',
+    });
+  }
+
   private isSelf(user: UserSummary): boolean {
     return user.id === serverStore.currentUser?.id ||
       !!user.clientId && (
@@ -441,12 +561,9 @@ export class UserContextMenu {
     const key = this.friendTarget(user, isSelf);
     if (!key) return '';
     const peer = dmStore.peer(key);
-    const button = (action: string, icon: string, label: string, danger = false) => `
-      <button type="button" class="btn btn-secondary context-menu-friend-action${danger ? ' context-menu-friend-action--danger' : ''}" data-friend-action="${action}">
-        <span class="material-symbols-outlined md-16" aria-hidden="true">${icon}</span>
-        <span>${escapeHtml(label)}</span>
-      </button>`;
-    const buttons: string[] = [];
+    const button = (friendAction: string, icon: string, label: string, danger = false) =>
+      renderMenuRow({ friendAction, icon, label, danger });
+    const buttons: SafeHtml[] = [];
     if (peer?.blocked) {
       buttons.push(button('unblock', 'lock_open', t('home.unblockUser')));
     } else {
@@ -465,7 +582,7 @@ export class UserContextMenu {
       }
       buttons.push(button('block', 'block', t('home.blockUser'), true));
     }
-    return `<div class="context-menu-friend-actions">${buttons.join('')}</div><div class="context-menu-divider"></div>`;
+    return html`<div class="context-menu-actions">${buttons}</div><div class="context-menu-divider"></div>`.toString();
   }
 
   private attachFriendEvents(user: UserSummary): void {
@@ -495,15 +612,17 @@ export class UserContextMenu {
     const mute = this.menuEl?.querySelector<HTMLButtonElement>('[data-action="self-mute"]');
     const deafen = this.menuEl?.querySelector<HTMLButtonElement>('[data-action="self-deafen"]');
     if (mute) {
-      mute.textContent = t(voiceStore.isMuted ? 'stage.unmuteMic' : 'stage.muteMic');
+      const label = t(voiceStore.isMuted ? 'stage.unmuteMic' : 'stage.muteMic');
+      setMenuRow(mute, voiceStore.isMuted ? 'mic' : 'mic_off', label);
       mute.setAttribute('aria-pressed', String(voiceStore.isMuted));
-      mute.title = getVoiceControlModeration().muteReason ?? mute.textContent;
+      mute.title = getVoiceControlModeration().muteReason ?? label;
       mute.disabled = voiceStore.permissionMuted;
     }
     if (deafen) {
-      deafen.textContent = t(voiceStore.isDeafened ? 'main.undeafen' : 'main.deafen');
+      const label = t(voiceStore.isDeafened ? 'main.undeafen' : 'main.deafen');
+      setMenuRow(deafen, voiceStore.isDeafened ? 'headphones' : 'headset_off', label);
       deafen.setAttribute('aria-pressed', String(voiceStore.isDeafened));
-      deafen.title = getVoiceControlModeration().deafenReason ?? deafen.textContent;
+      deafen.title = getVoiceControlModeration().deafenReason ?? label;
     }
   }
 
@@ -539,11 +658,28 @@ export class UserContextMenu {
       this.close();
       openIdentityBanDialog(user.id);
     });
+    this.menuEl.querySelector('[data-action="kick-member"]')?.addEventListener('click', () => {
+      this.close();
+      this.kickMember(user);
+    });
 
     this.menuEl.querySelector('[data-action="ask-to-watch-game"]')?.addEventListener('click', () => {
       this.close();
       void gameShareRequests.ask({ id: user.id, nickname: user.nickname });
     });
+
+    this.menuEl.querySelector('[data-action="call-attention"]')?.addEventListener('click', () => {
+      this.close();
+      void voiceAttention.call({ id: user.id, nickname: user.nickname });
+    });
+
+    for (const action of ['mute', 'deafen'] as const) {
+      this.menuEl.querySelector(`[data-action="soft-${action}"]`)?.addEventListener('click', () => {
+        const client = getActiveNetworkClient();
+        this.close();
+        void voiceSoftMute.apply(client, { id: user.id, nickname: user.nickname }, action);
+      });
+    }
 
     if (user.isBot) {
       const settingsAction = botSettingsMenuItem(user.id, getActiveNetworkClient(), getActiveServerStore());
@@ -568,61 +704,68 @@ export class UserContextMenu {
     const slider = this.menuEl.querySelector('#ctx-volume-slider') as HTMLInputElement | null;
     // Every step is heard at once; the volume is saved where the slider stops.
     slider?.addEventListener('input', () => this.applyVolume(user, parseInt(slider.value, 10), 'soon'));
-    slider?.addEventListener('change', () => settingsStore.save());
+    // Only a released drag snaps: arrow keys must still reach 74% or 76%.
+    let dragged = false;
+    slider?.addEventListener('pointerdown', () => { dragged = true; });
+    slider?.addEventListener('change', () => {
+      const volume = parseInt(slider.value, 10);
+      const snapped = Math.round(volume / VOLUME_SNAP_STEP) * VOLUME_SNAP_STEP;
+      if (dragged && snapped !== volume && Math.abs(snapped - volume) <= VOLUME_SNAP_RANGE) this.applyVolume(user, snapped, 'soon');
+      dragged = false;
+      settingsStore.save();
+    });
+    slider?.addEventListener('wheel', (event) => {
+      if (event.deltaY === 0) return;
+      event.preventDefault();
+      const volume = parseInt(slider.value, 10);
+      const next = event.deltaY < 0
+        ? Math.floor(volume / VOLUME_WHEEL_STEP) * VOLUME_WHEEL_STEP + VOLUME_WHEEL_STEP
+        : Math.ceil(volume / VOLUME_WHEEL_STEP) * VOLUME_WHEEL_STEP - VOLUME_WHEEL_STEP;
+      this.applyVolume(user, next, 'soon');
+    }, { passive: false });
     const avatarButton = this.menuEl.querySelector<HTMLButtonElement>('#ctx-view-avatar');
     avatarButton?.addEventListener('click', () => {
-      const url = getAvatarUrl(user.avatarUrl);
       // O menu some ao abrir a foto: deixá-lo por cima do lightbox só atrapalha.
       this.close();
-      lightboxModal.open(
-        [{
-          kind: 'image',
-          url,
-          fileName: `${user.nickname}.${avatarFileExtension(user.avatarUrl)}`,
-          // O nome já aparece na legenda pelo nome do arquivo; repetir aqui só
-          // duplicaria a informação na barra do visualizador.
-          senderName: '',
-          timestamp: '',
-          // `source` só é lido no ramo de vídeo, para herdar o tempo e o volume
-          // do player embutido; uma imagem não tem o que herdar.
-          source: document.body,
-        }],
-        0,
-        downloadLightboxFile
-      );
+      if (user.avatarUrl) openAvatarViewer(user.avatarUrl, user.nickname);
     });
 
-    this.menuEl.querySelector('#ctx-vol-0')?.addEventListener('click', () => this.applyVolume(user, 0));
-    this.menuEl.querySelector('#ctx-vol-100')?.addEventListener('click', () => this.applyVolume(user, 100));
-    this.menuEl.querySelector('#ctx-vol-200')?.addEventListener('click', () => this.applyVolume(user, 200));
-    // Each submenu toggles on click and closes its siblings, so opening "Move"
-    // never leaves "Roles" hanging open next to it (#258).
+    this.menuEl.querySelectorAll<HTMLButtonElement>('.btn-ctx-quick[data-volume]').forEach((button) => {
+      button.addEventListener('click', () => this.applyVolume(user, Number(button.dataset.volume)));
+    });
+    // A click toggles a submenu for keyboard and touch; a mouse opens it by hovering and
+    // leaving closes it after a short delay, so the pointer can reach it (#258). Touch has
+    // no hover: its tap fires enter and, on lifting, leave, which would close what it opened.
     this.menuEl.querySelectorAll<HTMLElement>('.ctx-submenu-wrap').forEach((wrap) => {
       const trigger = wrap.querySelector<HTMLButtonElement>('.ctx-submenu-trigger');
       const submenu = wrap.querySelector<HTMLElement>('.ctx-submenu');
-      if (submenu) { submenu.hidden = true; submenu.style.display = 'flex'; }
-      const setOpen = (open: boolean) => {
-        wrap.classList.toggle('open', open);
-        trigger?.setAttribute('aria-expanded', String(open));
-        if (submenu) setSurfaceVisible(submenu, open, 'popover');
-        if (open) this.syncSubmenuVerticalOffset(wrap);
-      };
+      if (!submenu) return;
+      submenu.hidden = true;
+      submenu.style.display = 'flex';
+      this.submenus.set(wrap, submenu);
+      this.unbindGlobalListeners.push(ownSurface(submenu, wrap));
+      let pressedWith = '';
+      trigger?.addEventListener('pointerdown', (e) => { pressedWith = e.pointerType; });
       trigger?.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const willOpen = !wrap.classList.contains('open');
-        this.menuEl?.querySelectorAll<HTMLElement>('.ctx-submenu-wrap').forEach((other) => {
-          if (other === wrap) return;
-          other.classList.remove('open');
-          other.querySelector('.ctx-submenu-trigger')?.setAttribute('aria-expanded', 'false');
-          const panel = other.querySelector<HTMLElement>('.ctx-submenu');
-          if (panel) setSurfaceVisible(panel, false, 'popover');
-        });
-        setOpen(willOpen);
+        // The mouse already opened it on its way in: its click keeps it open instead of closing it.
+        const hovered = e.detail !== 0 && pressedWith === 'mouse';
+        pressedWith = '';
+        const opening = hovered || !wrap.classList.contains('open');
+        this.openOnlySubmenu(opening ? wrap : null);
+        // From the keyboard (no pointer, detail 0) the opened list takes the focus.
+        if (opening && e.detail === 0) this.focusables(submenu)[0]?.focus({ preventScroll: true });
       });
-      wrap.addEventListener('mouseenter', () => setOpen(true));
-      wrap.addEventListener('mouseleave', () => setOpen(false));
+      const hovering = (e: PointerEvent) => e.pointerType === 'mouse';
+      wrap.addEventListener('pointerenter', (e) => { if (hovering(e)) this.openOnlySubmenu(wrap); });
+      wrap.addEventListener('pointerleave', (e) => { if (hovering(e)) this.closeSubmenuSoon(wrap); });
+      submenu.addEventListener('pointerenter', (e) => { if (hovering(e)) window.clearTimeout(this.submenuCloseTimer); });
+      submenu.addEventListener('pointerleave', (e) => { if (hovering(e)) this.closeSubmenuSoon(wrap); });
     });
+    // An open submenu is placed against the viewport, so it would drift off its row.
+    this.menuEl.addEventListener('scroll', () => this.openOnlySubmenu(null), { passive: true });
+    this.unbindGlobalListeners.push(() => window.clearTimeout(this.submenuCloseTimer));
 
     void this.attachModerationEvents(user, targetPermissionMuted);
 
@@ -686,10 +829,25 @@ export class UserContextMenu {
     });
 
     const handleOutsideClick = (e: MouseEvent | PointerEvent) => {
-      if (this.menuEl && !this.menuEl.contains(e.target as Node)) this.close();
+      if (!this.menuEl || !(e.target instanceof Node) || ownsSurface(this.menuEl, e.target)) return;
+      // The anchor's own click toggles the menu; closing here would reopen it right after.
+      if (e.type === 'pointerdown' && this.anchor?.contains(e.target)) return;
+      this.close();
     };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.close(); }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const openWrap = [...this.submenus.keys()].find((wrap) => wrap.classList.contains('open'));
+        if (openWrap && this.submenus.get(openWrap)?.contains(document.activeElement)) {
+          this.openOnlySubmenu(null);
+          openWrap.querySelector<HTMLElement>('.ctx-submenu-trigger')?.focus({ preventScroll: true });
+          return;
+        }
+        this.close();
+        return;
+      }
+      this.moveFocus(e);
     };
     const handleWindowResize = () => this.close();
 
@@ -722,13 +880,35 @@ export class UserContextMenu {
     this.unbindGlobalListeners.push(() => window.clearInterval(timer));
   }
 
+  /** A left click opens the menu from `anchor`, or closes it when it is already open from there. */
+  public toggle(x: number, y: number, user: UserSummary, anchor: Element): void {
+    if (this.menuEl !== null && this.anchor === anchor) this.close();
+    else this.open(x, y, user, anchor);
+  }
+
   public close(): void {
+    const menu = this.menuEl;
+    const anchor = this.anchor;
+    this.anchor = null;
+    const active = document.activeElement;
+    // Focus that was in the menu goes back to the row it came from, not to the page's start.
+    const focusWasInside = !!menu && active instanceof Node && (ownsSurface(menu, active) || active === document.body);
     this.unbindGlobalListeners.forEach((u) => u());
     this.unbindGlobalListeners = [];
+    window.clearTimeout(this.submenuCloseTimer);
+    for (const submenu of this.submenus.values()) {
+      if (submenu.parentElement !== document.body) continue;
+      if (submenu.hidden) submenu.remove();
+      else removeWithMotion(submenu);
+    }
+    this.submenus.clear();
     if (this.menuEl) {
       removeWithMotion(this.menuEl);
       this.menuEl = null;
     }
+    // A dialog the menu opened keeps the focus; the row behind it does not take it back.
+    const modal = topModal();
+    if (focusWasInside && anchor instanceof HTMLElement && anchor.isConnected && (!modal || modal.contains(anchor))) anchor.focus({ preventScroll: true });
   }
 }
 
@@ -736,13 +916,41 @@ export class UserContextMenu {
  * Time since the match began, clamped at zero: `startedAt` comes from the other
  * person's clock, and a skewed one must not render a negative counter.
  */
-function formatElapsed(startedAt: number): string {
-  const total = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const pad = (value: number): string => String(value).padStart(2, '0');
-  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
+export const userContextMenu = new UserContextMenu();
+
+interface MenuRow {
+  icon: string;
+  label: string;
+  action?: string;
+  friendAction?: string;
+  roleId?: string;
+  danger?: boolean;
+  /** Disabled until the current state arrives from the server. */
+  loading?: boolean;
+  disabled?: boolean;
+  title?: string;
+  submenu?: boolean;
 }
 
-export const userContextMenu = new UserContextMenu();
+/** Every action is a row like the app's other context menus: icon, label, and red only when destructive. */
+function renderMenuRow(row: MenuRow): SafeHtml {
+  const classes = ['server-dropdown-item', row.danger ? 'danger' : '', row.submenu ? 'ctx-submenu-trigger' : '']
+    .filter(Boolean).join(' ');
+  return html`<button type="button" class="${classes}"${row.action ? html` data-action="${row.action}"` : ''}${
+    row.friendAction ? html` data-friend-action="${row.friendAction}"` : ''}${
+    row.roleId ? html` data-role-id="${row.roleId}"` : ''}${
+    row.title ? html` title="${row.title}"` : ''}${
+    row.loading ? trustedHtml(' disabled aria-busy="true"') : row.disabled ? trustedHtml(' disabled') : ''}${
+    row.submenu ? trustedHtml(' aria-haspopup="menu" aria-expanded="false"') : ''}>
+    <span class="material-symbols-outlined md-18" aria-hidden="true" data-row-icon>${row.icon}</span>
+    <span class="context-menu-row-label" data-row-label>${row.label}</span>
+    ${row.submenu ? trustedHtml('<span class="material-symbols-outlined md-18 context-menu-trailing" aria-hidden="true">chevron_right</span>') : ''}
+  </button>`;
+}
+
+function setMenuRow(button: HTMLButtonElement, icon: string, label: string): void {
+  const iconEl = button.querySelector('[data-row-icon]');
+  const labelEl = button.querySelector('[data-row-label]');
+  if (iconEl) iconEl.textContent = icon;
+  if (labelEl) labelEl.textContent = label;
+}

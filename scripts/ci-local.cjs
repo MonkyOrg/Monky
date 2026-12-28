@@ -68,6 +68,7 @@ function plan({ base, head, title = '', packageApp = false, platform = process.p
     shell('docs', `node scripts/check-client-release-notes.js --base ${base} --head ${head} --merge-base`),
     shell('docs', 'node scripts/check-protocol-bump.js', { env: { BASE_SHA: base, HEAD_SHA: head, PR_TITLE: title } }),
     { stage: 'docs', label: 'pares PT/EN', fn: () => checkPairs(pairs(ci), base, head) },
+    ...lines(ci.jobs['docs-sync'], 'Identidade visual do app').map(command => shell('docs', command)),
     ...[`node apps/client/native/screen-share/scripts/verifyOutputs.cjs ${platform === 'darwin' ? 'mac --legal' : 'win'}`,
       ...lines(packaging, 'Exercise native screen contracts and legal metadata')]
       .map(command => shell('native', command, nativeReady ? {} : { skip: noNative })),

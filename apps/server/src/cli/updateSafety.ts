@@ -2,13 +2,14 @@ import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { DatabaseConnection } from '../infrastructure/database/DatabaseConnection';
+import { appliedMigrations } from '../infrastructure/database/schemaMigrations';
 import {
   describeCurrentProcess,
   isProcessLockLive,
   readProcessLock,
 } from '../infrastructure/lifecycle/serverLock';
 import { ANSI, color, SERVER_DB_NAME } from './constants';
-import { appliedMigrations, type GlobalArgs } from './context';
+import type { GlobalArgs } from './context';
 import { t } from './i18n/index';
 import { readLocalServerPreview, resolveServerPort } from './onlineUsers';
 import { getPm2ProcessName, isPm2Available, listPm2Processes } from './pm2';

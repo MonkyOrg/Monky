@@ -65,24 +65,29 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
             <div class="chat-create-wrap">
             <button id="btn-attach" type="button" class="chat-attach-btn" title="${attachLabel}"
               aria-label="${attachLabel}"${channel ? ' aria-expanded="false" aria-controls="chat-create-menu"' : ''}>
-              <span class="material-symbols-outlined md-22">add</span>
+              <span class="material-symbols-outlined md-22" aria-hidden="true">add</span>
             </button>
             ${channel ? `<div id="chat-create-menu" class="chat-create-menu" role="menu" hidden>
               <button type="button" role="menuitem" data-chat-create="attachment">
-                <span class="material-symbols-outlined md-20">attach_file</span><span>${t('chat.attachFile')}</span>
+                <span class="material-symbols-outlined md-20" aria-hidden="true">attach_file</span><span>${t('chat.attachFile')}</span>
               </button>
               <button type="button" role="menuitem" data-chat-create="poll">
-                <span class="material-symbols-outlined md-20">poll</span><span>${t('poll.create')}</span>
+                <span class="material-symbols-outlined md-20" aria-hidden="true">poll</span><span>${t('poll.create')}</span>
+              </button>
+              <button type="button" role="menuitem" data-chat-create="format" class="chat-create-format">
+                <span class="material-symbols-outlined md-20" aria-hidden="true">format_size</span><span>${t('chat.formatting')}</span>
               </button>
             </div>` : ''}</div>
             <input id="chat-file-input" type="file" multiple style="display: none;">
-            <button id="btn-emoji" type="button" class="chat-attach-btn" title="${t(channel ? 'chat.emojiPickerTitle' : 'chat.emojiAction')}">
-              <span class="material-symbols-outlined md-22">mood</span>
+            <button id="btn-emoji" type="button" class="chat-attach-btn" title="${t(channel ? 'chat.emojiPickerTitle' : 'chat.emojiAction')}"
+              aria-label="${t(channel ? 'chat.emojiPickerTitle' : 'chat.emojiAction')}" aria-haspopup="dialog">
+              <span class="material-symbols-outlined md-22" aria-hidden="true">mood</span>
             </button>
             <button id="btn-format" type="button" class="chat-attach-btn" title="${t('chat.formatting')}" aria-label="${t('chat.formatting')}" aria-expanded="false" aria-controls="chat-format-toolbar">
-              <span class="material-symbols-outlined md-22">format_size</span>
+              <span class="material-symbols-outlined md-22" aria-hidden="true">format_size</span>
             </button>
-            <monky-markdown-input id="chat-message-input" class="chat-input-field" placeholder="${escapeHtml(placeholder)}" ${maxLength > 0 ? `maxlength="${maxLength}"` : ''}></monky-markdown-input>
+            <monky-markdown-input id="chat-message-input" class="chat-input-field" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(placeholder)}"
+              compact-placeholder="${escapeHtml(t('chat.compactInputPlaceholder'))}" ${maxLength > 0 ? `maxlength="${maxLength}"` : ''}></monky-markdown-input>
             <span id="chat-char-counter" class="chat-char-count">0/${maxLength > 0 ? maxLength : '∞'}</span>
             <button type="button" id="btn-send-message" class="btn btn-primary chat-send-btn">
               <span class="material-symbols-outlined md-16" aria-hidden="true">send</span>
@@ -90,6 +95,20 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
             </button>
           </div>
           </div>`;
+}
+
+/** Share of the limit from which the compact layout reveals the counter. */
+const COUNTER_NEAR_LIMIT = 0.9;
+
+/**
+ * Writes the character counter of channels and direct messages. A limit of 0
+ * means unlimited. The compact layout shows the counter only near the limit.
+ */
+export function setComposerCounter(counter: HTMLElement | null, length: number, limit: number): void {
+  if (!counter) return;
+  counter.textContent = `${length}/${limit > 0 ? limit : '∞'}`;
+  counter.classList.toggle('code-char-count--over', limit > 0 && length > limit);
+  counter.toggleAttribute('data-near-limit', limit > 0 && length >= limit * COUNTER_NEAR_LIMIT);
 }
 
 /**
@@ -105,6 +124,8 @@ export function setComposerEditMode(root: ParentNode, { editing, saving }: Compo
   const cancel = root.querySelector<HTMLButtonElement>('#btn-cancel-message-edit');
   if (cancel) cancel.disabled = saving;
   const input = root.querySelector<HTMLElement>('#chat-message-input');
+  const compactHint = t(editing ? 'chat.editingMessage' : 'chat.compactInputPlaceholder');
+  if (input && input.getAttribute('compact-placeholder') !== compactHint) input.setAttribute('compact-placeholder', compactHint);
   // Each attribute change reconfigures the editor, so only real changes are written.
   const describedBy = editing ? 'chat-edit-hint chat-edit-error' : null;
   if (input && input.getAttribute('aria-describedby') !== describedBy) {

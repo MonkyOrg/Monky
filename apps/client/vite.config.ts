@@ -11,7 +11,14 @@ import { MONKY_MINIAPPS_URL, MONKY_WEB_APP_URL, miniappsFrameSource } from '@mon
 const packageJson: { version: string } = JSON.parse(readFileSync(path.resolve(__dirname, 'package.json'), 'utf8'));
 const { version } = packageJson;
 
-const notices = thirdPartyNotices();
+const notices = thirdPartyNotices({
+  vendored: [{
+    file: path.resolve(__dirname, 'src/renderer/audio/silero/silero_vad.onnx'),
+    notice: 'Silero VAD model (446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4)\n'
+      + 'https://github.com/snakers4/silero-vad\n\n'
+      + readFileSync(path.resolve(__dirname, 'src/renderer/audio/silero/LICENSE'), 'utf8'),
+  }],
+});
 
 export default defineConfig(({ mode, command }) => {
   // `--mode web` builds the same renderer as a static site (#858): only the
@@ -38,6 +45,7 @@ export default defineConfig(({ mode, command }) => {
       include: ['@tensorflow/tfjs-core', '@tensorflow/tfjs-converter', '@tensorflow/tfjs-backend-webgl', '@tensorflow/tfjs-backend-cpu'],
     },
     build: {
+      assetsInlineLimit: (file: string) => path.basename(file) === 'LICENSE' ? false : undefined,
       outDir: path.resolve(__dirname, web ? 'dist-web' : 'dist'),
       emptyOutDir: true,
       target: 'esnext',
@@ -65,7 +73,12 @@ export default defineConfig(({ mode, command }) => {
     resolve: {
       alias: {
         '@monky/shared': path.resolve(__dirname, '../../packages/shared/src/index.ts'),
+        // Before `@monky/dm`, which would otherwise take this subpath as a folder of its index.
+        '@monky/dm/noble': path.resolve(__dirname, '../../packages/dm/src/noble.ts'),
         '@monky/dm': path.resolve(__dirname, '../../packages/dm/src/index.ts'),
+        // The app's sounds, shared with the phone, before the package's code.
+        '@monky/client-core/assets': path.resolve(__dirname, '../../packages/client-core/assets'),
+        '@monky/client-core': path.resolve(__dirname, '../../packages/client-core/src/index.ts'),
       },
     },
   };

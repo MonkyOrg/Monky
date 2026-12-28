@@ -1,11 +1,11 @@
 import {
   MessageType,
-  Permission,
   SoundboardPlayedPayload,
   SoundboardStoppedPayload,
   type SoundboardPlayPayload,
   type SoundboardSoundData,
 } from '@monky/shared';
+import { recordsLocalPreview, soundboardRestriction } from '@monky/client-core';
 import { appEvents } from './EventBus';
 import { callClient } from './callScope';
 import { currentEventOrigin } from './sessionRouting';
@@ -445,22 +445,9 @@ export class SoundboardService {
   private canPlayInCall(voiceKey: string, channelId: string): boolean {
     // Check permissions on the server hosting the call (not necessarily the one in foreground)
     const voiceServerStore = sessionManager.get(voiceKey)?.serverStore ?? serverStore;
-
-    if (voiceStore.permissionMuted) {
-      console.warn('[SoundboardService] Cannot play sound: missing SPEAK permission in this channel');
-      return false;
-    }
-
-    if (voiceServerStore.serverDetails?.allowSoundboard === false) {
-      console.warn('[SoundboardService] Soundboard is disabled on the voice server');
-      return false;
-    }
-
-    if (!voiceServerStore.hasPermission(Permission.USE_SOUNDBOARD, channelId)) {
-      console.warn('[SoundboardService] Missing USE_SOUNDBOARD permission on voice server');
-      return false;
-    }
-    return true;
+    const restriction = soundboardRestriction(voiceServerStore, { channelId, permissionMuted: voiceStore.permissionMuted });
+    if (restriction) console.warn(`[SoundboardService] Cannot play sound: ${restriction}`);
+    return !restriction;
   }
 
   private async sendSoundToCall(request: SoundRequest, channelId: string): Promise<PlaybackOutcome> {
@@ -679,10 +666,7 @@ export class SoundboardService {
 
   private recordLocalPreview(soundData: SoundboardSoundData): void {
     const session = sessionManager.getActive();
-    const details = session?.serverStore.serverDetails;
-    if (!session || details?.allowSoundboard === false || !details?.recentSoundCacheEnabled ||
-        !details.protocol?.features.includes('recent-sounds') ||
-        !session.serverStore.hasPermission(Permission.USE_SOUNDBOARD)) return;
+    if (!session || !recordsLocalPreview(session.serverStore)) return;
     session.client.send(MessageType.RECENT_SOUND_RECORD, {
       soundName: soundData.soundName,
       audioBase64: soundData.base64,

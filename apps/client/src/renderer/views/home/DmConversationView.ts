@@ -8,6 +8,7 @@ import {
   type DmPeerView,
   type MessageReply,
 } from '@monky/shared';
+import { channelTypingText, dmFailureMessage } from '@monky/client-core';
 import { getLanguage, t, tCount } from '../../i18n';
 import { dmStore, type DmComposerDraft, type DmConversationState } from '../../stores/dmStore';
 import { ownAvatarSource } from '../../core/profileSync';
@@ -15,31 +16,32 @@ import { connectionStore } from '../../stores/connectionStore';
 import { formatBytes, fileIconName } from '../../utils/attachment';
 import { getAvatarUrl } from '../../utils/avatar';
 import { openFileInputPicker } from '../../utils/buttonLoading';
-import { escapeHtml, html, trustedHtml, type SafeHtml } from '../../utils/html';
-import { renderMarkdown } from '../../utils/markdown';
+import { escapeHtml, html, htmlElement, trustedHtml, type SafeHtml } from '../../utils/html';
+import { renderMarkdown } from '@monky/client-core';
 import type { MessageClipboardContent } from '../../utils/messageClipboard';
 import { formatMessageClock, formatMessageTime, renderReplyPreview } from '../../utils/messageReply';
 import { setSurfaceVisible } from '../../utils/surfaceVisibility';
 import { animateEnter } from '../../utils/surfaceMotion';
 import { renderLoadingSkeleton } from '../../utils/loadingSkeleton';
-import { bindChatComposer, renderChatComposer, renderChatEditComposer, setComposerEditMode } from '../ChatComposer';
+import { bindChatComposer, renderChatComposer, renderChatEditComposer, setComposerCounter, setComposerEditMode } from '../ChatComposer';
 import { contextMenu, type ContextMenuEntry } from '../ContextMenu';
 import { showErrorToast } from '../CopyToast';
 import { showConfirm } from '../Dialog';
 import { EmojiPicker } from '../EmojiPicker';
 import { lightboxModal } from '../LightboxModal';
+import { openAvatarViewer } from '../avatarViewer';
 import { bindCodeBlockCopyButtons, MessageCopy, messageClipboardContent } from '../MessageCopy';
 import { bindMessageLinks, mountServerInviteCards } from '../ServerInviteCard';
 import type { MarkdownInput } from '../MarkdownInput';
 import '../MarkdownInput';
-import { dmFailureMessage } from './dmErrors';
 import { MessageSelection, type MessageSelectionAction } from '../MessageSelection';
 import { forwardDestinations, openForwardModal } from '../ForwardMessagesModal';
-import type { ForwardItem } from '../../core/MessageForwarder';
+import type { ForwardItem } from '@monky/client-core';
 import { downloadFilesWithChoice, type DownloadableFile } from '../../utils/fileDownloads';
 import { archiveDate, renderForwardedBadge } from '../../utils/messageForward';
 import { AttachmentTray, listFileNames } from '../chat/AttachmentTray';
 import { MessageFeed, type FeedEntry } from '../chat/MessageFeed';
+import { TypingIndicator } from '../chat/TypingIndicator';
 import {
   renderDeletedNotice,
   renderEditedBadge,
@@ -79,13 +81,6 @@ function isMessageKey(key: string): boolean {
   return key.startsWith('message:');
 }
 
-function elementFromHtml(markup: string): HTMLElement | null {
-  const template = document.createElement('template');
-  template.innerHTML = markup.trim();
-  const element = template.content.firstElementChild;
-  return element instanceof HTMLElement ? element : null;
-}
-
 /** Consecutive messages from the same author on the same local day share one header. */
 function sameLocalDay(a: number, b: number): boolean {
   const first = new Date(a);
@@ -104,6 +99,7 @@ export class DmConversationView {
   private container: HTMLElement | null = null;
   private readonly unsubscribers: Array<() => void> = [];
   private listeners: AbortController | null = null;
+  private typingIndicator: TypingIndicator | null = null;
   private replyTo: string | null = null;
   private editing: string | null = null;
   /** Unsent text set aside while a sent message is being edited. */
@@ -153,6 +149,8 @@ export class DmConversationView {
     container.innerHTML = this.renderShell();
     const feedElement = this.query('[data-dm-feed]');
     this.feed = feedElement ? new MessageFeed(feedElement, { onCreate: (element) => this.bindRow(element) }) : null;
+    const typingElement = this.query('[data-dm-typing]');
+    if (typingElement && this.feed) this.typingIndicator = new TypingIndicator(typingElement, this.feed);
     this.tray.mount(this.query('#chat-attachment-tray'));
     this.bindEvents();
     this.renderHeader();
@@ -202,6 +200,8 @@ export class DmConversationView {
     this.unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
     this.listeners?.abort();
     this.listeners = null;
+    this.typingIndicator?.destroy();
+    this.typingIndicator = null;
     if (this.renderFrame !== null) cancelAnimationFrame(this.renderFrame);
     this.renderFrame = null;
     this.feed?.destroy();
@@ -282,14 +282,14 @@ export class DmConversationView {
       <div class="chat-container dm-conversation" data-dm-peer="${escapeHtml(this.peer)}">
         <div class="chat-drop-overlay">
           <div class="drop-inner">
-            <span class="material-symbols-outlined" style="font-size: 48px;">upload_file</span>
+            <span class="material-symbols-outlined" style="font-size: 48px;" aria-hidden="true">upload_file</span>
             <div class="drop-title">${t('chat.dropTitle')}</div>
             <div class="drop-sub">${t('chat.dropSubtitle')}</div>
           </div>
         </div>
         <div class="content-header dm-header" data-dm-header></div>
         <div class="chat-messages-feed dm-messages-feed" data-dm-feed></div>
-        <div class="dm-typing" data-dm-typing aria-live="polite"></div>
+        <div class="dm-typing" data-dm-typing role="status" aria-live="polite" aria-atomic="true" hidden></div>
         <div class="chat-input-container">
           <div class="chat-permission-banner dm-banner" data-dm-banner hidden></div>
           ${renderChatEditComposer()}
@@ -391,17 +391,12 @@ export class DmConversationView {
   }
 
   private updateCounter(): void {
-    const length = this.input()?.value.length ?? 0;
-    const counter = this.query('#chat-char-counter');
-    if (!counter) return;
-    counter.textContent = `${length}/${DM_MAX_MESSAGE_LENGTH}`;
-    counter.classList.toggle('code-char-count--over', length > DM_MAX_MESSAGE_LENGTH);
+    setComposerCounter(this.query('#chat-char-counter'), this.input()?.value.length ?? 0, DM_MAX_MESSAGE_LENGTH);
   }
 
   private renderTyping(): void {
-    const typing = this.query('[data-dm-typing]');
-    if (!typing) return;
-    typing.textContent = dmStore.isTyping(this.peer) ? t('dm.typing', { nickname: this.nickname() }) : '';
+    const people = dmStore.isTyping(this.peer) ? [{ name: this.nickname(), avatarUrl: this.peerView()?.avatar }] : [];
+    this.typingIndicator?.update(people, channelTypingText(people.map(person => person.name)));
   }
 
   private scheduleMessages(): void {
@@ -521,7 +516,7 @@ export class DmConversationView {
     const selector = `[data-dm-file="${CSS.escape(fileId)}"]`;
     const patched = markup !== null && feed.patch(rowKey(messageId), markup, (row) => {
       const card = row.querySelector(selector);
-      const fresh = elementFromHtml(markup)?.querySelector(selector);
+      const fresh = htmlElement(markup)?.querySelector(selector);
       if (!card || !fresh) return false;
       card.replaceWith(fresh);
       return true;
@@ -556,14 +551,13 @@ export class DmConversationView {
 
   private renderMessage(message: DmMessageView, grouped: boolean, reply: SafeHtml | null): string {
     const author = this.authorInfo(message.author);
-    const time = formatMessageTime(message.createdAt);
     const writable = this.canWrite();
     const avatarUrl = getAvatarUrl(author.avatar);
     const lead = grouped ? html`<span class="dm-grouped-time" aria-hidden="true">${formatMessageClock(message.createdAt)}</span>` : undefined;
     if (message.deleted) {
       return renderMessageRow({
         id: message.id, classes: ['chat-message-deleted', grouped && 'dm-message-row--grouped'], focusable: false,
-        lead, avatarUrl, author: author.name, time, content: renderDeletedNotice(),
+        lead, avatarUrl, author: author.name, createdAt: message.createdAt, content: renderDeletedNotice(),
       });
     }
     const pending = author.mine && message.delivery === 'pending';
@@ -577,7 +571,7 @@ export class DmConversationView {
       lead,
       avatarUrl,
       author: author.name,
-      time,
+      createdAt: message.createdAt,
       // A grouped message has no header to hold the mark: it follows the text instead.
       meta: grouped ? undefined : edited,
       content: html`
@@ -636,10 +630,10 @@ export class DmConversationView {
           <img class="chat-attachment-image" ${src ? `src="${src}"` : ''} data-dm-image="${escapeHtml(key)}" alt="${escapeHtml(attachment.name)}" title="${escapeHtml(attachment.name)}">
           <div class="chat-inline-media-actions">
             <button type="button" class="chat-attachment-action" data-dm-open-media title="${escapeHtml(t('chat.openMediaViewer'))}" aria-label="${escapeHtml(t('chat.openMediaViewer'))}">
-              <span class="material-symbols-outlined md-18">open_in_full</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">open_in_full</span>
             </button>
             <button type="button" class="chat-attachment-action" data-dm-save title="${escapeHtml(t('common.download'))}" aria-label="${escapeHtml(t('common.download'))}">
-              <span class="material-symbols-outlined md-18">download</span>
+              <span class="material-symbols-outlined md-18" aria-hidden="true">download</span>
             </button>
           </div>
         </div>
@@ -658,9 +652,9 @@ export class DmConversationView {
           ${attachment.state === 'downloading' ? `<span class="dm-attachment-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><span style="width: ${percent}%"></span></span>` : ''}
         </span>
         ${available ? `<button type="button" class="chat-attachment-action" data-dm-save title="${escapeHtml(t('common.download'))}" aria-label="${escapeHtml(t('common.download'))} ${escapeHtml(attachment.name)}">
-          <span class="material-symbols-outlined md-20">download</span></button>` : ''}
+          <span class="material-symbols-outlined md-20" aria-hidden="true">download</span></button>` : ''}
         ${canRetry ? `<button type="button" class="chat-attachment-action" data-dm-retry title="${escapeHtml(t('common.retry'))}" aria-label="${escapeHtml(t('common.retry'))}">
-          <span class="material-symbols-outlined md-20">refresh</span></button>` : ''}
+          <span class="material-symbols-outlined md-20" aria-hidden="true">refresh</span></button>` : ''}
       </div>
     `;
   }
@@ -882,6 +876,13 @@ export class DmConversationView {
     }
     if (target.closest('[data-dm-unblock]')) {
       void this.report(dmStore.unblock(this.peer));
+      return;
+    }
+    // As in server channels, the author's picture opens in the image viewer.
+    const message = messageId ? this.message(messageId) : undefined;
+    if (target.closest('.chat-author-avatar') && message) {
+      const author = this.authorInfo(message.author);
+      if (author.avatar) openAvatarViewer(author.avatar, author.name);
       return;
     }
     const jump = target.closest<HTMLButtonElement>('[data-reply-target]');

@@ -2,14 +2,15 @@ import { settingsStore } from '../../stores/settingsStore';
 import { voiceStore } from '../../stores/voiceStore';
 import type { ParticipantManager } from '../ParticipantManager';
 import { normalizeAudioOutputId } from '../../utils/audioPreferences';
-import { setAudioOutputSink } from '../AudioOutputSink';
-import { effectiveAudioOutput } from '../audioOutputRouting';
+import { effectiveAudioOutput, routeToOutput } from '../audioOutputRouting';
+import { clientLog } from '../ClientLogService';
+import type { VoicePlaybackSnapshot } from '@monky/client-core';
 
 interface AudioPlaybackPipeline {
   source: MediaStreamAudioSourceNode;
   gain: GainNode;
   trackId: string;
-  activity?: { analyser: AnalyserNode; samples: Float32Array<ArrayBuffer> };
+  activity?: { analyser: AnalyserNode; samples: Float32Array<ArrayBuffer>; level: number | null; measuredAt: number | null };
 }
 
 interface AudioContextRetirement {
@@ -66,10 +67,9 @@ export class RemoteMediaRouter {
 
   private async routeAudioOutput(category: 'voice' | 'screen'): Promise<void> {
     const context = this.getOrCreateAudioContext(category);
-    const sinkId = this.speakerDeviceIds[category] ?? effectiveAudioOutput(category);
     // Without AudioContext.setSinkId (Safari, #883) the graph already plays on the default output;
     // only a specific speaker is out of reach, and setAudioOutputSink refuses that one.
-    await setAudioOutputSink(context, sinkId);
+    await routeToOutput(context, this.chosenOutput(category));
     if (context.state === 'suspended') await context.resume();
   }
 
@@ -78,12 +78,15 @@ export class RemoteMediaRouter {
       if (!audioEl.isConnected) return;
       // The native renderer is shared across elements. Serialize its switches
       // globally and resolve the latest voice preference after waiting.
-      const voiceId = this.speakerDeviceIds.voice ?? effectiveAudioOutput('voice');
-      await setAudioOutputSink(audioEl, voiceId);
+      await routeToOutput(audioEl, this.chosenOutput('voice'));
     };
     const change = this.decoderOutputQueue.then(apply, apply);
     this.decoderOutputQueue = change;
     return change;
+  }
+
+  private chosenOutput(category: 'voice' | 'screen'): string {
+    return this.speakerDeviceIds[category] ?? effectiveAudioOutput(category);
   }
 
   private async playRemoteAudio(
@@ -119,7 +122,38 @@ export class RemoteMediaRouter {
     activity.analyser.getFloatTimeDomainData(activity.samples);
     let energy = 0;
     for (const sample of activity.samples) energy += sample * sample;
-    return Math.sqrt(energy / activity.samples.length);
+    activity.level = Math.sqrt(energy / activity.samples.length);
+    activity.measuredAt = Date.now();
+    return activity.level;
+  }
+
+  public voicePlaybackSnapshot(peerSessionId: string): VoicePlaybackSnapshot {
+    const element = this.audioElements.get(peerSessionId);
+    const stream = element?.srcObject instanceof MediaStream ? element.srcObject : null;
+    const track = stream?.getAudioTracks()[0];
+    const pipeline = this.voicePipelines.get(peerSessionId);
+    const context = this.audioContexts.get('voice');
+    const sink = context?.sinkId;
+    const state = this.getVoiceParticipants().get(peerSessionId)?.voiceState;
+    const activity = pipeline?.activity;
+    return {
+      peerSessionId, trackId: track?.id ?? null, trackState: track?.readyState ?? null,
+      trackMuted: track?.muted ?? null, trackEnabled: track?.enabled ?? null,
+      elementConnected: element?.isConnected ?? false, decoderMuted: element?.muted ?? null,
+      paused: element?.paused ?? null,
+      readyState: element?.readyState ?? null, playbackTime: element?.currentTime ?? null,
+      contextState: context?.state ?? null,
+      output: !context ? 'unavailable' : typeof sink === 'object' ? 'silent'
+        : sink && sink !== 'default' ? 'selected' : 'default',
+      gain: pipeline?.gain.gain.value ?? null,
+      deafened: this.isDeafened || voiceStore.getEffectiveDeafened(),
+      senderMuted: !!(state?.isMuted || state?.isDeafened || state?.serverMuted
+        || state?.serverDeafened || state?.permissionMuted),
+      preGainLevel: activity?.level === null || activity?.level === undefined
+        ? null : Math.round(activity.level * 10_000) / 10_000,
+      preGainSampleAgeMs: activity?.measuredAt === null || activity?.measuredAt === undefined
+        ? null : Date.now() - activity.measuredAt,
+    };
   }
 
   // ── Deafen ──
@@ -222,7 +256,14 @@ export class RemoteMediaRouter {
     console.log(`[MediaRouter] Applying volume ${volume}% to peerSessionId ${peerSessionId} (audioTrack id: ${audioTrack?.id}, enabled: ${audioTrack?.enabled})`);
     this.applyVolumeToElement(audioEl, volume, peerSessionId, this.voicePipelines, audioTrack);
     void this.playRemoteAudio('voice', audioEl, stream)
-      .catch((error: unknown) => console.warn('[WebRTC:MediaRouter] Voice audio playback failed:', error));
+      .catch((error: unknown) => {
+        if (this.audioElements.get(peerSessionId) !== audioEl || audioEl.srcObject !== stream) return;
+        console.warn('[WebRTC:MediaRouter] Voice audio playback failed:', error);
+        clientLog.warn('AUDIO', 'Voice playback failed', {
+          ...this.voicePlaybackSnapshot(peerSessionId),
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      });
     return audioEl;
   }
 
@@ -274,7 +315,7 @@ export class RemoteMediaRouter {
     // Muting the native decoder makes Chromium's RTP audioLevel report zero.
     // Meter this microphone before the listener's volume gain, not the mixed output.
     const activity = category === 'voice'
-      ? { analyser: ctx.createAnalyser(), samples: new Float32Array(1024) }
+      ? { analyser: ctx.createAnalyser(), samples: new Float32Array(1024), level: null, measuredAt: null }
       : undefined;
     if (activity) {
       activity.analyser.fftSize = activity.samples.length;

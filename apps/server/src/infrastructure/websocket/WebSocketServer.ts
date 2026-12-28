@@ -68,6 +68,8 @@ import { RtcSignalRelay, type RtcSignalHost } from './voice/RtcSignalRelay';
 import { ScreenAccessCoordinator, type ScreenAccessHost } from './voice/ScreenAccessCoordinator';
 import { SfuSignalingHandler, type SfuSignalingHost } from './voice/SfuSignalingHandler';
 import { VoiceSessionHandler, type VoiceSessionHost } from './voice/VoiceSessionHandler';
+import { VoiceAttentionHandler, type VoiceAttentionHost } from './voice/VoiceAttentionHandler';
+import { VoiceSoftMuteHandler } from './voice/VoiceSoftMuteHandler';
 import { requestHostname, requestServerUrl } from './requestAddress';
 import { isLocalRequest } from '../http/publicRoutes';
 import { AuditRecorder, type AuditRecorderHost } from './AuditRecorder';
@@ -83,6 +85,8 @@ import { RoleHandler, type RoleHost } from './RoleHandler';
 import { IdentityAccessHandler, type IdentityAccessHost } from './IdentityAccessHandler';
 import { ServerSettingsHandler, type ServerSettingsHost } from './ServerSettingsHandler';
 import { SoundboardHandler, type SoundboardHost } from './SoundboardHandler';
+import { ServerSoundPackHandler, type ServerSoundPackHost } from './ServerSoundPackHandler';
+import { ServerFilesHandler, type ServerFilesHost } from './ServerFilesHandler';
 import { BotManagementHandler, type BotManagementHost } from './BotManagementHandler';
 import { AuthHandler, type AuthHost } from './AuthHandler';
 import { ChannelVisibility, type ChannelVisibilityHost } from './access/ChannelVisibility';
@@ -93,6 +97,8 @@ import type { MessageSearchService } from '../../application/services/MessageSea
 import { ForumHandler } from './ForumHandler';
 import type { ForumService } from '../../application/services/ForumService';
 import type { RecentSoundCacheService } from '../../application/services/RecentSoundCacheService';
+import type { ServerSoundPackService } from '../../application/services/ServerSoundPackService';
+import type { ServerFilesService } from '../../application/services/ServerFilesService';
 
 /** What the WebSocket server is built from. Optional services leave their features unavailable. */
 export interface WebSocketServerDeps {
@@ -122,7 +128,11 @@ export interface WebSocketServerDeps {
   forumService?: ForumService;
   pollService?: NativePollService;
   recentSoundCache?: RecentSoundCacheService;
+  /** The app sounds the server replaces for its members; absent when its folder could not be read. */
+  serverSounds?: ServerSoundPackService;
   audit?: ServerAuditService;
+  /** The chat files the server keeps, as its managers list and remove them; absent leaves the list unavailable. */
+  serverFiles?: ServerFilesService;
   botStorageService?: BotStorageService;
   /** Proxies whose `X-Forwarded-For`/`Forwarded` name the client (#829); none by default. */
   trustedProxies?: readonly string[];
@@ -132,8 +142,8 @@ export interface WebSocketServerDeps {
 
 /** What the modules of the server use of it, each through its own part of it. */
 type ServerHost = IdentityAccessHost & AuditRecorderHost & OutboxHost & AuthorizerHost & RouterHost & ChannelVisibilityHost
-  & AuthHost & ChatHost & PollHost & ChannelHost & PresenceHost & RoleHost & ServerSettingsHost & SoundboardHost & BotManagementHost
-  & ScreenAccessHost & RtcSignalHost & SfuSignalingHost & VoiceSessionHost;
+  & AuthHost & ChatHost & PollHost & ChannelHost & PresenceHost & RoleHost & ServerSettingsHost & SoundboardHost & ServerSoundPackHost & BotManagementHost
+  & ServerFilesHost & ScreenAccessHost & RtcSignalHost & SfuSignalingHost & VoiceSessionHost & VoiceAttentionHost;
 
 /**
  * The WebSocket side of a Monky server. It accepts connections and keeps the
@@ -193,6 +203,10 @@ export class WebSocketServer {
   private roleHandler?: RoleHandler;
   private serverSettingsHandler?: ServerSettingsHandler;
   private soundboardHandler?: SoundboardHandler;
+  private serverSoundPackHandler?: ServerSoundPackHandler;
+  private serverFilesHandler?: ServerFilesHandler;
+  private voiceAttentionHandler?: VoiceAttentionHandler;
+  private voiceSoftMuteHandler?: VoiceSoftMuteHandler;
   private botManagementHandler?: BotManagementHandler;
   private authHandler?: AuthHandler;
   private identityAccessHandler?: IdentityAccessHandler;
@@ -218,7 +232,9 @@ export class WebSocketServer {
   private readonly forumService?: ForumService;
   private readonly pollService?: NativePollService;
   private readonly recentSoundCache?: RecentSoundCacheService;
+  private readonly serverSounds?: ServerSoundPackService;
   private readonly audit?: ServerAuditService;
+  private readonly serverFiles?: ServerFilesService;
   private readonly isTrustedProxy: (address: string) => boolean;
   private readonly inviteInfo: () => Promise<ServerInviteInfoPayload>;
 
@@ -244,7 +260,9 @@ export class WebSocketServer {
     this.forumService = deps.forumService;
     this.pollService = deps.pollService;
     this.recentSoundCache = deps.recentSoundCache;
+    this.serverSounds = deps.serverSounds;
     this.audit = deps.audit;
+    this.serverFiles = deps.serverFiles;
     this.isTrustedProxy = createTrustedProxyMatcher(deps.trustedProxies ?? []);
     this.inviteInfo = deps.inviteInfo ?? (() => describeServerInvite({ serverRepo: this.serverRepo, port: () => {
       const address = this.httpServer.address();
@@ -274,6 +292,12 @@ export class WebSocketServer {
       });
       botStorageService.setLevelListener((botId, usage) => this.botManagement.broadcastStorageLevel(botId, usage));
     }
+    // A file removed by a manager or by the cleanup of a full storage reaches whoever has its message open.
+    this.attachmentService.setRemovalListener((messageIds) => {
+      if (this.closing) return;
+      void this.chatMessages.publishMessages(messageIds)
+        .catch((error: unknown) => Logger.error('ATTACHMENT', 'Could not announce removed attachments.', error));
+    });
     if (audit) this.serverAudit = new ServerAuditHandler(audit, this.permissionService, {
       isCurrent: (session) => this.isCurrentSession(session),
       send: (session, message) => this.send(session.ws, message),
@@ -351,6 +375,8 @@ export class WebSocketServer {
     this.sfuManager.setHealthListener((sessionId, channelId, transportHealth) =>
       this.sfuSignaling.transportHealthChanged(sessionId, channelId, transportHealth));
     this.sfuManager.setWorkerLostListener(() => this.sfuSignaling.sfuWorkerLost());
+    this.sfuManager.setProducersClosedListener((channelId, producerIds) =>
+      this.sfuSignaling.notifyProducersClosed(channelId, producerIds));
     if (selectorService) {
       this.botSelectors = new BotSelectorHandler(selectorService, this.channelService, this.userService, {
         sessions: () => this.sessions.values(),
@@ -504,6 +530,7 @@ export class WebSocketServer {
       ...this.connectionRoutes(), ...this.authentication.routes(), ...this.chatMessages.routes(), ...this.polls.routes(), ...this.channelAdmin.routes(),
       ...this.identityAccess.routes(),
       ...this.presence.routes(), ...this.roleAdmin.routes(), ...this.serverSettings.routes(), ...this.soundboard.routes(),
+      ...this.voiceAttention.routes(), ...this.voiceSoftMute.routes(), ...this.soundPack.routes(), ...this.files.routes(),
       ...this.botManagement.routes(), ...this.callRoutes(), ...this.featureRoutes(), ...this.botRoutes());
   }
 
@@ -533,6 +560,26 @@ export class WebSocketServer {
   /** Sounds played to a call, and the cache of the recent ones. */
   private get soundboard(): SoundboardHandler {
     return this.soundboardHandler ??= new SoundboardHandler(this.host);
+  }
+
+  /** The app sounds the server replaces for its members. */
+  private get soundPack(): ServerSoundPackHandler {
+    return this.serverSoundPackHandler ??= new ServerSoundPackHandler(this.host);
+  }
+
+  /** The chat files the server keeps, as its managers list and remove them. */
+  private get files(): ServerFilesHandler {
+    return this.serverFilesHandler ??= new ServerFilesHandler(this.host);
+  }
+
+  /** "Chamar a atenção" of someone in the same voice channel. */
+  private get voiceAttention(): VoiceAttentionHandler {
+    return this.voiceAttentionHandler ??= new VoiceAttentionHandler(this.host);
+  }
+
+  /** A moderator turning off someone's microphone or audio as a mute they can undo themselves. */
+  private get voiceSoftMute(): VoiceSoftMuteHandler {
+    return this.voiceSoftMuteHandler ??= new VoiceSoftMuteHandler(this.host);
   }
 
   /** The server's own settings, and the addresses an invitation can use. */
@@ -602,6 +649,7 @@ export class WebSocketServer {
       get botInteractions() { return server.botInteractions; },
       get gameShareRequests() { return server.gameShareRequests; },
       get audit() { return server.audit; },
+      get serverFiles() { return server.serverFiles; },
       get pollService() { return server.pollService; },
       get chat() { return server.chatService; },
       get attachments() { return server.attachmentService; },
@@ -617,6 +665,7 @@ export class WebSocketServer {
       get auth() { return server.authService; },
       get coturn() { return server.coturnManager; },
       get recentSoundCache() { return server.recentSoundCache; },
+      get serverSounds() { return server.serverSounds; },
       get voiceSessions() { return server.voiceSessions; },
       get botScreens() { return server.botScreens; },
       get botDiagnostics() { return server.botDiagnostics; },
@@ -637,6 +686,7 @@ export class WebSocketServer {
       isRevoked: (session) => session.replaced === true || server.closing || server.sessions.get(session.ws) !== session,
       sessions: () => server.sessions.values(),
       sessionsOfUser: (userId) => server.getSessionsOfUser(userId),
+      voiceChannelOf: (sessionId) => server.signalingService.getVoiceState(sessionId)?.channelId ?? null,
       closeSessionsOfUser: (userId) => server.closeSessionsOfUser(userId),
       disconnectSession: (session) => {
         session.intentionalLogout = true;
@@ -1236,6 +1286,8 @@ export class WebSocketServer {
    * Returns whether the connection was still registered.
    */
   private releaseConnection(session: ClientSession): boolean {
+    void this.chatHandler?.typing.stop(session)
+      .catch(error => Logger.error('NETWORK', 'Failed to clear channel typing.', error));
     this.settleAnonymous(session);
     session.botVoiceJoinAttempt = undefined;
     session.botVoiceGrant = undefined;
@@ -1488,6 +1540,8 @@ export class WebSocketServer {
    */
   public send(ws: WebSocket, message: ServerMessage, frames?: FanOutFrames): void {
     const session = this.sessions.get(ws);
+    if (message.type === MessageType.CHAT_TYPING &&
+        (session?.isBot || !session?.protocol?.features.includes('channel-typing'))) return;
     if (ws.readyState === WebSocket.OPEN && (!session || this.canDeliverBotEvent(session, message))) {
       // A recipient that stopped reading would make the server hold everything
       // sent to it in memory. It is dropped instead, and resynchronizes when it
@@ -1601,6 +1655,7 @@ export class WebSocketServer {
       this.serverAudit?.close();
       this.botStorage?.close();
       this.messageSearch?.close();
+      this.attachmentService.setRemovalListener(null);
       this.shutdownResources.defer('server community', () => this.community?.close());
       this.signalingService.setVoiceMembershipListener(undefined);
       this.channelService.setVoicePresence(() => false);

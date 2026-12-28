@@ -21,7 +21,7 @@ import { reportError } from '../../../utils/feedback';
 import { botSettingsModal } from '../../BotSettingsModal';
 import { BotStorageSettings } from '../../BotStorageSettings';
 import { showBotPermissionReview } from '../../BotPermissionReview';
-import { botRequestError } from '../../../utils/botInputs';
+import { botRequestError } from '@monky/client-core';
 import type { ServerSettingsContext } from '../ServerSettingsContext';
 import { renderLoadingError, renderLoadingSkeleton } from '../../../utils/loadingSkeleton';
 
@@ -52,56 +52,56 @@ export class ServerBotsTab {
         <div data-settings-section="install-bot" data-settings-label="${escapeHtml(t('bots.installTitle'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
             <div style="font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;">
-              <span class="material-symbols-outlined md-16">add_circle</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">add_circle</span>
               ${t('bots.installTitle')}
             </div>
-            <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(88,101,242,0.16); color: var(--accent-primary); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.recommended')}</span>
+            <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--accent-primary) 16%, transparent); color: var(--accent-primary); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.recommended')}</span>
           </div>
           <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">${t('bots.installDescription')}</div>
-          <div style="display: flex; gap: 8px; align-items: flex-end;">
+          <div class="bot-install-controls">
             <div style="flex: 1;">
               <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">${t('bots.manifestUrlLabel')}</label>
               <input id="bot-manifest-url" type="url" class="input-field" placeholder="${t('bots.manifestUrlPlaceholder')}" style="width: 100%;">
             </div>
             <button id="btn-install-bot" type="button" class="btn btn-primary" style="white-space: nowrap;">
-              <span class="material-symbols-outlined md-16">add_circle</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">add_circle</span>
               ${t('bots.installBtn')}
             </button>
           </div>
-          <div id="bot-install-status" role="status" hidden style="margin-top: 8px; font-size: 12px; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-elevated); color: var(--text-muted);"></div>
+          <div id="bot-install-status" role="status" hidden style="margin-top: 8px; font-size: 12px; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-tertiary); color: var(--text-muted);"></div>
         </div>
 
         <div data-settings-section="manual-link-bot" data-settings-label="${escapeHtml(t('bots.createTitle'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
-          <div style="display: flex; justify-content: space-between; gap: 12px; align-items: flex-start;">
+          <div class="bot-link-heading">
             <div style="min-width: 0;">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                 <div style="font-size: 13px; font-weight: 700;">${t('bots.createTitle')}</div>
-                <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: rgba(250,166,26,0.16); color: var(--warning-color, #f0b232); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.advanced')}</span>
+                <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.advanced')}</span>
               </div>
               <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${t('bots.createDescription')}</div>
             </div>
             <button id="btn-toggle-manual-link" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="manual-bot-link-panel" style="white-space: nowrap;">
-              <span class="material-symbols-outlined md-16" data-manual-link-icon>expand_more</span>
+              <span class="material-symbols-outlined md-16" data-manual-link-icon aria-hidden="true">expand_more</span>
               <span data-manual-link-label>${t('bots.showAdvanced')}</span>
             </button>
           </div>
           <div id="manual-bot-link-panel" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color);">
             <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px;">${t('bots.createHint')}</div>
             <button id="btn-create-bot" type="button" class="btn btn-secondary" style="white-space: nowrap;">
-              <span class="material-symbols-outlined md-16">vpn_key</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">vpn_key</span>
               ${t('bots.createBtn')}
             </button>
           </div>
         </div>
 
-        <div id="bot-token-reveal" hidden style="background: var(--bg-card); border: 1px solid var(--warning-color, #f0b232); border-radius: var(--radius-md); padding: 14px;">
-          <div style="font-size: 12px; font-weight: 700; color: var(--warning-color, #f0b232); margin-bottom: 6px;">
-            <span class="material-symbols-outlined md-14" style="vertical-align: middle;">warning</span>
+        <div id="bot-token-reveal" hidden style="background: var(--bg-card); border: 1px solid var(--warning); border-radius: var(--radius-md); padding: 14px;">
+          <div style="font-size: 12px; font-weight: 700; color: var(--warning); margin-bottom: 6px;">
+            <span class="material-symbols-outlined md-14" style="vertical-align: middle;" aria-hidden="true">warning</span>
             ${t('bots.tokenWarning')}
           </div>
-          <code id="bot-token-value" style="display: block; background: var(--bg-elevated); padding: 8px 10px; border-radius: var(--radius-sm); font-size: 12px; word-break: break-all; color: var(--text-primary); user-select: all;"></code>
+          <code id="bot-token-value" style="display: block; background: var(--bg-tertiary); padding: 8px 10px; border-radius: var(--radius-sm); font-size: 12px; word-break: break-all; color: var(--text-primary); user-select: all; -webkit-user-select: all;"></code>
           <button id="btn-copy-token" type="button" class="btn btn-secondary" style="margin-top: 8px; font-size: 11px;">
-            <span class="material-symbols-outlined md-14">content_copy</span>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">content_copy</span>
             ${t('bots.copyToken')}
           </button>
         </div>
@@ -380,24 +380,24 @@ export class ServerBotsTab {
             : null
         : null;
       return `
-        <div class="bot-list-item" data-bot-id="${escapeHtml(bot.id)}" style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-elevated);">
+        <div class="bot-list-item" data-bot-id="${escapeHtml(bot.id)}" style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-tertiary);">
           <img src="${avatarUrl}" alt="" data-fallback="avatar" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover;">
           <div style="flex: 1; min-width: 0;">
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
               <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">${name}</span>
               <span class="member-badge-bot">${t('botChat.badge')}</span>
-              ${bot.online ? `<span style="width: 8px; height: 8px; border-radius: 50%; background: var(--success-color, #3ba55d);" title="${escapeHtml(t('botSettings.online'))}"></span>` : ''}
+              ${bot.online ? `<span style="width: 8px; height: 8px; border-radius: 50%; background: var(--success);" title="${escapeHtml(t('botSettings.online'))}"></span>` : ''}
             </div>
             <div style="font-size: 11px; color: var(--text-muted);">${meta}</div>
             ${compatibilityWarning ? `<div class="bot-compatibility-warning" role="status">${escapeHtml(compatibilityWarning)}</div>` : ''}
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">
             <button type="button" class="btn btn-secondary" data-bot-configure="${escapeHtml(bot.id)}" title="${escapeHtml(configureTitle)}" ${pending ? 'disabled' : ''}>
-              <span class="material-symbols-outlined md-16">settings</span>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">settings</span>
               ${t('bots.configure')}
             </button>
-            <button type="button" class="btn-revoke-bot btn btn-secondary" data-bot-revoke="${escapeHtml(bot.id)}" style="font-size: 11px; padding: 4px 10px; color: var(--danger-color, #ed4245);">
-              <span class="material-symbols-outlined md-14">delete</span>
+            <button type="button" class="btn-revoke-bot btn btn-secondary" data-bot-revoke="${escapeHtml(bot.id)}" style="font-size: 11px; padding: 4px 10px; color: var(--danger);">
+              <span class="material-symbols-outlined md-14" aria-hidden="true">delete</span>
               ${t('bots.revoke')}
             </button>
           </div>

@@ -355,10 +355,12 @@ export const LIMITS = {
     MESSAGE_DELETE_UNDO_SECONDS: 60,
     MAX_MESSAGE_DELETE_UNDO_SECONDS: 86400,
     MAX_MESSAGE_LENGTH: 16000,
-    // Game titles come from Steam's own manifests (#675); the cap only guards
-    // against a tampered manifest, not against normal names.
+    // Game titles come from the stores' own install data, the executable
+    // catalogue or the person (#675); the cap guards against tampered data, not
+    // against normal names.
     MAX_ACTIVITY_NAME_LENGTH: 128,
-    // Steam caches app icons as 32x32 JPEGs, a couple of KB at most. The cap is
+    // Steam caches app icons as 32x32 JPEGs and executables carry 32x32 PNGs, a
+    // few KB at most. The cap is
     // three orders of magnitude below MAX_AVATAR_SIZE on purpose: this field is
     // never a place to put bulk data, and the server has no maxPayload of its own.
     MAX_ACTIVITY_ICON_LENGTH: 32 * 1024,
@@ -370,6 +372,9 @@ export const LIMITS = {
     // how long the same person waits before asking the same player again.
     GAME_SHARE_REQUEST_TIMEOUT_MS: 30000,
     GAME_SHARE_REQUEST_COOLDOWN_MS: 60000,
+    // "Chamar a atenção" (voice-attention): how long the same person waits before
+    // calling the same person again, so the cue cannot be turned into a siren.
+    VOICE_ATTENTION_COOLDOWN_MS: 10000,
     MAX_AVATAR_SIZE: 5 * 1024 * 1024, // 5 MB
     MAX_USERS_DEFAULT: 20,
     // Sentinel stored in `max_users` when the owner chose not to cap membership
@@ -490,6 +495,10 @@ export const LIMITS = {
     MAX_BOT_AUDIO_PREVIEW_REQUESTS: 100,
     MAX_BOT_AUDIO_PREVIEW_HANDLERS: 4,
     MAX_SOUNDBOARD_FILE_SIZE: 3 * 1024 * 1024,
+    /** One sound of a server's pack (server-sound-pack): app cues are short, so 1 MB holds a few seconds even as WAV. */
+    MAX_SERVER_SOUND_SIZE: 1024 * 1024,
+    /** A pack sound longer than this is not played: the app's own default plays instead. */
+    SERVER_SOUND_MAX_DURATION_MS: 5000,
     RECENT_SOUND_CACHE_DEFAULT_LIMIT: 20,
     RECENT_SOUND_CACHE_MIN_LIMIT: 1,
     RECENT_SOUND_CACHE_MAX_LIMIT: 100,
@@ -794,6 +803,26 @@ export enum MessageType {
     GAME_SHARE_ANSWERED = 'GAME_SHARE_ANSWERED',
     /** Server -> player: the ask is over (answered elsewhere, expired, already sharing), close the prompt (#763). */
     GAME_SHARE_CLOSED = 'GAME_SHARE_CLOSED',
+    /** Client -> server: call the attention of someone in the same voice channel (voice-attention). */
+    VOICE_ATTENTION_SEND = 'VOICE_ATTENTION_SEND',
+    /** Server -> caller: the call reached the person, or they turned the calls off (voice-attention). */
+    VOICE_ATTENTION_SENT = 'VOICE_ATTENTION_SENT',
+    /** Server -> called person: someone in the call wants their attention (voice-attention). */
+    VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
+    /** Client -> server: this device receives attention calls, or not (voice-attention). */
+    VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
+    /** Client -> server: mute someone's microphone, or deafen them, in a way they can undo themselves (voice-soft-mute). */
+    ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
+    /** Server -> moderator: the person was asked to mute or deafen, or already was (voice-soft-mute). */
+    ADMIN_SOFT_MUTE_RESULT = 'ADMIN_SOFT_MUTE_RESULT',
+    /** Server -> person: a moderator muted or deafened this device; turning it back on is up to them (voice-soft-mute). */
+    VOICE_SOFT_MUTED = 'VOICE_SOFT_MUTED',
+    /** Client -> server: put a sound in the server's pack, replacing the app's default for everyone (server-sound-pack). */
+    SERVER_SOUND_SET = 'SERVER_SOUND_SET',
+    /** Client -> server: take a sound out of the server's pack, so the app's default plays again (server-sound-pack). */
+    SERVER_SOUND_REMOVE = 'SERVER_SOUND_REMOVE',
+    /** Server -> members: the server's whole sound pack, after any change to it (server-sound-pack). */
+    SERVER_SOUND_PACK_UPDATED = 'SERVER_SOUND_PACK_UPDATED',
     SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
     // SFU Client <-> Server Messages (#515)
     SFU_GET_ROUTER_RTP_CAPABILITIES = 'SFU_GET_ROUTER_RTP_CAPABILITIES',

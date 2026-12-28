@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PROTOCOL_VERSION } from './constants.js';
+import type { UserActivity } from './models.js';
 
 // Raise the affected floor for security or wire-breaking changes; additive
 // features only raise PROTOCOL_VERSION and are negotiated independently.
@@ -50,14 +51,46 @@ import { PROTOCOL_VERSION } from './constants.js';
 // key keep the bare nonce, and so do people that never offered the feature.
 // Protocol 41 adds event-history-cursor: ended events are read in bounded pages or revalidated by id.
 // Older servers only offer a capped whole snapshot, so clients never request progressive history from them.
+// Protocol 42 adds channel-typing: transient CHAT_TYPING updates, only between
+// people who negotiated it; no message content is transmitted or persisted.
 export const MIN_CLIENT_PROTOCOL = 35;
+/**
+ * First release whose protocol reaches MIN_CLIENT_PROTOCOL. The app never offers to go back past it, since an older
+ * version can no longer join current servers. Raise it together with MIN_CLIENT_PROTOCOL.
+ */
+export const OLDEST_CLIENT_RELEASE = '35.0.8-beta';
 export const MIN_BOT_PROTOCOL = 24;
-export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host'] as const;
+export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host', 'voice-attention', 'voice-soft-mute', 'server-sound-pack', 'game-activity-detected', 'owner-claim', 'channel-typing', 'server-files'] as const;
 // identity-sessions: online sessions of one's own identity, with per-server disconnect.
 // guest-membership: temporary signed identities never remain members after their last live socket.
 // identity-bans: identity moderation and private notices before any server content is delivered.
 // identity-ban-history: bounded moderation history with preserved actors and snapshot-bound revocation.
+// voice-attention: VOICE_ATTENTION_* and the voiceAttentionOff auth flag, "Chamar a atenção" of someone in the same
+// voice channel. Only devices that negotiated it are called, and older servers drop the flag and never offer the action.
+// voice-soft-mute: ADMIN_SOFT_MUTE_USER, ADMIN_SOFT_MUTE_RESULT and VOICE_SOFT_MUTED. Someone with Mute Members (or Deafen
+// Members) turns off another person's microphone (or audio) as a personal mute (or deafen) they can undo. Only devices that negotiated it are asked, since an older
+// app would ignore the request, and clients only offer the action to servers that negotiated it.
+// server-sound-pack: ServerDetails.soundPack, SERVER_SOUND_SET/REMOVE and SERVER_SOUND_PACK_UPDATED, the app sounds a
+// server replaces for its members. Apps without it never receive the pack and keep their own sounds.
+// game-activity-detected: USER_UPDATE_ACTIVITY accepts `source: 'detected'`, games found outside Steam. It gates what a
+// server accepts, so clients only publish such a game where it is negotiated. Peers are not projected: clients that
+// only negotiated game-activity read the name and start of any source and fall back to the generic icon.
+// owner-claim: AUTH_CONNECT carries ownerClaim, the secret of the owner link `monky create` prints. While a claim is pending,
+// only its holder becomes owner (once) and a wrong or used claim is refused with OWNER_CLAIM_INVALID; older servers drop the
+// field and admit an ordinary member, so clients only promise ownership where it is negotiated.
+// server-files: SERVER_FILES_LIST/DELETE, the chat files a manager of the server lists and removes, and
+// AttachmentMeta.removedBy. Older servers would answer the requests as malformed, so clients only offer the list and
+// "Delete file" where it is negotiated. The field goes to everyone: an older app reads the removed file as expired.
 export type ProtocolFeature = typeof PROTOCOL_FEATURES[number];
+/**
+ * Whether a server that negotiated `features` accepts this game on someone's
+ * card. Games found outside Steam need game-activity-detected; clearing (null)
+ * only needs game-activity.
+ */
+export function serverAcceptsActivity(activity: UserActivity | null, features: readonly string[]): boolean {
+  if (!features.includes('game-activity')) return false;
+  return activity?.source !== 'detected' || features.includes('game-activity-detected');
+}
 /**
  * What a bot is offered, listed rather than subtracted: a new feature is only
  * for people until someone decides a bot needs it too.

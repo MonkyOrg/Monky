@@ -1,7 +1,8 @@
 import type {
-  AuthSuccessPayload, ChatMessage, NativeScreenEvent, OverlayConfig, ScreenShareQuality, ServerDetails,
-  ServerToClientPayloads, SoundboardPlayedPayload, UserActivity, UserSummary, VoiceMode,
+  DownloadItem, NativeScreenEvent, OverlayConfig, ScreenShareQuality, ServerDetails,
+  SoundboardPlayedPayload, UserActivity, UserSummary, VoiceMode,
 } from '@monky/shared';
+import type { ChatEvents, ParticipantEvents, ProtocolClientEvents, ServerStoreEvents } from '@monky/client-core';
 import type { SupportedLanguage } from '../i18n';
 import type { VoiceBotScreensUpdated } from '../stores/botScreenStore';
 import type { SavedServer } from '../stores/connectionStore';
@@ -9,15 +10,11 @@ import type { SettingsUpdate } from '../stores/settingsStore';
 import type { CameraEffectError } from '../utils/cameraEffects';
 import type { CommunityStartNotice } from './CommunityFeed';
 import type { LocalExecutionTaskNotice } from './LocalExecutionController';
-import type { ConnectionStatus, NetworkDisconnectedPayload, ServerShutdownNotice } from './NetworkClient';
 import type { ScreenPictureInPictureRelease } from './ScreenPictureInPicture';
 import type { SoundItem } from './SoundboardService';
 import type { CameraState } from './VideoService';
 
-/** `message.<TYPE>`: a message the server sent, as `NetworkClient` received it. */
-export type ServerMessageEvents = {
-  [K in keyof ServerToClientPayloads as `message.${K}`]: ServerToClientPayloads[K];
-};
+export type { ServerMessageEvents } from '@monky/client-core';
 
 /** Why a native screen share stopped working, as the user is told. */
 export type NativeScreenFailureNotice = Pick<Extract<NativeScreenEvent, { type: 'error' }>, 'reason' | 'code' | 'shareId'>;
@@ -35,52 +32,22 @@ export type NativeScreenFailureNotice = Pick<Extract<NativeScreenEvent, { type: 
  *
  * The DM store keeps its own bus (`DmEvents`, in `stores/dmStore.ts`).
  */
-export interface AppEvents extends ServerMessageEvents {
-  /** A message type the protocol map leaves out (SERVER_STATE) or that is newer than this client. */
-  [event: `message.${string}`]: unknown;
-
-  // Connection and sessions
-  'network.connected': AuthSuccessPayload;
-  'network.disconnected': NetworkDisconnectedPayload;
-  'network.disposed': void;
-  'network.reconnecting': { attempt: number; delay: number };
-  'network.server_shutdown': ServerShutdownNotice;
-  'network.status': ConnectionStatus;
+export interface AppEvents extends ProtocolClientEvents, ServerStoreEvents, ParticipantEvents, ChatEvents {
+  // Connection and sessions (the connection's own events come from ProtocolClientEvents)
   'session.changed': { key: string | null };
   'session.connections_changed': void;
   'session.background_activity': { key: string };
   'session.voice_context_updated': { key: string };
   'navigation.home': void;
+  /** A link asked to open a channel; see `takeChannelRequest`. */
+  'navigation.channel_requested': void;
   'connection.saved_servers_changed': void;
   'connection.saved_server_online': SavedServer;
   'connection.manual_disconnect': { key: string };
 
-  // Server on screen (serverStore, ParticipantManager)
-  'server.updated': void;
-  'server.meta_updated': ServerDetails;
-  'server.members_updated': UserSummary[];
-  'server.roles_updated': void;
-  'server.commands_updated': void;
-  'server.voice_restrictions_updated': void;
-  'user.updated': UserSummary;
-  'channel.selected': string;
-  'participants.updated': void;
-  'participants.speaking_changed': { sessionId: string; speaking: boolean };
+  // Server on screen (serverStore and ParticipantManager events come from the core)
   'community.updated': void;
   'community.event_started': CommunityStartNotice;
-
-  // Chat (chatStore)
-  'chat.message_added': ChatMessage;
-  'chat.message_updated': ChatMessage;
-  'chat.reactions_updated': ChatMessage;
-  'chat.history_loaded': { channelId: string; messages?: ChatMessage[]; aroundMessageId?: string };
-  'chat.message_edit_updated': { channelId: string };
-  'chat.command_draft_updated': { channelId: string };
-  'chat.bot_interaction_updated': { channelId: string; invocationId: string };
-  'chat.commands_updated': void;
-  'chat.mentions_updated': void;
-  'chat.unread_updated': void;
-  'chat.cleared': void;
 
   // Call (voiceStore, WebRtcManager, serverConnection)
   'voice.state_updated': void;
@@ -92,6 +59,15 @@ export interface AppEvents extends ServerMessageEvents {
   'voice.join_requested': void;
   'voice.rejoin_failed': { error: string };
   'voice.microphone_failed': { error: string };
+  /** The saved microphone could not be opened, and the call uses the system default instead. */
+  'voice.microphone_fallback': void;
+  /**
+   * A microphone lost mid-call is captured again: on the system default instead of the chosen one
+   * (`fallback`), on the chosen one after a failure (`restored`), or back on the chosen one (`returned`).
+   */
+  'voice.microphone_recovered': { outcome: 'fallback' | 'restored' | 'returned' };
+  /** The microphone ended mid-call and none could replace it: the call goes on without one. */
+  'voice.microphone_disconnected': void;
   'voice.microphone_updated': void;
   'voice.mode_switched': { mode: VoiceMode };
   'voice.ping_updated': number | null;
@@ -125,6 +101,12 @@ export interface AppEvents extends ServerMessageEvents {
   /** The shared window was closed or the system stopped the capture; carries the share id. */
   'local.screen_ended_externally': string;
   'audio.processing_error': void;
+  /** A chosen output device is not connected: sound plays on the system default until it returns. */
+  'audio.output_fallback': void;
+  /** The saved camera could not be opened, and the system default camera is used instead. */
+  'camera.device_fallback': void;
+  /** The call's physical microphone ended under it (unplugged, disabled by the system). */
+  'audio.microphone_lost': void;
   'camera.state_changed': CameraState;
   'camera.effects_error': CameraEffectError;
   'camera.publication_failed': unknown;
@@ -168,6 +150,8 @@ export interface AppEvents extends ServerMessageEvents {
 
   // App shell
   'settings.updated': SettingsUpdate;
+  /** The list of downloads changed: one started, progressed, finished or was removed. */
+  'downloads.changed': readonly DownloadItem[];
   'overlay_settings.updated': OverlayConfig;
   'overlay.state_changed': boolean;
   'i18n.language_changed': SupportedLanguage;

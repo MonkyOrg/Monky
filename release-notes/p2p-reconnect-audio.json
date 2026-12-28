@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O áudio entre duas pessoas não some mais por vários segundos quando uma delas reconecta ou quando as duas entram na chamada ao mesmo tempo.",
+  "en": "Audio between two people no longer drops for several seconds when one of them reconnects or when both join the call at the same time."
+}

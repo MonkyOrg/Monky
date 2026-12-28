@@ -18,6 +18,8 @@ export interface ReleaseInfo {
   winPortable: ReleaseAsset | null;
   macArm64: ReleaseAsset | null;
   macX64: ReleaseAsset | null;
+  android: ReleaseAsset | null;
+  ios: ReleaseAsset | null;
   cli: ReleaseAsset | null;
 }
 
@@ -114,6 +116,8 @@ function toReleaseInfo(release: GitHubRelease): ReleaseInfo {
     winPortable: findAsset(assets, /-win-x64-portable\.exe$/i),
     macArm64: findAsset(assets, /-mac-arm64\.dmg$/i),
     macX64: findAsset(assets, /-mac-x64\.dmg$/i),
+    android: findAsset(assets, /-android\.apk$/i),
+    ios: findAsset(assets, /-ios\.ipa$/i),
     cli: findAsset(assets, /^monky-cli-.+\.tgz$/i),
   };
 }

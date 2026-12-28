@@ -1,3 +1,4 @@
+import { htmlElement } from '../../utils/html';
 import { highlightMessageJump } from '../../utils/messageJumpHighlight';
 import { restoreScrollWithMotion, smoothScrollIntoView, smoothScrollTo } from '../../utils/scroll';
 
@@ -44,13 +45,6 @@ const DRIFT_PX = 2;
 /** How close to the end an automatic scroll must get to have arrived there. */
 const ARRIVED_PX = 1;
 const TAKEOVER_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
-
-function build(markup: string): HTMLElement | null {
-  const template = document.createElement('template');
-  template.innerHTML = markup.trim();
-  const element = template.content.firstElementChild;
-  return element instanceof HTMLElement ? element : null;
-}
 
 /** A selector finding the same control in the rebuilt entry: its id, or its tag and data attributes. */
 function describe(element: HTMLElement): string {
@@ -100,6 +94,7 @@ export class MessageFeed {
   private pinnedEnd = -1;
   private readonly lifetime = new AbortController();
   private readonly resize: ResizeObserver;
+  private footer: HTMLElement | null = null;
 
   /**
    * Whether the reader is following the newest message. Only the reader moving
@@ -125,8 +120,9 @@ export class MessageFeed {
     // What counts is where the end is against where the feed last scrolled, not the
     // size last observed: on a slow machine one frame can grow the viewport and shrink
     // it again, and only the net change is seen.
-    this.resize = new ResizeObserver(() => {
-      if (performance.now() < this.revealingUntil && this.followsEnd()
+    this.resize = new ResizeObserver(entries => {
+      const footerChanged = entries.some(entry => entry.target === this.footer);
+      if ((footerChanged || performance.now() < this.revealingUntil) && this.followsEnd()
         && element.scrollHeight - element.clientHeight - this.pinnedEnd >= 1) this.pinToEnd(true);
     });
     this.resize.observe(element);
@@ -165,6 +161,20 @@ export class MessageFeed {
     return this.state !== null;
   }
 
+  /** Transient conversation activity follows the messages inside the same scroller. */
+  public setFooter(element: HTMLElement | null): void {
+    if (this.footer === element) return;
+    if (this.footer) {
+      this.resize.unobserve(this.footer);
+      this.footer.remove();
+    }
+    this.footer = element;
+    if (element) {
+      this.element.append(element);
+      this.resize.observe(element);
+    }
+  }
+
   public node(key: string): HTMLElement | undefined {
     return this.nodes.get(key);
   }
@@ -187,6 +197,7 @@ export class MessageFeed {
     this.nodes.clear();
     this.state = markup;
     this.element.innerHTML = markup;
+    if (this.footer) this.element.append(this.footer);
   }
 
   /**
@@ -213,6 +224,7 @@ export class MessageFeed {
       created.push(element);
     }
     const keep = new Set<Node>(placed.values());
+    if (this.footer) keep.add(this.footer);
     let changed = created.length > 0;
     for (const child of [...this.element.childNodes]) {
       if (keep.has(child)) continue;
@@ -239,6 +251,7 @@ export class MessageFeed {
   public append(entries: readonly FeedEntry[]): HTMLElement[] {
     if (this.state !== null) {
       this.element.replaceChildren();
+      if (this.footer) this.element.append(this.footer);
       this.state = null;
     }
     const created: HTMLElement[] = [];
@@ -249,7 +262,7 @@ export class MessageFeed {
       }
       const element = this.create(entry);
       if (!element) continue;
-      this.element.append(element);
+      this.element.insertBefore(element, this.footer);
       this.nodes.set(entry.key, element);
       created.push(element);
     }
@@ -400,10 +413,11 @@ export class MessageFeed {
     this.stopFlight();
     this.nodes.clear();
     this.state = null;
+    this.setFooter(null);
   }
 
   private create(entry: FeedEntry): HTMLElement | null {
-    const element = build(entry.html);
+    const element = htmlElement(entry.html);
     if (element) this.built.set(element, { key: entry.key, html: entry.html });
     return element;
   }

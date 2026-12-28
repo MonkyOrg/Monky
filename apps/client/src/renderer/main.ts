@@ -4,6 +4,7 @@ import './platform/install';
 import { platformSupports } from './platform/capabilities';
 import { MessageType, Permission, type AppIdentityStatus, type AuthSuccessPayload } from '@monky/shared';
 import { audioProcessor } from './core/AudioProcessor';
+import { bindSavedMediaDeviceRecovery } from './core/mediaDeviceRecovery';
 import { appEvents } from './core/EventBus';
 import { leaveCurrentCall, rejoinCallOnSession, showHome } from './core/serverConnection';
 import { VoiceModeReconnect, type VoiceReconnectCall } from './core/VoiceModeReconnect';
@@ -12,9 +13,13 @@ import { sessionManager } from './core/SessionManager';
 import { gamePresence } from './core/GamePresenceController';
 import { gameShareRequests } from './core/GameShareRequests';
 import { gameShareSuggestion } from './core/GameShareSuggestion';
+import { voiceAttention } from './core/VoiceAttention';
+import { voiceSoftMute } from './core/VoiceSoftMute';
 import { afkMonitor } from './core/AfkMonitor';
 import { currentEventOrigin, isForegroundEvent } from './core/sessionRouting';
 import { soundEffects } from './core/SoundEffects';
+import { serverSoundPack } from './core/serverSoundPack';
+import { serverSoundPackOffer } from './core/serverSoundPackOffer';
 import { soundboardService } from './core/SoundboardService';
 import { keybindService } from './core/KeybindService';
 import { updateService } from './core/UpdateService';
@@ -24,11 +29,15 @@ import { chatStore } from './stores/chatStore';
 import { connectionStore } from './stores/connectionStore';
 import { dmStore } from './stores/dmStore';
 import { initProfileSync } from './core/profileSync';
+import { forgetAccountData } from './core/accountData';
 import { bindDmNotifications } from './core/dmNotifications';
+import { bindAccessibility } from './core/accessibility';
+import { bindKeyboardNavigation } from './core/keyboardNavigation';
 import { serverStore } from './stores/serverStore';
 import { settingsStore } from './stores/settingsStore';
 import { voiceStore } from './stores/voiceStore';
 import { joinInviteModal } from './views/JoinInviteModal';
+import { openServerInvite } from './views/openServerInvite';
 import { addServerModal } from './views/addServer/AddServerModal';
 import { MainView } from './views/MainView';
 import { HomeView } from './views/home/HomeView';
@@ -37,7 +46,7 @@ import { stopLocalScreenShares } from './core/screenShareControls';
 import { screenSharePickerModal } from './views/ScreenSharePickerModal';
 import { showAlert } from './views/Dialog';
 import { reportError } from './utils/feedback';
-import { showIdentityOnboarding } from './views/IdentityOnboarding';
+import { offerWebBackup, showIdentityOnboarding } from './views/IdentityOnboarding';
 import { initI18n, t } from './i18n';
 import { installImageFallback } from './utils/imageFallback';
 import { clientLog } from './core/ClientLogService';
@@ -50,17 +59,23 @@ import { selectEnhancer } from './core/SelectEnhancer';
 import { dateTimeControls } from './core/DateTimeControls';
 import { initTooltips } from './core/TooltipService';
 import { installDesktopOnlyGate } from './utils/desktopOnly';
+import { installHaptics } from './utils/haptics';
 import { bindCameraPublication } from './core/CameraPublication';
 import { AutoEntryService } from './core/AutoEntryService';
+import { resumeCallAfterUpdate } from './core/updateCallResume';
 import { runFatalBootstrap } from './utils/fatalBootstrap';
 import { prepareDevelopmentQaProfile, startDevelopmentQa } from './core/DevelopmentQa';
 import { bindServerStateEvents, hydrateServerSession } from './core/serverStateEvents';
 import { bindChatEvents } from './core/chatEvents';
+import { bindAutomation } from './core/automation/bridge';
 import { adoptCallAfterSignIn, bindVoiceEvents, callBeforeSignIn, resumeCallAfterSignIn } from './core/voiceEvents';
 import { syncSavedServer } from './core/savedServerSync';
 import { bindUserNotices } from './core/userNotices';
+import { bindMicrophoneRecovery } from './core/AudioDeviceService';
 import { bindTraySync } from './core/traySync';
 import { bindKeybindActions } from './core/keybindActions';
+import { bindViewportSize } from './utils/viewport';
+import { animateStageBand } from './utils/surfaceMotion';
 
 class App {
   private appContainer: HTMLElement;
@@ -128,7 +143,10 @@ class App {
     this.appContainer = document.getElementById('app')!;
     installImageFallback();
     const disposeTooltips = initTooltips();
+    const disposeViewport = bindViewportSize(animateStageBand);
   installDesktopOnlyGate();
+    // After the desktop-only gate, so a locked control's click never reaches it.
+    installHaptics();
     selectEnhancer.init();
     dateTimeControls.init();
     window.addEventListener('pagehide', () => {
@@ -141,23 +159,31 @@ class App {
       selectEnhancer.dispose();
       dateTimeControls.dispose();
       disposeTooltips();
+      disposeViewport();
     }, { once: true });
 
     // The overlay window loads overlay.html, not this app: microphone, push-to-talk,
     // cues and soundboard start here, in the main window only (R-MEDIA-3).
     audioProcessor.init();
+    const unbindDeviceRecovery = bindSavedMediaDeviceRecovery();
+    window.addEventListener('pagehide', unbindDeviceRecovery, { once: true });
     soundEffects.init();
+    serverSoundPack.start();
+    serverSoundPackOffer.start();
     soundboardService.init();
 
     // Routes incoming server events to the right state bundle. It must be in
     // place before any connection exists, otherwise the first events would be
     // applied to whatever store happens to be active (#400).
     sessionManager.install();
+    const unbindAutomation = bindAutomation();
     const stopResponsivenessMonitor = startResponsivenessMonitor();
     // Only starts polling if the person turned game sharing on (#675).
     gamePresence.start();
     gameShareRequests.start();
     gameShareSuggestion.start();
+    voiceAttention.start();
+    voiceSoftMute.start();
     afkMonitor.start();
     this.homeView = new HomeView();
     this.mainView = new MainView(this.appContainer, this.homeView);
@@ -167,10 +193,15 @@ class App {
     });
     window.addEventListener('pagehide', () => {
       stopResponsivenessMonitor();
+      unbindAutomation();
       this.autoEntryService.dispose();
       gamePresence.dispose();
       gameShareRequests.dispose();
       gameShareSuggestion.dispose();
+      voiceAttention.dispose();
+      voiceSoftMute.dispose();
+      serverSoundPack.dispose();
+      serverSoundPackOffer.dispose();
       afkMonitor.dispose();
       this.homeView.destroy();
       void sessionManager.dispose().catch((error: unknown) => {
@@ -192,6 +223,9 @@ class App {
 
   private async init(): Promise<void> {
     initI18n();
+    // For the app's whole life, from the first screen: size, motion, contrast and keyboard movement.
+    bindAccessibility();
+    bindKeyboardNavigation();
 
     // Startup reads that do not depend on each other run together (R-SHELL-14).
     // Prepared QA creates its identity first, so the status is read again after it.
@@ -214,10 +248,16 @@ class App {
     // could not be opened is never replaced on its own (#490): the onboarding
     // offers to try again, import or explicitly create another one.
     connectionStore.hasIdentity = identityStatus.state === 'ready';
+    // Without any identity, what is saved here belongs to no one: it was left
+    // by a guest of an older version, which wrote to storage, and must not
+    // reach whoever enters next.
+    if (identityStatus.state === 'missing') forgetAccountData();
 
+    let webBackup = false;
     if (!connectionStore.hasIdentity) {
-      const identity = await showIdentityOnboarding(this.appContainer, identityStatus, () => this.signalRendererReady());
+      const { identity, offerBackup } = await showIdentityOnboarding(this.appContainer, identityStatus, () => this.signalRendererReady());
       connectionStore.setIdentity(identity);
+      webBackup = offerBackup;
       // Monky always runs maximized once an identity exists; only the compact
       // first-launch identity card is shown in the smaller window.
       void window.api?.maximize?.().catch(() => clientLog.warn('APP', 'Could not maximize after choosing an identity'));
@@ -232,7 +272,9 @@ class App {
 
     connectionStore.loadUserProfile();
     if (!hasValidLocalProfile()) {
-      await showIdentityProfileStep(this.appContainer);
+      await showIdentityProfileStep(this.appContainer, { webBackup });
+    } else if (webBackup) {
+      void offerWebBackup();
     }
 
     this.setupGlobalEventListeners();
@@ -294,6 +336,10 @@ class App {
           addServerModal.openGuide(() => { if (!this.disposed) void this.autoEntryService.start(); });
           return;
         }
+        // Before automatic entry, so the interrupted call's server is the one on screen.
+        void resumeCallAfterUpdate({
+          enterVoiceChannel: (sessionKey, channelId) => this.mainView.enterVoiceChannelOf(sessionKey, channelId),
+        });
         void this.autoEntryService.start();
       });
     }
@@ -301,7 +347,7 @@ class App {
     // Debug helper to check voice engine status in console
     window.debugVoice = () => {
       const status = webRtcManager.getVoiceStatus();
-      console.log('%c🎙️ [Monky Voice Status]', 'color: #5865f2; font-weight: bold; font-size: 14px;');
+      console.log('%c🎙️ [Monky Voice Status]', 'font-weight: 700; font-size: 14px;');
       console.table(status);
       return status;
     };
@@ -324,7 +370,7 @@ class App {
             clientLog.warn('CONNECTION', 'Invalid server invitation');
             reportError(t('invite.invalidLink'));
           } else {
-            await joinInviteModal.open(pending.invite);
+            await openServerInvite(pending.invite);
           }
         }
       } catch (error: unknown) {
@@ -425,6 +471,7 @@ class App {
       }),
       bindCameraPublication(),
       bindUserNotices(),
+      bindMicrophoneRecovery(),
     ];
     window.addEventListener('pagehide', () => unbindOnPageHide.forEach(unbind => unbind()), { once: true });
 

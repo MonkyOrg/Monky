@@ -102,6 +102,7 @@ function buildDialog(params: {
   let confirmed = false;
 
   const shell = openModal({
+    stack: true,
     card: `
     <div class="modal-card dialog-card">
       <div class="modal-header">

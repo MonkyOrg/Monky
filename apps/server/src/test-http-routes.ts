@@ -230,6 +230,27 @@ test('downloads share Range, HEAD and nosniff, and attachments stay out of share
   assert.deepEqual(avatarStart.body, PNG_SIGNATURE);
 });
 
+test('pack sounds are served by their hash to anyone, cached for good, and nothing else under the same prefix', async (t) => {
+  const { port, server } = await startServer(t);
+  const sounds = server['wsServer']['serverSounds'];
+  assert.ok(sounds, 'the server runs with its sound pack');
+  const sound = Buffer.concat([Buffer.from('RIFF\0\0\0\0WAVE', 'latin1'), Buffer.alloc(200, 3)]);
+  const url = (await sounds.set('join_voice', 'audio/wav', sound)).join_voice?.url;
+  assert.ok(url);
+
+  const served = await send(port, { path: url });
+  assert.equal(served.status, 200);
+  assert.deepEqual(served.body, sound);
+  assert.equal(served.headers['content-type'], 'audio/wav');
+  assert.equal(served.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.equal(served.headers['access-control-allow-origin'], '*', 'the app reads the bytes to check them before playing');
+  for (const target of [`/server-sounds/${'0'.repeat(64)}.wav`, '/server-sounds/index.json', '/server-sounds/', '/server-sounds/%2e%2e']) {
+    assert.equal((await send(port, { path: target })).status, 404, target);
+  }
+  await sounds.remove('join_voice');
+  assert.equal((await send(port, { path: url })).status, 404, 'a sound taken out of the pack is no longer served');
+});
+
 test('an aborted download closes its file instead of leaking the descriptor (S-WS-1)', async (t) => {
   const { port, dataDir } = await startServer(t);
   const name = `${randomUUID()}.mp4`;

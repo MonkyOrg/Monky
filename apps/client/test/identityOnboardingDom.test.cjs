@@ -47,7 +47,7 @@ if (!process.versions.electron) {
           server.middlewares.use((request, response, next) => {
             if (request.url !== '/__identity_onboarding__') return next();
             response.setHeader('Content-Type', 'text/html');
-            response.end('<!doctype html><html><head><link rel="stylesheet" href="/styles/fonts.css"><link rel="stylesheet" href="/styles/theme.css"><link rel="stylesheet" href="/styles/dropdowns.css"></head><body><div id="app"></div></body></html>');
+            response.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles/fonts.css"><link rel="stylesheet" href="/styles/theme.css"><link rel="stylesheet" href="/styles/dropdowns.css"><link rel="stylesheet" href="/styles/responsive.css"></head><body><div id="app"></div></body></html>');
           });
         },
       }],
@@ -70,11 +70,13 @@ if (!process.versions.electron) {
       callback({ cancel: new URL(details.url).origin !== origin });
     });
     timeout = setTimeout(() => { console.error('Identity onboarding DOM regression timed out'); void finish(1); }, 90000);
-    for (const language of ['pt-BR', 'en']) {
+    const { emulateViewport } = require('./mobileViewport.cjs');
+    for (const [language, width] of [['pt-BR', 1000], ['en', 1000], ['pt-BR', 390], ['en', 390]]) {
       await browser.loadURL(`${origin}/__identity_onboarding__`);
+      await emulateViewport(browser.webContents, width, 844);
       const checks = await browser.webContents.executeJavaScript(`(${runRegression.toString()})(${JSON.stringify(language)})`, true);
       if (browser.isVisible()) throw new Error('The identity onboarding regression must remain offscreen');
-      console.log(`Identity onboarding (${language}): ${checks} checks passed`);
+      console.log(`Identity onboarding (${language}, ${width}px): ${checks} checks passed`);
     }
     await finish(0);
   }).catch(async (error) => { console.error(error); await finish(1); });
@@ -124,7 +126,7 @@ async function runRegression(language) {
   let painted = 0;
   let settled = null;
   void showIdentityOnboarding(container, { state: 'unreadable', reason: 'locked' }, () => { painted++; })
-    .then((identity) => { settled = identity; });
+    .then(({ identity }) => { settled = identity; });
   check(painted === 1, 'The first paint is reported once');
   check(container.querySelector('h1')?.textContent === t('identity.unreadableTitle'), 'The screen says the identity could not be opened');
   check(container.querySelector('#identity-unreadable-reason')?.textContent === t('identity.unreadableLocked'), 'The reason is explained');
@@ -166,60 +168,94 @@ async function runRegression(language) {
   // Trying again once the keychain opens hands over the stored identity.
   settled = null;
   nextStatus = { state: 'ready' };
-  void showIdentityOnboarding(container, { state: 'unreadable', reason: 'locked' }, () => {}).then((identity) => { settled = identity; });
+  void showIdentityOnboarding(container, { state: 'unreadable', reason: 'locked' }, () => {}).then(({ identity }) => { settled = identity; });
   button('btn-onboard-retry').click();
   await waitFor(() => settled, () => 'A successful retry did not finish the onboarding');
   check(calls.get === 1 && calls.create === 1, 'A successful retry reads the identity and creates nothing');
 
   // No identity yet: creating needs no confirmation.
   settled = null;
-  void showIdentityOnboarding(container, { state: 'missing' }, () => {}).then((identity) => { settled = identity; });
+  void showIdentityOnboarding(container, { state: 'missing' }, () => {}).then(({ identity }) => { settled = identity; });
   check(!button('btn-onboard-retry'), 'Without an identity there is nothing to try again');
   button('btn-onboard-create').click();
   await waitFor(() => settled, () => 'Creating the first identity did not finish the onboarding');
   check(!dialog() && calls.create === 2, 'The first identity is created without a warning');
 
-  // Importing a code of another identity (Settings) asks first; nothing is replaced until the user confirms.
-  const { showIdentityImportDialog } = await import('/views/IdentityDialogs.ts');
+  // The first screen imports a file: its name shows, the password unlocks it, and what it carries comes back.
+  const { showIdentityImportDialog, showIdentityRestoreDialog } = await import('/views/IdentityDialogs.ts');
   const other = { publicKey: 'other-public-key', clientId: 'other-client' };
   const imports = [];
-  window.api.importIdentity = async (code, password, replace) => {
-    imports.push({ code, password, replace });
-    return replace === other.publicKey ? { status: 'imported', ...other } : { status: 'confirm-replace', ...other };
+  let fileContents = 'MONKY-BACKUP2:old-servers-only';
+  window.api.openBackupFile = async () => ({ success: true, contents: fileContents, name: 'conta.monkybackup' });
+  window.api.importIdentity = async (code, password) => {
+    imports.push({ code, password });
+    return { ...other, extras: JSON.stringify({ kind: 'monky-backup', version: 1, createdAt: 1, profile: { nickname: 'Imported Name', avatar: '' } }) };
   };
   const backdrops = () => [...document.querySelectorAll('.modal-backdrop:not([data-ui-closing])')];
-  const replaceConfirm = () => backdrops().find((backdrop) => backdrop.querySelector('.dialog-message'));
   let imported;
   void showIdentityImportDialog().then((identity) => { imported = identity; });
-  const code = await waitFor(() => document.querySelector('#identity-import-code'), () => 'The import dialog did not open');
-  code.value = 'MONKY-ID2:fixture';
+  const importButton = await waitFor(() => document.querySelector('#btn-import-identity-run'), () => 'The import dialog did not open');
+  check(!document.querySelector('#identity-import-code, #btn-import-identity-scan, textarea'), 'No code to paste and no camera: the identity comes as a file');
+  importButton.click();
+  check((await waitFor(toast, () => 'Importing without a file was not explained')).textContent.includes(t('identity.chooseFileFirst')),
+    'Importing without a file asks for one');
+  await dismissToast();
+  document.querySelector('#identity-import-file').click();
+  await waitFor(() => document.querySelector('#identity-import-file-name')?.textContent === 'conta.monkybackup', () => 'The chosen file is not named');
   document.querySelector('#identity-import-password').value = 'correct horse battery';
-  const importButton = document.querySelector('#btn-import-identity-run');
   importButton.click();
-  const asked = await waitFor(replaceConfirm, () => 'Importing another identity did not ask first');
-  check(asked.querySelector('.dialog-message')?.textContent === t('identity.importReplaceMessage'), 'The confirmation explains what is lost');
-  check(asked.querySelector('[data-action="confirm"]')?.classList.contains('btn-danger'), 'Switching is marked as dangerous');
-  check(document.activeElement === asked.querySelector('[data-action="cancel"]'), 'Cancel has the focus');
-  check(imports.length === 1 && imports[0].replace === undefined, 'The first try only asks');
-  asked.querySelector('[data-action="cancel"]').click();
-  await waitFor(() => !replaceConfirm() && !importButton.disabled, () => 'Cancelling did not return to the import dialog');
-  check(imported === undefined && document.querySelector('#identity-import-code') === code, 'Cancelling keeps the dialog and imports nothing');
-  check(importButton.textContent === t('identity.importAction'), 'The import button is ready again');
-
+  check((await waitFor(toast, () => 'An old backup was not explained')).textContent.includes(t('identity.legacyBackupOnImport')),
+    'An old backup of servers only is explained, not imported as an identity');
+  check(imports.length === 0, 'Nothing reaches the main process for a file that is not an identity');
+  await dismissToast();
+  fileContents = 'MONKY-ID2:fixture';
+  document.querySelector('#identity-import-file').click();
+  await new Promise((resolve) => setTimeout(resolve, 50));
   importButton.click();
-  (await waitFor(replaceConfirm, () => 'The confirmation did not open again')).querySelector('[data-action="confirm"]').click();
-  await waitFor(() => imported, () => 'Confirming did not import the identity');
-  check(imports.length === 3 && imports[2].replace === other.publicKey, 'The confirmed import names the key it replaces with');
-  check(imports[2].code === 'MONKY-ID2:fixture' && imports[2].password === 'correct horse battery', 'The same code is imported');
+  await waitFor(() => imported, () => 'The file was not imported');
+  check(imports.length === 1 && imports[0].code === 'MONKY-ID2:fixture' && imports[0].password === 'correct horse battery', 'The chosen file is imported');
   check(imported.publicKey === other.publicKey && imported.clientId === other.clientId, 'The dialog hands over the new identity');
-  await waitFor(() => backdrops().length === 0, () => 'The dialogs did not close');
+  check(localStorage.getItem('monky_nickname') === 'Imported Name', 'The profile in the file comes back with the identity');
+  await waitFor(() => backdrops().length === 0, () => 'The import dialog did not close');
+
+  // With an account in use, a file of another account is refused with what to do instead; nothing is imported.
+  window.api.inspectIdentity = async () => ({ ...other, current: false, friends: true, history: false,
+    extras: JSON.stringify({ kind: 'monky-backup', version: 1, createdAt: 1, profile: { nickname: 'Outra Pessoa', avatar: '' } }) });
+  const restoring = showIdentityRestoreDialog();
+  await waitFor(() => document.querySelector('#identity-restore-file'), () => 'The restore dialog did not open');
+  document.querySelector('#identity-restore-file').click();
+  await waitFor(() => document.querySelector('#identity-restore-file-name')?.textContent === 'conta.monkybackup', () => 'The restore file is not named');
+  document.querySelector('#identity-restore-password').value = 'correct horse battery';
+  document.querySelector('#btn-restore-identity-open').click();
+  const refused = await waitFor(toast, () => 'Another account was not refused');
+  check(refused.textContent.includes(t('identity.restoreOtherAccountNamed', { name: 'Outra Pessoa' })), 'The refusal names the other account and says to sign out first');
+  check(imports.length === 1 && document.querySelector('#identity-restore-parts').hidden, 'Nothing is imported or offered');
+  await dismissToast();
+
+  // A file of this account lists what it can restore; friends go through the import, which merges them.
+  window.api.inspectIdentity = async () => ({ ...other, current: true, friends: true, history: true,
+    extras: JSON.stringify({ kind: 'monky-backup', version: 1, createdAt: 1, servers: { saved: [], created: [], railLayout: [] } }) });
+  document.querySelector('#btn-restore-identity-open').click();
+  await waitFor(() => !document.querySelector('#identity-restore-parts').hidden, () => 'The parts to restore were not shown');
+  const parts = [...document.querySelectorAll('#identity-restore-list [data-identity-part]')].map((card) => card.dataset.identityPart);
+  check(parts.join() === 'servers,friends', `Only what the file carries is offered: ${parts}`);
+  check(document.querySelector('#identity-restore-list').textContent.includes(t('identity.partFriendsAndHistory')), 'Friends with history say so');
+  document.querySelector('#identity-restore-servers').click();
+  document.querySelector('#btn-restore-identity-run').click();
+  check(await restoring === true, 'Restoring resolves that something changed');
+  check(imports.length === 2 && imports[1].code === 'MONKY-ID2:fixture', 'The friends are restored through the import of the same account');
+  await waitFor(() => backdrops().length === 0, () => 'The restore dialog did not close');
+  const done = await waitFor(() => document.querySelector('.chat-copy-toast:not([data-ui-closing])'), () => 'The restore was not confirmed');
+  check(done.textContent.includes(t('identity.restoreDone')), 'The restore is confirmed in the shared toast');
+  done.querySelector('.chat-copy-toast-close')?.click();
+  await waitFor(() => !document.querySelector('.chat-copy-toast:not([data-ui-closing])'), () => 'The restore toast did not close');
   const guests = [];
   window.api.createGuestIdentity = async nickname => {
     guests.push(nickname);
     return { ...fixture, guest: true, nickname };
   };
   settled = null;
-  void showIdentityOnboarding(container, { state: 'missing' }, () => {}).then(identity => { settled = identity; });
+  void showIdentityOnboarding(container, { state: 'missing' }, () => {}).then(({ identity }) => { settled = identity; });
   check(button('btn-onboard-guest')?.textContent.includes(t('identity.guestAction')), 'Guest entry is localized');
   button('btn-onboard-guest').click();
   let guestDialog = await waitFor(dialog, () => 'Guest name dialog did not open');
@@ -268,13 +304,17 @@ async function runRegression(language) {
   await web.deleteWebIdentity();
   await storage.writeRecord('identity', { damaged: true });
   const toReplace = await web.createWebGuestIdentity('New Guest');
-  const askedWeb = await web.importWebIdentity(permanentCode, 'correct horse battery');
-  check(askedWeb.outcome.status === 'confirm-replace', 'Leaving guest mode to import a permanent identity asks first');
-  const importedWeb = await web.importWebIdentity(permanentCode, 'correct horse battery', permanent.publicKey);
-  check(importedWeb.outcome.status === 'imported' && !(await web.getWebIdentity()).guest, 'A confirmed import leaves guest mode');
+  check((await web.inspectWebIdentity(permanentCode, 'correct horse battery')).current === false, 'A guest is not the account in the file');
+  let guestImportRefused = false;
+  try { await web.importWebIdentity(permanentCode, 'correct horse battery'); } catch { guestImportRefused = true; }
+  check(guestImportRefused && (await web.getWebIdentity()).publicKey === toReplace.publicKey, 'A guest signs out before entering with a permanent identity');
+  await web.deleteWebIdentity();
+  check((await storage.readRecord('identity')).damaged === true, 'The refused import left the unreadable record as it was');
+  const importedWeb = await web.importWebIdentity(permanentCode, 'correct horse battery');
+  check(importedWeb.identity.publicKey === permanent.publicKey && !(await web.getWebIdentity()).guest, 'Without an account in use the file goes in');
   for (const key of await storage.listRecordKeys()) {
     const value = await storage.readRecord(key);
-    check(value?.publicKey !== toReplace.publicKey, 'The guest key is never backed up when importing');
+    check(value?.publicKey !== toReplace.publicKey, 'The guest key is never backed up');
   }
   await web.deleteWebIdentity();
 
@@ -282,7 +322,9 @@ async function runRegression(language) {
   const { sessionManager } = await import('/core/SessionManager.ts');
   const { connectionStore } = await import('/stores/connectionStore.ts');
   const { openIdentityBanDialog, openIdentityBansDialog } = await import('/views/IdentityBanDialog.ts');
-  const { openOwnIdentitySessions } = await import('/views/OwnIdentitySessions.ts');
+  const { mountOwnIdentitySessions } = await import('/views/OwnIdentitySessions.ts');
+  const { AccountTab } = await import('/views/settings/tabs/AccountTab.ts');
+  const { SettingsSectionNavigation } = await import('/views/settings/SettingsSectionNavigation.ts');
   const { canBanIdentity } = await import('/utils/identityBan.ts');
   sessionManager.install();
   connectionStore.setIdentity({ publicKey: 'self-key', clientId: 'self-client' });
@@ -301,6 +343,8 @@ async function runRegression(language) {
       createdBy: null, endedAt: null, endedBy: null, status: 'expired',
     }))];
   let remoteConnected = true;
+  let delayedDevices = false;
+  const finishDevices = [];
   let delayedBans = false;
   let invalidHistory = false;
   let finishBans;
@@ -324,6 +368,8 @@ async function runRegression(language) {
         return { entries: entries.slice(0, 50), nextCursor: entries.length > 50 ? entries[49].id : null };
       }
       if (type === MessageType.IDENTITY_SESSION_DISCONNECT) remoteConnected = false;
+      if (type === MessageType.IDENTITY_SESSIONS_GET && delayedDevices)
+        return new Promise(resolve => { finishDevices.push(resolve); });
       if (type === MessageType.IDENTITY_SESSIONS_GET) return { sessions: [
         { sessionId: 'self:here', deviceId: 'here', connectedAt: 1000, current: true },
         ...(remoteConnected ? [{ sessionId: 'self:remote', deviceId: 'remote', connectedAt: 2000, current: false }] : []),
@@ -381,7 +427,10 @@ async function runRegression(language) {
   }
   const titles = [...durationCards.querySelectorAll('.input-mode-card-title')];
   check(Math.abs(titles[0].getBoundingClientRect().top - titles[1].getBoundingClientRect().top) <= 1,
-    'Duration card titles follow the same horizontal alignment');
+    'Duration card titles follow the same horizontal alignment: ' + JSON.stringify(titles.map(title => ({
+      top: title.getBoundingClientRect().top, card: title.parentElement.getBoundingClientRect().toJSON(),
+      align: getComputedStyle(title.parentElement).alignContent, columns: getComputedStyle(durationCards).gridTemplateColumns,
+    }))));
   check(Math.abs(durationCards.getBoundingClientRect().left - reasonGroup.getBoundingClientRect().left) <= 1
     && Math.abs(durationCards.getBoundingClientRect().right - reasonGroup.getBoundingClientRect().right) <= 1,
     'Duration choices and form fields follow the same left and right edges');
@@ -523,8 +572,13 @@ async function runRegression(language) {
     'A failed scope change never presents stale records or a success-shaped empty history');
   invalidHistory = false;
   await dismissToast();
-  management.querySelector('[data-refresh]').click();
+  const retry = management.querySelector('[data-retry]');
+  check(!management.querySelector('[data-refresh]') && !retry.hidden && !retry.disabled,
+    'A list that failed to load offers Try again; one that loaded never shows a refresh button');
+  retry.click();
   await waitFor(() => management.querySelectorAll('[data-ban-key]').length === 50, () => 'History did not recover after malformed data');
+  check(retry.hidden && !management.querySelector('[data-bans-footer]').hidden && !management.querySelector('[data-load-more]').hidden,
+    'Once the list loads, Try again goes away and the next page can be loaded');
   management.querySelector('[data-modal-close]').click();
   await waitFor(() => !dialog(), () => 'Ban list did not close');
   delayedBans = true;
@@ -554,18 +608,94 @@ async function runRegression(language) {
   await dismissToast();
   legacyBans.querySelector('[data-modal-close]').click();
   await waitFor(() => !dialog(), () => 'The legacy active-ban view did not close');
-  openOwnIdentitySessions();
-  const devicesDialog = await waitFor(dialog, () => 'Devices dialog did not open');
+  const account = new AccountTab();
+  const settings = document.createElement('div');
+  settings.className = 'settings-modal-card';
+  settings.innerHTML = '<div class="settings-sidebar"><button class="settings-tab-btn" data-tab="account">Account</button></div>'
+    + '<div class="settings-main-container"><div class="settings-content-body"><div id="tab-panel-account">'
+    + account.renderHtml() + '</div></div></div>';
+  container.append(settings);
+  const navigation = new SettingsSectionNavigation(settings);
+  navigation.setTab('account');
+  const devicesDialog = settings.querySelector('[data-settings-section="identity-sessions"]');
+  check(devicesDialog && !settings.querySelector('#btn-identity-sessions'),
+    'Connected devices has its own profile subsection, not a button hidden in identity');
+  check(!dialog(), 'The device list stays inside settings rather than opening another modal');
+  if (innerWidth > 960) {
+    const subsectionLink = await waitFor(() => [...settings.querySelectorAll('.settings-section-list button')]
+      .find(button => button.textContent === t('identity.sessionsTitle')), () => 'Connected devices is missing from profile navigation');
+    subsectionLink.click();
+  } else {
+    settings.querySelector('.settings-tab-btn').click();
+    await waitFor(() => devicesDialog.checkVisibility() && !devicesDialog.closest('[inert]'),
+      () => 'Mobile account details did not open');
+    check(!settings.querySelector('.settings-section-list button'),
+      'Mobile profile keeps connected devices inline without desktop subsection navigation');
+  }
+  const stopDevices = mountOwnIdentitySessions(settings);
   await waitFor(() => devicesDialog.querySelectorAll('[data-device]').length === 2, () => 'Devices were not aggregated across servers');
   check(devicesDialog.textContent.includes(t('identity.sessionsScope')), 'The device list states its actual server scope');
   check(devicesDialog.querySelector('[data-device="here"]').textContent.includes(t('identity.thisDevice')), 'The current installation is identified');
+  const card = devicesDialog.querySelector('[data-device="remote"]');
+  check(!card.hasAttribute('style') && getComputedStyle(card).backgroundColor === getComputedStyle(settings.querySelector('[data-settings-section="identity"] > div')).backgroundColor,
+    'Device cards use the app card surface without inline layout overrides');
+  check(!devicesDialog.querySelector('img') && devicesDialog.textContent.includes('Server <A>'),
+    'Server names remain escaped text inside the inline device list');
+  devicesDialog.querySelector('[data-refresh]').click();
+  await waitFor(() => devicesDialog.querySelector('[data-identity-sessions]').getAttribute('aria-busy') === 'false',
+    () => 'Refreshing connected devices did not settle');
+  check(devicesDialog.querySelector('[data-device="remote"]') === card, 'An unchanged refresh preserves existing device controls');
+  devicesDialog.querySelector('[data-disconnect-device="remote"]').focus();
   devicesDialog.querySelector('[data-disconnect-device="remote"]').click();
-  const disconnectConfirmation = await waitFor(() => backdrops().find(b => b.querySelector('[data-action="confirm"]')), () => 'Disconnect did not ask for confirmation');
-  disconnectConfirmation.querySelector('[data-action="confirm"]').click();
+  const cancelDisconnect = await waitFor(() => card.querySelector('[data-device-confirmation]:not([hidden])'),
+    () => 'Disconnect did not ask for confirmation');
+  check(!dialog() && settings.isConnected && !settings.hidden && !settings.inert,
+    'Inline disconnect confirmation never stacks a modal or hides settings');
+  check(document.activeElement === cancelDisconnect.querySelector('[data-cancel-disconnect]'),
+    'The safe cancel action receives keyboard focus');
+  check(card.querySelector('[data-disconnect-device]').classList.contains('btn-danger')
+    && cancelDisconnect.querySelector('[data-confirm-disconnect]').classList.contains('btn-danger'),
+    'Both destructive device actions use the app danger color');
+  check(requests.filter(r => r.type === MessageType.IDENTITY_SESSION_DISCONNECT).length === 0,
+    'Opening inline confirmation does not disconnect anything');
+  cancelDisconnect.querySelector('[data-cancel-disconnect]').click();
+  await waitFor(() => !dialog() && !devicesDialog.querySelector('[data-refresh]').disabled, () => 'Cancelled disconnect did not restore controls');
+  check(requests.filter(r => r.type === MessageType.IDENTITY_SESSION_DISCONNECT).length === 0, 'Cancelling keeps every remote session connected');
+  check(document.activeElement === devicesDialog.querySelector('[data-disconnect-device="remote"]'),
+    'Cancelling returns keyboard focus to the same device action');
+  devicesDialog.querySelector('[data-disconnect-device="remote"]').click();
+  const disconnectConfirmation = await waitFor(() => card.querySelector('[data-device-confirmation]:not([hidden])'), () => 'Disconnect did not ask for confirmation');
+  disconnectConfirmation.querySelector('[data-confirm-disconnect]').click();
+  check(disconnectConfirmation.querySelector('[data-confirm-disconnect]').disabled
+    && disconnectConfirmation.querySelector('[data-cancel-disconnect]').disabled,
+    'Pending disconnect disables repeated confirmation and cancellation');
+  disconnectConfirmation.querySelector('[data-confirm-disconnect]').click();
   await waitFor(() => requests.filter(r => r.type === MessageType.IDENTITY_SESSION_DISCONNECT).length === 2, () => 'Shared-server sessions were not all disconnected');
   await waitFor(() => !devicesDialog.querySelector('[data-device="remote"]'), () => 'Offline devices remained in the current list');
-  devicesDialog.querySelector('[data-modal-close]').click();
-  await waitFor(() => !dialog(), () => 'Device list did not close');
+  await waitFor(() => !dialog(), () => 'Disconnect confirmation did not close');
+  delayedDevices = true;
+  devicesDialog.querySelector('[data-refresh]').click();
+  await waitFor(() => finishDevices.length === 2, () => 'The device refresh was not pending');
+  devicesDialog.querySelector('[data-disconnect-device="here"]').click();
+  check(!!devicesDialog.querySelector('[data-device="here"] [data-device-confirmation]:not([hidden])') && !dialog(),
+    'A refresh cannot force an inline confirmation into a second modal');
+  stopDevices();
+  stopDevices();
+  navigation.destroy();
+  settings.remove();
+  finishDevices.splice(0).forEach(resolve => resolve({ sessions: [{ sessionId: 'late', deviceId: 'late-private-device', connectedAt: 1000, current: false }] }));
+  await Promise.resolve();
+  await Promise.resolve();
+  check(!devicesDialog.querySelector('[data-device-confirmation], [data-device]') && !document.body.textContent.includes('late-private-device'),
+    'Settings teardown cancels inline confirmation and rejects late device responses');
+  delayedDevices = false;
+  connectionStore.setIdentity({ publicKey: 'guest-key', clientId: 'guest-client', guest: true, nickname: 'Guest' });
+  check(!new AccountTab().renderHtml().includes('data-settings-section="identity-sessions"'),
+    'Guests do not get the connected-device subsection');
+  connectionStore.setIdentity(null);
+  check(!new AccountTab().renderHtml().includes('data-settings-section="identity-sessions"'),
+    'Signed-out profiles do not get the connected-device subsection');
+  connectionStore.setIdentity({ publicKey: 'self-key', clientId: 'self-client' });
   firstSession.chatStore.messages.set('private-chat', [{ content: 'Previously delivered private content' }]);
   firstSession.botScreenStore.screens.set('private-miniapp', {});
   await sessionManager.removeAll();
@@ -587,5 +717,33 @@ async function runRegression(language) {
   await waitFor(() => !dialog(), () => 'Escape did not cancel guest logout');
   await logOut();
   check(localStorage.getItem('monky_nickname') === 'Previous permanent profile', 'Leaving a guest preserves the previous persistent account profile');
+
+  // A guest's servers, passwords and status live in memory only: the next
+  // guest on this device, after the page reloads, finds storage as it was.
+  const { settingsStore } = await import('/stores/settingsStore.ts');
+  connectionStore.setIdentity({ publicKey: 'self-key', clientId: 'self-client' });
+  connectionStore.addSavedServer({ host: 'saved.example', port: 3000, name: 'Saved', lastConnected: 1 });
+  settingsStore.appearOffline = true;
+  settingsStore.save();
+  const savedServers = localStorage.getItem('monky_saved_servers');
+  connectionStore.setIdentity({ publicKey: 'guest-a', clientId: 'guest-a', guest: true, nickname: 'Guest A' });
+  check(connectionStore.savedServers.length === 0 && !settingsStore.appearOffline && connectionStore.savedNickname === 'Guest A',
+    'A guest starts without the servers, status or profile saved on this device');
+  connectionStore.addSavedServer({ host: 'guest.example', port: 3001, name: 'Guest server', password: 'guest-secret', lastConnected: 2 });
+  connectionStore.saveUserProfile('Guest A renamed');
+  settingsStore.customStatus = { text: 'Guest status', color: '#5865f2', showEmoji: false, showTag: false };
+  settingsStore.customStatusActive = true;
+  settingsStore.vadSensitivity = 61;
+  settingsStore.save();
+  const stored = JSON.parse(localStorage.getItem('monky_settings'));
+  check(localStorage.getItem('monky_saved_servers') === savedServers && !JSON.stringify({ ...localStorage }).includes('guest-secret')
+    && localStorage.getItem('monky_nickname') === 'Previous permanent profile' && stored.customStatus == null && stored.appearOffline === true,
+    'Nothing a guest saves reaches storage, and the saved account settings stay as they were');
+  check(stored.vadSensitivity === 61 && settingsStore.customStatusActive && connectionStore.savedServers[0]?.host === 'guest.example',
+    'The guest keeps its own choices in memory while device preferences are still saved');
+  connectionStore.setIdentity({ publicKey: 'self-key', clientId: 'self-client' });
+  check(connectionStore.findSavedServer({ host: 'saved.example', port: 3000 }) && !connectionStore.findSavedServer({ host: 'guest.example', port: 3001 })
+    && settingsStore.appearOffline && !settingsStore.customStatusActive && settingsStore.vadSensitivity === 61,
+    'Leaving guest mode brings back what this device saved, without the guest servers or status');
   return checks;
 }

@@ -950,6 +950,56 @@ int main(int argc, char** argv) {
     monitorArguments[6] = L"--monitor-x=-1920";
     monitorArguments[4] = L"--monitor-id=0";
     rejects([&] { ParseArguments(monitorArguments); });
+    {
+      // The capture's GPU priority: libobs' own unless a level is chosen, and never for an encoder probe.
+      check(ParseArguments(windowArguments).gpuPriority == GpuPriority::Default);
+      for (const auto& [option, expected] : std::initializer_list<std::pair<const wchar_t*, GpuPriority>>{
+               {L"--gpu-priority=normal", GpuPriority::Normal}, {L"--gpu-priority=high", GpuPriority::High},
+               {L"--gpu-priority=realtime", GpuPriority::Realtime}}) {
+        auto selected = windowArguments; selected.push_back(option);
+        check(ParseArguments(selected).gpuPriority == expected);
+        selected.push_back(option);
+        rejects([&] { ParseArguments(selected); });
+      }
+      for (const auto option : {L"--gpu-priority=default", L"--gpu-priority=", L"--gpu-priority=High"}) {
+        auto selected = windowArguments; selected.push_back(option);
+        rejects([&] { ParseArguments(selected); });
+      }
+      auto probed = probeArguments; probed.push_back(L"--gpu-priority=high");
+      rejects([&] { ParseArguments(probed); });
+      // Every optional monitor setting at once still fits the argument bound.
+      const std::vector<std::wstring_view> fullMonitor{
+        windowArguments[0], windowArguments[1], windowArguments[2],
+        L"--kind=monitor", L"--monitor-id=\\\\?\\DISPLAY#TEST#{1234}", L"--monitor-name=\\\\.\\DISPLAY2",
+        L"--monitor-x=0", L"--monitor-y=0", L"--monitor-width=1920", L"--monitor-height=1080",
+        L"--encoder=obs_x264", L"--width=1920", L"--height=1080", L"--fps=60", L"--bitrate=5000",
+        L"--scale-mode=fit", L"--bitrate-ceiling=8000", L"--h264-profile=main", L"--gpu-priority=realtime"};
+      check(ParseArguments(fullMonitor).gpuPriority == GpuPriority::Realtime);
+    }
+    // x264's VBV underflow is a routine rate-control warning; other warnings stay fatal in strict mode.
+    check(BenignStockWarning(abi::kLogWarning, "VBV underflow (frame 32, -123 bits)\n"));
+    check(!BenignStockWarning(abi::kLogError, "VBV underflow (frame 32, -123 bits)\n"));
+    check(!BenignStockWarning(abi::kLogWarning, "init_hook_info: shared texture capture unavailable"));
+    check(FatalStockLog(abi::kLogWarning, true) && !FatalStockLog(abi::kLogWarning, false));
+    {
+      Observation observed;
+      observed.obsTotalFrames = 120; observed.obsLaggedFrames = 7; observed.outputPackets = 110;
+      observed.outputBytes = 4096; observed.keyframes = 2;
+      check(SerializeCaptureHealth(observed, {118, 3}) ==
+          "{\"schemaVersion\":1,\"kind\":\"screen-capture-health\",\"obsTotalFrames\":120,\"obsLaggedFrames\":7,"
+          "\"encoderTotalFrames\":118,\"encoderSkippedFrames\":3,\"outputPackets\":110,\"outputBytes\":4096,\"keyframes\":2}");
+      GpuScheduling scheduling;
+      scheduling.requested = GpuPriority::High; scheduling.result = GpuPriorityResult::Applied;
+      scheduling.priorityClass = 4; scheduling.threadPriority = 7; scheduling.hags = HagsState::Enabled;
+      check(SerializeGpuScheduling(scheduling) ==
+          "{\"schemaVersion\":1,\"kind\":\"screen-capture-gpu-scheduling\",\"requested\":\"high\",\"result\":\"applied\","
+          "\"priorityClass\":\"high\",\"threadPriority\":7,\"hags\":\"enabled\"}");
+      scheduling = {};
+      scheduling.priorityClass = 9; scheduling.threadPriority = 12;
+      check(SerializeGpuScheduling(scheduling) ==
+          "{\"schemaVersion\":1,\"kind\":\"screen-capture-gpu-scheduling\",\"requested\":\"default\",\"result\":\"not-requested\","
+          "\"priorityClass\":null,\"threadPriority\":null,\"hags\":\"unknown\"}");
+    }
     ValidateNvencProbeEvidence(true, true, true, true, true, 1920, 1080, {1920, 1080, 120, 5000}); check(true);
     for (unsigned missing = 0; missing < 7; ++missing)
       rejects([&] { ValidateNvencProbeEvidence(missing != 0, missing != 1, missing != 2, missing != 3,

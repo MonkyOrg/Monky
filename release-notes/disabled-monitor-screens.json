@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "No Windows, as telas voltam a poder ser compartilhadas quando há um monitor conectado, mas desativado nas configurações de tela. Antes, todas apareciam como \"Indisponível\" até o monitor ser ativado de novo.",
+  "en": "On Windows, screens can be shared again when a monitor is connected but disabled in the display settings. Before, every screen showed as \"Unavailable\" until that monitor was enabled again."
+}

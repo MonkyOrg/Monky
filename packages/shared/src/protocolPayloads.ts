@@ -12,7 +12,8 @@
  */
 import type { z } from 'zod';
 import type {
-  AdminDeafenUserPayload, AdminKickVoicePayload, AdminMoveUserPayload, AdminMuteUserPayload, AdminVoiceRestrictionsGetPayload,
+  AdminDeafenUserPayload, AdminKickVoicePayload, AdminMoveUserPayload, AdminMuteUserPayload, AdminSoftMuteResultPayload,
+  AdminSoftMuteUserPayload, AdminVoiceRestrictionsGetPayload,
   AuthChallengePayload, AuthChallengeResponsePayload, AuthConnectPayload, AuthFailedPayload, AuthSuccessPayload,
   BotCommandMessagePayload, BotCreatedPayload, BotCreatePayload, BotInstalledPayload, BotInstallPayload, BotListResponsePayload,
   BotProfileUpdatedPayload, BotProfileUpdatePayload, BotRevokedPayload, BotRevokePayload, BotSettingsGetPayload,
@@ -38,8 +39,9 @@ import type {
   SoundboardPlayedPayload, SoundboardPlayPayload, SoundboardStoppedPayload, SoundboardStopPayload, TurnInstallProgressPayload,
   UserChangeNicknamePayload, UserConnectionStatePayload, UserJoinedPayload, UserLeftPayload, UserUpdateActivityPayload,
   UserUpdateAvatarPayload, UserUpdateBrbPayload, UserUpdateCustomStatusPayload, UserUpdatedPayload,
-  UserUpdateVisibilityPayload, VoiceAfkPayload, VoiceJoinPayload, VoiceLeavePayload, VoiceReconnectPayload,
-  VoiceRestrictionsUpdatedPayload, VoiceStateChangedPayload, VoiceStateUpdatePayload, VoiceUserJoinedPayload,
+  UserUpdateVisibilityPayload, VoiceAfkPayload, VoiceAttentionPreferencePayload, VoiceAttentionReceivedPayload,
+  VoiceAttentionSendPayload, VoiceAttentionSentPayload, VoiceJoinPayload, VoiceLeavePayload, VoiceReconnectPayload,
+  VoiceRestrictionsUpdatedPayload, VoiceSoftMutedPayload, VoiceStateChangedPayload, VoiceStateUpdatePayload, VoiceUserJoinedPayload,
   VoiceUserLeftPayload, ProtocolMessage,
 } from './protocol.js';
 import type { ChatMessage, WebRtcSignalPayload } from './models.js';
@@ -76,7 +78,11 @@ import type {
   nativeLiveFormIdSchema,
 } from './nativeLiveForms.js';
 import type { RecentSoundDownload, RecentSoundEntry, RecentSoundsList } from './recentSounds.js';
+import type { ServerSoundPackUpdatedPayload, ServerSoundRemovePayload, ServerSoundSetPayload } from './serverSoundPack.js';
 import type { ServerAuditGetPayload, ServerAuditPagePayload } from './serverAudit.js';
+import type {
+  ServerFilesDeletePayload, ServerFilesDeletedPayload, ServerFilesListPayload, ServerFilesPagePayload,
+} from './serverFiles.js';
 import type { BotDiagnosticRequest, BotDiagnosticResult } from './botDiagnostics.js';
 import type { BotPermissionsSnapshot, BotPermissionsUpdate, botPermissionsGetSchema } from './botPermissions.js';
 import type { ChatReactionEventPayload, ChatReactionPayload } from './reactions.js';
@@ -109,6 +115,7 @@ export interface ClientToServerPayloads {
 
   // Chat
   [MessageType.CHAT_SEND]: ChatSendPayload;
+  [MessageType.CHAT_TYPING]: { channelId: string; typing: boolean };
   [MessageType.CHAT_REACTION_ADD]: ChatReactionPayload;
   [MessageType.CHAT_REACTION_REMOVE]: ChatReactionPayload;
   [MessageType.CHAT_LOAD_HISTORY]: ChatLoadHistoryPayload;
@@ -148,6 +155,8 @@ export interface ClientToServerPayloads {
   [MessageType.SERVER_GET_INVITE_INFO]: EmptyPayload;
   [MessageType.SERVER_MONITOR_GET]: ServerMonitorGetPayload;
   [MessageType.SERVER_AUDIT_GET]: ServerAuditGetPayload;
+  [MessageType.SERVER_FILES_LIST]: ServerFilesListPayload;
+  [MessageType.SERVER_FILES_DELETE]: ServerFilesDeletePayload;
   [MessageType.ROLE_CREATE]: RoleCreatePayload;
   [MessageType.ROLE_UPDATE]: RoleUpdatePayload;
   [MessageType.ROLE_DELETE]: RoleDeletePayload;
@@ -198,6 +207,11 @@ export interface ClientToServerPayloads {
   [MessageType.RECENT_SOUND_DOWNLOAD]: { id: string };
   [MessageType.GAME_SHARE_REQUEST]: GameShareRequestPayload;
   [MessageType.GAME_SHARE_RESPONSE]: GameShareResponsePayload;
+  [MessageType.VOICE_ATTENTION_SEND]: VoiceAttentionSendPayload;
+  [MessageType.VOICE_ATTENTION_PREFERENCE]: VoiceAttentionPreferencePayload;
+  [MessageType.ADMIN_SOFT_MUTE_USER]: AdminSoftMuteUserPayload;
+  [MessageType.SERVER_SOUND_SET]: ServerSoundSetPayload;
+  [MessageType.SERVER_SOUND_REMOVE]: ServerSoundRemovePayload;
   [MessageType.SFU_GET_ROUTER_RTP_CAPABILITIES]: SfuGetRouterRtpCapabilitiesPayload;
   [MessageType.SFU_CREATE_WEBRTC_TRANSPORT]: SfuCreateWebRtcTransportPayload;
   [MessageType.SFU_CONNECT_WEBRTC_TRANSPORT]: SfuConnectWebRtcTransportPayload;
@@ -290,6 +304,7 @@ export interface ServerToClientPayloads {
 
   // Chat
   [MessageType.CHAT_MESSAGE]: ChatMessage;
+  [MessageType.CHAT_TYPING]: { channelId: string; userId: string; sessionId: string; typing: boolean };
   [MessageType.CHAT_HISTORY]: ChatHistoryPayload;
   [MessageType.CHAT_MESSAGE_UPDATED]: ChatMessageUpdatedPayload;
   [MessageType.CHAT_UPLOAD_TOKEN]: ChatUploadTokenPayload;
@@ -306,6 +321,8 @@ export interface ServerToClientPayloads {
   [MessageType.SERVER_INVITE_INFO]: ServerInviteInfoPayload;
   [MessageType.SERVER_MONITOR_SNAPSHOT]: ServerMonitorSnapshotPayload;
   [MessageType.SERVER_AUDIT_PAGE]: ServerAuditPagePayload;
+  [MessageType.SERVER_FILES_PAGE]: ServerFilesPagePayload;
+  [MessageType.SERVER_FILES_DELETED]: ServerFilesDeletedPayload;
   [MessageType.TURN_INSTALL_PROGRESS]: TurnInstallProgressPayload;
   [MessageType.ROLES_LIST]: RolesListPayload;
   [MessageType.USER_JOINED]: UserJoinedPayload;
@@ -357,6 +374,11 @@ export interface ServerToClientPayloads {
   [MessageType.GAME_SHARE_REQUESTED]: GameShareRequestedPayload;
   [MessageType.GAME_SHARE_ANSWERED]: GameShareAnsweredPayload;
   [MessageType.GAME_SHARE_CLOSED]: GameShareClosedPayload;
+  [MessageType.VOICE_ATTENTION_SENT]: VoiceAttentionSentPayload;
+  [MessageType.VOICE_ATTENTION_RECEIVED]: VoiceAttentionReceivedPayload;
+  [MessageType.ADMIN_SOFT_MUTE_RESULT]: AdminSoftMuteResultPayload;
+  [MessageType.VOICE_SOFT_MUTED]: VoiceSoftMutedPayload;
+  [MessageType.SERVER_SOUND_PACK_UPDATED]: ServerSoundPackUpdatedPayload;
   [MessageType.SFU_ROUTER_RTP_CAPABILITIES]: SfuRouterRtpCapabilitiesPayload;
   [MessageType.SFU_WEBRTC_TRANSPORT_CREATED]: SfuWebRtcTransportCreatedPayload;
   [MessageType.SFU_WEBRTC_TRANSPORT_CONNECTED]: { channelId: string; transportId: string };

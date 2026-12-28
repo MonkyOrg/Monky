@@ -73,6 +73,16 @@ enter it if the server requires one.
 With the password included, recipients do not need a separate address, port
 or password: just the invitation and confirmation in the app.
 
+To take someone straight to a channel, right-click the channel and choose
+**Copy channel link**. This link never carries the password. For someone who
+already has the server saved in Monky, it works like clicking the server icon
+on the rail: it opens the server, without the confirmation, and goes straight
+to the channel. Someone who does not have the server yet goes through the
+confirmation above and reaches the channel after joining. A voice channel opens
+the room without joining the call. If the channel was deleted or the person
+has no access to it, Monky says so and stays on the server, without revealing
+which case it is. Earlier versions of Monky open only the server.
+
 Data stays in the fragment after `#`, not in an HTTP query to the website.
 This is encoding, not encryption: anyone with a password-bearing invitation
 can use that password. The HTTPS certificate belongs to the official website;
@@ -119,17 +129,20 @@ Monky then opens the next connected server; if none remains, it shows Home.
 
 ## Several devices at once
 
-Under **Settings → My Profile → Connected devices**, inspect online sessions
+Under **Settings → My Profile**, select the **Connected devices** subsection
+in the sidebar. The list appears directly in settings, available to permanent
+identities, not guests or profiles without an identity. Inspect online sessions
 of your own identity, grouped by installation identifier. The list reaches
 only servers currently connected in this Monky that provide the feature;
 there is no central service or offline device history.
 
-**Disconnect device** ends reachable sessions on those shared servers. It
+**Disconnect device** asks for confirmation inside the device card, without
+opening another modal, and ends reachable sessions on those shared servers. It
 does not close the remote app, delete its identity or prevent a new
 connection. Partial failures are reported and the list can be refreshed.
 Devices without a shared server cannot be seen or disconnected here.
 
-You can join the same server from more than one computer using the same identity — your desktop and your laptop, for instance. Each device shows up as its own entry in the voice list, with a `(2)`, `(3)` suffix to tell them apart, yet you remain a single person in the member list and take up only one server slot.
+You can join the same server from more than one device using the same identity — your desktop, your laptop and your phone, for instance. Each device shows up as its own entry in the voice list, with a `(2)`, `(3)` suffix to tell them apart, yet you remain a single person in the member list and take up only one server slot.
 
 A few details worth knowing:
 

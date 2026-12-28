@@ -1,5 +1,6 @@
 import type { AuthSuccessPayload, VoiceUserJoinedPayload } from '@monky/shared';
 import { MessageType, ProtocolErrorCode } from '@monky/shared';
+import { isVoiceAdmissionFor } from '@monky/client-core';
 import { ProtocolRequestError, RequestTimeoutError, type NetworkClient } from './NetworkClient';
 import { sessionManager, sessionKeyFor, type ServerSession } from './SessionManager';
 import { webRtcManager } from './WebRtcManager';
@@ -258,7 +259,10 @@ export async function joinCallOnSession(
   channelId: string,
   reconnect?: VoiceReconnectAdmission,
   moveId?: string,
+  options?: { signal?: AbortSignal; deferMicrophone?: boolean },
 ): Promise<void> {
+  const signal = options?.signal;
+  if (signal?.aborted) throw new DOMException('Voice admission was cancelled', 'AbortError');
   clientLog.info('CONNECTION', `Requesting voice admission on session ${sessionKey}`, { channelId });
   const session = sessionManager.get(sessionKey);
   if (!session || session.client.getStatus() !== 'CONNECTED') throw new Error(t('voiceReconnect.unavailable'));
@@ -268,6 +272,10 @@ export async function joinCallOnSession(
   const cancelled = () => new DOMException('Voice admission was cancelled', 'AbortError');
   if (reconnect && (!reconnect.isCurrent() || voiceStore.voiceSessionKey !== sessionKey
     || voiceStore.currentVoiceChannelId !== channelId)) throw cancelled();
+  if (options?.deferMicrophone) {
+    voiceStore.setMuted(true);
+    voiceStore.microphoneCaptureDeferred = true;
+  }
 
   const previousKey = voiceStore.voiceSessionKey;
   const previousChannelId = voiceStore.currentVoiceChannelId;
@@ -309,6 +317,11 @@ export async function joinCallOnSession(
   voiceStore.setConnectionHealth('connecting');
   activeVoiceAdmission = { generation, sessionKey, channelId };
   let admitted = false;
+  const cancelAdmission = (): void => {
+    if (generation === voiceAdmissionGeneration && isCurrent()) leaveCurrentCall();
+  };
+  signal?.addEventListener('abort', cancelAdmission, { once: true });
+  if (signal?.aborted) cancelAdmission();
 
   try {
     if (stoppedScreens) await stoppedScreens;
@@ -329,10 +342,7 @@ export async function joinCallOnSession(
           ? session.client.sendRequest<VoiceUserJoinedPayload>(MessageType.VOICE_RECONNECT, { ...payload, transitionId: reconnect.transitionId })
           : session.client.sendRequest<VoiceUserJoinedPayload>(MessageType.VOICE_JOIN, payload));
         assertCurrent();
-        if (joined.sessionId !== mySessionId || joined.userId !== myUserId || joined.channelId !== channelId
-          || joined.voiceState?.sessionId !== mySessionId || joined.voiceState.userId !== myUserId
-          || joined.voiceState.channelId !== channelId || typeof joined.voiceState.serverMuted !== 'boolean'
-          || typeof joined.voiceState.serverDeafened !== 'boolean' || !Array.isArray(joined.participants)) {
+        if (!isVoiceAdmissionFor(joined, { sessionId: mySessionId, userId: myUserId }, channelId)) {
           throw new Error(t('voiceReconnect.invalidResponse'));
         }
         return joined;
@@ -382,13 +392,13 @@ export async function joinCallOnSession(
     let audioTrack: MediaStreamTrack | null = null;
     let microphoneError: string | null = null;
     try {
-      const stream = await audioProcessor.startMicrophone();
+      const stream = voiceStore.microphoneCaptureDeferred ? null : await audioProcessor.startMicrophone();
       if (!isCurrent()) {
-        stream.getTracks().forEach((track) => track.stop());
+        stream?.getTracks().forEach((track) => track.stop());
         assertCurrent();
       }
-      audioTrack = stream.getAudioTracks()[0] ?? null;
-      if (!audioTrack || audioTrack.readyState !== 'live') {
+      audioTrack = stream?.getAudioTracks()[0] ?? null;
+      if (stream && (!audioTrack || audioTrack.readyState !== 'live')) {
         audioTrack = null;
         audioProcessor.stopMicrophone();
         microphoneError = t('voiceJoin.noAudioTrack');
@@ -450,6 +460,7 @@ export async function joinCallOnSession(
     if (generation !== voiceAdmissionGeneration) throw cancelled();
     throw error;
   } finally {
+    signal?.removeEventListener('abort', cancelAdmission);
     if (activeVoiceAdmission?.generation === generation) activeVoiceAdmission = null;
   }
 }

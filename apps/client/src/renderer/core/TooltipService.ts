@@ -11,6 +11,24 @@ interface SuppressedTitle {
   value: string | null;
   descriptor: PropertyDescriptor | undefined;
   observer: MutationObserver;
+  /** The title was the element's only name: while it is blanked, aria-label carries it. */
+  namesElement: boolean;
+}
+
+/** Whether nothing but its title names `element`: no aria name and no text a screen reader would read. */
+function namedOnlyByTitle(element: Element): boolean {
+  if (element.hasAttribute('aria-label') || element.hasAttribute('aria-labelledby')) return false;
+  const spoken = [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE
+    ? !!node.textContent?.trim()
+    : node instanceof Element && node.getAttribute('aria-hidden') !== 'true' && (!!node.textContent?.trim() || node.matches('img[alt]:not([alt=""])')));
+  return !spoken;
+}
+
+/** Keeps the name a blanked title gave, so a screen reader still says what the focused control is. */
+function syncTitleName(element: Element, state: SuppressedTitle): void {
+  if (!state.namesElement) return;
+  if (state.value) element.setAttribute('aria-label', state.value);
+  else element.removeAttribute('aria-label');
 }
 
 /**
@@ -43,6 +61,8 @@ export function initTooltips(doc: Document = document): () => void {
   /** The element the anchor's `data-tooltip-source` named at the last refresh. */
   let anchorSource: Element | null = null;
   let keyboard = false;
+  /** Typing on a phone's on-screen keyboard is not keyboard navigation: there, only Tab is. */
+  let touch = win.matchMedia?.('(hover: none)').matches ?? false;
   let dismissed = false;
   let timer: number | undefined;
   let frame: number | undefined;
@@ -82,7 +102,7 @@ export function initTooltips(doc: Document = document): () => void {
     timer = undefined;
     if (shown) {
       shown = false;
-      hideWithMotion(tooltip, 'popover', () => { content.textContent = ''; });
+      hideWithMotion(tooltip, 'view', () => { content.textContent = ''; });
     }
     if (anchor) {
       const ids = (anchor.getAttribute('aria-describedby') ?? '').split(/\s+/)
@@ -101,6 +121,7 @@ export function initTooltips(doc: Document = document): () => void {
   function blankNativeTitle(element: Element, state: SuppressedTitle): void {
     state.observer.disconnect();
     element.setAttribute('title', '');
+    syncTitleName(element, state);
     state.observer.observe(element, { attributes: true, attributeFilter: ['title'] });
   }
 
@@ -109,6 +130,7 @@ export function initTooltips(doc: Document = document): () => void {
     const state: SuppressedTitle = {
       value: element.getAttribute('title'),
       descriptor: Object.getOwnPropertyDescriptor(element, 'title'),
+      namesElement: namedOnlyByTitle(element),
       observer: new MutationObserver(() => {
         state.value = element.getAttribute('title');
         blankNativeTitle(element, state);
@@ -143,6 +165,7 @@ export function initTooltips(doc: Document = document): () => void {
     readPending(element, state);
     state.observer.disconnect();
     if (element instanceof HTMLElement && !state.descriptor) Reflect.deleteProperty(element, 'title');
+    if (state.namesElement) element.removeAttribute('aria-label');
     if (state.value === null) element.removeAttribute('title');
     else element.setAttribute('title', state.value);
     suppressed.delete(element);
@@ -212,7 +235,7 @@ export function initTooltips(doc: Document = document): () => void {
     content.textContent = textFor(anchor);
     const entering = !shown;
     shown = true;
-    if (entering) showWithMotion(tooltip, 'popover');
+    if (entering) showWithMotion(tooltip, 'view');
     const ids = new Set((anchor.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
     ids.add(tooltip.id);
     anchor.setAttribute('aria-describedby', [...ids].join(' '));
@@ -298,14 +321,15 @@ export function initTooltips(doc: Document = document): () => void {
     hide();
   }
 
-  function onPointerDown(): void {
+  function onPointerDown(event: PointerEvent): void {
+    touch = event.pointerType === 'touch';
     keyboard = false;
     dismiss();
   }
 
   function onKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Escape') dismiss();
-    else {
+    else if (!touch || event.key === 'Tab') {
       keyboard = true;
       if (event.key === 'Tab') dismissed = false;
     }

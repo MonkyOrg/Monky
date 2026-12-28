@@ -5,18 +5,55 @@ import {
   FILE_BATCH_DOWNLOAD_IPC, fileBatchDownloadRequestSchema, uniqueFileName,
   type FileBatchDownloadFile, type FileBatchDownloadRequest, type FileBatchDownloadResult,
 } from '@monky/shared';
+import type { DownloadManager, DownloadTask } from './downloadManager';
 import { mt } from './i18n';
 import type { IpcRegistry } from './ipc/registry';
 import { writeStoredZip, ZipTooLargeError } from './zipWriter';
 
+export interface DownloadProgress {
+  signal: AbortSignal;
+  onProgress(receivedBytes: number, totalBytes: number | null): void;
+}
+
 /** Writes one requested file to `destination`: an HTTP download, or a DM attachment copied out. */
-type Download = (file: FileBatchDownloadFile, destination: string) => Promise<void>;
+type Download = (file: FileBatchDownloadFile, destination: string, progress: DownloadProgress) => Promise<void>;
 
 const errorMessage = (error: unknown): string => error instanceof Error ? error.message : 'Unknown error';
 
+/**
+ * Downloads each file in turn, reporting the bytes of all of them together to
+ * `task`. Stops at the first failure unless `keepGoing` says to skip it.
+ */
+async function downloadEach(
+  task: DownloadTask, files: readonly { file: FileBatchDownloadFile; destination: string }[], download: Download,
+  keepGoing: (error: unknown) => boolean,
+): Promise<number> {
+  let done = 0;
+  let base = 0;
+  for (const { file, destination } of files) {
+    task.signal.throwIfAborted();
+    let received = 0;
+    try {
+      await download(file, destination, {
+        signal: task.signal,
+        onProgress: (bytes) => {
+          received = bytes;
+          task.progress(base + received, null);
+        },
+      });
+      done++;
+      task.fileDone();
+    } catch (error) {
+      if (task.signal.aborted || !keepGoing(error)) throw error;
+    }
+    base += received;
+  }
+  return done;
+}
+
 async function saveIntoFolder(
   mainWindow: BrowserWindow, request: FileBatchDownloadRequest,
-  sanitizeFileName: (name: string) => string, download: Download,
+  sanitizeFileName: (name: string) => string, download: Download, downloads: DownloadManager,
 ): Promise<FileBatchDownloadResult> {
   const choice = await dialog.showOpenDialog(mainWindow, {
     title: mt('fileBatch.chooseFolder'),
@@ -27,26 +64,36 @@ async function saveIntoFolder(
   const folder = choice.filePaths[0];
   if (choice.canceled || !folder) return { status: 'cancelled' };
   const used = new Set<string>();
-  let saved = 0;
-  let firstError: string | null = null;
-  // One failed file must not cost the ones that still download.
-  for (const file of request.files) {
+  const files = request.files.map((file) => {
     const name = uniqueFileName(sanitizeFileName(file.fileName),
       (candidate) => used.has(candidate.toLowerCase()) || fs.existsSync(path.join(folder, candidate)));
     used.add(name.toLowerCase());
-    try {
-      await download(file, path.join(folder, name));
-      saved++;
-    } catch (error) {
+    return { file, destination: path.join(folder, name) };
+  });
+  const task = downloads.start({ name: path.basename(folder) || folder, kind: 'folder', fileCount: files.length, path: folder });
+  let firstError: string | null = null;
+  try {
+    // One failed file must not cost the ones that still download.
+    const saved = await downloadEach(task, files, download, (error) => {
       firstError ??= errorMessage(error);
+      return true;
+    });
+    if (firstError === null) {
+      task.complete();
+      return { status: 'saved', saved };
     }
+    task.fail(new Error(firstError));
+    return { status: 'failed', saved, error: firstError };
+  } catch (error) {
+    task.fail(error);
+    if (task.signal.aborted) return { status: 'cancelled' };
+    return { status: 'failed', saved: 0, error: errorMessage(error) };
   }
-  return firstError === null ? { status: 'saved', saved } : { status: 'failed', saved, error: firstError };
 }
 
 async function saveAsZip(
   mainWindow: BrowserWindow, request: FileBatchDownloadRequest,
-  sanitizeFileName: (name: string) => string, download: Download,
+  sanitizeFileName: (name: string) => string, download: Download, downloads: DownloadManager,
 ): Promise<FileBatchDownloadResult> {
   const archiveName = sanitizeFileName(request.archiveName).replace(/\.zip$/i, '');
   const choice = await dialog.showSaveDialog(mainWindow, {
@@ -56,20 +103,23 @@ async function saveAsZip(
   });
   if (choice.canceled || !choice.filePath) return { status: 'cancelled' };
   const destination = /\.zip$/i.test(choice.filePath) ? choice.filePath : `${choice.filePath}.zip`;
+  const task = downloads.start({ name: path.basename(destination), kind: 'zip', fileCount: request.files.length, path: destination });
   const staging = await fs.promises.mkdtemp(path.join(app.getPath('temp'), 'monky-files-'));
   try {
     const used = new Set<string>();
-    const entries: { name: string; filePath: string }[] = [];
-    for (const [index, file] of request.files.entries()) {
+    const entries = request.files.map((file, index) => {
       const name = uniqueFileName(sanitizeFileName(file.fileName), (candidate) => used.has(candidate.toLowerCase()));
       used.add(name.toLowerCase());
-      const filePath = path.join(staging, String(index));
-      await download(file, filePath);
-      entries.push({ name, filePath });
-    }
-    await writeStoredZip(entries, destination);
+      return { file, name, destination: path.join(staging, String(index)) };
+    });
+    await downloadEach(task, entries, download, () => false);
+    task.signal.throwIfAborted();
+    await writeStoredZip(entries.map(({ name, destination: filePath }) => ({ name, filePath })), destination);
+    task.complete();
     return { status: 'saved', saved: entries.length };
   } catch (error) {
+    task.fail(error);
+    if (task.signal.aborted) return { status: 'cancelled' };
     // A ZIP missing some of the files would look complete; nothing is kept.
     return { status: 'failed', saved: 0, error: error instanceof ZipTooLargeError ? mt('fileBatch.zipTooLarge') : errorMessage(error) };
   } finally {
@@ -82,6 +132,7 @@ export function registerFileBatchDownloadIpc(
   mainWindow: BrowserWindow,
   sanitizeFileName: (name: string) => string,
   download: Download,
+  downloads: DownloadManager,
 ): void {
   const refused = { status: 'failed', saved: 0, error: 'Unavailable sender' } as const;
   registry.handle(FILE_BATCH_DOWNLOAD_IPC, { from: 'main', refused }, async (_event, input): Promise<FileBatchDownloadResult> => {
@@ -89,8 +140,8 @@ export function registerFileBatchDownloadIpc(
     if (!parsed.success) return { status: 'failed', saved: 0, error: 'Invalid download request' };
     try {
       return parsed.data.mode === 'zip'
-        ? await saveAsZip(mainWindow, parsed.data, sanitizeFileName, download)
-        : await saveIntoFolder(mainWindow, parsed.data, sanitizeFileName, download);
+        ? await saveAsZip(mainWindow, parsed.data, sanitizeFileName, download, downloads)
+        : await saveIntoFolder(mainWindow, parsed.data, sanitizeFileName, download, downloads);
     } catch (error) {
       return { status: 'failed', saved: 0, error: errorMessage(error) };
     }

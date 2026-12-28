@@ -54,6 +54,7 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   [MessageType.CHAT_REACTION_ADD]: { schema: true, channel: [Permission.SEND_MESSAGES] },
   [MessageType.CHAT_REACTION_REMOVE]: { schema: true, channel: [Permission.SEND_MESSAGES] },
   [MessageType.CHAT_SEND]: { channel: [Permission.SEND_MESSAGES] },
+  [MessageType.CHAT_TYPING]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true, channel: [Permission.SEND_MESSAGES, Permission.READ_MESSAGES] },
   // A missing channel is CHANNEL_NOT_FOUND here; before the router it was the BAD_REQUEST of the history schema.
   [MessageType.CHAT_LOAD_HISTORY]: { channel: [Permission.READ_MESSAGES] },
   [MessageType.CHAT_EDIT]: { channel: [Permission.SEND_MESSAGES] },
@@ -109,6 +110,12 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   [MessageType.RECENT_SOUND_RECORD]: {},
   [MessageType.RECENT_SOUNDS_LIST]: {},
   [MessageType.RECENT_SOUND_DOWNLOAD]: {},
+  // The server's sound pack (ServerSoundPackHandler).
+  [MessageType.SERVER_SOUND_SET]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.INTERNAL_ERROR, schema: true, permission: Permission.MANAGE_SERVER },
+  [MessageType.SERVER_SOUND_REMOVE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.INTERNAL_ERROR, schema: true, permission: Permission.MANAGE_SERVER },
+  // The chat files the server keeps (ServerFilesHandler); the handler keeps to channels the manager may read.
+  [MessageType.SERVER_FILES_LIST]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true, permission: Permission.MANAGE_SERVER },
+  [MessageType.SERVER_FILES_DELETE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true, permission: Permission.MANAGE_SERVER },
   // Bots as the server administers them (BotManagementHandler).
   [MessageType.BOT_SETTINGS_LIST]: {},
   [MessageType.BOT_SETTINGS_GET]: {},
@@ -151,6 +158,11 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   [MessageType.SCREEN_VIEWERS_GET]: {},
   [MessageType.GAME_SHARE_REQUEST]: {},
   [MessageType.GAME_SHARE_RESPONSE]: {},
+  // "Chamar a atenção" (VoiceAttentionHandler).
+  [MessageType.VOICE_ATTENTION_SEND]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
+  [MessageType.VOICE_ATTENTION_PREFERENCE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
+  // "Mutar microfone" and "Ensurdecer" by a moderator (VoiceSoftMuteHandler); the permission depends on the action.
+  [MessageType.ADMIN_SOFT_MUTE_USER]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
   // Community features, the audit log and the monitor.
   [MessageType.COMMUNITY_GET]: { service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE },
   [MessageType.COMMUNITY_IMAGE_UPLOAD]: { service: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE },

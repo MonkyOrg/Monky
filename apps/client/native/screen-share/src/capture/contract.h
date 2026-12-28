@@ -251,6 +251,14 @@ inline void ValidateMonitorIdentity(const MonitorIdentity& monitor) {
           "An exact monitor device interface, name and physical bounds are required", "ERR_SCREEN_CAPTURE_MONITOR_IDENTITY");
 }
 
+// GPU scheduling priority of the capture process. Default keeps what libobs-d3d11 sets on its own
+// (REALTIME, or HIGH with hardware-accelerated GPU scheduling); the others replace it after the device exists.
+enum class GpuPriority { Default, Normal, High, Realtime };
+inline const char* GpuPriorityName(GpuPriority value) {
+  return value == GpuPriority::Normal ? "normal" : value == GpuPriority::High ? "high" :
+      value == GpuPriority::Realtime ? "realtime" : "default";
+}
+
 struct Arguments {
   std::wstring runtime, runDirectory;
   std::string runId;
@@ -260,6 +268,7 @@ struct Arguments {
   CaptureKind kind = CaptureKind::Window;
   EncoderKind encoder = EncoderKind::Auto;
   bool encoderProbe = false;
+  GpuPriority gpuPriority = GpuPriority::Default;
   std::uint32_t bitrateCeilingKbps = kMaximumBitrateKbps;
   MonitorIdentity monitor;
   Method method = Method::Wgc;
@@ -286,7 +295,7 @@ inline void ValidatePathEvidence(const PathEvidence& value) {
 }
 
 inline Arguments ParseArguments(std::span<const std::wstring_view> input) {
-  Require(input.size() >= 9 && input.size() <= 18, "Expected capture identity and explicit video configuration",
+  Require(input.size() >= 9 && input.size() <= 19, "Expected capture identity and explicit video configuration",
           "ERR_SCREEN_CAPTURE_ARGUMENT");
   Arguments value;
   unsigned seen = 0;
@@ -363,6 +372,12 @@ inline Arguments ParseArguments(std::span<const std::wstring_view> input) {
         bit = 2097152;
         Require(text == L"main" || text == L"constrained-baseline", "Unsupported H264 profile", "ERR_SCREEN_CAPTURE_ARGUMENT");
         value.video.constrainedBaseline = text == L"constrained-baseline";
+      } else if (name == L"--gpu-priority") {
+        bit = 4194304;
+        Require(text == L"normal" || text == L"high" || text == L"realtime", "Unsupported GPU priority",
+                "ERR_SCREEN_CAPTURE_ARGUMENT");
+        value.gpuPriority = text == L"normal" ? GpuPriority::Normal : text == L"high" ? GpuPriority::High :
+            GpuPriority::Realtime;
       } else throw ContractError("ERR_SCREEN_CAPTURE_ARGUMENT", "Unknown native host option");
     }
     Require((seen & bit) == 0, "Duplicate native host option", "ERR_SCREEN_CAPTURE_ARGUMENT");
@@ -373,7 +388,9 @@ inline Arguments ParseArguments(std::span<const std::wstring_view> input) {
           "Invalid capture bitrate ceiling", "ERR_SCREEN_CAPTURE_VIDEO");
   Require(!value.video.constrainedBaseline || (value.encoder != EncoderKind::Auto && !IsAv1(value.encoder)),
           "Constrained Baseline needs an explicit H264 encoder", "ERR_SCREEN_CAPTURE_ARGUMENT");
-  const auto targetOptions = seen & ~(524288u | 1048576u | 2097152u);
+  Require(!value.encoderProbe || value.gpuPriority == GpuPriority::Default,
+          "Encoder probing does not capture, so it takes no GPU priority", "ERR_SCREEN_CAPTURE_ARGUMENT");
+  const auto targetOptions = seen & ~(524288u | 1048576u | 2097152u | 4194304u);
   if (value.encoderProbe) {
     Require(targetOptions == ((511u & ~24u) | 2048u | 262144u),
             "Encoder probing must not select a window, monitor or game", "ERR_SCREEN_CAPTURE_ARGUMENT");
@@ -504,6 +521,12 @@ inline const char* PhaseName(Phase phase) {
 
 inline bool FatalStockLog(int level, bool strictWarnings) noexcept {
   return level <= abi::kLogError || (strictWarnings && level <= abi::kLogWarning);
+}
+
+// x264 warns when one frame overshoots its CBR buffer ("VBV underflow (frame N, -X bits)"). Rate control
+// absorbs it on the next frames, so it is routine on complex scenes such as games, not an encoder failure.
+inline bool BenignStockWarning(int level, std::string_view message) noexcept {
+  return level == abi::kLogWarning && message.starts_with("VBV underflow (frame ");
 }
 
 inline const char* StockFailureCode(Phase phase, NativeStage stage) {
@@ -1233,6 +1256,47 @@ void SnapshotCoreFrames(Observation& observation, bool coreActive, Reader&& read
     observation.obsTotalFrames = counters.total;
     observation.obsLaggedFrames = counters.lagged;
   }
+}
+
+constexpr std::uint64_t kCaptureHealthIntervalMs = 2000;
+struct EncoderFrameCounters { std::uint32_t total; std::uint32_t skipped; };
+
+// A stderr diagnostic while capturing: canvas frames libobs rendered too late (GPU contention) and
+// frames the encoder thread had to skip (encoder or CPU contention), next to what was emitted.
+inline std::string SerializeCaptureHealth(const Observation& observation, const EncoderFrameCounters& encoder) {
+  return "{\"schemaVersion\":1,\"kind\":\"screen-capture-health\",\"obsTotalFrames\":" +
+      std::to_string(observation.obsTotalFrames) + ",\"obsLaggedFrames\":" + std::to_string(observation.obsLaggedFrames) +
+      ",\"encoderTotalFrames\":" + std::to_string(encoder.total) +
+      ",\"encoderSkippedFrames\":" + std::to_string(encoder.skipped) +
+      ",\"outputPackets\":" + std::to_string(observation.outputPackets) +
+      ",\"outputBytes\":" + std::to_string(observation.outputBytes) +
+      ",\"keyframes\":" + std::to_string(observation.keyframes) + "}";
+}
+
+enum class HagsState { Unknown, Unsupported, Disabled, Enabled };
+enum class GpuPriorityResult { NotRequested, Applied, Refused };
+struct GpuScheduling {
+  GpuPriority requested = GpuPriority::Default;
+  GpuPriorityResult result = GpuPriorityResult::NotRequested;
+  // D3DKMT_SCHEDULINGPRIORITYCLASS (0 idle .. 5 realtime) and IDXGIDevice thread priority (-7..7), read back.
+  std::optional<int> priorityClass, threadPriority;
+  HagsState hags = HagsState::Unknown;
+};
+
+// A stderr diagnostic once the capture device exists: the GPU priority the capture really runs with.
+inline std::string SerializeGpuScheduling(const GpuScheduling& value) {
+  static constexpr const char* classes[] = {"idle", "below-normal", "normal", "above-normal", "high", "realtime"};
+  const auto priorityClass = value.priorityClass && *value.priorityClass >= 0 && *value.priorityClass <= 5
+      ? JsonString(classes[*value.priorityClass]) : std::string("null");
+  const auto threadPriority = value.threadPriority && *value.threadPriority >= -7 && *value.threadPriority <= 7
+      ? std::to_string(*value.threadPriority) : std::string("null");
+  return std::string("{\"schemaVersion\":1,\"kind\":\"screen-capture-gpu-scheduling\",\"requested\":") +
+      JsonString(GpuPriorityName(value.requested)) + ",\"result\":" +
+      JsonString(value.result == GpuPriorityResult::Applied ? "applied" :
+          value.result == GpuPriorityResult::Refused ? "refused" : "not-requested") +
+      ",\"priorityClass\":" + priorityClass + ",\"threadPriority\":" + threadPriority +
+      ",\"hags\":" + JsonString(value.hags == HagsState::Enabled ? "enabled" : value.hags == HagsState::Disabled ? "disabled" :
+          value.hags == HagsState::Unsupported ? "unsupported" : "unknown") + "}";
 }
 
 inline void ObservePackets(Observation& observation, const PacketStatistics& buffer) {

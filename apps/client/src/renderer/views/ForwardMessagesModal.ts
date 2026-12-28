@@ -1,4 +1,4 @@
-import { Permission } from '@monky/shared';
+import { FORWARD_MAX_DESTINATIONS, forwardChannels, forwardFriends, forwardKey as keyOf } from '@monky/client-core';
 import { t, tCount } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { getAvatarUrl } from '../utils/avatar';
@@ -10,9 +10,6 @@ import { showErrorToast, showInfoToast, showSuccessToast } from './CopyToast';
 import {
   forwardBlocker, forwardMessages, type ForwardDestination, type ForwardItem,
 } from '../core/MessageForwarder';
-
-/** Destinations one forward may reach at once. */
-export const FORWARD_MAX_DESTINATIONS = 10;
 
 export interface ForwardDestinationOption {
   destination: ForwardDestination;
@@ -29,9 +26,6 @@ export interface ForwardModalOptions {
   friends: ForwardDestinationOption[];
 }
 
-const keyOf = (destination: ForwardDestination): string =>
-  destination.kind === 'channel' ? `channel:${destination.channelId}` : `dm:${destination.peer}`;
-
 /**
  * The chat channels of the active server the user can read, and every friend,
  * except `source`: forwarding into the conversation the messages are in makes no sense.
@@ -39,17 +33,13 @@ const keyOf = (destination: ForwardDestination): string =>
 export function forwardDestinations(source?: ForwardDestination): Pick<ForwardModalOptions, 'channels' | 'channelsHeading' | 'friends'> {
   const server = getActiveServerStore();
   const details = server.serverDetails;
-  const channels = (details?.channels ?? [])
-    .filter((channel) => (channel.type === 'TEXT' || channel.type === 'VOICE') && !channel.forumId
-      && server.hasPermission(Permission.READ_MESSAGES, channel.id)
-      && !(source?.kind === 'channel' && source.channelId === channel.id))
+  const channels = forwardChannels(server, source)
     .map((channel): ForwardDestinationOption => ({
       destination: { kind: 'channel', channelId: channel.id },
       label: channel.name,
       icon: channel.type === 'VOICE' ? 'volume_up' : 'tag',
     }));
-  const friends = dmStore.friends()
-    .filter((peer) => !(source?.kind === 'dm' && source.peer.toLowerCase() === peer.publicKey.toLowerCase()))
+  const friends = forwardFriends(dmStore.friends(), source)
     .map((peer): ForwardDestinationOption => ({
     destination: { kind: 'dm', peer: peer.publicKey },
     label: peer.nickname,

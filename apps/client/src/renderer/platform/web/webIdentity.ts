@@ -1,12 +1,14 @@
 import {
-  SecretEnvelopeError, deriveClientIdFromPublicKey, memberAuthChallenge, normalizePublicKeyHex, openIdentityExport,
-  sealIdentityExport, serverAuthChallenge, serverChallengeBindingSchema,
+  SecretEnvelopeError, describeDmExport, normalizePublicKeyHex, openIdentityExport, sealIdentityExport,
   nicknameSchema,
-  type AppIdentityImportOutcome, type AppIdentityResult, type AppIdentityStatus, type ServerChallengeBinding,
+  type AppIdentityFileSummary, type AppIdentityImportResult, type AppIdentityResult, type AppIdentityStatus, type ServerChallengeBinding,
   type SignChallengeResult,
 } from '@monky/shared';
+import {
+  generateEd25519PrivateKey, openEd25519Identity, secretEnvelopeError, signIdentityChallenge, type Ed25519Identity,
+} from '@monky/client-core';
+import { t } from '../../i18n';
 import { base64ToBytes, bytesToBase64 } from './webFiles';
-import { secretEnvelopeError } from './webSecretEnvelope';
 import { deleteRecord, listRecordKeys, readRecord, writeRecord } from './webStorage';
 
 /**
@@ -29,31 +31,16 @@ interface StoredWebIdentity {
   sealedPrivateKey: ArrayBuffer;
 }
 
-interface LoadedWebIdentity extends AppIdentityResult {
-  signingKey: CryptoKey;
-  privateKeyDer: Uint8Array;
-}
+type LoadedWebIdentity = Ed25519Identity & Pick<AppIdentityResult, 'guest' | 'nickname'>;
 
 type WebIdentityState =
   | { kind: 'missing' }
   | { kind: 'ready'; identity: LoadedWebIdentity }
   | { kind: 'unreadable'; reason: 'locked' | 'corrupt' | 'io' };
 
-const ED25519 = { name: 'Ed25519' } as const;
-
 let loaded: LoadedWebIdentity | null = null;
 let guestIdentity: LoadedWebIdentity | null = null;
 let guestBase: WebIdentityState | null = null;
-
-function toHex(bytes: ArrayBuffer | Uint8Array): string {
-  return Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function fromHex(hex: string): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(hex.length / 2);
-  for (let index = 0; index < bytes.length; index += 1) bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
-  return bytes;
-}
 
 function isStoredWebIdentity(value: unknown): value is StoredWebIdentity {
   return typeof value === 'object' && value !== null
@@ -64,21 +51,6 @@ function isStoredWebIdentity(value: unknown): value is StoredWebIdentity {
     && 'sealedPrivateKey' in value && value.sealedPrivateKey instanceof ArrayBuffer;
 }
 
-/** Opens a PKCS#8 Ed25519 key and the public key it belongs to (SPKI DER, hex, as the desktop writes it). */
-async function openPrivateKey(privateKeyDer: Uint8Array<ArrayBuffer>): Promise<LoadedWebIdentity> {
-  const extractable = await crypto.subtle.importKey('pkcs8', privateKeyDer, ED25519, true, ['sign']);
-  const jwk = await crypto.subtle.exportKey('jwk', extractable);
-  if (!jwk.x) throw new Error('Ed25519 key without public part');
-  const publicJwk: JsonWebKey = { kty: jwk.kty, crv: jwk.crv, x: jwk.x };
-  const publicKey = await crypto.subtle.importKey('jwk', publicJwk, ED25519, true, ['verify']);
-  const publicKeyHex = normalizePublicKeyHex(toHex(await crypto.subtle.exportKey('spki', publicKey)));
-  return {
-    publicKey: publicKeyHex,
-    clientId: deriveClientIdFromPublicKey(publicKeyHex),
-    signingKey: await crypto.subtle.importKey('pkcs8', privateKeyDer, ED25519, false, ['sign']),
-    privateKeyDer,
-  };
-}
 
 async function readIdentity(): Promise<WebIdentityState> {
   if (guestIdentity) return { kind: 'ready', identity: guestIdentity };
@@ -100,7 +72,7 @@ async function readIdentity(): Promise<WebIdentityState> {
     return { kind: 'unreadable', reason: 'locked' };
   }
   try {
-    const identity = await openPrivateKey(privateKeyDer);
+    const identity = await openEd25519Identity(privateKeyDer);
     if (identity.publicKey !== normalizePublicKeyHex(record.publicKey)) return { kind: 'unreadable', reason: 'corrupt' };
     loaded = identity;
     return { kind: 'ready', identity };
@@ -116,27 +88,28 @@ async function sealIdentity(identity: LoadedWebIdentity): Promise<StoredWebIdent
   return { version: 1, publicKey: identity.publicKey, wrappingKey, iv, sealedPrivateKey };
 }
 
-/** A free `identity.<kind>-<time>` record, for a copy that must not be lost. */
-async function asideKey(kind: 'unreadable' | 'replaced'): Promise<string> {
+/** A free `identity.unreadable-<time>` record, for a copy that must not be lost. */
+async function asideKey(): Promise<string> {
   const used = new Set(await listRecordKeys());
-  const stamp = `${IDENTITY_RECORD}.${kind}-${Date.now()}`;
+  const stamp = `${IDENTITY_RECORD}.unreadable-${Date.now()}`;
   let key = stamp;
   for (let copy = 1; used.has(key); copy += 1) key = `${stamp}-${copy}`;
   return key;
 }
 
 /**
- * Writes `identity` as the identity of this browser without losing the one it
- * replaces, as the desktop does: a record that could not be read, or another
- * identity in use, is first kept aside under `identity.<kind>-<time>`.
+ * Writes `identity` as the identity of this browser, as the desktop does: a
+ * record that could not be read is first kept aside under
+ * `identity.unreadable-<time>`, and another readable identity is never replaced.
  */
 async function storeIdentity(identity: LoadedWebIdentity, current: WebIdentityState): Promise<void> {
   current = guestBase ?? current;
+  if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey) {
+    throw new Error(t('identity.importOtherAccount'));
+  }
   if (current.kind === 'unreadable') {
     const unreadable = await readRecord(IDENTITY_RECORD);
-    if (unreadable !== undefined) await writeRecord(await asideKey('unreadable'), unreadable);
-  } else if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey) {
-    await writeRecord(await asideKey('replaced'), await sealIdentity(current.identity));
+    if (unreadable !== undefined) await writeRecord(await asideKey(), unreadable);
   }
   await writeRecord(IDENTITY_RECORD, await sealIdentity(identity));
   loaded = identity;
@@ -158,8 +131,7 @@ export async function createWebGuestIdentity(nickname: string): Promise<AppIdent
   const name = nicknameSchema.parse(nickname);
   const state = await readIdentity();
   if (state.kind === 'ready') throw new Error('Sign out before entering as a guest.');
-  const pair = await crypto.subtle.generateKey(ED25519, true, ['sign', 'verify']);
-  guestIdentity = { ...await openPrivateKey(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey))),
+  guestIdentity = { ...await openEd25519Identity(await generateEd25519PrivateKey()),
     guest: true, nickname: name };
   guestBase = state;
   return publicIdentity(guestIdentity);
@@ -183,8 +155,7 @@ export async function getWebIdentityStatus(): Promise<AppIdentityStatus> {
 export async function createWebIdentity(): Promise<AppIdentityResult> {
   const state = await readIdentity();
   if (state.kind === 'ready') return publicIdentity(state.identity);
-  const pair = await crypto.subtle.generateKey(ED25519, true, ['sign', 'verify']);
-  const identity = await openPrivateKey(new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey)));
+  const identity = await openEd25519Identity(await generateEd25519PrivateKey());
   await storeIdentity(identity, state);
   return publicIdentity(identity);
 }
@@ -205,37 +176,46 @@ export async function exportWebIdentity(password: string, extras?: string, dm?: 
   }
 }
 
-/**
- * Imports an exported identity. When this browser already uses another one,
- * nothing is written until the person confirms: the call answers
- * `confirm-replace`, and importing again with `replace` set to that public key
- * switches identities, keeping the previous one aside. `dm` is the friends
- * and history the code carried, for the DM store of the imported identity.
- */
-export async function importWebIdentity(
-  code: string, password: string, replace?: string,
-): Promise<{ outcome: AppIdentityImportOutcome; dm?: unknown }> {
-  let identity: LoadedWebIdentity;
-  let extras: string | undefined;
-  let dm: unknown;
+/** Opens an identity file with its password; nothing is written. */
+async function openWebExport(code: string, password: string): Promise<{ identity: LoadedWebIdentity; extras?: string; dm?: unknown }> {
   try {
     const payload = await openIdentityExport(code, password);
-    extras = payload.extras;
-    dm = payload.dm;
     try {
-      identity = await openPrivateKey(base64ToBytes(payload.privateKeyDerBase64));
+      return { identity: await openEd25519Identity(base64ToBytes(payload.privateKeyDerBase64)), extras: payload.extras, dm: payload.dm };
     } catch {
       throw new SecretEnvelopeError('invalid_content');
     }
   } catch (error) {
     throw secretEnvelopeError(error, 'identity');
   }
+}
+
+/** What the file holds, so the person sees it before anything is restored. */
+export async function inspectWebIdentity(code: string, password: string): Promise<AppIdentityFileSummary> {
+  const { identity, extras, dm } = await openWebExport(code, password);
+  const current = guestIdentity ? null : await readIdentity();
+  return {
+    ...publicIdentity(identity),
+    current: current?.kind === 'ready' && current.identity.publicKey === identity.publicKey,
+    ...(extras ? { extras } : {}),
+    ...describeDmExport(dm),
+  };
+}
+
+/**
+ * Imports an identity file, as the desktop does: in a browser without a usable
+ * identity, or to restore the one in use. Another account in use (a guest one
+ * included) is never replaced. `dm` is the friends and history the file
+ * carried, for the DM store of the imported identity.
+ */
+export async function importWebIdentity(code: string, password: string): Promise<{ identity: AppIdentityImportResult; dm?: unknown }> {
+  const { identity, extras, dm } = await openWebExport(code, password);
   const current = await readIdentity();
-  if (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey && replace !== identity.publicKey) {
-    return { outcome: { status: 'confirm-replace', ...publicIdentity(identity) } };
+  if (guestIdentity || (current.kind === 'ready' && current.identity.publicKey !== identity.publicKey)) {
+    throw new Error(t('identity.importOtherAccount'));
   }
   await storeIdentity(identity, current);
-  return { outcome: { status: 'imported', ...publicIdentity(identity), extras }, dm };
+  return { identity: { ...publicIdentity(identity), extras }, dm };
 }
 
 export async function getWebIdentity(): Promise<AppIdentityResult> {
@@ -254,24 +234,7 @@ export async function webIdentitySecret(): Promise<{ publicKey: string; privateK
     : null;
 }
 
-async function verifyServerProof(nonceHex: string, serverKey: string, serverSignature: string): Promise<boolean> {
-  try {
-    const key = await crypto.subtle.importKey('spki', fromHex(serverKey), ED25519, false, ['verify']);
-    return await crypto.subtle.verify(ED25519, key, fromHex(serverSignature), new TextEncoder().encode(serverAuthChallenge(nonceHex, serverKey)));
-  } catch {
-    return false;
-  }
-}
-
 /** Same contract as the desktop `signChallenge`, including the server-key binding (#821). */
 export async function signWebChallenge(nonceHex: string, binding?: ServerChallengeBinding): Promise<SignChallengeResult> {
-  if (typeof nonceHex !== 'string' || !/^[a-fA-F0-9]{64}$/.test(nonceHex)) throw new Error('Invalid nonce.');
-  const identity = await requireIdentity();
-  if (binding === undefined) {
-    return { signature: toHex(await crypto.subtle.sign(ED25519, identity.signingKey, fromHex(nonceHex))) };
-  }
-  const { serverKey, serverSignature } = serverChallengeBindingSchema.parse(binding);
-  if (!await verifyServerProof(nonceHex, serverKey, serverSignature)) return { refused: 'server-signature' };
-  const challenge = new TextEncoder().encode(memberAuthChallenge(nonceHex, serverKey));
-  return { signature: toHex(await crypto.subtle.sign(ED25519, identity.signingKey, challenge)) };
+  return signIdentityChallenge(await requireIdentity(), nonceHex, binding);
 }

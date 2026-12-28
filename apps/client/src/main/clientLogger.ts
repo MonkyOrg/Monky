@@ -13,12 +13,31 @@
 import { app, dialog } from 'electron';
 import fs from 'fs';
 import path from 'path';
-import type { ClientLogConfig, ClientLogEntry } from '@monky/shared';
-import { CLIENT_LOG_DEFAULTS } from '@monky/shared';
+import type { ClientLogBundle, ClientLogConfig, ClientLogEntry, ClientLogOwner, ClientLogSource } from '@monky/shared';
+import {
+  CLIENT_LOG_DEFAULTS, bundleClientLogFiles, clientLogExportName, clientLogHeader, clientLogSectionHeader,
+} from '@monky/shared';
 
 const LOGS_DIR_NAME = 'client-logs';
 const CONFIG_FILE_NAME = 'log-config.json';
 const LOG_FILE_EXT = '.jsonl';
+
+const sectionHeader = (file: { path: string; size: number }): string =>
+  clientLogSectionHeader({ name: path.basename(file.path), size: file.size });
+
+/** The last `length` bytes of a file, without reading what comes before them. */
+function readTail(filePath: string, length: number): Buffer {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    const start = Math.max(0, size - length);
+    const buffer = Buffer.alloc(size - start);
+    const read = fs.readSync(fd, buffer, 0, buffer.length, start);
+    return buffer.subarray(0, read);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 
 export class ClientLogger {
   private logsDir: string;
@@ -28,7 +47,7 @@ export class ClientLogger {
   private writeStream: fs.WriteStream | null = null;
   private bytesWrittenThisSession = 0;
 
-  constructor() {
+  constructor(private readonly source: ClientLogSource) {
     const userDataPath = app.getPath('userData');
     this.logsDir = path.join(userDataPath, LOGS_DIR_NAME);
     this.configPath = path.join(this.logsDir, CONFIG_FILE_NAME);
@@ -211,7 +230,7 @@ export class ClientLogger {
    * Exports all logs into a single file and opens a "Save As" dialog.
    * Returns the path where the file was saved, or an error.
    */
-  public async exportLogs(): Promise<{ success: boolean; filePath?: string; error?: string }> {
+  public async exportLogs(owner: ClientLogOwner): Promise<{ success: boolean; filePath?: string; error?: string }> {
     try {
       await this.flushWrites();
       if (this.listLogFiles().length === 0) {
@@ -221,7 +240,7 @@ export class ClientLogger {
 
       const result = await dialog.showSaveDialog({
         title: 'Exportar logs do Monky',
-        defaultPath: `monky-logs-${new Date().toISOString().slice(0, 10)}.txt`,
+        defaultPath: clientLogExportName(owner.nickname),
         filters: [
           { name: 'Logs', extensions: ['txt'] },
           { name: 'JSON Lines', extensions: ['jsonl'] },
@@ -242,9 +261,9 @@ export class ClientLogger {
         output.once('error', reject);
         output.once('finish', resolve);
         try {
+          output.write(clientLogHeader(owner, this.source));
           for (const file of files) {
-            const fileName = path.basename(file.path);
-            output.write(`\n--- ${fileName} (${(file.size / 1024).toFixed(1)} KB) ---\n`);
+            output.write(sectionHeader(file));
             output.write(fs.readFileSync(file.path, 'utf8'));
           }
           output.end();
@@ -261,6 +280,31 @@ export class ClientLogger {
       // Re-open stream on error
       if (this.config.enabled) this.openStream();
       return { success: false, error: err instanceof Error ? err.message : 'unknown' };
+    }
+  }
+
+  /**
+   * The logs as one text of at most `maxBytes`, in the same layout as the
+   * exported file. What does not fit is the oldest: whole older sessions first,
+   * then the start of the oldest session kept. The header always stays.
+   */
+  public async bundleLogs(maxBytes: number, owner: ClientLogOwner): Promise<ClientLogBundle> {
+    try {
+      await this.flushWrites();
+      const files = this.listLogFiles();
+      if (files.length === 0) return { success: false, error: 'no-logs' };
+      const bundle = bundleClientLogFiles(clientLogHeader(owner, this.source), files.map(file => ({
+        name: path.basename(file.path), size: file.size, tail: (length: number) => readTail(file.path, length),
+      })), maxBytes);
+      if (!bundle) return { success: false, error: 'failed' };
+      return {
+        success: true,
+        fileName: clientLogExportName(owner.nickname),
+        content: Buffer.from(bundle.content).toString('utf8'),
+        truncated: bundle.truncated,
+      };
+    } catch {
+      return { success: false, error: 'failed' };
     }
   }
 

@@ -44,7 +44,7 @@ function sides(t) {
     safeStorage: { isEncryptionAvailable: () => false },
   };
   const app = load(mainSource('identityService.ts'), {
-    crypto, electron, fs, path, '@monky/shared': shared, './secretEnvelope': envelope, '@monky/dm': { DmKeyring: class {} }, './dm/nodeDmBackend': {},
+    crypto, electron, fs, path, '@monky/shared': shared, './secretEnvelope': envelope, './i18n': i18n, '@monky/dm': { DmKeyring: class {} }, './dm/nodeDmBackend': {},
     './atomicFile': load(mainSource('atomicFile.ts'), { crypto, fs, path }),
   });
   const cli = load(path.join(repository, 'apps', 'server', 'src', 'cli', 'identity.ts'), {
@@ -68,21 +68,29 @@ test('identity codes exported by the app open in monky create, and earlier codes
   assert.equal(opened.clientId, identity.clientId);
   await assert.rejects(cli.decryptIdentityExport(code, 'another long password'), { message: 'identity.wrongPassword' });
 
+  const summary = await app.inspectIdentityExport(code, PASSWORD);
+  assert.equal(summary.current, true, 'The file of the identity in use can restore it');
+  assert.equal(summary.extras, '{"version":1,"servers":[]}');
+  assert.deepEqual([summary.friends, summary.history], [true, false], 'It carries the friends, without the conversations');
   const imported = await app.importIdentity(code, PASSWORD);
-  assert.equal(imported.status, 'imported', 'The identity in use imports again without asking');
-  assert.equal(imported.publicKey, identity.publicKey);
+  assert.equal(imported.publicKey, identity.publicKey, 'The identity in use imports again, restoring its data');
   assert.equal(imported.extras, '{"version":1,"servers":[]}');
   assert.deepEqual(imported.dm, dm);
 
-  const asked = await app.importIdentity(LEGACY_IDENTITY_CODE, LEGACY_PASSWORD);
-  assert.equal(asked.status, 'confirm-replace', 'Another identity waits for the user to confirm');
-  assert.equal(asked.publicKey, LEGACY_PUBLIC_KEY);
-  assert.equal(app.getIdentity(false).publicKey, identity.publicKey, 'Nothing changes before that');
-  const legacy = await app.importIdentity(LEGACY_IDENTITY_CODE, LEGACY_PASSWORD, asked.publicKey);
-  assert.equal(legacy.status, 'imported');
-  assert.equal(legacy.publicKey, LEGACY_PUBLIC_KEY);
-  assert.equal(app.getIdentity(false).publicKey, LEGACY_PUBLIC_KEY, 'An imported identity replaces the stored one');
+  const other = await app.inspectIdentityExport(LEGACY_IDENTITY_CODE, LEGACY_PASSWORD);
+  assert.deepEqual([other.current, other.publicKey], [false, LEGACY_PUBLIC_KEY], 'Inspecting another account writes nothing');
+  await assert.rejects(app.importIdentity(LEGACY_IDENTITY_CODE, LEGACY_PASSWORD), { message: /saia da conta atual/ },
+    'Another account is never swapped in while one is in use: signing out comes first');
+  assert.equal(app.getIdentity(false).publicKey, identity.publicKey, 'The identity in use stays');
   assert.equal((await cli.decryptIdentityExport(LEGACY_IDENTITY_CODE, LEGACY_PASSWORD)).publicKey, LEGACY_PUBLIC_KEY);
+});
+
+test('a computer without an identity imports a file exported before #490', async (t) => {
+  const { app } = sides(t);
+  assert.equal(app.getIdentity(false), null);
+  const legacy = await app.importIdentity(LEGACY_IDENTITY_CODE, LEGACY_PASSWORD);
+  assert.equal(legacy.publicKey, LEGACY_PUBLIC_KEY);
+  assert.equal(app.getIdentity(false).publicKey, LEGACY_PUBLIC_KEY, 'The imported identity is stored');
 });
 
 test('the app refuses weak export passwords and explains envelope failures in its language', async (t) => {
@@ -91,20 +99,18 @@ test('the app refuses weak export passwords and explains envelope failures in it
   await assert.rejects(app.exportIdentity('curta'), { message: 'A senha precisa ter pelo menos 8 caracteres.' });
   i18n.setMainLanguage('en');
   await assert.rejects(app.exportIdentity('password123'), { message: 'This password is common or easy to guess. Choose another one.' });
-  await assert.rejects(envelope.sealBackup('{}', 'short'), { message: 'The password needs at least 8 characters.' });
 
   const code = await app.exportIdentity(PASSWORD);
   await assert.rejects(app.importIdentity(code, 'another long password'), { message: 'Wrong password or corrupted identity.' });
   const sealed = JSON.parse(Buffer.from(code.slice(shared.IDENTITY_EXPORT_PREFIX.length), 'base64').toString('utf8'));
   const newer = `${shared.IDENTITY_EXPORT_PREFIX}${Buffer.from(JSON.stringify({ ...sealed, version: 3 })).toString('base64')}`;
   await assert.rejects(app.importIdentity(newer, PASSWORD), { message: /newer version of Monky/ });
-  await assert.rejects(app.importIdentity(LEGACY_BACKUP_CODE, LEGACY_PASSWORD), { message: 'Invalid identity code.' });
+  await assert.rejects(app.importIdentity(LEGACY_BACKUP_CODE, LEGACY_PASSWORD), { message: 'Invalid identity file.' });
   assert.equal(app.getIdentity(false).publicKey, identity.publicKey, 'A failed import keeps the current identity');
 
   assert.equal(await envelope.openBackup(LEGACY_BACKUP_CODE, LEGACY_PASSWORD), '{"version":1,"settings":{}}');
   await assert.rejects(envelope.openBackup(LEGACY_BACKUP_CODE, 'wrong'), { message: 'Wrong password or corrupted backup.' });
   await assert.rejects(envelope.openBackup(code, PASSWORD), { message: 'Invalid backup file.' });
-  const backup = await envelope.sealBackup('{"version":1}', PASSWORD);
-  assert.ok(backup.startsWith('MONKY-BACKUP2:'), 'Apps from before #490 reject the new prefix as an invalid backup file');
-  assert.equal(await envelope.openBackup(backup, PASSWORD), '{"version":1}');
+  const backup = await shared.sealSecretEnvelope('{"version":1}', PASSWORD, 'backup');
+  assert.equal(await envelope.openBackup(backup, PASSWORD), '{"version":1}', 'Backups exported before they joined the identity file still open');
 });

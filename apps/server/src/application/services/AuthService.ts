@@ -24,8 +24,9 @@ import { activeIdentityBan, identityBanNotice, type IdentityAccessRepository } f
 import type { IdentityBanNotice } from '@monky/shared';
 import { planServerSettingsUpdate, type ServerSettingsPatch, type ServerSettingsProblem } from '../../domain/serverSettings';
 import { CapacityEstimator } from '../../domain/services/CapacityEstimator';
-import { ICategoryRepository, IChannelRepository, IMentionRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
+import { ICategoryRepository, IChannelRepository, IMentionRepository, IServerOwnerClaimRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
 import { AvatarStorageService, publicImageUrl } from '../../infrastructure/security/AvatarStorageService';
+import { hashOwnerClaim, ownerClaimMatches } from '../../infrastructure/security/OwnerClaim';
 import { PasswordService } from '../../infrastructure/security/PasswordService';
 import type { ServerIdentity } from '../../infrastructure/security/ServerIdentity';
 import { Logger } from '../../infrastructure/logger/Logger';
@@ -81,6 +82,8 @@ export interface AuthResult {
   appearOffline?: boolean;
   /** The user arrived "be right back" (user-brb); applied only when negotiated. */
   brb?: boolean;
+  /** This device turned "Chamar a atenção" off (voice-attention); applied only when negotiated. */
+  voiceAttentionOff?: boolean;
   /** The user arrived with a custom status (custom-status); applied only when negotiated. */
   customStatus?: CustomStatus;
   /** True on the first connection of a member, which registers them on the server. */
@@ -107,7 +110,10 @@ interface PendingAuthChallenge {
   /** The user wants to appear offline to everyone else (#561). */
   appearOffline: boolean;
   brb: boolean;
+  voiceAttentionOff: boolean;
   customStatus?: CustomStatus;
+  /** The secret of an owner link (owner-claim). Never logged. */
+  ownerClaim?: string;
 }
 
 /** The words clients have always received for a refused settings change. */
@@ -141,7 +147,7 @@ export class AuthService {
   private admissions = new Map<string, Promise<void>>();
 
   constructor(
-    private serverRepo: IServerRepository,
+    private serverRepo: IServerRepository & IServerOwnerClaimRepository,
     private userRepo: IUserRepository,
     private channelRepo: IChannelRepository,
     private mentionRepo: IMentionRepository,
@@ -249,7 +255,9 @@ export class AuthService {
       deviceId: parseResult.data.deviceId || randomBytes(16).toString('hex'),
       appearOffline: parseResult.data.appearOffline === true,
       brb: parseResult.data.brb === true,
+      voiceAttentionOff: parseResult.data.voiceAttentionOff === true,
       customStatus: parseResult.data.customStatus,
+      ownerClaim: parseResult.data.ownerClaim,
     });
     const timer = setTimeout(() => this.clearChallenge(ws), 30_000);
     timer.unref();
@@ -350,6 +358,11 @@ export class AuthService {
     this.pendingChallenges.delete(ws);
   }
 
+  private static ownerClaimRefused(): AuthResult {
+    return { success: false, authFailed: true, errorCode: ProtocolErrorCode.OWNER_CLAIM_INVALID,
+      errorMessage: 'Este link de dono é inválido ou já foi usado.' };
+  }
+
   private async finishAuthentication(pending: PendingAuthChallenge): Promise<AuthResult> {
     const ban = activeIdentityBan(this.identityAccess, pending.publicKey);
     if (ban) return { success: false, authFailed: true, errorCode: ProtocolErrorCode.IDENTITY_BANNED,
@@ -413,11 +426,24 @@ export class AuthService {
       };
     }
 
+    // owner-claim: while an owner link is pending, only its secret makes someone
+    // the owner. A claim that does not fit (wrong, used, the server already owned,
+    // a guest) is refused instead of ignored, so its holder learns the link failed
+    // rather than silently joining as an ordinary member.
+    const pendingClaimHash = await this.serverRepo.getOwnerClaimHash();
+    const claimHash = pending.ownerClaim === undefined ? undefined : hashOwnerClaim(pending.ownerClaim);
+    if (pending.ownerClaim !== undefined && (pending.guest || server.ownerUserId || !pendingClaimHash
+      || !ownerClaimMatches(pending.ownerClaim, pendingClaimHash))) {
+      Logger.security(`Invalid owner link refused for nickname: ${pending.nickname}`);
+      return AuthService.ownerClaimRefused();
+    }
+
     // Only a brand-new member consumes a slot — an existing member must never be
     // locked out of their own server once it fills up. A cap of
-    // MAX_USERS_UNLIMITED means the owner opted out of any limit (#403).
+    // MAX_USERS_UNLIMITED means the owner opted out of any limit (#403). Nor
+    // is the owner claiming their server with its owner link.
     const returningGuest = !!userRecord?.guest && !Array.from(onlineMap.values()).some(s => s.user.id === userRecord?.id);
-    if ((!userRecord || returningGuest) && server.maxUsers > LIMITS.MAX_USERS_UNLIMITED) {
+    if ((!userRecord || returningGuest) && !claimHash && server.maxUsers > LIMITS.MAX_USERS_UNLIMITED) {
       const memberCount = await this.userRepo.count();
       if (memberCount >= server.maxUsers) {
         return {
@@ -484,7 +510,16 @@ export class AuthService {
     let rolesChanged = await this.roleService.ensureDefaultRolesAssigned(userRecord.id);
     if (pending.serverKey) await this.userRepo.requireServerKey(userRecord.id);
 
-    if (!server.ownerUserId) {
+    if (claimHash) {
+      // One statement checks and clears the claim, so of two sign-ins presenting
+      // it at once (different identities are not serialized) only one wins. The
+      // other stays a registered member but is told the link did not work.
+      if (!await this.serverRepo.consumeOwnerClaim(claimHash, userRecord.id)) return AuthService.ownerClaimRefused();
+      await this.roleService.assignAdminRole(userRecord.id);
+      server.ownerUserId = userRecord.id;
+      rolesChanged = true;
+    } else if (!server.ownerUserId && !pendingClaimHash) {
+      // Servers hosted from the app never set a claim: their first member is the owner.
       await this.serverRepo.updateServer({ ownerUserId: userRecord.id });
       await this.roleService.assignAdminRole(userRecord.id);
       server.ownerUserId = userRecord.id;
@@ -570,6 +605,7 @@ export class AuthService {
       serverDetails,
       appearOffline: pending.appearOffline,
       brb: pending.brb,
+      voiceAttentionOff: pending.voiceAttentionOff,
       customStatus: pending.customStatus,
       newMember,
       rolesChanged,

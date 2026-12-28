@@ -5,6 +5,7 @@ import { type DatabaseCloseOptions, type DatabaseOpenOptions, IDatabaseDriver, S
 import { ServerResourceScope } from '../lifecycle/ServerResourceScope';
 import { FOREIGN_KEY_INTEGRITY_MIGRATION, logPrivateResourcesToReview } from './privateResourceReview';
 import { MESSAGE_SEARCH_MENTIONS_MIGRATION, rebuildMessageSearchMentions } from './messageSearchMentions';
+import { appliedMigrations, bundledMigrations, migrationsDirectory } from './schemaMigrations';
 
 export class DatabaseConnection {
   private db: IDatabaseDriver;
@@ -45,21 +46,13 @@ export class DatabaseConnection {
       );
     `);
 
-    let migrationsDir = path.join(__dirname, 'migrations');
-    if (!fs.existsSync(migrationsDir)) {
-      migrationsDir = path.join(__dirname, '../../../src/infrastructure/database/migrations');
-    }
-    if (!fs.existsSync(migrationsDir)) {
+    const migrationsDir = migrationsDirectory();
+    if (!migrationsDir) {
       return;
     }
 
-    const files = fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort();
-
-    const applied = new Set(
-      (this.db.prepare('SELECT version FROM schema_migrations').all() as { version: string }[]).map((r) => r.version)
-    );
-
-    const pending = files.filter((file) => !applied.has(file));
+    const applied = appliedMigrations(this.db);
+    const pending = bundledMigrations().filter((file) => !applied.has(file));
     if (pending.length === 0) return;
 
     // Disable foreign key enforcement while applying migrations. Some migrations

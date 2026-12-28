@@ -13,6 +13,7 @@ import type { ChannelService } from '../../application/services/ChannelService';
 import type { CommandRegistry } from '../../application/services/CommandRegistry';
 import type { DmRelayService } from '../../application/services/DmRelayService';
 import type { RoleService } from '../../application/services/RoleService';
+import type { ServerSoundPackService } from '../../application/services/ServerSoundPackService';
 import { auditRef } from '../../application/services/ServerAuditService';
 import type { SignalingService } from '../../application/services/SignalingService';
 import type { IServerRepository } from '../../domain/repositories';
@@ -29,6 +30,7 @@ import type { BotSignIn, ClientSession } from './ClientSession';
 import type { PresenceHandler } from './PresenceHandler';
 import type { RoleHandler } from './RoleHandler';
 import { route, type Route } from './routing/MessageRouter';
+import { receivesSoundPack } from './ServerSoundPackHandler';
 import { sameCustomStatus, userForRecipient } from './userProjection';
 import { voiceRosterUser } from './voice/VoiceSessionHandler';
 
@@ -65,6 +67,7 @@ export interface AuthHost {
   readonly botManagement: Pick<BotManagementHandler, 'sendCommands' | 'sendSettingsList' | 'broadcastCommands' | 'broadcastSettings'>;
   readonly auditLog: AuditRecorder;
   readonly dmRelay: Pick<DmRelayService<ClientSession>, 'register'>;
+  readonly serverSounds?: Pick<ServerSoundPackService, 'pack'>;
   /** Open, registered and the server not closing: checked again after every wait on the way to signing in. */
   isLive(session: ClientSession): boolean;
   isCurrentSession(session: BotInteractionSession): boolean;
@@ -253,6 +256,7 @@ export class AuthHandler {
     const sessionId = result.user.sessionId!;
     session.sessionId = sessionId;
     session.invisible = result.appearOffline === true;
+    session.voiceAttentionOff = result.voiceAttentionOff === true;
     // "Volto já" only exists between peers that negotiated it (user-brb).
     result.user.brb = !session.isBot && result.brb === true && session.protocol?.features.includes('user-brb') ? true : undefined;
     // A custom status is the other choice beside "Volto já", never both (custom-status).
@@ -328,6 +332,7 @@ export class AuthHandler {
         // Told at login because it depends on the host OS and on coturn being
         // installed (#429), which only change through an installation.
         turnAvailability,
+        ...(this.host.serverSounds && receivesSoundPack(session) ? { soundPack: this.host.serverSounds.pack() } : {}),
       },
       currentUser: result.user,
       voiceRestrictions: this.host.signaling.getVoiceRestrictions(result.user.id),

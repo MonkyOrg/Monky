@@ -13,6 +13,8 @@ import type { SfuDtlsParameters, SfuMediaAppData } from './validators.js';
 export enum ProtocolErrorCode {
   IDENTITY_BANNED = 'IDENTITY_BANNED',
   GUEST_OWNER_REQUIRED = 'GUEST_OWNER_REQUIRED',
+  /** The owner link (owner-claim) is wrong, already used, or the server already has an owner. */
+  OWNER_CLAIM_INVALID = 'OWNER_CLAIM_INVALID',
   AUTH_INVALID_PASSWORD = 'AUTH_INVALID_PASSWORD',
   NICKNAME_ALREADY_EXISTS = 'NICKNAME_ALREADY_EXISTS',
   NICKNAME_INVALID = 'NICKNAME_INVALID',
@@ -177,6 +179,7 @@ export enum MessageType {
   AUTH_CONNECT = 'AUTH_CONNECT',
   AUTH_CHALLENGE_RESPONSE = 'AUTH_CHALLENGE_RESPONSE',
   CHAT_SEND = 'CHAT_SEND',
+  CHAT_TYPING = 'CHAT_TYPING',
   CHAT_REACTION_ADD = 'CHAT_REACTION_ADD',
   CHAT_REACTION_REMOVE = 'CHAT_REACTION_REMOVE',
   CHAT_REACTION_ADDED = 'CHAT_REACTION_ADDED',
@@ -263,6 +266,26 @@ export enum MessageType {
   GAME_SHARE_ANSWERED = 'GAME_SHARE_ANSWERED',
   /** Server -> player: the ask is over (answered elsewhere, expired, already sharing), close the prompt (#763). */
   GAME_SHARE_CLOSED = 'GAME_SHARE_CLOSED',
+  /** Client -> server: call the attention of someone in the same voice channel (voice-attention). */
+  VOICE_ATTENTION_SEND = 'VOICE_ATTENTION_SEND',
+  /** Server -> caller: the call reached the person, or they turned the calls off (voice-attention). */
+  VOICE_ATTENTION_SENT = 'VOICE_ATTENTION_SENT',
+  /** Server -> called person: someone in the call wants their attention (voice-attention). */
+  VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
+  /** Client -> server: this device receives attention calls, or not (voice-attention). */
+  VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
+  /** Client -> server: mute someone's microphone, or deafen them, in a way they can undo themselves (voice-soft-mute). */
+  ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
+  /** Server -> moderator: the person was asked to mute or deafen, or already was (voice-soft-mute). */
+  ADMIN_SOFT_MUTE_RESULT = 'ADMIN_SOFT_MUTE_RESULT',
+  /** Server -> person: a moderator muted or deafened this device; turning it back on is up to them (voice-soft-mute). */
+  VOICE_SOFT_MUTED = 'VOICE_SOFT_MUTED',
+  /** Client -> server: put a sound in the server's pack, replacing the app's default for everyone (server-sound-pack). */
+  SERVER_SOUND_SET = 'SERVER_SOUND_SET',
+  /** Client -> server: take a sound out of the server's pack, so the app's default plays again (server-sound-pack). */
+  SERVER_SOUND_REMOVE = 'SERVER_SOUND_REMOVE',
+  /** Server -> members: the server's whole sound pack, after any change to it (server-sound-pack). */
+  SERVER_SOUND_PACK_UPDATED = 'SERVER_SOUND_PACK_UPDATED',
   SERVER_GET_INVITE_INFO = 'SERVER_GET_INVITE_INFO',
 
   // SFU Client <-> Server Messages (#515)
@@ -363,6 +386,12 @@ export enum MessageType {
   /** Client -> server (`server-audit`): one page of the server audit log. */
   SERVER_AUDIT_GET = 'SERVER_AUDIT_GET',
   SERVER_AUDIT_PAGE = 'SERVER_AUDIT_PAGE',
+  /** Client -> server (`server-files`): one page of the chat files the server keeps. */
+  SERVER_FILES_LIST = 'SERVER_FILES_LIST',
+  SERVER_FILES_PAGE = 'SERVER_FILES_PAGE',
+  /** Client -> server (`server-files`): a manager removes files; their messages keep a placeholder. */
+  SERVER_FILES_DELETE = 'SERVER_FILES_DELETE',
+  SERVER_FILES_DELETED = 'SERVER_FILES_DELETED',
   /**
    * Server -> client, while coturn is being installed (#438). Purely
    * informational: a client that does not know it simply ignores it.
@@ -448,6 +477,8 @@ export interface AuthConnectPayload {
    * the unknown field, so it is safe to send before negotiation.
    */
   brb?: boolean;
+  /** This device turned "Chamar a atenção" off (voice-attention); dropped the same way by servers without it. */
+  voiceAttentionOff?: boolean;
   /** The user's custom status (custom-status); dropped the same way by servers without it. */
   customStatus?: CustomStatus;
   /**
@@ -456,6 +487,13 @@ export interface AuthConnectPayload {
    * directly, skipping the nonce/signature handshake.
    */
   botToken?: string;
+  /**
+   * The secret of an owner link (owner-claim): 32 lowercase hex digits. While the
+   * server has no owner and keeps this secret's hash, it makes this identity the
+   * owner, once; otherwise the sign-in is refused with OWNER_CLAIM_INVALID.
+   * Servers that predate it drop the field and admit an ordinary member.
+   */
+  ownerClaim?: string;
 }
 
 export interface AuthChallengePayload {
@@ -1056,6 +1094,58 @@ export interface GameShareAnsweredPayload {
 /** Server -> player: dismiss the prompt for this ask (#763). */
 export interface GameShareClosedPayload {
   shareRequestId: string;
+}
+
+/** Client -> server: "Chamar a atenção" of someone in the same voice channel (voice-attention). */
+export interface VoiceAttentionSendPayload {
+  targetUserId: string;
+}
+
+/**
+ * Server -> caller (voice-attention). `disabled` when every device of the
+ * person in the call turned the calls off; nothing was played then.
+ */
+export interface VoiceAttentionSentPayload {
+  outcome: 'delivered' | 'disabled';
+}
+
+/** Server -> called person: who wants their attention, and in which call (voice-attention). */
+export interface VoiceAttentionReceivedPayload {
+  fromUserId: string;
+  nickname: string;
+  channelId: string;
+}
+
+/** Client -> server: whether this device receives attention calls (voice-attention). */
+export interface VoiceAttentionPreferencePayload {
+  enabled: boolean;
+}
+
+/** What a moderator turns off on someone's app (voice-soft-mute): the microphone, or all the call's audio. */
+export type SoftMuteAction = 'mute' | 'deafen';
+
+/**
+ * Client -> server (voice-soft-mute): turn off the microphone of someone in a
+ * call (Mute Members), or deafen them (Deafen Members), as if they had done it
+ * themselves. Unlike ADMIN_MUTE_USER and ADMIN_DEAFEN_USER nothing is held by
+ * the server: they may turn it back on whenever they want.
+ */
+export interface AdminSoftMuteUserPayload {
+  targetUserId: string;
+  action: SoftMuteAction;
+}
+
+/** Server -> moderator (voice-soft-mute). `already` when every device of the person in a call already was. */
+export interface AdminSoftMuteResultPayload {
+  outcome: 'applied' | 'already';
+}
+
+/** Server -> person: who turned what off, and in which call (voice-soft-mute). */
+export interface VoiceSoftMutedPayload {
+  fromUserId: string;
+  nickname: string;
+  channelId: string;
+  action: SoftMuteAction;
 }
 
 export interface ChannelCreatedPayload {

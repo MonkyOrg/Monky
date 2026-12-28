@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generates apps/client/src/renderer/emoji/emojiCatalog.ts from the official
+ * Generates packages/client-core/src/chat/emojiCatalog.ts from the official
  * Unicode data files (#356).
  *
  * We ship the catalog as source instead of pulling an emoji npm package so the
@@ -141,7 +141,7 @@ ${body}
 ];
 `;
 
-const target = path.join(__dirname, '..', 'apps', 'client', 'src', 'renderer', 'emoji', 'emojiCatalog.ts');
+const target = path.join(__dirname, '..', 'packages', 'client-core', 'src', 'chat', 'emojiCatalog.ts');
 fs.mkdirSync(path.dirname(target), { recursive: true });
 fs.writeFileSync(target, out, 'utf8');
 console.log(`wrote ${total} emojis (${skipped} skin-tone variants skipped) to ${target}`);

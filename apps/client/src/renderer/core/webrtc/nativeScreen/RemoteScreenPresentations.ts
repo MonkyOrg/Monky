@@ -7,9 +7,10 @@ import { t } from '../../../i18n';
 import { settingsStore, type ScreenShareReceiver } from '../../../stores/settingsStore';
 import { voiceStore } from '../../../stores/voiceStore';
 import { resolveAudioOutput } from '../../../utils/audioPreferences';
+import { onPresentedFrame } from '../../../utils/inlineVideo';
 import { showInfoToast } from '../../../views/CopyToast';
-import { BrowserScreenSubscription } from '../BrowserScreenSubscription';
-import { browserScreenFailureReason } from '../browserScreenCodecs';
+import { BrowserScreenSubscription, browserScreenFailureReason } from '@monky/client-core';
+import { browserDecodesScreen } from '../browserScreenDecoding';
 import type { RemoteMediaRouter } from '../RemoteMediaRouter';
 import {
   announceScreenChange, cancelled, keyOf, messageOf, reportScreenError,
@@ -46,6 +47,7 @@ export interface Presentation extends RewatchEntry {
   retirement?: Promise<void>;
   stoppingTask?: Promise<void>;
   browser?: BrowserScreenSubscription;
+  frameWatch?: AbortController;
   audioTrack?: MediaStreamTrack;
   captureMode?: NativeScreenCaptureMode;
 }
@@ -263,17 +265,20 @@ export class RemoteScreenPresentations {
 
   private createBrowserSubscription(call: Call, entry: Presentation): BrowserScreenSubscription {
     const key = keyOf(entry.publisherSessionId, entry.source.shareId);
-    entry.video.onplaying = () => {
-      if (entry.stopping) return;
+    entry.frameWatch?.abort();
+    entry.frameWatch = new AbortController();
+    onPresentedFrame(entry.video, () => {
+      if (entry.stopping || entry.state.state === 'playing') return;
       entry.browser?.playing();
       entry.state = { state: 'playing' };
       this.rewatch(call).outcome(key, entry);
       announceScreenChange();
-    };
+    }, entry.frameWatch.signal);
     return new BrowserScreenSubscription({
       call: call.config, publisherSessionId: entry.publisherSessionId, source: entry.source, quality: entry.quality,
       muted: this.audioPreferences(call, entry).muted,
       send: signal => this.calls.sendSignal(call, signal),
+      decodes: browserDecodesScreen,
       rpc: async <T>(method: NativeScreenRpcMethod, payload: Record<string, unknown>): Promise<T> => {
         if (!this.calls.networkCurrent(call)) throw new Error('The original screen SFU connection is unavailable.');
         const response = await call.context.client.relayRequest<T>(method, payload);
@@ -314,11 +319,16 @@ export class RemoteScreenPresentations {
     });
   }
 
+  /** The volume chosen for this publisher's screen, in percent, before the master output level. */
+  private screenVolume(call: Call, entry: Presentation): number {
+    return settingsStore.getScreenAudioVolume(entry.publisherSessionId,
+      call.context.participants.get(entry.publisherSessionId)?.user.clientId);
+  }
+
   private audioPreferences(call: Call, entry: Presentation) {
     return {
       sinkId: entry.sinkId, muted: voiceStore.getEffectiveDeafened() || voiceStore.isScreenAudioMuted(entry.publisherSessionId),
-      volume: Math.min(2, settingsStore.getScreenAudioVolume(entry.publisherSessionId,
-        call.context.participants.get(entry.publisherSessionId)?.user.clientId) / 100 * settingsStore.outputVolume / 100),
+      volume: Math.min(2, this.screenVolume(call, entry) / 100 * settingsStore.outputVolume / 100),
     };
   }
 
@@ -381,7 +391,8 @@ export class RemoteScreenPresentations {
       if (entry.browser) {
         if (entry.audioTrack) {
           this.mediaRouter.setScreenAudioMuted(entry.publisherSessionId, muted);
-          this.mediaRouter.setScreenAudioVolume(entry.publisherSessionId, volume * 100);
+          // The router applies the master output level itself; `volume` already includes it.
+          this.mediaRouter.setScreenAudioVolume(entry.publisherSessionId, this.screenVolume(call, entry));
         }
         await entry.browser.setMuted(muted);
       } else {
@@ -466,7 +477,7 @@ export class RemoteScreenPresentations {
       if (entry.browser) {
         if (entry.audioTrack) await this.mediaRouter.cleanupScreenAudio(entry.publisherSessionId, entry.audioTrack);
         await this.retireBrowser(call, entry.browser);
-        entry.video.onplaying = null;
+        entry.frameWatch?.abort();
         entry.video.pause();
         entry.video.srcObject = null;
       } else if (entry.attachment) await call.api.stopNativeScreenPresentation(entry.presentationId);

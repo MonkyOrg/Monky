@@ -1,12 +1,15 @@
-import { QUALITY_PRESETS, QualityProfile, QualityPresetType, type NativeScreenSource, type NativeScreenCaptureKind } from '@monky/shared';
+import {
+  QUALITY_PRESETS, DEFAULT_QUALITY_PRESET, QualityProfile, QualityPresetType, type NativeScreenSource, type NativeScreenCaptureKind,
+} from '@monky/shared';
 import { appEvents } from './EventBus';
 import { settingsStore } from '../stores/settingsStore';
 import { clientLog } from './ClientLogService';
+import { isMissingDeviceError, movedDeviceId, refreshSavedMediaDevices } from './mediaDeviceRecovery';
 import { cameraEffectsStore } from '../stores/cameraEffectsStore';
 import { CameraEffectProcessor } from './cameraEffects/CameraEffectProcessor';
 import {
-  CameraEffectError, cameraCaptureError, cameraOperationCancelled, isCameraOperationCancelled,
-  needsBackgroundImage, type CameraEffectSettings,
+  CameraEffectError, cameraCaptureError, cameraOperationCancelled, isCameraFramingPatch, isCameraOperationCancelled,
+  needsBackgroundImage, needsCameraProcessing, type CameraEffectSettings,
 } from '../utils/cameraEffects';
 import { prepareCameraBackground } from '../utils/cameraBackgroundImage';
 
@@ -16,7 +19,12 @@ export interface CameraState {
   readonly stream: MediaStream | null;
   readonly publishing: boolean;
   readonly error: CameraEffectError | null;
+  /** A phone or tablet whose cameras face both ways: the front and rear camera can be swapped. */
+  readonly canSwitchFacing: boolean;
 }
+
+/** Which way a camera looks: at the person (front) or away from them (rear). */
+export type CameraFacing = 'user' | 'environment';
 
 export interface CameraPreviewLease {
   readonly stream: MediaStream;
@@ -38,6 +46,11 @@ export class VideoService {
   private announcedCameraStream: MediaStream | null = null;
   private cameraRequested = false;
   private cameraDeviceId: string | undefined;
+  /** The way the camera should face when no specific camera was chosen. */
+  private cameraFacing: CameraFacing | undefined;
+  private cameraFacingSwitchable = false;
+  /** The saved camera the person was last told is missing. */
+  private announcedCameraFallback: string | undefined;
   private cameraStatus: CameraState['status'] = 'idle';
   private cameraError: CameraEffectError | null = null;
   private cameraOffRequiresConsent = false;
@@ -106,7 +119,7 @@ export class VideoService {
 
   public getProfile(): QualityProfile {
     if (this.currentPreset === 'CUSTOM') return settingsStore.customProfile;
-    return QUALITY_PRESETS[this.currentPreset] || QUALITY_PRESETS.NORMAL;
+    return QUALITY_PRESETS[this.currentPreset] || QUALITY_PRESETS[DEFAULT_QUALITY_PRESET];
   }
 
   public async startCamera(deviceId?: string): Promise<MediaStream> {
@@ -173,7 +186,23 @@ export class VideoService {
     await this.scheduleCameraChange(undefined, true);
   }
 
+  /**
+   * Swaps the front and rear camera. The current camera stops before the other opens, since a phone
+   * runs one at a time; the new one replaces the old wherever it is shown or sent.
+   */
+  public async switchCameraFacing(): Promise<void> {
+    if (!this.cameraFacingSwitchable || this.cameraStatus !== 'ready') return;
+    const current = this.cameraRawStream?.getVideoTracks()[0]?.getSettings().facingMode;
+    this.cameraFacing = current === 'environment' ? 'user' : 'environment';
+    this.cameraDeviceId = undefined;
+    await this.scheduleCameraChange(undefined, true);
+  }
+
   public async setCameraEffects(patch: Partial<CameraEffectSettings>): Promise<void> {
+    if (isCameraFramingPatch(patch)) {
+      await this.setCameraFraming(patch);
+      return;
+    }
     const choice = patch.mode ? ++this.cameraEffectChoiceEpoch : this.cameraEffectChoiceEpoch;
     if (patch.mode && patch.mode !== 'off') this.cameraOffRequiresConsent = true;
     await this.scheduleCameraChange(async () => {
@@ -200,6 +229,7 @@ export class VideoService {
       stream: this.cameraStatus === 'ready' ? this.cameraStream : null,
       publishing: this.announcedCameraStream !== null,
       error: this.cameraError,
+      canSwitchFacing: this.cameraFacingSwitchable,
     };
   }
 
@@ -215,6 +245,19 @@ export class VideoService {
     if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
       window.removeEventListener('pagehide', this.stopCameraOnPageHide);
     }
+  }
+
+  /**
+   * Framing only places the chosen picture, so it reaches the running effect directly:
+   * reconfiguring would blank the output and restart the preview on every adjustment.
+   */
+  private setCameraFraming(patch: Partial<CameraEffectSettings>): Promise<void> {
+    const operation = this.cameraJobs.then(async () => {
+      const { settings } = await cameraEffectsStore.update(patch);
+      this.cameraProcessor?.setFraming(settings);
+    });
+    this.cameraJobs = operation.then(() => undefined, () => undefined);
+    return operation;
   }
 
   private hasCameraDemand(): boolean {
@@ -295,7 +338,7 @@ export class VideoService {
     }
     const raw = this.cameraRawStream;
     let output: MediaStream;
-    if (snapshot.settings.mode === 'off') {
+    if (!needsCameraProcessing(snapshot.settings)) {
       this.cameraProcessor?.stop();
       this.cameraProcessor = null;
       this.cameraStream?.getTracks().forEach((track) => track.stop());
@@ -330,28 +373,26 @@ export class VideoService {
     });
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          deviceId: target ? { exact: target } : undefined,
-          width: { exact: profile.cameraWidth },
-          height: { exact: profile.cameraHeight },
-          frameRate: { exact: profile.cameraFps },
-        },
-      });
+      stream = await this.openCamera(target, profile, epoch);
+      if (this.announcedCameraFallback === target) this.announcedCameraFallback = undefined;
     } catch (error) {
       this.assertCameraEpoch(epoch);
-      if (!(error instanceof DOMException) || error.name !== 'OverconstrainedError') throw error;
-      clientLog.info('VIDEO', 'Exact camera constraints not met, falling back to ideal on the same device');
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: {
-          deviceId: target ? { exact: target } : undefined,
-          width: { ideal: profile.cameraWidth },
-          height: { ideal: profile.cameraHeight },
-          frameRate: { ideal: profile.cameraFps, max: profile.cameraFps },
-        },
-      });
+      // A saved camera listed under a new ID is followed there; one that is gone gives way to the default.
+      if (!target || target !== settingsStore.selectedCameraId || !isMissingDeviceError(error)) throw error;
+      await refreshSavedMediaDevices();
+      this.assertCameraEpoch(epoch);
+      const moved = movedDeviceId(target);
+      if (moved) {
+        this.cameraDeviceId = moved;
+        stream = await this.openCamera(moved, profile, epoch);
+      } else {
+        clientLog.warn('VIDEO', 'Saved camera not found, using the system default camera');
+        stream = await this.openCamera(undefined, profile, epoch);
+        if (epoch === this.cameraCaptureEpoch && this.announcedCameraFallback !== target) {
+          this.announcedCameraFallback = target;
+          appEvents.emit('camera.device_fallback');
+        }
+      }
     }
     if (epoch !== this.cameraCaptureEpoch || !this.hasCameraDemand()) {
       stream.getTracks().forEach((track) => track.stop());
@@ -361,7 +402,52 @@ export class VideoService {
       stream.getTracks().forEach((track) => track.stop());
       throw new CameraEffectError('device');
     }
+    this.cameraFacingSwitchable = await this.facesBothWays(stream.getVideoTracks()[0]);
     return stream;
+  }
+
+  /** Opens a camera at the profile's exact size and rate, or the closest it offers. */
+  private async openCamera(target: string | undefined, profile: QualityProfile, epoch: number): Promise<MediaStream> {
+    const facingMode = !target && this.cameraFacing ? { ideal: this.cameraFacing } : undefined;
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          deviceId: target ? { exact: target } : undefined,
+          facingMode,
+          width: { exact: profile.cameraWidth },
+          height: { exact: profile.cameraHeight },
+          frameRate: { exact: profile.cameraFps },
+        },
+      });
+    } catch (error) {
+      this.assertCameraEpoch(epoch);
+      if (!(error instanceof DOMException) || error.name !== 'OverconstrainedError') throw error;
+      clientLog.info('VIDEO', 'Exact camera constraints not met, falling back to ideal on the same device');
+      return navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          deviceId: target ? { exact: target } : undefined,
+          facingMode,
+          width: { ideal: profile.cameraWidth },
+          height: { ideal: profile.cameraHeight },
+          frameRate: { ideal: profile.cameraFps, max: profile.cameraFps },
+        },
+      });
+    }
+  }
+
+  /** Only cameras that say which way they face (phones, tablets) can be swapped, and only with another one. */
+  private async facesBothWays(track: MediaStreamTrack): Promise<boolean> {
+    const facing = track.getSettings().facingMode;
+    if (facing !== 'user' && facing !== 'environment') return false;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      return devices.filter(device => device.kind === 'videoinput').length > 1;
+    } catch (error) {
+      clientLog.warn('VIDEO', 'Could not list the cameras', { error: String(error) });
+      return false;
+    }
   }
 
   private assertCameraEpoch(epoch: number): void {

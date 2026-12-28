@@ -2,7 +2,7 @@ import { selectNoiseSuppression } from '../../core/AudioDeviceService';
 import { appEvents } from '../../core/EventBus';
 import { settingsStore } from '../../stores/settingsStore';
 import { t, type TranslationKey } from '../../i18n';
-import { NOISE_SUPPRESSION_MODES, isNoiseSuppressionMode, type NoiseSuppressionMode } from '../../utils/audioPreferences';
+import { NOISE_SUPPRESSION_MODES, isNoiseSuppressionMode, type NoiseSuppressionMode } from '@monky/client-core';
 import { escapeHtml } from '../../utils/html';
 import { createTypeahead, focusItem, nextIndex } from '../../utils/rovingFocus';
 import { reportError } from '../../utils/feedback';
@@ -45,7 +45,8 @@ export class NoiseSuppressionControl {
     return `
       <div id="${this.id('noise-suppression-control')}" class="form-group noise-suppression-control" data-settings-section="noise-suppression" data-settings-label="${title}">
         ${this.presentation === 'select' ? `
-          <label for="${this.id('select-noise-suppression')}">${t('audioNoise.title')}</label>
+          <label for="${this.id('select-noise-suppression')}" style="display: flex; align-items: center; gap: 6px;">
+            <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">noise_aware</span>${t('audioNoise.title')}</label>
           <select id="${this.id('select-noise-suppression')}" aria-describedby="${descriptionIds}">
             ${NOISE_SUPPRESSION_MODES.map((mode) => `<option value="${mode}" ${settingsStore.noiseSuppressionMode === mode ? 'selected' : ''}>${t(labels[mode])}</option>`).join('')}
           </select>

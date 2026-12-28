@@ -1,0 +1,63 @@
+.identity-sessions-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.identity-sessions-list {
+  display: grid;
+  gap: 8px;
+}
+
+/* The confirmation unfolds under the device, across the whole card. */
+.identity-session-card {
+  flex-wrap: wrap;
+}
+
+.identity-session-card > .settings-card-info {
+  flex: 1 1 180px;
+}
+
+.identity-session-current {
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--accent-primary);
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.identity-session-connection {
+  display: grid;
+  gap: 2px;
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.identity-session-connection > :last-child {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.identity-session-confirmation {
+  flex-basis: 100%;
+  border-top: 1px solid var(--border-color);
+  padding-top: 10px;
+}
+
+.identity-session-confirmation p {
+  margin: 0 0 10px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.identity-session-confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}

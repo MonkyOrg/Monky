@@ -9,7 +9,7 @@ export class KeybindsTab {
     return `
       <div data-settings-section="keybinds" data-settings-label="${escapeHtml(t('keybinds.title'))}" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
         <span style="font-size: 13px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">keyboard</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard</span>
           ${t('keybinds.title')}
         </span>
       </div>
@@ -33,8 +33,8 @@ export class KeybindsTab {
       return `
         <div class="keybind-action-row" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 8px; gap: 12px;">
           <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;">
-            <div style="width: 32px; height: 32px; border-radius: var(--radius-sm); background: rgba(88, 101, 242, 0.12); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);">${action.icon}</span>
+            <div style="width: 32px; height: 32px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent-primary) 12%, transparent); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">${action.icon}</span>
             </div>
             <div style="flex: 1; min-width: 0;">
               <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">
@@ -47,7 +47,7 @@ export class KeybindsTab {
           </div>
 
           <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-            <span class="keybind-badge ${hasShortcut ? 'has-key' : ''}" style="font-family: var(--font-mono); font-size: 12px; font-weight: 600; padding: 4px 10px; background: rgba(255,255,255,0.06); border-radius: 6px; border: 1px solid var(--border-color); color: ${hasShortcut ? 'var(--accent-primary)' : 'var(--text-muted)'}; min-width: 70px; text-align: center;">
+            <span class="keybind-badge ${hasShortcut ? 'has-key' : ''}" style="font-family: var(--font-mono); font-size: 12px; font-weight: 600; padding: 4px 10px; background: rgba(255,255,255,0.06); border-radius: var(--radius-md); border: 1px solid var(--border-color); color: ${hasShortcut ? 'var(--accent-primary)' : 'var(--text-muted)'}; min-width: 70px; text-align: center;">
               ${escapeHtml(displayKey)}
             </span>
             <button type="button" class="btn-bind-action btn btn-secondary" data-action-id="${action.id}" style="font-size: 11px; padding: 4px 10px; height: 28px;" title="${hasShortcut ? t('keybinds.editShortcut') : t('keybinds.recordShortcut')}">
@@ -55,7 +55,7 @@ export class KeybindsTab {
             </button>
             ${hasShortcut ? `
               <button type="button" class="btn-clear-action-keybind btn btn-icon" data-action-id="${action.id}" style="width: 28px; height: 28px;" title="${t('keybinds.clearShortcut')}">
-                <span class="material-symbols-outlined md-16" style="color: var(--danger);">close</span>
+                <span class="material-symbols-outlined md-16" style="color: var(--danger);" aria-hidden="true">close</span>
               </button>
             ` : ''}
           </div>

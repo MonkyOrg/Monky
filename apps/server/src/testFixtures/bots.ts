@@ -21,6 +21,7 @@ import { ChatService } from '../application/services/ChatService';
 import { CommunityService } from '../application/services/CommunityService';
 import { ForumService } from '../application/services/ForumService';
 import { MessageSearchService } from '../application/services/MessageSearchService';
+import { ServerFilesService } from '../application/services/ServerFilesService';
 import { NativePollService } from '../application/services/NativePollService';
 import { SqliteCommunityRepository } from '../infrastructure/database/SqliteCommunityRepository';
 import { SqliteForumRepository } from '../infrastructure/database/SqliteForumRepository';
@@ -50,6 +51,7 @@ import { AttachmentStorageService } from '../infrastructure/security/AttachmentS
 import { AvatarStorageService } from '../infrastructure/security/AvatarStorageService';
 import { RateLimiter } from '../infrastructure/security/RateLimiter';
 import { ServerIdentity } from '../infrastructure/security/ServerIdentity';
+import { ServerSoundPackService } from '../application/services/ServerSoundPackService';
 import { SfuManager } from '../infrastructure/sfu/SfuManager';
 import { CoturnManager } from '../infrastructure/turn/CoturnManager';
 import { WebSocketServer } from '../infrastructure/websocket/WebSocketServer';
@@ -257,6 +259,8 @@ export async function createFixture(options: {
     new SqliteMessageSearchRepository(db), messageRepo, channelService, permissions, chatService,
     () => wsServer.getChannelAccessVersion(),
   );
+  const serverSounds = new ServerSoundPackService(dataDir);
+  await serverSounds.initialize();
   const wsServer: WebSocketServer = new WebSocketServer({
     httpServer,
     authService,
@@ -280,6 +284,8 @@ export async function createFixture(options: {
     forumService,
     pollService,
     botStorageService: botStorage,
+    serverSounds,
+    serverFiles: new ServerFilesService(attachmentService, attachmentRepo, channelService),
     trustedProxies: options.trustedProxies,
   });
   online = () => wsServer.getOnlineUsersMap();
@@ -306,10 +312,11 @@ export async function createFixture(options: {
     protocolOffer?: ProtocolOffer,
     brb?: boolean,
     customStatus?: CustomStatus,
+    voiceAttentionOff?: boolean,
   ) => {
     const peer = await connect();
     const challenge = await peer.request(MessageType.AUTH_CONNECT, {
-      protocolVersion, protocolOffer, nickname, publicKey: keys.publicKey, deviceId, appearOffline, brb, customStatus,
+      protocolVersion, protocolOffer, nickname, publicKey: keys.publicKey, deviceId, appearOffline, brb, customStatus, voiceAttentionOff,
     });
     assert.equal(challenge.type, MessageType.AUTH_CHALLENGE);
     const signature = sign(null, challengeBytes(challenge.payload), keys.privateKey).toString('hex');
@@ -348,6 +355,6 @@ export async function createFixture(options: {
     connect, human, bot, dispose, peers, wsServer, botService, botRepo, roleRepo, avatars,
     channelService, userService, registry, dataDir, messageRepo, channelRepo, userRepo, serverRepo, chatService, attachmentRepo,
     database, permissions, botPermissions, botStorage, signalingService, coturnManager, authService, roleService, rateLimiter,
-    communityService, forumService, searchService, attachmentService,
+    communityService, forumService, searchService, attachmentService, serverSounds,
   };
 }

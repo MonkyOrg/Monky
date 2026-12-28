@@ -5,8 +5,7 @@ import {
 } from '@monky/shared';
 import { t, type TranslationKey } from '../i18n';
 import { formatMediaTime } from '../utils/videoPlayer';
-import { setAudioOutputSink } from './AudioOutputSink';
-import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutputRouting';
+import { effectiveAudioOutput, registerAudioOutputConsumer, routeToOutput } from './audioOutputRouting';
 import { LocalExecutionError } from './localExecutionSupport';
 
 const DEFAULT_PREVIEW_VOLUME = 60;
@@ -353,7 +352,7 @@ export class AudioPreviewService {
     active.sinkTarget = effectiveAudioOutput('media');
     const route = async () => {
       if (!this.isCurrent(active)) return;
-      await setAudioOutputSink(audio, effectiveAudioOutput('media'));
+      await routeToOutput(audio, effectiveAudioOutput('media'));
     };
     // Older sink changes must finish before a newer one can select the output.
     const routing = active.sinkQueue.then(route, route);

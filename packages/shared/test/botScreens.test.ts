@@ -11,9 +11,18 @@ import {
   MIN_CLIENT_PROTOCOL, MIN_BOT_PROTOCOL, PROTOCOL_FEATURES, createProtocolOffer, negotiateProtocol, legacyProtocolFallback,
 } from '../src/protocolCompatibility.js';
 
+test('channel typing negotiates only with apps that explicitly offer it, never bots', () => {
+  assert.ok(createProtocolOffer('client').features.includes('channel-typing'));
+  assert.ok(!createProtocolOffer('bot').features.includes('channel-typing'));
+  const offer = { minimumVersion: MIN_CLIENT_PROTOCOL, features: ['channel-typing'] };
+  assert.deepEqual(negotiateProtocol(PROTOCOL_VERSION, offer, 'client')?.features, ['channel-typing']);
+  assert.deepEqual(negotiateProtocol(PROTOCOL_VERSION - 1, undefined, 'client')?.features, []);
+  assert.deepEqual(negotiateProtocol(PROTOCOL_VERSION, offer, 'bot')?.features, []);
+});
+
 test('authentication shape allows negotiation while the compatibility floor rejects obsolete peers', () => {
   const input = { nickname: 'Member', publicKey: 'ab'.repeat(32), protocolVersion: PROTOCOL_VERSION };
-  assert.equal(PROTOCOL_VERSION, 41);
+  assert.equal(PROTOCOL_VERSION, 42);
   assert.equal(MIN_CLIENT_PROTOCOL, 35);
   assert.equal(MIN_BOT_PROTOCOL, 24);
   assert.equal(authConnectSchema.safeParse(input).success, true);

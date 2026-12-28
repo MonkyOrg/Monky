@@ -118,6 +118,18 @@ export function printAutoTlsProblem(dataDir: string): void {
   console.log(color(`${t('tls.enabled')}: ${describeAutoTlsError(status.lastError.code)} ${t('tls.stillPlain')}`, ANSI.yellow));
 }
 
+/** The address automatic TLS covers right now, which links should name to open over wss://; null while it is off. */
+export function autoTlsAddress(dataDir: string): string | null {
+  const service = cliService(dataDir);
+  try {
+    service.restore();
+    const status = service.status();
+    return status.enabled && status.ip ? status.ip : null;
+  } finally {
+    service.dispose();
+  }
+}
+
 /** `monky tls [status|enable|disable]`: automatic TLS for servers reached by public IP (#860). */
 export async function tlsCommand(globalArgs: GlobalArgs, action = 'status'): Promise<void> {
   const target = await resolveTargetServer(globalArgs, t('action.manage'));

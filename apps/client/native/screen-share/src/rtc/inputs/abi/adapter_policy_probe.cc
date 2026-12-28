@@ -92,6 +92,19 @@ void VerifySetupAndTimestampPolicies() {
         setup.initial_bitrate == 60000000 && setup.core.profile ==
             screen_video::H264Profile::ConstrainedBaseline,
         "1080p120 policy does not map to the qualified H264 configuration");
+  // A resumed source restarts the encoder at RTC's decayed congestion estimate.
+  auto resumed = codec;
+  resumed.maxFramerate = 60;
+  resumed.startBitrate = 36;
+  resumed.minBitrate = 30;
+  resumed.maxBitrate = 8000;
+  Check(codec_policy::MakeEncoderSetup(resumed, settings,
+            {screen_video::H264Profile::ConstrainedBaseline, 51}, 8).initial_bitrate == 64000,
+        "A start below the encoder floor was not raised to it");
+  auto starved = resumed;
+  starved.maxBitrate = 50;
+  Reject([&] { codec_policy::MakeEncoderSetup(starved, settings,
+             {screen_video::H264Profile::ConstrainedBaseline, 51}, 8); }, "ERR_RTC_ENCODER_BITRATE");
   policy::RtpTimeline timeline;
   Check(timeline.Push(0xfffffff0u) == 0 && timeline.Push(0x20u) == 533,
         "RTP wraparound lost the original 90kHz timeline");
@@ -229,9 +242,17 @@ void VerifyAdaptiveDecoderSessions() {
     incomplete.insert(incomplete.end(), {0, 0, 0, 1, 0x65, 0xbc});
     plan(full_info.sps, policy::InspectAccessUnit(incomplete), incomplete);
   }).has_value(), "Replacement accepted IDR with an unresolved PPS");
-  auto limited = small_info;
-  limited.sps->fullRange = true;
-  Reject([&] { plan(full_info.sps, limited, smaller); }, "ERR_RTC_NEGOTIATED_SPS");
+  // An iPhone's Safari sends full-range BT.601: same geometry, new colour, so a session the MFT is told about.
+  auto iphone = small_info;
+  iphone.sps->fullRange = true;
+  iphone.sps->colorPrimaries = iphone.sps->transferCharacteristics = iphone.sps->matrixCoefficients = 6;
+  const auto recoloured = plan(small_info.sps, iphone, smaller);
+  Check(recoloured && recoloured->color == screen_video::VideoColor{6, 6, 6, true},
+        "A full-range BT.601 SPS did not replace the MF session with its own colour");
+  Check(!plan(iphone.sps, iphone, smaller), "An unchanged full-range SPS replaced the MF session");
+  auto hdr = small_info;
+  hdr.sps->transferCharacteristics = 16;
+  Reject([&] { plan(full_info.sps, hdr, smaller); }, "ERR_RTC_NEGOTIATED_SPS");
   auto main_sps = small_sps;
   main_sps[1] = 77;
   main_sps[2] = 0;

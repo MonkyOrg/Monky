@@ -8,7 +8,7 @@ import {
 import { NetworkClient, ProtocolRequestError, type ConnectionStatus, type NetworkDisconnectedPayload, type ServerShutdownNotice } from '../src/renderer/core/NetworkClient';
 import { appEvents } from '../src/renderer/core/EventBus';
 import { setForegroundContext, setSessionEventRouter } from '../src/renderer/core/sessionRouting';
-import { translateProtocolError } from '../src/renderer/i18n/protocolErrors';
+import { translateProtocolError } from '@monky/client-core';
 import { t } from '../src/renderer/i18n';
 import { connectionStore } from '../src/renderer/stores/connectionStore';
 import { setServerTransport } from '../src/renderer/utils/serverAddress';
@@ -345,6 +345,29 @@ test('importing a permanent identity clears the temporary flag used for subseque
   const payload = authPayload(f.lastSocket().sent.find(message => message.type === MessageType.AUTH_CONNECT));
   assert.equal(payload.publicKey, 'permanent-public-key');
   assert.equal(payload.guest, undefined, 'A permanent key must not rejoin as a guest');
+});
+
+test('an owner link sends its claim only with the sign-in it is accepted for, and a refused one is explained', async context => {
+  const f = fixture(context);
+  const claim = 'ab'.repeat(16);
+  const forget = connectionStore.expectOwnerClaim({ host: 'fixture.test', port: 46332 }, claim);
+  const refused = assert.rejects(f.connect(), (error: unknown) => error instanceof ProtocolRequestError
+    && error.code === ProtocolErrorCode.OWNER_CLAIM_INVALID && error.message === t('identity.ownerClaimInvalid'));
+  f.lastSocket().open();
+  assert.equal(authPayload(f.lastSocket().sent.find(message => message.type === MessageType.AUTH_CONNECT)).ownerClaim, claim);
+  f.lastSocket().auth(MessageType.AUTH_FAILED, { code: ProtocolErrorCode.OWNER_CLAIM_INVALID, message: 'servidor' });
+  await refused;
+
+  const pending = f.connect();
+  f.lastSocket().open();
+  f.lastSocket().auth();
+  await pending;
+  forget();
+  f.lastSocket().drop();
+  context.mock.timers.tick(1000);
+  f.lastSocket().open();
+  assert.equal(authPayload(f.lastSocket().sent.find(message => message.type === MessageType.AUTH_CONNECT)).ownerClaim, undefined,
+    'Once the link was accepted, reconnections never carry the claim again');
 });
 
 test('a constructor failure during recovery does not strand the retained session', async context => {
@@ -845,15 +868,14 @@ test('only an invitation naming the new key replaces a pinned one, and the serve
   assert.deepEqual(connectionStore.serverKeyExpectation(address), { pinned: OTHER_KEY, invited: undefined });
 });
 
-test('the web version refuses a plain server on another machine without opening a socket (#858)', async context => {
+test('the web version dials a server saved without its transport over TLS, as a profile from the desktop has it', async context => {
   const f = fixture(context);
   Object.assign(f.browser.api, { capabilities: { plainRemoteServers: false } });
   const attempt = f.client.connect('192.168.0.10', 3000, identity, 'Fixture');
-  const opened = f.sockets.length;
-  f.sockets.at(-1)?.drop();
+  assert.equal(f.lastSocket().url, 'wss://192.168.0.10:3000');
+  f.lastSocket().drop();
   await assert.rejects(attempt, error => error instanceof SecureServerRequiredError
-    && error.message === t('network.webUnsupportedServer', { host: '192.168.0.10', port: 3000 }));
-  assert.equal(opened, 0);
+    && error.message === t('network.webSecureFailed', { host: '192.168.0.10', port: 3000 }));
   assert.equal(f.client.getStatus(), 'DISCONNECTED');
 });
 

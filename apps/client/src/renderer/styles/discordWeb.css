@@ -1,0 +1,190 @@
+/* The official Discord page, rendered hidden by the main process and drawn by
+   Monky whole in its main area. */
+
+.server-rail-discord {
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background-color: var(--bg-card);
+  color: var(--accent-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-radius 0.22s cubic-bezier(0.2, 0, 0, 1), background-color 0.15s ease, color 0.15s ease;
+}
+
+.server-rail-discord:hover,
+.server-rail-discord[aria-pressed="true"] {
+  border-radius: var(--radius-xl);
+  background-color: var(--accent-primary);
+  color: var(--white);
+}
+
+.discord-web-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* Discord fills Monky's main area, right of the rail, over a discreet Monky
+   footer. Geometry comes from DiscordWebView.syncPlacement. */
+.discord-web {
+  position: fixed;
+  inset: 0;
+  /* Above Monky's panels and the floating user card (80), below every popup,
+     toast and modal, so Monky's notices stay in front of Discord. */
+  z-index: 85;
+  /* Monky's title bar and rail stay usable. */
+  pointer-events: none;
+}
+
+.discord-web[hidden] {
+  display: none;
+}
+
+.discord-web__main,
+.discord-web__footer {
+  position: absolute;
+  right: 0;
+  left: var(--discord-web-left, 0px);
+  pointer-events: auto;
+  background-color: var(--bg-app);
+}
+
+.discord-web__main {
+  top: var(--discord-web-top, 0px);
+  bottom: var(--discord-web-page-bottom, 0px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.discord-web__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+.discord-web__loading {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.discord-web--painted .discord-web__loading {
+  display: none;
+}
+
+.discord-web__footer {
+  height: var(--discord-web-footer, 26px);
+  bottom: calc(var(--discord-web-page-bottom, 26px) - var(--discord-web-footer, 26px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 6px 0 12px;
+  border-top: 1px solid var(--border-color);
+  box-sizing: border-box;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.discord-web__identity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.discord-web__identity .discord-web-icon {
+  width: 14px;
+  height: 14px;
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.discord-web__identity strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.discord-web__origin {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discord-web__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.discord-web__settings {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.discord-web__settings:hover {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.discord-web__settings:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+/* A footer this small takes a quieter spinner, in its own colors. */
+.discord-web__settings[data-loading="1"]::after {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-color: var(--border-color);
+  border-top-color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .discord-web__settings[data-loading="1"]::after {
+    animation: none;
+  }
+}
+
+/* Discord's own user panel takes the place of Monky's floating user card once
+   Discord fills the screen; in the compact layout, the card's slot goes with
+   it, or its empty box would take the clicks meant for Discord's panel. */
+body.discord-web-shown :is(.user-control-bar, .compact-footer) {
+  visibility: hidden;
+}
+
+/* A video Discord shows on its whole screen: Monky's window shows the page
+   alone, on the whole screen too (see DiscordWebView.enterFullscreen). */
+.discord-web--fullscreen {
+  background-color: var(--black);
+}
+
+.discord-web--fullscreen .discord-web__footer {
+  display: none;
+}
+
+.discord-web--fullscreen .discord-web__main {
+  inset: 0;
+  background-color: var(--black);
+}

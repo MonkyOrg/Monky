@@ -2,7 +2,7 @@ import type { NetworkClient } from '../core/NetworkClient';
 import type { ServerStore } from '../stores/serverStore';
 import { settingsStore } from '../stores/settingsStore';
 import { t } from '../i18n';
-import { botPreferenceScope } from './botPreferenceScope';
+import { botPreferenceScope } from '@monky/client-core';
 
 export function botPreferenceScopeFor(client: NetworkClient, server: ServerStore, botId: string): string {
   const serverId = server.serverDetails?.id;

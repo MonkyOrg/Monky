@@ -30,6 +30,29 @@ are passing; TURN does not fix the login address.
 | Bot online, but no commands | Check approved capabilities, your role and the channel switch. See [Bot troubleshooting](/en/bots#when-something-goes-wrong) |
 | A bot does not start, install by URL fails, or a bot feature (such as games) does not open for others | On the bot's machine, run `<bot> requirements` to see its ports and settings and `<bot> doctor` to find what is missing, including whether the server reaches its public ports. If another bot or service holds the port, choose another by running `<bot> setup` again or with `<bot> config env set`. See [Ports, settings and checks](/en/bots-distribuicao#portas-configuracoes-e-verificacao) and [Choosing the ports](/en/bots-distribuicao#escolher-as-portas) |
 
+## One person cannot be heard even though the call is connected
+
+Export both participants' logs under **Settings › Logs**, preferably before
+leaving and rejoining. Note who could not hear whom. “Connected” confirms the
+transport, not that every voice reached the speakers.
+
+On desktop and web, `Voice reception diagnostic` correlates each session and
+track with received packets and samples, decoder progress, AudioContext state,
+gain, deafen and the last level already measured before volume. `null` means a
+measurement is unavailable, not zero. Missing packets may be silence/DTX or mute;
+alone they do not prove a failure. Thirty seconds without packet or decoder
+progress also count as a state change. Even an active graph does not prove that the
+physical device is emitting sound. `Remote consumer created` confirms creation
+of an SFU receiver; `Voice playback failed` records an output preparation or
+playback start failure.
+
+These diagnostics reuse call statistics and the voice meter: they create no
+timers, network queries, analysers or recordings. After a six-second startup
+grace, changes are batched into **at most one entry per minute for the entire
+call**; unchanged state gets a summary every ten minutes. SFU receiver creation
+and closure and playback errors are separate events. Audio, device names and
+output device identifiers are not recorded.
+
 ## Antivirus: Avast and similar
 
 Without a recognized distribution signature, reputation-based antivirus tools

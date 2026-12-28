@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { DEFAULT_PERMISSIONS, MessageType, Permission, type ChannelCategory, type ChannelSummary, type Role, type UserSummary } from '@monky/shared';
 import { accessSignature, createServerStore } from '../src/renderer/stores/serverStore';
 import { EventBus } from '../src/renderer/core/EventBus';
-import { canManageAdmins, changeMemberRole, memberRoleChangedMessage } from '../src/renderer/views/memberActions';
+import { canManageAdmins, changeMemberRole, memberRoleChangedMessage } from '@monky/client-core';
 
 const member: UserSummary = { id: 'member', clientId: 'member-key', nickname: 'Member', status: 'ONLINE', joinedAt: 1 };
 const role = (id: string, permissions: number, deny?: number): Role =>

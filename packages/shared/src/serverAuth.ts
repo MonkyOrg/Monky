@@ -13,6 +13,14 @@ import { protocolOfferSchema } from './protocolCompatibility.js';
  */
 export const SERVER_KEY_AUTH_FEATURE = 'server-key-auth';
 
+/**
+ * owner-claim: the one-time secret of an owner link, 16 random bytes in lowercase
+ * hexadecimal. It travels in the invitation and in AUTH_CONNECT; the server keeps
+ * only its SHA-256, and the first identity that presents it becomes the owner.
+ */
+export const OWNER_CLAIM_FEATURE = 'owner-claim';
+export const ownerClaimSchema = z.string().regex(/^[0-9a-f]{32}$/);
+
 const nonceSchema = z.string().regex(/^[0-9a-fA-F]{64}$/).transform(value => value.toLowerCase());
 const signatureSchema = z.string().regex(/^[0-9a-fA-F]{128}$/).transform(value => value.toLowerCase());
 const agreementSchema = protocolOfferSchema.extend({ version: z.number().int().positive() });

@@ -8,7 +8,8 @@ import speexWorkletUrl from '@sapphi-red/web-noise-suppressor/speexWorklet.js?ur
 import speexWasmUrl from '@sapphi-red/web-noise-suppressor/speex.wasm?url';
 import gtcrnWorkletUrl from '@sapphi-red/web-noise-suppressor/gtcrnWorklet.js?url';
 import gtcrnWasmUrl from '@sapphi-red/web-noise-suppressor/gtcrn.wasm?url';
-import type { NoiseSuppressionMode, WorkletNoiseSuppressionMode } from '../utils/audioPreferences';
+import type { NoiseSuppressionMode, WorkletNoiseSuppressionMode } from '@monky/client-core';
+import type { SuppressionAssets } from './voiceCapture/voiceCaptureProtocol';
 
 export type NoiseSuppressorNode = RnnoiseWorkletNode | SpeexWorkletNode | GtcrnWorkletNode;
 
@@ -31,9 +32,7 @@ async function loadBinary(mode: WorkletNoiseSuppressionMode): Promise<ArrayBuffe
   return binary;
 }
 
-export async function createNoiseSuppressor(context: AudioContext, mode: NoiseSuppressionMode): Promise<NoiseSuppressorNode | null> {
-  if (mode === 'browser' || mode === 'off') return null;
-  if (!context.audioWorklet) throw new Error('AudioWorklet is required for noise suppression');
+function binaryFor(mode: WorkletNoiseSuppressionMode): Promise<ArrayBuffer> {
   let binary = binaries.get(mode);
   if (!binary) {
     binary = loadBinary(mode).catch((error: unknown) => {
@@ -42,6 +41,20 @@ export async function createNoiseSuppressor(context: AudioContext, mode: NoiseSu
     });
     binaries.set(mode, binary);
   }
+  return binary;
+}
+
+/** Loads an engine for the voice capture worker; null for browser suppression or none. */
+export async function loadNoiseSuppressorAssets(mode: NoiseSuppressionMode): Promise<SuppressionAssets | null> {
+  if (mode === 'browser' || mode === 'off') return null;
+  const wasmBinary = await binaryFor(mode);
+  return { mode, wasmBinary, scriptUrl: new URL(workletUrls[mode], location.href).href };
+}
+
+export async function createNoiseSuppressor(context: AudioContext, mode: NoiseSuppressionMode): Promise<NoiseSuppressorNode | null> {
+  if (mode === 'browser' || mode === 'off') return null;
+  if (!context.audioWorklet) throw new Error('AudioWorklet is required for noise suppression');
+  const binary = binaryFor(mode);
   let contextModules = modules.get(context);
   if (!contextModules) {
     contextModules = new Map();
@@ -59,11 +72,16 @@ export async function createNoiseSuppressor(context: AudioContext, mode: NoiseSu
   const [wasmBinary] = await Promise.all([binary, module]);
   if (context.state === 'closed') throw new DOMException('Audio processing was cancelled', 'AbortError');
   const options = { maxChannels: 1, wasmBinary };
-  switch (mode) {
-    case 'rnnoise': return new RnnoiseWorkletNode(context, options);
-    case 'speex': return new SpeexWorkletNode(context, options);
-    case 'gtcrn': return new GtcrnWorkletNode(context, options);
-  }
+  const node = mode === 'rnnoise' ? new RnnoiseWorkletNode(context, options)
+    : mode === 'speex' ? new SpeexWorkletNode(context, options)
+      : new GtcrnWorkletNode(context, options);
+  // Chromium delivers even a mono microphone as two channels, and the engine only
+  // writes the first: the second would leave silent. Downmixed here, the output is
+  // mono and plays on both sides.
+  node.channelCount = 1;
+  node.channelCountMode = 'explicit';
+  node.channelInterpretation = 'speakers';
+  return node;
 }
 
 export function destroyNoiseSuppressor(node: NoiseSuppressorNode | null): void {

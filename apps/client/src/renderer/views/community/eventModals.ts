@@ -1,12 +1,12 @@
 import {
-  MessageType, ProtocolErrorCode, createServerInviteLink, eventInterestedListResultSchema,
-  eventResultSchema, type EventControl, type EventInterestedListResult, type ServerEventPublic,
+  MessageType, ProtocolErrorCode, eventInterestedListResultSchema,
+  type EventControl, type EventInterestedListResult, type ServerEventPublic,
 } from '@monky/shared';
 import type { CommunityFeed } from '../../core/CommunityFeed';
 import { EventHistory } from '../../core/EventHistory';
 import { ProtocolRequestError } from '../../core/NetworkClient';
-import { connectionStore } from '../../stores/connectionStore';
-import { getLanguage, t } from '../../i18n';
+import { serverLink } from '../../core/serverLinks';
+import { t } from '../../i18n';
 import { copyText, reportError } from '../../utils/feedback';
 import { html, trustedHtml } from '../../utils/html';
 import { renderKeyedList } from '../../utils/keyedList';
@@ -17,7 +17,9 @@ import { showConfirm } from '../Dialog';
 import { imageCarouselNavigationButton, moveImageCarousel } from '../ImageCarousel';
 import { bindServerEventLocationLinks, renderServerEventCard, renderServerEventLocation } from '../ServerEventCard';
 import { openServerEventWizard } from '../ServerEventWizard';
-import { canCreateEvent, canManageEvent } from './communityAccess';
+import {
+  canCreateEvent, canManageEvent, eventImagePaths, eventLocationName, eventManagementActions, fetchCommunityEvent,
+} from '@monky/client-core';
 import { assetUrl, followFeed, keepPlace, type CommunityContext } from './communityContext';
 import { locationIcon } from './communityMarkup';
 
@@ -31,9 +33,7 @@ function isEventRefused(error: unknown): boolean {
 
 /** Where the event takes place: its channel's name, or the place its organizer wrote. */
 export function locationName(feed: CommunityFeed, event: ServerEventPublic): string {
-  return event.location.kind !== 'external'
-    ? feed.server.serverDetails?.channels.find(channel => event.location.kind !== 'external' && channel.id === event.location.channelId)?.name ?? ''
-    : event.location.label;
+  return eventLocationName(feed.server, event);
 }
 
 /** Fetches one event from the server; aborting `signal` cancels the request. */
@@ -43,10 +43,7 @@ export async function getEvent(feed: CommunityFeed, id: string, signal: AbortSig
   const cancel = () => feed.client.cancelRequest(requestId);
   signal.addEventListener('abort', cancel, { once: true });
   try {
-    const response = await feed.client.sendRequest<unknown>(MessageType.EVENT_GET, { id }, requestId);
-    const { event } = eventResultSchema.parse(response);
-    if (event.id !== id) throw new Error(t('community.changed'));
-    return event;
+    return await fetchCommunityEvent(feed.client, id, requestId);
   } finally { signal.removeEventListener('abort', cancel); }
 }
 
@@ -62,15 +59,7 @@ async function confirmEvent(ctx: CommunityContext, id: string, signal: AbortSign
 }
 
 function eventLink(feed: CommunityFeed, event: ServerEventPublic): string {
-  const address = new URL(feed.client.getHttpBaseUrl());
-  const host = address.hostname;
-  const port = Number(address.port || (address.protocol === 'https:' ? 443 : 80));
-  // The key this app pinned for the server, so whoever follows the link signs in bound to it (#821).
-  const serverKey = connectionStore.serverKeyExpectation({ host, port }).pinned;
-  return createServerInviteLink({
-    v: 1, host, port, name: feed.server.serverDetails?.name, eventId: event.id,
-    ...(serverKey ? { serverKey } : {}), ...(address.protocol === 'https:' ? { tls: true } : {}),
-  }, getLanguage());
+  return serverLink(feed.client, feed.server.serverDetails?.name, { eventId: event.id });
 }
 
 /** A notice that is not an error, such as a calendar saved: it stays in the dialog until the next action. */
@@ -84,16 +73,15 @@ function eventFeedback(modal: CommunityModal, message: string): void {
 }
 
 function eventImages(feed: CommunityFeed, event: ServerEventPublic): string[] {
-  const urls = event.imageUrls?.length ? event.imageUrls : event.imageUrl ? [event.imageUrl] : [];
-  return urls.map(url => assetUrl(feed, url));
+  return eventImagePaths(event).map(url => assetUrl(feed, url));
 }
 
 function eventActions(feed: CommunityFeed, event: ServerEventPublic) {
   const canStart = canManageEvent(feed.server, event) && event.status === 'scheduled';
   return html`
-    <button class="btn btn-secondary event-more" type="button" data-event-action="menu" aria-label="${t('common.moreOptions')}"><span class="material-symbols-outlined md-18">more_horiz</span></button>
+    <button class="btn btn-secondary event-more" type="button" data-event-action="menu" aria-label="${t('common.moreOptions')}"><span class="material-symbols-outlined md-18" aria-hidden="true">more_horiz</span></button>
     ${event.status === 'scheduled' ? html`<button class="btn ${event.interested ? 'btn-success' : 'btn-secondary'}" type="button" data-event-action="interest" aria-pressed="${event.interested}" title="${t(event.interested ? 'community.notInterested' : 'community.interested')}">${t('community.interested')}</button>` : ''}
-    ${event.status === 'active' ? html`<button class="btn btn-secondary" type="button" data-event-action="copyLink"><span class="material-symbols-outlined md-18">link</span>${t('community.copyLinkShort')}</button>` : ''}
+    ${event.status === 'active' ? html`<button class="btn btn-secondary" type="button" data-event-action="copyLink"><span class="material-symbols-outlined md-18" aria-hidden="true">link</span>${t('community.copyLinkShort')}</button>` : ''}
     ${event.status === 'active' && event.location.kind !== 'external' ? html`<button class="btn btn-success" type="button" data-event-action="join">${t(event.location.kind === 'voice' ? 'community.join' : 'community.openChannel')}</button>` : ''}
     ${canStart ? html`<button class="btn btn-primary" type="button" data-event-action="start">${t('community.start')}</button>` : ''}`;
 }
@@ -123,8 +111,7 @@ function bindEventActions(ctx: CommunityContext, modal: CommunityModal, events: 
     }
     if (button.dataset.eventAction === 'menu') {
       const rect = button.getBoundingClientRect();
-      const management = event.status === 'scheduled' ? ['start', 'edit', 'cancel', 'delete'] as const
-        : event.status === 'active' ? ['edit', 'end', 'delete'] as const : ['delete'] as const;
+      const management = eventManagementActions(event.status);
       const actions = [...(canManageEvent(ctx.feed.server, event) ? management : []),
         'copyLink', 'exportCalendar', ...(event.status === 'active' ? ['interest'] as const : [])] as const;
       contextMenu.open(rect.left, rect.bottom, actions.map(action => ({
@@ -237,7 +224,7 @@ export function openEvents(ctx: CommunityContext): void {
     const heading = String(html`<span class="material-symbols-outlined md-24" aria-hidden="true">event</span>${t(count === 1 ? 'community.oneEvent' : 'community.eventCount', { count })}`);
     const items = [
       ...count ? list.map((event) => ({ key: `event:${event.id}`, html: eventCard(feed, event, true) })) : past.loading ? [] : [{ key: 'empty', html: `<div class="community-empty">
-        <span class="material-symbols-outlined">event</span><h2>${t('community.emptyEvents')}</h2><p>${t('community.emptyHint')}</p></div>` }],
+        <span class="material-symbols-outlined" aria-hidden="true">event</span><h2>${t('community.emptyEvents')}</h2><p>${t('community.emptyHint')}</p></div>` }],
       ...history && (past.loading || past.more || past.failed) ? [{ key: 'history-page', html: String(html`
         <div class="event-history-page" data-event-history-page aria-busy="${past.loading}">
           ${past.loading ? trustedHtml(renderLoadingSkeleton('cards', 3)) : ''}
@@ -329,10 +316,10 @@ export function openEvent(ctx: CommunityContext, initial: ServerEventPublic, fre
         ${!loading && (failed || cursor) ? html`<button type="button" class="btn btn-secondary" data-interested-more>${t(failed ? 'community.retry' : 'community.loadMore')}</button>` : ''}
       </section>`;
     const facts = html`<div class="community-event-details-meta">
-      <p><span class="material-symbols-outlined md-18">dns</span>${feed.server.serverDetails?.name ?? ''}</p>
-      <p><span class="material-symbols-outlined md-18">${locationIcon(event.location.kind)}</span>${renderServerEventLocation(event.location.kind, locationName(feed, event))}</p>
-      <p><span class="material-symbols-outlined md-18">group</span>${t('community.interestedCount', { count: event.interestedCount })}</p>
-      ${creator ? html`<p><span class="material-symbols-outlined md-18">person</span>${t('community.createdBy', { name: creator })}</p>` : ''}</div>`;
+      <p><span class="material-symbols-outlined md-18" aria-hidden="true">dns</span>${feed.server.serverDetails?.name ?? ''}</p>
+      <p><span class="material-symbols-outlined md-18" aria-hidden="true">${locationIcon(event.location.kind)}</span>${renderServerEventLocation(event.location.kind, locationName(feed, event))}</p>
+      <p><span class="material-symbols-outlined md-18" aria-hidden="true">group</span>${t('community.interestedCount', { count: event.interestedCount })}</p>
+      ${creator ? html`<p><span class="material-symbols-outlined md-18" aria-hidden="true">person</span>${t('community.createdBy', { name: creator })}</p>` : ''}</div>`;
     modal.content.innerHTML = renderServerEventCard(event, locationName(feed, event), eventImages(feed, event), {
       actions: eventActions(feed, event),
       detail: { tabs, facts, panel: { id: `${tabsId}-details-panel`, labelledBy: `${tabsId}-details`, hidden: tab !== 'details' } },

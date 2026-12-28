@@ -250,11 +250,9 @@ export const shots = [
       await openTextChannel(scene, 'planning');
       await runCommand(scene, 'panel');
       await page.click('.bot-screen-invitation .screenshare-notice-btn');
-      // The miniapp consent dialog: the person agrees once per screen.
-      await page.click(await tag(page, `(() => {
-        const buttons = [...document.querySelectorAll('.modal-card .btn-primary')].filter(button => button.offsetParent);
-        return buttons[buttons.length - 1];
-      })()`, 'open-miniapp'));
+      // The miniapp consent dialog: the person agrees once per screen. It
+      // shows up only after the stage opens, so wait for it instead of looking once.
+      await page.click('.modal-card.dialog-card .btn-primary');
       await page.waitFor('.bot-screen-frame');
       await delay(1500);
       await page.capture(file);

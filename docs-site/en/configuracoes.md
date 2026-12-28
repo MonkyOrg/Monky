@@ -32,37 +32,57 @@ it. Changing volume does not unmute or remove call restrictions.
 Change your nickname and picture here. **Language** immediately applies
 Português (Brasil) or English and saves the preference on this computer.
 
-Under **Identity**, export/import your cryptographic identity to keep being
-recognized on servers. See the precautions in
+Under **Identity and backup**, **Export identity** saves a password-protected
+`.monkybackup` file. It always carries your account and your profile (name and
+picture). Choose what else goes with it: **Saved servers** (with their
+passwords), **Friends**, **Conversation history** and **App settings**. Only
+the history starts unchecked, because it can make the file much larger.
+Microphone, camera and speakers never go, because they belong to this
+computer. See the precautions in
 [Getting started](/en/primeiros-passos#keep-an-identity-backup).
 
-**Servers and settings** exports a `.monkybackup` protected by your chosen
-password, which follows the same rule as the identity export. Select what to
-include/restore; this data can also accompany an
-identity export. Saved servers can include passwords and are not written
-in plain text in this backup. Without the chosen password, the file cannot
-be recovered. Files from earlier versions still open; new ones only open in an
-updated Monky, and an earlier version reports them as an invalid backup file.
-
-When exporting the identity, check **Friends** to bring your friend list and,
-optionally, **Conversation history** to bring your direct messages. Under
+**Restore backup** brings back, from a file of this same account, the parts you
+choose. Profile, servers and settings replace the current ones; friends and
+conversations are added to the ones you already have. A file of another account
+is refused: to sign in with another account, use **Log out** and import the file
+on the start screen. Servers and settings backups exported by earlier versions
+can also be restored here. Under
 **Direct messages**, choose the **Maximum received file size**: your friends see
 this limit and cannot send you larger files. See
 [Friends and direct messages](/en/amigos-e-mensagens-diretas).
 
 ### Game activity
 
-On Windows, Monky recognizes the game open on **Steam**. That is all for now:
-games from other stores or launchers (Epic, Riot, Battle.net, EA, Ubisoft,
-GOG) and games opened outside Steam do not show up, and game activity does not
-work on macOS. Only the game's name and icon leave your computer; the process
-list and executable paths stay on it.
+On Windows, Monky recognizes the open game in four ways, in this order:
 
-- **Show the game I am playing** (off by default): people in your servers see
+1. Through **Steam**, which reports the game it launched.
+2. Through the games you added by hand, under **Added games**.
+3. Through the data **Epic**, **GOG**, **EA app**, **Ubisoft Connect**,
+   **Battle.net**, **Riot Client** and **Xbox** keep on the computer about the
+   games they installed. For Xbox, only games installed in the `XboxGames`
+   folder. For Riot games the whole folder counts: League of Legends shows up
+   from the client on, and the match continues as the same game.
+4. Through a list of known games, which links an executable's name to the
+   game's name.
+
+A game none of these recognizes does not show up until you add it. Game
+activity does not work on macOS. Only the game's name, icon and start time
+leave your computer; the program list, the store and the executable paths stay
+on it.
+
+- **Show the game I am playing** (on by default): people in your servers see
   the game when they click you and in the voice channel list.
 - **Suggest sharing my game** (on by default): in a voice channel, shows a
   shortcut above your controls to stream the game. Works even without showing
   the game to others.
+- Both options can be turned off separately. Saved choices are kept when
+  updating Monky.
+- **Added games**: with the game open, click **Add game**, choose its program
+  in the list of open windows and give it a name. Others see the name while the
+  program is open. The list stays on this computer only.
+
+People on an earlier version of Monky see the game by name, with the generic
+icon. On a server that was not updated yet, only Steam games show up.
 
 See [Sharing a game](/en/usando-o-app#sharing-a-game).
 
@@ -81,7 +101,8 @@ Under **Quality & sharing**, presets, codec and custom values are grouped with
 **Video telemetry**. **Voice and Video** contains devices, audio processing
 and previews. To show FPS, resolution and bitrate over camera/screen video,
 use **Quality & sharing → Video telemetry**: the switch, position and mode are saved
-and applied without restarting the stream.
+and applied without restarting the stream. Each stage video's **Options** gear also turns
+telemetry on and off, and holds **Copy diagnostics**.
 
 The copy button includes up to 20 recent video samples. Repainting the same
 stage or recreating only its local preview does not discard the stream's RTP
@@ -196,12 +217,15 @@ path from native screen capture.
 
 The **Video format** appears below **Screen encoding** only while the screen is
 sent in H.264, and decides who can watch it. **Better quality**, the default on
-the desktop app and the web version, uses H.264 Main, which Chrome, Edge and the
-desktop app watch. **Compatible** uses H.264 Constrained Baseline, which
-everyone watches, Firefox and Safari included; 4K above 64 FPS is lowered,
+the desktop app and the web version, uses H.264 Main, which Chrome, Edge, Safari
+(on the iPhone and iPad included) and the desktop app watch. **Compatible** uses
+H.264 Constrained Baseline, which everyone watches, Firefox included; 4K above 64 FPS is lowered,
 because Firefox decodes this profile only up to Level 5.2. The format does not
 change the codec: Automatic still picks AV1 when available, and with AV1 the
 option is hidden and has no effect. The choice applies from the next share.
+Sharing from Safari, on the iPhone included, sends Compatible and up to the
+area of a 720p, at 30 FPS at that size: Safari's encoder emits no frames above
+H.264 Level 3.1.
 
 Every quality change — preset, resolution, FPS, bitrate, codec, or
 Hardware/Software — validates the combination before applying it. When needed,
@@ -229,7 +253,7 @@ badge for the confirmed mode of that stream, including in thumbnails.
 Until an image confirms the mode, the badge stays hidden; selecting Game
 Capture alone does not establish that Game is in use.
 
-When watching a native screen, **Received quality** requests a real sender
+When watching a native screen, **Received quality**, in the card's **Options** gear, requests a real sender
 profile: **Source maximum** or profiles capped at **1080p/60**,
 **720p/60** and **480p/30**. All respect the publisher's configured limit;
 equivalent choices are not repeated. The 480p ceiling uses 852×480 for encoder
@@ -346,21 +370,48 @@ selected for calls without transmitting the test to other people.
 
 | Option | Use and limitations |
 | --- | --- |
-| RNNoise | Monky's default neural engine. |
-| Speex | A lightweight classic filter suited to steady noise. |
+| RNNoise | The recommended starting point and default neural engine; noise such as keyboards and breathing may still get through. |
+| Speex | A lightweight classic filter suited to steady hiss and fans; less suited to varied noise. |
 | GTCRN | An alternative speech-focused neural network; it runs internally at 16 kHz, limiting music and high-frequency fidelity. |
-| WebRTC (built-in) | Suppression integrated into the application's WebRTC audio processing. |
+| WebRTC (built-in) | Suppression integrated into WebRTC audio processing; results vary by browser and platform. |
 | Off | No noise suppression; echo cancellation and automatic gain control remain active. |
 
 All engines run locally and ship their assets with the application. Perceived
 strength depends on the microphone and environment; no engine is best in every
 situation. Built-in suppression is not stacked with RNNoise, Speex or GTCRN.
 
+Compare using the same phrase and noise, with headphones. These filters do not
+identify which voice is yours: other people, TV and music may still get through.
+Echo cancellation is separate from suppression and remains active in every
+mode. To prevent noise transmission during pauses, adjust voice sensitivity
+or use Push to Talk. The green ring also indicates quiet audio received above
+codec silence; it does not mean the filter recognized speech.
+
 Switching preserves the outgoing call track and respects mute and PTT. The
 quick suppression button turns processing off or restores the last selected
 engine. Its adjacent arrow lets you choose an engine without leaving the
 current view or open its settings directly. Failures are reported instead of
 silently switching to unfiltered audio.
+
+### Smart speech detection
+
+In **Voice and Video**, the **Smart speech detection (Silero)** switch is an
+experimental option, off by default. In voice activity mode it replaces the
+sensitivity slider with a speech detector without replacing the suppressor.
+The slider remains visible and disabled while this option is on.
+Push-to-talk keeps key-controlled transmission without this buffer.
+
+The model, license and runtime ship with the application and web build;
+audio is not sent to an external AI and no model is downloaded from a CDN.
+The **160 ms** buffer adds delay to recover word beginnings recognized a
+little later. Muting, replacing the input or changing mode discards it:
+old speech must not replay when the microphone reopens.
+
+Use **Test microphone** to compare the result; the preview stays local and
+independent of the call's mute/PTT. The detector reduces noise-triggered
+transmission, but cannot identify your voice: other people and TV can still
+trigger it, and very short or quiet speech may be missed. Failures stop
+transmission with a warning instead of silently returning to volume detection.
 
 ### Audio outputs by category
 
@@ -525,6 +576,13 @@ The ceiling applies after mixing soundboard clips, including local library
 previews, and after your selected volume: simultaneous sounds also respect
 the limit. Voice, music and what other participants hear do not change.
 
+In the Android and iPhone app, the same limiter is on the **Soundboard** screen,
+under **Soundboard settings**, with the same ceiling, scale and meter. The phone
+does not play sounds through an audio graph, so each sound goes through the
+ceiling before it starts: a new ceiling applies from the next sound, and
+simultaneous sounds are limited one by one. On iPhone, OGG and WebM sounds play
+without the limit, as the system does not decode them.
+
 The decision considers frequency-weighted audio energy over time, rather
 than just the highest peak. Separate protection prevents excessive digital
 peaks. Processing looks ahead by approximately 100 ms to reduce loud sounds
@@ -604,7 +662,7 @@ preview, screen reception and telemetry; profiles still include voice and camera
 **Automatic PiP** is enabled by default under **Quality & sharing**. Leaving
 the stage, minimizing Monky or hiding it to the tray opens the focused
 broadcast you are watching in a floating window. Merely switching windows or
-apps (Alt+Tab) while Monky stays open on screen does not open PiP. With two focused broadcasts,
+apps (Alt+Tab) while Monky stays open on screen does not open PiP. With several focused broadcasts,
 it uses the one focused most recently. Cameras, your own preview and
 broadcasts you have not chosen to watch never open automatically.
 A notification explains the action and where to disable it. PiP survives app
@@ -650,8 +708,8 @@ guarantee that sustained rate on every Mac.
 | Profile | Audio | Camera | Screen | When to use |
 |---|---|---|---|---|
 | Light | 24 kbps | 360p | 360p / 30 FPS | Slow or unstable internet |
-| Standard | 32 kbps | 480p | 720p / 30 FPS | General use (recommended) |
-| Sharp | 48 kbps | 720p | 1080p / 30 FPS | Text, code and documents |
+| Balanced | 32 kbps | 480p | 720p / 30 FPS | More limited connections |
+| Sharp | 48 kbps | 720p | 1080p / 30 FPS | General use, text, code and documents (default and recommended) |
 | Smooth | 64 kbps | 1080p | 1080p / 60 FPS | Games and video |
 | Ultra | 64 kbps | 1080p | 1440p / 60 FPS | 1440p monitors |
 | Cinema | 64 kbps | 1080p | 4K / 60 FPS | Fast internet and a strong GPU |
@@ -660,7 +718,9 @@ guarantee that sustained rate on every Mac.
 No profile goes below 30 FPS, and the camera always uses 30 FPS. If the
 encoder rejects a profile (for example AMD hardware H.264 at 4K/120), Monky
 lowers the FPS, says so and saves the result as Custom. Older Gaming or old
-Ultra (1080p at 60 FPS) settings move to Smooth, the same step.
+Ultra (1080p at 60 FPS) settings move to Smooth, the same step. Anyone on the
+old Standard (720p), the starting profile until then, moves to Sharp once;
+choosing Balanced afterwards sticks.
 
 These are configuration targets, not guaranteed observed FPS or bitrate.
 Devices, codecs, networks, participant count and content affect the result.
@@ -709,16 +769,27 @@ capture the same sound twice. On Windows, an application's sound includes the
 programs it started, so the same applies to related applications, like a
 launcher and the game it opened. A whole screen's sound is the entire computer's
 and includes every application's: while a screen shares sound, no other share
-can carry sound. In these cases the share does not start; a notice explains why
-and highlights the audio switch, which must be turned off to continue. On
-macOS, any share's sound is the entire computer's, so only one share at a time
-carries sound.
+can carry sound. The picker then opens with the audio switch off, so a new
+source is added silent; if you turn it on anyway, the share does not start, and
+a notice explains why and highlights the audio switch. On macOS, any share's
+sound is the entire computer's, so only one share at a time carries sound.
 
 On Windows, if applications already share sound and you share a screen with
 sound, through **Add screen** or **Switch Source**, Monky asks which sound to
 use. **Use screen sound** moves the sound to the screen, and the windows keep
 broadcasting without sound. **Keep app sound**, or closing the question, shares
 the screen without sound.
+
+When you stop the whole screen that carries the sound while other shares stay
+on air, the sound can move on. If another screen is shared, the oldest one
+takes it: Monky asks first, and **Don't ask again** keeps your answer. If only
+applications are left, a list shows them so you can mark which ones carry
+their own sound (on macOS, a single one). Stopping an application never moves
+its sound. Choose **Ask**, **Always pass** or **Never pass** in **Settings →
+Quality & sharing → When the screen carrying the sound stops**; with **Always
+pass**, the list of applications still shows when no screen is left. On the
+stage, the screen or application carrying the sound shows **With audio** beside
+its name, for you and for whoever watches.
 
 Choosing the Game Capture card does not start capture or test the application:
 you must confirm with **Share**, **Switch Source** or **Add screen**. Only
@@ -779,17 +850,45 @@ permissions or events published by the server; those belong to
 
 Under **Custom sounds**, every app effect has preview, file selection and reset
 controls: microphone, received audio, joining/leaving calls, starting/stopping
-screen sharing, chat notifications, pressing/releasing push-to-talk and
-reconnection. Selected files survive restarts, including effects with
+screen sharing, chat notifications, pressing/releasing push-to-talk,
+reconnection and attention calls. Selected files survive restarts, including effects with
 synthesized defaults. Resetting an effect restores its original file or tone;
 **Reset all** removes every override. This does not enable chat notifications
 or PTT cues that you disabled in their respective options.
+
+### Server sounds {#server-sounds}
+
+A server can have its own app sounds
+([App sounds](/en/administrar-servidor#app-sounds)), but Monky always starts
+with its own sounds, on every server. In **Server sounds**, choose:
+
+- **Monky sounds** (default): the app's sounds, wherever you are.
+- **Sounds of a server**: the ones of the server chosen in the list, wherever
+  you are. Monky keeps the addresses of these sounds, so they keep playing
+  while that server is up, even when you are not connected to it.
+
+When you connect to a server with its own sounds, or join one of its calls, a
+notice offers **Use server sounds**. **Not now** only asks again the next time
+you open Monky; **Don't show again** applies to that server. The notice does
+not show for the server whose sounds you already use.
+
+Your own **Custom sounds** always take priority, and the list shows **From the
+server** on the sounds that come from the chosen server.
+
+### Attention calls {#attention-calls}
+
+**Receive attention calls** is on by default. With it, people in the same voice
+channel can [get your attention](/en/usando-o-app#getting-someones-attention):
+Monky plays a sound for a few seconds, even with your microphone or audio off,
+and shows who called. When off, nothing plays on this device, and whoever tries
+to call is told you turned the calls off. The choice applies per device.
 
 ### Per-server notifications and unread messages
 
 Right-click a server in the sidebar to **Mute server** or, under **Server
 notifications**, choose between following the general setting, all messages,
-mentions only or muted. The choice applies only to that server, is saved on
+mentions only or muted. The same choice is in the server-name menu above the
+channels, under **Server notifications**, for every member. The choice applies only to that server, is saved on
 this device, and each channel can still override it from its own menu. Muted
 servers show a crossed-out bell; mentions are still highlighted in red.
 
@@ -841,6 +940,16 @@ Inspect client events to identify the failing stage of an operation. Review
 and remove sensitive content before sharing logs.
 The [Server Monitor](/en/criar-seu-servidor#server-monitor) is a separate query,
 subject to that server's permissions.
+
+### Send logs to a channel
+
+Under **Settings → Logs**, **Send to a channel** posts the logs as a text file
+in a text channel of any server you are connected to. Choose the server and the
+channel, then **Send**; both fields can be searched by name. Only channels where
+you can send files are available.
+Everyone with access to the channel can read the file. When the logs exceed the
+server's file size limit, only the most recent entries go, and the message says
+so.
 
 ### Diagnose screen sharing
 

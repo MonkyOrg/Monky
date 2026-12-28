@@ -4,7 +4,7 @@ import {
   nativeScreenFailureSchema, nativeScreenRenditionSchema, nativeScreenSignalSchema, nativeScreenCaptureModeSchema,
   nativeScreenSourcesSchema, nativeScreenVideoProfileSchema, screenShareIdSchema, screenShareQualitySchema,
   screenEncodingModeSchema, screenEncodingStrategySchema, screenCodecPreferenceSchema, screenCodecSchema,
-  screenFormatSchema, type ScreenFormat,
+  screenFormatSchema, type ScreenFormat, screenCaptureGpuPrioritySchema,
   SCREEN_SHARE_LIMITS, type NativeScreenSource, type ScreenEncodingAvailability,
 } from './screenSharing.js';
 
@@ -122,6 +122,8 @@ const screenCommandSchema = (sourceId: z.ZodString) => z.discriminatedUnion('act
     encodingStrategy: screenEncodingStrategySchema.default('automatic'),
     /** The H.264 profile the screen is shared in; absent means Main. It has no effect on an AV1 screen (#890). */
     screenFormat: screenFormatSchema.optional(),
+    /** Windows only: the capture process's GPU scheduling priority. */
+    gpuPriority: screenCaptureGpuPrioritySchema.default('default'),
   }).strict(),
   callScope.extend({ action: z.literal('source-remove'), shareId: screenShareIdSchema }).strict(),
   callScope.extend({

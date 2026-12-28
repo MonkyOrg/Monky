@@ -7,6 +7,9 @@ import {
 } from '../../utils/audioPreferences';
 import { renderLoadingSkeleton } from '../../utils/loadingSkeleton';
 import { setSurfaceVisible } from '../../utils/surfaceVisibility';
+import { html } from '../../utils/html';
+import { renderSwitch } from '../../utils/formControls';
+import { renderSettingsCard } from './settingsLayout';
 
 const labels: Record<AudioOutputCategory, TranslationKey> = {
   voice: 'audioOutputs.voice',
@@ -23,14 +26,11 @@ export class AudioOutputControls {
   public renderHtml(): string {
     return `
       <div class="form-group">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
-          <label for="toggle-advanced-audio-outputs">${t('audioOutputs.advanced')}</label>
-          <label class="toggle-switch" aria-label="${t('audioOutputs.advanced')}">
-            <input id="toggle-advanced-audio-outputs" type="checkbox" role="switch" aria-controls="advanced-audio-outputs" ${settingsStore.advancedAudioOutputs ? 'checked' : ''}>
-            <span class="toggle-slider"></span>
-          </label>
-        </div>
-        <div class="audio-device-status">${t('audioOutputs.advancedHint')}</div>
+        ${renderSettingsCard({
+          icon: 'tune', title: t('audioOutputs.advanced'), titleId: 'advanced-audio-outputs-title', description: t('audioOutputs.advancedHint'),
+          control: renderSwitch({ id: 'toggle-advanced-audio-outputs', labelledBy: 'advanced-audio-outputs-title',
+            checked: settingsStore.advancedAudioOutputs, attributes: html`aria-controls="advanced-audio-outputs"` }),
+        })}
         <div id="advanced-audio-outputs" ${settingsStore.advancedAudioOutputs ? '' : 'hidden'}>
           ${AUDIO_OUTPUT_CATEGORIES.map((category) => `
             <div class="form-group" style="margin-top:10px;">

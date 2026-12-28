@@ -5,6 +5,7 @@ import { isRecord } from '../ipc/guards';
 import {
   diagnosticId, diagnosticProfile, diagnosticState, nativeErrorDiagnostics, type NativeErrorDiagnostic,
 } from './errorDiagnostics';
+import { PublishQualityMonitor } from './publishHealth';
 
 export type DiagnosticData = Record<string, string | number | boolean | null | undefined | NativeScreenVideoProfile
   | readonly string[] | readonly NativeErrorDiagnostic[]>;
@@ -85,16 +86,25 @@ export class NativeScreenDiagnostics {
     this.log(`${operation} failed`, data, discovery && level === 'ERROR' ? 'WARN' : level);
   }
 
-  /** Logs each change of a pipeline's capture, transport and peer states, but not every frame. */
+  /**
+   * Logs each change of a pipeline's capture, transport and peer states, but not every frame; a publisher's
+   * periodic capture health feeds its quality monitor instead.
+   */
   endpointObserver(call: { readonly config: Pick<NativeScreenCall, 'callId' | 'mode'> }, shareId: string, pipelineId: string,
     role: 'publish' | 'receive', quality: string): (state: NativeScreenEndpointState) => void {
     const previous = new Map<string, string>();
+    const publishQuality = role === 'publish' ? new PublishQualityMonitor((message, data, level) =>
+      this.log(message, { ...callContext(call, shareId, pipelineId), quality, ...data }, level)) : null;
     return state => {
       if (state.type === 'frame') return;
+      if (state.type === 'capture-health') { publishQuality?.sample(state); return; }
+      if (state.type === 'closed') publishQuality?.reset();
       const data: DiagnosticData = { ...callContext(call, shareId, pipelineId), role, quality, type: state.type };
       if (state.type === 'capture-mode') {
         data.captureMode = state.capture.mode;
         data.ready = state.capture.ready;
+      } else if (state.type === 'capture-gpu') {
+        Object.assign(data, state.gpu);
       } else if (state.type === 'capture' || state.type === 'transport') {
         data.state = diagnosticState(state.state);
       } else if (state.type === 'peer') {

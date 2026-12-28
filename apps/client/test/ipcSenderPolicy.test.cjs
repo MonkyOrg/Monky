@@ -109,8 +109,8 @@ test('identity, backup, hosting, media files, downloads, auto-start and global i
   const found = new Map(registrations().map(entry => [entry.channel, entry]));
   const sensitive = [
     'identity:status', 'identity:create', 'identity:get', 'identity:get-client-id', 'identity:sign-challenge',
-    'identity:export', 'identity:import', 'identity:logout',
-    'backup:encrypt', 'backup:decrypt', 'backup:save-file', 'backup:open-file',
+    'identity:export', 'identity:inspect', 'identity:import', 'identity:logout',
+    'backup:decrypt', 'backup:save-file', 'backup:open-file',
     'server-host:start', 'server-host:stop', 'server-host:status', 'server-host:logs',
     'server-host:clear-logs', 'server-host:stats', 'server-host:delete-data', 'lan:start', 'lan:stop',
     'server-host:auto-tls-status', 'server-host:auto-tls-enable', 'server-host:auto-tls-disable',

@@ -33,6 +33,11 @@ export const recentSoundDownloadSchema = recentSoundEntrySchema.extend({
 }).strict();
 
 export type RecentSoundMimeType = z.infer<typeof recentSoundMimeTypeSchema>;
+
+/** The extension a recent sound is saved with, by its type. */
+export const RECENT_SOUND_EXTENSIONS: Readonly<Record<RecentSoundMimeType, string>> = {
+  'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm',
+};
 export type RecentSoundEntry = z.infer<typeof recentSoundEntrySchema>;
 export type RecentSoundsList = z.infer<typeof recentSoundsListSchema>;
 export type RecentSoundDownload = z.infer<typeof recentSoundDownloadSchema>;

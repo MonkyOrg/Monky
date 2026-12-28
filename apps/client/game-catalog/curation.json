@@ -1,0 +1,37 @@
+{
+  "genericExecutables": [
+    "app.exe",
+    "autorun.exe",
+    "build.exe",
+    "client.exe",
+    "default.exe",
+    "dosbox.exe",
+    "engine.exe",
+    "game.exe",
+    "gameclient.exe",
+    "hl2.exe",
+    "java.exe",
+    "javaw.exe",
+    "launch.exe",
+    "launcher.exe",
+    "main.exe",
+    "nw.exe",
+    "play.exe",
+    "program.exe",
+    "run.exe",
+    "start.exe",
+    "udk.exe"
+  ],
+  "excludedNames": [
+    "Aseprite",
+    "Discord Bot Maker",
+    "DPET : Desktop Pet Engine",
+    "Driver Booster 5 for Steam",
+    "HudSight - custom crosshair overlay",
+    "imgui sample",
+    "Krita",
+    "Live2DViewerEX",
+    "Source Filmmaker",
+    "VEGAS Pro 14 Edit Steam Edition"
+  ]
+}

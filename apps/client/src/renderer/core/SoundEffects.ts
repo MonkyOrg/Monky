@@ -1,37 +1,24 @@
-import micUnmuteUrl from '../assets/sounds/Desmutando_Mic.wav';
-import micMuteUrl from '../assets/sounds/Mutando_Mic.wav';
-import deafenUrl from '../assets/sounds/Mutar_Auto-Falante.wav';
-import undeafenUrl from '../assets/sounds/Desmutar_Auto-Falante.wav';
-import joinVoiceUrl from '../assets/sounds/Entrando_Na_Call.wav';
-import leaveVoiceUrl from '../assets/sounds/Saindo_Da_Call.wav';
+import micUnmuteUrl from '@monky/client-core/assets/sounds/Desmutando_Mic.wav';
+import micMuteUrl from '@monky/client-core/assets/sounds/Mutando_Mic.wav';
+import deafenUrl from '@monky/client-core/assets/sounds/Mutar_Auto-Falante.wav';
+import undeafenUrl from '@monky/client-core/assets/sounds/Desmutar_Auto-Falante.wav';
+import joinVoiceUrl from '@monky/client-core/assets/sounds/Entrando_Na_Call.wav';
+import leaveVoiceUrl from '@monky/client-core/assets/sounds/Saindo_Da_Call.wav';
+import { APP_SOUND_KEYS, isAppSoundKey, type AppSoundKey } from '@monky/shared';
+import { CUE_FLOOR, SYNTH_CUES, cueRings, type SynthCue } from '@monky/client-core';
 import { settingsStore } from '../stores/settingsStore';
-import { t, type TranslationKey } from '../i18n';
-import { setAudioOutputSink } from './AudioOutputSink';
-import { effectiveAudioOutput, registerAudioOutputConsumer } from './audioOutputRouting';
+export { getSoundLabels } from './soundLabels';
+import { effectiveAudioOutput, registerAudioOutputConsumer, routeToOutput } from './audioOutputRouting';
+import { CUE_VOLUME } from './serverSoundCache';
 
-export const SOUND_EFFECT_TYPES = [
-  'mic_mute', 'mic_unmute', 'deafen', 'undeafen', 'join_voice', 'leave_voice',
-  'screen_share_start', 'screen_share_stop', 'chat_message', 'ptt_press', 'ptt_release', 'reconnecting',
-] as const;
-export type SoundEffectType = typeof SOUND_EFFECT_TYPES[number];
+export const SOUND_EFFECT_TYPES = APP_SOUND_KEYS;
+export type SoundEffectType = AppSoundKey;
 
-const SOUND_LABEL_KEYS: Record<SoundEffectType, TranslationKey> = {
-  mic_mute: 'sounds.micMute',
-  mic_unmute: 'sounds.micUnmute',
-  deafen: 'sounds.deafen',
-  undeafen: 'sounds.undeafen',
-  join_voice: 'sounds.joinVoice',
-  leave_voice: 'sounds.leaveVoice',
-  screen_share_start: 'sounds.screenShareStart',
-  screen_share_stop: 'sounds.screenShareStop',
-  chat_message: 'sounds.chatMessage',
-  ptt_press: 'sounds.pttPress',
-  ptt_release: 'sounds.pttRelease',
-  reconnecting: 'sounds.reconnecting',
-};
+/** The sound of the chosen server's pack for a cue, loaded and ready, or null (serverSoundPack). */
+export type PackSoundResolver = (key: SoundEffectType) => HTMLAudioElement | null;
 
 export function isSoundEffectType(value: unknown): value is SoundEffectType {
-  return SOUND_EFFECT_TYPES.some(key => key === value);
+  return isAppSoundKey(value);
 }
 
 const DEFAULT_URLS: Partial<Record<SoundEffectType, string>> = {
@@ -43,18 +30,11 @@ const DEFAULT_URLS: Partial<Record<SoundEffectType, string>> = {
   leave_voice: leaveVoiceUrl,
 };
 
-/**
- * Rótulos dos efeitos sonoros, resolvidos no idioma ativo a cada chamada (#16)
- * — por isso é uma função, e não um objeto constante.
- */
-export function getSoundLabels(): Record<SoundEffectType, string> {
-  const labels: Record<SoundEffectType, string> = { ...SOUND_LABEL_KEYS };
-  for (const key of SOUND_EFFECT_TYPES) labels[key] = t(SOUND_LABEL_KEYS[key]);
-  return labels;
-}
-
 export class SoundEffectManager {
   private audioMap: Partial<Record<SoundEffectType, HTMLAudioElement>> = {};
+  /** The element each cue last started, whichever source it came from, so stopping a cue reaches it. */
+  private playing: Partial<Record<SoundEffectType, HTMLAudioElement>> = {};
+  private packSound: PackSoundResolver = () => null;
   private toneCtx: AudioContext | null = null;
   private playRequests: Partial<Record<SoundEffectType, number>> = {};
   // Handle for the repeating reconnection cue (#553): a window.setInterval id
@@ -73,6 +53,16 @@ export class SoundEffectManager {
    */
   public init(): void {
     if (!this.loaded) this.loadAll();
+  }
+
+  /** Where the sounds of servers' packs come from; until set, none plays. */
+  public setPackResolver(resolver: PackSoundResolver | null): void {
+    this.packSound = resolver ?? (() => null);
+  }
+
+  /** Whether `key` plays the person's own sound rather than a server's or the app's. */
+  public hasCustomSound(key: SoundEffectType): boolean {
+    return Boolean(settingsStore.customSounds[key]);
   }
 
   public loadAll(): void {
@@ -96,7 +86,8 @@ export class SoundEffectManager {
 
   private stopCachedSound(key: SoundEffectType): void {
     this.playRequests[key] = (this.playRequests[key] ?? 0) + 1;
-    const audio = this.audioMap[key];
+    const audio = this.playing[key];
+    delete this.playing[key];
     if (audio) {
       audio.pause();
       audio.currentTime = 0;
@@ -106,7 +97,7 @@ export class SoundEffectManager {
   private preload(key: SoundEffectType, url: string): void {
     try {
       const audio = new Audio(url);
-      audio.volume = 0.6;
+      audio.volume = CUE_VOLUME;
       void this.applySink(audio).catch((error: unknown) => console.warn('[SoundEffects] Could not preload the selected output:', error));
       this.audioMap[key] = audio;
     } catch (e) {
@@ -119,15 +110,15 @@ export class SoundEffectManager {
    * sound effects respect the user's choice instead of the OS default.
    */
   private applySink(audio: HTMLAudioElement): Promise<void> {
-    return setAudioOutputSink(audio, effectiveAudioOutput('general'));
+    return routeToOutput(audio, effectiveAudioOutput('general'));
   }
 
   /** Moves every preloaded cue and the tone context to the general output. */
   private async followOutput(): Promise<void> {
-    for (const audio of Object.values(this.audioMap)) {
+    for (const audio of new Set([...Object.values(this.audioMap), ...Object.values(this.playing)])) {
       if (audio) await this.applySink(audio);
     }
-    if (this.toneCtx) await setAudioOutputSink(this.toneCtx, effectiveAudioOutput('general'));
+    if (this.toneCtx) await routeToOutput(this.toneCtx, effectiveAudioOutput('general'));
   }
 
   /**
@@ -152,70 +143,12 @@ export class SoundEffectManager {
    */
   private withRunningToneCtx(schedule: (ctx: AudioContext, now: number) => void): void {
     const ctx = this.ensureToneCtx();
-    void setAudioOutputSink(ctx, effectiveAudioOutput('general'))
+    void routeToOutput(ctx, effectiveAudioOutput('general'))
       .then(async () => {
         if (ctx.state === 'suspended') await ctx.resume();
         if (ctx.state !== 'closed') schedule(ctx, ctx.currentTime);
       })
       .catch((error: unknown) => console.warn('[SoundEffects] Could not play the tone on the selected output:', error));
-  }
-
-  /**
-   * Synthesizes a short two-note cue for screen-share start/stop using the Web
-   * Audio API, so no extra binary assets are needed. A rising interval signals
-   * "start" and a falling interval signals "stop".
-   */
-  private playTone(rising: boolean): void {
-    try {
-      this.withRunningToneCtx((ctx, now) => {
-        const freqs = rising ? [523.25, 783.99] : [783.99, 523.25];
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.25, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
-        gain.connect(ctx.destination);
-
-        freqs.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.13);
-          osc.connect(gain);
-          osc.start(now + i * 0.13);
-          osc.stop(now + i * 0.13 + 0.16);
-        });
-      });
-    } catch (e) {
-      console.debug('[SoundEffects] Tone synthesis failed:', e);
-    }
-  }
-
-  /**
-   * Synthesizes a soft, quick two-note "pop" used to signal an incoming chat
-   * message (#152). Kept lighter and shorter than the screen-share cue so the
-   * two are easy to tell apart.
-   */
-  private playChatCue(): void {
-    try {
-      this.withRunningToneCtx((ctx, now) => {
-        const freqs = [659.25, 987.77]; // E5 -> B5, a light ascending blip
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.18, now + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
-        gain.connect(ctx.destination);
-
-        freqs.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.07);
-          osc.connect(gain);
-          osc.start(now + i * 0.07);
-          osc.stop(now + i * 0.07 + 0.1);
-        });
-      });
-    } catch (e) {
-      console.debug('[SoundEffects] Chat cue synthesis failed:', e);
-    }
   }
 
   /**
@@ -226,54 +159,42 @@ export class SoundEffectManager {
     this.play(activate ? 'ptt_press' : 'ptt_release');
   }
 
-  private playPttCue(activate: boolean): void {
-    try {
-      this.withRunningToneCtx((ctx, now) => {
-        const freq = activate ? 620 : 440;
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.12, now + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-        gain.connect(ctx.destination);
-
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.connect(gain);
-        osc.start(now);
-        osc.stop(now + 0.08);
-      });
-    } catch (e) {
-      console.debug('[SoundEffects] PTT tone synthesis failed:', e);
-    }
-  }
-
   /**
-   * Soft descending two-note cue (A4 -> F4) played while a voice call is
-   * reconnecting (#553). The gentle falling minor third reads as "trouble" and
-   * is intentionally distinct from the chat and screen-share cues.
+   * Plays one of the cues the app synthesizes (`SYNTH_CUES`, shared with the
+   * phone) through the Web Audio API, so no extra binary assets are needed.
    */
-  private playReconnectCue(): void {
+  private playSynth(cue: SynthCue): void {
     try {
       this.withRunningToneCtx((ctx, now) => {
-        const freqs = [440, 349.23]; // A4 -> F4, a gentle falling minor third
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.4);
-        gain.connect(ctx.destination);
-
-        freqs.forEach((freq, i) => {
-          const osc = ctx.createOscillator();
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(freq, now + i * 0.16);
-          osc.connect(gain);
-          osc.start(now + i * 0.16);
-          osc.stop(now + i * 0.16 + 0.2);
-        });
+        const envelope = (start: number): GainNode => {
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(CUE_FLOOR, start);
+          gain.gain.exponentialRampToValueAtTime(cue.envelope.peak, start + cue.envelope.attack);
+          gain.gain.exponentialRampToValueAtTime(CUE_FLOOR, start + cue.envelope.release);
+          gain.connect(ctx.destination);
+          return gain;
+        };
+        for (const ring of cueRings(cue)) {
+          const shared = cue.envelopePerVoice ? null : envelope(now + ring);
+          for (const voice of cue.voices) {
+            const start = now + ring + voice.at;
+            const gain = shared ?? envelope(start);
+            for (const [multiple, level] of cue.partials) {
+              const partial = ctx.createGain();
+              partial.gain.value = level;
+              partial.connect(gain);
+              const osc = ctx.createOscillator();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(voice.freq * multiple, start);
+              osc.connect(partial);
+              osc.start(start);
+              osc.stop(start + voice.length);
+            }
+          }
+        }
       });
     } catch (e) {
-      console.debug('[SoundEffects] Reconnect cue synthesis failed:', e);
+      console.debug('[SoundEffects] Cue synthesis failed:', e);
     }
   }
 
@@ -287,7 +208,7 @@ export class SoundEffectManager {
     if (this.reconnectLoopTimer !== null) return;
     this.play('reconnecting');
     this.reconnectLoopTimer = window.setInterval(() => {
-      const current = this.audioMap.reconnecting;
+      const current = this.playing.reconnecting;
       if (!current || current.paused || current.ended) this.play('reconnecting');
     }, 5000);
   }
@@ -301,49 +222,82 @@ export class SoundEffectManager {
     }
   }
 
+  /** Plays a cue: the person's own sound first, then the chosen server pack's, then the app's. */
   public play(key: SoundEffectType): void {
     try {
       this.init();
-      const audio = this.audioMap[key];
+      const audio = (this.hasCustomSound(key) ? this.audioMap[key] : undefined)
+        ?? this.packSound(key) ?? this.audioMap[key];
       if (audio) {
         const request = (this.playRequests[key] ?? 0) + 1;
         this.playRequests[key] = request;
+        const previous = this.playing[key];
+        if (previous && previous !== audio) previous.pause();
+        this.playing[key] = audio;
         audio.currentTime = 0;
         // Apply the selected speaker BEFORE playing so the sound doesn't briefly
         // (or entirely) come out of the OS default device (#46).
         void this.applySink(audio)
           .then(() => {
-            if (this.audioMap[key] === audio && this.playRequests[key] === request) return audio.play();
+            if (this.playRequests[key] === request) return audio.play();
           })
           .catch((error: unknown) => {
-            if (this.audioMap[key] === audio && this.playRequests[key] === request) {
+            if (this.playRequests[key] === request) {
               console.warn(`[SoundEffects] Could not play ${key} on the selected output:`, error);
             }
           });
         return;
       }
-      switch (key) {
-        case 'screen_share_start': this.playTone(true); return;
-        case 'screen_share_stop': this.playTone(false); return;
-        case 'chat_message': this.playChatCue(); return;
-        case 'ptt_press': this.playPttCue(true); return;
-        case 'ptt_release': this.playPttCue(false); return;
-        case 'reconnecting': this.playReconnectCue(); return;
-        case 'mic_mute':
-        case 'mic_unmute':
-        case 'deafen':
-        case 'undeafen':
-        case 'join_voice':
-        case 'leave_voice':
-          console.warn(`[SoundEffects] Default audio is unavailable for ${key}.`);
-          return;
-        default: {
-          const unknownSound: never = key;
-          throw new Error(`Unknown sound effect: ${unknownSound}`);
-        }
-      }
+      this.playSynthesized(key);
     } catch (e) {
       console.warn(`[SoundEffects] Error playing sound ${key}:`, e);
+    }
+  }
+
+  /** The app's own sound for a cue, whatever replaces it for this person: what a server's pack leaves untouched. */
+  public playDefault(key: SoundEffectType): void {
+    const url = DEFAULT_URLS[key];
+    if (url) void this.playOnce(url);
+    else this.playSynthesized(key);
+  }
+
+  /** Plays a sound once on the app's output, apart from every cue: a preview. Null when it could not start. */
+  public async playOnce(src: string, volume = CUE_VOLUME): Promise<HTMLAudioElement | null> {
+    const audio = new Audio(src);
+    audio.volume = volume;
+    try {
+      await this.applySink(audio);
+      await audio.play();
+      return audio;
+    } catch (error: unknown) {
+      console.warn('[SoundEffects] Could not play a preview:', error);
+      return null;
+    }
+  }
+
+  private playSynthesized(key: SoundEffectType): void {
+    switch (key) {
+      case 'screen_share_start':
+      case 'screen_share_stop':
+      case 'chat_message':
+      case 'ptt_press':
+      case 'ptt_release':
+      case 'reconnecting':
+      case 'attention':
+        this.playSynth(SYNTH_CUES[key]);
+        return;
+      case 'mic_mute':
+      case 'mic_unmute':
+      case 'deafen':
+      case 'undeafen':
+      case 'join_voice':
+      case 'leave_voice':
+        console.warn(`[SoundEffects] Default audio is unavailable for ${key}.`);
+        return;
+      default: {
+        const unknownSound: never = key;
+        throw new Error(`Unknown sound effect: ${unknownSound}`);
+      }
     }
   }
 }

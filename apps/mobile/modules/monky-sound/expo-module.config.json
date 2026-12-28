@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["MonkySoundModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.monkysound.MonkySoundModule"]
+  }
+}

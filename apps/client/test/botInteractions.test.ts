@@ -11,19 +11,13 @@ import {
   type SlashCommand,
 } from '@monky/shared';
 import {
-  botCommandMessage,
-  botInputError,
-  commandInputFields,
-  commandValuesFromInputs,
-  formValuesFromInputs,
-  initialBotInputValues,
-  parseTypedCommand,
-  seedCommandInputs,
-} from '../src/renderer/utils/botInputs';
+  botCommandMessage, botInputError, commandInputFields, commandValuesFromInputs, formValuesFromInputs,
+  initialBotInputValues, parseTypedCommand, seedCommandInputs, translateProtocolError,
+} from '@monky/client-core';
 import { validateBotAvatar } from '../src/renderer/utils/botProfile';
 import { createChatStore, chatStore, setActiveChatStore } from '../src/renderer/stores/chatStore';
 import { createServerStore, setActiveServerStore } from '../src/renderer/stores/serverStore';
-import { EventBus, appEvents, type EventArgs, type EventName } from '../src/renderer/core/EventBus';
+import { EventBus, appEvents, type EventArgsMap, type EventName } from '../src/renderer/core/EventBus';
 import type { AppEvents } from '../src/renderer/core/appEventMap';
 import { silentBus } from '../src/renderer/core/activeProxy';
 import { SessionManager } from '../src/renderer/core/SessionManager';
@@ -33,9 +27,7 @@ import { renderBotFields } from '../src/renderer/views/botFields';
 import { renderBotInvocation } from '../src/renderer/views/BotChatView';
 import { renderImageCarousel } from '../src/renderer/views/ImageCarousel';
 import { setLanguage } from '../src/renderer/i18n';
-import { translateProtocolError } from '../src/renderer/i18n/protocolErrors';
-import { RecentEmojis, sanitizeRecentEmojis } from '../src/renderer/emoji/recentEmojis';
-import { EMOJI_CATALOG } from '../src/renderer/emoji/emojiCatalog';
+import { EMOJI_CATALOG, RecentEmojis, sanitizeRecentEmojis } from '@monky/client-core';
 
 test('shared recent emojis are distinct, bounded, persisted and safe against malformed storage', () => {
   let raw: string | null = null;
@@ -569,7 +561,7 @@ test('bot availability snapshots stay scoped, refresh discovery and clear on rev
     schemaRevision: 1, revision: 0, hasServerSettings: false, hasUserSettings: false, canConfigure: false,
     permissions: { requested: ['commands'], granted: [], revision: 1, reviewRequired: true, reviewedBy: null, reviewedAt: null },
   };
-  const emit = <K extends EventName<AppEvents>>(key: string, event: K, ...value: EventArgs<AppEvents[K]>) =>
+  const emit = <K extends EventName<AppEvents>>(key: string, event: K, ...value: EventArgsMap<AppEvents>[K]) =>
     routeSessionEvent(key, event, () => appEvents.emit(event, ...value));
   try {
     emit(background.key, `message.${MessageType.BOT_SETTINGS_LIST_RESPONSE}`, { bots: [bot] });

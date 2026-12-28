@@ -38,6 +38,9 @@ test('Monky Light reads every invitation the app and the website create, server 
       invites.push({ v: 1, host, port, name: 'Casa '.repeat(19).trim(), password: 'p'.repeat(900), serverKey: key() });
       invites.push({ v: 1, host, port, tls: true });
       invites.push({ v: 1, host, port, name: 'Proxy', password: 'abc', serverKey: key(), tls: true, eventId: 'e-1' });
+      // Light enters the server of a channel link and leaves the channel to the person (it only joins by --channel).
+      invites.push({ v: 1, host, port, serverKey: key(), channelId: 'c1829235-48ad-4824-840e-d613171d4031' });
+      invites.push({ v: 1, host, port, name: 'Canal', tls: true, channelId: 'general' });
     }
   }
   const links = invites.flatMap(invite => [createServerInviteLink(invite), createServerInviteAppLink(invite),

@@ -288,6 +288,20 @@ test('closing before readiness still initializes and reaps only its owned RTC pr
   assert.equal(events.some(event => event.type === 'error'), false);
 });
 
+test('calls issued before the owned host spawns reach it only after its initialize message', async () => {
+  // 42.13.11-beta: a reconnecting viewer read diagnostics 70 ms after creating its engine,
+  // and the host exited 74 with "RTC call 1 (snapshot) arrived before the native engine was initialized".
+  const { engine, events } = fixture();
+  const snapshot = engine.refreshSnapshot();
+  const echo = engine.request(1, 'echo', 0, { value: 'queued' });
+  assert.equal(engine.snapshot().process.pendingCalls, 2);
+  assert.equal((await snapshot).process.exited, false);
+  assert.equal((await echo).pid, engine.child.pid);
+  assert.equal(events.some(event => event.type === 'error'), false);
+  await engine.close();
+  assert.equal(engine.failure, undefined);
+});
+
 test('periodic snapshots cannot access native state while an acknowledged close is still draining', async () => {
   const { engine, events } = fixture({
     operationTimeoutMs: 2000, rejectSnapshotDuringClose: true, closeDelayMs: 650,

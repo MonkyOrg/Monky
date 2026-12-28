@@ -1,0 +1,65 @@
+/* "Install a previous version", in Settings > About > Updates. */
+.previous-version-panel {
+  margin-top: 12px;
+  padding: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.previous-version-panel .form-group {
+  margin-bottom: 12px;
+}
+
+/*
+ * The size of the settings' other values. The 16 px that small windows give every
+ * field only keeps phones from zooming into it, and this one exists only in the desktop app.
+ */
+#select-previous-version {
+  width: 100%;
+  font-size: 13px;
+}
+
+.previous-version-field {
+  position: relative;
+}
+
+/* While loading, the select keeps its size under the shimmer. */
+.previous-version-field[aria-busy="true"] select {
+  visibility: hidden;
+}
+
+.previous-version-skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-md);
+}
+
+.previous-version-skeleton[hidden] {
+  display: none;
+}
+
+.previous-version-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.previous-version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.previous-version-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.previous-version-actions .btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}

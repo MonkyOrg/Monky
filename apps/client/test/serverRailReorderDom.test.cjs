@@ -24,6 +24,8 @@ if (!process.versions.electron) {
   });
 } else {
   const { app, BrowserWindow } = require('electron');
+  const { emulateViewport } = require('./mobileViewport.cjs');
+  const { installReorderClock } = require('./pointerReorderClock.cjs');
   app.setPath('userData', process.env.MONKY_RAIL_REORDER_PROFILE);
   app.on('window-all-closed', () => {});
   let vite, browser, timeout;
@@ -46,7 +48,7 @@ if (!process.versions.electron) {
           server.middlewares.use((request, response, next) => {
             if (request.url !== '/__rail__') return next();
             response.setHeader('Content-Type', 'text/html');
-            response.end('<!doctype html><html><head><link rel="stylesheet" href="/styles/theme.css"></head>' +
+            response.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/styles/theme.css"></head>' +
               '<body><div class="server-rail" id="server-rail" style="height: 560px"></div></body></html>');
           });
         },
@@ -56,10 +58,14 @@ if (!process.versions.electron) {
       vite.httpServer.once('error', reject);
       vite.httpServer.listen(0, '127.0.0.1', resolve);
     });
-    browser = new BrowserWindow({ show: false, width: 400, height: 600, webPreferences: {
+    // Not fullscreenable, the test window never takes the screen: its page still goes to the whole screen in its viewport.
+    browser = new BrowserWindow({ show: false, width: 1100, height: 700, fullscreenable: false, webPreferences: {
       contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, offscreen: true,
     } });
     const evaluate = (code) => browser.webContents.executeJavaScript(code, true);
+    const touch = (type, point) => browser.webContents.debugger.sendCommand('Input.dispatchTouchEvent', {
+      type, touchPoints: point ? [{ x: point.x, y: point.y }] : [],
+    });
     const frames = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     // Chromium delivers mouse moves aligned to animation frames, so on a slow
     // runner they can still be queued when the next script runs: wait for the
@@ -107,8 +113,10 @@ if (!process.versions.electron) {
         features: [{ name: 'prefers-reduced-motion', value }],
       });
       await motion('no-preference');
+      await emulateViewport(browser.webContents, 1600, 900, { mobile: false });
       const setup = await evaluate(`(${setupRail.toString()})().then(() => null).catch(error => ({ failure: error.stack || String(error) }))`);
       if (setup?.failure) throw new Error(setup.failure);
+      await installReorderClock(browser.webContents);
       const order = () => evaluate('window.railOrder()');
       const check = async (condition, message) => {
         if (!condition) throw new Error(`${message}: ${JSON.stringify(await evaluate('window.railState()'))}`);
@@ -181,7 +189,7 @@ if (!process.versions.electron) {
       await check(await evaluate('window.connectCalls === 1'), 'releasing a cancelled drag over its server does not open it');
       await check(JSON.stringify(await order()) === '[5103,5102,5101]', 'a cancelled drag moves nothing');
 
-      // Touch scrolls the rail, as it always has: a finger never starts a reorder.
+      // Moving before the hold leaves the finger free to scroll.
       await check(await evaluate(`(() => {
         const item = document.querySelector('.server-rail-item[data-port="5102"]');
         const box = item.getBoundingClientRect();
@@ -229,6 +237,8 @@ if (!process.versions.electron) {
       // Settings: name and colour.
       await evaluate(`window.openFolderSettings()`);
       await check(await waitFor(`!!document.querySelector('.folder-settings-modal')`), 'folder settings open');
+      await evaluate(`Promise.all(document.querySelector('.folder-settings-modal')
+        .getAnimations().map(animation => animation.finished)).then(() => null)`);
       await evaluate(`(() => {
         const input = document.querySelector('#folder-settings-name');
         input.value = 'Amigos';
@@ -323,6 +333,300 @@ if (!process.versions.electron) {
       await evaluate(`window.setLiveIcon('file:///C:/Windows/win.ini')`);
       await check(await evaluate(`!document.querySelector('#server-rail img[src^="file:"]')
         && !!document.querySelector('.server-rail-item[data-port="5101"] .server-rail-avatar')`), 'a live icon in no server format is not drawn');
+      // The Discord button can be turned off: its rail button follows the setting at once.
+      const discordButtonWith = (enabled) => evaluate(`import('/stores/settingsStore.ts').then(({ settingsStore }) => {
+        settingsStore.discordWebEnabled = ${enabled};
+        settingsStore.save();
+        return !!document.querySelector('#server-rail-discord');
+      })`);
+      await check(await evaluate(`!!document.querySelector('#server-rail-discord')`), 'the Discord button is in the rail by default');
+      await check(!(await discordButtonWith(false)), 'turned off, the Discord button leaves the rail');
+      await check(await discordButtonWith(true), 'turned back on, the Discord button returns to the rail');
+      // The Discord button shows the whole of Discord, with its own server list, in Monky's main area.
+      // Monky's rail keeps its width and stays in use beside it.
+      const railWidth = await evaluate(`Math.round(document.getElementById('server-rail').getBoundingClientRect().width)`);
+      await evaluate(`Promise.all([import('/stores/settingsStore.ts'), import('/views/discord/DiscordWebView.ts')])
+        .then(([{ settingsStore }, { discordWeb }]) => {
+          settingsStore.acceptDiscordWebNotice();
+          window.discordCommands = [];
+          window.api = { ...window.api, openDiscordWeb: () => new Promise(() => {}),
+            discordWebCommand: async command => {
+              window.discordCommands.push(command.action === 'mouse' && command.type === 'down' ? 'press' : command.action);
+              if (command.action === 'mouse' && command.type === 'down') window.discordPress = { x: command.x, y: command.y };
+              if (command.action === 'layout') window.discordLayout = command;
+              if (command.action === 'reload') return new Promise(resolve => { window.discordReloaded = resolve; });
+            },
+            onDiscordWebClosed: () => () => {}, onDiscordWebCursor: () => () => {},
+            onDiscordWebFrame: callback => { window.discordFrame = callback; return () => {}; },
+            onDiscordWebFullscreen: callback => { window.discordFullscreen = callback; return () => {}; } };
+          window.discordToggle = () => discordWeb.toggle();
+          window.discordState = () => {
+            const overlay = document.querySelector('.discord-web');
+            return {
+              shown: !!overlay && !overlay.hidden && !overlay.hasAttribute('data-ui-closing'),
+              gone: !overlay || overlay.hidden,
+              marked: document.body.classList.contains('discord-web-shown'),
+              pressed: document.querySelector('#server-rail-discord')?.getAttribute('aria-pressed'),
+              loading: !!overlay && getComputedStyle(overlay.querySelector('.discord-web__loading')).display !== 'none',
+            };
+          };
+          window.discordToggle();
+        })`);
+      const discord = () => evaluate('window.discordState()');
+      const state = await discord();
+      await check(state.shown && state.marked && state.pressed === 'true' && state.loading,
+        `the Discord button shows Discord, loading, over Monky's main area ${JSON.stringify(state)}`);
+      // The page fills the main area right of Monky's rail, above the footer, and is asked for exactly that size.
+      const placed = `(() => {
+        const rail = document.getElementById('server-rail').getBoundingClientRect();
+        const page = document.querySelector('.discord-web__canvas').getBoundingClientRect();
+        const footer = document.querySelector('.discord-web__footer').getBoundingClientRect();
+        return { railRight: Math.round(rail.right), railWidth: Math.round(rail.width), pageLeft: Math.round(page.left),
+          pageTop: Math.round(page.top), pageWidth: Math.round(page.width), pageBottom: Math.round(page.bottom),
+          footerLeft: Math.round(footer.left), footerBottom: Math.round(footer.bottom), size: { width: innerWidth, height: innerHeight },
+          layout: window.discordLayout };
+      })()`;
+      await check(await waitFor(`(() => { const s = ${placed}; return s.railWidth === ${railWidth} && s.pageLeft === s.railRight
+        && s.pageTop === 0 && s.pageWidth === s.size.width - s.railRight && s.pageBottom === s.size.height - 26
+        && s.footerLeft === s.railRight && s.footerBottom === s.size.height && s.layout?.visible
+        && s.layout.width === s.size.width - s.railRight && s.layout.height === s.size.height - 26; })()`),
+        `Discord fills the main area beside Monky's rail, which keeps its width ${JSON.stringify(await evaluate(placed))}`);
+      const monkyInUse = `(() => {
+        const monky = document.querySelector('#server-rail .server-rail-item').getBoundingClientRect();
+        return !!document.elementFromPoint(monky.left + monky.width / 2, monky.top + monky.height / 2)?.closest('#server-rail');
+      })()`;
+      await check(await evaluate(monkyInUse), 'Monky\'s servers stay in use beside Discord');
+      await evaluate(`window.discordFrame({ width: 200, height: 600, x: 0, y: 0, patchWidth: 1, patchHeight: 1, pixels: new Uint8Array(4) })`);
+      await check(await waitFor('!window.discordState().loading'), 'the first picture of the page replaces the loading text');
+      // A click on the page reaches Discord at the same point of its page.
+      const press = (point, button) => {
+        browser.webContents.sendInputEvent({ type: 'mouseDown', button, clickCount: 1, x: point.x, y: point.y });
+        browser.webContents.sendInputEvent({ type: 'mouseUp', button, clickCount: 1, x: point.x, y: point.y });
+      };
+      const pagePoint = await center('.discord-web__canvas');
+      await evaluate('window.discordPress = null');
+      press(pagePoint, 'left');
+      const inPlace = `(() => { const left = Math.round(document.getElementById('server-rail').getBoundingClientRect().right);
+        return { press: window.discordPress, expected: { x: ${pagePoint.x} - left, y: ${pagePoint.y} } }; })()`;
+      await check(await waitFor(`(() => { const s = ${inPlace}; return !!s.press && s.press.x === s.expected.x && s.press.y === s.expected.y; })()`),
+        `a click on Discord reaches the page where it is drawn ${JSON.stringify(await evaluate(inPlace))}`);
+      await evaluate('window.discordToggle()');
+      await check(await waitFor('window.discordState().gone && !window.discordState().marked && window.discordState().pressed === "false"'),
+        `the Discord button puts Discord away and shows Monky again ${JSON.stringify(await discord())}`);
+      await evaluate('window.discordToggle()');
+      await check(await waitFor('window.discordState().shown'), 'the Discord button shows Discord again');
+      // The Monky server already on screen announces no navigation when clicked, yet it takes Monky's screen back from Discord.
+      await evaluate(`Promise.all([import('/views/ServerRailView.ts'), import('/core/SessionManager.ts')])
+        .then(([{ serverRailView }, { sessionManager }]) => {
+          window.stubbedConnect = serverRailView.connectToSavedServer;
+          delete serverRailView.connectToSavedServer;
+          sessionManager.getActive().client.getStatus = () => 'CONNECTED';
+          window.restoreConnect = () => {
+            serverRailView.connectToSavedServer = window.stubbedConnect;
+            delete sessionManager.getActive().client.getStatus;
+          };
+        })`);
+      const current = await center('.server-rail-item.active[data-port="5101"] .server-rail-avatar');
+      browser.webContents.sendInputEvent({ type: 'mouseMove', ...current });
+      press(current, 'left');
+      await check(await waitFor(`window.discordState().gone && !!document.querySelector('.server-rail-item.active[data-port="5101"]')`),
+        `clicking the Monky server already on screen gives Monky's screen back ${JSON.stringify(await discord())}`);
+      await evaluate('window.restoreConnect()');
+      await evaluate('window.discordToggle()');
+      await check(await waitFor('window.discordState().shown'), 'the Discord button shows Discord after a Monky server');
+      // A video Discord shows on its whole screen: Monky's window shows the page alone on the whole screen,
+      // and leaving it, by Esc in Monky or in the page, takes both out.
+      const fullscreen = `(() => {
+        const overlay = document.querySelector('.discord-web');
+        const page = document.querySelector('.discord-web__canvas').getBoundingClientRect();
+        const footer = document.querySelector('.discord-web__footer');
+        return { marked: overlay.classList.contains('discord-web--fullscreen'), monky: document.fullscreenElement === overlay,
+          page: page.left === 0 && page.top === 0 && page.width === innerWidth && page.height === innerHeight,
+          footerGone: getComputedStyle(footer).display === 'none', layout: window.discordLayout,
+          size: { width: innerWidth, height: innerHeight }, told: window.discordCommands.includes('exitFullscreen') };
+      })()`;
+      await evaluate('window.discordCommands = []; window.discordFullscreen(true)');
+      await check(await waitFor(`(() => { const s = ${fullscreen}; return s.marked && s.monky && s.page && s.footerGone && !s.told
+        && s.layout.width === s.size.width && s.layout.height === s.size.height; })()`),
+        `a video on Discord's whole screen puts Monky's window on it with only the page ${JSON.stringify(await evaluate(fullscreen))}`);
+      await evaluate('document.exitFullscreen()');
+      await check(await waitFor(`(() => { const s = ${fullscreen}; return !s.marked && !s.monky && s.told; })()`),
+        `Esc in Monky takes the page out of the whole screen too ${JSON.stringify(await evaluate(fullscreen))}`);
+      await evaluate('window.discordCommands = []; window.discordFullscreen(true)');
+      await check(await waitFor(`${fullscreen}.monky`), 'Discord takes the whole screen again');
+      await evaluate('window.discordFullscreen(false)');
+      await check(await waitFor(`(() => { const s = ${fullscreen}; return !s.marked && !s.monky && !s.told; })()`),
+        `the page leaving the whole screen takes Monky out, without telling the page back ${JSON.stringify(await evaluate(fullscreen))}`);
+      await check(await waitFor(`(() => { const s = ${placed}; return s.pageLeft === s.railRight && s.layout.width === s.size.width - s.railRight; })()`),
+        `after the whole screen, Discord is back beside Monky's rail ${JSON.stringify(await evaluate(placed))}`);
+      // The footer's reload button asks for the page again, and stays busy until it has loaded.
+      const reload = `(() => { const b = document.querySelector('.discord-web__footer [data-action="reload"]');
+        return b && { busy: b.getAttribute('aria-busy') === 'true', disabled: b.disabled,
+          named: !!b.getAttribute('aria-label'), asked: window.discordCommands.filter(c => c === 'reload').length }; })()`;
+      await evaluate(`window.discordCommands = []; document.querySelector('.discord-web__footer [data-action="reload"]').click();
+        document.querySelector('.discord-web__footer [data-action="reload"]').click()`);
+      await check(await waitFor(`(() => { const s = ${reload}; return s && s.busy && s.disabled && s.named && s.asked === 1; })()`),
+        `the reload button asks Discord once and spins while the page loads ${JSON.stringify(await evaluate(reload))}`);
+      await evaluate('window.discordReloaded()');
+      await check(await waitFor(`(() => { const s = ${reload}; return !s.busy && !s.disabled; })()`),
+        `the reload button is ready again once the page has loaded ${JSON.stringify(await evaluate(reload))}`);
+      await evaluate('window.discordToggle()');
+      await check(await waitFor('window.discordState().gone'), 'the Discord button puts Discord away after a reload');
+      // Not allowed in the background (the default), putting Discord away ends its page, so it uses nothing.
+      const background = (allowed) => evaluate(`import('/stores/settingsStore.ts').then(({ settingsStore }) => {
+        settingsStore.discordWebBackground = ${allowed};
+        settingsStore.save();
+      })`);
+      const openThenHide = async () => {
+        await evaluate('window.discordCommands = []; window.discordToggle()');
+        await check(await waitFor('window.discordState().shown'), 'the Discord button shows Discord again');
+        await evaluate('window.discordToggle()');
+        await check(await waitFor('window.discordState().gone'), 'the Discord button puts Discord away again');
+      };
+      await openThenHide();
+      await check(await evaluate('window.discordCommands.includes("close")'),
+        `by default, putting Discord away ends its page ${JSON.stringify(await evaluate('window.discordCommands'))}`);
+      await background(true);
+      await openThenHide();
+      await check(!(await evaluate('window.discordCommands.includes("close")')),
+        `allowed in the background, Discord put away keeps running ${JSON.stringify(await evaluate('window.discordCommands'))}`);
+      await background(false);
+      await check(await evaluate('window.discordCommands.includes("close")'), 'no longer allowed in the background, the page put away ends at once');
+      // The compact layout hides Monky's rail behind its panels: Discord then starts at the window's edge,
+      // and Monky's user card gives way with its slot, so Discord's own user panel takes the clicks.
+      await emulateViewport(browser.webContents, 700, 900);
+      await evaluate(`document.body.insertAdjacentHTML('beforeend', '<div id="compact-shell" data-compact-panel="navigation">'
+        + '<div class="compact-footer" style="position: fixed; left: 0; right: 0; bottom: 0; height: 78px">'
+        + '<div class="user-control-bar"></div></div></div>')`);
+      await evaluate(`document.querySelector('#server-rail').style.visibility = 'hidden'`);
+      await evaluate('window.discordToggle()');
+      await check(await waitFor(`(() => { const s = ${placed}; return s.pageLeft === 0 && s.layout.width === s.size.width; })()`),
+        `with Monky's rail hidden, Discord starts at the window's edge ${JSON.stringify(await evaluate(placed))}`);
+      const panelReached = `[40, innerWidth - 40].map(x => document.elementFromPoint(x, innerHeight - ${26 + 20})?.className)`;
+      await check(await waitFor(`${panelReached}.every(name => String(name).startsWith('discord-web'))`),
+        `in the compact layout, Discord's user panel takes the clicks, not the slot of Monky's user card ${JSON.stringify(await evaluate(panelReached))}`);
+      await evaluate(`document.querySelector('#server-rail').style.visibility = ''`);
+      await check(await waitFor(`(() => { const s = ${placed}; return s.pageLeft === s.railRight && s.railRight > 0; })()`),
+        `Monky's rail back in sight, Discord moves beside it again ${JSON.stringify(await evaluate(placed))}`);
+      await evaluate('window.discordToggle()');
+      await check(await waitFor('window.discordState().gone'), 'the Discord button puts Discord away in the compact layout');
+      await evaluate(`document.getElementById('compact-shell').remove()`);
+
+      const compactOrder = JSON.stringify(await order());
+      for (const [width, height, mobile] of [[390, 844, false], [412, 915, true], [1032, 1376, true]]) {
+        await emulateViewport(browser.webContents, width, height, { mobile });
+        const from = await center('.server-rail-item[data-port="5102"]');
+        const to = await center('.server-rail-item[data-port="5103"]');
+        await drag(from, { x: to.x, y: to.bottom - 4 }, null, async () => {
+          await check(await evaluate(`!document.querySelector('.server-rail--dragging')`),
+            `compact ${width}x${height} does not start reordering with a mouse`);
+        });
+        await check(JSON.stringify(await order()) === compactOrder, `compact ${width}x${height} preserves the saved order`);
+        await check(await evaluate('window.reorderHold.pending() === 0'), 'scrolling does not leave a hold timer behind');
+      }
+
+      for (const [width, height] of [[412, 915], [1032, 1376]]) {
+        await emulateViewport(browser.webContents, width, height);
+        const before = await order();
+        let calls = await evaluate('window.connectCalls');
+        const from = await center(`.server-rail-item[data-port="${before[0]}"] .server-rail-avatar`);
+        await touch('touchStart', from);
+        await touch('touchEnd');
+        await check(await waitFor(`window.connectCalls === ${calls + 1}`), 'a quick tap still opens the server');
+        calls++;
+        await check(await evaluate('window.reorderHold.pending() === 0'), 'a quick tap clears its hold timer');
+        await check(JSON.stringify(await order()) === JSON.stringify(before), 'a quick tap preserves the server order');
+        await touch('touchStart', from);
+        await check(await waitFor('window.reorderHold.pending() === 1'), 'a real finger arms the hold');
+        await check(await evaluate(`!document.querySelector('.server-rail--dragging')`), 'touching alone does not activate reordering');
+        await evaluate('window.reorderHold.activate()');
+        await check(await evaluate(`!!document.querySelector('.server-rail--dragging .dragging')`), 'holding highlights the dragged server');
+        await check(await evaluate(`(() => {
+          const item = document.querySelector('.server-rail-avatar');
+          return !item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+            && !document.querySelector('.floating-context-menu:not([data-ui-closing])');
+        })()`), 'a hold does not open the server context menu');
+        const to = await center(`.server-rail-item[data-port="${before.at(-1)}"]`);
+        for (let step = 1; step <= 5; step++) {
+          await touch('touchMove', { x: from.x, y: Math.round(from.y + (to.bottom - 4 - from.y) * step / 5) });
+          await frames();
+          await check(await evaluate(`!!document.querySelector('.server-rail--dragging')`), 'native panning cannot cancel a held reorder');
+        }
+        await touch('touchEnd');
+        await check(await waitFor(`!document.querySelector('.server-rail--dragging')`), 'releasing ends the touch drag');
+        await check(JSON.stringify(await order()) === JSON.stringify([...before.slice(1), before[0]]),
+          `a real held touch reorders servers at ${width}x${height}`);
+        await check(await evaluate('window.connectCalls') === calls, 'dropping a held server never opens it');
+        const cancelFrom = await center(`.server-rail-item[data-port="${before[1]}"]`);
+        const afterDrop = JSON.stringify(await order());
+        await touch('touchStart', cancelFrom);
+        await check(await waitFor('window.reorderHold.pending() === 1'), 'a subsequent hold is armed');
+        await evaluate('window.reorderHold.activate()');
+        await touch('touchCancel');
+        await check(await waitFor(`!document.querySelector('.server-rail--dragging')`), 'touch cancellation clears the highlight');
+        await check(JSON.stringify(await order()) === afterDrop, 'a cancelled touch commits no reordering');
+        await check(await evaluate('window.connectCalls') === calls, 'a cancelled touch opens no server');
+        await touch('touchStart', cancelFrom);
+        await check(await waitFor('window.reorderHold.pending() === 1'), 'a stationary hold is armed');
+        await evaluate('window.reorderHold.activate()');
+        await touch('touchEnd');
+        await frames();
+        await check(JSON.stringify(await order()) === afterDrop, 'holding and releasing in place preserves the order');
+        await check(await evaluate('window.connectCalls') === calls, 'holding and releasing in place does not open the server');
+      }
+
+      await emulateViewport(browser.webContents, 412, 915);
+      await evaluate('window.addScrollServers()');
+      const beforeScroll = JSON.stringify(await order());
+      const callsBeforeScroll = await evaluate('window.connectCalls');
+      const start = await evaluate(`(() => {
+        const list = document.querySelector('.server-rail-list');
+        const box = list.getBoundingClientRect();
+        if (list.scrollHeight <= list.clientHeight) throw new Error('The touch regression needs an overflowing server list');
+        return { x: box.left + box.width / 2, y: Math.min(box.bottom - 24, box.top + 280), scrollTop: list.scrollTop };
+      })()`);
+      await browser.webContents.debugger.sendCommand('Input.dispatchTouchEvent', {
+        type: 'touchStart', touchPoints: [{ x: start.x, y: start.y }],
+      });
+      for (let step = 1; step <= 10; step++) {
+        await browser.webContents.debugger.sendCommand('Input.dispatchTouchEvent', {
+          type: 'touchMove', touchPoints: [{ x: start.x, y: start.y - step * 16 }],
+        });
+        await frames();
+        await check(await evaluate(`!document.querySelector('.server-rail--dragging')`), 'a real finger scroll never starts reordering');
+      }
+      await browser.webContents.debugger.sendCommand('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await check(await waitFor(`document.querySelector('.server-rail-list').scrollTop > ${start.scrollTop} + 40`),
+        'a real finger gesture scrolls the overflowing server list');
+      await check(JSON.stringify(await order()) === beforeScroll, 'touch scrolling preserves every saved server position');
+      await check(await evaluate('window.connectCalls') === callsBeforeScroll, 'touch scrolling does not open a server');
+      await check(await evaluate('window.reorderHold.pending() === 0'), 'native scrolling cancels the pending hold');
+      const visible = await evaluate(`(() => {
+        const list = document.querySelector('.server-rail-list');
+        const bounds = list.getBoundingClientRect();
+        return [...list.querySelectorAll('.server-rail-item')].filter(item => {
+          const box = item.getBoundingClientRect();
+          return box.top >= bounds.top + 8 && box.bottom <= bounds.bottom - 8;
+        }).slice(0, 3).map(item => Number(item.dataset.port));
+      })()`);
+      await check(visible.length === 3, 'the overflowing list has three visible drag targets');
+      const fullOrder = await order();
+      const heldFrom = await center(`.server-rail-item[data-port="${visible[0]}"]`);
+      await touch('touchStart', heldFrom);
+      await check(await waitFor('window.reorderHold.pending() === 1'), 'holding inside a scrolled list is armed');
+      await evaluate('window.reorderHold.activate()');
+      const scrollWhileHeld = await evaluate(`document.querySelector('.server-rail-list').scrollTop`);
+      const heldTo = await center(`.server-rail-item[data-port="${visible[2]}"]`);
+      await touch('touchMove', { x: heldTo.x, y: heldTo.bottom - 4 });
+      await frames();
+      await check(await evaluate(`!!document.querySelector('.server-rail--dragging')
+        && document.querySelector('.server-rail-list').scrollTop === ${scrollWhileHeld}`),
+      'holding switches an overflowing list from native scrolling to reordering');
+      await touch('touchEnd');
+      const reordered = fullOrder.filter(port => port !== visible[0]);
+      reordered.splice(reordered.indexOf(visible[2]) + 1, 0, visible[0]);
+      await check(JSON.stringify(await order()) === JSON.stringify(reordered), 'a held touch commits the intended position in an overflowing list');
+      await check(await evaluate('window.connectCalls') === callsBeforeScroll, 'a held drag in a scrolled list never opens a server');
       console.log('Server rail reorder DOM passed');
       await finish(0);
     } catch (error) {
@@ -377,6 +681,9 @@ async function setupRail() {
   };
   window.railOrder = () => connectionStore.railLayout.flatMap(node => node.type === 'server'
     ? [node.port] : node.children.map(child => `folder:${child.port}`));
+  window.addScrollServers = () => {
+    for (let index = 0; index < 12; index++) connectionStore.addSavedServer(saved(`scroll-${index}.test`, 5200 + index, 0));
+  };
   window.railState = () => {
     const rail = document.querySelector('#server-rail');
     return {

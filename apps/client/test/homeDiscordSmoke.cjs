@@ -184,6 +184,7 @@ async function setupHomeDiscordSmoke() {
   ]);
   const { MessageType, PROTOCOL_VERSION } = shared;
   const payloadFor = port => {
+    const hosted = connection.createdServerOnPort(port);
     const user = {
       id: identity.clientId, sessionId: `${identity.clientId}:fixture-device-${port}`, clientId: identity.clientId,
       nickname: 'Fixture', status: 'ONLINE', joinedAt: 1,
@@ -192,7 +193,7 @@ async function setupHomeDiscordSmoke() {
       currentUser: user,
       voiceRestrictions: { serverMuted: false, serverDeafened: false },
       server: {
-        id: `server-${port}`, name: `Server ${port}`, createdAt: 1, maxUsers: 0, voiceMode: 'p2p',
+        id: hosted?.id ?? `server-${port}`, name: hosted?.name ?? `Server ${port}`, createdAt: 1, maxUsers: 0, voiceMode: 'p2p',
         channels: [
           { id: `text-${port}`, name: 'general', type: 'TEXT', position: 0, createdAt: 1 },
           { id: `voice-${port}`, name: 'Voice', type: 'VOICE', position: 1, createdAt: 2 },
@@ -333,7 +334,7 @@ async function setupHomeDiscordSmoke() {
   const deletionTarget = { id: 'delete-fixture', name: '<Delete Fixture>', port: 5300,
     textChannel: 'geral', voiceChannel: 'Geral', createdAt: 1, lastStarted: 1 };
   connection.saveCreatedServer(deletionTarget);
-  const dialog = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) .dialog-card');
+  const dialog = () => document.querySelector(':is(.modal-backdrop:not([data-ui-closing]), [data-modal-step]) .dialog-card');
   for (const scenario of ['cancel-delete', 'cancel-stop', 'stop-fails', 'delete-fails', 'other-instance', 'success']) {
     let stops = 0, deletions = 0;
     window.api.hostServerStatus = async () => ({ servers: [
@@ -349,7 +350,7 @@ async function setupHomeDiscordSmoke() {
     const pending = deleteOwnedServer(deletionTarget).then(() => { settled = true; });
     await until(() => !!dialog(), `delete confirmation missing: ${scenario}`);
     check(dialog().textContent.includes('<Delete Fixture>') && !dialog().querySelector('delete'),
-      'the deletion warning renders the server name as text');
+      `the deletion warning renders the server name as text: ${scenario}; ${dialog().textContent.slice(0, 200)}`);
     check(dialog().querySelector('[data-action="cancel"]') === document.activeElement,
       'permanent deletion focuses Cancel');
     dialog().querySelector(`[data-action="${scenario === 'cancel-delete' ? 'cancel' : 'confirm'}"]`).click();
@@ -366,6 +367,7 @@ async function setupHomeDiscordSmoke() {
       dialog().querySelector('[data-action="confirm"]').click();
     }
     await pending;
+    await until(() => !dialog(), `previous deletion dialog did not close: ${scenario}`);
     equal(stops, ['stop-fails', 'delete-fails', 'success'].includes(scenario) ? 1 : 0,
       `only the matching server is stopped after consent: ${scenario}`);
     equal(deletions, ['delete-fails', 'other-instance', 'success'].includes(scenario) ? 1 : 0,
@@ -422,12 +424,12 @@ async function setupHomeDiscordSmoke() {
     && document.querySelector('#logout-dialog-confirm')?.classList.contains('btn-danger'), 'logout dialog offers export, cancel and a red confirm');
   document.querySelector('#logout-dialog-export').click();
   await until(() => !!document.querySelector('#identity-export-password'), 'export-first did not open the identity export dialog');
-  const exportBackdrop = document.querySelector('#identity-export-password').closest('.modal-backdrop');
+  const exportStep = document.querySelector('#identity-export-password').closest('[data-modal-step]');
   const logoutBackdrop = document.querySelector('.logout-dialog').closest('.modal-backdrop');
-  check(!exportBackdrop.style.zIndex && !logoutBackdrop.style.zIndex
-    && !!(logoutBackdrop.compareDocumentPosition(exportBackdrop) & Node.DOCUMENT_POSITION_FOLLOWING) && logoutBackdrop.inert,
-  'identity export opens above the logout confirmation, stacked by order instead of a fixed z-index');
-  exportBackdrop.querySelector('[data-action="cancel"]').click();
+  check(exportStep && !logoutBackdrop.style.zIndex && [...document.querySelectorAll('.modal-backdrop:not([data-ui-closing])')].at(-1) === logoutBackdrop
+    && document.querySelectorAll('.modal-backdrop:not([data-ui-closing])').length === 2,
+  'identity export opens as a step of the logout confirmation, which stays over the settings');
+  exportStep.querySelector('[data-action="cancel"]').click();
   await until(() => !document.querySelector('#identity-export-password'), 'identity export dialog did not close');
   document.querySelector('#logout-dialog-cancel').click();
   await until(() => !document.querySelector('.logout-dialog'), 'cancel did not close the logout dialog');

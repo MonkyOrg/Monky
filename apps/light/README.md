@@ -69,6 +69,9 @@ ou `monky://#~…`), lido como o app desktop o lê: o Light entra no endereço d
 convite, usa a senha do convite quando `MONKY_LIGHT_PASSWORD` não está definida
 e, se o convite trouxer a chave de identidade do servidor, espera essa chave.
 É assim que o Light volta a entrar num servidor cuja chave mudou (veja abaixo).
+Um link de canal entra só no servidor: o Light ignora o canal do link, e a
+chamada continua sendo escolhida por `--channel`, pelo comando `join` ou pela
+bandeja.
 
 A saída contém eventos JSON, incluindo `authenticated` com o nome do servidor
 e a lista de canais, e `channels-changed` quando essa lista muda.

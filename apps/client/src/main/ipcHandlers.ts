@@ -1,9 +1,11 @@
 import { app, ipcMain as electronIpcMain, type BrowserWindow } from 'electron';
+import path from 'node:path';
 import * as screenAudio from '@monky/screen-audio';
-import { sanitizeDownloadFileName } from '@monky/shared';
+import { DOWNLOADS_CHANGED, sanitizeDownloadFileName } from '@monky/shared';
 import { downloadToFile } from './attachmentDownload';
 import type { ClientLogger } from './clientLogger';
-import { registerDmIpc, writeDmAttachment } from './dm/dmIpc';
+import { readDmAttachment, registerDmIpc, writeDmAttachment } from './dm/dmIpc';
+import { DownloadManager } from './downloadManager';
 import { registerEditorCommands } from './editorCommands';
 import { registerFileBatchDownloadIpc } from './fileBatchDownloadIpc';
 import { registerHostingSkillIpc } from './hostingSkills';
@@ -16,14 +18,16 @@ import { OverlayManager } from './overlayManager';
 import { ScreenPictureInPictureWindows } from './screenPictureInPictureWindow';
 import { registerEventCalendarIpc } from './serverEventCalendarIpc';
 import type { ServerManager } from './serverManager';
-import { SteamPresence } from './steamPresence';
+import { createDesktopGamePresence, executableIconDataUrl } from './gamePresence/desktop';
 import type { TaskbarCallControls } from './taskbarCallControls';
 import type { TrayManager } from './trayManager';
 import { registerUpdaterIpc } from './updater';
 import { registerAppIpc } from './ipc/appIpc';
+import { registerAutomationIpc } from './ipc/automationIpc';
 import { registerClientLogIpc } from './ipc/clientLogIpc';
 import { DesktopSourceCatalog, registerDesktopSourcesIpc, windowsDesktopSources } from './ipc/desktopSourcesIpc';
 import { registerFilesIpc } from './ipc/filesIpc';
+import { registerGamePresenceIpc } from './ipc/gamePresenceIpc';
 import { registerHostedServerIpc } from './ipc/hostedServerIpc';
 import { registerIdentityIpc } from './ipc/identityIpc';
 import { registerMediaFoldersIpc } from './ipc/mediaFoldersIpc';
@@ -34,6 +38,8 @@ import { registerSoundboardIpc } from './ipc/soundboardIpc';
 import { registerStickersIpc } from './ipc/stickersIpc';
 import { registerWindowIpc } from './ipc/windowIpc';
 import { registerMiniappBrowserIpc } from './ipc/miniappBrowserIpc';
+import { registerDiscordWebIpc } from './ipc/discordWebIpc';
+import { registerDownloadsIpc } from './ipc/downloadsIpc';
 
 // Every channel registered here is checked against the contract in @monky/shared.
 const ipcMain: ContractIpcMain = electronIpcMain;
@@ -83,6 +89,8 @@ export function setupIpcHandlers(
   });
   mainWindow.once('closed', () => registry.dispose());
   const miniappBrowsers = registerMiniappBrowserIpc(mainWindow);
+  const discordWeb = registerDiscordWebIpc(registry, mainWindow);
+  const automation = registerAutomationIpc(registry, mainWindow, app.getPath('userData'), readDmAttachment);
 
   registerWindowIpc(registry, { window: mainWindow, pipWindows: new ScreenPictureInPictureWindows(mainWindow) });
   registerOverlayIpc(registry, overlayManager);
@@ -98,10 +106,11 @@ export function setupIpcHandlers(
     createLocalExecutionService(mainWindow, app.getPath('userData'), notifications, tools => { localTools = tools; }));
 
   // Presença de jogo (#675): só roda quando a pessoa liga nas configurações.
-  const steamPresence = new SteamPresence(activity => registry.send('main', 'game-presence:changed', activity));
-  registry.onDispose(() => steamPresence.stop());
+  const gamePresence = createDesktopGamePresence(activity => registry.send('main', 'game-presence:changed', activity));
+  registry.onDispose(() => gamePresence.stop());
+  registerGamePresenceIpc(registry, { presence: gamePresence, iconDataUrl: executableIconDataUrl });
   registerAppIpc(registry, {
-    trayManager, taskbarCallControls: options?.taskbarCallControls, setMinimizeToTray: options?.setMinimizeToTray, steamPresence,
+    trayManager, taskbarCallControls: options?.taskbarCallControls, setMinimizeToTray: options?.setMinimizeToTray,
   });
   if (options?.clientLogger) registerClientLogIpc(registry, options.clientLogger);
 
@@ -110,7 +119,7 @@ export function setupIpcHandlers(
     nativeSources: windowsDesktopSources(isExcluded), isExcluded, logger: options?.clientLogger,
   });
   registerDesktopSourcesIpc(registry, {
-    window: mainWindow, catalog: desktopSources, gameFolders: () => steamPresence.currentGameFolders(),
+    window: mainWindow, catalog: desktopSources, gameTarget: () => gamePresence.currentGameTarget(),
   });
   const nativeScreenSharing = registerNativeScreenSharingIpc(registry, {
     window: mainWindow, resolveSource: (sourceId, kind) => desktopSources.resolveTarget(sourceId, kind), logger: options?.clientLogger,
@@ -121,29 +130,37 @@ export function setupIpcHandlers(
     window: mainWindow, folders: mediaFolders, localTools: () => localTools, sanitizeFileName: sanitizeDownloadFileName,
   });
   registerStickersIpc(registry, mainWindow, mediaFolders);
-  registerFilesIpc(registry, mainWindow);
+  const downloads = new DownloadManager({
+    file: path.join(app.getPath('userData'), 'downloads.json'),
+    notify: items => registry.send('main', DOWNLOADS_CHANGED, items),
+  });
+  registry.onDispose(() => downloads.dispose());
+  registerDownloadsIpc(registry, downloads);
+  registerFilesIpc(registry, mainWindow, downloads);
   registerEditorCommands(registry, mainWindow);
   registerEventCalendarIpc(registry, mainWindow, sanitizeDownloadFileName);
   registerHostingSkillIpc(registry, mainWindow);
-  registerFileBatchDownloadIpc(registry, mainWindow, sanitizeDownloadFileName, async (file, destination) => {
-    if ('url' in file) await downloadToFile(file.url, destination);
+  registerFileBatchDownloadIpc(registry, mainWindow, sanitizeDownloadFileName, async (file, destination, progress) => {
+    if ('url' in file) await downloadToFile(file.url, destination, progress);
     else await writeDmAttachment(file.dm.peer, file.dm.messageId, file.dm.fileId, destination);
-  });
-  registerDmIpc(registry, mainWindow, sanitizeDownloadFileName);
+  }, downloads);
+  registerDmIpc(registry, mainWindow, sanitizeDownloadFileName, saved => downloads.record(saved));
 
   return {
     service: localExecution.service,
     freezeAdmissions: () => {
+      void automation.close();
       desktopSources.freeze();
       localExecution.freezeAdmissions();
       nativeScreenSharing.freezeAdmissions();
     },
     prepareShutdown: async () => {
       localExecution.freezeAdmissions();
-      await Promise.all([desktopSources.close(), nativeScreenSharing.prepareShutdown(), miniappBrowsers.dispose()]);
+      discordWeb.dispose();
+      await Promise.all([desktopSources.close(), nativeScreenSharing.prepareShutdown(), miniappBrowsers.dispose(), automation.close()]);
     },
     async dispose() {
-      const results = await Promise.allSettled([desktopSources.close(), nativeScreenSharing.dispose(), localExecution.dispose()]);
+      const results = await Promise.allSettled([desktopSources.close(), nativeScreenSharing.dispose(), localExecution.dispose(), automation.close()]);
       const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
       if (errors.length) throw new AggregateError(errors, 'Application resource shutdown failed.');
     },

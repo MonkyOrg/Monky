@@ -275,6 +275,32 @@ test('probe timeout terminates only its owned helper and never reports verified 
   } finally { await f.dispose(); }
 });
 
+test('a preparation deadline carries the native stage the host was still inside, never its log text', async t => {
+  const secret = String.raw`C:\Users\alice\secret-driver.dll`;
+  const trace = (stage, boundary, elapsedMs) => JSON.stringify({ schemaVersion: 1, kind: 'screen-capture-stage',
+    runId, helperProcessId: 42, qpc: '1000', qpcFrequency: '10000000', stage, boundary, phase: 'preparing',
+    elapsedMs, phaseLimitMs: 15000, failure: null });
+  const f = fixture({ neverPrepare: true, afterSpawn: () => f.child.stderr.write([
+    trace('admission', 'returned', 2), trace('prepare.obs-nvenc.obs-init-module', 'entered', 340),
+    `[obs-nvenc] Loading ${secret}`,
+  ].join('\n') + '\n') });
+  try {
+    const rejected = probeCaptureCapabilities(options, undefined, { ...f.dependencies,
+      deadlines: { ...f.dependencies.deadlines, prepare: 10 } }).then(() => null, error => error);
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(10);
+    const error = await rejected;
+    assert.equal(error.message, 'OBS host preparation timed out.');
+    const { obsEvents, ...evidence } = error.captureEvidence;
+    assert.deepEqual(evidence, { kind: 'capture-failure', code: null, reason: 'preparation-timeout', obsModule: null,
+      stage: 'prepare.obs-nvenc.obs-init-module', boundary: 'entered', phase: 'preparing', elapsedMs: 340,
+      phaseLimitMs: 15000, failureCode: null, failureStage: null, failureReason: null, failureElapsedMs: null,
+      exitCode: null, exitSignal: null });
+    assert.deepEqual(obsEvents, []);
+    assert.doesNotMatch(JSON.stringify(error.captureEvidence), /alice|secret/);
+  } finally { await f.dispose(); }
+});
+
 test('native encoder-only mode reuses initialization without selecting, creating or starting a source', () => {
   const host = fs.readFileSync(path.join(__dirname, '..', 'src', 'capture', 'host.cpp'), 'utf8');
   const target = fs.readFileSync(path.join(__dirname, '..', 'src', 'capture', 'target.h'), 'utf8');

@@ -125,12 +125,16 @@ function fixture(t, { sessionId = 'host', current = true, ice = [] } = {}) {
     run(module.exports, request => request === '@monky/shared' ? shared : imports(request), module);
     return module.exports;
   };
-  const config = compile(path.join('core', 'webrtc', 'nativeScreen', 'NativeScreenCall.ts'), () => ({}));
+  const config = compile(path.join('core', 'webrtc', 'nativeScreen', 'NativeScreenCall.ts'),
+    request => request === '@monky/client-core' ? require('@monky/client-core') : {});
   const { BrowserMiniappMedia } = compile(path.join('core', 'webrtc', 'BrowserMiniappMedia.ts'), request => {
-    if (request === './BrowserScreenSubscription') return { BrowserScreenSubscription: Receiver };
+    if (request === '@monky/client-core') {
+      return { BrowserScreenSubscription: Receiver, WebScreenPublisher: Publisher, browserSourceProfile: value => value };
+    }
+    if (request === './browserScreenDecoding') return { browserDecodesScreen: async () => true };
     if (request === './nativeScreen/NativeScreenCall') return config;
-    if (request.endsWith('browserScreenProfile')) return { browserScreenProfile: value => value };
-    if (request.endsWith('webScreenPublisher')) return { WebScreenPublisher: Publisher };
+    if (request.endsWith('receivableSps')) return { declareReceivableSpsOn: () => null };
+    if (request.endsWith('browserEngine')) return { runsOnWebKit: () => false };
     if (request === '../ClientLogService') return { clientLog: { logError: (...args) => logs.push(args) } };
     throw new Error(`Unexpected import: ${request}`);
   });
@@ -138,6 +142,7 @@ function fixture(t, { sessionId = 'host', current = true, ice = [] } = {}) {
   const { BotBrowserViewer } = compile(path.join('views', 'BotBrowserViewer.ts'), request => {
     if (request === '../core/WebRtcManager') return { webRtcManager: { browserMiniappMedia: media } };
     if (request === '../i18n') return { t: key => key };
+    if (request === '../utils/inlineVideo') return compile(path.join('utils', 'inlineVideo.ts'), () => ({}));
     throw new Error(`Unexpected viewer import: ${request}`);
   });
   const track = new Track(), stream = new Stream([track]), abort = new AbortController();
@@ -404,6 +409,20 @@ test('browser source withdrawal closes viewer normally but connection failure re
   assert.equal(closed, 1);
   assert.match(String(f.errors[0]), /connection-failed/);
   assert.equal(f.receivers[1].closed, true);
+});
+
+test('viewer counts the screen as presented at its first decoded frame, not at an early playing event', async t => {
+  const f = fixture(t, { sessionId: 'viewer' });
+  const screen = { ...f.screen, broadcastSource: {
+    shareId: `browser-${f.screen.instanceId}`, instanceId: f.screen.instanceId, audio: false, codec: 'h264',
+    video: { width: 1280, height: 720, fps: 30, maxBitrateKbps: 6000 },
+  } };
+  const surface = new f.BotBrowserViewer(screen, error => f.errors.push(error), () => surface.retire('ended'));
+  surface.element.dispatchEvent(new Event('playing'));
+  assert.equal(f.receivers[0].presented, undefined);
+  surface.element.data();
+  assert.equal(f.receivers[0].presented, true);
+  surface.retire('leave');
 });
 
 test('viewer suppresses only playback failures belonging to a retired surface', async t => {

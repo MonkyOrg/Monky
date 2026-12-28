@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws';
 import {
-  MessageType, ProtocolErrorCode, userChangeNicknameSchema, userUpdateActivitySchema, userUpdateAvatarSchema, userUpdateBrbSchema, userUpdateCustomStatusSchema,
+  MessageType, ProtocolErrorCode, serverAcceptsActivity, userChangeNicknameSchema, userUpdateActivitySchema, userUpdateAvatarSchema, userUpdateBrbSchema, userUpdateCustomStatusSchema,
   type CustomStatus, type ServerMessage, type UserChangeNicknamePayload, type UserSummary, type UserUpdateAvatarPayload,
   type UserUpdateVisibilityPayload,
 } from '@monky/shared';
@@ -164,6 +164,11 @@ export class PresenceHandler {
     const parsed = userUpdateActivitySchema.safeParse(payload);
     if (!parsed.success) {
       this.host.sendError(session.ws, ProtocolErrorCode.BAD_REQUEST, 'Atividade inválida.', requestId);
+      return;
+    }
+    if (!serverAcceptsActivity(parsed.data.activity, session.protocol?.features ?? [])) {
+      this.host.sendError(session.ws, ProtocolErrorCode.FEATURE_REQUIRES_UPDATE,
+        'Mostrar jogos de fora da Steam exige um cliente e servidor atualizados.', requestId);
       return;
     }
 

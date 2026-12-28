@@ -1,4 +1,5 @@
 import { clientLog } from '../core/ClientLogService';
+import { accountStorage } from '../utils/accountStorage';
 import { serverAddressKey, type ServerAddress } from '../utils/serverAddress';
 
 export type FavoriteKind = 'sounds' | 'servers';
@@ -33,7 +34,7 @@ export class FavoritesStore {
   }
 
   private getStorage(): FavoriteStorage | null {
-    return this.storage ?? (typeof localStorage === 'undefined' ? null : localStorage);
+    return this.storage ?? (typeof localStorage === 'undefined' ? null : accountStorage);
   }
 
   public load(): void {

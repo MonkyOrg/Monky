@@ -1,8 +1,7 @@
-import { LIMITS, MessageType, Permission, messageBlocksContent, messageBlocksInput, parseFencedMessageBlocks } from '@monky/shared';
+import { LIMITS, MessageType, Permission, messageBlocksContent, messageBlocksInput, messageLengthLimitFor, parseFencedMessageBlocks } from '@monky/shared';
 import type {
   AttachmentMeta,
   ChatMessage,
-  ChatMessageUpdatedPayload,
   ChatSendPayload,
   MessageReply,
   ResolvedMessageBlock,
@@ -16,13 +15,16 @@ import { t } from '../../i18n';
 import { chatStore, getActiveChatStore, type MessageEditDraft, type MessageEditError, type OutgoingMessage } from '../../stores/chatStore';
 import { serverStore } from '../../stores/serverStore';
 import { formatBytes } from '../../utils/attachment';
-import { parseTypedCommand } from '../../utils/botInputs';
+import {
+  ChannelTypingSender, channelSendBlocker, composeChatMessage, composerText, composerTextBlocker, messageEditDeniedReason, parseTypedCommand, queueChatMessage, saveMessageEdit,
+  transmitChatMessage, type ChatDeliveryContext,
+} from '@monky/client-core';
 import { openFileInputPicker } from '../../utils/buttonLoading';
 import { errorMessage, reportError } from '../../utils/feedback';
 import { renderReplyPreview } from '../../utils/messageReply';
-import { stickerToken } from '../../utils/stickers';
+import { stickerToken } from '@monky/client-core';
 import { setSurfaceVisible } from '../../utils/surfaceVisibility';
-import { bindChatComposer, setComposerEditMode } from '../ChatComposer';
+import { bindChatComposer, setComposerCounter, setComposerEditMode } from '../ChatComposer';
 import { buildCodeMessage, codeBlockModal } from '../CodeBlockModal';
 import { EmojiPicker } from '../EmojiPicker';
 import type { MarkdownInput } from '../MarkdownInput';
@@ -51,6 +53,7 @@ export class ChatComposerController {
   private emojiPicker: EmojiPicker | null = null;
   /** A message of blocks is on its way to a server that does not confirm deliveries one by one. */
   private blockSendPending = false;
+  private typing: ChannelTypingSender | null = null;
   /** The refusal last announced for each edit, so drawing the composer again does not repeat it. */
   private readonly announcedEditErrors = new WeakMap<MessageEditDraft, MessageEditError>();
 
@@ -69,11 +72,8 @@ export class ChatComposerController {
   }
 
   public get messageLengthLimit(): number {
-    const { server } = this.ctx;
-    return server.serverDetails?.maxMessageLength ?? (server.serverDetails ? 2000 : LIMITS.MAX_MESSAGE_LENGTH);
+    return messageLengthLimitFor(this.ctx.server.serverDetails);
   }
-
-  private get messageLimitLabel(): string { return this.messageLengthLimit === 0 ? '∞' : String(this.messageLengthLimit); }
 
   private isMessageTooLong(content: string): boolean {
     return this.messageLengthLimit > 0 && content.length > this.messageLengthLimit;
@@ -102,6 +102,8 @@ export class ChatComposerController {
 
   /** The text box stops writing to the session: the view was rebuilt or the session's chat cleared. */
   public release(): void {
+    this.typing?.stop();
+    this.typing = null;
     this.input = null;
     this.channelId = null;
   }
@@ -144,6 +146,15 @@ export class ChatComposerController {
     const unbind: Array<() => void> = [];
     this.input = input;
     this.channelId = this.ctx.channelId;
+    const typing = this.channelId ? new ChannelTypingSender(this.ctx.client, this.channelId, () =>
+      this.ctx.client.getStatus() === 'CONNECTED' &&
+      !!this.ctx.server.serverDetails?.protocol?.features.includes('channel-typing') &&
+      !channelSendBlocker(this.ctx.server, this.channelId ?? '')) : null;
+    this.typing = typing;
+    unbind.push(() => {
+      typing?.stop();
+      if (this.typing === typing) this.typing = null;
+    });
     this.counter = container.querySelector<HTMLElement>('#chat-char-counter');
     const isCurrentInput = () => this.owns(input);
     if (input) {
@@ -167,6 +178,9 @@ export class ChatComposerController {
     unbind.push(() => linkPreview.destroy());
 
     if (input) {
+      const onBlur = () => typing?.stop();
+      input.addEventListener('blur', onBlur);
+      unbind.push(() => input.removeEventListener('blur', onBlur));
       input.addEventListener('input', (event) => this.handleInput(input, event));
       // Also detect URL on paste immediately
       input.addEventListener('paste', () => linkPreview.schedule('paste'));
@@ -339,14 +353,12 @@ export class ChatComposerController {
     const channelId = this.ctx.channelId;
     const blocks = channelId && !this.messageEdit ? store.getBlockDraft(channelId) : [];
     const content = blocks.length ? messageBlocksContent([...blocks, { type: 'text', text: input.value }]) : input.value;
-    const counter = container.querySelector<HTMLElement>('#chat-char-counter');
-    if (counter) {
-      counter.textContent = `${content.length}/${this.messageLimitLabel}`;
-      counter.classList.toggle('code-char-count--over', this.isMessageTooLong(content));
-    }
+    setComposerCounter(container.querySelector<HTMLElement>('#chat-char-counter'), content.length, this.messageLengthLimit);
   }
 
   public syncPermissionState(): void {
+    if (this.messageEdit || this.ctx.client.getStatus() !== 'CONNECTED' ||
+        channelSendBlocker(this.ctx.server, this.ctx.channelId ?? '')) this.typing?.stop();
     if (!this.isCurrent()) return;
     const { container } = this.ctx;
     const channelId = this.ctx.channelId;
@@ -380,11 +392,10 @@ export class ChatComposerController {
     const channelName = serverStore.serverDetails?.channels.find((c) => c.id === channelId)?.name || t('chat.defaultChannelName');
     const permissionsResolved = this.arePermissionsResolved();
     const forumChannel = serverStore.getChannel(channelId ?? '');
-    const forumLocked = forumChannel?.forumLocked === true;
-    const forumClosed = forumChannel?.forumClosed === true;
-    const forumBlocked = forumLocked || forumClosed;
-    const canSendMessages = !forumBlocked && (!permissionsResolved ||
-      serverStore.hasPermission(Permission.READ_MESSAGES, channelId) && serverStore.hasPermission(Permission.SEND_MESSAGES, channelId));
+    const forumBlocked = forumChannel?.forumLocked === true || forumChannel?.forumClosed === true;
+    const sendBlocker = channelSendBlocker(serverStore, channelId ?? '');
+    // Until the permissions arrive only a closed or locked post keeps the composer shut.
+    const canSendMessages = permissionsResolved ? !sendBlocker : !forumBlocked;
     this.ctx.feed.setActionsEnabled(canSendMessages, !!edit);
     const canAttachFiles = canSendMessages && (!permissionsResolved || serverStore.hasPermission(Permission.ATTACH_FILES, channelId));
     const locked = !edit && permissionsResolved && !canSendMessages;
@@ -401,7 +412,7 @@ export class ChatComposerController {
 
     input.readOnly = readOnly;
     input.placeholder = locked
-      ? t(forumLocked ? 'forum.lockedPlaceholder' : forumClosed ? 'forum.closedPlaceholder' : 'chat.sendPermissionDenied')
+      ? sendBlocker ?? t('chat.sendPermissionDenied')
       : edit ? t('chat.editingMessage') : t('chat.inputPlaceholder', { channel: channelName });
     input.setAttribute('aria-label', input.placeholder);
     input.setAttribute('aria-readonly', String(readOnly));
@@ -443,7 +454,8 @@ export class ChatComposerController {
       btnCode.disabled = readOnly;
       btnCode.setAttribute('aria-disabled', btnCode.disabled ? 'true' : 'false');
     }
-    container.querySelectorAll<HTMLButtonElement>('#btn-format, [data-format]').forEach(button => { button.disabled = readOnly; });
+    container.querySelectorAll<HTMLButtonElement>('#btn-format, [data-format], [data-chat-create="format"]')
+      .forEach(button => { button.disabled = readOnly; });
 
     const { mentions, commands } = this.ctx;
     if (readOnly) {
@@ -535,22 +547,17 @@ export class ChatComposerController {
     }
   }
 
-  public async transmitMessage(outgoing: OutgoingMessage): Promise<void> {
-    const { store, client } = this.ctx;
-    try {
-      const message = await client.sendRequest<ChatMessage>(MessageType.CHAT_SEND, outgoing.payload);
-      if (!message || message.id !== outgoing.message.id || message.channelId !== outgoing.message.channelId ||
-          message.userId !== outgoing.message.userId) throw new Error(t('chat.deliveryInvalidAck'));
-      if (this.ctx.server.hasPermission(Permission.READ_MESSAGES, message.channelId) &&
-          store.getOutgoing(message.id) === outgoing) store.addMessage(message);
-    } catch (error) {
-      console.warn('[ChatView] Message delivery was not confirmed', error);
-      store.failOutgoing(outgoing, error instanceof Error ? error.message : t('chat.deliveryFailed'));
-    }
+  public transmitMessage(outgoing: OutgoingMessage): Promise<void> {
+    return transmitChatMessage(this.delivery(), outgoing);
+  }
+
+  private delivery(): ChatDeliveryContext {
+    return { client: this.ctx.client, server: this.ctx.server, chat: this.ctx.store };
   }
 
   private handleInput(input: MarkdownInput, event: Event): void {
     if (!this.owns(input)) return;
+    this.typing?.input(!this.messageEdit && !!input.value.trim());
     if (event instanceof InputEvent && event.isComposing) {
       this.persistDraft(input.value);
       this.updateCounter();
@@ -686,6 +693,13 @@ export class ChatComposerController {
         if (serverStore.hasPermission(Permission.ATTACH_FILES, channelId)) openFileInputPicker(fileInput, btnAttach);
       } else if (action === 'poll' && channelId && !serverStore.getChannel(channelId)?.forumId) {
         openNativePollWizard(this.ctx.client, this.ctx.server, channelId);
+      } else if (action === 'format') {
+        // The compact composer keeps formatting in this menu instead of a third button.
+        const format = container.querySelector<HTMLButtonElement>('#btn-format');
+        if (format && !format.disabled) {
+          format.click();
+          container.querySelector<HTMLElement>('#chat-message-input')?.focus();
+        }
       }
     });
     const closeCreateOutside = (event: PointerEvent) => {
@@ -798,18 +812,13 @@ export class ChatComposerController {
     if (!serverStore.hasPermission(Permission.SEND_MESSAGES, channelId)) return;
     const { store, server, commands } = this.ctx;
     const draftedBlocks = store.getBlockDraft(channelId);
-    const blocks = draftedBlocks.length ? messageBlocksInput([
-      ...draftedBlocks, ...(input.value.trim() ? [{ type: 'text' as const, text: input.value }] : []),
-    ]) : undefined;
-    const text = blocks ? messageBlocksContent(blocks) : input.value.trim();
-    if (blocks && !server.serverDetails?.protocol?.features.includes('chat-blocks')) {
-      reportError(t('chat.featureUpdateRequired'));
+    const composed = composerText(draftedBlocks, input.value);
+    const blocker = composerTextBlocker(composed, server);
+    if (blocker) {
+      reportError(blocker);
       return;
     }
-    if (this.isMessageTooLong(text)) {
-      reportError(t('chat.messageTooLong', { max: this.messageLengthLimit }));
-      return;
-    }
+    const blocks = composed.blocks;
     if (chatStore.getCommandDraft(channelId)) {
       commands.focusComposer();
       return;
@@ -832,35 +841,20 @@ export class ChatComposerController {
     // Block sending until every staged upload has finished (#11).
     if (this.tray.uploading) return;
 
-    const uploaded = this.tray.uploaded();
-    const attachmentIds = uploaded.map((meta) => meta.id);
-
-    if (!text && attachmentIds.length === 0 && !blocks?.some(block => block.type === 'reply')) return;
-    const reply = chatStore.getReplyDraft(channelId);
-    if (reply?.deleted) {
-      reportError(t('chat.replyUnavailable'));
+    const outcome = composeChatMessage({
+      channelId, typed: input.value, blockDraft: draftedBlocks, reply: chatStore.getReplyDraft(channelId),
+      attachments: this.tray.uploaded(), server,
+    });
+    if (outcome.kind === 'empty') return;
+    if (outcome.kind === 'refused') {
+      reportError(outcome.error);
       return;
     }
-
-    const payload: ChatSendPayload = {
-      channelId,
-      content: text,
-      blocks,
-      attachmentIds: attachmentIds.length > 0 ? attachmentIds : undefined,
-      replyToMessageId: reply?.messageId,
-      ...(server.serverDetails?.protocol?.features.includes('chat-delivery') ? { clientMessageId: crypto.randomUUID() } : {}),
-    };
-    if (new TextEncoder().encode(JSON.stringify({ type: MessageType.CHAT_SEND, payload, requestId: '0'.repeat(36) })).byteLength > LIMITS.WS_MAX_PAYLOAD_BYTES) {
-      reportError(t('chat.messagePacketTooLarge'));
-      return;
-    }
+    const { payload } = outcome;
+    this.typing?.stop();
     if (payload.clientMessageId) {
       try {
-        this.queueMessage(payload, {
-          reply,
-          blocks: blocks ? [...draftedBlocks, ...(input.value.trim() ? [{ type: 'text' as const, text: input.value }] : [])] : undefined,
-          attachments: uploaded,
-        });
+        this.queueMessage(payload, outcome.preview);
       } catch (error) {
         console.warn('[ChatView] Unable to queue message', error);
         reportError(errorMessage(error, t('chat.deliveryFailed')));
@@ -904,14 +898,7 @@ export class ChatComposerController {
   private queueMessage(payload: ChatSendPayload, preview: {
     reply?: MessageReply; blocks?: ResolvedMessageBlock[]; attachments?: AttachmentMeta[];
   }): void {
-    const user = this.ctx.server.currentUser;
-    if (!user || !payload.clientMessageId) throw new Error(t('chat.deliveryFailed'));
-    const outgoing = this.ctx.store.enqueueMessage(payload, {
-      id: payload.clientMessageId, channelId: payload.channelId,
-      userId: user.id, userNickname: user.nickname, userAvatarUrl: user.avatarUrl,
-      content: payload.content, createdAt: Date.now(), ...preview,
-    });
-    void this.transmitMessage(outgoing);
+    queueChatMessage(this.delivery(), payload, preview);
   }
 
   private async submitMessageEdit(): Promise<void> {
@@ -924,54 +911,19 @@ export class ChatComposerController {
       this.syncPermissionState();
       return;
     }
-    const content = edit.content.trim();
-    if (!content && !edit.message.attachments?.length) {
-      this.refuseEdit(channelId, edit, 'empty');
-      return;
+    // Whether the composer still had focus when the save came back, before the feed redraws the message.
+    let refocus = false;
+    const result = await saveMessageEdit({ client: this.ctx.client, server: this.ctx.server, chat: this.ctx.store }, channelId, {
+      // A refusal is announced again even when it is the same as the last one.
+      onRefused: (refused) => this.announcedEditErrors.delete(refused),
+      beforeApply: () => {
+        refocus = this.isCurrent() && this.ctx.channelId === channelId &&
+          (!!this.input?.hasFocus || document.activeElement === this.ctx.container.querySelector('#btn-send-message'));
+      },
+    });
+    if ((result.kind === 'unchanged' || (result.kind === 'saved' && refocus)) && this.isCurrent() && this.ctx.channelId === channelId) {
+      this.focus();
     }
-    if (this.isMessageTooLong(content)) {
-      this.refuseEdit(channelId, edit, 'too-long');
-      return;
-    }
-    if (edit.content === edit.message.content || content === edit.message.content) {
-      this.cancelMessageEdit();
-      return;
-    }
-
-    const { store, client, server } = this.ctx;
-    const connectionId = client.getConnectionId();
-    const serverId = server.serverDetails?.id;
-    store.setMessageEditPending(channelId, edit, true);
-    try {
-      const result = await client.sendRequest<ChatMessageUpdatedPayload>(MessageType.CHAT_EDIT, {
-        channelId,
-        messageId: edit.message.id,
-        content,
-      });
-      if (store.getMessageEdit(channelId) !== edit) return;
-      if (client.getConnectionId() !== connectionId || client.getStatus() !== 'CONNECTED' ||
-          server.serverDetails?.id !== serverId || server.currentUser?.id !== edit.message.userId ||
-          result.message.id !== edit.message.id || result.message.channelId !== channelId ||
-          result.message.userId !== edit.message.userId || result.message.deletedAt || edit.message.deletedAt ||
-          result.message.content !== content) {
-        this.refuseEdit(channelId, edit, 'failed');
-        return;
-      }
-      const refocus = this.isCurrent() && this.ctx.channelId === channelId &&
-        (this.input?.hasFocus ||
-          document.activeElement === this.ctx.container.querySelector('#btn-send-message'));
-      if (server.hasPermission(Permission.READ_MESSAGES, channelId)) store.updateMessage(result.message);
-      store.finishMessageEdit(channelId, edit);
-      if (refocus && this.isCurrent() && this.ctx.channelId === channelId) this.focus();
-    } catch {
-      this.refuseEdit(channelId, edit, 'failed');
-    }
-  }
-
-  /** Turns a save down; the refusal is announced again even when it is the same as the last one. */
-  private refuseEdit(channelId: string, edit: MessageEditDraft, error: MessageEditError): void {
-    this.announcedEditErrors.delete(edit);
-    this.ctx.store.setMessageEditPending(channelId, edit, false, error);
   }
 
   /**
@@ -993,19 +945,14 @@ export class ChatComposerController {
           : t('chat.editInProgress'), { field: invalidText ? input : undefined });
   }
 
+  /** Turns a second edit down; the refusal is announced again even when it is the same as the last one. */
+  private refuseEdit(channelId: string, edit: MessageEditDraft, error: MessageEditError): void {
+    this.announcedEditErrors.delete(edit);
+    this.ctx.store.setMessageEditPending(channelId, edit, false, error);
+  }
+
   private messageEditDeniedReason(edit: MessageEditDraft): string | undefined {
-    const { client, server } = this.ctx;
-    if (client.getStatus() !== 'CONNECTED') return t('chat.editDisconnected');
-    const message = edit.message;
-    if (message.deletedAt || message.isSystem || message.isEphemeral ||
-        !server.serverDetails?.channels.some((channel) => channel.id === message.channelId &&
-          (channel.type === 'TEXT' || channel.type === 'VOICE'))) {
-      return t('chat.editUnavailable');
-    }
-    if (message.userId !== server.currentUser?.id || server.serverDetails.allowMessageEdit === false) {
-      return t('chat.editPermissionDenied');
-    }
-    return;
+    return messageEditDeniedReason(edit, this.ctx);
   }
 
   private clearReply(): void {
@@ -1098,6 +1045,6 @@ export class ChatComposerController {
   }
 
   private setCounter(length: number): void {
-    if (this.counter) this.counter.textContent = `${length}/${this.messageLimitLabel}`;
+    setComposerCounter(this.counter, length, this.messageLengthLimit);
   }
 }

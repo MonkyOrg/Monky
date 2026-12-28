@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O Monky para Windows e macOS voltou a abrir: a versão anterior parava logo ao iniciar com o erro “Cannot find module '@monky/client-core'”.",
+  "en": "Monky for Windows and macOS opens again: the previous version stopped right at startup with the error “Cannot find module '@monky/client-core'”."
+}

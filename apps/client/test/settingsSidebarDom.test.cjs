@@ -285,6 +285,76 @@ async function settingsSidebarSmoke() {
   check(JSON.parse(localStorage.getItem('monky_settings')).userVolumes['ana:device'] === 89, 'the volume is saved where the slider stopped');
   (await import('/views/UserContextMenu.ts')).userContextMenu.close();
 
+  phase = 'member list: left click';
+  await until(() => !document.querySelector('.user-context-menu'), 'the previous menu did not close');
+  const anaMember = () => document.querySelector('#members-list-items .member-item[data-user-id="ana"]');
+  const leftClick = () => anaMember().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, clientX: 900, clientY: 300 }));
+  leftClick();
+  await until(() => !!document.querySelector('.user-context-menu:not([data-ui-closing]) #ctx-volume-slider'),
+    'a left click on someone in the member list did not open the same menu as the right click');
+  await tick(20);
+  anaMember().dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  leftClick();
+  check(!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'clicking the same member again closes the menu');
+
+  phase = 'server menu: own notifications';
+  const serverToggle = document.querySelector('#server-dropdown-toggle');
+  const serverMenuOpen = () => { const menu = document.querySelector('#server-dropdown-menu'); return !!menu && !menu.hidden && !menu.hasAttribute('data-ui-closing'); };
+  const choicesOpen = () => !!document.querySelector('.floating-context-menu:not([data-ui-closing])');
+  serverToggle.click();
+  const notificationsItem = document.querySelector('#btn-server-notifications');
+  check(!!notificationsItem && !notificationsItem.hidden, 'the server menu offers the person their own notifications for the server');
+  notificationsItem.dispatchEvent(new PointerEvent('pointerenter'));
+  check(choicesOpen() && serverMenuOpen() && notificationsItem.getAttribute('aria-expanded') === 'true',
+    'the notification choices open beside the server menu, which stays open');
+  const choices = document.querySelector('.floating-context-menu:not([data-ui-closing])');
+  check(choices.getBoundingClientRect().left >= document.querySelector('#server-dropdown-menu').getBoundingClientRect().right,
+    'the choices sit to the side of the server menu, not over it');
+  serverToggle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  serverToggle.click();
+  check(!choicesOpen() && !serverMenuOpen(), 'clicking the server name again closes both menus instead of stacking them');
+  serverToggle.click();
+  notificationsItem.click();
+  const mentionsLabel = (await import('/i18n/index.ts')).t('chatSound.mentions');
+  const mentionsOnly = [...document.querySelectorAll('.floating-context-menu:not([data-ui-closing]) [role="menuitemradio"]')]
+    .find(option => option.textContent.includes(mentionsLabel));
+  check(!!mentionsOnly && mentionsOnly.getAttribute('aria-checked') === 'false', 'the choices show which one is current');
+  mentionsOnly.click();
+  check(settingsStore.getServerChatSoundOverride('server-5601') === 'mentions' && !choicesOpen() && !serverMenuOpen(),
+    'choosing saves the choice for that server and closes both menus');
+  settingsStore.setServerChatSoundOverride('server-5601', 'inherit');
+
+  phase = 'voice room: left click and fine volume';
+  const biaMiniRow = document.querySelector('.voice-participant-mini[data-session-id="bia:device"]');
+  await until(() => !document.querySelector('.user-context-menu'), 'the previous menu did not close');
+  biaMiniRow.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, clientX: 120, clientY: 200 }));
+  await until(() => !!document.querySelector('.user-context-menu #ctx-volume-slider'), 'a left click on someone in a voice room did not open the menu');
+  const presets = [...document.querySelectorAll('.user-context-menu .btn-ctx-quick')].map(button => button.dataset.volume);
+  check(JSON.stringify(presets) === JSON.stringify(['0', '25', '50', '100', '200']), `the volume menu offers five presets: ${JSON.stringify(presets)}`);
+  document.querySelector('#ctx-vol-50').click();
+  check(document.querySelector('#ctx-volume-slider').value === '50' && document.querySelector('#ctx-vol-50').classList.contains('active'),
+    'a preset moves the slider and is marked as active');
+  const volumeSlider = document.querySelector('#ctx-volume-slider');
+  const releaseAt = (value, dragged) => {
+    if (dragged) volumeSlider.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    volumeSlider.value = String(value);
+    volumeSlider.dispatchEvent(new Event('input', { bubbles: true }));
+    volumeSlider.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  releaseAt(73, true);
+  check(volumeSlider.value === '75', `a drag released near 75% lands on it: ${volumeSlider.value}`);
+  check(JSON.parse(localStorage.getItem('monky_settings')).userVolumes['bia:device'] === 75, 'the snapped volume is saved');
+  releaseAt(76, false);
+  check(volumeSlider.value === '76', `the keyboard still reaches values next to a mark: ${volumeSlider.value}`);
+  releaseAt(68, true);
+  check(volumeSlider.value === '68', `a drag released far from a mark stays put: ${volumeSlider.value}`);
+  volumeSlider.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 }));
+  check(volumeSlider.value === '70', `scrolling up moves to the next 5%: ${volumeSlider.value}`);
+  volumeSlider.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+  volumeSlider.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }));
+  check(volumeSlider.value === '60' && document.querySelector('#ctx-volume-badge').textContent === '60%', `scrolling down moves 5% at a time: ${volumeSlider.value}`);
+  (await import('/views/UserContextMenu.ts')).userContextMenu.close();
+
   phase = 'R-SHELL-2: mute';
   updates.length = 0;
   toggleMicrophoneMute();

@@ -6,10 +6,9 @@ import {
 } from '@monky/shared';
 import { ProtocolRequestError } from '../src/renderer/core/NetworkClient';
 import {
-  ServerAuditError, ServerAuditSource, canOpenServerAudit, endsServerAudit,
-} from '../src/renderer/core/ServerAuditSource';
+  ServerAuditError, ServerAuditSource, canOpenServerAudit, endsServerAudit, formatAuditEntry, formatAuditValue,
+} from '@monky/client-core';
 import { setLanguage, t } from '../src/renderer/i18n';
-import { formatAuditEntry, formatAuditValue } from '../src/renderer/views/serverAuditFormat';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -130,7 +129,7 @@ test('losing access ends the view, before or after the server answers', async ()
   assert.throws(() => other.assertCurrent(), DOMException);
 });
 
-test('entries read as localized sentences with every name escaped', () => {
+test('entries read as localized sentences with every name set apart from the words', () => {
   setLanguage('pt-BR');
   const move = formatAuditEntry(entry(1, {
     action: 'voice.move',
@@ -141,11 +140,10 @@ test('entries read as localized sentences with every name escaped', () => {
       invoker: { type: 'user', id: 'x', name: 'Zé' },
     },
   }));
-  assert.equal(move.icon, 'graphic_eq');
-  assert.equal(move.summary.includes('<img'), false);
-  assert.ok(move.summary.includes('&lt;img src=x onerror=alert(1)&gt;'));
-  assert.ok(move.summary.includes('<strong>Ana &amp; Bia</strong>'));
-  assert.ok(move.summary.includes('<strong>Lobby</strong>') && move.summary.includes('<strong>Palco</strong>'));
+  assert.equal(move.icon, 'voice');
+  const names = move.summary.filter(part => part.strong).map(part => part.text);
+  for (const name of ['<img src=x onerror=alert(1)>', 'Ana & Bia', 'Lobby', 'Palco']) assert.ok(names.includes(name), name);
+  assert.ok(move.summary.every(part => part.strong || !part.text.includes('Ana')), 'names never mix with the plain words');
   assert.deepEqual(move.related, [{ label: t('serverAudit.related.invoker'), name: 'Zé' }],
     'related items the sentence does not mention are listed beside it');
 
@@ -169,10 +167,10 @@ test('entries read as localized sentences with every name escaped', () => {
   setLanguage('en');
   const unknown = formatAuditEntry(entry(3, { action: 'sticker.create', actor: null }));
   assert.equal(unknown.icon, 'history');
-  assert.ok(unknown.summary.startsWith(`<strong>${t('serverAudit.system')}</strong>`));
-  assert.ok(unknown.summary.includes('sticker.create'));
+  assert.deepEqual(unknown.summary[0], { text: t('serverAudit.system'), strong: true });
+  assert.ok(unknown.summary.some(part => !part.strong && part.text.includes('sticker.create')));
   const removed = formatAuditEntry(entry(4, { action: 'voice.disconnect', related: {} }));
-  assert.ok(removed.summary.includes(t('serverAudit.removed')));
+  assert.ok(removed.summary.some(part => part.strong && part.text === t('serverAudit.removed')));
   assert.equal(formatAuditValue('repeat', 'weekly'), t('community.weekly'));
   assert.equal(formatAuditValue('type', 'VOICE'), t('serverAudit.channelType.VOICE'));
   assert.equal(formatAuditValue('maxFileSize', 1536), '1.5 KB');

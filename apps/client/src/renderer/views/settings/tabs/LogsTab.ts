@@ -1,8 +1,10 @@
 import { CLIENT_LOG_DEFAULTS } from '@monky/shared';
 import { clientLog } from '../../../core/ClientLogService';
+import { connectionStore } from '../../../stores/connectionStore';
 import { t } from '../../../i18n';
 import { escapeHtml } from '../../../utils/html';
 import { renderSwitch } from '../../../utils/formControls';
+import { openSendLogsModal } from '../SendLogsModal';
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -11,22 +13,24 @@ function formatBytes(bytes: number): string {
 }
 
 export class LogsTab {
+  private lifetime = new AbortController();
+
   public renderHtml(): string {
     return `
       <!-- Logging Toggle -->
       <div data-settings-section="logging" data-settings-label="${escapeHtml(t('settings.logsSection'))}" class="form-group" style="margin-bottom: 16px;">
         <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">description</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">description</span>
           ${t('settings.logsSection')}
         </label>
         <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 11px;">
           ${t('settings.logsDesc')}
         </small>
 
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-          <div>
-            <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-logs-enabled">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">toggle_on</span>
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" style="cursor: pointer;" for="checkbox-logs-enabled">
+              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">toggle_on</span>
               ${t('settings.logsEnabled')}
             </label>
             <div style="font-size: 11px; color: var(--text-muted);">
@@ -38,13 +42,13 @@ export class LogsTab {
       </div>
 
       <!-- Size Limit -->
-      <div data-settings-section="log-size" data-settings-label="${escapeHtml(t('settings.logsSizeLimit'))}" class="form-group" style="margin-bottom: 16px; border-top: 1px dashed var(--border-color); padding-top: 12px;">
-        <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">storage</span>
+      <div data-settings-section="log-size" data-settings-label="${escapeHtml(t('settings.logsSizeLimit'))}" class="form-group" style="margin-bottom: 16px; border-top: 1px solid var(--border-color); padding-top: 14px;">
+        <label for="select-logs-max-size" style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600;">
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">storage</span>
           ${t('settings.logsSizeLimit')}
         </label>
         <div style="display: flex; align-items: center; gap: 12px;">
-          <select id="select-logs-max-size" style="flex: 1; padding: 6px 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); font-size: 13px;">
+          <select id="select-logs-max-size" style="flex: 1; padding: 6px 10px; border-radius: var(--radius-md); border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); font-size: 13px;">
             <option value="10485760">10 MB</option>
             <option value="26214400">25 MB</option>
             <option value="52428800">50 MB</option>
@@ -58,16 +62,20 @@ export class LogsTab {
       <!-- Actions -->
       <div data-settings-section="log-actions" data-settings-label="${escapeHtml(t('settings.logsActions'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
         <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);">build</span>
+          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">build</span>
           ${t('settings.logsActions')}
         </label>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
           <button id="btn-export-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">download</span>
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">download</span>
             ${t('settings.logsExport')}
           </button>
-          <button id="btn-clear-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--text-danger); border-color: rgba(255, 80, 80, 0.4);">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;">delete</span>
+          <button id="btn-send-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">send</span>
+            ${t('settings.logsSendToChannel')}
+          </button>
+          <button id="btn-clear-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 40%, transparent);">
+            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">delete</span>
             ${t('settings.logsClear')}
           </button>
         </div>
@@ -77,6 +85,9 @@ export class LogsTab {
   }
 
   public async attachEvents(container: HTMLElement): Promise<void> {
+    this.cleanup();
+    this.lifetime = new AbortController();
+    const signal = this.lifetime.signal;
     const checkboxEnabled = container.querySelector<HTMLInputElement>('#checkbox-logs-enabled');
     const selectMaxSize = container.querySelector<HTMLSelectElement>('#select-logs-max-size');
     const currentSizeEl = container.querySelector<HTMLElement>('#logs-current-size');
@@ -118,7 +129,7 @@ export class LogsTab {
     btnExport?.addEventListener('click', async () => {
       if (statusEl) statusEl.textContent = t('settings.logsExporting');
       try {
-        const result = await window.api.exportClientLogs();
+        const result = await window.api.exportClientLogs(connectionStore.logOwner());
         if (result.success) {
           if (statusEl) statusEl.textContent = t('settings.logsExportSuccess');
         } else if (result.error === 'cancelled') {
@@ -134,12 +145,18 @@ export class LogsTab {
       this.updateSize(currentSizeEl);
     });
 
+    container.querySelector('#btn-send-logs')?.addEventListener('click', () => openSendLogsModal(signal), { signal });
+
     // Clear
     btnClear?.addEventListener('click', async () => {
       await window.api.clearClientLogs();
       if (statusEl) statusEl.textContent = t('settings.logsClearSuccess');
       this.updateSize(currentSizeEl);
     });
+  }
+
+  public cleanup(): void {
+    this.lifetime.abort();
   }
 
   private async updateSize(el: HTMLElement | null): Promise<void> {

@@ -1,4 +1,4 @@
-export const PROTOCOL_VERSION = 41;
+export const PROTOCOL_VERSION = 42;
 export const ED25519_SPKI_PUBLIC_KEY_DER_PREFIX_HEX = '302a300506032b6570032100';
 export const ED25519_SPKI_PUBLIC_KEY_DER_HEX_LENGTH = ED25519_SPKI_PUBLIC_KEY_DER_PREFIX_HEX.length + 64;
 
@@ -16,10 +16,12 @@ export const LIMITS = {
   MESSAGE_DELETE_UNDO_SECONDS: 60,
   MAX_MESSAGE_DELETE_UNDO_SECONDS: 86400,
   MAX_MESSAGE_LENGTH: 16000,
-  // Game titles come from Steam's own manifests (#675); the cap only guards
-  // against a tampered manifest, not against normal names.
+  // Game titles come from the stores' own install data, the executable
+  // catalogue or the person (#675); the cap guards against tampered data, not
+  // against normal names.
   MAX_ACTIVITY_NAME_LENGTH: 128,
-  // Steam caches app icons as 32x32 JPEGs, a couple of KB at most. The cap is
+  // Steam caches app icons as 32x32 JPEGs and executables carry 32x32 PNGs, a
+  // few KB at most. The cap is
   // three orders of magnitude below MAX_AVATAR_SIZE on purpose: this field is
   // never a place to put bulk data, and the server has no maxPayload of its own.
   MAX_ACTIVITY_ICON_LENGTH: 32 * 1024,
@@ -31,6 +33,9 @@ export const LIMITS = {
   // how long the same person waits before asking the same player again.
   GAME_SHARE_REQUEST_TIMEOUT_MS: 30_000,
   GAME_SHARE_REQUEST_COOLDOWN_MS: 60_000,
+  // "Chamar a atenção" (voice-attention): how long the same person waits before
+  // calling the same person again, so the cue cannot be turned into a siren.
+  VOICE_ATTENTION_COOLDOWN_MS: 10_000,
   MAX_AVATAR_SIZE: 5 * 1024 * 1024, // 5 MB
   MAX_USERS_DEFAULT: 20,
   // Sentinel stored in `max_users` when the owner chose not to cap membership
@@ -151,6 +156,10 @@ export const LIMITS = {
   MAX_BOT_AUDIO_PREVIEW_REQUESTS: 100,
   MAX_BOT_AUDIO_PREVIEW_HANDLERS: 4,
   MAX_SOUNDBOARD_FILE_SIZE: 3 * 1024 * 1024,
+  /** One sound of a server's pack (server-sound-pack): app cues are short, so 1 MB holds a few seconds even as WAV. */
+  MAX_SERVER_SOUND_SIZE: 1024 * 1024,
+  /** A pack sound longer than this is not played: the app's own default plays instead. */
+  SERVER_SOUND_MAX_DURATION_MS: 5000,
   RECENT_SOUND_CACHE_DEFAULT_LIMIT: 20,
   RECENT_SOUND_CACHE_MIN_LIMIT: 1,
   RECENT_SOUND_CACHE_MAX_LIMIT: 100,
@@ -226,7 +235,7 @@ export const QUALITY_PRESETS: Record<Exclude<QualityPresetType, 'CUSTOM'>, Quali
     screenBitrateKbps: 700,
   },
   NORMAL: {
-    name: 'Padrão',
+    name: 'Equilibrado',
     audioBitrateKbps: 32,
     cameraWidth: 854,
     cameraHeight: 480,
@@ -304,11 +313,26 @@ export function isMotionQualityPreset(preset: QualityPresetType): boolean {
   return preset !== 'CUSTOM' && (QUALITY_PRESETS[preset]?.screenFps ?? 0) >= 60;
 }
 
-/** Saved settings from before 1440p/4K: the old ULTRA id was the 1080p60 tier now called Fluido (GAMING). */
-export function restoreQualityPreset(value: unknown): QualityPresetType {
+/** The profile everyone starts on, on the desktop and on the web: Nítido, 1080p at 30 FPS. */
+export const DEFAULT_QUALITY_PRESET = 'HIGH' satisfies QualityPresetType;
+
+/**
+ * Revision of the saved preset, stored next to it. Revision 1 moved the default from 720p (NORMAL, then
+ * called Padrão) to Nítido: a preset saved before it cannot tell a chosen 720p from an untouched default,
+ * so it moves to Nítido once, and a 720p chosen afterwards stays.
+ */
+export const QUALITY_PRESET_REVISION = 1;
+
+/**
+ * A saved preset as it reads today. The old ULTRA id was the 1080p60 tier now called Fluido (GAMING),
+ * and anything unreadable is the default.
+ */
+export function restoreQualityPreset(value: unknown, revision: unknown): QualityPresetType {
   if (value === 'ULTRA') return 'GAMING';
+  const savedRevision = typeof revision === 'number' && Number.isInteger(revision) ? revision : 0;
+  if (value === 'NORMAL' && savedRevision < 1) return DEFAULT_QUALITY_PRESET;
   if (value === 'CUSTOM' || isNamedQualityPreset(value)) return value;
-  return 'NORMAL';
+  return DEFAULT_QUALITY_PRESET;
 }
 
 function isNamedQualityPreset(value: unknown): value is Exclude<QualityPresetType, 'CUSTOM'> {

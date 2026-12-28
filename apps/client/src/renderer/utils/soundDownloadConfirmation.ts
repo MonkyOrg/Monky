@@ -2,7 +2,7 @@ import { soundDownloadFileNameSchema, type SoundDownloadRequest } from '@monky/s
 import { settingsStore } from '../stores/settingsStore';
 import { showConfirmWithText } from '../views/Dialog';
 import { t } from '../i18n';
-import { botPreferenceScope, type BotPreferenceScope } from './botPreferenceScope';
+import { botPreferenceScope, type BotPreferenceScope } from '@monky/client-core';
 
 export interface SoundDownloadConfirmationDetails extends BotPreferenceScope {
   serverName: string;

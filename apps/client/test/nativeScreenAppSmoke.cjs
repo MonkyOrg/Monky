@@ -993,7 +993,7 @@ async function setupRenderer({ port, password, nickname, browserReceiver, audioE
           throw new Error('Capture methods must reflect actual native capabilities with an explicit unavailable reason.');
       }
       document.querySelector('#share-tab-window').click();
-      const { id: desktopSourceId } = ownedWindowSource(await window.api.getDesktopSources({ metadataOnly: true }), ownedHwnd);
+      const { id: desktopSourceId } = ownedWindowSource((await window.api.getDesktopSources({ metadataOnly: true })).sources, ownedHwnd);
       const card = () => [...document.querySelectorAll('.source-item')].find(item => item.dataset.sourceId === desktopSourceId);
       await wait(card, 'The real picker did not enumerate the owned synthetic window.');
       card().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -1112,6 +1112,9 @@ async function setupRenderer({ port, password, nickname, browserReceiver, audioE
     quality(quality) {
       const button = document.querySelector('.stage-quality-button');
       if (!(button instanceof HTMLButtonElement)) throw new Error('The real quality menu control is missing.');
+      const gear = button.closest('.stage-card-menu-wrapper')?.querySelector('.stage-card-menu-button');
+      if (!(gear instanceof HTMLButtonElement)) throw new Error('The real card options control is missing.');
+      gear.click();
       button.click();
       if (button.getAttribute('aria-expanded') !== 'true') throw new Error('The real quality control did not open its menu.');
       const menu = document.querySelector(`.stage-quality-menu [data-screen-quality="${quality}"]`);

@@ -22,7 +22,7 @@ disponíveis dependem do seu acesso.
 | Segurança | Senha de entrada: se está ativa, mostrar, copiar, alterar ou remover |
 | Recursos de Voz e Vídeo | Permissão de Soundboard, cache de áudios recentes, relay de mensagens diretas, canal AFK e relay TURN integrado |
 | Armazenamento | Limites e uso de anexos |
-| Notificações | Menções, edição de mensagens e avisos publicados no chat |
+| Notificações e Sons | Menções, edição de mensagens, avisos publicados no chat e os sons que o Monky toca para os membros deste servidor |
 | Membros | Consultar membros e administrar acessos conforme suas permissões |
 | Cargos | Organizar permissões, hierarquia e membros de cada cargo |
 | Bots | Vincular, revisar capacidades e desvincular bots |
@@ -39,13 +39,17 @@ pessoa banida poderá vê-la. Administradores continuam podendo consultá-la.
 O banimento desconecta imediatamente todos os dispositivos daquela
 identidade, encerra sua voz e revoga os acessos entregues. A tentativa de
 reconexão mostra um aviso, com o prazo e a justificativa somente quando
-autorizada, sem entregar o conteúdo do servidor. Em **Membros → Banimentos**,
-alterne entre **Ativos** e **Histórico completo**. Os registros conservam a
+autorizada, sem entregar o conteúdo do servidor. Em **Membros → Banimentos →
+Ver banimentos**, alterne entre **Ativos** e **Histórico completo**. Os registros conservam a
 identidade, justificativa, visibilidade do motivo, datas e responsáveis pelo
 banimento e pelo desbanimento. **Desbanir** exige confirmação e libera a entrada,
 sem apagar o registro. Banimentos temporários deixam de bloquear a entrada no
 prazo exato e permanecem no histórico como expirados. A lista carrega mais
-registros sob demanda, sem descartar os anteriores.
+registros sob demanda, sem descartar os anteriores. Ela se recarrega sozinha
+depois de cada desbanimento e ao trocar entre Ativos e Histórico completo; se
+não conseguir carregar, aparece **Tentar novamente**. Sem a permissão
+**Gerenciar servidor**, ou num servidor que precisa ser atualizado, o cartão
+continua visível, com o botão desativado e o motivo no lugar da descrição.
 
 O histórico exige suporte do servidor; versões anteriores continuam permitindo
 consultar e desbanir os ativos. Ao atualizar, banimentos ainda armazenados são
@@ -107,6 +111,26 @@ arquivo. O botão de reprodução oferece uma prévia somente local, sem reenvia
 o áudio para a chamada nem criar outra posição no histórico; **Baixar** abre o
 diálogo seguro do sistema operacional. Um toast confirma quando o arquivo é
 salvo; cancelar o diálogo não mostra confirmação.
+
+### Sons do app {#sons-do-app}
+
+Em **Notificações e Sons → Sons do servidor**, quem tem **Gerenciar servidor** troca os sons que o Monky
+toca para os membros: microfone, áudio, entrada e saída da chamada,
+compartilhamento de tela, mensagem nova, push-to-talk, reconexão e chamada de
+atenção. Use **Enviar som** em cada um; os que você não trocar continuam com o
+som padrão do Monky, e **Voltar ao som padrão** desfaz a troca. **Ouvir** toca o
+som como os membros vão ouvir.
+
+Os arquivos podem ser WAV, MP3, OGG ou WebM, com até 1 MB e até 5 segundos. O
+servidor confere o formato pelo conteúdo do arquivo, não pelo nome. Sons muito
+altos tocam mais baixo para os membros, e um som que não puder ser lido é
+trocado pelo padrão. Cada troca fica registrada na auditoria.
+
+Os membros ouvem os sons do Monky até escolherem os do servidor: ao conectar,
+recebem um aviso para usá-los, e podem mudar em
+[Notificações e Sons](/configuracoes#sons-dos-servidores). Os sons
+personalizados de cada um sempre têm prioridade. Clientes e servidores antigos
+continuam com os sons de sempre.
 
 ### Mensagens diretas
 
@@ -417,9 +441,10 @@ as offline. Desconectar não remove ninguém
 da lista; cargos e acessos continuam administráveis conforme suas permissões.
 Bots são administrados separadamente na aba **Bots**.
 
-Use **Mais opções** na linha da pessoa para abrir suas ações. O menu permanece
-visível mesmo quando a busca mostra um único membro, sem ficar preso à área da
-tabela. Remover alguém do servidor exige confirmação: encerra suas conexões e
+Use **Mais opções** no cartão da pessoa para abrir suas ações. A busca acima da
+lista filtra pelo nome, sem diferenciar maiúsculas nem acentos; o **X** ou `Esc`
+a limpa. O menu permanece visível mesmo quando a busca mostra um único membro.
+Remover alguém do servidor exige confirmação: encerra suas conexões e
 remove seus cargos, mas não é um banimento e não impede uma nova entrada.
 Cancelar não altera o membro; perder o acesso à ação cancela a confirmação.
 
@@ -436,7 +461,7 @@ A aba **Geral** reúne nome, cor, autoatribuição e uma seção separada para
 confirmação antes de remover o cargo de todos os membros.
 
 Na aba **Membros** do editor aparecem apenas as pessoas que possuem o cargo,
-inclusive offline. Use **Remover do cargo** na linha da pessoa para retirá-lo.
+inclusive offline. Use **Remover do cargo** no cartão da pessoa para retirá-lo.
 **Adicionar aos membros** abre outro modal com busca e somente pessoas que
 ainda não possuem o cargo; **Adicionar** aplica o cargo à pessoa escolhida.
 A lista é atualizada após a confirmação do servidor, preservando a busca.
@@ -445,7 +470,9 @@ no rodapé. Falhas mantêm o estado confirmado e permitem tentar novamente.
 
 <AppScreenshot src="/screenshots/cargos-pt.png" alt="Lista de cargos de um servidor demonstrativo, mostrando os cargos padrão e um cargo de facilitadores." caption="Separe permissões de uso e de administração. Evite conceder Administrador quando um acesso específico basta." />
 
-Arrastar reordena os cargos. A hierarquia limita quem pode gerenciar cargos e
+Arraste um cargo para reordená-lo ou, no celular e pelo teclado, use **Mover
+para cima** e **Mover para baixo** no menu de três pontos dele. A hierarquia
+limita quem pode gerenciar cargos e
 membros; não trate a cor ou a posição visual como prova de uma permissão.
 Um membro pode ter mais de um cargo.
 
@@ -460,14 +487,26 @@ Para eles, use a revisão própria de capacidades.
 
 ## Moderação de voz
 
-O menu de botão direito de um membro apresenta as ações que você pode usar.
+O menu de um membro apresenta as ações que você pode usar. Ele abre com o
+botão direito ou com um clique no membro, na lista de membros, e no nome de
+quem escreveu uma mensagem no chat; clicar na foto da mensagem abre a imagem.
 Expulsar da voz ou mover para outro canal exige uma conexão em chamada.
-Restringir microfone/áudio pode ser feito também fora da chamada, com a
+**Expulsar membro** remove a pessoa do servidor, mesmo fora da chamada, com a
+permissão **Expulsar da voz**; ela pode entrar de novo, pois não é um
+banimento. Restringir microfone/áudio pode ser feito também fora da chamada, com a
 permissão correspondente.
 
 Um **bloqueio administrativo** vale para a identidade naquele servidor,
 incluindo seus outros dispositivos. Reconectar, trocar de canal ou reiniciar
 não remove a restrição: um administrador precisa liberá-la.
+
+**Mutar microfone** e **Ensurdecer** desligam o microfone, ou o áudio da
+chamada, de quem está numa chamada como se a própria pessoa tivesse feito
+isso: ela vê um aviso com quem fez e pode ligar de novo quando quiser. Usam as
+mesmas permissões **Mutar membros** e **Ensurdecer membros** e só aparecem para
+quem está em chamada num canal que você vê. Para impedir a pessoa de falar ou
+de ouvir, use **Mutar no servidor** ou **Ensurdecer no servidor**, em vermelho
+no menu.
 
 O mute pessoal e o bloqueio administrativo são distintos. O primeiro não
 desfaz o segundo. Os ícones vermelhos de restrição indicam o bloqueio

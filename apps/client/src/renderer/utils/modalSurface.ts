@@ -1,24 +1,24 @@
-import { ACTIVE_MODAL_SELECTOR, animateEnter, cancelSurfaceMotion, hasOwnedSurface, hideWithMotion, ownsSurface, removeOwnedSurfaces, removeWithMotion, topModal } from './surfaceMotion';
+import { ACTIVE_MODAL_SELECTOR, animateEnter, cancelSurfaceMotion, hasOwnedSurface, ownsSurface, removeOwnedSurfaces, removeWithMotion, topModal } from './surfaceMotion';
 import { cancelModalStep } from './modalSteps';
 import { cancelVisibilityMotion } from './surfaceVisibility';
 
 interface ModalState {
   parent: HTMLElement | null;
   focus: Element | null;
-  background: string;
-  filter: string;
 }
 
 const active = new Map<HTMLElement, ModalState>();
-const suspended = new Map<HTMLElement, { inert: boolean; card: HTMLElement | null; hidden: boolean }>();
+const suspended = new Map<HTMLElement, { inert: boolean }>();
 const MEDIA_VIEWER_SELECTOR = '.attachment-lightbox:not([data-ui-closing])';
 
 const follows = (earlier: Node, later: Node): boolean =>
   !!(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 /**
- * Keep one scrim while a child dialog replaces its parent's card. `focus` is
- * who gets the focus back when the modal closes: by default whoever has it now.
+ * A confirmation (`stack`) opens over the modal below it, which stays on screen
+ * behind the new scrim, unreachable until the confirmation closes. Hiding it
+ * and showing it again made the screen blink. `focus` is who gets the focus
+ * back when the modal closes: by default whoever has it now.
  */
 export function enterModal(element: HTMLElement, focus: Element | null = document.activeElement): void {
   const ownCard = element.querySelector<HTMLElement>(':scope > .modal-card');
@@ -30,22 +30,13 @@ export function enterModal(element: HTMLElement, focus: Element | null = documen
   if (aboveViewer) element.style.zIndex = 'calc(var(--z-media-viewer) + 1)';
   const candidate = [...document.querySelectorAll<HTMLElement>(ACTIVE_MODAL_SELECTOR)]
     .filter(other => other !== element).at(-1) ?? null;
-  // A modal beneath the viewer keeps its card: the viewer separates them, so they cannot share one scrim.
+  // A modal beneath the viewer stays reachable on its own: the viewer separates them.
   const parent = candidate && aboveViewer && viewer && !follows(viewer, candidate) ? null : candidate;
-  active.set(element, {
-    parent, focus, background: element.style.background,
-    filter: element.style.backdropFilter,
-  });
+  active.set(element, { parent, focus });
   if (parent) {
     cancelModalStep(parent);
-    cancelSurfaceMotion(parent);
-    const card = parent.querySelector<HTMLElement>(':scope > .modal-card');
-    if (card) cancelSurfaceMotion(card);
-    suspended.set(parent, { inert: parent.inert, card, hidden: card?.hidden ?? false });
+    suspended.set(parent, { inert: parent.inert });
     parent.inert = true;
-    if (card && !card.hidden) hideWithMotion(card, 'panel');
-    element.style.background = 'transparent';
-    element.style.backdropFilter = 'none';
   }
   animateEnter(element, 'modal');
 }
@@ -60,10 +51,6 @@ export function exitModal(element: HTMLElement, immediate = false): void {
   for (const [child, childState] of active) {
     if (childState.parent !== element) continue;
     childState.parent = state?.parent ?? null;
-    child.style.background = childState.parent ? 'transparent' : childState.background;
-    child.style.backdropFilter = childState.parent ? 'none' : childState.filter;
-    element.style.background = 'transparent';
-    element.style.backdropFilter = 'none';
   }
   suspended.delete(element);
   if (immediate) {
@@ -77,10 +64,6 @@ export function exitModal(element: HTMLElement, immediate = false): void {
     && ![...active.values()].some(value => value.parent === parent)) {
     suspended.delete(parent);
     parent.inert = previous.inert;
-    if (previous.card) {
-      previous.card.hidden = previous.hidden;
-      if (!previous.hidden) animateEnter(previous.card, 'panel');
-    }
   }
   const focus = state?.focus;
   const top = topModal();

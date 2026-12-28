@@ -1710,3 +1710,155 @@ test('a hang-up that crossed one move or two, or named a room it never reached, 
   assert.equal(left.payload.channelId, lobbyId);
   assert.equal(state(), undefined);
 });
+
+/** A server whose voice handlers run for real, with the SFU's microphone sync held at a gate. */
+function voiceRaceFixture() {
+  const server = Object.create(WebSocketServer.prototype) as WebSocketServer;
+  server['authorizer'].requirePermission = async () => true;
+  server['authorizer'].requireChannelAccess = async () => true;
+  const service = signaling();
+  const sfu = new SfuManager();
+  server['signalingService'] = service;
+  server['sfuManager'] = sfu;
+  server['channelService'] = {
+    canUserAccessChannel: async () => true, getAfkChannelId: async () => null,
+  } as unknown as WebSocketServer['channelService'];
+  server['serverRepo'] = {
+    getServer: async () => ({
+      ...SERVER_SETTING_DEFAULTS, id: 'server', name: 'Voice', passwordHash: '', createdAt: 1, maxUsers: 10, voiceMode: 'sfu',
+    }),
+    createServer: async () => {}, updateServer: async () => {},
+  };
+  type Session = Parameters<WebSocketServer['handleMessage']>[0];
+  const sessions = ['moderator', 'target', 'witness'].map((id): Session => {
+    const ws = Object.create(WebSocket.prototype) as WebSocket;
+    Object.defineProperty(ws, 'readyState', { value: WebSocket.OPEN });
+    return {
+      ws, sessionId: id, lastSeenAt: 0, ip: '127.0.0.1', messageQueue: Promise.resolve(),
+      user: { id, sessionId: id, clientId: id, nickname: id, status: 'ONLINE', joinedAt: 1 },
+    };
+  });
+  server['sessions'] = new Map(sessions.map((session) => [session.ws, session]));
+  server['sessionSockets'] = new Map(sessions.map((session) => [session.sessionId!, session.ws]));
+  const sent: Array<{ to: string | undefined; message: Parameters<WebSocketServer['send']>[1] }> = [];
+  server['send'] = (ws, message) => { sent.push({ to: server['sessions'].get(ws)?.sessionId, message }); };
+  const announced: Parameters<WebSocketServer['send']>[1][] = [];
+  // As the Outbox does: nothing goes out once the guard says the event is stale.
+  server['broadcastToChannel'] = async (_channelId, message, _ignore, canSend) => {
+    if (!canSend || canSend()) announced.push(message);
+  };
+  let entered!: () => void;
+  const inside = new Promise<void>((resolve) => { entered = resolve; });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let calls = 0;
+  // The first mute sync is a worker round-trip that something else overtakes.
+  sfu.setMicrophonesMuted = async () => {
+    if (++calls > 1) return;
+    entered();
+    await held;
+  };
+  const [moderator, target] = sessions;
+  return { server, service, sfu, moderator, target, sent, announced, inside, release };
+}
+
+test('a kick landing while a move applies the SFU mute ends the move: no notice, no arrival, the old room still told', async () => {
+  const f = voiceRaceFixture();
+  await f.service.joinVoiceChannel('target', 'target', 'room-a');
+  const previous = f.service.getVoiceState('target')!;
+  const moving = f.server['voiceSessions']['moveVoiceSession'](f.target, previous, 'room-b', undefined, f.moderator, 'move');
+  await f.inside;
+  f.server['voiceSessions'].endVoiceSession('target');
+  f.release();
+  const moved = await moving;
+  assert.equal(moved.success, false, 'the requester is told the move did not happen');
+  assert.equal(f.service.getVoiceState('target'), undefined, 'the kick stands');
+  assert.equal(f.sent.some(({ message }) => message.type === MessageType.ADMIN_MOVE_USER), false,
+    'nobody is told to follow a move that is over, or a client could rejoin after the kick');
+  assert.equal(f.announced.some((message) => message.type === MessageType.VOICE_USER_JOINED), false,
+    'the destination never sees an arrival for someone already gone');
+  const departures = f.sent.filter(({ to, message }) => to === 'target' && message.type === MessageType.VOICE_USER_LEFT)
+    .map(({ message }) => ({ channelId: record(message.payload).channelId, requestId: message.requestId }));
+  assert.deepEqual(departures, [{ channelId: 'room-b', requestId: undefined }, { channelId: 'room-a', requestId: undefined }],
+    'the old room, which had heard nothing yet, still learns the connection left it');
+  f.sfu.close();
+});
+
+test('a kick landing while a join applies the SFU mute announces no arrival and answers the join with an error', async () => {
+  const f = voiceRaceFixture();
+  await f.service.joinVoiceChannel('target', 'target', 'room-a');
+  const joining = f.server['voiceSessions']['handleVoiceJoin'](f.target, { channelId: 'room-b' }, 'join');
+  await f.inside;
+  f.server['voiceSessions'].endVoiceSession('target');
+  f.release();
+  await joining;
+  assert.equal(f.service.getVoiceState('target'), undefined);
+  assert.equal(f.announced.some((message) => message.type === MessageType.VOICE_USER_JOINED), false,
+    'the room never sees someone the kick already took out');
+  const answer = f.sent.filter(({ message }) => message.requestId === 'join');
+  assert.deepEqual(answer.map(({ message }) => message.type), [MessageType.SERVER_ERROR]);
+  f.sfu.close();
+});
+
+test('moving someone into the room they are already in is answered with where they are, after the checks', async () => {
+  const f = voiceRaceFixture();
+  await f.service.joinVoiceChannel('target', 'target', 'room-b');
+  await f.server['voiceSessions'].handle(f.moderator, MessageType.ADMIN_MOVE_USER,
+    { targetSessionId: 'target', channelId: 'room-b' }, 'already-there');
+  const answer = f.sent.filter(({ message }) => message.requestId === 'already-there');
+  assert.deepEqual(answer.map(({ to, message }) => [to, message.type]), [['moderator', MessageType.VOICE_STATE_CHANGED]],
+    'only the requester is answered, so their request settles as done');
+  assert.equal(record(record(answer[0].message.payload).voiceState).channelId, 'room-b');
+  assert.equal(f.service.getVoiceState('target')?.channelId, 'room-b');
+
+  f.server['authorizer'].requirePermission = async (session, _permission, requestId) => {
+    f.server.sendError(session.ws, ProtocolErrorCode.PERMISSION_DENIED, 'denied', requestId);
+    return false;
+  };
+  await f.server['voiceSessions'].handle(f.moderator, MessageType.ADMIN_MOVE_USER,
+    { targetSessionId: 'target', channelId: 'room-b' }, 'not-allowed');
+  assert.deepEqual(f.sent.filter(({ message }) => message.requestId === 'not-allowed').map(({ message }) => message.type),
+    [MessageType.SERVER_ERROR], 'someone who may not move learns nothing of where the member is');
+  f.sfu.close();
+});
+
+test('producers that go with a transport its DTLS closed are announced once, and not again by a later explicit close', async () => {
+  const sfu = new SfuManager();
+  const transport = Object.assign(new EventEmitter(), {
+    id: 'send', closed: false, iceState: 'completed', dtlsState: 'connected',
+    iceParameters: { usernameFragment: 'fixture', password: 'fixture' }, iceCandidates: [],
+    dtlsParameters: { role: 'auto', fingerprints: [] },
+    close() {
+      transport.closed = true;
+      // What each producer's own transportclose handler does in the manager.
+      for (const [id, producer] of sfu['producers']) if (producer.transportId === 'send') sfu['producers'].delete(id);
+    },
+  });
+  sfu['getOrCreateRouter'] = async () => ({
+    createWebRtcTransport: async () => transport,
+  } as unknown as MediasoupTypes.Router);
+  sfu['webRtcServer'] = { closed: false } as MediasoupTypes.WebRtcServer;
+  await sfu.createWebRtcTransport('publisher', 'room', 'send');
+  const producer = (id: string, transportId: string) => sfu['producers'].set(id, {
+    producer: { id, closed: false, close() {} } as MediasoupTypes.Producer,
+    transportId, sessionId: 'publisher', channelId: 'room', kind: 'audio', appData: { mediaType: 'mic' },
+  });
+  producer('mic', 'send');
+  producer('elsewhere', 'other-transport');
+  const reports: Array<[string, string[]]> = [];
+  sfu.setProducersClosedListener((channelId, producerIds) => reports.push([channelId, producerIds]));
+
+  transport.dtlsState = 'closed';
+  transport.emit('dtlsstatechange', 'closed');
+  assert.deepEqual(reports, [['room', ['mic']]], 'whoever consumed it is told, as on any other close');
+  assert.equal(transport.closed, true);
+  assert.deepEqual([...sfu['producers'].keys()], ['elsewhere'], 'other transports keep their producers');
+  assert.equal(sfu['transports'].has('send'), true, 'the failed direction stays until replaced, for health');
+
+  assert.deepEqual(sfu.closeProducerForSession('publisher', 'room', 'mic'), { closedProducerIds: [] });
+  assert.deepEqual(sfu.closeTransport('publisher', 'room', 'send', 'call'), { closedProducerIds: [] },
+    'the client close arriving afterwards announces nothing twice');
+  transport.emit('dtlsstatechange', 'closed');
+  assert.equal(reports.length, 1);
+  sfu.close();
+});

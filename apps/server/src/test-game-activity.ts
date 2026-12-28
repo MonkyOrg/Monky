@@ -99,6 +99,35 @@ test('game activity is refused from clients without the feature and from bots', 
   await bot.peer.error(MessageType.USER_UPDATE_ACTIVITY, { activity: game }, ProtocolErrorCode.PERMISSION_DENIED);
 });
 
+const detected: UserActivity = {
+  source: 'detected', name: 'Rocket League', startedAt: 1_758_200_000_000, iconBase64: 'iVBORw0KGgoAAAANSUhEUg==',
+};
+
+test('a game found outside Steam is accepted only from clients that negotiated it, and reaches every game-activity peer', async (t) => {
+  const f = await createFixture();
+  t.after(() => f.dispose());
+  const steamOnly = await f.human('SteamOnly', identity(), undefined, false, PROTOCOL_VERSION, {
+    minimumVersion: MIN_CLIENT_PROTOCOL,
+    features: PROTOCOL_FEATURES.filter((feature) => feature !== 'game-activity-detected'),
+  });
+  await steamOnly.peer.error(MessageType.USER_UPDATE_ACTIVITY, { activity: detected }, ProtocolErrorCode.FEATURE_REQUIRES_UPDATE);
+  // Steam games and clearing keep working for them.
+  await steamOnly.peer.request(MessageType.USER_UPDATE_ACTIVITY, { activity: game });
+  await steamOnly.peer.request(MessageType.USER_UPDATE_ACTIVITY, { activity: null });
+
+  const alice = await f.human('Alice');
+  const steamOnlyStart = steamOnly.peer.messages.length;
+  await alice.peer.request(MessageType.USER_UPDATE_ACTIVITY, { activity: detected });
+  const isAliceUpdate = (message: { type: string; payload: Record<string, unknown> }) =>
+    message.type === MessageType.USER_UPDATED && text(updatedUser(message).id) === alice.id;
+  assert.deepEqual(updatedUser(await steamOnly.peer.wait(isAliceUpdate, steamOnlyStart)).activity, detected);
+
+  // Steam keeps its JPEG-only icon: older clients render nothing else.
+  await alice.peer.error(MessageType.USER_UPDATE_ACTIVITY, {
+    activity: { ...game, iconBase64: detected.iconBase64 },
+  }, ProtocolErrorCode.BAD_REQUEST);
+});
+
 const withoutBrb = {
   minimumVersion: MIN_CLIENT_PROTOCOL,
   features: PROTOCOL_FEATURES.filter((feature) => feature !== 'user-brb'),

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { botPermissionsSchema } from './botPermissions.js';
+import { screenCodecSchema } from './screenSharing.js';
 
-export const DEVELOPMENT_QA_SCENARIOS = ['connected', 'empty-forum', 'server-settings', 'voice', 'voice-receive', 'music', 'home', 'login', 'bot-install', 'tool-consent'] as const;
+export const DEVELOPMENT_QA_SCENARIOS = ['connected', 'empty-forum', 'server-settings', 'voice', 'voice-receive', 'music', 'home', 'login', 'bot-install', 'tool-consent', 'updates'] as const;
 export type DevelopmentQaScenario = typeof DEVELOPMENT_QA_SCENARIOS[number];
 
 const loopbackManifest = z.string().max(2048).refine((value) => {
@@ -18,6 +19,14 @@ export const developmentQaConfigSchema = z.object({
   role: z.enum(['owner', 'member']).optional(),
   smoke: z.boolean(),
   realMedia: z.boolean().optional(),
+  /** Joins the first voice channel, microphone muted, before reporting ready. */
+  joinVoice: z.boolean().optional(),
+  /** In the prepared call, the owner shares two screens and the member watches them. */
+  screens: z.enum(['share', 'watch']).optional(),
+  /** Opts the owner's prepared monitor into sharing computer audio. */
+  screenAudio: z.boolean().optional(),
+  /** The codec the owner's prepared screens go out in, chosen in its settings as a person would; absent keeps the automatic choice. */
+  screenCodec: screenCodecSchema.optional(),
   nickname: z.string().min(2).max(32),
   server: z.object({
     host: z.literal('127.0.0.1'),
@@ -29,9 +38,23 @@ export const developmentQaConfigSchema = z.object({
     kind: z.enum(['sdk-fixture', 'production']),
     manifestUrl: loopbackManifest,
   }).strict().optional(),
+  /** Port of the server the app itself hosts in the updates scenario, free when the launcher chose it. */
+  hostedPort: z.number().int().min(1024).max(65535).optional(),
 }).strict().superRefine((value, context) => {
   if (value.role === 'member' && value.scenario !== 'connected') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'A QA member may only join the prepared connected scenario.' });
+  }
+  if (value.joinVoice && value.scenario !== 'connected') {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Joining voice is prepared only in the connected scenario; voice scenarios already join.' });
+  }
+  if (value.screens && (!value.joinVoice || (value.screens === 'watch') !== (value.role === 'member'))) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Prepared screens are shared by the owner and watched by the member, both in the prepared call.' });
+  }
+  if (value.screenAudio && value.screens !== 'share') {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Prepared computer audio requires the owner sharing screens.' });
+  }
+  if (value.screenCodec && value.screens !== 'share') {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'A prepared screen codec requires the owner sharing screens.' });
   }
   if (value.smoke && value.realMedia) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Real capture devices require interactive QA; smoke must remain synthetic.' });
@@ -45,8 +68,11 @@ export const developmentQaConfigSchema = z.object({
   if (value.scenario === 'voice-receive' && value.bot?.kind !== 'sdk-fixture') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Voice reception QA requires the explicit listening SDK fixture.' });
   }
-  if (['home', 'login'].includes(value.scenario) && value.bot) {
-    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Home/login QA must not install a bot before the tested login.' });
+  if (['home', 'login', 'updates'].includes(value.scenario) && value.bot) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Home, login and updates QA must not install a bot.' });
+  }
+  if ((value.scenario === 'updates') !== (value.hostedPort !== undefined)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Only the updates scenario hosts a server inside the app, on the port the launcher chose.' });
   }
 });
 export type DevelopmentQaConfig = z.infer<typeof developmentQaConfigSchema>;
@@ -76,6 +102,9 @@ export const developmentQaReportSchema = z.object({
   commandCount: z.number().int().nonnegative().optional(),
   peers: z.number().int().nonnegative().optional(),
   muted: z.boolean().optional(),
+  /** Screens the client shares or watches in the prepared call. */
+  screens: z.number().int().nonnegative().max(8).optional(),
+  screenAudio: z.boolean().optional(),
   localConsentCount: z.number().int().nonnegative().optional(),
   localToolStatus: z.enum(['absent', 'installing', 'ready', 'invalid', 'removing', 'failed']).optional(),
   error: z.string().max(2000).optional(),
