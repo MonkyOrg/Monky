@@ -58,8 +58,10 @@ On Windows, Monky recognizes the open game in four ways, in this order:
 1. Through **Steam**, which reports the game it launched.
 2. Through the games you added by hand, under **Added games**.
 3. Through the data **Epic**, **GOG**, **EA app**, **Ubisoft Connect**,
-   **Battle.net** and **Xbox** keep on the computer about the games they
-   installed. For Xbox, only games installed in the `XboxGames` folder.
+   **Battle.net**, **Riot Client** and **Xbox** keep on the computer about the
+   games they installed. For Xbox, only games installed in the `XboxGames`
+   folder. For Riot games the whole folder counts: League of Legends shows up
+   from the client on, and the match continues as the same game.
 4. Through a list of known games, which links an executable's name to the
    game's name.
 

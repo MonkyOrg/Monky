@@ -61,6 +61,10 @@ test('every launcher contributes its installed games, never its own tools or a s
       key(`${uninstall}\\{EA}`, { DisplayName: 'EA SPORTS FC 26', Publisher: 'Electronic Arts', InstallLocation: 'C:\\Program Files\\EA Games\\EA SPORTS FC 26\\' }),
       key(`${uninstall}\\{EAapp}`, { DisplayName: 'EA app', Publisher: 'Electronic Arts', InstallLocation: 'C:\\Program Files\\Electronic Arts\\EA Desktop' }),
       key(`${uninstall}\\Editor`, { DisplayName: 'Some Editor', Publisher: 'Someone', InstallLocation: 'C:\\Program Files\\Editor' }),
+      key(`${uninstall}\\Riot Game league_of_legends.live`, { DisplayName: 'League of Legends', Publisher: 'Riot Games, Inc', InstallLocation: 'D:/games/Riot Games/League of Legends' }),
+      key(`${uninstall}\\Riot Game Riot_Client.`, { DisplayName: 'Riot Client ', Publisher: 'Riot Games, Inc', InstallLocation: 'D:/games/Riot Games/Riot Client' }),
+      key(`${uninstall}\\Riot Vanguard`, { DisplayName: 'Riot Vanguard', Publisher: 'Riot Games, Inc.', InstallLocation: 'C:\\Program Files\\Riot Vanguard' }),
+      key(`${uninstall}\\Riot Game fake.live`, { DisplayName: 'Not Riot', Publisher: 'Someone', InstallLocation: 'D:\\Fake' }),
     ],
     'HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games': [
       key('HKLM\\SOFTWARE\\WOW6432Node\\GOG.com\\Games\\1', { gameName: 'The Witcher', path: 'D:\\GOG Games\\The Witcher' }),
@@ -73,8 +77,18 @@ test('every launcher contributes its installed games, never its own tools or a s
   };
   const games = await loadInstalledGames({ programData, readRegistryTree: async root => trees[root] ?? [] });
   assert.deepEqual(games.map(game => game.name).sort(), [
-    'Assassin\'s Creed Origins', 'Diablo IV', 'EA SPORTS FC 26', 'Rocket League®', 'The Witcher',
+    'Assassin\'s Creed Origins', 'Diablo IV', 'EA SPORTS FC 26', 'League of Legends', 'Rocket League®', 'The Witcher',
   ]);
+  // The client (lobby) and the match share the install folder, so both are the same game.
+  const league = games.find(game => game.name === 'League of Legends');
+  assert.equal(league.folder, path.win32.normalize('D:/games/Riot Games/League of Legends'));
+  const sources = { custom: { match: () => null }, installed: games, marked: () => null, catalog: { match: () => null } };
+  const client = resolveGame('D:\\games\\Riot Games\\League of Legends\\LeagueClientUx.exe', sources);
+  const match = resolveGame('D:\\games\\Riot Games\\League of Legends\\Game\\League of Legends.exe', sources);
+  assert.equal(client.name, 'League of Legends');
+  assert.equal(match.key, client.key, 'entering a match keeps the same game, and its start time');
+  assert.equal(match.folder, league.folder, 'sharing follows the game through its whole folder');
+  assert.equal(resolveGame('D:\\games\\Riot Games\\Riot Client\\RiotClientUx.exe', sources), null);
   assert.equal(games.find(game => game.name === 'Assassin\'s Creed Origins').folder,
     path.win32.normalize('D:/Ubisoft Games/Assassin\'s Creed Origins/'));
 });
@@ -193,8 +207,36 @@ test('a recognised window becomes a detected game that keeps its start while it 
   f.steamChanged();
   f.state.windows = [];
   await f.tick();
+  await f.tick();
   assert.equal(f.presence.getCurrent(), null);
   assert.deepEqual(f.state.emitted.map(activity => activity?.name ?? null), ['Hollow Knight', 'Moonlighter', 'Hollow Knight', null]);
+});
+
+test('a poll between two windows of a game neither ends it nor restarts its play time (#812)', async (t) => {
+  const folder = 'D:\\Riot Games\\League of Legends';
+  const f = presenceFixture(t, {
+    installed: [{ name: 'League of Legends', folder }],
+    windows: [window(`${folder}\\Game\\League of Legends.exe`)],
+  });
+  f.presence.setEnabled(true);
+  await f.settle();
+
+  for (const executable of ['LeagueClientUx.exe', 'Game\\League of Legends.exe']) {
+    f.state.now += 10_000;
+    f.state.windows = [];
+    await f.tick();
+    assert.equal(f.presence.getCurrent()?.name, 'League of Legends');
+    f.state.now += 10_000;
+    f.state.windows = [window(`${folder}\\${executable}`)];
+    await f.tick();
+    assert.equal(f.presence.getCurrent()?.startedAt, 1_000);
+  }
+  assert.equal(f.state.emitted.length, 1);
+
+  f.state.windows = [];
+  await f.tick();
+  await f.tick();
+  assert.equal(f.presence.getCurrent(), null, 'a game that stays without a window is over');
 });
 
 test('a game added by hand applies at once, persists, and removing it stops the game', async (t) => {

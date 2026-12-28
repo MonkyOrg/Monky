@@ -1105,6 +1105,8 @@ export interface IpcInvokeChannels extends DmInvokeChannels {
   'game-presence:remove-custom': { args: [id: string]; returnType: CustomGameSummary[] };
   /** Window source ids of the running game, for sharing it from the suggestion (#763). */
   'game-share:find-windows': { args: []; returnType: string[] };
+  /** The game window a live game share moves to once its window closed or hid, or null to stay (#812). */
+  'game-share:follow-window': { args: [currentSourceId: string]; returnType: string | null };
   /** Seconds since the last keyboard or mouse input anywhere in the system, for the AFK channel. */
   'system:get-idle-seconds': { args: []; returnType: number };
 

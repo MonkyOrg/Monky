@@ -19,8 +19,14 @@ export interface ResolvedGame {
   /** Stable local identity: the start time survives a rename, two games with one title stay apart. */
   key: string;
   name: string;
-  /** The executable whose window was matched, so sharing captures that program and nothing beside it. */
+  /** The executable whose window was matched. */
   executable: string;
+  /**
+   * The install folder of a game a store or its installer placed there: every
+   * program in it is that game, so sharing follows the game from its client to
+   * the match (#812). Absent for games known only by their executable.
+   */
+  folder?: string;
 }
 
 export interface GameSources {
@@ -48,10 +54,12 @@ export function resolveGame(executable: string, sources: GameSources): ResolvedG
   if (isAuxiliaryExecutable(executable)) return null;
 
   const installed = sources.installed.find(game => isInsideFolder(game.folder, executable));
-  if (installed) return { key: `folder:${normalizeWindowsPath(installed.folder)}`, name: installed.name, executable };
+  if (installed) {
+    return { key: `folder:${normalizeWindowsPath(installed.folder)}`, name: installed.name, executable, folder: installed.folder };
+  }
 
   const marked = sources.marked(executable);
-  if (marked) return { key: `folder:${normalizeWindowsPath(marked.folder)}`, name: marked.name, executable };
+  if (marked) return { key: `folder:${normalizeWindowsPath(marked.folder)}`, name: marked.name, executable, folder: marked.folder };
 
   const cataloged = sources.catalog.match(executable);
   return cataloged ? { key: `catalog:${normalizeWindowsPath(executable)}`, name: cataloged, executable } : null;

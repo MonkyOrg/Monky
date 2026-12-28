@@ -208,6 +208,11 @@ in the channel; **Stop** ends it.
 The shortcut depends on **Suggest sharing my game**, in
 [My Profile → Game activity](/en/configuracoes#game-activity).
 
+When the game switches windows, the stream goes along: in League of Legends it
+moves from the client to the match and back to the client at the end, with
+nothing to do for you or the viewers. Minimizing the game (alt-tab) does not
+switch windows. A window chosen in the regular screen picker stays that window.
+
 The shortcut stays available while you stream another screen or application.
 If a screen already carries the whole system sound, confirmation asks whether
 to keep it or move audio to the game window, without stopping any video.

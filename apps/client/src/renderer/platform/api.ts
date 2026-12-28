@@ -336,6 +336,7 @@ export interface PlatformApi {
   addCustomGame: Invoke<'game-presence:add-custom'>;
   removeCustomGame: Invoke<'game-presence:remove-custom'>;
   findGameWindows: Invoke<'game-share:find-windows'>;
+  followGameWindow: Invoke<'game-share:follow-window'>;
   /** Seconds since the last keyboard or mouse input in the whole system, for the AFK channel. */
   getSystemIdleSeconds: Invoke<'system:get-idle-seconds'>;
   onGamePresenceChanged: Subscribe<'game-presence:changed'>;

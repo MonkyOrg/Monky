@@ -59,8 +59,10 @@ No Windows, o Monky reconhece o jogo aberto de quatro jeitos, nesta ordem:
 1. Pela **Steam**, que informa o jogo que ela abriu.
 2. Pelos jogos que você adicionou à mão, em **Jogos adicionados**.
 3. Pelos dados que **Epic**, **GOG**, **EA app**, **Ubisoft Connect**,
-   **Battle.net** e **Xbox** guardam no computador sobre os jogos que
-   instalaram. Do Xbox, só os jogos instalados na pasta `XboxGames`.
+   **Battle.net**, **Riot Client** e **Xbox** guardam no computador sobre os
+   jogos que instalaram. Do Xbox, só os jogos instalados na pasta `XboxGames`.
+   Nos jogos da Riot, a pasta inteira conta: o League of Legends aparece desde
+   o cliente, e a partida continua como o mesmo jogo.
 4. Por uma lista de jogos conhecidos, que liga o nome do executável ao nome do
    jogo.
 

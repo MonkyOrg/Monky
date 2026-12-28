@@ -86,6 +86,8 @@ export async function startGameShare(
       } : undefined);
     if (!isWanted()) throw new DOMException('Screen share was cancelled', 'AbortError');
     assertRoom();
+    // Consent was for the game, not one window: the share follows it from client to match and back (#812).
+    webRtcManager.followScreenSource(stream.id, current => window.api.followGameWindow(current), captureKind);
     if (shareAudio) voiceStore.addScreenAudioShare(stream.id);
     claim(stream.id);
     voiceStore.addScreenShare(stream.id);

@@ -379,7 +379,7 @@ export const coreTextsPtBR = {
   'settings.dmMaxFileHint': 'Seus amigos veem esse limite e não conseguem enviar arquivos maiores para você.',
   'settings.gameActivitySection': 'Atividade de jogo',
   'settings.gameActivityLabel': 'Mostrar o jogo que estou jogando',
-  'settings.gameActivityHint': 'No Windows, reconhece jogos da Steam, Epic, GOG, EA, Ubisoft, Battle.net e Xbox, os de uma lista de jogos conhecidos e os que você adicionar abaixo. Quem estiver nos seus servidores vê o jogo ao clicar em você e na lista do canal de voz.',
+  'settings.gameActivityHint': 'No Windows, reconhece jogos da Steam, Epic, GOG, EA, Ubisoft, Battle.net, Riot e Xbox, os de uma lista de jogos conhecidos e os que você adicionar abaixo. Quem estiver nos seus servidores vê o jogo ao clicar em você e na lista do canal de voz.',
   'settings.avatarTitle': 'Clique para alterar ou remover sua foto de perfil',
   'settings.avatarDialogTitle': 'Foto de Perfil',
   'settings.avatarDialogPrompt': 'Escolha uma opção para sua foto de perfil:',

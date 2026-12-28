@@ -318,6 +318,13 @@ export class WebRtcManager {
     }
   }
 
+  /** Moves a local share to the window `successor` names once its own hides or closes (#812). */
+  public followScreenSource(
+    shareId: string, successor: (desktopSourceId: string) => Promise<string | null>, captureKind: NativeScreenCaptureKind,
+  ): void {
+    this.nativeScreens.followSource(shareId, successor, captureKind);
+  }
+
   /** Keeps a local share on air without its audio, e.g. when a whole screen takes the sound over (#253). */
   public async withdrawScreenAudio(shareId: string): Promise<void> {
     await this.nativeScreens.withdrawAudio(shareId);
