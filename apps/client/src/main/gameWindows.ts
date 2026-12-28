@@ -62,3 +62,27 @@ export function nextGameWindowId(windows: readonly ListedWindow[], target: GameW
     return id !== currentId && !!window && onScreen(window) && (!minimized || startedLater(window, minimized));
   }) ?? null;
 }
+
+/**
+ * Remembers which game each offered window belongs to, so a live share only ever
+ * moves within the game the person agreed to stream (#812). Asking what is being
+ * played at that moment instead would lose the game while it has no window, or
+ * send the share to another game that happens to be open.
+ */
+export class GameWindowFollower {
+  private readonly targets = new Map<string, GameWindowTarget>();
+
+  public find(windows: readonly ListedWindow[], target: GameWindowTarget): string[] {
+    const ids = gameWindowIds(windows, target);
+    for (const id of ids) this.targets.set(id, target);
+    return ids;
+  }
+
+  public next(windows: readonly ListedWindow[], currentId: string): string | null {
+    const target = this.targets.get(currentId);
+    if (!target) return null;
+    const id = nextGameWindowId(windows, target, currentId);
+    if (id !== null) this.targets.set(id, target);
+    return id;
+  }
+}

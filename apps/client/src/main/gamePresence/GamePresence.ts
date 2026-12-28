@@ -60,6 +60,8 @@ export class GamePresence {
   /** Bumped by anything that makes an in-flight poll's answer stale. */
   private generation = 0;
   private detected: { game: ResolvedGame; activity: DetectedUserActivity } | null = null;
+  /** The last poll saw no window of the detected game: one more and it is over. */
+  private missedOnce = false;
   private emittedKey = 'none';
   private installed: { at: number; games: InstalledGame[] } | null = null;
   private readonly resolved = new Map<string, ResolvedGame | null>();
@@ -172,6 +174,8 @@ export class GamePresence {
   private invalidate(): void {
     this.generation += 1;
     this.resolved.clear();
+    // A game that is no longer recognised did not swap windows: it goes at once.
+    this.missedOnce = true;
     if (!this.enabled) return;
     if (this.polling) this.repoll = true;
     else void this.poll();
@@ -223,8 +227,15 @@ export class GamePresence {
       if (generation !== this.generation) return;
       const windows = playableWindows(this.listWindows(), this.deps.isExcluded);
       const game = findRunningGame(windows, executable => this.resolve(executable), this.detected?.game.key ?? null);
+      // Between League of Legends' client and its match no window exists for a moment (#812). A poll landing
+      // there must not end the game, or its play time would restart when the next window opens.
+      if (!game && this.detected && !this.missedOnce) {
+        this.missedOnce = true;
+        return;
+      }
       const activity = game ? await this.buildActivity(game) : null;
       if (generation !== this.generation) return;
+      this.missedOnce = false;
       this.detected = game && activity ? { game, activity } : null;
       this.emitIfChanged();
     } catch {

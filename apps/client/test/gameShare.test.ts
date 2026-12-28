@@ -4,7 +4,7 @@ import type { UserActivity } from '@monky/shared';
 import {
   canAskToWatchGame, gameSessionKey, shouldSuggestGameShare, type AskToWatchContext, type SuggestShareContext,
 } from '../src/renderer/core/gameShareEligibility';
-import { gameWindowIds, nextGameWindowId, type ListedWindow } from '../src/main/gameWindows';
+import { GameWindowFollower, gameWindowIds, nextGameWindowId, type ListedWindow } from '../src/main/gameWindows';
 
 const game: UserActivity = { source: 'steam', appId: 606150, name: 'Moonlighter', startedAt: 1 };
 
@@ -112,3 +112,17 @@ test('a live game share moves only when the game swapped windows, never on an al
   assert.equal(nextGameWindowId([listed('other', 'C:\\Apps\\Browser.exe')], target, 'match'), null, 'only the same game');
 });
 
+test('a live game share stays with the game it started on, whatever is being played later (#812)', () => {
+  const folder = 'D:\\games\\Riot Games\\League of Legends';
+  const client = listed('client', `${folder}\\LeagueClientUx.exe`);
+  const match = listed('match', `${folder}\\Game\\League of Legends.exe`);
+  const other = listed('other', 'D:\\games\\Other\\other.exe');
+  const follower = new GameWindowFollower();
+  assert.equal(follower.next([client], 'match'), null, 'a window never offered as the game is not followed');
+  assert.deepEqual(follower.find([match], { folders: [folder], executables: [] }), ['match']);
+  // Meanwhile another game becomes the one being played.
+  assert.deepEqual(follower.find([other], { folders: ['D:\\games\\Other'], executables: [] }), ['other']);
+  assert.equal(follower.next([other], 'match'), null, 'never another game, which nobody agreed to stream');
+  assert.equal(follower.next([other, client], 'match'), 'client');
+  assert.equal(follower.next([other, match], 'client'), 'match', 'and on to the following match');
+});

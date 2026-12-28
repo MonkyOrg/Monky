@@ -207,8 +207,36 @@ test('a recognised window becomes a detected game that keeps its start while it 
   f.steamChanged();
   f.state.windows = [];
   await f.tick();
+  await f.tick();
   assert.equal(f.presence.getCurrent(), null);
   assert.deepEqual(f.state.emitted.map(activity => activity?.name ?? null), ['Hollow Knight', 'Moonlighter', 'Hollow Knight', null]);
+});
+
+test('a poll between two windows of a game neither ends it nor restarts its play time (#812)', async (t) => {
+  const folder = 'D:\\Riot Games\\League of Legends';
+  const f = presenceFixture(t, {
+    installed: [{ name: 'League of Legends', folder }],
+    windows: [window(`${folder}\\Game\\League of Legends.exe`)],
+  });
+  f.presence.setEnabled(true);
+  await f.settle();
+
+  for (const executable of ['LeagueClientUx.exe', 'Game\\League of Legends.exe']) {
+    f.state.now += 10_000;
+    f.state.windows = [];
+    await f.tick();
+    assert.equal(f.presence.getCurrent()?.name, 'League of Legends');
+    f.state.now += 10_000;
+    f.state.windows = [window(`${folder}\\${executable}`)];
+    await f.tick();
+    assert.equal(f.presence.getCurrent()?.startedAt, 1_000);
+  }
+  assert.equal(f.state.emitted.length, 1);
+
+  f.state.windows = [];
+  await f.tick();
+  await f.tick();
+  assert.equal(f.presence.getCurrent(), null, 'a game that stays without a window is over');
 });
 
 test('a game added by hand applies at once, persists, and removing it stops the game', async (t) => {
