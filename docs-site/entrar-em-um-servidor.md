@@ -28,7 +28,7 @@ a convidados recusam a entrada, em vez de cadastrar um membro permanente.
 Na Home, clique no botão **+** no trilho de servidores e escolha
 **Entrar em um servidor**. O modal reúne quatro caminhos.
 
-<AppScreenshot src="/screenshots/inicio-pt.png" alt="Home do Monky com trilho de servidores, mensagens diretas e página Amigos." caption="Use o botão + do trilho para entrar em um servidor. O endereço e a porta precisam apontar para o processo que hospeda o servidor." />
+<AppScreenshot src="/screenshots/inicio-pt.png" alt="Janela Adicionar servidor aberta sobre a Home, com campo de convite, busca na rede local, endereço, porta e senha." caption="Use o botão + do trilho para entrar em um servidor. O endereço e a porta precisam apontar para o processo que hospeda o servidor." />
 
 ## Convite por link
 

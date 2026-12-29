@@ -123,37 +123,23 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.server-invite {
-  padding: 24px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-  background: var(--vp-c-bg-soft);
-}
-.server-invite dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 20px;
-}
-.server-invite dt { font-weight: 600; }
-.server-invite dd { margin: 0; overflow-wrap: anywhere; }
-.invite-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0; }
+.server-invite { padding: clamp(20px, 4vw, 32px); border: 1px solid var(--mk-line-strong); border-radius: 16px; background: var(--vp-c-bg-soft); }
+.server-invite p { line-height: 1.6; }
+.server-invite p + p { margin-top: 12px; }
+.server-invite dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 24px; margin-bottom: 24px; padding-bottom: 24px; border-bottom: 1px solid var(--mk-line-strong); }
+.server-invite dt { color: var(--vp-c-text-2); }
+.server-invite dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.invite-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 24px 0; }
 .invite-actions a, .invite-actions button {
-  padding: 10px 16px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 18px;
+  border: 1px solid var(--mk-line-strong); border-radius: 10px; font-size: inherit; font-weight: 600; text-decoration: none; cursor: pointer; transition: border-color .2s, background-color .2s;
 }
-.invite-actions .invite-primary {
-  background: var(--vp-c-brand-1);
-  color: var(--vp-c-white);
-  border-color: transparent;
-}
-.invite-actions a:focus-visible, .invite-actions button:focus-visible {
-  outline: 2px solid var(--vp-c-brand-1);
-  outline-offset: 3px;
-}
+.invite-actions a:hover, .invite-actions button:hover { border-color: var(--vp-c-brand-1); }
+.invite-actions .invite-primary { border-color: transparent; background: var(--mk-indigo); color: #fff; }
+.invite-actions .invite-primary:hover { background: var(--mk-indigo-deep); }
+.server-invite a:focus-visible, .server-invite button:focus-visible { outline: 3px solid var(--mk-focus); outline-offset: 3px; }
+.server-invite > a { color: var(--vp-c-brand-1); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .invite-password-warning { font-weight: 600; }
-.invite-privacy { font-size: 13px; color: var(--vp-c-text-2); }
+.server-invite .invite-privacy { margin-top: 24px; font-size: 13px; color: var(--vp-c-text-2); }
+@media (max-width: 519px) { .invite-actions > * { width: 100%; } }
 </style>

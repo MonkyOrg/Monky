@@ -5,7 +5,7 @@ title: Download
 
 # Download
 
-Os botões abaixo apontam direto para os arquivos da última release — não é preciso procurar nada no GitHub.
+Os botões abaixo apontam direto para os arquivos da última release — não é preciso procurar nada no GitHub. Se preferir não instalar, use a [versão web](https://monkyweb.vercel.app/) no navegador.
 
 <DownloadPanel lang="pt" />
 

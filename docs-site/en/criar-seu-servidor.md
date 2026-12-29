@@ -10,12 +10,17 @@ turn off your computer, and friends on another network need an open port, a
 VPN or a VPS to join. See the [FAQ](/en/faq).
 :::
 
+Choose where the server will live and follow the steps. The text below covers
+creating it from the app in detail.
+
+<ServerGuide />
+
 In Home, click the **+** button on the server rail and choose **Create my
 server**. Fill in the server name, local port, optional password, the starting
 text and voice channels and, if you want, a member limit. Monky uses the global
 nickname saved under **My Profile**.
 
-<AppScreenshot src="/screenshots/criar-servidor-en.png" alt="Create my server form with name, port, starting channels, member limit and the choice between P2P Mesh and SFU." caption="The app hosts on your computer. Internet availability also depends on networking and firewall rules." />
+<AppScreenshot src="/screenshots/criar-servidor-en.png" alt="Create my server form with the starting channels, member limit, the choice between P2P Mesh and SFU and the capacity estimator." caption="The app hosts on your computer. Internet availability also depends on networking and firewall rules." />
 
 Click **Create and Start Server**. The server starts on your machine, listens on every network interface on the chosen port, and opens for browsing. Joining a voice channel is a separate action.
 

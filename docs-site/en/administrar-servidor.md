@@ -14,7 +14,7 @@ Click **server name → Server Settings**. You must be the owner, an
 administrator or have the corresponding permissions. Available controls
 depend on your access.
 
-<AppScreenshot src="/screenshots/administrar-servidor-en.png" alt="The General server settings tab, showing the name, member limit and P2P/SFU voice-mode cards." caption="These choices affect the server, not just the computer that opened the window." />
+<AppScreenshot src="/screenshots/administrar-servidor-en.png" alt="The General server settings tab, with the name, characters per message, member limit and voice and video mode." caption="These choices affect the server, not just the computer that opened the window." />
 
 | Tab | Purpose |
 | --- | --- |
@@ -455,7 +455,7 @@ after the server confirms each change, preserving the search.
 A toast confirms each completed addition or removal without loading text in
 the footer. Failures preserve the acknowledged state and allow a retry.
 
-<AppScreenshot src="/screenshots/cargos-en.png" alt="A demo server's role list, showing the default roles and a facilitators role." caption="Separate ordinary use from administration. Avoid granting Administrator when a specific permission is enough." />
+<AppScreenshot src="/screenshots/cargos-en.png" alt="A demo server's role list, with the Everyone role and a facilitators role." caption="Separate ordinary use from administration. Avoid granting Administrator when a specific permission is enough." />
 
 Drag a role to reorder it or, on a phone and from the keyboard, use **Move up**
 and **Move down** in its three-dot menu. Hierarchy limits who may manage roles and members;

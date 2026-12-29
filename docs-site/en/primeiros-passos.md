@@ -15,7 +15,7 @@ another computer or phone and want to keep the same account on your servers, cho
 **Import existing identity** and choose the identity file exported on that
 device. Your profile and whatever else the file holds come back with it.
 
-<AppScreenshot src="/screenshots/identidade-en.png" alt="Monky's first launch, offering Create new identity and Import existing identity." caption="Your identity replaces a central account. Creating another identity does not recover the previous one's roles or links." />
+<AppScreenshot src="/screenshots/identidade-en.png" alt="Monky's first launch, offering Create new identity, Import existing identity and Enter as a guest." caption="Your identity replaces a central account. Creating another identity does not recover the previous one's roles or links." />
 
 Next, enter your **nickname** and optionally choose an avatar. This profile is
 global: it is used on every connected server and can be changed later under
@@ -46,7 +46,7 @@ server rail on the left, the **Direct messages** list and the **Friends** page
 with Available, All and Pending tabs. If no server is saved yet, the **+**
 button on the rail is highlighted.
 
-<AppScreenshot src="/screenshots/inicio-en.png" alt="Monky Home with the server rail, direct messages and Friends page." caption="Use the + button on the rail to create or join a server. Home remains available even with no connected servers." />
+<AppScreenshot src="/screenshots/inicio-en.png" alt="Add server window open over Home, with an invitation field, local network search, address, port and password." caption="Use the + button on the rail to create or join a server. Home remains available even with no connected servers." />
 
 | Situation | Next step |
 | --- | --- |

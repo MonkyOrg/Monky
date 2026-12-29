@@ -14,7 +14,7 @@ Clique no **nome do servidor → Configurações do Servidor**. Você precisa se
 dono, administrador ou ter as permissões correspondentes. Os controles
 disponíveis dependem do seu acesso.
 
-<AppScreenshot src="/screenshots/administrar-servidor-pt.png" alt="Aba Geral das configurações do servidor, com nome, limite de membros e cards de modo de voz P2P e SFU." caption="Estas escolhas afetam o servidor, não apenas o computador de quem abriu a janela." />
+<AppScreenshot src="/screenshots/administrar-servidor-pt.png" alt="Aba Geral das configurações do servidor, com nome, limite de caracteres por mensagem, limite de membros e modo de voz e vídeo." caption="Estas escolhas afetam o servidor, não apenas o computador de quem abriu a janela." />
 
 | Aba | Para que serve |
 | --- | --- |
@@ -468,7 +468,7 @@ A lista é atualizada após a confirmação do servidor, preservando a busca.
 Um toast confirma cada adição ou remoção concluída, sem texto de carregamento
 no rodapé. Falhas mantêm o estado confirmado e permitem tentar novamente.
 
-<AppScreenshot src="/screenshots/cargos-pt.png" alt="Lista de cargos de um servidor demonstrativo, mostrando os cargos padrão e um cargo de facilitadores." caption="Separe permissões de uso e de administração. Evite conceder Administrador quando um acesso específico basta." />
+<AppScreenshot src="/screenshots/cargos-pt.png" alt="Lista de cargos de um servidor demonstrativo, com o cargo Todos e um cargo de facilitadores." caption="Separe permissões de uso e de administração. Evite conceder Administrador quando um acesso específico basta." />
 
 Arraste um cargo para reordená-lo ou, no celular e pelo teclado, use **Mover
 para cima** e **Mover para baixo** no menu de três pontos dele. A hierarquia

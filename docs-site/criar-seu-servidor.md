@@ -10,12 +10,17 @@ desliga o computador, e amigos de outra rede precisam de porta liberada, VPN
 ou VPS para entrar. Veja as [perguntas frequentes](/faq).
 :::
 
+Escolha onde o servidor vai ficar e siga os passos. O texto abaixo detalha a
+criação pelo aplicativo.
+
+<ServerGuide />
+
 Na Home, clique no botão **+** no trilho de servidores e escolha
 **Criar meu servidor**. Preencha nome do servidor, porta local, senha opcional,
 os canais iniciais de texto e voz e, se quiser, um limite de membros. O Monky
 usa o nickname global salvo em **Meu Perfil**.
 
-<AppScreenshot src="/screenshots/criar-servidor-pt.png" alt="Formulário Criar meu servidor com nome, porta, canais iniciais, limite de membros e a escolha entre P2P Mesh e SFU." caption="O aplicativo hospeda na sua máquina. A disponibilidade pela internet depende também da rede e do firewall." />
+<AppScreenshot src="/screenshots/criar-servidor-pt.png" alt="Formulário Criar meu servidor com os canais iniciais, limite de membros, a escolha entre P2P Mesh e SFU e o estimador de capacidade." caption="O aplicativo hospeda na sua máquina. A disponibilidade pela internet depende também da rede e do firewall." />
 
 Clique em **Criar e Iniciar Servidor**. O servidor sobe na sua máquina, escuta em todas as interfaces de rede na porta escolhida e abre para visualização. Entrar em um canal de voz é uma ação separada.
 

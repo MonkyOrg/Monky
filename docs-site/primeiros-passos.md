@@ -15,7 +15,7 @@ outro computador ou celular e quer manter a mesma conta nos servidores, escolha
 **Importar identidade existente** e escolha o arquivo da identidade exportado
 naquele dispositivo. O perfil e o que mais estiver no arquivo voltam junto.
 
-<AppScreenshot src="/screenshots/identidade-pt.png" alt="Primeira abertura do Monky, com as opções Criar nova identidade e Importar identidade existente." caption="A identidade substitui um cadastro central. Criar outra identidade não recupera os cargos e vínculos da anterior." />
+<AppScreenshot src="/screenshots/identidade-pt.png" alt="Primeira abertura do Monky, com as opções Criar nova identidade, Importar identidade existente e Entrar como convidado." caption="A identidade substitui um cadastro central. Criar outra identidade não recupera os cargos e vínculos da anterior." />
 
 Na sequência, informe seu **nickname** e, se quiser, escolha um avatar. Esse
 perfil é global: ele aparece em todos os servidores conectados e pode ser
@@ -47,7 +47,7 @@ de servidores à esquerda, a lista de **Mensagens diretas** e a página
 **Amigos** com as abas Disponível, Todos e Pendente. Se nenhum servidor estiver
 salvo, o botão **+** no trilho fica destacado.
 
-<AppScreenshot src="/screenshots/inicio-pt.png" alt="Home do Monky com trilho de servidores, mensagens diretas e a página Amigos." caption="Use o botão + no trilho para criar ou entrar em um servidor. A Home continua disponível mesmo sem servidores conectados." />
+<AppScreenshot src="/screenshots/inicio-pt.png" alt="Janela Adicionar servidor aberta sobre a Home, com campo de convite, busca na rede local, endereço, porta e senha." caption="Use o botão + no trilho para criar ou entrar em um servidor. A Home continua disponível mesmo sem servidores conectados." />
 
 | Situação | Próximo passo |
 | --- | --- |

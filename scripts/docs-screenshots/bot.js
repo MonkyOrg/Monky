@@ -103,7 +103,7 @@ export async function startGuiaBot(directory, language) {
     },
   });
 
-  const votes = new Map();
+  const panels = new Map();
   bot.command({
     name: 'panel',
     description: 'Open a shared miniapp in your voice room',
@@ -115,8 +115,21 @@ export async function startGuiaBot(directory, language) {
         html: panelHtml(),
         state: { votes: { games: 2, music: 1, chat: 0 } },
       });
-      votes.set(screen.id, screen);
+      panels.set(screen.id, { screen, choices: new Map() });
     },
+  });
+  // One vote per person, on top of the ones the panel opens with.
+  bot.on('screenAction', event => {
+    const panel = panels.get(event.screenId);
+    const { choice } = event.payload ?? {};
+    if (!panel || event.action !== 'vote' || !Object.hasOwn(panel.screen.state.votes, choice)) return;
+    const votes = { ...panel.screen.state.votes };
+    const previous = panel.choices.get(event.userId);
+    if (previous) votes[previous]--;
+    votes[choice]++;
+    panel.choices.set(event.userId, choice);
+    bot.updateScreen(event.serverId, panel.screen, { state: { votes }, expectedRevision: panel.screen.revision })
+      .then(screen => { panel.screen = screen; }, error => console.error('[GuiaBot]', error.message));
   });
 
   bot.command({
