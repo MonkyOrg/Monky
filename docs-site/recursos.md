@@ -8,6 +8,8 @@ Monky é um aplicativo de comunicação com servidores que você pode hospedar.
 Os guias de uso e as capturas deste site descrevem o cliente desktop para
 Windows e macOS. O app para Android e iPhone segue o layout da versão web no
 celular, e o que depende do computador aparece nele desativado, com o motivo.
+A [versão web](https://monkyweb.vercel.app/) abre no navegador, sem instalar
+nada, e entra em servidores com conexão segura (`wss://`).
 Não é preciso programar ou instalar um bot para conversar.
 
 ## Conversas e mídia
@@ -21,6 +23,7 @@ Não é preciso programar ou instalar um bot para conversar.
 - **Vídeo:** câmera, efeitos de fundo e compartilhamento de tela/janela;
   imagem e som do compartilhamento só são recebidos quando você escolhe
   assistir. O áudio disponível depende da plataforma e da fonte.
+- **Várias telas:** cada pessoa pode compartilhar até 8 telas ao mesmo tempo.
 - **Jogos:** no Windows, mostre o jogo aberto, da Steam, de outras lojas ou
   adicionado por você, e transmita só a janela
   dele com um clique; quem está na chamada pode pedir para ver a partida.
@@ -28,6 +31,8 @@ Não é preciso programar ou instalar um bot para conversar.
   chamada, mesmo com o áudio dela desligado.
 - **Soundboard:** biblioteca local, favoritos, busca, atalhos e permissões
   controladas pelo servidor.
+- **Discord no Monky:** no app de computador, abra o Discord em uma aba do
+  próprio Monky.
 
 Veja [Conversas, voz e mídia](/usando-o-app) e
 [Configurações](/configuracoes). Os perfis vão de Leve (360p30) a Extremo (4K120)
@@ -42,7 +47,9 @@ servidores salvos e favoritos.
 
 Quem administra pode criar canais públicos/privados, configurar cargos,
 moderar membros, controlar recursos e consultar métricas e logs protegidos.
-O limite de membros considera cadastros, não apenas pessoas online.
+O limite de membros considera cadastros, não apenas pessoas online. Tamanho das
+mensagens, tamanho dos anexos e espaço total também são escolhidos por quem
+administra.
 
 Nas listas, detalhes e prévias de eventos, links HTTP/HTTPS na localização
 abrem no navegador; locais presenciais continuam como texto. Ao ativar

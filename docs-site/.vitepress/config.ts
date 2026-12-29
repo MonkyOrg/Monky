@@ -232,9 +232,13 @@ export default withMermaid(defineConfig({
   title: SITE_NAME,
   description: descriptions.pt,
   base: '/Monky/',
+  appearance: 'dark',
+  // O Mermaid importa módulos CommonJS: sem empacotá-lo antes, o docs:dev abre em branco.
+  vite: { optimizeDeps: { include: ['mermaid'] } },
   transformHead: ({ pageData, siteConfig }) => previewHead(pageData, siteConfig.site.title, siteConfig.srcDir),
   head: [
     ['link', { rel: 'icon', href: '/Monky/logo.png' }],
+    ['link', { rel: 'preload', href: '/Monky/fonts/archivo-latin.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
     ['meta', { name: 'theme-color', content: '#5865f2' }],
     ['script', {}, `
 (function() {
@@ -268,10 +272,10 @@ export default withMermaid(defineConfig({
         nav: [
           { text: 'Guias', link: '/primeiros-passos' },
           { text: 'FAQ', link: '/faq' },
-          { text: 'Servidores', link: '/criar-seu-servidor' },
+          { text: 'Criar meu servidor', link: '/criar-seu-servidor' },
           { text: 'SDK de bots', link: '/bots-desenvolvimento' },
           { text: 'Download', link: '/download' },
-          { text: 'Apoiar ☕', link: 'https://buymeacoffee.com/monkyorg' },
+          { text: 'Apoiar', link: 'https://buymeacoffee.com/monkyorg' },
         ],
         outline: { label: 'Nesta página' },
         docFooter: { prev: 'Anterior', next: 'Próxima' },
@@ -297,10 +301,10 @@ export default withMermaid(defineConfig({
         nav: [
           { text: 'Guides', link: '/en/primeiros-passos' },
           { text: 'FAQ', link: '/en/faq' },
-          { text: 'Servers', link: '/en/criar-seu-servidor' },
+          { text: 'Create my server', link: '/en/criar-seu-servidor' },
           { text: 'Bot SDK', link: '/en/bots-desenvolvimento' },
           { text: 'Download', link: '/en/download' },
-          { text: 'Donate ☕', link: 'https://buymeacoffee.com/monkyorg' },
+          { text: 'Donate', link: 'https://buymeacoffee.com/monkyorg' },
         ],
         editLink: {
           pattern: 'https://github.com/MonkyOrg/Monky/edit/main/docs-site/:path',
@@ -335,7 +339,7 @@ export default withMermaid(defineConfig({
   },
 
   themeConfig: {
-    logo: '/logo.png',
+    logo: '/logo-256.webp',
     socialLinks: [
       { icon: 'github', link: 'https://github.com/MonkyOrg/Monky' },
     ],
@@ -345,7 +349,7 @@ export default withMermaid(defineConfig({
         locales: {
           root: {
             translations: {
-              button: { buttonText: 'Pesquisar', buttonAriaLabel: 'Pesquisar na documentação' },
+              button: { buttonText: 'Pesquisar', buttonAriaLabel: 'Pesquisar nos guias' },
               modal: {
                 noResultsText: 'Nenhum resultado para',
                 displayDetails: 'Mostrar detalhes dos resultados',

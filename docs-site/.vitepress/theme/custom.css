@@ -1,25 +1,108 @@
+@import './home.css';
+
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/archivo-latin.woff2') format('woff2');
+  font-weight: 600 800;
+  font-stretch: 118%;
+  font-display: swap;
+}
+
 :root {
-  --vp-c-brand-1: #4f55d8;
-  --vp-c-brand-2: #6266eb;
-  --vp-c-brand-3: #575df5;
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(120deg, #575df5 20%, #2997ad);
+  --mk-font-display: 'Archivo', var(--vp-font-family-base);
+  --mk-indigo: #5865f2;
+  --mk-indigo-deep: #4650d8;
+  --mk-amber: #f5b95f;
+  --mk-line: #dfe3ec;
+  --mk-line-strong: #b9c0d0;
+  --mk-focus: #4650d8;
+
+  --vp-c-brand-1: #434cc9;
+  --vp-c-brand-2: #5560ea;
+  --vp-c-brand-3: #5865f2;
+  --vp-c-brand-soft: rgb(88 101 242 / 12%);
+  --vp-c-bg: #fbfcfe;
+  --vp-c-bg-alt: #f1f3f9;
+  --vp-c-bg-elv: #fff;
+  --vp-c-bg-soft: #f1f3f9;
+  --vp-c-text-1: #14171f;
+  --vp-c-text-2: #4c5466;
+  --vp-c-divider: var(--mk-line);
+  --vp-c-gutter: var(--mk-line);
   --vp-layout-max-width: 1480px;
 }
 
 .dark {
-  --vp-c-brand-1: #a2a8ff;
-  --vp-c-brand-2: #828aff;
-  --vp-c-brand-3: #6268f4;
-  --vp-home-hero-name-background: linear-gradient(120deg, #a2a8ff 20%, #67c9d7);
+  --mk-line: #232938;
+  --mk-line-strong: #3c4560;
+  --mk-focus: #f5b95f;
+
+  --vp-c-brand-1: #aab1ff;
+  --vp-c-brand-2: #8e97ff;
+  --vp-c-brand-3: #5865f2;
+  --vp-c-brand-soft: rgb(120 131 255 / 18%);
+  --vp-c-bg: #0c0e15;
+  --vp-c-bg-alt: #10131c;
+  --vp-c-bg-elv: #171b27;
+  --vp-c-bg-soft: #151925;
+  --vp-c-text-1: #f0f3f6;
+  --vp-c-text-2: #a9b2c4;
+  --vp-c-divider: var(--mk-line);
+  --vp-c-gutter: var(--mk-line);
+  --vp-code-block-bg: #11141e;
 }
 
-.VPHome .vp-doc {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 0 32px 64px;
-}
+::selection { background: var(--mk-amber); color: #261503; }
 
+/* ── Topo ─────────────────────────────────────────────── */
+.VPNavBarTitle .title { font-family: var(--mk-font-display); font-stretch: 118%; font-weight: 800; }
+.VPNavBarTitle .logo { height: 30px; }
+
+/* "Criar meu servidor" é o que mais gente procura: fica em destaque no menu. */
+.VPNavBarMenuLink[href$='/criar-seu-servidor.html'],
+.VPNavBarMenuLink.active[href$='/criar-seu-servidor.html'] {
+  align-self: center;
+  margin: 0 8px;
+  padding: 0 14px;
+  border-radius: 9px;
+  background: var(--mk-amber);
+  color: #261503;
+  font-weight: 600;
+  line-height: 36px;
+}
+.VPNavBarMenuLink[href$='/criar-seu-servidor.html']:hover { background: #ffcd80; color: #261503; }
+.VPNavScreenMenuLink[href$='/criar-seu-servidor.html'] { color: var(--vp-c-brand-1); font-weight: 700; }
+
+/* ── Guias ────────────────────────────────────────────── */
+.vp-doc h1,
+.vp-doc h2,
+.vp-doc h3 { font-family: var(--mk-font-display); font-stretch: 118%; text-wrap: balance; }
+.vp-doc h1 { font-size: clamp(32px, 4vw, 46px); font-weight: 800; line-height: 1.08; letter-spacing: -0.02em; }
+.vp-doc h2 { margin-top: 64px; padding-top: 32px; font-size: 27px; font-weight: 700; line-height: 1.2; letter-spacing: -0.012em; }
+.vp-doc h3 { margin-top: 40px; font-size: 20px; font-weight: 700; letter-spacing: -0.005em; }
+.vp-doc h1 + p { margin-top: 20px; font-size: 18px; line-height: 1.65; color: var(--vp-c-text-2); }
+
+.VPSidebarItem.level-0 > .item .text { font-family: var(--mk-font-display); font-stretch: 118%; font-size: 14px; }
+.VPSidebarItem.is-link > .item { border-radius: 8px; }
+.VPSidebarItem.level-1.is-link > .item { margin-left: -12px; padding-left: 12px; }
+.VPSidebarItem.level-1.is-active > .item { background: var(--vp-c-brand-soft); }
+
+.vp-doc div[class*='language-'] { border: 1px solid var(--vp-c-divider); border-radius: 12px; }
+.vp-doc table { display: table; width: 100%; border-collapse: collapse; }
+.vp-doc tr,
+.vp-doc tr:nth-child(2n) { background: transparent; }
+.vp-doc th { border: 0; border-bottom: 2px solid var(--mk-line-strong); background: transparent; font-weight: 600; }
+.vp-doc td { border: 0; border-bottom: 1px solid var(--vp-c-divider); vertical-align: top; }
+.vp-doc th:first-child,
+.vp-doc td:first-child { padding-left: 0; }
+.vp-doc .custom-block { padding: 18px 20px; border-radius: 12px; }
+.vp-doc .custom-block .custom-block-title { font-size: 15px; }
+.pager-link { border-radius: 12px; }
+
+@media (max-width: 767px) {
+  /* Tabela larga rola sozinha em vez de empurrar a página. */
+  .vp-doc table { display: block; }
+}
 .VPDoc.has-aside .content-container {
   max-width: 780px;
 }
@@ -82,7 +165,6 @@
 }
 
 @media (max-width: 639px) {
-  .VPHome .vp-doc { padding-right: 24px; padding-left: 24px; }
   .app-screenshot-enlarge { position: static; display: block; width: 100%; border-radius: 0; border: 0; opacity: 1; }
 }
 

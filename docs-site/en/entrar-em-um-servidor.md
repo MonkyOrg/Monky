@@ -28,7 +28,7 @@ a permanent member.
 In Home, click the **+** button on the server rail and choose **Join a server**.
 The modal offers four routes.
 
-<AppScreenshot src="/screenshots/inicio-en.png" alt="Monky Home with the server rail, direct messages and Friends page." caption="Use the + button on the rail to join a server. The address and port must point to the process hosting the server." />
+<AppScreenshot src="/screenshots/inicio-en.png" alt="Add server window open over Home, with an invitation field, local network search, address, port and password." caption="Use the + button on the rail to join a server. The address and port must point to the process hosting the server." />
 
 ## Invitation link
 
