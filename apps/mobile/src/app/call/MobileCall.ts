@@ -1,4 +1,4 @@
-import { PermissionsAndroid, Platform } from 'react-native';
+import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import {
   DEFAULT_QUALITY_PRESET, MessageType, ProtocolErrorCode, QUALITY_PRESETS, voiceModeTransitionSchema,
   type QualityPresetType, type QualityProfile, type VoiceConnectionHealth, type VoiceRestrictions, type VoiceUserJoinedPayload,
@@ -17,6 +17,7 @@ import { preferenceEvents, preferences, updateVoice } from '../preferences';
 import { playCue, setReconnectingCue } from '../sounds';
 import { soundboardPlayer } from '../soundboard/playback';
 import { NO_CALL_AUDIO, findSavedDevice, readCallAudio, savedCallDevice } from './callAudio';
+import { isCameraSeen } from './cameraVisibility';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
 import { MobileScreenWatches } from './screenWatches';
@@ -259,7 +260,7 @@ export class MobileCall {
       client.send(MessageType.VOICE_STATE_UPDATE, { isMuted: this.switches.isMuted, isDeafened: this.switches.isDeafened });
     }
     // A camera kept through a re-admission is published again by the transports; the room is told.
-    if (this.camera) this.announceCamera(true);
+    if (this.camera) this.announceCamera();
     this.p2p.setIceServers(this.session.iceServers);
     // The microphone first: Android only keeps a call alive in the background once it is granted.
     if (!this.microphone) await this.openMicrophone();
@@ -497,7 +498,7 @@ export class MobileCall {
     const previous = this.camera;
     if (!on) {
       this.camera = null;
-      this.announceCamera(false);
+      this.announceCamera();
       previous?.stop();
       if (!this.suspended) {
         this.sfu.closeCamera();
@@ -519,7 +520,7 @@ export class MobileCall {
       throw error;
     }
     this.camera = track;
-    this.announceCamera(true);
+    this.announceCamera();
     if (this.suspended) return;
     try {
       if (this.transport === 'sfu') await this.sfu.setCamera(track, ensureCurrent);
@@ -527,7 +528,7 @@ export class MobileCall {
     } catch (error) {
       if (this.camera === track) {
         this.camera = null;
-        this.announceCamera(false);
+        this.announceCamera();
         await this.sfu.detachCamera(track);
         await this.p2p.detachCamera(track);
         releaseTrack(track);
@@ -543,8 +544,15 @@ export class MobileCall {
     this.update(() => { this.facing = facing; });
   }
 
-  private announceCamera(on: boolean): void {
+  private announceCamera(): void {
+    MonkyCall.setCamera(!!this.camera);
     this.update(() => {});
+    this.tellRoomCamera();
+  }
+
+  /** What the room is told about the camera: off while the system pauses it, so nobody watches a frozen picture. */
+  private tellRoomCamera(): void {
+    const on = isCameraSeen(!!this.camera, Platform.OS, AppState.currentState);
     const me = this.me();
     const state = me ? this.session.stores.participants.get(me.sessionId)?.voiceState : undefined;
     if (state) this.session.stores.participants.updateVoiceState({ ...state, isCameraOn: on });
@@ -772,10 +780,23 @@ export class MobileCall {
       events.on('network.disposed', () => this.end('unavailable')),
       // Switching between an open microphone and push to talk applies to the call going on.
       preferenceEvents.on('changed', () => this.update(() => this.applyLocalAudio())),
+      cameraPauses(() => { if (this.camera) this.tellRoomCamera(); }),
       routeChanges(audio => this.update(() => { this.audio = readCallAudio(audio); })),
     ];
     return () => unbind.forEach(off => off());
   }
+}
+
+/** Hears Monky leaving the screen and coming back, where the system pauses the camera meanwhile. */
+function cameraPauses(listener: () => void): () => void {
+  let seen = isCameraSeen(true, Platform.OS, AppState.currentState);
+  const subscription = AppState.addEventListener('change', state => {
+    const next = isCameraSeen(true, Platform.OS, state);
+    if (next === seen) return;
+    seen = next;
+    listener();
+  });
+  return () => subscription.remove();
 }
 
 function routeChanges(listener: (audio: CallAudio) => void): () => void {

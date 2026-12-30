@@ -2,12 +2,13 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <application>
-    <!-- Keeps the microphone and the call alive while Monky is in the background. -->
+    <!-- Keeps the microphone, the camera and the call alive while Monky is in the background or the phone is locked. -->
     <service
       android:name="expo.modules.monkycall.MonkyCallService"
       android:exported="false"
-      android:foregroundServiceType="microphone|mediaPlayback" />
+      android:foregroundServiceType="microphone|mediaPlayback|camera" />
   </application>
 </manifest>

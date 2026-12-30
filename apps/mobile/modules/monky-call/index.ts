@@ -28,6 +28,8 @@ declare class MonkyCallNative extends NativeModule<MonkyCallEvents> {
   /** Call audio on, and on Android the ongoing notification: `channel` names its notification channel. */
   start(channel: string, title: string, text: string): void;
   update(channel: string, title: string, text: string): void;
+  /** On Android the call's service also holds the camera while it is on: it keeps filming with the phone locked. */
+  setCamera(on: boolean): void;
   stop(): void;
   audio(): CallAudio;
   /** Plays and hears the call on that device; null goes back to the automatic choice. */

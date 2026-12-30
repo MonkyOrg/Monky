@@ -49,6 +49,9 @@ public class MonkyCallModule: Module {
 
     Function("update") { (_: String, _: String, _: String) in }
 
+    // iOS stops every camera while the app is off screen; no background mode keeps it (see cameraVisibility.ts).
+    Function("setCamera") { (_: Bool) in }
+
     Function("stop") {
       self.unwatchRoute()
       self.chosen = nil
