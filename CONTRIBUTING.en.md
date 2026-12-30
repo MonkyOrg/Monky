@@ -483,6 +483,8 @@ merge and tend to catch people off guard:
   native build regressions before the merge.
 - **Docs traduzidos em sincronia** — every page in `docs-site/` needs its PT/EN
   counterpart. Adding only one of the languages fails the PR.
+- **Site do Monky** — builds the website in every PR. A broken internal link or a
+  theme error fails `Build check` before the merge.
 - **Mudanca de protocolo exige release major** — touching `PROTOCOL_VERSION`
   without marking the change as major fails. Client and server require an exact
   match, so bumping the protocol is always a breaking change.
@@ -494,15 +496,17 @@ because `Build check (mac)` runs `--dir`, which skips signing entirely. Only the
 release exercises that path; see
 [macOS signing certificate](#macos-signing-certificate).
 
-A **documentation-only PR** runs only `Docs traduzidos em sincronia`. The
-`Classificar mudanças` job (`scripts/ci-changes.cjs`) compares the PR with its
-base and treats it as documentation only when every changed file is Markdown at
-the root or in `docs/`, or a page, image or diagram source in `docs-site/`. The site theme and
-scripts, and the pages shipped as package READMEs (`bots-desenvolvimento.md`
-and `cli.md`), are excluded; `apps/`, `packages/`, `scripts/`, `.github/` and
-`release-notes/` never count as documentation. The other required checks show
-as passed, marked not applicable. When in doubt, and always on manual runs, CI
-runs everything.
+A **documentation or website PR** runs only `Docs traduzidos em sincronia` and
+`Site do Monky`. The `Classificar mudanças` job (`scripts/ci-changes.cjs`)
+compares the PR with its base and skips the app tests only when every changed
+file is Markdown at the root or in `docs/`, part of `docs-site/` (pages, theme,
+images, videos, fonts and generators) or a tool that records the app for the
+website (`scripts/docs-screenshots*` and `scripts/docs-videos.js`). In
+`docs-site/`, the SDK installers in `public/` and the pages that tests read
+(`bots-desenvolvimento.md`, `cli.md` and `verificar-releases.md`) still run
+everything. So do `apps/`, `packages/`, `.github/`, `release-notes/` and the rest
+of `scripts/`. The other required checks show as passed, marked not applicable.
+When in doubt, and always on manual runs, CI runs everything.
 
 Required checks on `main` require the PR to be up to date with its base.
 When another PR merges first, the previous result is no longer sufficient to
@@ -529,7 +533,7 @@ with the steps that cover the changed files.
 
 Steps that only run on a disposable runner, such as the real clipboard and the
 artifact export, show as **PULADO (só CI)**. If the branch only changes
-documentation, every stage except `docs` shows as skipped, as in CI. Without
+documentation or the website, every stage except `docs` and `site` shows as skipped, as in CI. Without
 `npm run prepare:native-screen`, native tests are also reported as skipped,
 not failed. The local execution E2E (`local-e2e` stage) is skipped until the
 pinned test FFmpeg exists (`node scripts/fixture-ffmpeg.cjs ensure`) or

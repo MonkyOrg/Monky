@@ -150,7 +150,7 @@ if (!process.versions.electron) {
       assert.equal(page.port, String(invite.port));
       assert.deepEqual(parseServerInviteLink(page.app), { ok: true, invite });
       assert.ok(page.app.startsWith('monky://#~'), 'the complete invitation reaches the minimal native URI');
-      assert.equal(await read(`!!document.querySelector('.VPHero')`), false, 'the invitation is the landing view, not hidden below the home hero');
+      assert.equal(await read(`!!document.querySelector('.mk')`), false, 'the invitation is the landing view, not hidden below the home hero');
       assert.equal(page.download, `${prefix}download.html`);
       assert.equal((await fetch(origin + page.download)).status, 200, 'download fallback points to a real page');
       assert.equal(page.injected, false);
@@ -176,7 +176,7 @@ if (!process.versions.electron) {
       assert.equal(await read(`!!document.querySelector('.invite-actions')`), false, 'malformed links never enable an app action');
       const beforeEmpty = attempts.length;
       await read(`window.location.hash = '';`);
-      await wait(`document.querySelector('.server-invite [role="alert"]') && !document.querySelector('.VPHero')`);
+      await wait(`document.querySelector('.server-invite [role="alert"]') && !document.querySelector('.mk')`);
       assert.equal(attempts.length, beforeEmpty, 'an invitation page without data neither shows the home nor relaunches');
 
       // Links shared before the dedicated page pointed at the docs home.
@@ -184,7 +184,7 @@ if (!process.versions.electron) {
       assert.equal(await read(`document.querySelector('[data-invite-host]').textContent`), invite.host);
       const beforeHome = attempts.length;
       await read(`window.location.hash = '';`);
-      await wait(`document.querySelector('.VPHero') && !document.querySelector('.server-invite')`);
+      await wait(`document.querySelector('.mk') && !document.querySelector('.server-invite')`);
       await read(`window.location.hash = 'ordinary-home-anchor';`);
       assert.equal(await read(`!!document.querySelector('.server-invite')`), false, 'normal home anchors are not treated as invitations');
       assert.equal(attempts.length, beforeHome, 'returning to the homepage does not relaunch a stale invitation');

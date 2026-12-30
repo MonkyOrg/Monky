@@ -69,6 +69,7 @@ function plan({ base, head, title = '', packageApp = false, platform = process.p
     shell('docs', 'node scripts/check-protocol-bump.js', { env: { BASE_SHA: base, HEAD_SHA: head, PR_TITLE: title } }),
     { stage: 'docs', label: 'pares PT/EN', fn: () => checkPairs(pairs(ci), base, head) },
     ...lines(ci.jobs['docs-sync'], 'Identidade visual do app').map(command => shell('docs', command)),
+    ...lines(ci.jobs.site, 'Build the website').map(command => shell('site', command)),
     ...[`node apps/client/native/screen-share/scripts/verifyOutputs.cjs ${platform === 'darwin' ? 'mac --legal' : 'win'}`,
       ...lines(packaging, 'Exercise native screen contracts and legal metadata')]
       .map(command => shell('native', command, nativeReady ? {} : { skip: noNative })),
@@ -94,7 +95,7 @@ function plan({ base, head, title = '', packageApp = false, platform = process.p
     { stage: 'clean', label: 'checkout sem arquivos novos (exigido pela exportação do build no CI)', fn: () => checkClean(before) },
   ];
   return docsOnly
-    ? steps.map(candidate => (['docs', 'clean'].includes(candidate.stage) || candidate.skip ? candidate
+    ? steps.map(candidate => (['docs', 'site', 'clean'].includes(candidate.stage) || candidate.skip ? candidate
       : { ...candidate, skip: notApplicable }))
     : steps;
 }
@@ -154,7 +155,7 @@ async function main(argv = process.argv.slice(2)) {
   delete env.ELECTRON_RUN_AS_NODE;
   fs.mkdirSync(config.logs, { recursive: true });
   console.log(`Base ${config.base.slice(0, 12)}, head ${config.head.slice(0, 12)}. Logs em ${config.logs}`);
-  if (config.docsOnly) console.log('Só documentação mudou: como no CI, roda apenas o estágio docs.');
+  if (config.docsOnly) console.log('Só documentação ou o site mudou: como no CI, roda apenas os estágios docs e site.');
   const results = [];
   for (const [index, step] of plan(config).entries()) {
     if (config.only && step.stage !== 'clean' && !config.only.test(`${step.stage} ${step.label}`)) continue;
