@@ -660,7 +660,7 @@ monky config set <key> [value]     # change it directly
 | `allowSoundboard` | Allows the soundboard (`true`/`false`). Turning it off also turns off the recent sounds cache | `true` |
 | `allowEveryoneMention` | Allows `@everyone`/`@todos` in chat (`true`/`false`) | `true` |
 | `maxAttachmentFileBytes` | Maximum size per attachment, in bytes. Cannot exceed the total storage | no limit |
-| `maxAttachmentStorageBytes` | Total attachment storage, in bytes | no limit |
+| `maxAttachmentStorageBytes` | Total attachment storage, in bytes. Once full, the oldest attachments go as new messages with files are sent | no limit |
 | `voiceMode` | Voice mode: `p2p` (direct mesh) or `sfu` (Selective Forwarding Unit) | `p2p` |
 | `autoUpdate` | Enables the machine's automatic updates (`true`/`false`). See [Automatic updates](#automatic-updates) | `false` |
 | `turn` | Enables the TURN media relay (`true`/`false`). Linux only, requires coturn installed | `false` |

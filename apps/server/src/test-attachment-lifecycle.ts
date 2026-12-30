@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import test from 'node:test';
-import { DEFAULT_PERMISSIONS, MessageType, Permission, ProtocolErrorCode, SERVER_FILES_LIMITS } from '@monky/shared';
+import { DEFAULT_PERMISSIONS, LIMITS, MessageType, Permission, ProtocolErrorCode, SERVER_FILES_LIMITS } from '@monky/shared';
 import { AttachmentService } from './application/services/AttachmentService';
 import { createHttpRequestListener } from './infrastructure/http/HttpRouter';
 import { attachmentRoutes } from './infrastructure/http/attachmentRoutes';
@@ -36,6 +36,16 @@ async function storeAttachment(
     sizeBytes, width: null, height: null, durationMs: null, evicted: false, createdAt,
   });
   return { id, filename, filePath };
+}
+
+/** Uploads a file through the service, as the HTTP route does once the body arrived. */
+async function uploadFile(f: Fixture, userId: string, channelId: string, sizeBytes: number): Promise<StoredAttachment> {
+  const tempPath = new AttachmentStorageService(f.dataDir).createTempPath();
+  fs.writeFileSync(tempPath, PNG_BYTES);
+  const { meta } = await f.attachmentService.finalizeUpload({ tempPath, sizeBytes, userId, channelId, originalName: 'new.png' });
+  assert.ok(meta);
+  const [{ id, filename }] = await f.attachmentRepo.findByIds([meta.id]);
+  return { id, filename, filePath: path.join(f.dataDir, 'attachments', filename) };
 }
 
 async function assertRemoved(f: Fixture, ...attachments: StoredAttachment[]): Promise<void> {
@@ -382,11 +392,10 @@ test('the list marks the files a full storage removes first, and the cleanup tel
   assert.deepEqual(await marks(), { [oldest.id]: true, [second.id]: false, [third.id]: false, [fourth.id]: false });
 
   const since = member.peer.messages.length;
-  const storage = new AttachmentStorageService(f.dataDir);
-  const tempPath = storage.createTempPath();
-  fs.writeFileSync(tempPath, PNG_BYTES);
-  const upload = await f.attachmentService.finalizeUpload({ tempPath, sizeBytes: 250, userId: owner.id, channelId: general, originalName: 'new.png' });
-  assert.equal(upload.success, true);
+  const picked = await uploadFile(f, owner.id, general, 250);
+  await assertKept(f, oldest, second, third, fourth);
+  assert.equal((await f.attachmentService.getStorageInfo()).usedBytes, 800, 'a file only picked is not in use yet');
+  await sendWith(owner, general, picked);
   for (const [attachment, messageId] of [[oldest, oldestMessage], [second, secondMessage]] as const) {
     assert.equal(fs.existsSync(attachment.filePath), false);
     const update = await member.peer.wait((message) => message.type === MessageType.CHAT_MESSAGE_UPDATED
@@ -394,5 +403,56 @@ test('the list marks the files a full storage removes first, and the cleanup tel
     const [file] = records(record(update.payload.message).attachments);
     assert.deepEqual([file.evicted, file.removedBy, file.url], [true, 'storage', null]);
   }
-  await assertKept(f, third, fourth);
+  await assertKept(f, third, fourth, picked);
+});
+
+test('only a message that was sent costs the oldest files, never its own nor those that can still be restored', async (t) => {
+  const f = await createApprovedBotFixture();
+  t.after(() => f.dispose());
+  const owner = await f.human('Room owner');
+  const general = firstTextChannel(owner.auth);
+  await f.serverRepo.updateServer({ maxAttachmentStorageBytes: 1000 });
+  const old = await storeAttachment(f, owner.id, general, { sizeBytes: 500, createdAt: 1000 });
+  const oldMessage = await sendWith(owner, general, old);
+
+  const picked = await uploadFile(f, owner.id, general, 600);
+  await owner.peer.error(MessageType.CHAT_SEND,
+    { channelId: general, content: 'refused', attachmentIds: [picked.id, 'missing'] }, ProtocolErrorCode.BAD_REQUEST);
+  await assertKept(f, old, picked);
+
+  const deletion = record((await owner.peer.request(MessageType.CHAT_DELETE, { channelId: general, messageId: oldMessage })).payload.message);
+  await owner.peer.error(MessageType.CHAT_SEND,
+    { channelId: general, content: 'no room', attachmentIds: [picked.id] }, ProtocolErrorCode.STORAGE_FULL);
+  await assertKept(f, old, picked);
+  await owner.peer.request(MessageType.CHAT_RESTORE,
+    { channelId: general, messageId: oldMessage, deletedAt: deletion.deletedAt, revision: deletion.revision });
+
+  // Older than the file it replaces: a draft kept for hours must not lose its own files to the cleanup.
+  const draft = await storeAttachment(f, owner.id, general, { sizeBytes: 950, createdAt: 500 });
+  await sendWith(owner, general, draft);
+  assert.equal(fs.existsSync(old.filePath), false);
+  await assertKept(f, draft);
+  assert.equal((await f.attachmentRepo.findByIds([draft.id]))[0].evicted, false);
+});
+
+test('uploads that wait for a message have a limit of their own, taken first from who is uploading', async (t) => {
+  const f = await createApprovedBotFixture();
+  t.after(() => f.dispose());
+  const owner = await f.human('Draft owner');
+  const other = await f.human('Draft neighbour');
+  const general = firstTextChannel(owner.auth);
+  await f.serverRepo.updateServer({ maxAttachmentStorageBytes: 1000 });
+  const now = Date.now();
+  const abandoned = await storeAttachment(f, other.id, general, { sizeBytes: 10, createdAt: now - LIMITS.ATTACHMENT_PENDING_TTL_MS - 1 });
+  const neighbour = await storeAttachment(f, other.id, general, { sizeBytes: 300, createdAt: now - 3000 });
+  const first = await storeAttachment(f, owner.id, general, { sizeBytes: 300, createdAt: now - 2000 });
+  const second = await storeAttachment(f, owner.id, general, { sizeBytes: 300, createdAt: now - 1000 });
+
+  const third = await uploadFile(f, owner.id, general, 100);
+  await assertRemoved(f, abandoned);
+  await assertKept(f, neighbour, first, second, third);
+
+  const fourth = await uploadFile(f, owner.id, general, 200);
+  await assertRemoved(f, first);
+  await assertKept(f, neighbour, second, third, fourth);
 });

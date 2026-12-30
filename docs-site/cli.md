@@ -658,7 +658,7 @@ monky config set <chave> [valor]    # altera direto
 | `allowSoundboard` | Permite o soundboard (`true`/`false`). Desligar também desliga o cache de áudios recentes | `true` |
 | `allowEveryoneMention` | Permite `@todos`/`@everyone` no chat (`true`/`false`) | `true` |
 | `maxAttachmentFileBytes` | Tamanho máximo por anexo, em bytes. Não pode passar do espaço total | sem limite |
-| `maxAttachmentStorageBytes` | Espaço total para anexos, em bytes | sem limite |
+| `maxAttachmentStorageBytes` | Espaço total para anexos, em bytes. Quando enche, os anexos mais antigos saem conforme novas mensagens com arquivos são enviadas | sem limite |
 | `voiceMode` | Modo de voz: `p2p` (mesh direto) ou `sfu` (Selective Forwarding Unit) | `p2p` |
 | `autoUpdate` | Liga a atualização automática da máquina (`true`/`false`). Veja [Atualização automática](#atualizacao-automatica) | `false` |
 | `turn` | Liga o relay de mídia TURN (`true`/`false`). Só em Linux, exige o coturn instalado | `false` |

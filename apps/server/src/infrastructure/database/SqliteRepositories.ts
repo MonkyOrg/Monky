@@ -828,9 +828,15 @@ export class SqliteAttachmentRepository implements IAttachmentRepository {
 
   private static readonly SELECT = `SELECT ${attachmentColumns()} FROM message_attachments`;
 
+  /** Files of sent messages: an upload still waiting for its message is neither storage in use nor a file to clean up. */
+  private static readonly KEPT = 'evicted = 0 AND message_id IS NOT NULL';
+
+  /** Whether the message of a file was deleted but can still be restored, at the time given. */
+  private static readonly RESTORABLE =
+    'EXISTS (SELECT 1 FROM message_deletion_backups b WHERE b.message_id = message_attachments.message_id AND b.expires_at > ?)';
+
   /** Files the cleanup may take: kept, and not held for a deletion that can still be undone. */
-  private static readonly EVICTABLE = `evicted = 0
-        AND NOT EXISTS (SELECT 1 FROM message_deletion_backups b WHERE b.message_id = message_attachments.message_id AND b.expires_at > ?)`;
+  private static readonly EVICTABLE = `${SqliteAttachmentRepository.KEPT} AND NOT ${SqliteAttachmentRepository.RESTORABLE}`;
 
   private map(r: SqliteAttachmentRow): AttachmentRecord {
     return {
@@ -892,26 +898,42 @@ export class SqliteAttachmentRepository implements IAttachmentRepository {
     return rows.map((r) => this.map(r));
   }
 
-  async linkToMessage(ids: string[], messageId: string): Promise<void> {
-    if (ids.length === 0) return;
-    const placeholders = ids.map(() => '?').join(', ');
-    this.db
-      .prepare(`UPDATE message_attachments SET message_id = ? WHERE id IN (${placeholders})`)
-      .run(messageId, ...ids);
+  private sumBytes(where: string, ...params: unknown[]): number {
+    const row = this.db
+      .prepare(`SELECT COALESCE(SUM(size_bytes), 0) as total FROM message_attachments WHERE ${where}`)
+      .get(...params) as { total: number };
+    return row.total;
   }
 
   async sumActiveBytes(): Promise<number> {
-    const row = this.db
-      .prepare('SELECT COALESCE(SUM(size_bytes), 0) as total FROM message_attachments WHERE evicted = 0')
-      .get() as { total: number };
-    return row?.total ?? 0;
+    return this.sumBytes(SqliteAttachmentRepository.KEPT);
   }
 
-  async listOldestActive(limit: number): Promise<AttachmentRecord[]> {
+  async sumRestorableBytes(): Promise<number> {
+    return this.sumBytes(`${SqliteAttachmentRepository.KEPT} AND ${SqliteAttachmentRepository.RESTORABLE}`, Date.now());
+  }
+
+  async listOldestActive(limit: number, exceptMessageId = ''): Promise<AttachmentRecord[]> {
     const rows = this.db
-      .prepare(`${SqliteAttachmentRepository.SELECT} WHERE ${SqliteAttachmentRepository.EVICTABLE}
+      .prepare(`${SqliteAttachmentRepository.SELECT} WHERE ${SqliteAttachmentRepository.EVICTABLE} AND message_id != ?
         ORDER BY created_at ASC, id ASC LIMIT ?`)
-      .all(Date.now(), limit) as SqliteAttachmentRow[];
+      .all(Date.now(), exceptMessageId, limit) as SqliteAttachmentRow[];
+    return rows.map((r) => this.map(r));
+  }
+
+  async sumPendingBytes(): Promise<number> {
+    return this.sumBytes('evicted = 0 AND message_id IS NULL');
+  }
+
+  async listPendingToFree(bytes: number, userId: string): Promise<AttachmentRecord[]> {
+    // `freed` is what the uploads before each one add up to: one is taken while that is short of `bytes`.
+    const rows = this.db
+      .prepare(`SELECT ${attachmentColumns()} FROM (
+          SELECT *, SUM(size_bytes) OVER (ORDER BY user_id != ?, created_at, id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS freed
+          FROM message_attachments WHERE evicted = 0 AND message_id IS NULL)
+        WHERE COALESCE(freed, 0) < ?`)
+      .all(userId, bytes) as SqliteAttachmentRow[];
     return rows.map((r) => this.map(r));
   }
 
@@ -1002,6 +1024,10 @@ export class SqliteAttachmentRepository implements IAttachmentRepository {
 
   async deleteById(id: string): Promise<void> {
     this.db.prepare('DELETE FROM message_attachments WHERE id = ?').run(id);
+  }
+
+  async deletePending(id: string): Promise<boolean> {
+    return this.db.prepare('DELETE FROM message_attachments WHERE id = ? AND message_id IS NULL').run(id).changes > 0;
   }
 
   async listActiveFilenames(): Promise<string[]> {

@@ -176,6 +176,9 @@ export const LIMITS = {
   // FIFO eviction low-watermark: when the total budget is exceeded, prune oldest
   // attachments until usage drops to this fraction of the max (avoids per-upload churn).
   ATTACHMENT_EVICTION_LOW_WATERMARK: 0.9,
+  // How long an upload waits for its message before the server drops it. A client
+  // that keeps a draft longer uploads the file again.
+  ATTACHMENT_PENDING_TTL_MS: 24 * 60 * 60 * 1000,
   // Short-lived token that authorizes an HTTP POST /attachments upload.
   UPLOAD_TOKEN_TTL_MS: 60000,
 } as const;

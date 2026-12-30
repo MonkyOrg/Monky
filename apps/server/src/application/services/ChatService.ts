@@ -42,6 +42,7 @@ import {
 } from '../../domain/repositories';
 import { AvatarStorageService } from '../../infrastructure/security/AvatarStorageService';
 import { RateLimiter } from '../../infrastructure/security/RateLimiter';
+import { Logger } from '../../infrastructure/logger/Logger';
 import { AttachmentService } from './AttachmentService';
 import type { NativePollService } from './NativePollService';
 
@@ -497,12 +498,21 @@ export class ChatService {
         attachmentIds?.length && !await this.canUserAccessChannel(userId, channelId, Permission.ATTACH_FILES)) {
       return { success: false, errorCode: ProtocolErrorCode.PERMISSION_DENIED, errorMessage: 'Envio não permitido neste canal.' };
     }
+    if (attachmentIds?.length && !await this.attachmentService.canStore(attachmentIds)) {
+      return { success: false, errorCode: ProtocolErrorCode.STORAGE_FULL,
+        errorMessage: 'Os anexos não cabem no armazenamento do servidor. Se há mensagens apagadas que ainda podem ser restauradas, tente novamente após o prazo.' };
+    }
     if (!canSend()) return { success: false, errorCode: ProtocolErrorCode.PERMISSION_DENIED, errorMessage: 'Access changed.' };
     const committed = await this.messageRepo.createChatMessage(messageRecord, attachmentIds ?? [], mentions);
     if (!committed) {
       return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST, errorMessage: 'Anexo indisponível. Selecione o arquivo novamente.' };
     }
     if (!committed.created) return replay(committed.message);
+    if (attachmentIds?.length) {
+      // The message is already sent: a cleanup that fails is retried by the next one with files.
+      await this.attachmentService.makeRoomFor(messageRecord.id)
+        .catch((error) => Logger.error('ATTACHMENT', 'Could not make room for the files of a message.', error));
+    }
     const attachments = (await this.attachmentService.getForMessages([messageRecord.id])).get(messageRecord.id) ?? [];
 
     const chatMessage: ChatMessage = {
