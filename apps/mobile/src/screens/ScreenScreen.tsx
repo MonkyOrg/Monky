@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { RTCView } from 'react-native-webrtc';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
@@ -38,9 +39,9 @@ export function ScreenScreen({ navigation, route }: ScreenProps<'Screen'>) {
   }, [url, navigation]);
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['bottom', 'left', 'right']}>
       {url ? <RTCView streamURL={url} style={styles.video} objectFit="contain" accessibilityLabel={t('call.screenOf', { name })} /> : null}
-    </View>
+    </SafeAreaView>
   );
 }
 

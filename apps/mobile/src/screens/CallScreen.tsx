@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { RTCView } from 'react-native-webrtc';
 import { browserScreenRefusal, type ParticipantViewModel } from '@monky/client-core';
 import type { NativeScreenFailure, NativeScreenSource } from '@monky/shared';
@@ -174,7 +175,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   const sharing = call.share.sharing;
 
   return (
-    <View style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={['bottom', 'left', 'right']}>
       <FlatList
         data={people}
         numColumns={2}
@@ -257,7 +258,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
         <Control icon="call-end" label={t('call.leave')} danger onPress={() => monky.leaveCall()} />
       </View>
       <CallDeviceSheet kind={audioOpen ? 'both' : null} call={call} onClose={() => setAudioOpen(false)} />
-    </View>
+    </SafeAreaView>
   );
 }
 
