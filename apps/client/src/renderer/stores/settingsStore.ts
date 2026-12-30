@@ -103,6 +103,7 @@ function savedSettings(store: SettingsStore) {
     screenShareReceiver: store.getScreenShareReceiver(),
     screenSharePreviewPauseWhenUnfocused: store.screenSharePreviewPauseWhenUnfocused,
     screenShareAutoPictureInPicture: store.screenShareAutoPictureInPicture,
+    stageHideWithoutVideo: store.stageHideWithoutVideo,
     screenShareTelemetryPosition: store.screenShareTelemetryPosition,
     screenShareTelemetryMode: store.screenShareTelemetryMode,
     screenAudioHandoff: store.screenAudioHandoff,
@@ -302,6 +303,8 @@ export class SettingsStore {
   public screenShareReceiver: ScreenShareReceiver = 'native';
   public screenSharePreviewPauseWhenUnfocused: boolean = true;
   public screenShareAutoPictureInPicture: boolean = true;
+  /** Keeps participants without video off the call stage while somebody has a camera or a screen on. */
+  public stageHideWithoutVideo = false;
   public screenShareTelemetryPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' = 'top-right';
   public screenShareTelemetryMode: 'simple' | 'complete' = 'simple';
   /** What happens to the sound of a whole screen that stops while other shares stay on air. */
@@ -539,6 +542,7 @@ export class SettingsStore {
           console.warn('[SettingsStore] Invalid automatic Picture-in-Picture preference; using the default.');
         }
         this.screenShareAutoPictureInPicture = parsed.screenShareAutoPictureInPicture !== false;
+        this.stageHideWithoutVideo = parsed.stageHideWithoutVideo === true;
         if (!['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(this.screenShareTelemetryPosition)) {
           this.screenShareTelemetryPosition = 'top-right';
         }

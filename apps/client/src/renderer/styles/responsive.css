@@ -2024,6 +2024,11 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   display: inline-flex;
 }
 
+/* The picture takes the whole height of a phone on its side; the header button still shows everyone. */
+:root .main-layout[data-compact-immersive]:has(.stage-focused-main) .stage-hidden-participants {
+  display: none;
+}
+
 :root .main-layout[data-compact][data-compact-immersive]:has(.stage-focused-main) .stage-focused-layout {
   padding-right: calc(var(--stage-column) + var(--stage-edge) + 6px);
 }

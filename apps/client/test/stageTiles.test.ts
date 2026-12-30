@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { SCREEN_SHARE_LIMITS, type BotScreen, type UserSummary, type VoiceParticipantState } from '@monky/shared';
 import type { ParticipantViewModel } from '../src/renderer/core/ParticipantManager';
 import {
-  buildStageTiles, measuredTiles, remoteScreenStream, screenShareIds, stageTileKey, tileDomId,
+  buildStageTiles, measuredTiles, remoteScreenStream, screenShareIds, setAsideWithoutVideo, stageTileKey, tileDomId,
   type OwnStageMedia, type ParticipantStageTile,
 } from '../src/renderer/views/stage/stageTiles';
 import { focusedGridColumns } from '../src/renderer/views/stage/FocusedStackGrid';
@@ -73,6 +73,27 @@ test('announced share ids are the single choke point for hostile, repeated or ex
   assert.deepEqual(screenShareIds(participant('bad:pc', { isScreenSharing: true, screenShareIds: ['<b>'] })), []);
   assert.deepEqual(screenShareIds(participant('none:pc')), []);
   assert.deepEqual(screenShareIds(participant('me:pc', { screenShareIds: ['announced'] }), ['own']), ['own']);
+});
+
+test('participants without video step aside only while somebody has video', () => {
+  const chess = [{ id: 'chess' } as BotScreen];
+  const keys = (tiles: readonly { key: string }[]) => tiles.map(tile => tile.key);
+  const quiet = buildStageTiles([participant('ana:pc'), participant('bia:pc')], NOBODY, chess);
+  assert.deepEqual(setAsideWithoutVideo(quiet, []), { shown: quiet, hidden: [] }, 'a miniapp alone hides nobody');
+
+  for (const video of [{ isCameraOn: true }, { isScreenSharing: true, screenShareIds: ['one'] }]) {
+    const tiles = buildStageTiles([participant('ana:pc', video), participant('bia:pc'), participant('caio:pc')], NOBODY, chess);
+    const { shown, hidden } = setAsideWithoutVideo(tiles, []);
+    assert.deepEqual(keys(shown), [tiles[0].key, 'miniapp:chess']);
+    assert.deepEqual(keys(hidden), ['bia:pc:voice', 'caio:pc:voice']);
+    const focused = setAsideWithoutVideo(tiles, ['bia:pc:voice']);
+    assert.deepEqual(keys(focused.shown), [tiles[0].key, 'bia:pc:voice', 'miniapp:chess'], 'a focused participant stays, in place');
+    assert.deepEqual(keys(focused.hidden), ['caio:pc:voice']);
+  }
+
+  const own = buildStageTiles([participant('me:pc'), participant('bia:pc')],
+    { sessionId: 'me:pc', cameraOn: true, screenShareIds: [] });
+  assert.deepEqual(keys(setAsideWithoutVideo(own, []).hidden), ['bia:pc:voice'], 'my own camera counts as video');
 });
 
 test('telemetry measures cameras, own screens and watched remote screens, with the stage keys (#340, #493)', () => {

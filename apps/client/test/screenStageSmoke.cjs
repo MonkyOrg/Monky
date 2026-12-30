@@ -352,6 +352,46 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
         stage.renderParticipants();
       }
 
+      // Participants without video leave the stage while somebody has video, without touching the other cards.
+      {
+        const toggle = root.querySelector('#stage-btn-hide-without-video');
+        const summary = root.querySelector('#stage-hidden-participants');
+        const label = () => summary.textContent.replace('groups', '').trim();
+        const voiceTile = () => root.querySelector(`[data-tile-key="${local.sessionId}:voice"]`);
+        const videoCards = new Map([...stageCards()].filter(([key]) => key !== `${local.sessionId}:voice`));
+        check(voiceTile() && summary.hidden && toggle.getAttribute('aria-pressed') === 'false',
+          'Everyone is on the stage until the person asks otherwise');
+        toggle.click();
+        check(settings.stageHideWithoutVideo && !voiceTile() && toggle.getAttribute('aria-pressed') === 'true'
+          && !summary.hidden && label() === language.t('stage.withoutVideo', { count: 1 }) && keepsCards(videoCards),
+        'Hiding participants without video removes only their cards and says how many left');
+        const speaking = value => {
+          participants.get(local.sessionId).isSpeaking = value;
+          voice.isSpeaking = value;
+          appEvents.emit('participants.speaking_changed', { sessionId: local.sessionId, speaking: value });
+        };
+        const wasSpeaking = voice.isSpeaking;
+        speaking(true);
+        check(!voiceTile() && summary.classList.contains('speaking') && label().includes(local.nickname)
+          && !summary.querySelector('ui'), 'A hidden participant speaking is named, escaped, without moving any card');
+        speaking(false);
+        check(!summary.classList.contains('speaking') && !label().includes(local.nickname), 'The name leaves with the speech');
+        voice.isSpeaking = wasSpeaking;
+        // Without any video the participants come back, and the preference stays for the next broadcast.
+        const state = participants.get(remote.sessionId).voiceState;
+        participants.updateVoiceState({ ...state, isCameraOn: false, isScreenSharing: false, screenShareIds: [], nativeScreenShares: [] });
+        stage.renderParticipants();
+        check(voiceTile() && settings.stageHideWithoutVideo, 'Everyone returns when the last video ends');
+        participants.updateVoiceState(state);
+        stage.renderParticipants();
+        check(!voiceTile(), 'The next video hides them again');
+        summary.focus();
+        summary.click();
+        check(voiceTile() && !settings.stageHideWithoutVideo && document.activeElement === toggle
+          && toggle.getAttribute('aria-pressed') === 'false',
+        'The summary brings everyone back and leaves the keyboard on the button');
+      }
+
       // Any number of tiles share the focus, in a grid past two, and the strip beside them fades after a pause.
       {
         const { FocusStripAutoHide } = await import('/views/stage/FocusStripAutoHide.ts');

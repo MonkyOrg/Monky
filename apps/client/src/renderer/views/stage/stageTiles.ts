@@ -103,6 +103,23 @@ export function buildStageTiles(
 }
 
 /**
+ * Sets aside the participants without video while somebody has a camera or a screen on.
+ * A focused participant was chosen by hand and stays, and with no video in the room
+ * everyone does. Miniapps are content of their own: they never leave.
+ */
+export function setAsideWithoutVideo(
+  tiles: readonly StageTile[], focusedKeys: readonly string[],
+): { shown: StageTile[]; hidden: ParticipantStageTile[] } {
+  const shown: StageTile[] = [], hidden: ParticipantStageTile[] = [];
+  const hasVideo = tiles.some(tile => tile.kind === 'camera' || tile.kind === 'screen');
+  for (const tile of tiles) {
+    if (hasVideo && tile.kind === 'voice' && !focusedKeys.includes(tile.key)) hidden.push(tile);
+    else shown.push(tile);
+  }
+  return { shown, hidden };
+}
+
+/**
  * The tiles whose video is measured for telemetry (#340, #493): every camera, this client's
  * screens and the remote screens it watches. They keep the stage's keys, so each reading
  * lands on the overlay of its own tile.

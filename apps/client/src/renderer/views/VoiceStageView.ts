@@ -10,7 +10,7 @@ import {
 import { participantManager } from '../core/ParticipantManager';
 import { chooseSharesToStop, screenShareChooser, stopChosenShares, type ScreenShareSelection } from './ScreenShareChooser';
 import { getActiveServerStore, serverStore } from '../stores/serverStore';
-import { settingsStore } from '../stores/settingsStore';
+import { settingsChanged, settingsStore } from '../stores/settingsStore';
 import { voiceStore, VoiceStore } from '../stores/voiceStore';
 import { videoService } from '../core/VideoService';
 import { webRtcManager } from '../core/WebRtcManager';
@@ -37,13 +37,14 @@ import { BotScreenDock, type BotScreenStage } from './BotScreenDock';
 import { ScreenViewersView } from './ScreenViewersView';
 import { StageVolumeControl, type StageVolumeTexts } from './StageVolumeControl';
 import {
-  buildStageTiles, isSafeShareId, measuredTiles, remoteScreenStream, screenShareIds, sidOf, stageTileKey, tileDomId,
-  type OwnStageMedia, type ParticipantStageTile, type StageTile,
+  buildStageTiles, isSafeShareId, measuredTiles, remoteScreenStream, screenShareIds, setAsideWithoutVideo, sidOf, stageTileKey,
+  tileDomId, type OwnStageMedia, type ParticipantStageTile, type StageTile,
 } from './stage/stageTiles';
 import { StageTelemetryMonitor } from './stage/StageTelemetryMonitor';
 import { FocusedScreenZoom } from './stage/FocusedScreenZoom';
 import { FocusedStackGrid } from './stage/FocusedStackGrid';
 import { FocusStripAutoHide } from './stage/FocusStripAutoHide';
+import { HiddenParticipants, renderHiddenParticipants, renderHideWithoutVideoButton } from './stage/HiddenParticipants';
 import { bindCameraFlip, renderCameraFlipButton } from './stage/StageCameraFlip';
 import { bindScreenRotate, renderScreenRotateButton, syncScreenRotations } from './stage/StageScreenRotate';
 import { bindFocusedVideoFrame, syncFocusedVideoFrames } from './stage/FocusedVideoFrame';
@@ -112,6 +113,8 @@ export class VoiceStageView {
   private readonly focusGrid = new FocusedStackGrid();
   /** Hides the strip beside the focused tiles while nobody touches the stage. */
   private stripAutoHide: FocusStripAutoHide | null = null;
+  /** The participants without video kept off the stage, and the controls that say so. */
+  private hiddenParticipants: HiddenParticipants | null = null;
   private ownCameraOptions: ReturnType<typeof bindOwnCameraOptions> | null = null;
   private suppressCardClickUntil = 0;
   private unbindPing: (() => void) | null = null;
@@ -355,6 +358,7 @@ export class VoiceStageView {
               aria-label="${t('stage.showGrid')}" title="${t('stage.showGrid')}">
               <span class="material-symbols-outlined" aria-hidden="true">grid_view</span>
             </button>
+            ${renderHideWithoutVideoButton()}
             <button id="stage-btn-chat" class="btn btn-icon stage-chat-toggle ${this.chatOpen ? 'active' : ''}"
               aria-pressed="${this.chatOpen}" aria-label="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}"
               title="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}">
@@ -382,6 +386,7 @@ export class VoiceStageView {
           <div id="stage-participants-area"></div>
           <div id="stage-bot-screens" class="stage-bot-screen-layer" hidden></div>
         </div>
+        ${renderHiddenParticipants()}
 
         ${joinedHere ? `
         <!-- Stage Bottom Controls Bar -->
@@ -435,6 +440,14 @@ export class VoiceStageView {
       this.container.innerHTML = markup;
     }
 
+    // Before the first cards: rendering them already tells it who was left out.
+    const hiddenParticipants = new HiddenParticipants(this.container,
+      () => this.currentChannelId === voiceStore.currentVoiceChannelId);
+    this.hiddenParticipants = hiddenParticipants;
+    this.unbindEvents.push(() => {
+      hiddenParticipants.dispose();
+      if (this.hiddenParticipants === hiddenParticipants) this.hiddenParticipants = null;
+    });
     this.renderParticipants();
     this.updateControlsUI();
     this.attachEvents();
@@ -578,6 +591,7 @@ export class VoiceStageView {
     for (const card of this.container.querySelectorAll<HTMLElement>('[data-session-id][data-kind]')) {
       if (card.dataset.sessionId) this.setCardSpeaking(card.dataset.sessionId);
     }
+    this.hiddenParticipants?.refreshSpeaking();
   }
 
   private setCardSpeaking(sessionId: string): void {
@@ -786,6 +800,7 @@ export class VoiceStageView {
     if (participants.length === 0) {
       this.disposeStageCards();
       this.releaseStageVideos(area);
+      this.hiddenParticipants?.sync([]);
       area.innerHTML = `
         <div style="flex: 1; display: flex; align-items: center; justify-content: center; color: var(--text-muted);">
           ${t('voiceChat.empty')}
@@ -796,18 +811,21 @@ export class VoiceStageView {
 
     // A participant sharing camera + screens contributes one tile per source
     // (#26, #253); focus, speaking and DOM keys are keyed per tile.
-    const tiles = this.stageTiles(participants);
-    if (this.focusStartedScreens(tiles)) return;
+    const allTiles = this.stageTiles(participants);
+    if (this.focusStartedScreens(allTiles)) return;
 
     // Drop focus entries whose tile disappeared (share ended, peer left).
     const now = Date.now();
     for (const [key, expiresAt] of this.retiredScreenFocus) if (expiresAt < now) this.retiredScreenFocus.delete(key);
     this.focusedTileKeys = this.focusedTileKeys.filter((key) => {
-      if (tiles.some((tile) => tile.key === key)) return true;
+      if (allTiles.some((tile) => tile.key === key)) return true;
       if (stageTileKey.isScreen(key)) this.retiredScreenFocus.set(key, now + VoiceStore.SCREEN_WATCH_HANDOFF_MS);
       return false;
     });
 
+    const { shown: tiles, hidden } = settingsStore.stageHideWithoutVideo
+      ? setAsideWithoutVideo(allTiles, this.focusedTileKeys) : { shown: allTiles, hidden: [] };
+    this.hiddenParticipants?.sync(hidden);
     const focusedTiles = this.focusedTileKeys.flatMap((key) => tiles.filter((tile) => tile.key === key));
     const otherTiles = tiles.filter((tile) => !this.focusedTileKeys.includes(tile.key));
     const containers = this.stageContainers(area, focusedTiles.length > 0, otherTiles.length > 0);
@@ -1926,6 +1944,7 @@ export class VoiceStageView {
 
     const u3 = appEvents.on('participants.speaking_changed', (data: { sessionId: string; speaking: boolean }) => {
       this.setCardSpeaking(data.sessionId);
+      this.hiddenParticipants?.refreshSpeaking();
     });
 
     const u4 = appEvents.on('voice.speaking_changed', () => {
@@ -1937,7 +1956,8 @@ export class VoiceStageView {
     const clearScreenLoading = () => setButtonLoading(btnScreen, false);
     const u5 = appEvents.on('modal.screenshare_picker_opened', clearScreenLoading);
     const u6 = appEvents.on('modal.screenshare_picker_closed', clearScreenLoading);
-    const u7 = appEvents.on('settings.updated', () => {
+    const u7 = appEvents.on('settings.updated', (update) => {
+      if (settingsChanged(update, 'stageHideWithoutVideo')) this.renderParticipants();
       this.updateControlsUI();
       this.telemetry.applyOverlays();
       this.telemetry.sync();
