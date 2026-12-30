@@ -7,8 +7,29 @@
 .server-header.server-header--banner { min-height: 144px; padding-top: 8px; align-items: flex-start; background-size: cover; background-position: center; }
 .server-header--banner .server-dropdown-toggle { color: var(--white); text-shadow: 0 1px 4px #000a; }
 .server-header--banner .server-dropdown-toggle:is(:hover, :focus-visible, .open) { background-color: rgb(0 0 0 / 20%); backdrop-filter: blur(10px); }
+.server-header--banner .server-dropdown-toggle { position: relative; z-index: 1; }
+.server-header-banner-view { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding: 8px; border: 0; background: transparent; color: var(--white); cursor: zoom-in; }
+.server-header-banner-view > span { padding: 4px; border-radius: var(--radius-full); background: var(--overlay-control-bg); opacity: 0; transition: opacity var(--motion-popover-duration) ease; }
+.server-header-banner-view:is(:hover, :focus-visible) > span { opacity: 1; }
+.server-header-banner-view:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+/* The compact header is only as tall as the server menu; there the banner opens from the server's menu in the bar. */
+.main-layout[data-compact] .server-header-banner-view { display: none; }
 .community-banner { position: relative; margin: 0 0 8px; overflow: hidden; background: transparent; }
 .community-banner img, .community-cover { width: 100%; aspect-ratio: 2.5; object-fit: cover; display: block; }
+.server-banner-frame { position: relative; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-input); }
+.server-banner-frame [hidden] { display: none; }
+.server-banner-frame > img { cursor: zoom-in; }
+.server-banner-empty { display: none; }
+.server-banner-actions { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px; padding: 12px; background: color-mix(in srgb, var(--bg-app) 55%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-popover-duration) ease; }
+.server-banner-actions > .btn { gap: 6px; pointer-events: auto; }
+.server-banner-actions > .btn:disabled { opacity: .45; cursor: not-allowed; }
+.server-banner-frame:is(:hover, :focus-within) .server-banner-actions { opacity: 1; }
+.server-banner-frame.is-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 12px 12px; border-style: dashed; }
+.is-empty > .server-banner-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; text-align: center; }
+.is-empty > .server-banner-actions { position: static; background: none; opacity: 1; }
+@media (hover: none) {
+  .server-banner-actions { align-content: flex-end; background: none; opacity: 1; }
+}
 .community-banner-body { padding: 10px; }
 .community-banner-body h3 { font-size: 14px; margin: 6px 28px 6px 0; overflow-wrap: anywhere; }
 .community-banner-location { display: flex; align-items: center; gap: 5px; margin: 4px 0; font-size: 12px; color: var(--text-secondary); }
@@ -750,7 +771,7 @@
 .server-tools[hidden] { display: none; }
 .main-center-column > #main-center-stage > .chat-container > .content-header, .forum-header .content-header { padding-right: min(350px, 75%); }
 .main-center-column > #main-center-stage > .chat-container > .content-header .header-status-badge { display: none; }
-.forum-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.forum-view { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .forum-layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--forum-discussion-width); grid-template-rows: auto minmax(0, 1fr); height: 100%; width: 100%; min-width: 0; transition: grid-template-columns var(--motion-panel-duration) var(--motion-easing); }
 .forum-layout:has(.forum-discussion-pane[hidden], .forum-discussion-pane[data-ui-closing]) { grid-template-columns: minmax(0, 1fr) 0px; }
 .forum-header { grid-column: 1; grid-row: 1; min-width: 0; }

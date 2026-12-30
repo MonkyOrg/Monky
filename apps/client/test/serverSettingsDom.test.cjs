@@ -942,7 +942,17 @@ async function* runRegression(language, sharedModule) {
   tab('general');
   field('#server-icon-wrapper').click();
   await flush();
-  document.querySelector('.dialog-card [data-action="remove"]').click();
+  const pictureMenu = () => [...document.querySelectorAll('.floating-context-menu:not([data-ui-closing]) button')];
+  check([t('serverSettings.iconView'), t('settings.avatarChange'), t('settings.avatarRemove')]
+    .every((label, index) => pictureMenu()[index]?.textContent.includes(label)), 'Clicking the server picture offers viewing, changing and removing it');
+  pictureMenu()[0].click();
+  await flush();
+  check(field('.attachment-lightbox .lightbox-media--image')?.src, 'The server picture opens large from its settings');
+  field('.attachment-lightbox .lightbox-close').click();
+  await settle(() => !field('.attachment-lightbox'), 'The large picture did not close');
+  field('#server-icon-wrapper').click();
+  await flush();
+  pictureMenu()[2].click();
   await flush();
   check(pendingRequest('SERVER_UPDATE_SETTINGS').payload.iconBase64 === null && locked(), 'Server icon removal is immediately persisted');
   acknowledge('SERVER_UPDATE_SETTINGS');

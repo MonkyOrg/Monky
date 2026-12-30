@@ -1915,6 +1915,12 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 /* A phone in portrait: a single focused frame takes the video's shape (see
    FocusedVideoFrame), up to two thirds of the stage, and the people in the
    call fill the space below it in larger cards instead of black bars. */
+/* Five 44px buttons would crush the text of a direct message, which has no "+" menu to hold them. */
+@media (max-width: 359.98px) {
+  :root .chat-input-wrapper:not(:has(#chat-create-menu)) #btn-conceal { display: none; }
+  :root .chat-input-container:not(:has(#chat-create-menu)) .chat-format-conceal { display: inline-flex; }
+}
+
 @media (orientation: portrait) {
   :root .main-layout[data-compact]:not([data-compact-chat-below]) .stage-focused-layout:has(> .stage-focused-stack:not(.stage-focused-stack--split)) {
     --stage-video-max-height: 66cqh;
@@ -2240,6 +2246,12 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root :is(.channel-item, .home-dm-open, .home-nav-entry, .server-dropdown-item, .ctx-submenu-item, .monky-select-option) {
     min-height: 44px;
+  }
+
+  :root .tray-remove {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
   }
 
   /* A tap leaves :hover behind; the accent border would read as a selected participant. */

@@ -5,6 +5,7 @@ import { escapeHtml } from '../utils/html';
 import { accountStorage } from '../utils/accountStorage';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { openCommunityModal, type CommunityModal } from './CommunityModal';
+import { openPictureViewer } from './avatarViewer';
 import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarousel';
 import {
   canCreateLiveAction, communityBannerItems, communityBannerTitle, communityLiveCount, communityUpcomingCount, type CommunityBannerItem,
@@ -31,6 +32,7 @@ export class ServerCommunityView {
   private readonly eventWatchers = new Set<(id: string) => void>();
   private readonly storageKey: string;
   /** Last markup written to the sidebar section; see `show`. */
+  private headerImage: string | null = null;
   private shownHtml: string | null = null;
   private readonly context: CommunityContext;
 
@@ -148,8 +150,26 @@ export class ServerCommunityView {
     this.root.innerHTML = html;
   }
 
+  /** The banner is the header's background, so a button behind the server menu is what opens it large. */
   private setHeaderImage(image: string | null): void {
     if (!this.header) return;
+    this.headerImage = image;
+    let view = this.header.querySelector<HTMLButtonElement>(':scope > .server-header-banner-view');
+    if (!image) view?.remove();
+    else {
+      if (!view) {
+        view = document.createElement('button');
+        view.type = 'button';
+        view.className = 'server-header-banner-view';
+        view.innerHTML = '<span class="material-symbols-outlined md-18" aria-hidden="true">zoom_in</span>';
+        view.addEventListener('click', () => {
+          if (this.headerImage) openPictureViewer(assetUrl(this.feed, this.headerImage), t('community.banner'));
+        }, { signal: this.abort.signal });
+        this.header.append(view);
+      }
+      view.title = t('community.bannerViewServer');
+      view.setAttribute('aria-label', view.title);
+    }
     this.header.classList.toggle('server-header--banner', !!image);
     this.header.style.backgroundImage = image
       ? `linear-gradient(#0008, transparent 65%), url(${JSON.stringify(assetUrl(this.feed, image))})` : '';

@@ -13,7 +13,7 @@ import { formatMessageTime } from '../../utils/messageReply';
 import { extractStickerIds, stripStickerTokens } from '@monky/client-core';
 import { attachmentRemovalKey } from '@monky/client-core';
 import { renderBotCommandContext } from '../botResponse';
-import { renderImageCarousel } from '../ImageCarousel';
+import { renderCarouselFrame, renderImageCarousel } from '../ImageCarousel';
 import { nativePollVoterProfile } from '@monky/client-core';
 import { renderConcealCollapse, renderConcealCover, type ConcealedContent } from '../MessageConceal';
 import { renderNativePoll } from '../nativePoll';
@@ -246,24 +246,13 @@ export function renderAttachments(attachments?: AttachmentMeta[], message?: Chat
   const separate = media.length > 1
     ? attachments.filter(attachment => !media.includes(attachment))
     : attachments;
-  const carousel = media.length > 1 ? `
-    <section class="image-carousel chat-attachment-carousel" data-image-carousel data-carousel-index="0"
-      aria-label="${escapeHtml(t('community.images'))}">
-      <div class="image-carousel-track">${media.map(attachment => `
-        <div class="image-carousel-slide chat-attachment-carousel-slide">
-          ${renderAttachment(attachment, message)}
-        </div>`).join('')}</div>
-      <button type="button" class="image-carousel-arrow image-carousel-arrow--previous" data-carousel-move="-1"
-        aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
-      <button type="button" class="image-carousel-arrow image-carousel-arrow--next" data-carousel-move="1"
-        aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
-      <div class="image-carousel-dots" role="group" aria-label="${escapeHtml(t('community.images'))}">
-        ${media.map((_, index) => `<button type="button" class="image-carousel-dot${index === 0 ? ' is-active' : ''}"
-          data-carousel-index="${index}" aria-label="${escapeHtml(t('community.imagePosition', {
-            current: index + 1, total: media.length,
-          }))}" aria-current="${index === 0 ? 'true' : 'false'}"></button>`).join('')}
-      </div>
-    </section>` : '';
+  const carousel = media.length > 1 ? renderCarouselFrame({
+    count: media.length,
+    className: 'chat-attachment-carousel',
+    slide: (index, inert) => `<div class="image-carousel-slide chat-attachment-carousel-slide" ${inert}>
+      ${renderAttachment(media[index], message)}
+    </div>`,
+  }) : '';
   const items = separate.map(attachment => renderAttachment(attachment, message)).join('');
   return `<div class="chat-attachments">${carousel}${items}</div>`;
 }

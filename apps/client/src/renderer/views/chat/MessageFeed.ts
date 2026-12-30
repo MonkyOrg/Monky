@@ -95,6 +95,7 @@ export class MessageFeed {
   private readonly lifetime = new AbortController();
   private readonly resize: ResizeObserver;
   private footer: HTMLElement | null = null;
+  private tray: Element | null = null;
 
   /**
    * Whether the reader is following the newest message. Only the reader moving
@@ -122,7 +123,8 @@ export class MessageFeed {
     // it again, and only the net change is seen.
     this.resize = new ResizeObserver(entries => {
       const footerChanged = entries.some(entry => entry.target === this.footer);
-      if ((footerChanged || performance.now() < this.revealingUntil) && this.followsEnd()
+      const trayShown = entries.some(entry => entry.target === this.tray && entry.contentRect.height > 0);
+      if ((footerChanged || trayShown || performance.now() < this.revealingUntil) && this.followsEnd()
         && element.scrollHeight - element.clientHeight - this.pinnedEnd >= 1) this.pinToEnd(true);
     });
     this.resize.observe(element);
@@ -159,6 +161,13 @@ export class MessageFeed {
   /** Whether the feed shows a state (placeholders, an empty or locked conversation) instead of entries. */
   public get showsState(): boolean {
     return this.state !== null;
+  }
+
+  /** The files of the next message, on show below the feed, take room from it: the newest message stays in view. */
+  public followOver(tray: Element | null): void {
+    if (this.tray) this.resize.unobserve(this.tray);
+    this.tray = tray;
+    if (tray) this.resize.observe(tray);
   }
 
   /** Transient conversation activity follows the messages inside the same scroller. */

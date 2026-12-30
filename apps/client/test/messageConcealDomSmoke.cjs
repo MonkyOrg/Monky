@@ -7,7 +7,8 @@ const clientRoot = path.resolve(__dirname, '..');
 // Until the reader opens it, a hidden message only leaves its pictures in the
 // page, blurred and at their own size: no word or file name of it, in channels,
 // direct messages and forum lists; the composer only sends hidden what was
-// marked, and forgets the mark once it went out.
+// marked, and forgets the mark once it went out. The same views also take dropped
+// photos and videos, which show in the composer before they are sent.
 // MONKY_CONCEAL_CAPTURE=<folder> also saves pictures of each surface.
 if (!process.versions.electron) {
   const profile = path.join(clientRoot, 'dist-test', `message-conceal-profile-${process.pid}`);
@@ -33,7 +34,7 @@ if (!process.versions.electron) {
   };
   app.whenReady().then(async () => {
     Menu.setApplicationMenu(null);
-    timeout = setTimeout(() => { console.error('Message conceal smoke timed out'); void finish(1); }, 120_000);
+    timeout = setTimeout(() => { console.error('Message conceal smoke timed out'); void finish(1); }, 180_000);
     const { createServer } = await import('vite');
     const styles = ['fonts', 'theme', 'dropdowns', 'footerControls', 'messageEditing', 'community', 'responsive']
       .map(name => `<link rel="stylesheet" href="/styles/${name}.css">`).join('');
@@ -53,6 +54,14 @@ if (!process.versions.electron) {
               response.end(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
                 <rect width="400" height="300" fill="#38bdf8"/><circle cx="320" cy="60" r="34" fill="#fde047"/><path d="M0 300V210L130 90l90 90 60-50 120 110v60z" fill="#166534"/>
                 <text x="30" y="270" font-size="44" font-family="sans-serif" font-weight="700" fill="#fff">HE DIES</text></svg>`);
+              return;
+            }
+            if (request.method === 'POST' && request.url.startsWith('/attachments?')) {
+              request.resume();
+              request.on('end', () => {
+                response.setHeader('Content-Type', 'application/json');
+                response.end(JSON.stringify({ id: new URL(request.url, 'http://local').searchParams.get('name') }));
+              });
               return;
             }
             if (request.url !== '/__message_conceal_smoke__') return next();
@@ -181,6 +190,7 @@ async function installFixture() {
   session.client.sendRequest = async (kind, payload) => {
     requests.push({ kind, payload: structuredClone(payload) });
     if (kind === 'FORUM_LIST') return { channelId: payload.channelId, posts: structuredClone(posts), hasMore: false, nextOffset: 0 };
+    if (kind === 'CHAT_REQUEST_UPLOAD_TOKEN') return { token: 'upload' };
     if (kind === 'CHAT_CONCEAL') {
       const { concealed: _before, ...original } = session.chatStore.getMessages(payload.channelId).find(entry => entry.id === payload.messageId);
       return { message: { ...original, ...(payload.conceal ? { concealed: payload.conceal } : {}) } };
@@ -198,6 +208,28 @@ async function installFixture() {
   });
   const file = (id, kind, name, mimeType, size = '640x420') => ({ id: `${id}-${name}`, messageId: id, kind, url: `/attachments/${id}-${size}`, originalName: name, mimeType,
     sizeBytes: 100, createdAt: 1 });
+
+  const picture = async (name, width, height, color) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const paint = canvas.getContext('2d');
+    paint.fillStyle = color;
+    paint.fillRect(0, 0, width, height);
+    paint.fillStyle = '#fde047';
+    paint.arc(width * 0.7, height * 0.3, Math.min(width, height) * 0.15, 0, 7);
+    paint.fill();
+    return new File([await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))], name, { type: 'image/png' });
+  };
+  // One second of plain green, 320x180 (VP8).
+  const CLIP = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAKTEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEzTbuMU6uEHFO7a1OsggJ97AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDJXQYxMYXZmNjMuMS4xMDJEiYhAj0AAAAAAABZUrmvYrgEAAAAAAABP14EBc8WIffj7DIFAz/CcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QdzWUA4JGwggFAuoG0moECVbCEVbmBAVXugQDsAQAAAAAAAAIAABJUw2f6c3OfY8CAZ8iZRaOHRU5DT0RFUkSHjExhdmY2My4xLjEwMnNz1WPAi2PFiH34+wyBQM/wZ8igRaOHRU5DT0RFUkSHk0xhdmM2My4xLjEwMiBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QMXngQCjQKCBAACAkA8AnQEqQAG0AABHCIWFiIWEiAICAnWqA/gCBoaE9waBZJ9r25snOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnLgD++7Ar/ylXgsbo8//Ndvmu3zXb/mgwo52BAfQAsQIAARAQABgAGFgv9AAIgAQzX61yT5WAABxTu2uRu4+zgQC3iveBAfGCAbLwgQM=';
+  const clip = name => new File([Uint8Array.from(atob(CLIP), letter => letter.charCodeAt(0))], name, { type: 'video/webm' });
+  const drag = (kind, target, files) => {
+    const dataTransfer = new DataTransfer();
+    for (const entry of files) dataTransfer.items.add(entry);
+    target.dispatchEvent(new DragEvent(kind, { bubbles: true, cancelable: true, dataTransfer }));
+  };
+  const dragging = () => !!document.querySelector('.chat-drag-over') && getComputedStyle(find('.chat-drag-over .chat-drop-overlay')).display !== 'none';
+  const trayMedia = () => [...document.querySelectorAll('#chat-attachment-tray .tray-media')];
+  const trayNow = () => trayMedia().find(slide => !slide.inert)?.title;
 
   async function* run() {
     session.serverStore.setServerDetails(details(['message-conceal']), me);
@@ -337,6 +369,47 @@ async function installFixture() {
     find('#btn-send-message').click();
     await until(() => sent()?.content === 'just a hello', 'The second message was not sent');
     check(!sent().conceal, 'The next message goes out in the open');
+
+    // Photos and videos show before they are sent.
+    const [wide, high, movie] = [await picture('beach.png', 900, 500, '#0284c7'), await picture('portrait.png', 400, 800, '#7c3aed'), clip('trip.webm')];
+    const notes = new File(['notes'], 'notes.pdf', { type: 'application/pdf' });
+    drag('dragenter', find('.chat-messages-feed'), [wide]);
+    check(dragging(), 'The drop area shows while a file is over the chat');
+    yield 'tray-drag';
+    drag('drop', find('.chat-messages-feed'), [wide]);
+    await until(() => trayMedia()[0]?.querySelector('img')?.naturalWidth === 900 && trayMedia()[0].querySelector('.tray-done'), 'The dropped photo did not show');
+    check(!dragging() && trayMedia().length === 1 && !document.querySelector('.tray-carousel [data-carousel-move]'),
+      'A single photo shows by itself, with nothing to page through');
+    const alone = trayMedia()[0].querySelector('img').getBoundingClientRect();
+    check(Math.abs(alone.width / alone.height - 1.8) < 0.05, `The photo keeps its own shape: ${alone.width}x${alone.height}`);
+    const feed = find('.chat-messages-feed');
+    await until(() => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 2, 'The photo on show covered the newest message');
+    yield 'tray-single';
+    const kept = trayMedia()[0].querySelector('img');
+    drag('drop', find('.chat-messages-feed'), [high, movie, notes]);
+    await until(() => document.querySelectorAll('#chat-attachment-tray .tray-done').length === 4, 'The other files were not sent to the server');
+    check(trayMedia().length === 3 && trayMedia()[0].querySelector('img') === kept && trayMedia()[2].querySelector('video')
+      && find('.tray-file').title === 'notes.pdf', 'Photos and videos share the carousel, other files stay as cards');
+    check(trayNow() === 'portrait.png', `The carousel moves to what just arrived: ${trayNow()}`);
+    yield 'tray-several';
+    find('.tray-carousel .image-carousel-arrow--next').click();
+    await until(() => trayNow() === 'trip.webm', 'The arrow did not move the carousel');
+    yield 'tray-video';
+    find('.tray-media:not([inert]) .tray-media-open').click();
+    await settle();
+    check(find('.attachment-lightbox .lightbox-counter').textContent.includes('3') && document.querySelector('.attachment-lightbox video'),
+      'A click opens the video large, among the others');
+    yield 'tray-lightbox';
+    find('.attachment-lightbox .lightbox-close').click();
+    await until(() => !document.querySelector('.attachment-lightbox'), 'The large video did not close');
+    find('.tray-media:not([inert]) [data-tray-remove]').focus();
+    document.activeElement.click();
+    await settle();
+    check(trayMedia().length === 2 && trayNow() === 'portrait.png' && document.activeElement?.matches('.tray-media:not([inert]) [data-tray-remove]'),
+      'Removing the last one falls back to the one before it, keeping the keyboard there');
+    find('#btn-send-message').click();
+    await until(() => sent()?.attachmentIds?.length === 3 || sent()?.attachments?.length === 3, `What is on show is what goes: ${JSON.stringify(sent())}`);
+    await until(() => trayMedia().length === 0, 'The tray must empty with the message');
     view.destroy();
 
     // A server from before this feature.
@@ -382,6 +455,22 @@ async function installFixture() {
     forum.destroy();
     root.innerHTML = '';
 
+    // Files dropped on the forum start a post with them; more can join it.
+    const dropped = new ForumView(root, session.client, session.serverStore, 'forum', () => {});
+    await until(() => document.querySelector('[data-forum-id="open-post"]'), 'The forum did not render again');
+    drag('dragenter', find('[data-forum-id="open-post"]'), [wide]);
+    check(dragging(), 'The drop area shows over the forum');
+    yield 'forum-drag';
+    drag('drop', find('[data-forum-id="open-post"]'), [wide, notes]);
+    await until(() => document.querySelector('.forum-composer .forum-media-slide img')?.naturalWidth === 900, 'Dropping on the list did not start a post with the photo');
+    drag('drop', find('.forum-composer [name="content"]'), [movie]);
+    await until(() => document.querySelectorAll('.forum-composer .forum-media-slide').length === 2, 'The open post did not take another file');
+    check(!dragging() && find('.forum-composer').textContent.includes('notes.pdf') && document.querySelectorAll('.forum-composer .forum-media-slide video').length === 1,
+      'Photos and videos go to the carousel and the document to the files');
+    yield 'forum-dropped';
+    dropped.destroy();
+    root.innerHTML = '';
+
     // Direct messages.
     const self = 'f'.repeat(64);
     const peer = 'a'.repeat(64);
@@ -398,9 +487,9 @@ async function installFixture() {
     const dmConcealed = [];
     const handlers = {
       snapshot: () => ok({ me: { publicKey: self }, peers: [{ publicKey: peer, nickname: 'Friend', avatar: null, relation: 'friend', blocked: false,
-        friendSince: 1, requestedAt: null, maxFileBytes: 1024 }],
+        friendSince: 1, requestedAt: null, maxFileBytes: 50_000_000 }],
       conversations: [{ peer, lastMessageAt: now, lastMessagePreview: '', lastMessageConcealed: true, lastMessageAuthor: peer, unread: 0,
-        hidden: false, readOnly: false }], settings: { maxFileBytes: 1024 } }),
+        hidden: false, readOnly: false }], settings: { maxFileBytes: 50_000_000 } }),
       conversation: () => ok({ peer, messages: history, hasMore: false, peerReadAt: 0 }),
       sendMessage: input => { dmSent.push(structuredClone(input)); return ok({}); },
       concealMessage: (...input) => { dmConcealed.push(structuredClone(input)); return ok({}); },
@@ -445,6 +534,10 @@ async function installFixture() {
     await until(() => dmSent.length === 1, 'The direct message was not sent');
     check(dmSent[0].conceal?.reason === 'spoiler', `The direct message goes out hidden: ${JSON.stringify(dmSent[0])}`);
     await until(() => !marked(), 'The mark must leave with the direct message');
+    drag('drop', find('.chat-messages-feed'), [high]);
+    await until(() => trayMedia()[0]?.querySelector('img')?.naturalWidth === 400, 'The photo dropped on a direct message did not show');
+    check(!document.querySelector('#chat-attachment-tray .tray-status'), 'A direct message keeps the file until it is sent');
+    yield 'dm-tray';
     conversation.destroy();
     return checks;
   }

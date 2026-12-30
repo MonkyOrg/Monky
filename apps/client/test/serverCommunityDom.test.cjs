@@ -4315,7 +4315,20 @@ async function* regression(locale, inviteModule, coreModule) {
       const hover = getComputedStyle(header.querySelector('.server-dropdown-toggle'));
       check(hover.backdropFilter.includes('blur(') && /rgba\(.+,\s*0\.2\)/.test(hover.backgroundColor),
         'A real pointer hover over a banner uses blur and translucent background');
+      const bannerView = header.querySelector('.server-header-banner-view');
+      const headerBox = header.getBoundingClientRect();
+      check(document.elementFromPoint(headerBox.left + headerBox.width / 2, headerBox.bottom - 30)?.closest('button') === bannerView
+        && header.querySelectorAll('.server-header-banner-view').length === 1 && bannerView.getAttribute('aria-label'),
+        'The banner below the server menu is one labelled button');
+      bannerView.click();
+      await flush();
+      const large = document.querySelector('.attachment-lightbox');
+      check(large?.querySelector('.lightbox-media--image')?.src.endsWith('/avatars/cover.png') && menu.hidden !== false,
+        'Clicking the banner opens it large without opening the server menu');
+      large.querySelector('.lightbox-close').click();
+      await flush();
       sidebarCommunity.setHeaderImage(null);
+      check(!header.querySelector('.server-header-banner-view'), 'Without a banner nothing invites a click');
       check(getComputedStyle(header.querySelector('.server-dropdown-toggle')).backdropFilter === 'none',
         'Removing the banner restores the normal server-menu hover');
     } finally {

@@ -85,6 +85,8 @@ monky-markdown-input .md-editor-code-widget { margin: 6px 0; min-width: 0; white
 .chat-format-divider { width: 1px; height: 20px; margin: 0 4px; background: var(--border-color); }
 .chat-format-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px;
   border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; }
+/* Only where a narrow conversation has no room for #btn-conceal beside the text; see responsive.css. */
+.chat-format-button.chat-format-conceal { display: none; }
 .chat-format-button:hover { color: var(--text-primary); background: var(--bg-card-hover); }
 .chat-format-button[aria-pressed="true"] { color: var(--accent-primary); background: var(--bg-active); }
 .chat-format-button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }

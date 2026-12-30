@@ -50,7 +50,9 @@ Where a loose channel is already there, drop next to it. Servers not yet updated
 keep uncategorized channels at the top.
 
 In the server bar on the left, drag any server, including the open one, to
-change the order or to move it into and out of a folder.
+change the order or to move it into and out of a folder. In the right-click
+menu, **View server picture** and **View server banner** open each image
+enlarged. Clicking the banner at the top of the sidebar enlarges it too.
 
 ## Forums
 
@@ -65,7 +67,8 @@ creation, photos and videos have a dedicated picker that blocks other formats,
 accepts up to five media items, and shows a compact carousel preview. Focus
 moves directly to the message without enlarging the search field. The file
 picker accepts any attachment, including photos and videos, and shows compact
-cards with their name, format, and size before publishing.
+cards with their name, format, and size before publishing. You can also drag
+files from your computer and drop them on the new post.
 When multiple media items are published, the first message keeps the carousel
 instead of displaying each item separately.
 Large forums load threads in batches as you approach the end of the list and
@@ -343,6 +346,11 @@ is needed.
 
 A message you started but haven't sent stays with the channel you were typing in. Jumping to the voice stage, opening another channel and coming back does not wipe the text — each channel keeps its own draft, which only goes away when you send the message or leave the server.
 
+Attached photos and videos appear above the field before you send them, in a
+carousel when there is more than one. Click one to enlarge it and use the `×` to
+remove it. Other files, and formats the device can't open, appear as cards with
+their name and size. This works in channels, forums and direct messages.
+
 The **+** button opens composer actions. **Attach file** keeps the existing upload
 flow; **Create poll** opens a three-step flow for the question, 2–10 answers with
 an optional emoji each, up to 5 carousel images selectable at once with an
@@ -496,7 +504,8 @@ The folder stays on your machine: the image is uploaded to the server when you u
 ## Soundboard
 
 The modal and sidebar show each playing sound, elapsed/total time and **Stop
-sound playback**. Opening the modal does not play anything; closing it does
+sound playback**. The modal opens with the cursor in the filter, so you can type
+the sound's name right away. Opening it does not play anything; closing it does
 not interrupt normal playback. Stopping your own sound also notifies the call;
 stopping someone else's sound only silences local playback.
 

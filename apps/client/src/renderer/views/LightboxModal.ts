@@ -21,7 +21,10 @@ export interface LightboxMedia {
   fileName: string;
   senderName: string;
   timestamp: string;
-  source: HTMLElement;
+  /** Holds the inline player of a video, whose position and volume the viewer carries on from. */
+  source?: HTMLElement;
+  /** Already on this device, such as a photo about to be sent: there is nothing to download. */
+  local?: boolean;
   /** Media shown together in one carousel: downloading one offers the whole group. */
   group?: { key: string; archiveName: string };
 }
@@ -138,7 +141,8 @@ export class LightboxModal {
         });
       }
       entries.push({
-        label: t('common.download'), icon: 'download', disabled: isButtonLoading(downloadButton),
+        label: t('common.download'), icon: 'download', disabled: item.local || isButtonLoading(downloadButton),
+        hint: item.local ? t('chat.alreadyOnDevice') : undefined,
         onClick: () => download(item),
       });
       mediaMenu.open(event.clientX, event.clientY, entries);
@@ -278,6 +282,8 @@ export class LightboxModal {
       nextButton.disabled = currentIndex === items.length - 1;
       zoomIndicator.hidden = item.kind !== 'image';
       copyButton.hidden = item.kind !== 'image';
+      if (!isButtonLoading(downloadButton)) downloadButton.disabled = !!item.local;
+      downloadButton.title = item.local ? t('chat.alreadyOnDevice') : t('common.download');
 
       if (item.kind === 'image') {
         const img = document.createElement('img');
@@ -335,7 +341,7 @@ export class LightboxModal {
         video.src = item.url;
         video.preload = 'metadata';
         video.playsInline = true;
-        const inlineVideo = item.source.querySelector('video') as HTMLVideoElement | null;
+        const inlineVideo = item.source?.querySelector('video') as HTMLVideoElement | null;
         const startTime = inlineVideo && Number.isFinite(inlineVideo.currentTime) ? inlineVideo.currentTime : 0;
         const shouldResumePlayback = !!inlineVideo && !inlineVideo.paused && !inlineVideo.ended;
         inlineVideo?.pause();

@@ -50,7 +50,9 @@ destacada. Onde já há um canal solto, solte ao lado dele. Servidores ainda nã
 atualizados mantêm os canais sem categoria no topo.
 
 Na barra de servidores à esquerda, arraste qualquer servidor, inclusive o que
-está aberto, para mudar a ordem ou para dentro e fora de uma pasta.
+está aberto, para mudar a ordem ou para dentro e fora de uma pasta. No menu do
+botão direito, **Ver foto do servidor** e **Ver banner do servidor** abrem cada
+imagem ampliada. Clicar no banner, no topo da barra lateral, também o amplia.
 
 ## Fóruns
 
@@ -65,7 +67,8 @@ criação, fotos e vídeos possuem um seletor próprio, que bloqueia outros
 formatos, aceita até cinco mídias e mostra uma prévia compacta em carrossel. O
 foco segue diretamente para a mensagem, sem ampliar o campo de busca. O seletor
 de arquivos aceita qualquer anexo, inclusive fotos e vídeos, e os apresenta em
-cards compactos com nome, formato e tamanho antes da publicação. Ao publicar
+cards compactos com nome, formato e tamanho antes da publicação. Também dá para
+arrastar arquivos do computador e soltá-los na nova postagem. Ao publicar
 várias mídias, a primeira mensagem preserva o
 carrossel em vez de exibir cada item isoladamente.
 Fóruns extensos carregam as threads em lotes conforme você se aproxima do fim
@@ -352,6 +355,12 @@ indicam que é preciso atualizar.
 
 Uma mensagem começada e não enviada fica guardada no canal onde você estava digitando. Ir para o palco de voz, abrir outro canal e voltar não apaga o texto — cada canal guarda o seu rascunho, que só some quando você envia a mensagem ou sai do servidor.
 
+Fotos e vídeos anexados aparecem acima do campo antes do envio, em carrossel
+quando há mais de um. Clique em um deles para ampliá-lo e use o `×` para
+retirá-lo. Outros arquivos, e formatos que o aparelho não consegue abrir,
+aparecem em cards com nome e tamanho. Vale para canais, fóruns e mensagens
+diretas.
+
 O botão **+** abre as ações do compositor. **Anexar arquivo** mantém o fluxo de
 upload existente; **Criar enquete** abre um fluxo em três etapas para a pergunta,
 de 2 a 10 respostas — cada uma com emoji opcional —, até 5 imagens em carrossel
@@ -507,7 +516,8 @@ A pasta fica só na sua máquina: a imagem é enviada ao servidor quando você u
 ## Soundboard
 
 O modal e a barra lateral mostram o som em reprodução, o tempo decorrido/duração
-e **Parar reprodução de som**. Abrir o modal não toca nada; fechá-lo não
+e **Parar reprodução de som**. O modal abre com o cursor no filtro: basta digitar
+o nome do áudio. Abrir o modal não toca nada; fechá-lo não
 interrompe a reprodução normal. Parar seu som também avisa a chamada; parar o
 som de outra pessoa só silencia a reprodução local.
 

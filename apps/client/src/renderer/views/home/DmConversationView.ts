@@ -16,6 +16,7 @@ import { ownAvatarSource } from '../../core/profileSync';
 import { connectionStore } from '../../stores/connectionStore';
 import { formatBytes, fileIconName } from '../../utils/attachment';
 import { getAvatarUrl } from '../../utils/avatar';
+import { renderDropOverlay } from '../../utils/fileDrop';
 import { openFileInputPicker } from '../../utils/buttonLoading';
 import { escapeHtml, html, htmlElement, trustedHtml, type SafeHtml } from '../../utils/html';
 import { renderMarkdown } from '@monky/client-core';
@@ -164,6 +165,7 @@ export class DmConversationView {
     const typingElement = this.query('[data-dm-typing]');
     if (typingElement && this.feed) this.typingIndicator = new TypingIndicator(typingElement, this.feed);
     this.tray.mount(this.query('#chat-attachment-tray'));
+    this.feed?.followOver(this.query('#chat-attachment-tray'));
     this.bindEvents();
     this.renderHeader();
     this.restoreDraft();
@@ -297,13 +299,7 @@ export class DmConversationView {
   private renderShell(): string {
     return `
       <div class="chat-container dm-conversation" data-dm-peer="${escapeHtml(this.peer)}">
-        <div class="chat-drop-overlay">
-          <div class="drop-inner">
-            <span class="material-symbols-outlined" style="font-size: 48px;" aria-hidden="true">upload_file</span>
-            <div class="drop-title">${t('chat.dropTitle')}</div>
-            <div class="drop-sub">${t('chat.dropSubtitle')}</div>
-          </div>
-        </div>
+        ${renderDropOverlay()}
         <div class="content-header dm-header" data-dm-header></div>
         <div class="chat-messages-feed dm-messages-feed" data-dm-feed></div>
         <div class="dm-typing" data-dm-typing role="status" aria-live="polite" aria-atomic="true" hidden></div>

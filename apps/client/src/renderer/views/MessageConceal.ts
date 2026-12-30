@@ -13,7 +13,7 @@ import { showInfoToast } from './CopyToast';
 
 /** On every control that opens or covers a hidden message; the feed listens for it. */
 export const CONCEAL_TOGGLE = '[data-conceal-toggle]';
-const SWITCH = ':is(#btn-conceal, [data-conceal-switch])';
+const SWITCH = ':is(#btn-conceal, .chat-format-conceal, [data-conceal-switch])';
 const CHOICE = 'data-conceal-choice';
 
 const CHOICE_ICONS: Record<'none' | MessageConcealReason | 'other', string> = {
@@ -209,7 +209,8 @@ export interface ConcealComposerState {
 }
 
 /**
- * The switch of the composer (`#btn-conceal`, `[data-conceal-switch]`) and its
+ * The switch of the composer (`#btn-conceal`, the one narrow
+ * conversations keep in the formatting bar, `[data-conceal-switch]`) and its
  * panel, in channels, forum posts and direct messages: the panel is open
  * exactly while the next message will go out hidden.
  */
@@ -228,7 +229,7 @@ export class ConcealComposer {
       if (this.picker && options.get()) options.set(this.picker.read());
     });
     if (marked) this.picker?.show(marked);
-    root.querySelector(SWITCH)?.addEventListener('click', () => this.toggle(), { signal });
+    for (const button of root.querySelectorAll(SWITCH)) button.addEventListener('click', () => this.toggle(), { signal });
     this.panel?.querySelector('[data-conceal-close]')?.addEventListener('click', () => {
       this.clear();
       options.focusInput();
@@ -284,7 +285,7 @@ export class ConcealComposer {
       button.setAttribute('aria-disabled', String(!!explanation));
       button.title = label;
     }
-    this.root.querySelector(SWITCH)?.setAttribute('aria-pressed', String(marked));
+    for (const button of this.root.querySelectorAll(SWITCH)) button.setAttribute('aria-pressed', String(marked));
     if (this.panel) setSurfaceVisible(this.panel, marked);
   }
 }

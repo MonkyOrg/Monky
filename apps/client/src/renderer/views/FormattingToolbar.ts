@@ -29,6 +29,8 @@ export function renderFormattingToolbar(): string {
         title="${escapeHtml(t(label))}" aria-label="${escapeHtml(t(label))}">
         <span class="material-symbols-outlined md-20" aria-hidden="true">${icon}</span></button>
         ${action === 'strike' || action === 'numbered' ? '<span class="chat-format-divider" role="separator" aria-orientation="vertical"></span>' : ''}`).join('')}
+      <button type="button" class="chat-format-button chat-format-conceal" title="${escapeHtml(t('chat.concealToggle'))}" aria-label="${escapeHtml(t('chat.concealToggle'))}" aria-pressed="false" aria-controls="chat-conceal-panel">
+        <span class="material-symbols-outlined md-20" aria-hidden="true">visibility_off</span></button>
     </div>
   </div></div>`;
 }

@@ -26,6 +26,7 @@ import { renderFavoriteToggle, renderFavoritesFilter, updateFavoritesFilter } fr
 import { renderLoadingError, renderLoadingSkeleton } from '../utils/loadingSkeleton';
 import { bindSoundboardSettings, bindSoundboardVolumeSlider, renderSoundboardSettings } from './SoundboardSettings';
 import { reportError } from '../utils/feedback';
+import { TOUCH_POINTER_QUERY } from '../utils/viewport';
 import { lockedAttributes } from '../utils/desktopOnly';
 
 export class SoundboardModal {
@@ -197,6 +198,10 @@ export class SoundboardModal {
     document.body.appendChild(this.modalEl);
     enterModal(this.modalEl);
     this.attachEvents();
+    // Typing filters right away; on a touch screen that would open the keyboard over the sounds.
+    if (!matchMedia(TOUCH_POINTER_QUERY).matches) {
+      this.modalEl.querySelector<HTMLInputElement>('#sb-search-input')?.focus({ preventScroll: true });
+    }
     const playersSlot = this.modalEl.querySelector<HTMLElement>('#sb-modal-players');
     if (playersSlot) this.players.mount(playersSlot);
     this.setupPlaybackListeners();

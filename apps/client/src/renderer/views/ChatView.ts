@@ -5,6 +5,7 @@ import { getActiveNetworkClient, networkClient } from '../core/NetworkClient';
 import { t } from '../i18n';
 import { chatStore, getActiveChatStore } from '../stores/chatStore';
 import { channelViewSignature, getActiveServerStore, serverStore } from '../stores/serverStore';
+import { renderDropOverlay } from '../utils/fileDrop';
 import { escapeHtml } from '../utils/html';
 import { cancelSurfaceMotion } from '../utils/surfaceMotion';
 import { cancelVisibilityMotion } from '../utils/surfaceVisibility';
@@ -116,13 +117,7 @@ export class ChatView implements ChatContext {
 
     const markup = `
       <div class="chat-container">
-        <div id="chat-drop-overlay" class="chat-drop-overlay">
-          <div class="drop-inner">
-            <span class="material-symbols-outlined" style="font-size: 48px;" aria-hidden="true">upload_file</span>
-            <div class="drop-title">${t('chat.dropTitle')}</div>
-            <div class="drop-sub">${t('chat.dropSubtitle')}</div>
-          </div>
-        </div>
+        ${renderDropOverlay()}
         <div class="content-header">
           <div class="channel-title-container">
             ${channel?.forumId ? `<button type="button" class="btn btn-secondary" id="chat-forum-back" aria-label="${t('forum.back')}" title="${t('forum.back')}"><span class="material-symbols-outlined md-20" aria-hidden="true">close</span></button>` : ''}
@@ -153,8 +148,9 @@ export class ChatView implements ChatContext {
       </div>
     `;
     this.container.innerHTML = markup;
-    this.feed.mount(this.container.querySelector<HTMLElement>('#chat-messages-feed'));
-    this.composer.tray.mount(this.container.querySelector<HTMLElement>('#chat-attachment-tray'));
+    const tray = this.container.querySelector<HTMLElement>('#chat-attachment-tray');
+    this.feed.mount(this.container.querySelector<HTMLElement>('#chat-messages-feed'), tray);
+    this.composer.tray.mount(tray);
 
     if (readDenied) this.store.revokeChannel(channelId);
     this.feed.render({ forceScroll: true });

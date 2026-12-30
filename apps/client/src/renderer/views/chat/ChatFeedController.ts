@@ -66,8 +66,9 @@ export class ChatFeedController {
 
   constructor(private readonly ctx: ChatContext) {}
 
-  public mount(element: HTMLElement | null): void {
+  public mount(element: HTMLElement | null, tray: HTMLElement | null): void {
     this.list = element ? new MessageFeed(element, { onCreate: (entry) => this.bindEntry(entry) }) : null;
+    this.list?.followOver(tray);
   }
 
   public unmount(): void {

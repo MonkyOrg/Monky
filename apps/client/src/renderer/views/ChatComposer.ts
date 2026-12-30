@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { bindFileDrop } from '../utils/fileDrop';
 import { escapeHtml } from '../utils/html';
 import { pasteMonkyClipboard } from '../utils/messageClipboard';
 import { bindEditorContextMenu } from './EditorContextMenu';
@@ -191,53 +192,21 @@ export function bindChatComposer(root: HTMLElement, behavior: ChatComposerBehavi
     if (picker?.files?.length && behavior.isActive()) behavior.acceptFiles(picker.files);
     if (picker) picker.value = '';
   };
-  // Entering a child element leaves its parent, so the drop area follows how deep the drag is.
-  const conversation = root.querySelector<HTMLElement>('.chat-container');
-  let dragDepth = 0;
-  const carriesFiles = (event: DragEvent) => !!event.dataTransfer && [...event.dataTransfer.types].includes('Files');
-  const onDragEnter = (event: DragEvent) => {
-    if (!behavior.isActive() || !carriesFiles(event)) return;
-    event.preventDefault();
-    dragDepth++;
-    if (behavior.canAcceptFiles()) conversation?.classList.add('chat-drag-over');
-  };
-  const onDragOver = (event: DragEvent) => {
-    if (!behavior.isActive() || !carriesFiles(event) || !event.dataTransfer) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = behavior.canAcceptFiles() ? 'copy' : 'none';
-  };
-  const onDragLeave = (event: DragEvent) => {
-    if (!carriesFiles(event)) return;
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) conversation?.classList.remove('chat-drag-over');
-  };
-  const onDrop = (event: DragEvent) => {
-    dragDepth = 0;
-    conversation?.classList.remove('chat-drag-over');
-    const files = event.dataTransfer?.files;
-    if (!behavior.isActive() || !files?.length) return;
-    // Taken or not, a file dropped on the conversation must never make the page open it.
-    event.preventDefault();
-    if (behavior.canAcceptFiles()) behavior.acceptFiles(files);
-  };
+  unbind.push(bindFileDrop(root, {
+    isActive: () => behavior.isActive(),
+    canAccept: () => behavior.canAcceptFiles(),
+    accept: (files) => { behavior.acceptFiles(files); },
+    highlight: root.querySelector<HTMLElement>('.chat-container'),
+  }));
   input.addEventListener('paste', onInputPaste, true);
   document.addEventListener('paste', onGlobalPaste);
   for (const shell of shells) shell?.addEventListener('mousedown', focusFromShell);
   picker?.addEventListener('change', onPicked);
-  root.addEventListener('dragenter', onDragEnter);
-  root.addEventListener('dragover', onDragOver);
-  root.addEventListener('dragleave', onDragLeave);
-  root.addEventListener('drop', onDrop);
   return () => {
     unbind.forEach((off) => off());
     input.removeEventListener('paste', onInputPaste, true);
     document.removeEventListener('paste', onGlobalPaste);
     for (const shell of shells) shell?.removeEventListener('mousedown', focusFromShell);
     picker?.removeEventListener('change', onPicked);
-    root.removeEventListener('dragenter', onDragEnter);
-    root.removeEventListener('dragover', onDragOver);
-    root.removeEventListener('dragleave', onDragLeave);
-    root.removeEventListener('drop', onDrop);
-    conversation?.classList.remove('chat-drag-over');
   };
 }
