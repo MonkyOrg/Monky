@@ -397,9 +397,9 @@ async function* runBotSettingsStyle(language, dump) {
     await flush();
     standard.sidebarTitle = styleOf(find('.server-settings-modal-card .settings-sidebar > :first-child'));
     standard.headerTitle = styleOf(find('#server-settings-tab-title'));
-    standard.sectionTitle = styleOf(find('[data-settings-section="message-limit"] label[for="input-message-limit"]'));
+    standard.sectionTitle = styleOf(find('[data-settings-section="server-profile"] label[for="input-server-name"]'));
     standard.rowTitle = styleOf(find('[data-settings-section="member-limit"] div[style*="font-weight: 600"]'));
-    standard.description = styleOf(find('[data-settings-section="message-limit"] small'));
+    standard.description = styleOf(find('#message-limit-desc'));
     standard.tabs = live('.server-settings-modal-card .settings-tab-btn').map(tabMetrics);
     standard.menu = subsectionMenu(find('.server-settings-modal-card .settings-tab-btn.active'));
     standard.links = live('.server-settings-modal-card .settings-section-link').map(link => ({ text: link.textContent, ...styleOf(link) }));

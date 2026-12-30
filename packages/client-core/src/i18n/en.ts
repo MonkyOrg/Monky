@@ -994,6 +994,7 @@ export const coreTextsEn: CoreTextMap = {
   'permissions.serverDeafened': 'Server deafened',
   'permissions.permissionMuted': 'You don\'t have permission to speak in this channel',
   'serverSettings.messageLimit': 'Limit characters per message',
+  'serverSettings.messageLimitValueLabel': 'Character limit',
   'serverSettings.messageLimitInvalid': 'Enter a non-negative integer for the character limit.',
   'serverSettings.messageLimitHint': 'Turn off to remove the character limit. The 8 MiB packet safety limit still applies.',
   'serverSettings.voiceModeLabel': 'Voice & Video Mode',

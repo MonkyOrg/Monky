@@ -442,11 +442,31 @@ async function installFixture() {
     trayItem('trip.webm').querySelector('.chat-video-big-play').click();
     await until(() => played === 1, 'The video did not play in the tray');
     check(!document.querySelector('.attachment-lightbox'), 'Play runs the video where it is, without opening it large');
-    check(!document.querySelector('.tray-item :is([data-action="mute"], [data-action="fullscreen"], .chat-video-volume)'),
-      'A thumbnail has no room for volume or fullscreen');
+    check(!document.querySelector('.tray-item [data-action="fullscreen"]'), 'Fullscreen stays with the full-size player');
+    const clipPlayer = trayItem('trip.webm');
+    const clipVolume = clipPlayer.querySelector('.chat-video-volume');
+    const within = (part, holder) => {
+      const box = part.getBoundingClientRect(), frame = holder.getBoundingClientRect();
+      return box.width > 0 && box.left >= frame.left && box.right <= frame.right && box.top >= frame.top && box.bottom <= frame.bottom;
+    };
+    const setVolume = (input, value) => {
+      input.value = String(value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
     film.loop = true;
     await film.play();
     yield 'tray-video';
+    clipVolume.focus();
+    await until(() => clipVolume.getBoundingClientRect().width > 50, 'The volume of the video did not open');
+    setVolume(clipVolume, 0.3);
+    check(Math.abs(film.volume - 0.3) < 0.01 && within(clipVolume, clipPlayer) && within(clipPlayer.querySelector('[data-action="mute"]'), clipPlayer),
+      `A loud video can be turned down before it is sent, with the slider whole: ${film.volume}`);
+    await until(() => getComputedStyle(clipPlayer.querySelector('.chat-video-time')).opacity === '0', 'The time stayed under the volume');
+    yield 'tray-video-volume';
+    clipPlayer.querySelector('[data-action="mute"]').click();
+    check(film.muted, 'The video can be muted in the tray');
+    clipPlayer.querySelector('[data-action="mute"]').click();
+    clipVolume.blur();
     const playToggle = trayItem('trip.webm').querySelector('.chat-video-big-play');
     check(playToggle.textContent.trim() === 'pause' && getComputedStyle(playToggle).pointerEvents === 'auto', 'While it plays, the same button pauses');
     playToggle.click();
@@ -455,6 +475,7 @@ async function installFixture() {
     await settle();
     check(document.querySelector('.attachment-lightbox video') && document.querySelector('.attachment-lightbox [data-action="mute"], .attachment-lightbox .chat-video-volume, .attachment-lightbox video[controls]'),
       'Opened large, the video has its full controls');
+    check(Math.abs(document.querySelector('.attachment-lightbox video').volume - 0.3) < 0.01, 'Opened large, the video keeps the volume picked in the tray');
     find('.attachment-lightbox .lightbox-close').click();
     await until(() => !document.querySelector('.attachment-lightbox'), 'The large video did not close');
     await film.play();
@@ -479,10 +500,13 @@ async function installFixture() {
     card.querySelector('[data-action="play"]').click();
     await until(() => !audio.paused && audio.currentTime > 0, 'The audio did not play in the tray');
     check(film.paused, 'The audio takes over from the video');
-    const parts = [...card.querySelectorAll('.tray-name, [data-action="play"], .chat-video-progress-shell, .chat-video-time, .tray-remove')];
-    const frame = card.getBoundingClientRect();
-    check(parts.length === 5 && parts.every(part => { const box = part.getBoundingClientRect(); return box.left >= frame.left && box.right <= frame.right && box.bottom <= frame.bottom; }),
-      'Everything on the audio card fits in it');
+    const loudness = card.querySelector('.chat-video-volume');
+    setVolume(loudness, 1);
+    check(audio.volume === 1, 'The audio volume did not follow its slider');
+    const parts = [...card.querySelectorAll('.tray-name, [data-action="play"], [data-action="mute"], .chat-video-volume, .chat-video-progress-shell, .chat-video-time, .tray-remove')];
+    check(parts.length === 7 && parts.every(part => within(part, card)), 'Everything on the audio card fits in it');
+    setVolume(loudness, 0.2);
+    check(Math.abs(audio.volume - 0.2) < 0.01, 'A loud audio can be turned down before it is sent');
     await until(() => inSight(card), 'What just arrived did not come into sight');
     yield 'tray-audio';
     drag('drop', find('.chat-messages-feed'), [new File(['more'], 'more.txt', { type: 'text/plain' })]);

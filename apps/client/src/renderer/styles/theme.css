@@ -7994,9 +7994,9 @@
   max-width: min(260px, 100%);
 }
 
-/* Room for the time and the button that opens it large. */
+/* Room for the time, the volume and the button that opens it large. */
 .tray-media--video {
-  min-width: 112px;
+  min-width: 124px;
 }
 
 .tray-media-preview {
@@ -8051,10 +8051,6 @@
 /* Progress runs along the bottom edge, with the time above it. */
 .tray-player.chat-video-player .chat-video-controls {
   position: static;
-  padding: 0;
-  border: 0;
-  background: none;
-  backdrop-filter: none;
   opacity: 1;
   transform: none;
 }
@@ -8064,7 +8060,7 @@
   inset: auto 0 0;
 }
 
-.tray-player.chat-video-player .chat-media-track {
+.tray-player.chat-video-player .chat-video-progress-shell > .chat-media-track {
   top: auto;
   bottom: 0;
   border-radius: 0;
@@ -8072,15 +8068,15 @@
   transition: height 0.15s ease;
 }
 
-.tray-player.chat-video-player .chat-media-track::after {
+.tray-player.chat-video-player .chat-video-progress-shell > .chat-media-track::after {
   content: none;
 }
 
-.tray-player.chat-video-player .chat-video-progress-shell:is(:hover, :focus-within) .chat-media-track {
+.tray-player.chat-video-player .chat-video-progress-shell:is(:hover, :focus-within) > .chat-media-track {
   height: 6px;
 }
 
-.tray-player.chat-video-player .chat-video-time,
+.tray-player.chat-video-player :is(.chat-video-time, .chat-video-volume-wrapper),
 .tray-media-expand {
   position: absolute;
   bottom: 10px;
@@ -8096,6 +8092,36 @@
   padding: 0 6px;
   line-height: 22px;
   pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+/* The volume slides open to the left of its button, over the time, so it never leaves the thumbnail. */
+.tray-player.chat-video-player .chat-video-volume-wrapper {
+  right: 34px;
+  overflow: hidden;
+}
+
+.tray-player.chat-video-player .stage-volume-btn {
+  width: 22px;
+  height: 100%;
+  background: transparent;
+  backdrop-filter: none;
+}
+
+.tray-player.chat-video-player .chat-video-volume-popup {
+  width: 0;
+  opacity: 0;
+  transition: width 0.15s ease, opacity 0.15s ease;
+}
+
+.tray-player.chat-video-player .chat-video-volume-wrapper:is(:hover, .dragging, :has(:focus-visible)) .chat-video-volume-popup {
+  width: 56px;
+  margin-left: 6px;
+  opacity: 1;
+}
+
+.tray-player.chat-video-player:has(.chat-video-volume-wrapper:is(:hover, .dragging), .chat-video-volume-wrapper :focus-visible) .chat-video-time {
+  opacity: 0;
 }
 
 .tray-media-expand {
@@ -8132,24 +8158,11 @@
 }
 
 .tray-file--audio .chat-audio-controls {
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
   padding: 0;
 }
 
-.tray-file--audio .chat-video-control-btn {
-  border-radius: 50%;
-}
-
-.tray-file--audio .chat-video-progress-shell {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-}
-
 .tray-file--audio .chat-video-time {
-  flex: none;
+  text-align: right;
 }
 
 .tray-thumb-icon {
@@ -8621,12 +8634,7 @@
   bottom: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-xl);
-  background: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(10px);
+  gap: 6px;
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 0.18s ease, transform 0.18s ease;
@@ -8637,10 +8645,6 @@
   inset: auto;
   gap: 3px;
   padding: 0 12px 11px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
   opacity: 1;
   transform: none;
 }
@@ -8690,12 +8694,34 @@
   flex-shrink: 0;
   cursor: pointer;
   color: var(--white);
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--overlay-control-bg);
   transition: background-color 0.15s ease;
 }
 
 .chat-video-control-btn:hover {
-  background: rgba(0, 0, 0, 0.85);
+  background: var(--overlay-control-bg-hover);
+}
+
+/* Nothing sits behind the controls as a whole: over the picture, the time and the
+   progress line carry their own dark tone, like the buttons. */
+.chat-video-player:not(.chat-media-preview) .chat-video-time {
+  flex: none;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--overlay-control-bg);
+  color: var(--white);
+  line-height: 34px;
+}
+
+.chat-video-player [data-action="fullscreen"] {
+  margin-left: auto;
+}
+
+.chat-video-player:not(.chat-media-preview) .chat-video-progress-shell > .chat-media-track {
+  height: 4px;
+  box-shadow: 0 0 0 1px var(--overlay-control-bg);
 }
 
 .chat-video-progress-shell {
@@ -10207,7 +10233,6 @@
   border: none;
   border-radius: var(--radius-sm);
   background-color: var(--overlay-control-bg);
-  box-shadow: inset 0 0 0 1px var(--overlay-control-ring);
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -10317,7 +10342,8 @@
   justify-content: center;
 }
 
-.chat-audio-player .chat-video-volume-popup {
+/* Where a slider standing above the button would be cut off, it lies beside it. */
+:is(.chat-audio-player, .chat-media-preview) .chat-video-volume-popup {
   display: flex;
   position: relative;
   inset: auto;
@@ -10332,17 +10358,17 @@
   backdrop-filter: none;
 }
 
-.chat-audio-player .chat-video-volume {
+:is(.chat-audio-player, .chat-media-preview) .chat-video-volume {
   position: absolute;
   inset: 0;
-  width: 72px;
+  width: 100%;
   height: 20px;
   writing-mode: horizontal-tb;
   direction: ltr;
   appearance: none;
 }
 
-.chat-audio-player .chat-video-volume-popup > .chat-media-track {
+:is(.chat-audio-player, .chat-media-preview) .chat-video-volume-popup > .chat-media-track {
   /* Half of the round handle: at either end it stays whole. */
   left: 4px;
   right: 4px;
@@ -10360,7 +10386,7 @@
   );
 }
 
-.chat-audio-player .chat-video-volume-popup > .chat-media-track::after {
+:is(.chat-audio-player, .chat-media-preview) .chat-video-volume-popup > .chat-media-track::after {
   content: '';
   position: absolute;
   left: var(--slider-progress);
@@ -10474,7 +10500,6 @@
   border: none;
   border-radius: var(--radius-sm);
   background-color: var(--overlay-control-bg);
-  box-shadow: inset 0 0 0 1px var(--overlay-control-ring);
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
@@ -14807,6 +14832,28 @@ button:hover .role-option-check:not(.checked) {
   justify-content: space-between;
   gap: 16px;
 }
+
+/* A value that belongs to the option above it, inside the same card: its name on the left, the field on the right. */
+.settings-card-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.settings-card-field > :is(input, select) {
+  flex: none;
+  box-sizing: border-box;
+  width: 200px;
+  max-width: 60%;
+}
+
+.settings-card-field > input[type="number"] {
+  width: 110px;
+}
 .settings-switch-row > :first-child { min-width: 0; }
 .toggle-switch {
   position: relative;
@@ -16262,12 +16309,12 @@ button:hover .role-option-check:not(.checked) {
   margin: 8px;
   padding: 7px 12px 7px 10px;
   border-radius: var(--radius-md);
-  background: var(--overlay-control-bg);
-  box-shadow: 0 0 0 1px var(--overlay-control-ring);
+  background: color-mix(in srgb, var(--black) 72%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--white) 18%, transparent);
   transition: background-color 120ms ease-out;
 }
 .chat-conceal-cover--media .chat-conceal-seal { max-width: min(208px, calc(100% - 16px)); }
-.chat-conceal-cover:hover .chat-conceal-seal { background: var(--overlay-control-bg-hover); }
+.chat-conceal-cover:hover .chat-conceal-seal { background: color-mix(in srgb, var(--black) 88%, transparent); }
 .chat-conceal-icon { display: grid; flex-shrink: 0; }
 .chat-conceal-icon > * { grid-area: 1 / 1; }
 .chat-conceal-icon > :nth-child(2) { opacity: 0; }

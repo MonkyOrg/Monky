@@ -21,7 +21,7 @@ import logoUrl from '../assets/Logo.png';
 import { pickAndCropImage } from './ImageCropModal';
 import { attachInputEmojiPicker } from '../utils/inputEmojiPicker';
 import { showConfirm } from './Dialog';
-import { ServerGeneralTab } from './serverSettings/tabs/ServerGeneralTab';
+import { ServerGeneralTab, syncLimitGroups } from './serverSettings/tabs/ServerGeneralTab';
 import { ServerSecurityTab } from './serverSettings/tabs/ServerSecurityTab';
 import { ServerVoiceVideoTab, afkChannelName, turnBlockedReason } from './serverSettings/tabs/ServerVoiceVideoTab';
 import { ServerStorageTab } from './serverSettings/tabs/ServerStorageTab';
@@ -432,8 +432,7 @@ export class ServerSettingsModal {
     }
     const s = store.serverDetails;
     if (!s) return;
-    const limitGroup = root.querySelector<HTMLElement>('#max-users-group');
-    if (limitGroup) setSurfaceVisible(limitGroup, !!root.querySelector<HTMLInputElement>('#checkbox-limit-members')?.checked);
+    syncLimitGroups(root);
     const afkOptions = root.querySelector<HTMLElement>('#server-afk-options');
     if (afkOptions) setSurfaceVisible(afkOptions, !!root.querySelector<HTMLInputElement>('#checkbox-afk-channel')?.checked);
     if (!operations.isPending('voiceMode')) this.syncVoiceCards(s.voiceMode ?? 'p2p');

@@ -16,8 +16,8 @@ export function formatMediaTime(totalSeconds: number): string {
 
 /**
  * Gives every player in `root` the app's controls. A player marked
- * `chat-media-preview` is a thumbnail: only play, progress and time fit there,
- * and volume and fullscreen stay with the full-size player.
+ * `chat-media-preview` is a thumbnail: a video keeps play, progress, time and
+ * volume on the picture, and fullscreen stays with the full-size player.
  */
 export function initializeCustomMediaPlayers(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>('.chat-video-player, .chat-audio-player').forEach((player) => {
@@ -88,10 +88,10 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
         <button type="button" class="chat-video-control-btn" data-action="play" title="${t('common.play')}">
           <span class="material-symbols-outlined md-20" aria-hidden="true">play_arrow</span>
         </button>`;
-    controls.innerHTML = preview ? `
-      ${isVideo ? '' : playControl}
+    controls.innerHTML = preview && isVideo ? `
       ${progressShell}
       <div class="chat-video-time">--:--</div>
+      <div class="stage-volume-wrapper chat-video-volume-wrapper">${volumePopup + volumeButton}</div>
     ` : `
       ${progressShell}
       <div class="chat-video-controls-row">

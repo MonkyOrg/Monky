@@ -348,7 +348,8 @@ A message you started but haven't sent stays with the channel you were typing in
 
 What you attach shows as thumbnails inside the text box itself, side by side; when
 they don't all fit, arrows slide the row. Click a photo to enlarge it, play a video
-or audio right there before sending, and use the `×` to remove a file. The
+or audio right there before sending, and use the `×` to remove a file. The volume is
+there too: audio always shows it, and video shows it when you hover the speaker. The
 video's enlarge button opens the large version. Other files, and formats the device can't open, appear as cards with their name and size. This works in channels, forums and direct messages.
 
 Audio you send, such as MP3, OGG, FLAC, M4A, AAC and WAV, shows in the conversation

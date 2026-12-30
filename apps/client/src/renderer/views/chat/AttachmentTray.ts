@@ -374,14 +374,16 @@ export class AttachmentTray {
   /** Opens a photo or video large, with the other photos and videos one step away. */
   private openMedia(id: string): void {
     const media = this.media();
-    this.pausePlayback();
-    lightboxModal.open(media.map(({ file, previewUrl, preview }) => ({
+    // The viewer carries a playing video on, at the same point and volume.
+    this.pausePlayback(this.items.find((item) => item.id === id)?.element?.querySelector('video'));
+    lightboxModal.open(media.map(({ file, previewUrl, preview, element }) => ({
       kind: preview === 'video' ? 'video' : 'image',
       url: previewUrl ?? '',
       fileName: file.name,
       senderName: '',
       timestamp: '',
       local: true,
+      source: preview === 'video' ? element ?? undefined : undefined,
     })), media.findIndex((item) => item.id === id), downloadLightboxFile);
   }
 

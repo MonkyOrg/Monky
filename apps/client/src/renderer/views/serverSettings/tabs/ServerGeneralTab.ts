@@ -16,6 +16,54 @@ import {
   attachCapacityEstimatorEvents,
 } from '../../../utils/voiceModeInfo';
 
+/** Each limit's switch and what shows only while it is on. */
+const LIMIT_GROUPS = [['#toggle-message-limit', '#message-limit-group'], ['#checkbox-limit-members', '#max-users-group']] as const;
+
+/** Shows each limit's number only while its switch is on (#403), after the switches changed by code. */
+export function syncLimitGroups(root: ParentNode): void {
+  for (const [switchId, groupId] of LIMIT_GROUPS) {
+    const group = root.querySelector<HTMLElement>(groupId);
+    if (group) setSurfaceVisible(group, !!root.querySelector<HTMLInputElement>(switchId)?.checked);
+  }
+}
+
+interface LimitCard {
+  section: string;
+  title: string;
+  description: string;
+  switchId: string;
+  enabled: boolean;
+  disabled?: boolean;
+  /** What shows only while the limit is on: the field and its hint. */
+  groupId: string;
+  inputId: string;
+  inputLabel: string;
+  value: number;
+  hint?: { id: string; text: string };
+}
+
+/** A limit the server may have or not: the switch, and its number while it is on. */
+function renderLimitCard(card: LimitCard): string {
+  const label = `${card.section}-label`;
+  const description = `${card.section}-desc`;
+  return html`<div data-settings-section="${card.section}" data-settings-label="${card.title}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
+        <div class="settings-switch-row">
+          <div>
+            <div id="${label}" style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">${card.title}</div>
+            <div id="${description}" style="font-size: 11px; color: var(--text-muted);">${card.description}</div>
+          </div>
+          ${renderSwitch({ id: card.switchId, labelledBy: label, describedBy: description, checked: card.enabled, disabled: card.disabled })}
+        </div>
+        <div id="${card.groupId}" ${card.enabled ? '' : 'hidden'}>
+          <label class="settings-card-field" for="${card.inputId}">
+            <span>${card.inputLabel}</span>
+            <input id="${card.inputId}" type="number" min="1" step="1" value="${card.value}" ${card.disabled ? 'disabled' : ''}>
+          </label>
+          ${card.hint ? html`<div id="${card.hint.id}" style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${card.hint.text}</div>` : ''}
+        </div>
+      </div>`.toString();
+}
+
 export class ServerGeneralTab {
   public renderHtml(community: ServerCommunitySettings | null = null): string {
     const s = serverStore.serverDetails;
@@ -26,6 +74,9 @@ export class ServerGeneralTab {
     // The field starts from a sensible number even when the limit is off, so
     // turning the switch on never shows an empty or invalid box.
     const limitValue = hasLimit ? s.maxUsers : Math.max(memberCount, LIMITS.MAX_USERS_DEFAULT);
+
+    const canLimitMessages = !!s.protocol?.features.includes('message-length-setting');
+    const messageLimit = s.maxMessageLength ?? LIMITS.MAX_MESSAGE_LENGTH;
 
     const iconSrc = s.iconUrl ? getAvatarUrl(s.iconUrl) : logoUrl;
 
@@ -56,33 +107,19 @@ export class ServerGeneralTab {
       ${community?.renderEventsHtml() ?? ''}
 
       <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">
-      <div data-settings-section="message-limit" data-settings-label="${escapeHtml(t('serverSettings.messageLimit'))}" class="form-group">
-        <div class="settings-switch-row">
-          <label for="input-message-limit">${t('serverSettings.messageLimit')}</label>
-          ${renderSwitch({ id: 'toggle-message-limit', label: t('serverSettings.messageLimit'),
-    checked: (s.maxMessageLength ?? LIMITS.MAX_MESSAGE_LENGTH) > 0, disabled: !s.protocol?.features.includes('message-length-setting') })}
-        </div>
-        ${html`<input id="input-message-limit" type="number" min="1" step="1" value="${s.maxMessageLength || LIMITS.MAX_MESSAGE_LENGTH}"
-          ${s.protocol?.features.includes('message-length-setting') && s.maxMessageLength !== 0 ? '' : 'disabled'}>`}
-        <small>${t(s.protocol?.features.includes('message-length-setting') ? 'serverSettings.messageLimitHint' : 'chat.featureUpdateRequired')}</small>
-      </div>
-      <div data-settings-section="member-limit" data-settings-label="${escapeHtml(t('serverSettings.memberLimitLabel'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
-        <div class="settings-switch-row">
-          <div>
-            <div id="server-member-limit-label" style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">${t('serverSettings.memberLimitLabel')}</div>
-            <div id="server-member-limit-desc" style="font-size: 11px; color: var(--text-muted);">${t('serverSettings.memberLimitDesc')}</div>
-          </div>
-          ${renderSwitch({ id: 'checkbox-limit-members', labelledBy: 'server-member-limit-label', describedBy: 'server-member-limit-desc', checked: hasLimit })}
-        </div>
-
-        <div id="max-users-group" class="form-group" style="margin-top: 12px; margin-bottom: 0;" ${hasLimit ? '' : 'hidden'}>
-          <label for="input-max-users" style="margin-bottom: 4px;">${t('serverSettings.memberLimitValueLabel')}</label>
-          ${html`<input id="input-max-users" type="number" min="1" step="1" value="${limitValue}">`}
-          <div id="server-settings-member-limit-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
-            ${t('serverSettings.memberLimitHint', { count: memberCount })}
-          </div>
-        </div>
-      </div>
+      ${renderLimitCard({
+    section: 'message-limit', title: t('serverSettings.messageLimit'), switchId: 'toggle-message-limit',
+    description: t(canLimitMessages ? 'serverSettings.messageLimitHint' : 'chat.featureUpdateRequired'),
+    enabled: messageLimit > 0, disabled: !canLimitMessages,
+    groupId: 'message-limit-group', inputId: 'input-message-limit', inputLabel: t('serverSettings.messageLimitValueLabel'),
+    value: messageLimit || LIMITS.MAX_MESSAGE_LENGTH,
+  })}
+      ${renderLimitCard({
+    section: 'member-limit', title: t('serverSettings.memberLimitLabel'), switchId: 'checkbox-limit-members',
+    description: t('serverSettings.memberLimitDesc'), enabled: hasLimit,
+    groupId: 'max-users-group', inputId: 'input-max-users', inputLabel: t('serverSettings.memberLimitValueLabel'), value: limitValue,
+    hint: { id: 'server-settings-member-limit-hint', text: t('serverSettings.memberLimitHint', { count: memberCount }) },
+  })}
 
       <div data-settings-section="voice-mode" data-settings-label="${escapeHtml(t('serverSettings.voiceModeLabel'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
         <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
@@ -122,25 +159,13 @@ export class ServerGeneralTab {
   }
 
   /**
-   * Shows the number box only while the limit is switched on (#403), and hands
-   * back a detach function so the modal does not leak the listener on close.
+   * Shows each number only while its limit is switched on (#403), and hands
+   * back a detach function so the modal does not leak the listeners on close.
    */
   public attach(root: HTMLElement): () => void {
-    const messageToggle = root.querySelector<HTMLInputElement>('#toggle-message-limit');
-    const messageInput = root.querySelector<HTMLInputElement>('#input-message-limit');
-    const syncMessageLimit = () => {
-      if (messageInput && messageToggle) messageInput.disabled = !messageToggle.checked || messageToggle.disabled;
-    };
-    messageToggle?.addEventListener('change', syncMessageLimit);
-    const toggle = root.querySelector('#checkbox-limit-members') as HTMLInputElement | null;
-    const group = root.querySelector('#max-users-group') as HTMLElement | null;
-
-    const sync = () => {
-      if (toggle && group) setSurfaceVisible(group, toggle.checked);
-    };
-    if (toggle && group) {
-      toggle.addEventListener('change', sync);
-      sync();
+    const listeners = new AbortController();
+    for (const [switchId] of LIMIT_GROUPS) {
+      root.querySelector(switchId)?.addEventListener('change', () => syncLimitGroups(root), { signal: listeners.signal });
     }
 
     // Specs come from the machine running the server, which is usually not this
@@ -155,8 +180,7 @@ export class ServerGeneralTab {
     const cleanupVersion = version ? bindVersionCopyButton(version) : undefined;
 
     return () => {
-      messageToggle?.removeEventListener('change', syncMessageLimit);
-      if (toggle && group) toggle.removeEventListener('change', sync);
+      listeners.abort();
       cleanupCapacity();
       cleanupVersion?.();
     };

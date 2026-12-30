@@ -64,12 +64,12 @@ export class ServerVoiceVideoTab {
           </div>
           ${renderSwitch({ id: 'checkbox-recent-sounds', label: t('serverSettings.recentSounds'), checked: !!s.recentSoundCacheEnabled, disabled: s.allowSoundboard === false })}
         </div>
-        <label for="input-recent-sounds-limit" style="display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 12px; font-size: 12px; color: var(--text-secondary);">
+        <label for="input-recent-sounds-limit" class="settings-card-field">
           <span>${t('serverSettings.recentSoundsLimit')}</span>
           ${html`<input id="input-recent-sounds-limit" class="input-field" type="number"
             min="${LIMITS.RECENT_SOUND_CACHE_MIN_LIMIT}" max="${LIMITS.RECENT_SOUND_CACHE_MAX_LIMIT}" step="1"
             value="${s.recentSoundCacheLimit ?? LIMITS.RECENT_SOUND_CACHE_DEFAULT_LIMIT}"
-            style="width: 84px;" ${s.allowSoundboard === false || !s.recentSoundCacheEnabled ? 'disabled' : ''}>`}
+            ${s.allowSoundboard === false || !s.recentSoundCacheEnabled ? 'disabled' : ''}>`}
         </label>
         <div class="settings-control-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${t('serverSettings.recentSoundsClearHint')}</div>
       </div>` : ''}
@@ -99,12 +99,12 @@ export class ServerVoiceVideoTab {
           ${renderSwitch({ id: 'checkbox-afk-channel', label: t('serverSettings.afkChannel'), checked: afkEnabled })}
         </div>
         <div id="server-afk-options" ${afkEnabled ? '' : 'hidden'}>
-          <label for="input-afk-channel-name" class="server-afk-field">
+          <label for="input-afk-channel-name" class="settings-card-field">
             <span>${t('serverSettings.afkChannelName')}</span>
             <input id="input-afk-channel-name" class="input-field" type="text" autocomplete="off"
               minlength="${LIMITS.MIN_CHANNEL_NAME_LENGTH}" maxlength="${LIMITS.MAX_CHANNEL_NAME_LENGTH}" value="${escapeHtml(afkChannelName())}">
           </label>
-          <label for="select-afk-timeout" class="server-afk-field">
+          <label for="select-afk-timeout" class="settings-card-field">
             <span>${t('serverSettings.afkTimeout')}</span>
             <select id="select-afk-timeout">
               ${AFK_TIMEOUT_OPTIONS_SECONDS.map((seconds) => `<option value="${seconds}" ${seconds === afkTimeout ? 'selected' : ''}>${escapeHtml(afkTimeoutLabel(seconds))}</option>`).join('')}

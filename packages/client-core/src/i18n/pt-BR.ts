@@ -962,6 +962,7 @@ export const coreTextsPtBR = {
   'permissions.serverDeafened': 'Ensurdecido pelo servidor',
   'permissions.permissionMuted': 'Sem permissão para falar neste canal',
   'serverSettings.messageLimit': 'Limitar caracteres por mensagem',
+  'serverSettings.messageLimitValueLabel': 'Limite de caracteres',
   'serverSettings.messageLimitInvalid': 'Informe um inteiro não negativo para o limite de caracteres.',
   'serverSettings.messageLimitHint': 'Desative para remover o limite de caracteres. O limite de segurança de 8 MiB por pacote continua valendo.',
   'serverSettings.voiceModeLabel': 'Modo de Voz e Vídeo',

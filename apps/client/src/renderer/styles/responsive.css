@@ -2259,6 +2259,19 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     height: 44px;
   }
 
+  :root .tray-player.chat-video-player .chat-video-volume-wrapper {
+    right: 54px;
+    height: 44px;
+  }
+
+  :root .tray-player.chat-video-player .stage-volume-btn {
+    width: 44px;
+  }
+
+  :root .tray-media--video {
+    min-width: 168px;
+  }
+
   /* A tap leaves :hover behind; the accent border would read as a selected participant. */
   :root .stage-mini-card:hover:not(.speaking) {
     border-color: var(--border-color);

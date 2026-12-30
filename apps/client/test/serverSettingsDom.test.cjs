@@ -364,14 +364,17 @@ async function* runRegression(language, sharedModule) {
   'Without a banner its menu keeps every option and says why viewing and removing are off');
   await closeBannerMenu();
   check(!bannerItems().length && field('.server-cover-empty').getBoundingClientRect().height > 0, 'The pencil closes its own menu and the cover says there is no banner');
+  const switchEdge = (selector) => field(selector).closest('.toggle-switch').getBoundingClientRect().right;
   for (const selector of ['#community-events-enabled', '#toggle-message-limit', '#checkbox-limit-members']) {
-    const toggle = field(selector).closest('.toggle-switch');
-    const row = toggle.parentElement;
-    const box = row.getBoundingClientRect();
-    const style = getComputedStyle(row);
-    const inset = parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
-    check(Math.abs(toggle.getBoundingClientRect().right - (box.right - inset)) < 2, `${selector} is aligned at the right edge`);
+    const edge = switchEdge(selector);
+    check(Math.abs(edge - switchEdge('#checkbox-limit-members')) < 1, `${selector} lines up with the other switches: ${edge}`);
   }
+  const limitTitle = getComputedStyle(field('#message-limit-label')), otherTitle = getComputedStyle(field('#member-limit-label'));
+  check(limitTitle.fontSize === otherTitle.fontSize && limitTitle.textTransform === otherTitle.textTransform
+    && field('#message-limit-label').getBoundingClientRect().left === field('#member-limit-label').getBoundingClientRect().left,
+  'The two limits read as the same kind of option');
+  check(field('#toggle-message-limit').disabled && field('#message-limit-desc').textContent === t('chat.featureUpdateRequired'),
+    'A server that cannot limit messages keeps the option in sight and says why it is off');
   yield 'settings-general';
   change('#community-events-enabled', false);
   await flush();
