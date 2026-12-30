@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { concealRequestOf, concealedMessageText, formatBytes, isAudioFile, replyPreviewText, resolveImageUrl, type ForwardItem } from '@monky/client-core';
-import type { DmAttachmentView, DmMessageView, MessageConcealRequest, MessageReply } from '@monky/shared';
+import { DM_MAX_MESSAGE_LENGTH, type DmAttachmentView, type DmMessageView, type MessageConcealRequest, type MessageReply } from '@monky/shared';
 import { openDmFile, type MobileDmStore, type MobileDraftFile } from '../app/directMessages';
 import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
@@ -15,9 +15,11 @@ import { useDirectMessages } from '../app/useDirectMessages';
 import { ForwardedBadge, Reactions, ReplyQuote, formatTime, type ReactionView } from '../components/chat/ChannelMessage';
 import { composerPill } from '../components/chat/composerPill';
 import { ConcealCollapse, ConcealCover, ConcealPanel, ConcealReasonSheet, concealActions, useRevealedMessages } from '../components/chat/MessageConceal';
+import { FormatBar } from '../components/chat/FormatBar';
 import { ForwardSheet } from '../components/chat/ForwardSheet';
 import { HeaderButton, HeaderTitle } from '../components/CompactHeader';
 import { MessageActionsSheet, type MessageAction } from '../components/chat/MessageActionsSheet';
+import { useTextSelection } from '../components/chat/useTextSelection';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { reportError, reportSuccess } from '../components/feedback';
 import { peerName, runDm } from '../components/friendActions';
@@ -91,6 +93,8 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const keyboard = useKeyboardVisible();
   const saved = dms?.draft(peer);
   const [text, setText] = useState(saved?.text ?? '');
+  const { selection: caret, select, inputProps } = useTextSelection();
+  const [formatting, setFormatting] = useState(false);
   const [files, setFiles] = useState<MobileDraftFile[]>(saved?.files ?? []);
   const [replyTo, setReplyTo] = useState<string | null>(saved?.replyTo ?? null);
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(saved?.editing ?? null);
@@ -328,6 +332,10 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const selected = selection ? history.filter(message => selection.includes(message.id)) : [];
   const bottom = keyboard ? spacing.sm : Math.max(insets.bottom, spacing.sm);
   const shown = editing ? editing.content : text;
+  const change = (value: string) => {
+    if (editing) setEditing({ ...editing, content: value });
+    else setText(value);
+  };
   const canSendNow = !!(shown.trim() || (!editing && files.length)) && !sending;
 
   return (
@@ -433,24 +441,31 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                   ))}
                 </View>
               ) : null}
+              {formatting || caret.start !== caret.end ? (
+                <FormatBar value={shown} selection={caret} maxLength={DM_MAX_MESSAGE_LENGTH} onEdit={(value, next) => { change(value); select(next); }}
+                  onHide={formatting ? () => setFormatting(false) : undefined} />
+              ) : null}
               <View style={styles.row}>
                 {!editing ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('chat.attach')} onPress={() => setAttachMenu(true)}
                     style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
                     <Icon name="add" size={24} color={colors.textSecondary} />
                   </Pressable>
-                ) : null}
+                ) : (
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('chat.formatting')} accessibilityState={{ expanded: formatting }}
+                    onPress={() => setFormatting(open => !open)} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+                    <Icon name="text-format" size={24} color={colors.textSecondary} />
+                  </Pressable>
+                )}
                 <TextInput
                   ref={input}
                   style={styles.input}
                   value={shown}
                   onChangeText={value => {
-                    if (editing) setEditing({ ...editing, content: value });
-                    else {
-                      setText(value);
-                      if (value.trim()) store.typing(peer);
-                    }
+                    change(value);
+                    if (!editing && value.trim()) store.typing(peer);
                   }}
+                  {...inputProps}
                   placeholder={t('chat.compactInputPlaceholder')}
                   placeholderTextColor={colors.textMuted}
                   selectionColor={colors.accentPrimary}
@@ -493,14 +508,17 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
         setReactFor(null);
       }} />
       <EmojiPicker visible={emoji} title={t('chat.emojiAction')} onClose={() => setEmoji(false)} onPick={value => {
-        if (editing) setEditing({ ...editing, content: `${editing.content}${value}` });
-        else setText(current => `${current}${value}`);
+        const at = Math.min(caret.start, shown.length);
+        change(`${shown.slice(0, at)}${value}${shown.slice(caret.end)}`);
+        select({ start: at + value.length, end: at + value.length });
         setEmoji(false);
       }} />
       <Sheet visible={attachMenu} onClose={() => setAttachMenu(false)} title={t('chat.attach')}>
         <SheetAction icon="photo-library" label={t('chat.attachGallery')} onPress={() => void pickMedia(false)} />
         <SheetAction icon="photo-camera" label={t('chat.attachCamera')} onPress={() => void pickMedia(true)} />
         <SheetAction icon="attach-file" label={t('chat.attachFile')} onPress={() => void pickFiles()} />
+        <SheetAction icon="text-format" label={t('chat.formatting')} selected={formatting}
+          onPress={() => { setAttachMenu(false); setFormatting(!formatting); }} />
         <SheetAction icon="visibility-off" label={t('chat.concealToggle')} selected={!!concealing}
           onPress={() => { setAttachMenu(false); setConcealing(concealing ? undefined : {}); }} />
       </Sheet>

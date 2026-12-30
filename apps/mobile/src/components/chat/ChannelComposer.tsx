@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MessageType, Permission, type ChatMessage, type MessageConcealRequest, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
+import { MessageType, Permission, messageLengthLimitFor, type ChatMessage, type MessageConcealRequest, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
 import {
   ChannelTypingSender, applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, concealBlocker, mentionCandidates, mentionQueryAt, messageEditErrorText,
   parseTypedCommand, queueChatMessage, replyPreviewText, resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
@@ -22,7 +22,9 @@ import { Sheet, SheetAction } from '../Sheet';
 import { Avatar, Icon, StatusDot } from '../ui';
 import { CommandComposer } from './CommandComposer';
 import { CommandPicker } from './CommandPicker';
+import { FormatBar } from './FormatBar';
 import { ConcealPanel } from './MessageConceal';
+import { useTextSelection } from './useTextSelection';
 
 export interface ComposerHandle {
   /** Quotes `message` in the next message: one quote per block where the server has blocks. */
@@ -50,9 +52,8 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   /** Typed text that names several bots' commands: the list asks which one. */
   const [ambiguous, setAmbiguous] = useState<SlashCommand[] | null>(null);
   const [text, setText] = useState(() => chat.getDraft(channelId));
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
-  /** A caret the app moved (after a mention or emoji); the input's own moves are only read, never forced. */
-  const [forced, setForced] = useState<{ start: number; end: number } | undefined>(undefined);
+  const { selection, select, inputProps } = useTextSelection();
+  const [formatting, setFormatting] = useState(false);
   const [, setVersion] = useState(0);
   const [emoji, setEmoji] = useState(false);
   const [attachMenu, setAttachMenu] = useState(false);
@@ -101,10 +102,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   const mention: MentionQuery | null = !edit && selection.start === selection.end ? mentionQueryAt(shown, selection.start) : null;
   const suggestions: MentionCandidate[] = mention ? mentionCandidates(server, channelId, mention.query, t('chat.everyoneMentionToken')) : [];
 
-  const moveCaret = (caret: number) => {
-    setSelection({ start: caret, end: caret });
-    setForced({ start: caret, end: caret });
-  };
+  const moveCaret = (caret: number) => select({ start: caret, end: caret });
 
   const change = (value: string) => {
     typing.input(!edit && !!value.trim());
@@ -295,24 +293,29 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
           ))}
         </ScrollView>
       ) : null}
+      {(formatting || selection.start !== selection.end) && !edit?.pending ? (
+        <FormatBar value={shown} selection={selection} maxLength={messageLengthLimitFor(server.serverDetails)}
+          onEdit={(value, next) => { change(value); select(next); }} onHide={formatting ? () => setFormatting(false) : undefined} />
+      ) : null}
       <View style={styles.row}>
         {!edit ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('chat.attach')} onPress={() => setAttachMenu(true)}
             style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
             <Icon name="add" size={24} color={colors.textSecondary} />
           </Pressable>
-        ) : null}
+        ) : (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('chat.formatting')} accessibilityState={{ expanded: formatting }}
+            onPress={() => setFormatting(open => !open)} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+            <Icon name="text-format" size={24} color={colors.textSecondary} />
+          </Pressable>
+        )}
         <TextInput
           onBlur={() => typing.stop()}
           ref={input}
           style={styles.input}
           value={shown}
           onChangeText={change}
-          selection={forced}
-          onSelectionChange={event => {
-            setSelection(event.nativeEvent.selection);
-            setForced(undefined);
-          }}
+          {...inputProps}
           placeholder={t('chat.compactInputPlaceholder')}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accentPrimary}
@@ -340,6 +343,8 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
           disabledReason={canAttach ? undefined : t('chat.attachDenied')} />
         <SheetAction icon="poll" label={t('poll.create')} onPress={() => { setAttachMenu(false); onCreatePoll(); }}
           disabledReason={features.includes('native-polls') ? undefined : t('chat.featureUpdateRequired')} />
+        <SheetAction icon="text-format" label={t('chat.formatting')} selected={formatting}
+          onPress={() => { setAttachMenu(false); setFormatting(!formatting); }} />
         <SheetAction icon="visibility-off" label={t('chat.concealToggle')} selected={!!conceal}
           onPress={() => { setAttachMenu(false); setConceal(conceal ? undefined : {}); }}
           disabledReason={conceal ? undefined : concealBlocker(server) ?? undefined} />
