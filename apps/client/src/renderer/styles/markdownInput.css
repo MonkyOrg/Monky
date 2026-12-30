@@ -89,5 +89,5 @@ monky-markdown-input .md-editor-code-widget { margin: 6px 0; min-width: 0; white
 .chat-format-button[aria-pressed="true"] { color: var(--accent-primary); background: var(--bg-active); }
 .chat-format-button:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
 .chat-format-button:disabled { opacity: 0.4; cursor: not-allowed; }
-#btn-format[aria-expanded="true"] { color: var(--accent-primary); background: var(--bg-active); }
+#btn-format[aria-expanded="true"], #btn-conceal[aria-pressed="true"] { color: var(--accent-primary); background: var(--bg-active); }
 @media (prefers-reduced-motion: reduce) { .chat-format-panel { transition: none; } }

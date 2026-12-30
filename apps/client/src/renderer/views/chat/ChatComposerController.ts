@@ -1,9 +1,7 @@
 import { LIMITS, MessageType, Permission, messageBlocksContent, messageBlocksInput, messageLengthLimitFor, parseFencedMessageBlocks } from '@monky/shared';
 import type {
-  AttachmentMeta,
   ChatMessage,
   ChatSendPayload,
-  MessageReply,
   ResolvedMessageBlock,
   StickerEntry,
 } from '@monky/shared';
@@ -16,8 +14,8 @@ import { chatStore, getActiveChatStore, type MessageEditDraft, type MessageEditE
 import { serverStore } from '../../stores/serverStore';
 import { formatBytes } from '../../utils/attachment';
 import {
-  ChannelTypingSender, channelSendBlocker, composeChatMessage, composerText, composerTextBlocker, messageEditDeniedReason, parseTypedCommand, queueChatMessage, saveMessageEdit,
-  transmitChatMessage, type ChatDeliveryContext,
+  ChannelTypingSender, channelSendBlocker, composeChatMessage, concealBlocker, composerText, composerTextBlocker, messageEditDeniedReason, parseTypedCommand, queueChatMessage, saveMessageEdit,
+  transmitChatMessage, type ChatDeliveryContext, type OutgoingPreview,
 } from '@monky/client-core';
 import { openFileInputPicker } from '../../utils/buttonLoading';
 import { errorMessage, reportError } from '../../utils/feedback';
@@ -28,6 +26,7 @@ import { bindChatComposer, setComposerCounter, setComposerEditMode } from '../Ch
 import { buildCodeMessage, codeBlockModal } from '../CodeBlockModal';
 import { EmojiPicker } from '../EmojiPicker';
 import type { MarkdownInput } from '../MarkdownInput';
+import { ConcealComposer } from '../MessageConceal';
 import { renderMessageBlockComposer } from '../MessageBlockComposer';
 import { openNativePollWizard } from '../NativePollWizard';
 import { AttachmentTray, listFileNames } from './AttachmentTray';
@@ -54,6 +53,8 @@ export class ChatComposerController {
   /** A message of blocks is on its way to a server that does not confirm deliveries one by one. */
   private blockSendPending = false;
   private typing: ChannelTypingSender | null = null;
+  /** Whether the next message goes out hidden, and why. */
+  private conceal: ConcealComposer | null = null;
   /** The refusal last announced for each edit, so drawing the composer again does not repeat it. */
   private readonly announcedEditErrors = new WeakMap<MessageEditDraft, MessageEditError>();
 
@@ -202,6 +203,7 @@ export class ChatComposerController {
 
     unbind.push(
       this.followEdit(input, linkPreview),
+      this.bindConceal(),
       this.bindCreateMenu(isCurrentInput),
       this.bindEmojiPicker(isCurrentInput),
       this.bindCodeButton(input, isCurrentInput),
@@ -456,6 +458,7 @@ export class ChatComposerController {
     }
     container.querySelectorAll<HTMLButtonElement>('#btn-format, [data-format], [data-chat-create="format"]')
       .forEach(button => { button.disabled = readOnly; });
+    this.conceal?.sync({ readOnly, editing: !!edit, blocker: concealBlocker(this.ctx.server) });
 
     const { mentions, commands } = this.ctx;
     if (readOnly) {
@@ -516,6 +519,8 @@ export class ChatComposerController {
       !store.getMessageEdit(channelId) && client.getConnectionId() === connectionId;
     const reply = store.getReplyDraft(channelId);
     if (reply?.deleted) { reportError(t('chat.replyUnavailable')); return; }
+    const concealRefused = store.getConcealDraft(channelId) && concealBlocker(this.ctx.server);
+    if (concealRefused) { reportError(concealRefused); return; }
     if (
       this.arePermissionsResolved() &&
       (!serverStore.hasPermission(Permission.SEND_MESSAGES, channelId) || !serverStore.hasPermission(Permission.ATTACH_FILES, channelId))
@@ -531,17 +536,20 @@ export class ChatComposerController {
 
       const meta = await uploadAttachment(channelId, file).promise;
       if (!current()) return;
+      const concealed = store.getConcealDraft(channelId);
       const payload: ChatSendPayload = {
         channelId,
         content: stickerToken(meta.id),
         attachmentIds: [meta.id],
         replyToMessageId: reply?.messageId,
+        ...(concealed ? { conceal: concealed } : {}),
       };
       if (this.ctx.server.serverDetails?.protocol?.features.includes('chat-delivery')) {
-        this.queueMessage({ ...payload, clientMessageId: crypto.randomUUID() }, { reply, attachments: [meta] });
+        this.queueMessage({ ...payload, clientMessageId: crypto.randomUUID() }, { reply, attachments: [meta], concealed });
       } else client.send(MessageType.CHAT_SEND, payload);
       if (store.getReplyDraft(channelId) === reply) store.setReplyDraft(channelId);
       this.renderReply();
+      if (concealed) this.conceal?.clear();
     } catch (e) {
       reportError(errorMessage(e, t('chat.stickerSendFailed')));
     }
@@ -664,6 +672,21 @@ export class ChatComposerController {
     });
   }
 
+  private bindConceal(): () => void {
+    const channelId = this.ctx.channelId;
+    if (!channelId) return () => undefined;
+    const conceal = new ConcealComposer(this.ctx.container, {
+      get: () => this.ctx.store.getConcealDraft(channelId),
+      set: (value) => this.ctx.store.setConcealDraft(channelId, value),
+      focusInput: () => this.focus(),
+    });
+    this.conceal = conceal;
+    return () => {
+      conceal.destroy();
+      if (this.conceal === conceal) this.conceal = null;
+    };
+  }
+
   /** The "+" menu: attach files or create a poll. */
   private bindCreateMenu(isCurrentInput: () => boolean): () => void {
     const { container } = this.ctx;
@@ -700,6 +723,8 @@ export class ChatComposerController {
           format.click();
           container.querySelector<HTMLElement>('#chat-message-input')?.focus();
         }
+      } else if (action === 'conceal') {
+        container.querySelector<HTMLButtonElement>('#btn-conceal')?.click();
       }
     });
     const closeCreateOutside = (event: PointerEvent) => {
@@ -843,7 +868,7 @@ export class ChatComposerController {
 
     const outcome = composeChatMessage({
       channelId, typed: input.value, blockDraft: draftedBlocks, reply: chatStore.getReplyDraft(channelId),
-      attachments: this.tray.uploaded(), server,
+      attachments: this.tray.uploaded(), conceal: store.getConcealDraft(channelId), server,
     });
     if (outcome.kind === 'empty') return;
     if (outcome.kind === 'refused') {
@@ -870,6 +895,7 @@ export class ChatComposerController {
         await this.ctx.client.sendRequest<ChatMessage>(MessageType.CHAT_SEND, payload);
         if (JSON.stringify(messageBlocksInput(store.getBlockDraft(channelId))) === originalBlocks) store.setBlockDraft(channelId, []);
         if (store.getDraft(channelId) === originalDraft) store.clearDraft(channelId);
+        store.setConcealDraft(channelId);
         if (!this.owns(input) || this.ctx.channelId !== channelId) return;
       } catch (error) {
         console.warn('[ChatView] Block message was not acknowledged', error);
@@ -886,6 +912,7 @@ export class ChatComposerController {
 
     store.setBlockDraft(channelId, []);
     this.clearReply();
+    this.conceal?.clear();
     this.tray.clear();
     input.value = '';
     this.persistDraft('');
@@ -895,9 +922,7 @@ export class ChatComposerController {
     this.linkPreview?.reset();
   }
 
-  private queueMessage(payload: ChatSendPayload, preview: {
-    reply?: MessageReply; blocks?: ResolvedMessageBlock[]; attachments?: AttachmentMeta[];
-  }): void {
+  private queueMessage(payload: ChatSendPayload, preview: OutgoingPreview): void {
     queueChatMessage(this.delivery(), payload, preview);
   }
 

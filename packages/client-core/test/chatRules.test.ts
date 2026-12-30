@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Permission, type ChatMessage, type ProtocolFeature, type ServerDetails, type UserSummary } from '@monky/shared';
-import { applyMention, canUndoDeletion, mentionCandidates, mentionQueryAt, messageActionRules } from '../src';
+import {
+  applyMention, canUndoDeletion, channelForwardBlocker, chatMessageAnnouncement, composeChatMessage, concealedTextShape, concealFromChoice, forwardItemOf,
+  mentionCandidates, mentionQueryAt, messageActionRules,
+} from '../src';
 
 const me: UserSummary = { id: 'me', clientId: 'me', sessionId: 's', nickname: 'Ana', status: 'ONLINE', joinedAt: 1 };
 const people = ['Bruno', 'Abel', 'Ana Clara'].map((nickname, index): UserSummary => ({
@@ -52,9 +55,9 @@ test('choosing a suggestion replaces what was typed with the full name and a spa
 
 test('message actions follow authorship, sending permission and what the server supports', () => {
   const mine = messageActionRules(message(), server(), 'general', false);
-  assert.deepEqual(mine, { react: true, reply: true, forward: true, edit: true, editPoll: false, delete: true, deleteFiles: false });
+  assert.deepEqual(mine, { react: true, reply: true, forward: true, edit: true, editPoll: false, delete: true, conceal: true, concealBlocker: mine?.concealBlocker, deleteFiles: false });
   const theirs = messageActionRules(message({ userId: 'other' }), server({ send: false }), 'general', false);
-  assert.deepEqual(theirs, { react: false, reply: false, forward: true, edit: false, editPoll: false, delete: false, deleteFiles: false });
+  assert.deepEqual(theirs, { react: false, reply: false, forward: true, edit: false, editPoll: false, delete: false, conceal: false, concealBlocker: theirs?.concealBlocker, deleteFiles: false });
   assert.equal(messageActionRules(message(), server(), 'general', true), null, 'nothing to do before the server has it');
   assert.equal(messageActionRules(message({ content: '[[sticker:abc]]' }), server(), 'general', false)?.forward, false,
     'a sticker is sent from the picker, not forwarded');
@@ -80,4 +83,49 @@ test('a deletion can be undone only by who deleted it, in time, where the server
   assert.equal(canUndoDeletion(deleted, server({ features: ['message-delete-undo'] }), 100), false);
   assert.equal(canUndoDeletion(deleted, server(), 50), false);
   assert.equal(canUndoDeletion({ ...deleted, deletedByUserId: 'mod' }, server({ features: ['message-delete-undo'] }), 50), false);
+});
+
+test('a message is hidden by its author or a manager, and a moderator\'s choice stays with moderators', () => {
+  const features: ProtocolFeature[] = ['message-conceal'];
+  const rules = (fields: Partial<ChatMessage>, options: Parameters<typeof server>[0]) => messageActionRules(message(fields), server(options), 'general', false);
+  assert.equal(rules({}, { features })?.concealBlocker, null);
+  assert.ok(rules({}, {})?.concealBlocker, 'an older server is explained, not hidden');
+  assert.equal(rules({ userId: 'other' }, { features })?.conceal, false);
+  assert.equal(rules({ userId: 'other' }, { features, manage: true })?.conceal, true);
+  assert.ok(rules({ concealed: { byModerator: true } }, { features })?.concealBlocker);
+  assert.equal(rules({ concealed: { byModerator: true } }, { features, manage: true })?.concealBlocker, null);
+});
+
+test('a hidden message is never sent or forwarded to a server that would show it', () => {
+  const compose = (features: ProtocolFeature[]) => composeChatMessage({
+    channelId: 'general', typed: 'segredo', blockDraft: [], attachments: [], conceal: { reason: 'spoiler' }, server: server({ features }),
+  });
+  assert.equal(compose([]).kind, 'refused');
+  const sent = compose(['message-conceal']);
+  assert.ok(sent.kind === 'send');
+  assert.deepEqual(sent.payload.conceal, { reason: 'spoiler' });
+  assert.deepEqual(sent.preview.concealed, { reason: 'spoiler' });
+
+  const item = forwardItemOf(message({ concealed: { text: 'final', byModerator: true } }), null, url => url);
+  assert.deepEqual(item.conceal, { text: 'final' }, 'who hid it does not follow the copy');
+  assert.ok(channelForwardBlocker([item], 'general', server()));
+  assert.equal(channelForwardBlocker([item], 'general', server({ features: ['message-conceal'] })), null);
+});
+
+test('a hidden message is announced without what it says', () => {
+  const spoken = chatMessageAnnouncement(message({ content: 'o mordomo', concealed: { reason: 'spoiler' } }),
+    { viewing: true, isMention: false, channelName: 'geral' });
+  assert.ok(spoken?.includes('Spoiler'));
+  assert.ok(!spoken?.includes('mordomo'));
+});
+
+test('another reason left blank is no reason', () => {
+  const shape = concealedTextShape('o mordomo\n\nmatou');
+  assert.equal(shape.length, 2, 'blank lines take no room');
+  assert.deepEqual(concealedTextShape('a quem dera'), concealedTextShape('abcdefghijk'), 'only the length shows, never where words end');
+  const long = concealedTextShape('x'.repeat(4000)).flat().reduce((total, width) => total + width + 1, 0);
+  assert.ok(long <= 421, `a huge text does not take over the feed: ${long}`);
+  assert.deepEqual(concealFromChoice('other', '  '), {});
+  assert.deepEqual(concealFromChoice('other', ' final '), { text: 'final' });
+  assert.deepEqual(concealFromChoice('surprise', 'ignorado'), { reason: 'surprise' });
 });

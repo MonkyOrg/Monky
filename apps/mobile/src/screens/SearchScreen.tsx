@@ -4,7 +4,7 @@ import {
   MessageType, Permission, getMessageText, messageSearchSchema,
   type ChatMessage, type MessageSearchPayload, type MessageSearchResultPayload,
 } from '@monky/shared';
-import { resolveImageUrl, serverMentionMatcher } from '@monky/client-core';
+import { concealedMessageText, resolveImageUrl, serverMentionMatcher } from '@monky/client-core';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { formatDateTime } from '../components/chat/ChannelMessage';
@@ -208,7 +208,7 @@ export function SearchScreen({ navigation, route }: ScreenProps<'Search'>) {
                 <Text style={styles.resultHead} numberOfLines={1}>
                   {author?.nickname ?? item.userNickname}<Text style={styles.resultMeta}>  #{channel?.name ?? '?'} · {formatDateTime(item.createdAt)}</Text>
                 </Text>
-                <Markdown text={getMessageText(item, getLanguage()) || (item.attachments?.length ? t('messageSearch.attachments') : '')}
+                <Markdown text={item.concealed ? concealedMessageText(item.concealed) : getMessageText(item, getLanguage()) || (item.attachments?.length ? t('messageSearch.attachments') : '')}
                   interactive={false} mentions={mentions} currentNickname={server.currentUser?.nickname} />
               </View>
             </Pressable>

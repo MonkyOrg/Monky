@@ -252,6 +252,7 @@ async function runNativeSmoke(window) {
       await key('Tab', 'Tab', 9, '\t', 8);
       await key('Tab', 'Tab', 9, '\t', 8);
       await key('Tab', 'Tab', 9, '\t', 8);
+      await key('Tab', 'Tab', 9, '\t', 8);
       check((await state()).focus === 'btn-cancel-message-edit', 'Cancel is reachable through the native keyboard tab order');
       await enter();
       current = await state();

@@ -6,7 +6,7 @@ import {
   DM_EVENT,
   DM_IPC,
   dmRelayKindSchema,
-  sanitizeDmForward,
+  readMessageConceal, sanitizeDmForward,
   type DmAttachmentData,
   type DmEvent,
   type DmExportMode,
@@ -174,6 +174,7 @@ export function registerDmIpc(
       content: text(value.content),
       replyTo: typeof value.replyTo === 'string' ? value.replyTo : null,
       forwarded: sanitizeDmForward(value.forwarded),
+      conceal: readMessageConceal(value.conceal),
       files: files
         .filter(isRecord)
         .map((file) => ({
@@ -185,6 +186,8 @@ export function registerDmIpc(
   }));
   registry.handle(DM_IPC.editMessage, DM_POLICY, (_event, peer, id, content) => withDm(dm =>
     dm.editMessage(text(peer), text(id), text(content))));
+  registry.handle(DM_IPC.concealMessage, DM_POLICY, (_event, peer, id, conceal) => withDm(dm =>
+    dm.concealMessage(text(peer), text(id), readMessageConceal(conceal))));
   registry.handle(DM_IPC.resendMessage, DM_POLICY, (_event, peer, id) => withDm(dm => dm.resendMessage(text(peer), text(id))));
   registry.handle(DM_IPC.deleteMessage, DM_POLICY, (_event, peer, id) => withDm(dm => dm.deleteMessage(text(peer), text(id))));
   registry.handle(DM_IPC.react, DM_POLICY, (_event, peer, id, emoji, add) => withDm(dm =>

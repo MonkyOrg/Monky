@@ -1,11 +1,11 @@
 import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
-  getMessageText, type AttachmentMeta, type BotSelectorPublic, type ChatMessage, type MentionMatcher, type MessageForward, type MessageReply,
+  getMessageText, messageBlocksContent, type AttachmentMeta, type BotSelectorPublic, type ChatMessage, type MentionMatcher, type MessageForward, type MessageReply,
   type NativePoll,
 } from '@monky/shared';
 import {
-  extractStickerIds, formatCommandContext, replyPreviewText, resolveImageUrl, stripStickerTokens, type NativePollVoterProfile, type OutgoingMessage,
+  extractStickerIds, formatCommandContext, replyPreviewText, resolveAttachmentUrl, resolveImageUrl, stripStickerTokens, type NativePollVoterProfile, type OutgoingMessage,
 } from '@monky/client-core';
 import { getLanguage, t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
@@ -13,7 +13,8 @@ import { ImageCarousel } from '../ImageCarousel';
 import { Markdown, MessageCodeBlock } from '../Markdown';
 import type { MediaItem } from '../MediaViewer';
 import { Avatar, Icon } from '../ui';
-import { Attachments, Stickers } from './Attachments';
+import { Attachments, Stickers, mediaAspectRatio } from './Attachments';
+import { ConcealCollapse, ConcealCover, type ConcealedContent } from './MessageConceal';
 import { PollCard } from './PollCard';
 
 export interface ReactionView {
@@ -29,6 +30,21 @@ export function formatTime(value: number): string {
 
 export function formatDateTime(value: number): string {
   return `${new Date(value).toLocaleDateString(getLanguage())} ${formatTime(value)}`;
+}
+
+function concealedContent(m: ChatMessage, text: string, stickers: readonly AttachmentMeta[], attachments: readonly AttachmentMeta[],
+  baseUrl: string): ConcealedContent {
+  const media = attachments.filter(({ kind, url }) => !!url && (kind === 'image' || kind === 'video'));
+  return {
+    text: m.poll ? '' : m.blocks?.length ? messageBlocksContent(m.blocks.filter(block => block.type !== 'reply')) : text,
+    media: [
+      ...media.map(attachment => ({ key: attachment.id, kind: attachment.kind === 'video' ? 'video' as const : 'image' as const,
+        uri: resolveAttachmentUrl(attachment.url, baseUrl) || undefined, aspectRatio: mediaAspectRatio(attachment) })),
+      ...stickers.filter(({ url }) => !!url).map(sticker => ({ key: sticker.id, kind: 'sticker' as const,
+        uri: resolveAttachmentUrl(sticker.url, baseUrl) || undefined, aspectRatio: 1 })),
+    ],
+    cards: attachments.length - media.length + (m.poll ? 1 : 0) + (m.botComponents?.length ?? 0),
+  };
 }
 
 /** "Forwarded from #channel · Server" above a forwarded message: where it came from and when, never who wrote it. */
@@ -112,6 +128,9 @@ export interface ChannelMessageProps {
   highlighted: boolean;
   selected: boolean;
   selecting: boolean;
+  /** Whether this reader opened the message, when it is hidden. */
+  revealed: boolean;
+  onToggleConceal: (message: ChatMessage) => void;
   onLongPress: (message: ChatMessage) => void;
   onPress: (message: ChatMessage) => void;
   onRetry: (message: ChatMessage) => void;
@@ -168,9 +187,13 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
     names: reaction.users.map(user => member(user.userId)?.nickname ?? user.userNickname),
   }));
 
+  // Covered, only the blurred pictures and the outline of the rest are mounted: no text or file name for a screen reader.
+  const covered = !!m.concealed && !props.revealed;
+  const onLongPress = actionable || m.deletedAt ? () => props.onLongPress(m) : undefined;
+
   return (
     <Pressable
-      onLongPress={actionable || m.deletedAt ? () => props.onLongPress(m) : undefined}
+      onLongPress={onLongPress}
       onPress={props.selecting || outgoing?.status === 'failed' ? () => props.onPress(m) : undefined}
       accessibilityHint={outgoing?.status === 'failed' ? t('chat.failedRetry') : undefined}
       accessibilityState={props.selecting ? { selected: props.selected } : undefined}
@@ -216,6 +239,10 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
           </View>
         ) : (
           <>
+            {m.concealed && covered ? (
+              <ConcealCover conceal={m.concealed} content={concealedContent(m, shownText, stickers, others ?? [], baseUrl)} disabled={props.selecting} onPress={() => props.onToggleConceal(m)} onLongPress={onLongPress} />
+            ) : (
+            <>
             {m.forwarded ? <ForwardedBadge forwarded={m.forwarded} /> : null}
             {m.reply && !m.blocks?.length ? <ReplyQuote reply={m.reply} onPress={() => props.onJumpTo(m.reply?.messageId ?? '')} /> : null}
             {m.poll ? null : m.blocks?.length ? m.blocks.map((block, index) => block.type === 'reply'
@@ -246,6 +273,11 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
               <Attachments attachments={others} baseUrl={baseUrl} caption={`${author?.nickname ?? m.userNickname} · ${formatDateTime(m.createdAt)}`}
                 onOpenMedia={props.onOpenMedia} />
             ) : null}
+            {m.concealed ? (
+              <ConcealCollapse conceal={m.concealed} disabled={props.selecting} onPress={() => props.onToggleConceal(m)} onLongPress={onLongPress} />
+            ) : null}
+            </>
+            )}
             {actionable && reactions.length ? (
               <Reactions reactions={reactions} disabled={!props.canSend} onToggle={(emoji, own) => props.onReact(m, emoji, own)}
                 onDetails={props.onReactionDetails} onAdd={() => props.onAddReaction(m)} />

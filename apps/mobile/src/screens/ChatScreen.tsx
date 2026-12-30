@@ -2,9 +2,9 @@ import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LIMITS, MessageType, Permission, getMessageText, type ChatMessage, type NativePoll } from '@monky/shared';
+import { LIMITS, MessageType, Permission, getMessageText, type ChatMessage, type MessageConcealRequest, type NativePoll } from '@monky/shared';
 import {
-  canUndoDeletion, channelSendBlocker, channelTypingText, commandDeniedReason, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage,
+  canUndoDeletion, channelSendBlocker, channelTypingText, commandDeniedReason, concealChannelMessage, concealedMessageText, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage,
   isInvocationCardShown, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, resolveAttachmentUrl,
   restoreDeletedMessage, serverMentionMatcher, submitNativePollVote, transmitChatMessage, type BotInvocation, type ForwardItem,
 } from '@monky/client-core';
@@ -18,6 +18,7 @@ import { InvocationCard } from '../components/chat/InvocationCard';
 import { HeaderButton, HeaderTitle } from '../components/CompactHeader';
 import { CallStrip } from '../components/main/UserCard';
 import { ChannelMessage, type ReactionView } from '../components/chat/ChannelMessage';
+import { ConcealReasonSheet, concealActions, useRevealedMessages } from '../components/chat/MessageConceal';
 import { ForwardSheet } from '../components/chat/ForwardSheet';
 import { MessageActionsSheet, type MessageAction } from '../components/chat/MessageActionsSheet';
 import { PollVotersSheet } from '../components/chat/PollCard';
@@ -63,6 +64,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   const [selection, setSelection] = useState<string[] | null>(null);
   const [pendingVotes, setPendingVotes] = useState<Record<string, readonly string[]>>({});
   const [profileOf, setProfileOf] = useState<string | null>(null);
+  const [concealFor, setConcealFor] = useState<ChatMessage | null>(null);
   const list = useRef<FlatList<FeedItem>>(null);
   const composer = useRef<ComposerHandle>(null);
   const pendingJump = useRef<string | null>(null);
@@ -129,6 +131,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
 
   // A message asked for from a reply or a search: once it is in the list, the list goes to it.
   const messages = session ? [...session.stores.chat.getMessages(channelId)].reverse() : [];
+  const revealed = useRevealedMessages(messages);
   const invocations = session ? session.stores.chat.getInvocations(channelId) : [];
   const feed: FeedItem[] = [
     ...messages.map((message): FeedItem => ({ kind: 'message', message })),
@@ -204,6 +207,15 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
     void Clipboard.setStringAsync(text).then(() => reportSuccess(t('chat.messageCopied')), () => reportError(null, t('chat.copyFailed')));
   };
 
+  /** Copying a covered message must not hand over what the reader has not opened. */
+  const copiedText = (message: ChatMessage) => message.concealed && revealed.covers(message)
+    ? concealedMessageText(message.concealed) : getMessageText(message, getLanguage());
+
+  const changeConceal = (message: ChatMessage, conceal: MessageConcealRequest | null) => {
+    concealChannelMessage({ client: session.client, server, chat }, message, conceal)
+      .catch((error: unknown) => reportError(error, t('chat.concealFailed')));
+  };
+
   const forward = (selected: ChatMessage[]) => {
     const source = forwardSourceLabel(server, channelId);
     const items = selected.filter(isForwardableMessage).map(message => forwardItemOf(message, source, url => resolveAttachmentUrl(url, baseUrl) || null));
@@ -257,7 +269,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
       return canUndoDeletion(message, server) ? [{ key: 'undo', icon: 'undo', label: t('chat.undoDelete'), onPress: close(() => undo(message)) }] : [];
     }
     const rules = messageActionRules(message, server, channelId, !!chat.getOutgoing(message.id));
-    const text = getMessageText(message, getLanguage());
+    const text = copiedText(message);
     const noPermission = t('chat.sendPermissionDenied');
     return rules ? [
       { key: 'reply', icon: 'reply', label: t('chat.replyMessage'), onPress: close(() => composer.current?.startReply(message)),
@@ -270,6 +282,9 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
       ...(message.poll && rules.editPoll ? [{ key: 'edit-poll', icon: 'edit' as const, label: t('poll.edit'),
         onPress: close(() => setPollWizard({ edit: message.poll })) }] : []),
       { key: 'select', icon: 'checklist', label: t('chat.selectMessages'), onPress: close(() => setSelection([message.id])) },
+      ...(rules.conceal ? concealActions(message.concealed, rules.concealBlocker, {
+        ask: close(() => setConcealFor(message)), reveal: close(() => changeConceal(message, null)),
+      }) : []),
       ...(rules.delete ? [{ key: 'delete', icon: 'delete' as const, label: t('chat.deleteMessage'), danger: true,
         onPress: close(() => confirmDelete([message.id])) }] : []),
     ] : [];
@@ -319,6 +334,8 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
                 onRespond={value => selectors.respond(selector, value)} />
             )}
             selecting={selecting}
+            revealed={revealed.has(row.message.id)}
+            onToggleConceal={message => revealed.toggle(message.id)}
             onLongPress={message => selecting ? toggleSelected(message) : setActionsFor(message)}
             onPress={press}
             onRetry={press}
@@ -342,7 +359,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
           <SelectionButton icon="reply" label={t('chat.replyMessage')} disabled={!selected.length || !canSend || (selected.length > 1 && !features.includes('chat-blocks'))}
             onPress={() => { selected.forEach(message => composer.current?.startReply(message)); setSelection(null); }} />
           <SelectionButton icon="content-copy" label={t('chat.copyMessage')} disabled={!selected.length}
-            onPress={() => { copy(selected.map(message => getMessageText(message, getLanguage())).join('\n\n')); setSelection(null); }} />
+            onPress={() => { copy(selected.map(copiedText).join('\n\n')); setSelection(null); }} />
           <SelectionButton icon="forward" label={t('chat.forwardMessage')} disabled={!selected.some(isForwardableMessage)}
             onPress={() => forward(selected)} />
           <SelectionButton icon="delete" label={t('chat.deleteMessage')} danger
@@ -392,6 +409,10 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
           {reactionDetails?.names.map((name, index) => <Text key={`${name}-${index}`} style={styles.detailName}>{name}</Text>)}
         </View>
       </Sheet>
+      <ConcealReasonSheet message={concealFor} onClose={() => setConcealFor(null)} onConfirm={(_, conceal) => {
+        if (concealFor) changeConceal(concealFor, conceal);
+        setConcealFor(null);
+      }} />
       <MediaViewer items={viewer?.items ?? []} index={viewer?.index ?? null} onClose={() => setViewer(null)} />
       <MemberSheet session={session} member={profileOf ? server.getAllMembersInDisplayOrder().find(user => user.id === profileOf) ?? null : null}
         onClose={() => setProfileOf(null)} onMessage={peer => navigation.navigate('Dm', { peer })} onEditProfile={() => navigation.navigate('Profile')}

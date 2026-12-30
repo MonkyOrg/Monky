@@ -390,6 +390,16 @@ As imagens aparecem na mensagem mesmo sem ação ao vivo.
 
 Ao passar o mouse sobre uma mensagem (ou chegar aos botões com `Tab`), uma barra flutuante oferece **Emoji**, **Responder**, **Copiar mensagem** e **Mais opções**. O menu de três pontos mostra os nomes completos; **Editar mensagem** aparece apenas para o autor, se o servidor permitir, e **Apagar mensagem** para o autor ou moderadores. Use as setas para navegar no menu e `Escape` para fechá-lo.
 
+### Mensagens ocultas {#mensagens-ocultas}
+
+Para mandar algo que a pessoa só deve ver se quiser, ative **Ocultar** no campo de mensagem antes de enviar. O motivo é opcional: **Spoiler**, **Surpresa**, **Conteúdo sensível** ou um texto seu, que aparece na mensagem coberta. Vale para a mensagem inteira: texto, imagens, vídeos, áudios e arquivos.
+
+Quem recebe vê a foto borrada, no tamanho dela, e barras no lugar das palavras e dos arquivos, com o aviso de mensagem oculta por cima. Ao passar o mouse, cada motivo tem a sua animação, como cortinas de cinema no spoiler e confete na surpresa. Um clique abre a mensagem. Abrir mostra o conteúdo apenas para quem clicou. **Ocultar de novo** cobre a mensagem outra vez, e ela também volta coberta ao reabrir a conversa. Notificações, respostas, busca e a lista de conversas não mostram o conteúdo.
+
+No menu da mensagem, o autor pode usar **Ocultar mensagem**, trocar o motivo ou escolher **Mostrar para todos** depois de enviar. Num servidor, quem tem **Gerenciar servidor** faz o mesmo com a mensagem de qualquer pessoa; nesse caso, o autor não consegue desfazer. Funciona em canais, fóruns, mensagens diretas e no celular. O servidor e o Monky de cada pessoa precisam estar atualizados: numa versão antiga aparece um aviso para atualizar no lugar do conteúdo.
+
+### Apagar e desfazer {#apagar-e-desfazer}
+
 Depois de apagar, **Desfazer** restaura a mesma mensagem, com seus blocos, anexos e reações, durante **60 segundos** por padrão. O prazo continua ao trocar de canal ou reconectar e é controlado pelo servidor. Só quem apagou pode desfazer; para mensagens de outra pessoa, essa pessoa ainda precisa ter permissão de moderação. O autor não pode reverter uma exclusão feita por um moderador. As referências de respostas voltam a mostrar a mensagem restaurada, sem enviar uma nova mensagem nem repetir notificações de menção.
 
 Configure **Configurações do servidor → Notificações e Sons → Mensagens → Prazo para desfazer exclusões (segundos)**, ou a chave `messageDeleteUndoSeconds` no CLI, entre **1 e 86.400 segundos**. Mudanças valem somente para novas exclusões. Ao vencer o prazo, não é mais possível restaurar. O conteúdo fica em um backup temporário privado do servidor durante a janela e é removido na próxima limpeza periódica após o vencimento, junto com os arquivos anexados: o link antigo de um anexo deixa de funcionar. Este recurso requer cliente e servidor atualizados para o protocolo **27**; clientes anteriores não interpretam restaurações.

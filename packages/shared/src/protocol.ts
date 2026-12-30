@@ -191,6 +191,8 @@ export enum MessageType {
   /** Client -> server: delete a message (own, or anyone's with MANAGE_SERVER) (#504). */
   CHAT_DELETE = 'CHAT_DELETE',
   CHAT_RESTORE = 'CHAT_RESTORE',
+  /** Client -> server (`message-conceal`): hide a sent message, change its reason or show it to everyone again. */
+  CHAT_CONCEAL = 'CHAT_CONCEAL',
   CHAT_REQUEST_UPLOAD_TOKEN = 'CHAT_REQUEST_UPLOAD_TOKEN',
   CHANNEL_CREATE = 'CHANNEL_CREATE',
   CHANNEL_UPDATE = 'CHANNEL_UPDATE',
@@ -534,6 +536,8 @@ export interface ChatSendPayload {
    * outside the server (a DM) and the badge names no source.
    */
   forward?: { sourceMessageId?: string };
+  /** Hides the message until each reader chooses to see it (message-conceal). */
+  conceal?: import('./messageConceal.js').MessageConcealRequest;
 }
 
 // Client asks the server for a short-lived token authorizing an HTTP upload (#11).
@@ -730,6 +734,11 @@ export interface ChatEditPayload {
 export interface ChatDeletePayload {
   channelId: string;
   messageId: string;
+}
+
+export interface ChatConcealPayload extends ChatDeletePayload {
+  /** The new reason, or null to show the message to everyone. */
+  conceal: import('./messageConceal.js').MessageConcealRequest | null;
 }
 
 export interface ChatRestorePayload extends ChatDeletePayload {

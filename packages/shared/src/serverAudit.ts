@@ -83,6 +83,8 @@ export const SERVER_AUDIT_ACTIONS = {
   'bot.command': 'bots',
   'message.delete': 'messages',
   'message.restore': 'messages',
+  'message.conceal': 'messages',
+  'message.reveal': 'messages',
   'attachment.delete': 'messages',
   'forum.update': 'messages',
   'forum.delete': 'messages',

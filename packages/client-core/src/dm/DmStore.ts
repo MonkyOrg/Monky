@@ -15,6 +15,7 @@ import {
   type DmSelfProfile,
   type DmSelfProfileInput,
   type DmSnapshot,
+  type MessageConcealRequest,
   type MessageForward,
 } from '@monky/shared';
 import { EventBus } from '../events/EventBus';
@@ -46,6 +47,8 @@ export interface DmComposerDraft<TFile> {
   text: string;
   replyTo: string | null;
   files: TFile[];
+  /** Set while the message will go out hidden. */
+  conceal?: MessageConcealRequest;
   /** An edit of a sent message not saved yet; `text` is then what was being typed before it. */
   editing: { messageId: string; content: string } | null;
 }
@@ -227,7 +230,7 @@ export class DmStore<TFile> {
   /** Remembers the composer of a conversation leaving the screen; an empty one forgets it. */
   setDraft(peer: string, draft: DmComposerDraft<TFile> | null): void {
     const key = normalizeKey(peer);
-    if (!draft || (draft.text.length === 0 && !draft.replyTo && draft.files.length === 0 && !draft.editing)) {
+    if (!draft || (draft.text.length === 0 && !draft.replyTo && draft.files.length === 0 && !draft.editing && !draft.conceal)) {
       this.drafts.delete(key);
       return;
     }
@@ -325,9 +328,16 @@ export class DmStore<TFile> {
 
   sendMessage(
     peer: string, content: string, files: DmOutgoingFile[] = [], replyTo: string | null = null,
-    forwarded: MessageForward | null = null,
+    forwarded: MessageForward | null = null, conceal: MessageConcealRequest | null = null,
   ): Promise<DmFailure | null> {
-    return this.run((api) => api.sendMessage({ peer, content, files, replyTo, ...(forwarded ? { forwarded } : {}) }));
+    return this.run((api) => api.sendMessage({
+      peer, content, files, replyTo, ...(forwarded ? { forwarded } : {}), ...(conceal ? { conceal } : {}),
+    }));
+  }
+
+  /** Hides an own message, changes its reason or, with null, shows it again. */
+  concealMessage(peer: string, messageId: string, conceal: MessageConcealRequest | null): Promise<DmFailure | null> {
+    return this.run((api) => api.concealMessage(peer, messageId, conceal));
   }
 
   editMessage(peer: string, messageId: string, content: string): Promise<DmFailure | null> {

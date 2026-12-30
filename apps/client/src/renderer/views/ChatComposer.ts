@@ -5,6 +5,7 @@ import { bindEditorContextMenu } from './EditorContextMenu';
 import { bindChatComposerMotion } from './FooterControlsMotion';
 import { bindFormattingToolbar, renderFormattingToolbar } from './FormattingToolbar';
 import type { MarkdownInput } from './MarkdownInput';
+import { renderConcealComposer } from './MessageConceal';
 
 export interface ChatComposerMarkup {
   /** Server channels add polls, stickers and message blocks to the composer direct messages also use. */
@@ -61,6 +62,7 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
           ${renderFormattingToolbar()}
           <div id="chat-reply-composer" class="chat-reply-composer" hidden></div>
           ${channel ? `<div id="chat-composer-blocks" aria-label="${t('chat.composerBlocks')}" hidden></div>` : ''}
+          ${renderConcealComposer()}
           <div class="chat-input-wrapper">
             <div class="chat-create-wrap">
             <button id="btn-attach" type="button" class="chat-attach-btn" title="${attachLabel}"
@@ -77,6 +79,9 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
               <button type="button" role="menuitem" data-chat-create="format" class="chat-create-format">
                 <span class="material-symbols-outlined md-20" aria-hidden="true">format_size</span><span>${t('chat.formatting')}</span>
               </button>
+              <button type="button" role="menuitem" data-chat-create="conceal" class="chat-create-conceal">
+                <span class="material-symbols-outlined md-20" aria-hidden="true">visibility_off</span><span>${t('chat.concealToggle')}</span>
+              </button>
             </div>` : ''}</div>
             <input id="chat-file-input" type="file" multiple style="display: none;">
             <button id="btn-emoji" type="button" class="chat-attach-btn" title="${t(channel ? 'chat.emojiPickerTitle' : 'chat.emojiAction')}"
@@ -85,6 +90,9 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
             </button>
             <button id="btn-format" type="button" class="chat-attach-btn" title="${t('chat.formatting')}" aria-label="${t('chat.formatting')}" aria-expanded="false" aria-controls="chat-format-toolbar">
               <span class="material-symbols-outlined md-22" aria-hidden="true">format_size</span>
+            </button>
+            <button id="btn-conceal" type="button" class="chat-attach-btn" title="${t('chat.concealToggle')}" aria-label="${t('chat.concealToggle')}" aria-pressed="false" aria-controls="chat-conceal-panel">
+              <span class="material-symbols-outlined md-22" aria-hidden="true">visibility_off</span>
             </button>
             <monky-markdown-input id="chat-message-input" class="chat-input-field" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(placeholder)}"
               compact-placeholder="${escapeHtml(t('chat.compactInputPlaceholder'))}" ${maxLength > 0 ? `maxlength="${maxLength}"` : ''}></monky-markdown-input>
@@ -175,7 +183,7 @@ export function bindChatComposer(root: HTMLElement, behavior: ChatComposerBehavi
   const focusFromShell = (event: MouseEvent) => {
     const target = event.target instanceof Element ? event.target : null;
     if (event.defaultPrevented || isEditableTarget(target)) return;
-    if (target?.closest('button, select, summary, .mention-dropup, #chat-attachment-tray, #chat-command-composer')) return;
+    if (target?.closest('button, select, summary, .mention-dropup, #chat-attachment-tray, #chat-command-composer, #chat-conceal-panel')) return;
     requestAnimationFrame(() => behavior.focus());
   };
   const picker = root.querySelector<HTMLInputElement>('#chat-file-input');

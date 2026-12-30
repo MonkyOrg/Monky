@@ -6,6 +6,7 @@ import {
   type DmMessageView,
   type DmOutgoingFile,
   type DmPeerView,
+  type MessageConcealRequest,
   type MessageReply,
 } from '@monky/shared';
 import { channelTypingText, dmFailureMessage } from '@monky/client-core';
@@ -33,10 +34,11 @@ import { openAvatarViewer } from '../avatarViewer';
 import { bindCodeBlockCopyButtons, MessageCopy, messageClipboardContent } from '../MessageCopy';
 import { bindMessageLinks, mountServerInviteCards } from '../ServerInviteCard';
 import type { MarkdownInput } from '../MarkdownInput';
+import { askConcealReason, CONCEAL_TOGGLE, ConcealComposer, concealMenuItems, renderConcealCollapse, renderConcealCover, settleConcealToggle, type ConcealedContent } from '../MessageConceal';
 import '../MarkdownInput';
 import { MessageSelection, type MessageSelectionAction } from '../MessageSelection';
 import { forwardDestinations, openForwardModal } from '../ForwardMessagesModal';
-import type { ForwardItem } from '@monky/client-core';
+import { concealRequestOf, concealedMessageText, type ForwardItem } from '@monky/client-core';
 import { downloadFilesWithChoice, type DownloadableFile } from '../../utils/fileDownloads';
 import { archiveDate, renderForwardedBadge } from '../../utils/messageForward';
 import { AttachmentTray, listFileNames } from '../chat/AttachmentTray';
@@ -59,6 +61,7 @@ interface RowRender {
   grouped: boolean;
   /** The message it answers, as drawn in its quote; null when there is none. */
   original: DmMessageView | null | undefined;
+  revealed: boolean;
   context: string;
 }
 
@@ -72,6 +75,10 @@ const OLDER_KEY = 'older';
 const INTRO_KEY = 'intro';
 /** A reply quotes this much of the message it answers, as server channels do. */
 const REPLY_PREVIEW_LENGTH = 200;
+
+/** Pictures show inside the message once their bytes are on the device; anything else is a file card. */
+const isInlineImage = ({ state, mime }: DmAttachmentView): boolean =>
+  (state === 'local' || state === 'ready') && mime.startsWith('image/');
 
 function rowKey(messageId: string): string {
   return `message:${messageId}`;
@@ -104,6 +111,11 @@ export class DmConversationView {
   private editing: string | null = null;
   /** Unsent text set aside while a sent message is being edited. */
   private draft = '';
+  /** Set while the next message goes out hidden. */
+  private concealing: MessageConcealRequest | undefined;
+  private conceal: ConcealComposer | null = null;
+  /** Hidden messages this reader opened; leaving the conversation covers them again. */
+  private readonly revealed = new Set<string>();
   private readonly blobUrls = new Map<string, string>();
   private readonly loadingBlobs = new Set<string>();
   private picker: EmojiPicker | null = null;
@@ -215,6 +227,10 @@ export class DmConversationView {
     this.picker = null;
     this.composerPicker?.destroy();
     this.composerPicker = null;
+    this.conceal?.destroy();
+    this.conceal = null;
+    this.concealing = undefined;
+    this.revealed.clear();
     for (const url of this.blobUrls.values()) URL.revokeObjectURL(url);
     this.blobUrls.clear();
     this.tray.destroy();
@@ -260,6 +276,7 @@ export class DmConversationView {
       text: this.editing ? this.draft : input.value,
       replyTo: this.editing ? null : this.replyTo,
       files: this.tray.files(),
+      conceal: this.concealing,
       // An edit already being saved is not kept: it would come back as an edit of what was just saved.
       editing: this.editing && !this.sending ? { messageId: this.editing, content: input.value } : null,
     });
@@ -383,6 +400,7 @@ export class DmConversationView {
     this.container.querySelectorAll<HTMLButtonElement>('#btn-emoji, #btn-format, [data-format]').forEach((button) => {
       button.disabled = saving;
     });
+    this.conceal?.sync({ readOnly: saving, editing, blocker: null });
     const attach = this.query<HTMLButtonElement>('#btn-attach');
     if (attach) attach.disabled = editing;
     const send = this.query<HTMLButtonElement>('#btn-send-message');
@@ -490,10 +508,13 @@ export class DmConversationView {
     const grouped = !!previous && previous.author === message.author && !previous.deleted && !message.replyTo &&
       sameLocalDay(previous.createdAt, message.createdAt);
     const original = message.replyTo && !message.deleted ? context.original(message.replyTo) : null;
+    // Hidden again later, it starts covered.
+    if (!message.concealed) this.revealed.delete(message.id);
+    const revealed = this.revealed.has(message.id);
     const cached = this.rowRenders.get(message);
-    if (cached && cached.grouped === grouped && cached.original === original && cached.context === context.signature) return cached.html;
+    if (cached && cached.grouped === grouped && cached.original === original && cached.revealed === revealed && cached.context === context.signature) return cached.html;
     const markup = this.renderMessage(message, grouped, original === null ? null : this.renderReplyReference(original));
-    this.rowRenders.set(message, { html: markup, grouped, original, context: context.signature });
+    this.rowRenders.set(message, { html: markup, grouped, original, revealed, context: context.signature });
     return markup;
   }
 
@@ -563,9 +584,21 @@ export class DmConversationView {
     const pending = author.mine && message.delivery === 'pending';
     const failed = author.mine && message.delivery === 'failed';
     const edited = message.editedAt ? renderEditedBadge(formatMessageTime(message.editedAt)) : undefined;
+    const concealed = message.concealed;
+    // Covered, the page holds the blurred pictures and the outline of the rest, never its words or file names.
+    const covered = !!concealed && !this.revealed.has(message.id);
+    const body = covered ? html`
+        ${renderConcealCover(concealed, this.concealedContent(message))}${grouped ? edited : ''}` : html`
+        ${message.forwarded ? trustedHtml(renderForwardedBadge(message.forwarded, formatMessageTime)) : ''}
+        ${reply}
+        ${message.content.trim() ? html`<div class="chat-message-text">${trustedHtml(renderMarkdown(message.content,
+          { currentNickname: connectionStore.savedNickname }))}${grouped ? edited : ''}</div>` : ''}
+        ${message.attachments.length ? html`<div class="dm-attachments">${message.attachments.map((attachment) =>
+          trustedHtml(this.renderAttachment(message, attachment, author.mine)))}</div>` : ''}
+        ${concealed ? renderConcealCollapse(concealed) : ''}`;
     return renderMessageRow({
       id: message.id,
-      classes: [grouped && 'dm-message-row--grouped', pending && 'dm-message-row--pending'],
+      classes: [grouped && 'dm-message-row--grouped', covered && 'chat-message-row--concealed', pending && 'dm-message-row--pending'],
       data: { delivery: author.mine ? pending ? 'pending' : failed ? 'failed' : 'sent' : undefined },
       toolbar: renderMessageToolbar(this.toolbarActions(author.mine, writable)),
       lead,
@@ -575,13 +608,8 @@ export class DmConversationView {
       // A grouped message has no header to hold the mark: it follows the text instead.
       meta: grouped ? undefined : edited,
       content: html`
-        ${message.forwarded ? trustedHtml(renderForwardedBadge(message.forwarded, formatMessageTime)) : ''}
         ${pending ? html`<span class="chat-delivery-sr" role="status">${t('dm.deliveryPending')}</span>` : ''}
-        ${reply}
-        ${message.content.trim() ? html`<div class="chat-message-text">${trustedHtml(renderMarkdown(message.content,
-          { currentNickname: connectionStore.savedNickname }))}${grouped ? edited : ''}</div>` : ''}
-        ${message.attachments.length ? html`<div class="dm-attachments">${message.attachments.map((attachment) =>
-          trustedHtml(this.renderAttachment(message, attachment, author.mine)))}</div>` : ''}
+        ${body}
         ${failed ? html`<div class="chat-delivery chat-delivery--failed dm-delivery-failed" role="status">
           <span class="material-symbols-outlined md-14" aria-hidden="true">error_outline</span>
           <span>${t('dm.deliveryFailed')}</span>
@@ -589,6 +617,17 @@ export class DmConversationView {
         </div>` : ''}`,
       reactions: renderReactionButtons(this.reactionViews(message), !writable),
     });
+  }
+
+  private concealedContent(message: DmMessageView): ConcealedContent {
+    const pictures = message.attachments.filter(isInlineImage);
+    return {
+      text: message.content,
+      media: pictures.map(({ fileId }) => ({
+        kind: 'image', src: this.blobUrls.get(`${message.id}:${fileId}`), direct: { messageId: message.id, fileId },
+      })),
+      cards: message.attachments.length - pictures.length,
+    };
   }
 
   private toolbarActions(mine: boolean, writable: boolean): MessageToolbarAction[] {
@@ -623,7 +662,7 @@ export class DmConversationView {
     const available = attachment.state === 'local' || attachment.state === 'ready';
     const key = `${message.id}:${attachment.fileId}`;
     const data = `data-dm-message="${escapeHtml(message.id)}" data-dm-file="${escapeHtml(attachment.fileId)}"`;
-    if (available && attachment.mime.startsWith('image/')) {
+    if (isInlineImage(attachment)) {
       const src = this.blobUrls.get(key);
       return `
         <div class="chat-inline-media chat-inline-media--image dm-attachment-image" ${data}>
@@ -709,7 +748,7 @@ export class DmConversationView {
       return;
     }
     // Deliveries and reactions also refresh the conversation; only a change to the quoted message redraws it.
-    const key = `${original.id}:${original.editedAt ?? ''}:${original.deleted}`;
+    const key = `${original.id}:${original.editedAt ?? ''}:${original.deleted}:${JSON.stringify(original.concealed ?? null)}`;
     if (element.dataset.reply === key && !element.hidden && !element.hasAttribute('data-ui-closing')) return;
     element.dataset.reply = key;
     element.innerHTML = `<div class="chat-quote">${renderReplyPreview(this.replyPreview(original))}
@@ -725,9 +764,11 @@ export class DmConversationView {
     return {
       messageId: message.id,
       userNickname: this.authorInfo(message.author).name,
-      content: message.content.slice(0, REPLY_PREVIEW_LENGTH),
+      // A quote never gives away what a hidden message holds.
+      content: message.concealed ? '' : message.content.slice(0, REPLY_PREVIEW_LENGTH),
       deleted: message.deleted,
-      hasAttachments: message.attachments.length > 0,
+      hasAttachments: !message.concealed && message.attachments.length > 0,
+      ...(message.concealed ? { concealed: true as const } : {}),
       createdAt: message.createdAt,
     };
   }
@@ -756,6 +797,12 @@ export class DmConversationView {
         focus: () => this.focusInput(),
       }));
     }
+    this.concealing = dmStore.draft(this.peer)?.conceal;
+    this.conceal = new ConcealComposer(root, {
+      get: () => this.concealing,
+      set: (conceal) => { this.concealing = conceal; },
+      focusInput: () => this.focusInput(),
+    });
     this.unsubscribers.push(this.copy.bind());
     const feed = this.feed?.element;
     if (feed) this.unsubscribers.push(bindMessageLinks(feed));
@@ -859,10 +906,29 @@ export class DmConversationView {
     }
     items.push({ label: t('chat.selectMessages'), icon: 'checklist', onClick: () => this.selection.start(messageId) });
     if (writable && mine) items.push({ label: t('chat.editMessage'), icon: 'edit', onClick: () => this.startEdit(messageId) });
+    if (writable && mine) items.push(...concealMenuItems(message.concealed, null, {
+      ask: () => void this.changeConceal(messageId),
+      reveal: () => void this.report(dmStore.concealMessage(this.peer, messageId, null)),
+    }));
     if (mine) {
       items.push({ label: t('chat.deleteMessage'), icon: 'delete', danger: true, onClick: () => void this.confirmDelete(messageId) });
     }
     return items;
+  }
+
+  /** Hides a message already sent, or changes the reason it carries. */
+  private async changeConceal(messageId: string): Promise<void> {
+    const { container: root, peer } = this;
+    const conceal = await askConcealReason(this.message(messageId)?.concealed ?? null);
+    if (conceal && this.container === root && this.canWrite()) await this.report(dmStore.concealMessage(peer, messageId, conceal));
+  }
+
+  /** Opens a hidden message for this reader alone, or covers it again. */
+  private toggleConcealed(messageId: string): void {
+    if (!this.message(messageId)?.concealed) return;
+    if (!this.revealed.delete(messageId)) this.revealed.add(messageId);
+    this.renderMessages(false);
+    settleConcealToggle(this.feed?.node(rowKey(messageId)));
   }
 
   private onClick(event: MouseEvent): void {
@@ -883,6 +949,10 @@ export class DmConversationView {
     if (target.closest('.chat-author-avatar') && message) {
       const author = this.authorInfo(message.author);
       if (author.avatar) openAvatarViewer(author.avatar, author.name);
+      return;
+    }
+    if (messageId && target.closest(CONCEAL_TOGGLE)) {
+      this.toggleConcealed(messageId);
       return;
     }
     const jump = target.closest<HTMLButtonElement>('[data-reply-target]');
@@ -1163,6 +1233,7 @@ export class DmConversationView {
       // A private conversation is never named in the badge.
       sourceLabel: null,
       createdAt: message.createdAt,
+      conceal: concealRequestOf(message.concealed),
     }));
     const destinations = forwardDestinations({ kind: 'dm', peer });
     if (await openForwardModal({ items, ...destinations })) this.selection.stop();
@@ -1223,6 +1294,7 @@ export class DmConversationView {
       text: input.value,
       replyTo: this.replyTo,
       files: this.tray.files(),
+      conceal: this.concealing,
       editing: null,
     };
     this.sending = true;
@@ -1240,7 +1312,7 @@ export class DmConversationView {
         }
         files.push({ name: file.name, mime: file.type || 'application/octet-stream', data: new Uint8Array(data) });
       }
-      const failure = await dmStore.sendMessage(peer, content, files, outgoing.replyTo);
+      const failure = await dmStore.sendMessage(peer, content, files, outgoing.replyTo, null, outgoing.conceal);
       if (failure) {
         this.showFailure(failure);
         // The conversation was left while this was being sent: it waits there as the draft instead.
@@ -1251,6 +1323,7 @@ export class DmConversationView {
       input.value = '';
       this.tray.clear();
       this.clearReply();
+      this.conceal?.clear();
       // Sending brings the author back to the newest message, as in channels (#270).
       this.feed?.scrollToEnd();
     } finally {
@@ -1290,6 +1363,8 @@ export class DmConversationView {
   private messageClipboard(messageId: string): MessageClipboardContent | null {
     const message = this.message(messageId);
     if (!message || message.deleted || !this.container) return null;
+    // Copying a covered message must not hand over what the reader has not opened.
+    if (message.concealed && !this.revealed.has(messageId)) return { text: concealedMessageText(message.concealed) };
     return messageClipboardContent(this.container, messageId, message.content, message.attachments.map((entry) => entry.name));
   }
 

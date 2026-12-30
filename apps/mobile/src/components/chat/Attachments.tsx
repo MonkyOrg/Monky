@@ -15,6 +15,11 @@ const clock = (seconds: number) => {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
+/** The proportions a photo or video shows with. Without the size the server measured, a 4:3 box. */
+export function mediaAspectRatio({ width, height }: AttachmentMeta): number {
+  return width && height ? Math.max(0.5, Math.min(2.4, width / height)) : 4 / 3;
+}
+
 function AudioAttachment({ url, name }: { url: string; name: string }) {
   const player = useAudioPlayer(url);
   const status = useAudioPlayerStatus(player);
@@ -104,10 +109,9 @@ export function Attachments({ attachments, baseUrl, caption, onOpenMedia }: {
         if (attachment.kind === 'image' || attachment.kind === 'video') {
           // Without the size the server measured, the whole picture shows in a 4:3 box instead of a cropped part.
           const known = !!attachment.width && !!attachment.height;
-          const ratio = known && attachment.width && attachment.height ? attachment.width / attachment.height : 4 / 3;
           return (
             <Pressable key={attachment.id} accessibilityRole="imagebutton" accessibilityLabel={`${attachment.originalName}. ${t('chat.openMediaViewer')}`}
-              onPress={() => onOpenMedia(media, mediaIndex)} style={[styles.media, { aspectRatio: Math.max(0.5, Math.min(2.4, ratio)) }]}>
+              onPress={() => onOpenMedia(media, mediaIndex)} style={[styles.media, { aspectRatio: mediaAspectRatio(attachment) }]}>
               {attachment.kind === 'image'
                 ? <Image source={{ uri: url }} style={styles.mediaImage} resizeMode={known ? 'cover' : 'contain'} />
                 : (

@@ -4,13 +4,14 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  MessageType, Permission, messageLengthLimitFor, type ForumCursor, type ForumPost, type ForumPostSaved,
+  MessageType, Permission, messageLengthLimitFor, type ForumCursor, type ForumPost, type ForumPostSaved, type MessageConcealRequest,
 } from '@monky/shared';
-import { deletedChannelOf, forumListResult, forumPostRules, forumPostSavedOf, randomId, resolveAttachmentUrl } from '@monky/client-core';
+import { concealBlocker, deletedChannelOf, forumListResult, forumPostRules, forumPostSavedOf, randomId, resolveAttachmentUrl } from '@monky/client-core';
 import { useAttachmentTray, type PickedFile } from '../app/attachmentTray';
 import { monky, type MobileSession } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { formatDateTime } from '../components/chat/ChannelMessage';
+import { ConcealPanel } from '../components/chat/MessageConceal';
 import { reportError } from '../components/feedback';
 import { Sheet, SheetAction } from '../components/Sheet';
 import { Button, EmptyState, Field, Icon, PillChoices, SearchField } from '../components/ui';
@@ -160,7 +161,7 @@ export function ForumScreen({ navigation, route }: ScreenProps<'Forum'>) {
         ListFooterComponent={more ? <ActivityIndicator style={styles.loading} color={colors.accentPrimary} /> : undefined}
         renderItem={({ item: post }) => {
           const author = server.knownMembers.get(post.authorId)?.nickname;
-          const thumbnail = resolveAttachmentUrl(post.thumbnailUrl, baseUrl);
+          const thumbnail = post.concealed ? null : resolveAttachmentUrl(post.thumbnailUrl, baseUrl);
           const replies = whole(post.replyCount);
           const reactions = whole(post.reactionCount);
           return (
@@ -173,7 +174,12 @@ export function ForumScreen({ navigation, route }: ScreenProps<'Forum'>) {
                   {post.pinned ? <Icon name="push-pin" size={16} color={colors.accentPrimary} /> : null}
                   <Text style={styles.title} numberOfLines={2}>{post.title}</Text>
                 </View>
-                {post.preview ? <Text style={styles.preview} numberOfLines={2}>{post.preview}</Text> : null}
+                {post.concealed ? (
+                  <View style={styles.titleRow}>
+                    <Icon name="visibility-off" size={14} color={colors.textMuted} />
+                    <Text style={styles.preview}>{t('chat.concealed')}</Text>
+                  </View>
+                ) : post.preview ? <Text style={styles.preview} numberOfLines={2}>{post.preview}</Text> : null}
                 <View style={styles.stats}>
                   <Icon name="chat-bubble-outline" size={14} color={colors.textMuted} />
                   <Text style={styles.stat}>{replies}</Text>
@@ -241,10 +247,13 @@ function NewPostSheet({ visible, session, channelId, onClose, onPublished }: {
   const tray = useAttachmentTray(session, channelId);
   const limit = messageLengthLimitFor(session.stores.server.serverDetails);
   const canAttach = session.stores.server.hasPermission(Permission.ATTACH_FILES, channelId);
+  const [conceal, setConceal] = useState<MessageConcealRequest | undefined>();
+  const cannotConceal = concealBlocker(session.stores.server);
 
   const reset = () => {
     setTitle('');
     setContent('');
+    setConceal(undefined);
     tray.clear();
   };
 
@@ -279,6 +288,7 @@ function NewPostSheet({ visible, session, channelId, onClose, onPublished }: {
       const result = await session.client.sendRequest<ForumPostSaved>(MessageType.FORUM_CREATE_POST, {
         id: randomId(), channelId, title: title.trim(), content: content.trim(),
         ...(tray.uploaded.length ? { attachmentIds: tray.uploaded.map(meta => meta.id) } : {}),
+        ...(conceal ? { conceal } : {}),
       });
       reset();
       onPublished(result.post);
@@ -309,6 +319,10 @@ function NewPostSheet({ visible, session, channelId, onClose, onPublished }: {
             </Pressable>
           </View>
         ))}
+        {conceal ? <ConcealPanel value={conceal} onChange={setConceal} onCancel={() => setConceal(undefined)} /> : (
+          <Button label={t('chat.concealAction')} icon="visibility-off" variant="secondary" disabled={!!cannotConceal} onPress={() => setConceal({})} />
+        )}
+        {cannotConceal && !conceal ? <Text style={styles.fabNote}>{cannotConceal}</Text> : null}
         <Button label={t('forum.publish')} icon="send" busy={busy} disabled={tray.uploading || !title.trim() || (!content.trim() && !tray.uploaded.length)}
           onPress={() => void publish()} />
       </View>

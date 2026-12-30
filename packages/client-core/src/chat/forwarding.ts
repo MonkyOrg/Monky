@@ -1,11 +1,12 @@
 import {
   DM_MAX_ATTACHMENTS, DM_MAX_MESSAGE_LENGTH, LIMITS, MessageType, Permission, ProtocolErrorCode, messageLengthLimitFor,
-  type ChannelSummary, type ChatMessage, type ChatSendPayload, type DmOutgoingFile, type DmPeerView, type MessageForward,
+  type ChannelSummary, type ChatMessage, type ChatSendPayload, type DmOutgoingFile, type DmPeerView, type MessageConcealRequest, type MessageForward,
 } from '@monky/shared';
 import type { ProtocolClient } from '../connection/ProtocolClient';
 import { ProtocolRequestError, randomId } from '../errors';
 import { coreText } from '../i18n/text';
 import type { ServerStore } from '../state/ServerStore';
+import { concealBlocker, concealRequestOf } from './conceal';
 import { uploadAttachment } from './attachmentUpload';
 import type { ChatStore } from './ChatStore';
 
@@ -25,6 +26,8 @@ export interface ForwardItem {
   /** Badge text for a DM destination (`#canal · Servidor`); null when the original was in a DM. */
   sourceLabel: string | null;
   createdAt: number;
+  /** Set when the original is hidden: the copy stays hidden for the same reason. */
+  conceal?: MessageConcealRequest;
 }
 
 export type ForwardDestination = { kind: 'channel'; channelId: string } | { kind: 'dm'; peer: string };
@@ -71,6 +74,7 @@ export function forwardItemOf(
     sourceMessageId: message.id,
     sourceLabel,
     createdAt: message.createdAt,
+    conceal: concealRequestOf(message.concealed),
   };
 }
 
@@ -102,6 +106,9 @@ export function channelForwardBlocker(
 ): string | null {
   const blocker = channelPostBlocker(server, channelId, items.some(item => item.attachments.length > 0));
   if (blocker) return blocker;
+  // An older server would show to everyone what the author hid.
+  const concealRefusal = items.some(item => item.conceal) ? concealBlocker(server) : null;
+  if (concealRefusal) return concealRefusal;
   const maxLength = messageLengthLimitFor(server.serverDetails);
   if (maxLength > 0 && items.some(item => item.content.length > maxLength)) return coreText('chat.forwardTooLong', { max: maxLength });
   const maxFile = maxAttachmentBytes(server);
@@ -185,6 +192,7 @@ export async function sendItemsToChannel(
         content: item.content,
         clientMessageId: randomId(),
         ...(attachmentIds.length ? { attachmentIds } : {}),
+        ...(item.conceal ? { conceal: item.conceal } : {}),
         ...(marksForward ? { forward: item.sourceMessageId ? { sourceMessageId: item.sourceMessageId } : {} } : {}),
       };
       // The same clientMessageId makes a retry deliver the message once.
@@ -206,7 +214,7 @@ async function blobBytes(blob: Blob): Promise<Uint8Array> {
 /** Sends `items` to a friend in order, each as its own direct message, stopping at the first failure. */
 export async function forwardItemsToDm(
   items: readonly ForwardItem[], peer: DmPeerView | undefined,
-  dms: { sendMessage(peer: string, content: string, files: DmOutgoingFile[], replyTo: string | null, forwarded: MessageForward | null): Promise<{ message: string } | null> },
+  dms: { sendMessage(peer: string, content: string, files: DmOutgoingFile[], replyTo: string | null, forwarded: MessageForward | null, conceal: MessageConcealRequest | null): Promise<{ message: string } | null> },
   onProgress: (sent: number) => void = () => undefined,
 ): Promise<ForwardResult> {
   const blocker = dmForwardBlocker(items, peer);
@@ -218,7 +226,7 @@ export async function forwardItemsToDm(
       for (const file of item.attachments) {
         files.push({ name: file.name, mime: file.mime, data: await blobBytes(await file.load()) });
       }
-      const failure = await dms.sendMessage(peer.publicKey, item.content, files, null, { source: item.sourceLabel, createdAt: item.createdAt });
+      const failure = await dms.sendMessage(peer.publicKey, item.content, files, null, { source: item.sourceLabel, createdAt: item.createdAt }, item.conceal ?? null);
       if (failure) return { sent, error: failure.message };
       onProgress(++sent);
     }

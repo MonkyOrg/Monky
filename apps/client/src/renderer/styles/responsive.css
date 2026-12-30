@@ -726,11 +726,13 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   }
 
   :root .chat-input-wrapper .chat-create-wrap { order: 0; flex: none; }
-  :root .chat-input-wrapper #btn-format { order: 2; flex: none; }
+  :root .chat-input-wrapper :is(#btn-format, #btn-conceal) { order: 2; flex: none; }
   :root .chat-input-wrapper #btn-emoji { order: 3; flex: none; }
-  /* Channels reach formatting through "+"; editing hides "+", so the button returns. */
-  :root .chat-input-container:not(.chat-input-container--editing) .chat-input-wrapper:has(#chat-create-menu) #btn-format { display: none; }
-  :root .chat-create-menu .chat-create-format { display: flex; }
+  /* Channels reach formatting and hiding through "+"; editing hides "+", so the formatting button returns. */
+  :root .chat-input-container:not(.chat-input-container--editing) .chat-input-wrapper:has(#chat-create-menu) #btn-format,
+  :root .chat-input-wrapper:has(#chat-create-menu) #btn-conceal { display: none; }
+  :root .chat-create-menu :is(.chat-create-format, .chat-create-conceal) { display: flex; }
+  :root .chat-conceal-panel :is(.input-mode-card, [data-conceal-close]), :root .chat-conceal-collapse { min-height: 44px; }
   :root .chat-input-wrapper .chat-attach-btn {
     width: 44px;
     height: 44px;

@@ -35,6 +35,8 @@ const reaction = z.object({ emoji: z.string(), count: z.number().int().nonnegati
 const message = z.object({
   id, channelId: id, userId: id, nickname: z.string(), content: z.string(), createdAt: z.number(),
   editedAt: z.number().nullable(), deleted: z.boolean(), isBot: z.boolean(), forwarded: z.boolean(),
+  /** The author or a moderator hid it: readers only see it after choosing to. */
+  hidden: z.boolean(),
   replyTo: z.object({ messageId: id, nickname: z.string(), content: z.string() }).strict().nullable(),
   reactions: z.array(reaction), attachments: z.array(attachment), pollId: id.nullable(),
 }).strict();
@@ -56,7 +58,7 @@ const dmAttachment = z.object({
 }).strict();
 const dmMessage = z.object({
   id, author: id, fromMe: z.boolean(), content: z.string(), createdAt: z.number(), editedAt: z.number().nullable(),
-  deleted: z.boolean(), replyTo: id.nullable(), forwarded: z.boolean(),
+  deleted: z.boolean(), replyTo: id.nullable(), forwarded: z.boolean(), hidden: z.boolean(),
   reactions: z.array(z.object({ emoji: z.string(), count: z.number().int().nonnegative() }).strict()),
   attachments: z.array(dmAttachment),
 }).strict();
@@ -113,7 +115,7 @@ export const AUTOMATION_TOOLS = {
   },
   read_messages: {
     capabilities: ['read'],
-    description: 'Read a bounded history page (newest first) without opening the channel or marking messages read. Messages include replies, reactions, polls and attachment metadata; fetch attachment contents with read_attachment or save_attachment.',
+    description: 'Read a bounded history page (newest first) without opening the channel or marking messages read. Messages include replies, reactions, polls and attachment metadata; fetch attachment contents with read_attachment or save_attachment. A message marked hidden was covered on purpose (spoiler, surprise, sensitive): do not reveal its content unless the user asks for it.',
     input: channel.extend({ limit: z.number().int().min(1).max(50).default(25), beforeTimestamp: timestamp.optional() }).strict(),
     output: z.object({ messages: z.array(message).max(50), nextBeforeTimestamp: z.number().nullable() }).strict(),
   },
@@ -239,7 +241,7 @@ export const AUTOMATION_TOOLS = {
     description: 'List direct-message conversations of this identity with unread counts. A peer is a public key; DMs are not tied to one server.',
     input: z.object({}).strict(), output: z.object({ conversations: z.array(z.object({
       peer: id, nickname: z.string(), relation: z.string(), online: z.boolean(), unread: z.number().int().nonnegative(),
-      lastMessageAt: z.number(), lastMessagePreview: z.string(),
+      lastMessageAt: z.number(), lastMessagePreview: z.string(), lastMessageHidden: z.boolean(),
     }).strict()) }).strict(),
   },
   read_dm_messages: {

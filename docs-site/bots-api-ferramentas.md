@@ -622,7 +622,7 @@ export type ManagedToolRepository = "yt-dlp/yt-dlp" | "yt-dlp/FFmpeg-Builds" | "
 
 ## `MessageType` {#messagetype}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L88)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L90)
 
 ```ts
 export enum MessageType {
@@ -717,6 +717,7 @@ export enum MessageType {
     AUTH_CONNECT = 'AUTH_CONNECT',
     AUTH_CHALLENGE_RESPONSE = 'AUTH_CHALLENGE_RESPONSE',
     CHAT_SEND = 'CHAT_SEND',
+    CHAT_TYPING = 'CHAT_TYPING',
     CHAT_REACTION_ADD = 'CHAT_REACTION_ADD',
     CHAT_REACTION_REMOVE = 'CHAT_REACTION_REMOVE',
     CHAT_REACTION_ADDED = 'CHAT_REACTION_ADDED',
@@ -728,6 +729,8 @@ export enum MessageType {
     /** Client -> server: delete a message (own, or anyone's with MANAGE_SERVER) (#504). */
     CHAT_DELETE = 'CHAT_DELETE',
     CHAT_RESTORE = 'CHAT_RESTORE',
+    /** Client -> server (`message-conceal`): hide a sent message, change its reason or show it to everyone again. */
+    CHAT_CONCEAL = 'CHAT_CONCEAL',
     CHAT_REQUEST_UPLOAD_TOKEN = 'CHAT_REQUEST_UPLOAD_TOKEN',
     CHANNEL_CREATE = 'CHANNEL_CREATE',
     CHANNEL_UPDATE = 'CHANNEL_UPDATE',
@@ -920,6 +923,12 @@ export enum MessageType {
     /** Client -> server (`server-audit`): one page of the server audit log. */
     SERVER_AUDIT_GET = 'SERVER_AUDIT_GET',
     SERVER_AUDIT_PAGE = 'SERVER_AUDIT_PAGE',
+    /** Client -> server (`server-files`): one page of the chat files the server keeps. */
+    SERVER_FILES_LIST = 'SERVER_FILES_LIST',
+    SERVER_FILES_PAGE = 'SERVER_FILES_PAGE',
+    /** Client -> server (`server-files`): a manager removes files; their messages keep a placeholder. */
+    SERVER_FILES_DELETE = 'SERVER_FILES_DELETE',
+    SERVER_FILES_DELETED = 'SERVER_FILES_DELETED',
     /**
      * Server -> client, while coturn is being installed (#438). Purely
      * informational: a client that does not know it simply ignores it.
@@ -979,7 +988,7 @@ export enum MessageType {
 [Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/constants.ts#L1)
 
 ```ts
-export const PROTOCOL_VERSION = 41;
+export const PROTOCOL_VERSION = 42;
 ```
 
 ## `ProtocolErrorCode` {#protocolerrorcode}
@@ -990,6 +999,8 @@ export const PROTOCOL_VERSION = 41;
 export enum ProtocolErrorCode {
     IDENTITY_BANNED = 'IDENTITY_BANNED',
     GUEST_OWNER_REQUIRED = 'GUEST_OWNER_REQUIRED',
+    /** The owner link (owner-claim) is wrong, already used, or the server already has an owner. */
+    OWNER_CLAIM_INVALID = 'OWNER_CLAIM_INVALID',
     AUTH_INVALID_PASSWORD = 'AUTH_INVALID_PASSWORD',
     NICKNAME_ALREADY_EXISTS = 'NICKNAME_ALREADY_EXISTS',
     NICKNAME_INVALID = 'NICKNAME_INVALID',

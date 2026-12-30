@@ -380,6 +380,16 @@ Images remain visible in the message even when the poll is not a live action.
 
 Hover over a message (or reach its buttons with `Tab`) to reveal a floating toolbar with **Emoji**, **Reply**, **Copy message** and **More options**. The three-dot menu displays full action names; **Edit message** is only available to the author when the server permits editing, and **Delete message** to the author or moderators. Navigate menus with arrow keys and close them with `Escape`.
 
+### Hidden messages {#hidden-messages}
+
+To send something people should only see if they want to, turn on **Hide** in the message field before sending. The reason is optional: **Spoiler**, **Surprise**, **Sensitive content** or your own text, which appears on the covered message. It applies to the whole message: text, images, videos, audio and files.
+
+Recipients see the photo blurred, at its own size, and bars in place of words and files, with the hidden message notice on top. Each reason has its own animation when you point at it, such as theater curtains for a spoiler and confetti for a surprise. One click opens the message. Opening reveals the content only to the person who clicked. **Hide again** covers the message once more, and it is also covered again when you reopen the conversation. Notifications, replies, search and the conversation list never show the content.
+
+From the message menu, the author can use **Hide message**, change the reason or choose **Show to everyone** after sending. On a server, anyone with **Manage server** can do the same to any message; in that case the author cannot undo it. It works in channels, forums, direct messages and on mobile. The server and each person's Monky must be up to date: older versions show a notice to update instead of the content.
+
+### Deleting and undoing {#deleting-and-undoing}
+
 After deleting a message, **Undo** restores the same message, including its blocks, attachments and reactions, for **60 seconds** by default. Switching channels or reconnecting does not cancel the server-controlled time window. Only the person who deleted it can undo; restoring someone else's message still requires moderation permission. Authors cannot reverse a moderator's deletion. Reply references show the restored message again without creating another message or repeating mention notifications.
 
 Use **Server settings → Notifications and Sounds → Messages → Deletion undo window (seconds)**, or the CLI key `messageDeleteUndoSeconds`, to set **1 to 86,400 seconds**. Changes apply only to future deletions. Restoration is no longer possible once the deadline expires. Content is kept in a private temporary server backup during the window and removed in the next periodic cleanup after expiry, together with the attached files: an attachment's old link stops working. This feature requires both client and server to support protocol **27**; earlier clients cannot apply restorations.

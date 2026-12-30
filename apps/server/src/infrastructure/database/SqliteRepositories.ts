@@ -4,7 +4,7 @@ import { SqliteCategoryRepository } from './SqliteCategoryRepository';
 import { SqliteChannelPermissions } from './SqliteChannelPermissions';
 import { partialUpdate } from './partialUpdate';
 import { indexMessageMentions } from './messageSearchMentions';
-import { ChannelType, LIMITS, REACTION_LIMITS, botCommandContextSchema, botMessageLocalizationsSchema, type AttachmentRemover, type ServerFilesCursor, type ServerFilesSort } from '@monky/shared';
+import { ChannelType, LIMITS, REACTION_LIMITS, botCommandContextSchema, botMessageLocalizationsSchema, readMessageConceal, type AttachmentRemover, type MessageConceal, type ServerFilesCursor, type ServerFilesSort } from '@monky/shared';
 import { AttachmentRecord, BotRecord, ChannelRecord, MentionRecord, MessageRecord, NewServerRecord, RoleRecord, ServerRecord, StoredFileQuery, StoredFileRecord, UserRecord, UserRoleRecord } from '../../domain/entities';
 import { IAttachmentRepository, IBotRepository, IChannelRepository, IMentionRepository, IMessageRepository, IRoleRepository, IServerIdentityRepository, IServerOwnerClaimRepository, IServerRepository, IUserRepository } from '../../domain/repositories';
 import { SERVER_SETTING_DEFAULTS } from '../../domain/serverSettings';
@@ -511,6 +511,7 @@ interface SqliteMessageRow {
   forwarded: number;
   forwardSource: string | null;
   forwardCreatedAt: number | null;
+  concealJson: string | null;
   revision: number;
   deletedByUserId: string | null;
   deleteUndoUntil: number | null;
@@ -533,7 +534,7 @@ interface SqliteMessageRow {
 
 /** Columns every message read shares, so the three queries cannot drift (#504). */
 const MESSAGE_COLUMNS =
-  'id, channel_id as channelId, user_id as userId, content, blocks_json as blocksJson, created_at as createdAt, is_system as isSystem, edited_at as editedAt, deleted_at as deletedAt, revision, deleted_by_user_id as deletedByUserId, delete_undo_until as deleteUndoUntil, author_bot_id as authorBotId, author_bot_name as authorBotName, author_bot_avatar_path as authorBotAvatarPath, bot_command_json as botCommandJson, reply_to_message_id as replyToMessageId, bot_localizations_json as botLocalizationsJson, forwarded, forward_source as forwardSource, forward_created_at as forwardCreatedAt';
+  'id, channel_id as channelId, user_id as userId, content, blocks_json as blocksJson, created_at as createdAt, is_system as isSystem, edited_at as editedAt, deleted_at as deletedAt, revision, deleted_by_user_id as deletedByUserId, delete_undo_until as deleteUndoUntil, author_bot_id as authorBotId, author_bot_name as authorBotName, author_bot_avatar_path as authorBotAvatarPath, bot_command_json as botCommandJson, reply_to_message_id as replyToMessageId, bot_localizations_json as botLocalizationsJson, forwarded, forward_source as forwardSource, forward_created_at as forwardCreatedAt, conceal_json as concealJson';
 
 function toMessageRecord(r: SqliteMessageRow): MessageRecord {
   if (r.authorBotId && !r.authorBotName) throw new Error('Stored bot message is missing its author name.');
@@ -558,6 +559,7 @@ function toMessageRecord(r: SqliteMessageRow): MessageRecord {
     deletedByUserId: r.deletedByUserId,
     deleteUndoUntil: r.deleteUndoUntil,
     forwarded: r.forwarded ? { source: r.forwardSource, createdAt: r.forwardCreatedAt } : undefined,
+    concealed: r.concealJson ? readMessageConceal(JSON.parse(r.concealJson)) ?? undefined : undefined,
   };
 }
 
@@ -658,14 +660,15 @@ export class SqliteMessageRepository implements IMessageRepository {
 
   private insertMessage(message: MessageRecord, idempotent = false): void {
     this.db.prepare(
-      'INSERT INTO messages (id, channel_id, user_id, content, created_at, is_system, author_bot_id, author_bot_name, author_bot_avatar_path, bot_command_json, reply_to_message_id, bot_localizations_json, blocks_json, forwarded, forward_source, forward_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
+      'INSERT INTO messages (id, channel_id, user_id, content, created_at, is_system, author_bot_id, author_bot_name, author_bot_avatar_path, bot_command_json, reply_to_message_id, bot_localizations_json, blocks_json, forwarded, forward_source, forward_created_at, conceal_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
       (idempotent ? ' ON CONFLICT(id) DO NOTHING' : '')
     ).run(message.id, message.channelId, message.botAuthor?.ownerUserId ?? message.userId, message.content, message.createdAt, message.isSystem ? 1 : 0,
       message.botAuthor?.id ?? null, message.botAuthor?.name ?? null, message.botAuthor?.avatarPath ?? null,
       message.botCommand ? JSON.stringify(message.botCommand) : null, message.replyToMessageId ?? null,
       message.botAuthor && message.localizations ? JSON.stringify(message.localizations) : null,
       message.blocks ? JSON.stringify(message.blocks) : null,
-      message.forwarded ? 1 : 0, message.forwarded?.source ?? null, message.forwarded?.createdAt ?? null);
+      message.forwarded ? 1 : 0, message.forwarded?.source ?? null, message.forwarded?.createdAt ?? null,
+      message.concealed ? JSON.stringify(message.concealed) : null);
   }
 
   async findById(messageId: string): Promise<MessageRecord | null> {
@@ -697,6 +700,11 @@ export class SqliteMessageRepository implements IMessageRepository {
         .run(content, blocks ? JSON.stringify(blocks) : null, editedAt, messageId);
       indexMessageMentions(this.db, messageId);
     })();
+  }
+
+  async updateConceal(messageId: string, conceal: MessageConceal | null): Promise<void> {
+    this.db.prepare('UPDATE messages SET conceal_json = ?, revision = revision + 1 WHERE id = ? AND deleted_at IS NULL')
+      .run(conceal ? JSON.stringify(conceal) : null, messageId);
   }
 
   async markDeleted(messageId: string, deletedAt: number, actorId?: string, undoUntil?: number): Promise<void> {

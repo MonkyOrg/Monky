@@ -2328,10 +2328,12 @@ export interface BotTlsOptions {
 
 ## `ChatMessage` {#chatmessage}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L231)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L236)
 
 ```ts
 export interface ChatMessage {
+    /** The message is hidden until the reader chooses to see it (message-conceal). */
+    concealed?: import('./messageConceal.js').MessageConceal;
     /**
      * Marks a message forwarded from elsewhere (message-forward). In a channel the
      * server fills it from the original; the original author is never shown.
@@ -2506,7 +2508,7 @@ export type CommandLocalizations = {
 
 ## `CommandOption` {#commandoption}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L357)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L364)
 
 ```ts
 export interface CommandOption {
@@ -2539,7 +2541,7 @@ export interface CommandPresentation {
 
 ## `CommandResponsePayload` {#commandresponsepayload}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L1461)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L1486)
 
 ```ts
 export interface CommandResponsePayload {
@@ -2572,7 +2574,7 @@ export type CommandValues = {
 
 ## `CommandVoiceRequirement` {#commandvoicerequirement}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L372)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L379)
 
 ```ts
 export type CommandVoiceRequirement = "joined" | "same-bot-channel";
@@ -3034,7 +3036,7 @@ export function sharedTlsDirectory(env?: NodeJS.ProcessEnv): string;
 
 ## `SlashCommand` {#slashcommand}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L375)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/models.ts#L382)
 
 ```ts
 export interface SlashCommand {

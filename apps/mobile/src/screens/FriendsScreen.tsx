@@ -90,9 +90,10 @@ export function FriendsScreen({ navigation }: ScreenProps<'Friends'>) {
         const name = peerName(dms, peer);
         const online = dms.isOnline(peer);
         const conversation = item.kind === 'conversation' ? item.conversation : null;
+        const lastMessage = conversation?.lastMessageConcealed ? t('chat.concealed') : conversation?.lastMessagePreview ?? '';
         const subtitle = conversation
           ? dms.isTyping(peer) ? t('dm.typing') : conversation.lastMessageAuthor === me
-            ? t('dm.youSaid', { text: conversation.lastMessagePreview }) : conversation.lastMessagePreview
+            ? t('dm.youSaid', { text: lastMessage }) : lastMessage
           : online ? t('dm.online') : t('dm.offline');
         return (
           <Pressable

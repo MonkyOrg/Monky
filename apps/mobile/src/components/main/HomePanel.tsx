@@ -41,8 +41,9 @@ export function HomePanel({ onFriends, onConversation }: { onFriends: () => void
         const { peer } = conversation;
         const name = peerName(dms, peer);
         const online = dms.isOnline(peer);
+        const lastMessage = conversation.lastMessageConcealed ? t('chat.concealed') : conversation.lastMessagePreview;
         const preview = dms.isTyping(peer) ? t('dm.typing')
-          : conversation.lastMessageAuthor === me ? t('dm.youSaid', { text: conversation.lastMessagePreview }) : conversation.lastMessagePreview;
+          : conversation.lastMessageAuthor === me ? t('dm.youSaid', { text: lastMessage }) : lastMessage;
         const avatar = resolveImageUrl(dms.peer(peer)?.avatar ?? null, '');
         return (
           <View style={styles.row}>

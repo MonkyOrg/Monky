@@ -48,7 +48,10 @@ attachments. The message box is the same as in text channels, with the
 counter. A DM takes up to **4,000 characters**; pasting longer text shows that
 limit instead of doing nothing. Right-clicking a message offers **Emoji**,
 **Reply** and **Copy message** (with formatting, as Markdown or as plain text)
-and, on your own messages, **Edit message** and **Delete message**. See
+and, on your own messages, **Edit message**, **Hide message** and
+**Delete message**. You can also
+[send a message already hidden](/en/usando-o-app#hidden-messages), which your
+friend only sees after clicking. See
 [Chat](/en/usando-o-app#chat) for the details; polls and stickers remain
 server-only.
 

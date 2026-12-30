@@ -187,7 +187,9 @@ de categoria ou cargos. Não aparecem como canais soltos na barra lateral.
 Use a busca por título e a ordenação por atividade, mais recentes ou mais
 antigos. A lista mostra prévia, miniatura, respostas e reações. Quem criou a
 postagem pode alterar seu título; **Gerenciar canais** permite fixar e bloquear
-respostas pelo menu de contexto da postagem. **Nova postagem** expande o
+respostas pelo menu de contexto da postagem. Uma postagem
+[oculta](/usando-o-app#mensagens-ocultas) mantém o título na lista, sem prévia nem
+miniatura. **Nova postagem** expande o
 compositor na própria lista. Abrir uma discussão mantém a lista à esquerda e
 o chat à direita; o **X** fecha apenas a discussão, preservando busca e rascunho.
 
@@ -544,7 +546,8 @@ anterior e o novo:
   em destaque. Enquetes comuns só entram quando alguém altera a de outra pessoa.
 - **Bots**: vínculos, instalação, remoção, acessos concedidos ou removidos,
   configurações alteradas e comandos usados.
-- **Moderação**: mensagens de outras pessoas apagadas ou restauradas e
+- **Moderação**: mensagens de outras pessoas apagadas, restauradas, ocultas ou
+  mostradas de novo, e
   publicações de fórum fixadas, trancadas, renomeadas ou excluídas por quem modera.
 
 Os filtros por tipo e a busca por pessoa, canal, cargo ou bot podem ser

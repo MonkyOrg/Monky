@@ -21,6 +21,8 @@ export interface ContextMenuItem {
   danger?: boolean;
   shortcut?: string;
   disabled?: boolean;
+  /** A line under the label, e.g. why the item cannot be used. */
+  hint?: string;
   onClick: () => void;
 }
 
@@ -111,6 +113,12 @@ export class ContextMenu {
       }
       const label = document.createElement('span');
       label.textContent = item.label;
+      if ('hint' in item && item.hint) {
+        const hint = document.createElement('small');
+        hint.className = 'context-menu-hint';
+        hint.textContent = item.hint;
+        label.append(hint);
+      }
       btn.appendChild(label);
       if ('submenu' in item) {
         btn.setAttribute('aria-haspopup', 'menu');

@@ -36,7 +36,7 @@ export function automationMessage(sessionRef: string, message: ChatMessage, me: 
   return {
     id: message.id, channelId: message.channelId, userId: message.userId, nickname: message.userNickname,
     content: message.content, createdAt: message.createdAt, editedAt: message.editedAt ?? null,
-    deleted: !!message.deletedAt, isBot: !!message.isBot, forwarded: !!message.forwarded,
+    deleted: !!message.deletedAt, hidden: !!message.concealed, isBot: !!message.isBot, forwarded: !!message.forwarded,
     replyTo: message.reply && !message.reply.deleted
       ? { messageId: message.reply.messageId, nickname: message.reply.userNickname, content: message.reply.content } : null,
     reactions: (message.reactions ?? []).map(reaction => ({

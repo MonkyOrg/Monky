@@ -73,6 +73,7 @@ export class ChatView implements ChatContext {
 
     this.currentChannelId = channelId;
     this.feed.cancelJump();
+    this.feed.coverRevealed();
     // Switching channels discards any files staged for the previous channel (#11).
     this.composer.tray.clear();
     // Opening a channel reads its mentions: clear the local badge and tell the

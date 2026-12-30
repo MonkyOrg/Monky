@@ -766,13 +766,14 @@
 .forum-discussion-pane .content-header { position: relative; padding-right: 52px; }
 .forum-discussion-pane #chat-forum-back { position: absolute; right: 12px; top: 10px; padding: 4px; background: transparent; border: 0; }
 .forum-discussion-pane .header-status-badge { display: none; }
-.forum-discussion-pane .chat-input-wrapper { display: grid; grid-template-columns: 32px 32px 32px minmax(0, 1fr) auto; gap: 8px; }
+.forum-discussion-pane .chat-input-wrapper { display: grid; grid-template-columns: repeat(4, 32px) minmax(0, 1fr) auto; gap: 8px; }
 .forum-discussion-pane #chat-message-input { grid-column: 1 / -1; grid-row: 1; width: 100%; min-width: 0; }
 .forum-discussion-pane #btn-attach { grid-column: 1; grid-row: 2; }
 .forum-discussion-pane #btn-emoji { grid-column: 2; grid-row: 2; }
 .forum-discussion-pane #btn-format { grid-column: 3; grid-row: 2; }
-.forum-discussion-pane #chat-char-counter { grid-column: 4; grid-row: 2; justify-self: end; }
-.forum-discussion-pane #btn-send-message { grid-column: 5; grid-row: 2; }
+.forum-discussion-pane #btn-conceal { grid-column: 4; grid-row: 2; }
+.forum-discussion-pane #chat-char-counter { grid-column: 5; grid-row: 2; justify-self: end; }
+.forum-discussion-pane #btn-send-message { grid-column: 6; grid-row: 2; }
 .forum-list-content { flex: 1; min-height: 0; overflow: auto; padding: 20px; }
 .forum-create-shell {
   position: relative;

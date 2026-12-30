@@ -20,7 +20,7 @@ import type {
   BotSettingsListResponsePayload, BotSettingsSnapshotPayload, BotSettingsUpdatePayload, CategoriesUpdatedPayload,
   CategoryCreatePayload, CategoryDeletePayload, CategoryReorderPayload, CategoryUpdatePayload, ChannelCreatedPayload,
   ChannelCreatePayload, ChannelDeletedPayload, ChannelDeletePayload, ChannelReorderPayload, ChannelsReorderedPayload,
-  ChannelUpdatedPayload, ChannelUpdatePayload, ChatDeletePayload, ChatEditPayload, ChatHistoryPayload, ChatLoadHistoryPayload,
+  ChannelUpdatedPayload, ChannelUpdatePayload, ChatConcealPayload, ChatDeletePayload, ChatEditPayload, ChatHistoryPayload, ChatLoadHistoryPayload,
   ChatMentionsReadPayload, ChatMessageUpdatedPayload, ChatRequestUploadTokenPayload, ChatRestorePayload, ChatSendPayload,
   ChatUploadTokenPayload, CommandAutocompleteCancelPayload, CommandAutocompleteExecutionPayload, CommandAutocompletePayload,
   CommandAutocompleteResultPayload, CommandCancelPayload, CommandExecutionPayload, CommandFinishedPayload, CommandFinishPayload,
@@ -123,6 +123,7 @@ export interface ClientToServerPayloads {
   [MessageType.CHAT_EDIT]: ChatEditPayload;
   [MessageType.CHAT_DELETE]: ChatDeletePayload;
   [MessageType.CHAT_RESTORE]: ChatRestorePayload;
+  [MessageType.CHAT_CONCEAL]: ChatConcealPayload;
   [MessageType.CHAT_REQUEST_UPLOAD_TOKEN]: ChatRequestUploadTokenPayload;
   [MessageType.CHAT_SEARCH]: MessageSearchPayload;
   [MessageType.POLL_CREATE]: NativePollCreate;

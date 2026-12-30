@@ -1,11 +1,12 @@
 import {
   messageBlocksContent, messageBlocksInput, messageLengthLimitFor,
-  type AttachmentMeta, type ChatSendPayload, type MessageBlock, type MessageReply, type ResolvedMessageBlock,
+  type AttachmentMeta, type ChatSendPayload, type MessageBlock, type MessageConcealRequest, type MessageReply, type ResolvedMessageBlock,
 } from '@monky/shared';
 import { randomId } from '../errors';
 import { coreText } from '../i18n/text';
 import type { ServerStore } from '../state/ServerStore';
-import { fitsChatPacket } from './delivery';
+import { concealBlocker } from './conceal';
+import { fitsChatPacket, type OutgoingPreview } from './delivery';
 
 type ComposeServer = Pick<ServerStore, 'serverDetails'>;
 
@@ -31,7 +32,7 @@ export function composerTextBlocker({ blocks, text }: ComposerText, server: Comp
 }
 
 export type ComposeOutcome =
-  | { kind: 'send'; payload: ChatSendPayload; preview: { reply?: MessageReply; blocks?: ResolvedMessageBlock[]; attachments?: AttachmentMeta[] } }
+  | { kind: 'send'; payload: ChatSendPayload; preview: OutgoingPreview }
   | { kind: 'empty' }
   | { kind: 'refused'; error: string };
 
@@ -45,6 +46,8 @@ export function composeChatMessage(input: {
   blockDraft: readonly ResolvedMessageBlock[];
   reply?: MessageReply;
   attachments: readonly AttachmentMeta[];
+  /** Sends it hidden, so each reader chooses to see it. */
+  conceal?: MessageConcealRequest | null;
   server: ComposeServer;
 }): ComposeOutcome {
   const composed = composerText(input.blockDraft, input.typed);
@@ -52,6 +55,8 @@ export function composeChatMessage(input: {
   if (blocker) return { kind: 'refused', error: blocker };
   const attachmentIds = input.attachments.map(attachment => attachment.id);
   if (!composed.text && !attachmentIds.length && !composed.blocks?.some(block => block.type === 'reply')) return { kind: 'empty' };
+  const concealRefusal = input.conceal ? concealBlocker(input.server) : null;
+  if (concealRefusal) return { kind: 'refused', error: concealRefusal };
   if (input.reply?.deleted) return { kind: 'refused', error: coreText('chat.replyUnavailable') };
   const payload: ChatSendPayload = {
     channelId: input.channelId,
@@ -59,6 +64,7 @@ export function composeChatMessage(input: {
     blocks: composed.blocks,
     attachmentIds: attachmentIds.length ? attachmentIds : undefined,
     replyToMessageId: input.reply?.messageId,
+    ...(input.conceal ? { conceal: input.conceal } : {}),
     ...(input.server.serverDetails?.protocol?.features.includes('chat-delivery') ? { clientMessageId: randomId() } : {}),
   };
   if (!fitsChatPacket(payload)) return { kind: 'refused', error: coreText('chat.messagePacketTooLarge') };
@@ -69,6 +75,7 @@ export function composeChatMessage(input: {
       reply: input.reply,
       blocks: composed.blocks ? [...input.blockDraft, ...(input.typed.trim() ? [{ type: 'text' as const, text: input.typed }] : [])] : undefined,
       attachments: input.attachments.length ? [...input.attachments] : undefined,
+      ...(input.conceal ? { concealed: input.conceal } : {}),
     },
   };
 }

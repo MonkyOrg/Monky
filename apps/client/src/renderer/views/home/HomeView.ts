@@ -116,18 +116,20 @@ export class HomeView {
     const conversations = dmStore.conversationList();
     if (this.selectedPeer && !conversations.some((conversation) => conversation.peer === this.selectedPeer)) {
       const peer = dmStore.peer(this.selectedPeer);
-      if (peer) conversations.unshift({ peer: peer.publicKey, lastMessageAt: Date.now(), lastMessagePreview: '', lastMessageAuthor: null, unread: 0, hidden: false, readOnly: false });
+      if (peer) conversations.unshift({ peer: peer.publicKey, lastMessageAt: Date.now(), lastMessagePreview: '', lastMessageAuthor: null, lastMessageConcealed: false, unread: 0, hidden: false, readOnly: false });
     }
     this.sidebar.setConversations(conversations.map((conversation) => {
       const peer = dmStore.peer(conversation.peer);
       const prefix = conversation.lastMessageAuthor && conversation.lastMessageAuthor === me ? t('dm.youPrefix') : '';
+      const preview = conversation.lastMessageConcealed
+        ? t('chat.concealed') : conversation.lastMessagePreview;
       return {
         id: conversation.peer,
         title: peer?.nickname || conversation.peer.slice(0, 8),
         avatarUrl: peer?.avatar ?? undefined,
         unreadCount: conversation.peer === this.selectedPeer ? 0 : conversation.unread,
         online: dmStore.isOnline(conversation.peer),
-        preview: conversation.lastMessagePreview ? `${prefix}${conversation.lastMessagePreview}` : '',
+        preview: preview ? `${prefix}${preview}` : '',
       };
     }));
     const replacingSkeleton = !dmStore.loading && !!this.sidebarContainer.querySelector('#home-dm-list > .loading-skeleton');

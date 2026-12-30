@@ -60,6 +60,7 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   [MessageType.CHAT_EDIT]: { channel: [Permission.SEND_MESSAGES] },
   [MessageType.CHAT_DELETE]: { channel: [] },
   [MessageType.CHAT_RESTORE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, channel: [] },
+  [MessageType.CHAT_CONCEAL]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true, channel: [] },
   [MessageType.CHAT_MENTIONS_READ]: { schema: true },
   [MessageType.CHAT_REQUEST_UPLOAD_TOKEN]: { channel: [Permission.ATTACH_FILES, Permission.SEND_MESSAGES] },
   // Polls (PollHandler).
@@ -310,6 +311,10 @@ function member(features: readonly string[] = PROTOCOL_FEATURES): ClientSession 
 /** What the apps send today, which must keep reaching the handlers whole. */
 const CURRENT_PAYLOADS = new Map<MessageType, readonly object[]>([
   [MessageType.CHAT_MENTIONS_READ, [{ channelId: 'general' }]],
+  [MessageType.CHAT_CONCEAL, [
+    { channelId: 'general', messageId: 'm1', conceal: {} }, { channelId: 'general', messageId: 'm1', conceal: { reason: 'spoiler' } },
+    { channelId: 'general', messageId: 'm1', conceal: { text: 'Final do filme' } }, { channelId: 'general', messageId: 'm1', conceal: null },
+  ]],
   [MessageType.USER_CHANGE_NICKNAME, [{ newNickname: 'João' }]],
   [MessageType.USER_UPDATE_AVATAR, [{ avatarBase64: 'data:image/png;base64,iVBORw0KGgo=', mimeType: 'image/png' }, { avatarBase64: 'iVBORw0KGgo=' }, { avatarBase64: null }]],
   [MessageType.CHANNEL_DELETE, [{ channelId: 'general' }]],
@@ -329,6 +334,7 @@ const CURRENT_PAYLOADS = new Map<MessageType, readonly object[]>([
 /** Shapes that used to reach the handler and throw a TypeError there, answered as INTERNAL_ERROR (#839). */
 const MALFORMED = new Map<MessageType, readonly unknown[]>([
   [MessageType.CHAT_MENTIONS_READ, [{ channelId: 7 }, { channelId: '' }]],
+  [MessageType.CHAT_CONCEAL, [{ channelId: 'general', messageId: 'm1' }, { channelId: 'general', messageId: 7, conceal: null }]],
   [MessageType.USER_CHANGE_NICKNAME, [{ newNickname: 7 }, { newNickname: null }]],
   [MessageType.USER_UPDATE_AVATAR, [{ avatarBase64: 7 }, { avatarBase64: 'x', mimeType: 7 }]],
   [MessageType.CHANNEL_DELETE, [{ channelId: 7 }, { channelId: '' }]],

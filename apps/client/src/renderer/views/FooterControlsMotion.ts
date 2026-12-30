@@ -11,7 +11,7 @@ export function bindFooterControlsMotion(root: HTMLElement): () => void {
 
 export function bindChatComposerMotion(root: HTMLElement): () => void {
   return bindControlGlyphMotion(Array.from(root.querySelectorAll<HTMLButtonElement>(
-    '.chat-input-container .chat-input-wrapper > button:is(#btn-attach, #btn-emoji, #btn-format), .chat-format-toolbar > button',
+    '.chat-input-container .chat-input-wrapper > button:is(#btn-attach, #btn-emoji, #btn-format, #btn-conceal), .chat-format-toolbar > button',
   )));
 }
 

@@ -1,12 +1,13 @@
 import { LIMITS, MessageType, Permission, ProtocolErrorCode, type AttachmentMeta, type ForumCursor, type ForumListResult,
-  type ForumPost, type ForumPostSaved } from '@monky/shared';
+  type ForumPost, type ForumPostSaved, type MessageConcealRequest } from '@monky/shared';
 import { ProtocolRequestError, type NetworkClient } from '../core/NetworkClient';
 import { accessSignature, type ServerStore } from '../stores/serverStore';
 import { t, getLanguage } from '../i18n';
 import { escapeHtml, html } from '../utils/html';
 import { openCommunityModal } from './CommunityModal';
+import { ConcealComposer, renderConcealComposer } from './MessageConceal';
 import { attachInputEmojiPicker } from '../utils/inputEmojiPicker';
-import { forumListResult, forumPostRules, forumPostSavedOf, type UploadHandle } from '@monky/client-core';
+import { concealBlocker, forumListResult, forumPostRules, forumPostSavedOf, type UploadHandle } from '@monky/client-core';
 import { uploadAttachment } from '../core/AttachmentUploader';
 import { contextMenu, type ContextMenuEntry } from './ContextMenu';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
@@ -475,13 +476,13 @@ export class ForumView {
       const replies = wholeNumber(post.replyCount);
       const reactions = wholeNumber(post.reactionCount);
       const author = this.server.knownMembers.get(post.authorId)?.nickname;
-      const thumbnail = resolveAttachmentUrl(post.thumbnailUrl, this.client.getHttpBaseUrl());
+      const thumbnail = post.concealed ? null : resolveAttachmentUrl(post.thumbnailUrl, this.client.getHttpBaseUrl());
       return html`<article class="forum-post-row" data-forum-id="${post.channelId}">
         <button type="button" class="forum-post-open" data-forum-open>
           <span class="forum-post-summary">
           ${author ? html`<small class="forum-post-author">${author}</small>` : ''}
           <h3>${post.pinned ? html`<span class="material-symbols-outlined md-16" aria-label="${t('forum.pinned')}" aria-hidden="true">keep</span>` : ''}${post.title}</h3>
-          <p>${post.preview}</p><small class="forum-post-stats">
+          <p>${post.concealed ? html`<span class="material-symbols-outlined md-14 forum-post-concealed" aria-hidden="true">visibility_off</span>${t('chat.concealed')}` : post.preview}</p><small class="forum-post-stats">
             <span title="${t('forum.replies', { count: replies })}"><span class="material-symbols-outlined md-16" aria-hidden="true">chat_bubble</span>${replies}</span>
             <span title="${t('forum.reactions', { count: reactions })}"><span class="material-symbols-outlined md-16" aria-hidden="true">add_reaction</span>${reactions}</span>
             ${serverTimeHtml(post.updatedAt, date => date.toLocaleString(getLanguage()))}
@@ -685,6 +686,7 @@ export class ForumView {
         <section class="forum-attachment-preview" data-forum-media-preview hidden></section>
         <section class="forum-file-preview" data-forum-file-preview hidden></section>
         <p class="forum-upload-progress" data-upload-progress role="status"></p>` : ''}
+      ${renderConcealComposer('forum-conceal')}
       <footer class="forum-composer-footer">
         <button type="button" class="btn btn-secondary" data-post-emoji aria-label="${t('chat.emojiPickerTitle')}"><span class="material-symbols-outlined md-20" aria-hidden="true">mood</span></button>
         ${this.server.hasPermission(Permission.ATTACH_FILES, this.channelId) ? `
@@ -694,6 +696,9 @@ export class ForumView {
           <button type="button" class="btn btn-secondary forum-attachment-action" data-post-file>
             <span class="material-symbols-outlined md-20" aria-hidden="true">attach_file</span><span>${t('forum.addFiles')}</span>
           </button>` : ''}
+        <button type="button" class="btn btn-secondary forum-attachment-action" data-conceal-switch aria-label="${t('chat.concealToggle')}" aria-pressed="false" aria-controls="forum-conceal-panel">
+          <span class="material-symbols-outlined md-20" aria-hidden="true">visibility_off</span><span>${t('chat.concealAction')}</span>
+        </button>
         <button type="submit" class="btn btn-primary">${t('forum.publish')}</button></footer></form>`;
     const title = modal.content.querySelector<HTMLInputElement>('input[name=title]')!;
     const content = modal.content.querySelector<HTMLTextAreaElement>('textarea');
@@ -702,6 +707,16 @@ export class ForumView {
     const mediaPreview = modal.content.querySelector<HTMLElement>('[data-forum-media-preview]');
     const filePreview = modal.content.querySelector<HTMLElement>('[data-forum-file-preview]');
     let mediaIndex = 0;
+    let concealing: MessageConcealRequest | undefined;
+    const conceal = new ConcealComposer(modal.content, {
+      get: () => concealing,
+      set: next => { concealing = next; },
+      focusInput: () => content?.focus(),
+      prefix: 'forum-conceal',
+    });
+    const syncConceal = () => conceal.sync({ readOnly: false, editing: false, blocker: concealBlocker(this.server) });
+    syncConceal();
+    modal.signal.addEventListener('abort', () => conceal.destroy(), { once: true });
     const showSelectionError = (message: string) => {
       showErrorToast(message);
     };
@@ -839,7 +854,8 @@ export class ForumView {
           }
           if (modal.signal.aborted) return;
           const result = await this.client.sendRequest<ForumPostSaved>(MessageType.FORUM_CREATE_POST,
-            { id, channelId: this.channelId, title: title.value, content: content?.value ?? '', attachmentIds });
+            { id, channelId: this.channelId, title: title.value, content: content?.value ?? '', attachmentIds,
+              ...(concealing ? { conceal: concealing } : {}) });
           if (this.disposed) return;
           this.query = '';
           const search = this.root.querySelector<HTMLInputElement>('[data-forum-search]');
@@ -848,7 +864,7 @@ export class ForumView {
           if (this.disposed) return;
           modal.close();
           this.openPost(result.post.channelId);
-        } finally { if (submit.isConnected) for (const control of controls) control.disabled = false; }
+        } finally { if (submit.isConnected) for (const control of controls) control.disabled = false; syncConceal(); }
       });
     }, { signal: modal.signal });
     setSurfaceVisible(modal.content, true);

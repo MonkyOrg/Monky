@@ -1,4 +1,4 @@
-import { MessageType, Permission, type ChatMessage, type ChatMessageUpdatedPayload } from '@monky/shared';
+import { MessageType, Permission, type ChatConcealPayload, type ChatMessage, type ChatMessageUpdatedPayload, type MessageConcealRequest } from '@monky/shared';
 import type { ProtocolClient } from '../connection/ProtocolClient';
 import type { ServerStore } from '../state/ServerStore';
 import type { ChatStore } from './ChatStore';
@@ -39,4 +39,12 @@ export async function restoreDeletedMessage({ client, server, chat }: MessageAct
   } catch {
     return false;
   }
+}
+/** Hides a message until each reader chooses to see it, changes its reason or, with null, shows it to everyone. */
+export async function concealChannelMessage(
+  { client, server, chat }: MessageActionSession, message: Pick<ChatMessage, 'id' | 'channelId'>, conceal: MessageConcealRequest | null,
+): Promise<void> {
+  const payload: ChatConcealPayload = { channelId: message.channelId, messageId: message.id, conceal };
+  const result = await client.sendRequest<ChatMessageUpdatedPayload>(MessageType.CHAT_CONCEAL, payload);
+  if (server.hasPermission(Permission.READ_MESSAGES, message.channelId)) chat.updateMessage(result.message);
 }

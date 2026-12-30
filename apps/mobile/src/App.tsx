@@ -137,7 +137,7 @@ export default function App() {
       const incoming = dms.bus.on('incoming', event => {
         if (!event) return;
         if (dms.activePeer !== event.peer) burst.add(event.peer);
-        else announceDirectMessage(peerName(dms, event.peer), event.message.content, event.message.attachments.length);
+        else announceDirectMessage(peerName(dms, event.peer), event.message.content, event.message.attachments.length, event.message.concealed);
       });
       const request = dms.bus.on('friend-request', event => {
         if (!event) return;

@@ -164,6 +164,8 @@ export interface IMessageRepository {
   listByChannel(channelId: string, limit: number, beforeTimestamp?: number): Promise<MessageRecord[]>;
   /** Rewrites the content of a message and stamps it as edited (#504). */
   updateContent(messageId: string, content: string, editedAt: number, blocks?: import('@monky/shared').MessageBlock[]): Promise<void>;
+  /** Hides a message, changes its reason or, with null, shows it again (message-conceal). */
+  updateConceal(messageId: string, conceal: import('@monky/shared').MessageConceal | null): Promise<void>;
   /** Blanks a message's content and stamps it as deleted, keeping the row (#504). */
   markDeleted(messageId: string, deletedAt: number, actorId?: string, undoUntil?: number): Promise<void>;
   restoreDeleted(messageId: string, actorId: string, deletedAt: number, revision: number, now: number): Promise<boolean>;

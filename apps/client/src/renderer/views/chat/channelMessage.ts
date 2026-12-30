@@ -1,4 +1,4 @@
-import { Permission, getMessageText } from '@monky/shared';
+import { Permission, getMessageText, messageBlocksContent } from '@monky/shared';
 import type { AttachmentMeta, ChatMessage, MentionMatcher } from '@monky/shared';
 import { getLanguage, t } from '../../i18n';
 import type { OutgoingMessage } from '../../stores/chatStore';
@@ -15,6 +15,7 @@ import { attachmentRemovalKey } from '@monky/client-core';
 import { renderBotCommandContext } from '../botResponse';
 import { renderImageCarousel } from '../ImageCarousel';
 import { nativePollVoterProfile } from '@monky/client-core';
+import { renderConcealCollapse, renderConcealCover, type ConcealedContent } from '../MessageConceal';
 import { renderNativePoll } from '../nativePoll';
 import type { ChatContext } from './chatContext';
 import { lockedAttributes } from '../../utils/desktopOnly';
@@ -96,6 +97,7 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
         : undefined),
     });
   }
+  const covered = !!m.concealed && !ctx.feed.isRevealed(m.id);
   // Attachments flagged as stickers are drawn as fixed-size squares instead of
   // going into the regular media grid (#356). A marker only takes effect when
   // it resolves to an image attachment of this message: anything else (a
@@ -149,7 +151,7 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
     ...author,
     id: m.id,
     classes: [isMentioned && 'chat-message-mentioned', m.isEphemeral && 'chat-message-private', isBot && 'chat-bot-response',
-      sending && 'chat-message-row--sending'],
+      sending && 'chat-message-row--sending', covered && 'chat-message-row--concealed'],
     data: { 'user-id': m.userId },
     toolbar: actionable ? renderMessageToolbar([
       { action: 'emoji', icon: 'add_reaction', label: t('chat.emojiAction'), popup: 'dialog', className: 'chat-reaction-add', disabled: !canSend },
@@ -159,7 +161,8 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
     ]) : undefined,
     meta: html`${me?.id === m.userId && !isBot ? trustedHtml(renderDelivery(outgoing)) : ''}${m.editedAt
       ? renderEditedBadge(formatMessageTime(m.editedAt)) : ''}`,
-    content: html`
+    // Covered, the page holds the blurred pictures and the outline of the rest, never its words or file names.
+    content: covered && m.concealed ? renderConcealCover(m.concealed, concealedContent(m, visibleText, stickers, otherAttachments ?? [])) : html`
       ${m.forwarded ? trustedHtml(renderForwardedBadge(m.forwarded, (value) => formatMessageTime(value))) : ''}
       ${m.reply && !m.blocks?.length ? renderReplyReference(m.reply) : ''}
       ${trustedHtml(textHtml)}
@@ -167,9 +170,23 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
       ${trustedHtml(botComponentsHtml)}
       ${trustedHtml(renderStickers(stickers))}
       <div class="chat-link-previews" data-message-id="${m.id}"></div>
-      ${trustedHtml(renderAttachments(otherAttachments, m))}`,
+      ${trustedHtml(renderAttachments(otherAttachments, m))}
+      ${m.concealed ? renderConcealCollapse(m.concealed) : ''}`,
     reactions: actionable ? renderChannelReactions(m, ctx.channelId) : undefined,
   });
+}
+
+function concealedContent(m: ChatMessage, text: string, stickers: AttachmentMeta[], attachments: AttachmentMeta[]): ConcealedContent {
+  const media = attachments.filter(isInlineMedia);
+  return {
+    text: m.poll ? '' : m.blocks?.length ? messageBlocksContent(m.blocks.filter(block => block.type !== 'reply')) : text,
+    media: [
+      ...media.map(attachment => ({ kind: attachment.kind === 'video' ? 'video' as const : 'image' as const, src: getAttachmentUrl(attachment.url) })),
+      ...stickers.filter(sticker => sticker.url).map(sticker => ({ kind: 'sticker' as const, src: getAttachmentUrl(sticker.url) })),
+    ],
+    album: media.length > 1,
+    cards: attachments.length - media.length + (m.poll ? 1 : 0) + (m.botComponents?.length ?? 0),
+  };
 }
 
 /** Sending is shown by fading the row; only a failure keeps a visible indicator. */
@@ -219,11 +236,13 @@ function renderStickers(stickers: AttachmentMeta[]): string {
   return html`<div class="chat-stickers">${items}</div>`.toString();
 }
 
+const isInlineMedia = (attachment: AttachmentMeta): boolean =>
+  !!attachment.url && (attachment.kind === 'image' || attachment.kind === 'video');
+
 /** Renders the attachment grid below a message body (#11). */
 export function renderAttachments(attachments?: AttachmentMeta[], message?: ChatMessage): string {
   if (!attachments || attachments.length === 0) return '';
-  const media = attachments.filter(attachment =>
-    !!attachment.url && (attachment.kind === 'image' || attachment.kind === 'video'));
+  const media = attachments.filter(isInlineMedia);
   const separate = media.length > 1
     ? attachments.filter(attachment => !media.includes(attachment))
     : attachments;

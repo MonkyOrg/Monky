@@ -1,5 +1,5 @@
 import { AccessibilityInfo, AppState } from 'react-native';
-import type { ChatMessage } from '@monky/shared';
+import type { ChatMessage, MessageConceal } from '@monky/shared';
 import { callAnnouncement, chatMessageAnnouncement, directMessageAnnouncement, type CallEvent } from '@monky/client-core';
 import { preferences } from './preferences';
 
@@ -16,8 +16,8 @@ export function announceChatMessage(message: ChatMessage, context: { viewing: bo
   if (preferences().accessibility.announceMessages) say(chatMessageAnnouncement(message, context));
 }
 
-export function announceDirectMessage(author: string, content: string, attachments: number): void {
-  if (preferences().accessibility.announceMessages) say(directMessageAnnouncement(author, content, attachments));
+export function announceDirectMessage(author: string, content: string, attachments: number, concealed?: MessageConceal | null): void {
+  if (preferences().accessibility.announceMessages) say(directMessageAnnouncement(author, content, attachments, concealed));
 }
 
 export function announceCallEvent(event: CallEvent, name: string): void {

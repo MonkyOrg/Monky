@@ -49,8 +49,10 @@ de **Opções de formatação**, o botão direito com **Recortar**, **Copiar**,
 contador de caracteres. Uma DM aceita até **4.000 caracteres**; colar um texto
 maior mostra esse limite em vez de não fazer nada. O botão direito numa mensagem
 oferece **Emoji**, **Responder** e **Copiar mensagem** (com formatação, em
-Markdown ou sem formatação) e, nas suas, **Editar mensagem** e **Apagar
-mensagem**. Os detalhes estão em [Chat](/usando-o-app#chat); enquetes e
+Markdown ou sem formatação) e, nas suas, **Editar mensagem**,
+**Ocultar mensagem** e **Apagar mensagem**. Também dá para
+[enviar uma mensagem já oculta](/usando-o-app#mensagens-ocultas), que o amigo só
+vê se clicar. Os detalhes estão em [Chat](/usando-o-app#chat); enquetes e
 figurinhas continuam exclusivas dos servidores.
 
 O que você começou a escrever numa conversa fica nela, como nos canais: o

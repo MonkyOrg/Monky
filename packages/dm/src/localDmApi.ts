@@ -30,6 +30,7 @@ export function localDmApi({ withDm, saveFile, onEvent }: LocalDmApiOptions): Dm
     unblock: (peer) => withDm(dm => dm.unblock(peer)),
     sendMessage: (input) => withDm(dm => dm.sendMessage(input)),
     editMessage: (peer, id, content) => withDm(dm => dm.editMessage(peer, id, content)),
+    concealMessage: (peer, id, conceal) => withDm(dm => dm.concealMessage(peer, id, conceal)),
     resendMessage: (peer, id) => withDm(dm => dm.resendMessage(peer, id)),
     deleteMessage: (peer, id) => withDm(dm => dm.deleteMessage(peer, id)),
     react: (peer, id, emoji, add) => withDm(dm => dm.react(peer, id, emoji, add)),

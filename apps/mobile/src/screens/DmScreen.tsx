@@ -5,8 +5,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatBytes, resolveImageUrl, type ForwardItem } from '@monky/client-core';
-import type { DmAttachmentView, DmMessageView, MessageReply } from '@monky/shared';
+import { concealRequestOf, concealedMessageText, formatBytes, replyPreviewText, resolveImageUrl, type ForwardItem } from '@monky/client-core';
+import type { DmAttachmentView, DmMessageView, MessageConcealRequest, MessageReply } from '@monky/shared';
 import { openDmFile, type MobileDmStore, type MobileDraftFile } from '../app/directMessages';
 import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
@@ -14,6 +14,7 @@ import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { ForwardedBadge, Reactions, ReplyQuote, formatTime, type ReactionView } from '../components/chat/ChannelMessage';
 import { composerPill } from '../components/chat/composerPill';
+import { ConcealCollapse, ConcealCover, ConcealPanel, ConcealReasonSheet, concealActions, useRevealedMessages } from '../components/chat/MessageConceal';
 import { ForwardSheet } from '../components/chat/ForwardSheet';
 import { HeaderButton, HeaderTitle } from '../components/CompactHeader';
 import { MessageActionsSheet, type MessageAction } from '../components/chat/MessageActionsSheet';
@@ -24,7 +25,7 @@ import { Markdown } from '../components/Markdown';
 import { MediaViewer, type MediaItem } from '../components/MediaViewer';
 import { Sheet, SheetAction } from '../components/Sheet';
 import { Avatar, Icon, KeyboardScreen, useKeyboardVisible } from '../components/ui';
-import { i18nEvents, t } from '../i18n';
+import { getLanguage, i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 
@@ -72,8 +73,10 @@ function deliveryText(message: DmMessageView): string | null {
 /** The original a DM reply quotes, in the shape the quote draws. */
 function replyOf(original: DmMessageView | undefined, author: (key: string) => string, id: string): MessageReply {
   return original ? {
-    messageId: original.id, userNickname: author(original.author), content: original.content, deleted: original.deleted,
-    hasAttachments: original.attachments.length > 0, createdAt: original.createdAt,
+    messageId: original.id, userNickname: author(original.author), deleted: original.deleted, createdAt: original.createdAt,
+    // A quote never gives away what a hidden message holds.
+    ...(original.concealed ? { content: '', hasAttachments: false, concealed: true as const }
+      : { content: original.content, hasAttachments: original.attachments.length > 0 }),
   } : { messageId: id, userNickname: '', content: '', deleted: true, hasAttachments: false };
 }
 
@@ -91,6 +94,9 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const [files, setFiles] = useState<MobileDraftFile[]>(saved?.files ?? []);
   const [replyTo, setReplyTo] = useState<string | null>(saved?.replyTo ?? null);
   const [editing, setEditing] = useState<{ messageId: string; content: string } | null>(saved?.editing ?? null);
+  /** Set while the next message goes out hidden. */
+  const [concealing, setConcealing] = useState<MessageConcealRequest | undefined>(saved?.conceal);
+  const [concealFor, setConcealFor] = useState<DmMessageView | null>(null);
   const [sending, setSending] = useState(false);
   const [actionsFor, setActionsFor] = useState<DmMessageView | null>(null);
   const [reactFor, setReactFor] = useState<DmMessageView | null>(null);
@@ -103,13 +109,14 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const [highlight, setHighlight] = useState<string | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const list = useRef<FlatList<DmMessageView>>(null);
-  const draft = useRef({ text, files, replyTo, editing });
-  draft.current = { text, files, replyTo, editing };
+  const draft = useRef({ text, files, replyTo, editing, conceal: concealing });
+  draft.current = { text, files, replyTo, editing, conceal: concealing };
 
   const name = dms ? peerName(dms, peer) : '';
   const online = dms?.isOnline(peer) ?? false;
   const typing = dms?.isTyping(peer) ?? false;
   const selecting = selection !== null;
+  const revealed = useRevealedMessages(dms?.conversation(peer)?.messages ?? []);
   useLayoutEffect(() => {
     navigation.setOptions({
       headerTitle: () => selecting ? <HeaderTitle text={selectionCount(selection.length)} />
@@ -190,7 +197,12 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
     // A private conversation is never named in the badge.
     sourceLabel: null,
     createdAt: message.createdAt,
+    conceal: concealRequestOf(message.concealed),
   }));
+
+  /** Copying a covered message must not hand over what the reader has not opened. */
+  const copiedText = (message: DmMessageView) => message.concealed && revealed.covers(message)
+    ? concealedMessageText(message.concealed) : message.content;
 
   const copy = (value: string) => {
     void Clipboard.setStringAsync(value).then(() => reportSuccess(t('chat.messageCopied')), () => reportError(null, t('chat.copyFailed')));
@@ -220,11 +232,15 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
     return [
       { key: 'reply', icon: 'reply', label: t('chat.replyMessage'), onPress: close(() => { setEditing(null); setReplyTo(message.id); input.current?.focus(); }),
         disabledReason: canSend ? undefined : t('dm.notFriends') },
-      ...(message.content.trim() ? [{ key: 'copy', icon: 'content-copy' as const, label: t('chat.copyMessage'), onPress: close(() => copy(message.content)) }] : []),
+      ...(copiedText(message).trim() ? [{ key: 'copy', icon: 'content-copy' as const, label: t('chat.copyMessage'), onPress: close(() => copy(copiedText(message))) }] : []),
       { key: 'forward', icon: 'forward', label: t('chat.forwardMessage'), onPress: close(() => setForwarding(forwardItems([message]))) },
       ...(mine ? [{ key: 'edit', icon: 'edit' as const, label: t('chat.editMessage'), onPress: close(() => startEdit(message)),
         disabledReason: canSend ? undefined : t('dm.notFriends') }] : []),
       { key: 'select', icon: 'checklist', label: t('chat.selectMessages'), onPress: close(() => setSelection([message.id])) },
+      ...(mine ? concealActions(message.concealed, canSend ? null : t('dm.notFriends'), {
+        ask: close(() => setConcealFor(message)),
+        reveal: close(() => void runDm(store.concealMessage(peer, message.id, null), name)),
+      }) : []),
       ...(mine ? [{ key: 'delete', icon: 'delete' as const, label: t('chat.deleteMessage'), danger: true, onPress: close(() => confirmDelete([message.id])) }] : []),
     ];
   };
@@ -252,10 +268,11 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
     setSending(true);
     try {
       const outgoing = await Promise.all(files.map(async file => ({ name: file.name, mime: file.mime, data: await new File(file.uri).bytes() })));
-      if (await runDm(store.sendMessage(peer, content, outgoing, replyTo), name)) {
+      if (await runDm(store.sendMessage(peer, content, outgoing, replyTo, null, concealing), name)) {
         setText('');
         setFiles([]);
         setReplyTo(null);
+        setConcealing(undefined);
       }
     } catch (error) {
       reportError(error, t('dm.fileUnreadable'));
@@ -326,10 +343,11 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
         renderItem={({ item }) => {
           const mine = item.author === me;
           const delivery = mine ? deliveryText(item) : null;
+          const openMenu = () => selecting ? toggleSelected(item) : !item.deleted && setActionsFor(item);
           const isSelected = !!selection?.includes(item.id);
           return (
             <Pressable
-              onLongPress={() => selecting ? toggleSelected(item) : !item.deleted && setActionsFor(item)}
+              onLongPress={openMenu}
               onPress={selecting ? () => !item.deleted && toggleSelected(item)
                 : item.delivery === 'failed' ? () => void runDm(store.resendMessage(item.peer, item.id), name) : undefined}
               accessibilityState={selecting ? { selected: isSelected } : undefined}
@@ -346,6 +364,10 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                 </View>
                 {item.deleted ? <Text style={styles.deleted}>{t('chat.messageDeleted')}</Text> : (
                   <>
+                    {item.concealed && revealed.covers(item) ? (
+                      <ConcealCover conceal={item.concealed} content={{ text: item.content, cards: item.attachments.length }} disabled={selecting} onPress={() => revealed.toggle(item.id)} onLongPress={openMenu} />
+                    ) : (
+                    <>
                     {item.forwarded ? <ForwardedBadge forwarded={item.forwarded} /> : null}
                     {item.replyTo ? <ReplyQuote reply={replyOf(history.find(message => message.id === item.replyTo), author, item.replyTo)}
                       onPress={() => item.replyTo && jumpTo(item.replyTo)} /> : null}
@@ -353,6 +375,11 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                     {item.attachments.map(attachment => (
                       <AttachmentChip key={attachment.fileId} attachment={attachment} onOpen={() => void openAttachment(item, attachment)} />
                     ))}
+                    {item.concealed ? (
+                      <ConcealCollapse conceal={item.concealed} disabled={selecting} onPress={() => revealed.toggle(item.id)} onLongPress={openMenu} />
+                    ) : null}
+                    </>
+                    )}
                     {item.reactions.length ? (
                       <Reactions reactions={reactions(item)} disabled={!canSend} onToggle={(value, own) => react(item, value, own)}
                         onDetails={setReactionDetails} onAdd={() => setReactFor(item)} />
@@ -374,7 +401,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
       {selecting ? (
         <View style={[styles.selectionBar, { paddingBottom: bottom }]}>
           <SelectionButton icon="content-copy" label={t('chat.copyMessage')} disabled={!selected.length}
-            onPress={() => { copy(selected.map(message => message.content).join('\n\n')); setSelection(null); }} />
+            onPress={() => { copy(selected.map(copiedText).join('\n\n')); setSelection(null); }} />
           <SelectionButton icon="forward" label={t('chat.forwardMessage')} disabled={!selected.some(message => !message.deleted)}
             onPress={() => setForwarding(forwardItems(selected))} />
           <SelectionButton icon="delete" label={t('chat.deleteMessage')} danger
@@ -388,9 +415,10 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
               {editing ? (
                 <Banner icon="edit" title={t('chat.editingMessage')} onCancel={() => setEditing(null)} cancelLabel={t('common.cancel')} />
               ) : reply ? (
-                <Banner icon="reply" title={t('chat.replyingTo', { user: reply.userNickname })} detail={reply.deleted ? t('chat.messageDeleted') : reply.content}
+                <Banner icon="reply" title={t('chat.replyingTo', { user: reply.userNickname })} detail={replyPreviewText(reply, getLanguage())}
                   onCancel={() => setReplyTo(null)} cancelLabel={t('chat.cancelReply')} />
               ) : null}
+              {!editing && concealing ? <ConcealPanel value={concealing} onChange={setConcealing} onCancel={() => setConcealing(undefined)} /> : null}
               {!editing && files.length ? (
                 <View style={styles.tray}>
                   {files.map((file, index) => (
@@ -473,7 +501,13 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
         <SheetAction icon="photo-library" label={t('chat.attachGallery')} onPress={() => void pickMedia(false)} />
         <SheetAction icon="photo-camera" label={t('chat.attachCamera')} onPress={() => void pickMedia(true)} />
         <SheetAction icon="attach-file" label={t('chat.attachFile')} onPress={() => void pickFiles()} />
+        <SheetAction icon="visibility-off" label={t('chat.concealToggle')} selected={!!concealing}
+          onPress={() => { setAttachMenu(false); setConcealing(concealing ? undefined : {}); }} />
       </Sheet>
+      <ConcealReasonSheet message={concealFor} onClose={() => setConcealFor(null)} onConfirm={(messageId, conceal) => {
+        setConcealFor(null);
+        void runDm(store.concealMessage(peer, messageId, conceal), name);
+      }} />
       <Sheet visible={!!reactionDetails} onClose={() => setReactionDetails(null)} title={reactionDetails ? `${reactionDetails.emoji} ${reactionDetails.count}` : ''}>
         <View style={styles.details}>
           {reactionDetails?.names.map((who, index) => <Text key={`${who}-${index}`} style={styles.detailName}>{who}</Text>)}

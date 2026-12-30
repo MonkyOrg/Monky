@@ -53,6 +53,7 @@ import { DmRelayService } from '../../application/services/DmRelayService';
 import { GameShareRequestService } from '../../application/services/GameShareRequestService';
 import { NativePollService } from '../../application/services/NativePollService';
 import { projectLegacyPolls } from './pollProjection';
+import { projectLegacyConceals } from './concealProjection';
 import { projectLegacyForwards } from './forwardProjection';
 import { IServerRepository } from '../../domain/repositories';
 import { CoturnManager } from '../turn/CoturnManager';
@@ -1555,7 +1556,9 @@ export class WebSocketServer {
       const projected = session?.user ? this.screens.projectScreenMessage(session, message) : message;
       if (!projected) return;
       const polls = session && !session.protocol?.features.includes('poll-voters') ? projectLegacyPolls(projected) : projected;
-      const delivered = session && !session.protocol?.features.includes('message-forward') ? projectLegacyForwards(polls) : polls;
+      const forwards = session && !session.protocol?.features.includes('message-forward') ? projectLegacyForwards(polls) : polls;
+      const delivered = session && !session.protocol?.features.includes('message-conceal')
+        ? projectLegacyConceals(forwards, { userId: session.user?.id, isBot: session.isBot }) : forwards;
       if (!frames) {
         ws.send(JSON.stringify(delivered));
         return;

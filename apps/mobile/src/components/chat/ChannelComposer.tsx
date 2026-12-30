@@ -2,9 +2,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MessageType, Permission, type ChatMessage, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
+import { MessageType, Permission, type ChatMessage, type MessageConcealRequest, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
 import {
-  ChannelTypingSender, applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText,
+  ChannelTypingSender, applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, concealBlocker, mentionCandidates, mentionQueryAt, messageEditErrorText,
   parseTypedCommand, queueChatMessage, replyPreviewText, resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
 } from '@monky/client-core';
 import { useAttachmentTray, type PickedFile } from '../../app/attachmentTray';
@@ -21,6 +21,7 @@ import { Sheet, SheetAction } from '../Sheet';
 import { Avatar, Icon, StatusDot } from '../ui';
 import { CommandComposer } from './CommandComposer';
 import { CommandPicker } from './CommandPicker';
+import { ConcealPanel } from './MessageConceal';
 
 export interface ComposerHandle {
   /** Quotes `message` in the next message: one quote per block where the server has blocks. */
@@ -64,6 +65,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   const features = server.serverDetails?.protocol?.features ?? [];
   const blocks = chat.getBlockDraft(channelId);
   const reply = chat.getReplyDraft(channelId);
+  const conceal = chat.getConcealDraft(channelId);
   const shown = edit ? edit.content : text;
   const typing = useMemo(() => new ChannelTypingSender(client, channelId, () =>
     client.getStatus() === 'CONNECTED' && !!server.serverDetails?.protocol?.features.includes('channel-typing') &&
@@ -142,6 +144,11 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
     setVersion(value => value + 1);
   };
 
+  const setConceal = (next?: MessageConcealRequest) => {
+    chat.setConcealDraft(channelId, next);
+    setVersion(value => value + 1);
+  };
+
   const cancelEdit = () => {
     if (edit && !edit.pending) chat.finishMessageEdit(channelId, edit);
   };
@@ -167,7 +174,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
       return;
     }
     if (tray.uploading) return;
-    const outcome = composeChatMessage({ channelId, typed: text, blockDraft: blocks, reply, attachments: tray.uploaded, server });
+    const outcome = composeChatMessage({ channelId, typed: text, blockDraft: blocks, reply, attachments: tray.uploaded, server, conceal });
     if (outcome.kind === 'empty') return;
     if (outcome.kind === 'refused') {
       reportError(null, outcome.error);
@@ -184,6 +191,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
     }
     chat.setBlockDraft(channelId, []);
     chat.setReplyDraft(channelId);
+    chat.setConcealDraft(channelId);
     chat.clearDraft(channelId);
     tray.clear();
     setText('');
@@ -271,6 +279,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
       {!edit && blocks.some(block => block.type !== 'reply') ? (
         <Text style={styles.blocksNote}>{t('chat.composerBlocksKept', { count: blocks.filter(block => block.type !== 'reply').length })}</Text>
       ) : null}
+      {!edit && conceal ? <ConcealPanel key={channelId} value={conceal} onChange={setConceal} onCancel={() => setConceal()} /> : null}
       {!edit && tray.items.length ? (
         <ScrollView horizontal contentContainerStyle={styles.tray} keyboardShouldPersistTaps="always">
           {tray.items.map(item => (
@@ -330,6 +339,9 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
           disabledReason={canAttach ? undefined : t('chat.attachDenied')} />
         <SheetAction icon="poll" label={t('poll.create')} onPress={() => { setAttachMenu(false); onCreatePoll(); }}
           disabledReason={features.includes('native-polls') ? undefined : t('chat.featureUpdateRequired')} />
+        <SheetAction icon="visibility-off" label={t('chat.concealToggle')} selected={!!conceal}
+          onPress={() => { setAttachMenu(false); setConceal(conceal ? undefined : {}); }}
+          disabledReason={conceal ? undefined : concealBlocker(server) ?? undefined} />
       </Sheet>
     </View>
   );

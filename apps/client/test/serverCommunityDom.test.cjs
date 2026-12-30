@@ -3648,7 +3648,7 @@ async function* regression(locale, inviteModule, coreModule) {
   check(document.activeElement === document.querySelector('textarea[name=content]'),
     'Shift+Enter moves focus directly from the title to the thread body');
   const composerSecondaryButtons = [...root.querySelectorAll('.forum-composer-footer .btn-secondary')];
-  check(composerSecondaryButtons.length === 3
+  check(composerSecondaryButtons.length === 4
     && composerSecondaryButtons.every(button => button.getBoundingClientRect().height <= 34)
     && root.querySelector('[data-post-emoji]').getBoundingClientRect().width <= 34,
   'Forum attachment actions use the compact toolbar geometry shared by the app');

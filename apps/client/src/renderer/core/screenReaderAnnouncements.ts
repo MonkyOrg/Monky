@@ -1,4 +1,4 @@
-import type { ChatMessage } from '@monky/shared';
+import type { ChatMessage, MessageConceal } from '@monky/shared';
 import { callAnnouncement, chatMessageAnnouncement, directMessageAnnouncement, type CallEvent } from '@monky/client-core';
 import { participantManager } from './ParticipantManager';
 import { serverStore } from '../stores/serverStore';
@@ -19,9 +19,9 @@ export function announceChatMessage(message: ChatMessage, { viewing, isMention }
 }
 
 /** A direct message arriving in the conversation on screen. */
-export function announceDirectMessage(author: string, content: string, attachments: number): void {
+export function announceDirectMessage(author: string, content: string, attachments: number, concealed?: MessageConceal | null): void {
   if (!settingsStore.accessibility.announceMessages) return;
-  announce(directMessageAnnouncement(author, content, attachments));
+  announce(directMessageAnnouncement(author, content, attachments, concealed));
 }
 
 /** What happens in the call: the same moments its sounds mark. Read before the person leaves the list. */

@@ -39,6 +39,7 @@ export * from './text/search';
 export * from './chat/mentionSuggestions';
 export * from './chat/forwarding';
 export * from './chat/replies';
+export * from './chat/conceal';
 export * from './chat/compose';
 export * from './chat/messageEdit';
 export * from './chat/messageActions';
