@@ -59,6 +59,8 @@ export * from './resourceAudience.js';
 export * from './nativeScreenIpc.js';
 export * from './shortcuts.js';
 export * from './lruCache.js';
+export * from './publicAddress.js';
+export * from './linkPreview.js';
 export * from './logging.js';
 export * from './capacity.js';
 export * from './botInteractions.js';

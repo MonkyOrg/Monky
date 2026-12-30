@@ -11,7 +11,7 @@ import {
 } from '@monky/shared';
 import { SoundboardDownloads, SoundDownloadError, soundDownloadUrl, type SoundDownloadTransport } from '../src/main/soundboardDownload';
 import { SoundboardFiles } from '../src/main/soundboardFiles';
-import { isPublicAddress } from '../src/main/net/addressPolicy';
+import { isPublicAddress } from '@monky/shared';
 import { isSoundAudio, isSoundFileName } from '../src/main/soundAudioValidation';
 import { AudioPreviews } from '../src/main/audioPreviews';
 import type { SoundDownloadApproval, SoundDownloadConfirmationDetails } from '../src/renderer/utils/soundDownloadConfirmation';
