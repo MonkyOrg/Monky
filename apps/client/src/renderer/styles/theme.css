@@ -8677,25 +8677,22 @@
   flex-shrink: 0;
   cursor: pointer;
   color: var(--white);
-  background: var(--overlay-control-bg);
+  background: transparent;
   transition: background-color 0.15s ease;
 }
 
-.chat-video-control-btn:hover {
-  background: var(--overlay-control-bg-hover);
-}
-
-/* Nothing sits behind the controls as a whole: over the picture, the time and the
-   progress line carry their own dark tone, like the buttons. */
 .chat-video-player:not(.chat-media-preview) .chat-video-time {
   flex: none;
   box-sizing: border-box;
   height: 34px;
   padding: 0 10px;
   border-radius: var(--radius-sm);
-  background: var(--overlay-control-bg);
   color: var(--white);
   line-height: 34px;
+}
+
+.chat-video-player:not(.chat-media-preview) .chat-audio-controls .chat-video-time {
+  background: var(--overlay-control-bg);
 }
 
 .chat-video-player:not(.chat-media-preview) .chat-video-progress-shell > .chat-media-track {
@@ -8819,6 +8816,26 @@
 
 .chat-video-volume-wrapper .chat-video-control-btn:focus-visible {
   outline-offset: -2px;
+}
+
+/* Over the picture, a video's buttons share one bar, like the buttons over a shared screen. */
+.chat-video-controls:not(.chat-audio-controls) > .chat-video-controls-row {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card-hover);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--black) 50%, transparent);
+}
+
+.chat-video-controls:not(.chat-audio-controls) > .chat-video-controls-row > .chat-video-volume-wrapper {
+  background: transparent;
+}
+
+/* A tap leaves :hover behind, and the accent would read as a button left on. */
+@media (hover: hover) {
+  .chat-video-controls:not(.chat-audio-controls) > .chat-video-controls-row .chat-video-control-btn:hover {
+    background: var(--accent-primary);
+  }
 }
 
 .chat-video-volume-popup {
@@ -10232,6 +10249,15 @@
   padding: 0;
 }
 
+/* One bar holds the buttons, so they stand out over any picture; a card without buttons shows no bar. */
+.stage-card-controls:has(button) {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card-hover);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--black) 50%, transparent);
+}
+
 /* Hidden over the video until the pointer is on the card; keyboard focus, an open menu
    and a volume drag keep them in sight. Touch screens show them always (responsive.css). */
 .stage-card:hover .stage-card-controls,
@@ -10259,15 +10285,10 @@
   height: 32px;
   border: none;
   border-radius: var(--radius-sm);
-  background-color: var(--overlay-control-bg);
+  background-color: transparent;
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
-  backdrop-filter: blur(4px);
-}
-
-.stage-volume-btn:hover {
-  background-color: var(--overlay-control-bg-hover);
 }
 
 /* A row's list of choices (the received quality, the own camera) opens inside the card's options,
@@ -10470,11 +10491,10 @@
   height: 32px;
   border: none;
   border-radius: var(--radius-sm);
-  background-color: var(--overlay-control-bg);
+  background-color: transparent;
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
-  backdrop-filter: blur(4px);
 }
 
 .stage-card:hover .stage-fullscreen-btn,
@@ -10483,12 +10503,15 @@
   opacity: 1;
 }
 
-.stage-fullscreen-btn:hover,
-.stage-stopwatch-btn:hover,
-.stage-camera-flip-btn:hover,
-.stage-card-menu-button:hover,
 .stage-card-menu-button[aria-expanded="true"] {
-  background-color: var(--overlay-control-bg-hover);
+  background-color: var(--accent-primary);
+}
+
+/* A tap leaves :hover behind, and the accent would read as a button left on. */
+@media (hover: hover) {
+  :is(.stage-volume-btn, .stage-fullscreen-btn, .stage-stopwatch-btn, .stage-camera-flip-btn, .stage-card-menu-button):hover {
+    background-color: var(--accent-primary);
+  }
 }
 
 .stage-card-menu-button > .material-symbols-outlined {

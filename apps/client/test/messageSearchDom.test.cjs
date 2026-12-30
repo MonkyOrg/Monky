@@ -645,8 +645,8 @@ async function* regression(language) {
   check(audioVolumePopup.getBoundingClientRect().width === 0 && audioSpeaker.getBoundingClientRect().width >= 34,
     'The audio volume stays behind its speaker until it is reached');
   audioVolume.focus({ focusVisible: true });
-  for (let frame = 0; frame < 120 && audioVolumePopup.getBoundingClientRect().width < 72; frame++) await new Promise(requestAnimationFrame);
   yield 'search-audio-volume';
+  await Promise.all(audioVolumePopup.getAnimations().map(animation => animation.finished));
   const audioPopupBox = audioVolumePopup.getBoundingClientRect();
   const audioPlayerBox = audioPlayer.getBoundingClientRect();
   check(getComputedStyle(audioVolume).writingMode === 'horizontal-tb'
