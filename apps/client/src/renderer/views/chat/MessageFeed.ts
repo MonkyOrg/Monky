@@ -55,6 +55,22 @@ function describe(element: HTMLElement): string {
 }
 
 /**
+ * Moves the players in use to the entry that takes the place of theirs: a
+ * reaction or a read receipt redraws the entry, and what is playing goes on.
+ */
+function keepPlayers(from: HTMLElement, to: HTMLElement): void {
+  const players = (entry: HTMLElement) => [...entry.querySelectorAll<HTMLElement>('.chat-audio-player, .chat-video-player')]
+    .map(element => ({ element, media: element.querySelector<HTMLMediaElement>('audio, video') }));
+  const address = (media: HTMLMediaElement | null) => media?.dataset.dmAudio ?? media?.getAttribute('src');
+  const used = players(from).filter(({ media }) => media && (!media.paused || media.currentTime > 0));
+  if (used.length === 0) return;
+  const next = players(to);
+  for (const { element, media } of used) {
+    next.find(candidate => address(candidate.media) === address(media))?.element.replaceWith(element);
+  }
+}
+
+/**
  * The scrolling list of a conversation, shared by server channels and direct
  * messages (R-CHAT-5). The view says which entries exist and what each one
  * looks like; the feed puts them on screen touching only what changed, so an
@@ -229,6 +245,7 @@ export class MessageFeed {
       }
       const element = this.create(entry);
       if (!element) continue;
+      if (current) keepPlayers(current, element);
       placed.set(entry.key, element);
       created.push(element);
     }
@@ -289,6 +306,7 @@ export class MessageFeed {
     const element = this.create({ key, html: markup });
     if (!element) return null;
     const focus = current.contains(document.activeElement) ? this.captureFocus() : null;
+    keepPlayers(current, element);
     current.replaceWith(element);
     this.nodes.set(key, element);
     this.bindCreated([element]);

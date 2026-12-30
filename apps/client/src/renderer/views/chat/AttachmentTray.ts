@@ -1,7 +1,7 @@
 import type { AttachmentMeta } from '@monky/shared';
 import type { UploadHandle } from '@monky/client-core';
 import { getLanguage, t } from '../../i18n';
-import { fileIconName, formatBytes } from '../../utils/attachment';
+import { fileIconName, formatBytes, isAudioFile } from '../../utils/attachment';
 import { errorMessage, reportError } from '../../utils/feedback';
 import { html, type SafeHtml } from '../../utils/html';
 import { preserveViewState } from '../../utils/preserveViewState';
@@ -311,7 +311,8 @@ export class AttachmentTray {
       limit: refusedOver,
     };
     // Decoding a file over the limit for a preview is not worth it.
-    const kind = /^(image|video|audio)\//.exec(file.type)?.[1] as TrayPreview | undefined;
+    const kind: TrayPreview | null = isAudioFile(file.type, file.name) ? 'audio'
+      : file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : null;
     if (!refused && kind) {
       item.preview = kind;
       item.previewUrl = URL.createObjectURL(file);
@@ -320,7 +321,7 @@ export class AttachmentTray {
     return item;
   }
 
-  /** The photo itself, or the chat's player holding the video or audio. */
+  /** The photo itself, or a small player holding the video or audio. */
   private createPreview(item: TrayFile): HTMLElement {
     const media = document.createElement(item.preview === 'image' ? 'img' : item.preview === 'video' ? 'video' : 'audio');
     // A format this device can't open (HEIC, some MKV) is still sent, as a plain card.
@@ -338,7 +339,7 @@ export class AttachmentTray {
     media.src = item.previewUrl ?? '';
     if (media instanceof HTMLImageElement) return media;
     const player = document.createElement('div');
-    player.className = `tray-player chat-${item.preview}-player`;
+    player.className = `tray-player chat-media-preview chat-${item.preview}-player`;
     player.append(media);
     return player;
   }
@@ -370,7 +371,7 @@ export class AttachmentTray {
     return this.items.filter((item) => item.preview === 'image' || item.preview === 'video');
   }
 
-  /** Opens a photo large, with the other photos and videos one step away. */
+  /** Opens a photo or video large, with the other photos and videos one step away. */
   private openMedia(id: string): void {
     const media = this.media();
     this.pausePlayback();
@@ -451,7 +452,10 @@ export class AttachmentTray {
     return html`<div class="tray-item tray-media tray-media--${item.preview}" data-tray-item="${item.id}" title="${item.file.name}">
       <span data-tray-preview></span>
       ${item.preview === 'image' ? html`<button type="button" class="tray-media-open" data-tray-open="${item.id}"
-        aria-label="${t('chat.viewAttachment', { name: item.file.name })}"></button>` : ''}
+        aria-label="${t('chat.viewAttachment', { name: item.file.name })}"></button>` : html`<button type="button" class="tray-media-expand"
+        data-tray-open="${item.id}" title="${t('chat.viewAttachment', { name: item.file.name })}" aria-label="${t('chat.viewAttachment', { name: item.file.name })}">
+        <span class="material-symbols-outlined md-16" aria-hidden="true">open_in_full</span>
+      </button>`}
       ${this.renderInfo(item)}
       ${this.renderRemove(item)}
     </div>`;
@@ -462,7 +466,7 @@ export class AttachmentTray {
     const kind = type.startsWith('image/') ? 'image' : type.startsWith('video/') ? 'video' : 'file';
     const audio = item.preview === 'audio';
     return html`<div class="tray-item tray-file${audio ? ' tray-file--audio' : ''}" data-tray-item="${item.id}" title="${name}">
-      <span class="material-symbols-outlined md-22 tray-thumb-icon" aria-hidden="true">${fileIconName(kind, type, name)}</span>
+      ${audio ? '' : html`<span class="material-symbols-outlined md-22 tray-thumb-icon" aria-hidden="true">${fileIconName(kind, type, name)}</span>`}
       ${this.renderInfo(item)}
       ${this.renderRemove(item)}
       ${audio ? html`<span data-tray-preview></span>` : ''}

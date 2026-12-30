@@ -14,6 +14,11 @@ export function formatMediaTime(totalSeconds: number): string {
   return `${minutes}`.padStart(2, '0') + `:${`${secs}`.padStart(2, '0')}`;
 }
 
+/**
+ * Gives every player in `root` the app's controls. A player marked
+ * `chat-media-preview` is a thumbnail: only play, progress and time fit there,
+ * and volume and fullscreen stay with the full-size player.
+ */
 export function initializeCustomMediaPlayers(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>('.chat-video-player, .chat-audio-player').forEach((player) => {
     if (player.dataset.enhanced === 'true') return;
@@ -24,6 +29,7 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
     const media = video ?? audio;
     if (!media) return;
     const isVideo = !!video;
+    const preview = player.classList.contains('chat-media-preview');
 
     media.controls = false;
     media.removeAttribute('controls');
@@ -63,7 +69,7 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
       <button type="button" class="chat-video-control-btn stage-volume-btn" data-action="mute" title="${t('common.mute')}">
         <span class="material-symbols-outlined md-20" aria-hidden="true">volume_up</span>
       </button>`;
-    controls.innerHTML = `
+    const progressShell = `
       <div class="chat-video-progress-shell">
         <span class="chat-media-track" aria-hidden="true"></span>
         <input
@@ -77,11 +83,19 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
           aria-label="${seekLabel}"
           title="${seekLabel}"
         >
-      </div>
-      <div class="chat-video-controls-row">
+      </div>`;
+    const playControl = `
         <button type="button" class="chat-video-control-btn" data-action="play" title="${t('common.play')}">
           <span class="material-symbols-outlined md-20" aria-hidden="true">play_arrow</span>
-        </button>
+        </button>`;
+    controls.innerHTML = preview ? `
+      ${isVideo ? '' : playControl}
+      ${progressShell}
+      <div class="chat-video-time">--:--</div>
+    ` : `
+      ${progressShell}
+      <div class="chat-video-controls-row">
+        ${playControl}
         <div class="stage-volume-wrapper chat-video-volume-wrapper">
           ${isVideo ? volumePopup + volumeButton : volumeButton + volumePopup}
         </div>
@@ -126,13 +140,19 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
       if (playIcon) playIcon.innerText = paused ? 'play_arrow' : 'pause';
       if (playButton) playButton.title = paused ? t('common.play') : t('common.pause');
       if (bigPlay) bigPlay.title = paused ? t('common.play') : t('common.pause');
+      // A thumbnail has no other play button, so this one also pauses.
+      const bigPlayIcon = preview ? bigPlay?.querySelector<HTMLElement>('.material-symbols-outlined') : null;
+      if (bigPlayIcon) bigPlayIcon.innerText = paused ? 'play_arrow' : 'pause';
     };
 
     const updateTimeline = () => {
       const duration = Number.isFinite(media.duration) ? media.duration : 0;
       const current = Number.isFinite(media.currentTime) ? media.currentTime : 0;
       if (timeDisplay) {
-        timeDisplay.innerText = `${formatMediaTime(current)} / ${duration > 0 ? formatMediaTime(duration) : '--:--'}`;
+        const total = duration > 0 ? formatMediaTime(duration) : '--:--';
+        // A thumbnail tells how long it is until it starts, then where it is.
+        if (preview) timeDisplay.innerText = current > 0 ? formatMediaTime(current) : total;
+        else timeDisplay.innerText = `${formatMediaTime(current)} / ${total}`;
       }
       if (progress) {
         const ratio = duration > 0 ? current / duration : 0;

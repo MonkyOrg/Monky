@@ -13,7 +13,7 @@ import { formatCalendarValue, todayCalendarValue } from '@monky/client-core';
 import { dateFieldValue, setDateFieldValue } from '../utils/calendarDate';
 import { concealedMessageText, renderMarkdown } from '@monky/client-core';
 import { serverDate } from '../utils/serverTime';
-import { fileIconName, formatBytes, getAttachmentUrl } from '../utils/attachment';
+import { fileIconName, formatBytes, getAttachmentUrl, isAudioFile } from '../utils/attachment';
 import { downloadLightboxFile, lightboxModal, type LightboxMedia } from './LightboxModal';
 import { bindMessageLinks } from './ServerInviteCard';
 import { initializeCustomMediaPlayers } from '../utils/videoPlayer';
@@ -1284,7 +1284,7 @@ export class MessageSearch {
         container.append(player);
         continue;
       }
-      if (attachment.mimeType.startsWith('audio/')) {
+      if (isAudioFile(attachment.mimeType, attachment.originalName)) {
         const player = document.createElement('div');
         player.className = 'chat-audio-player message-search-result-audio-player';
         const audio = document.createElement('audio');

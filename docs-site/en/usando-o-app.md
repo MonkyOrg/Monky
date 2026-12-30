@@ -348,8 +348,11 @@ A message you started but haven't sent stays with the channel you were typing in
 
 What you attach shows as thumbnails inside the text box itself, side by side; when
 they don't all fit, arrows slide the row. Click a photo to enlarge it, play a video
-or audio right there before sending, and use the `×` to remove a file. Other
-files, and formats the device can't open, appear as cards with their name and size. This works in channels, forums and direct messages.
+or audio right there before sending, and use the `×` to remove a file. The
+video's enlarge button opens the large version. Other files, and formats the device can't open, appear as cards with their name and size. This works in channels, forums and direct messages.
+
+Audio you send, such as MP3, OGG, FLAC, M4A, AAC and WAV, shows in the conversation
+with play, a time bar and volume, in channels and direct messages.
 
 The **+** button opens composer actions. **Attach file** keeps the existing upload
 flow; **Create poll** opens a three-step flow for the question, 2–10 answers with

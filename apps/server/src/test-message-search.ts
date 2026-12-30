@@ -219,6 +219,28 @@ test('attachment kind, audio MIME, links, multiple channels and exact UTC date b
   assert.match(JSON.stringify(plan), /VIRTUAL TABLE INDEX/i, 'Text search uses FTS, not a wildcard table scan');
 });
 
+test('audio sent before its format was recognized is found, and stops counting as video', async t => {
+  const f = await setup(t);
+  const db = f.database.getDb();
+  for (const [name, kind, mimeType] of [
+    ['song.MP3', 'file', 'application/octet-stream'], ['voice.opus', 'file', 'application/octet-stream'],
+    ['memo.m4a', 'video', 'video/mp4'], ['movie.mp4', 'video', 'video/mp4'], ['backup.zip', 'file', 'application/octet-stream'],
+  ] as const) {
+    await f.insert(name, 'attachment');
+    await f.attachmentRepo.create({
+      id: `attachment-${name}`, messageId: name, channelId: f.publicChannel, userId: f.owner.id, kind,
+      filename: name, originalName: name, mimeType, sizeBytes: 10, width: null, height: null,
+      durationMs: null, evicted: false, createdAt: 1000,
+    });
+  }
+  db.exec(fs.readFileSync(path.join(__dirname, 'infrastructure', 'database', 'migrations', '067_attachment_audio_type.sql'), 'utf8'));
+  const found = async (contains: string) => (await f.service.search(f.member.id, { contains: [contains] })).messages.map(message => message.id).sort();
+  assert.deepEqual(await found('audio'), ['memo.m4a', 'song.MP3', 'voice.opus']);
+  assert.deepEqual(await found('video'), ['movie.mp4']);
+  const types = db.prepare('SELECT mime_type FROM message_attachments WHERE original_name IN (?, ?, ?) ORDER BY original_name').all('backup.zip', 'song.MP3', 'voice.opus');
+  assert.deepEqual(types, [{ mime_type: 'application/octet-stream' }, { mime_type: 'audio/mpeg' }, { mime_type: 'audio/ogg' }]);
+});
+
 test('actual role revocation denies the next page even with a previously valid cursor', async t => {
   const f = await setup(t);
   for (let index = 0; index < 26; index++) await f.insert(`role-${index}`, 'role search');

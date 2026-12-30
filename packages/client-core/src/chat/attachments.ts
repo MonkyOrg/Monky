@@ -27,6 +27,15 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
+ * Whether a file plays as audio. Servers used to recognize only WAV and send every
+ * other format with the generic type, so then the name decides.
+ */
+export function isAudioFile(mimeType: string, name: string): boolean {
+  if (mimeType.startsWith('audio/')) return true;
+  return (!mimeType || mimeType === 'application/octet-stream') && /\.(mp3|wav|og[ga]|opus|flac|m4a|aac)$/i.test(name);
+}
+
+/**
  * Why a file whose message stays is gone, as the chat says it: a manager
  * removed it, or the cleanup of a full storage did. Servers before
  * `server-files` only had the cleanup.

@@ -2254,6 +2254,11 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     justify-content: center;
   }
 
+  :root .tray-media-expand {
+    width: 44px;
+    height: 44px;
+  }
+
   /* A tap leaves :hover behind; the accent border would read as a selected participant. */
   :root .stage-mini-card:hover:not(.speaking) {
     border-color: var(--border-color);

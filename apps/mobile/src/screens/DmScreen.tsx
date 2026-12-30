@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { concealRequestOf, concealedMessageText, formatBytes, replyPreviewText, resolveImageUrl, type ForwardItem } from '@monky/client-core';
+import { concealRequestOf, concealedMessageText, formatBytes, isAudioFile, replyPreviewText, resolveImageUrl, type ForwardItem } from '@monky/client-core';
 import type { DmAttachmentView, DmMessageView, MessageConcealRequest, MessageReply } from '@monky/shared';
 import { openDmFile, type MobileDmStore, type MobileDraftFile } from '../app/directMessages';
 import { monky } from '../app/monky';
@@ -50,7 +50,7 @@ function AttachmentChip({ attachment, onOpen }: { attachment: DmAttachmentView; 
       style={({ pressed }) => [styles.file, pressed && styles.pressed]}
     >
       <Icon name={!ready ? 'downloading' : attachment.mime.startsWith('image/') ? 'image' : attachment.mime.startsWith('video/') ? 'movie'
-        : attachment.mime.startsWith('audio/') ? 'audiotrack' : 'insert-drive-file'} size={20} color={colors.accentPrimary} />
+        : isAudioFile(attachment.mime, attachment.name) ? 'audiotrack' : 'insert-drive-file'} size={20} color={colors.accentPrimary} />
       <View style={styles.fileText}>
         <Text style={styles.fileName} numberOfLines={1}>{attachment.name}</Text>
         <Text style={styles.fileMeta}>{status}</Text>

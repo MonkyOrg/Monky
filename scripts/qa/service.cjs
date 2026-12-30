@@ -60,6 +60,28 @@ function qaPdf(text) {
   return Buffer.from(body, 'latin1');
 }
 
+/** A WAV of `bytes` with a soft note once a second, so the audio player has something to play. */
+function qaWav(bytes) {
+  const rate = 22_050;
+  const samples = bytes - 44;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'latin1');
+  header.writeUInt32LE(36 + samples, 4);
+  header.write('WAVEfmt ', 8, 'latin1');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate, 28);
+  header.writeUInt16LE(1, 32);
+  header.writeUInt16LE(8, 34);
+  header.write('data', 36, 'latin1');
+  header.writeUInt32LE(samples, 40);
+  const second = Buffer.alloc(rate);
+  for (let at = 0; at < rate; at++) second[at] = Math.round(128 + 40 * Math.exp((-6 * at) / rate) * Math.sin((2 * Math.PI * 440 * at) / rate));
+  return Buffer.concat([header, Buffer.alloc(samples, second)]);
+}
+
 async function freePort() {
   const probe = net.createServer();
   probe.listen(0, '127.0.0.1');
@@ -373,11 +395,12 @@ async function startServer() {
       const megabyte = 1024 * 1024;
       const scale = config.smoke ? 1 / 50 : 1;
       const sized = bytes => ({ bytes: Math.max(1024, Math.round(bytes * scale)) });
+      const recording = qaWav(sized(10 * megabyte).bytes);
       const messages = [
         { sender: ana, caption: 'Gravações da call de ontem (1/2)', files: [1, 2, 3, 4].map(number =>
-          ({ name: `gravacao-da-call-0${number}.mp3`, kind: 'file', ...sized(10 * megabyte) })) },
+          ({ name: `gravacao-da-call-0${number}.wav`, kind: 'file', data: recording })) },
         { sender: bruno, caption: 'Gravações da call de ontem (2/2)', files: [5, 6, 7, 8].map(number =>
-          ({ name: `gravacao-da-call-0${number}.mp3`, kind: 'file', ...sized(10 * megabyte) })) },
+          ({ name: `gravacao-da-call-0${number}.wav`, kind: 'file', data: recording })) },
         { sender: carla, caption: 'Prints do jogo', files: [[88, 101, 242], [35, 165, 90], [240, 178, 50], [242, 63, 67], [181, 93, 214]]
           .map((color, index) => ({ name: `print-0${index + 1}.png`, kind: 'image', data: qaPng(480, 270, color) })) },
         { sender: ana, caption: 'Relatório do mês e as fotos', files: [
@@ -410,7 +433,8 @@ async function startServer() {
           }
           await attachments.create({
             id, messageId: null, channelId: channel.id, userId: message.sender.id, kind: file.kind, filename,
-            originalName: file.name, mimeType: file.kind === 'image' ? 'image/png' : file.name.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream',
+            originalName: file.name, mimeType: file.kind === 'image' ? 'image/png' : file.name.endsWith('.pdf') ? 'application/pdf'
+              : file.name.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream',
             sizeBytes: file.data?.length ?? file.bytes, width: null, height: null, durationMs: null, evicted: false, createdAt,
           });
           createdAt += 60_000;

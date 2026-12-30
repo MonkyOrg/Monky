@@ -1923,6 +1923,7 @@
 .dm-attachments {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
   margin-top: 6px;
 }
@@ -7990,23 +7991,20 @@
   display: flex;
   justify-content: center;
   min-width: 64px;
+  max-width: min(260px, 100%);
 }
 
+/* Room for the time and the button that opens it large. */
 .tray-media--video {
-  width: 214px;
+  min-width: 112px;
 }
 
 .tray-media-preview {
   display: block;
   width: auto;
-  max-width: min(260px, 100%);
+  max-width: 260px;
   height: 100%;
   object-fit: cover;
-}
-
-.tray-media--video .tray-media-preview {
-  max-width: 100%;
-  object-fit: contain;
 }
 
 .tray-media-open {
@@ -8038,44 +8036,81 @@
   justify-content: center;
 }
 
-.tray-player .chat-video-big-play {
+/* While it plays, the button leaves the picture free until the pointer or the keyboard gets there. */
+.tray-media .tray-player.chat-video-player .chat-video-big-play {
   width: 40px;
   height: 40px;
+  pointer-events: auto;
 }
 
-/* One line of controls: there is no room for two. */
+.tray-player.chat-video-player:hover .chat-video-big-play,
+.tray-player.chat-video-player .chat-video-big-play:focus-visible {
+  opacity: 1;
+}
+
+/* Progress runs along the bottom edge, with the time above it. */
 .tray-player.chat-video-player .chat-video-controls {
-  left: 4px;
-  right: 4px;
-  bottom: 4px;
-  flex-direction: row;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px;
-}
-
-.tray-player.chat-video-player .chat-video-controls-row {
-  display: contents;
-}
-
-.tray-player.chat-video-player [data-action="play"] {
-  order: -1;
+  position: static;
+  padding: 0;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  opacity: 1;
+  transform: none;
 }
 
 .tray-player.chat-video-player .chat-video-progress-shell {
-  flex: 1;
-  width: auto;
-  min-width: 0;
+  position: absolute;
+  inset: auto 0 0;
 }
 
-.tray-player.chat-video-player .chat-video-control-btn {
-  width: 26px;
-  height: 26px;
-  background: transparent;
+.tray-player.chat-video-player .chat-media-track {
+  top: auto;
+  bottom: 0;
+  border-radius: 0;
+  transform: none;
+  transition: height 0.15s ease;
+}
+
+.tray-player.chat-video-player .chat-media-track::after {
+  content: none;
+}
+
+.tray-player.chat-video-player .chat-video-progress-shell:is(:hover, :focus-within) .chat-media-track {
+  height: 6px;
+}
+
+.tray-player.chat-video-player .chat-video-time,
+.tray-media-expand {
+  position: absolute;
+  bottom: 10px;
+  height: 22px;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-app) 72%, transparent);
+  color: var(--white);
 }
 
 .tray-player.chat-video-player .chat-video-time {
-  flex: 0 0 auto;
+  left: 6px;
+  padding: 0 6px;
+  line-height: 22px;
+  pointer-events: none;
+}
+
+.tray-media-expand {
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.tray-media-expand:hover {
+  background: var(--bg-app);
 }
 
 .tray-file {
@@ -8088,23 +8123,33 @@
 }
 
 .tray-file--audio {
-  flex-flow: row wrap;
-  align-content: space-between;
-  align-items: center;
-  width: 264px;
-  padding: 8px 6px 4px;
+  justify-content: space-between;
+  width: 220px;
 }
 
 .tray-file--audio .tray-info {
-  padding-right: 30px;
+  padding-right: 26px;
 }
 
 .tray-file--audio .chat-audio-controls {
-  padding: 0 4px;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
 }
 
-.tray-file--audio .chat-video-controls-row {
-  gap: 6px;
+.tray-file--audio .chat-video-control-btn {
+  border-radius: 50%;
+}
+
+.tray-file--audio .chat-video-progress-shell {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.tray-file--audio .chat-video-time {
+  flex: none;
 }
 
 .tray-thumb-icon {
@@ -8124,10 +8169,6 @@
   gap: 2px;
 }
 
-.tray-file--audio .tray-info {
-  flex: 1;
-}
-
 .tray-name {
   font-size: 12px;
   font-weight: 600;
@@ -8142,6 +8183,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0 8px;
+}
+
+/* Sent to the server is what is expected: only screen readers hear about it. */
+.tray-done {
+  position: absolute;
+  clip-path: inset(50%);
 }
 
 /* A photo or video speaks for itself: only its progress, or what went wrong, goes over it. */
@@ -8291,6 +8338,7 @@
 .chat-attachments {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
   margin-top: 6px;
 }
@@ -10295,8 +10343,9 @@
 }
 
 .chat-audio-player .chat-video-volume-popup > .chat-media-track {
-  left: 2px;
-  right: 2px;
+  /* Half of the round handle: at either end it stays whole. */
+  left: 4px;
+  right: 4px;
   top: 50%;
   bottom: auto;
   width: auto;

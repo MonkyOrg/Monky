@@ -2,7 +2,7 @@ import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AttachmentMeta } from '@monky/shared';
-import { attachmentRemovalKey, formatBytes, resolveAttachmentUrl } from '@monky/client-core';
+import { attachmentRemovalKey, formatBytes, isAudioFile, resolveAttachmentUrl } from '@monky/client-core';
 import { t } from '../../i18n';
 import { shareRemoteFile } from '../../platform/remoteFiles';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
@@ -123,7 +123,7 @@ export function Attachments({ attachments, baseUrl, caption, onOpenMedia }: {
             </Pressable>
           );
         }
-        if (attachment.mimeType.startsWith('audio/')) return <AudioAttachment key={attachment.id} url={url} name={attachment.originalName} />;
+        if (isAudioFile(attachment.mimeType, attachment.originalName)) return <AudioAttachment key={attachment.id} url={url} name={attachment.originalName} />;
         return <FileAttachment key={attachment.id} attachment={attachment} url={url} />;
       })}
     </View>

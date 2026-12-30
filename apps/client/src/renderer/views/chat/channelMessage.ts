@@ -3,7 +3,7 @@ import type { AttachmentMeta, ChatMessage, MentionMatcher } from '@monky/shared'
 import { getLanguage, t } from '../../i18n';
 import type { OutgoingMessage } from '../../stores/chatStore';
 import { serverStore } from '../../stores/serverStore';
-import { fileIconName, formatBytes, getAttachmentUrl } from '../../utils/attachment';
+import { fileIconName, formatBytes, getAttachmentUrl, isAudioFile } from '../../utils/attachment';
 import { getAvatarUrl } from '../../utils/avatar';
 import { escapeHtml, html, trustedHtml, type SafeHtml } from '../../utils/html';
 import { renderCodeBlock, renderMarkdown } from '@monky/client-core';
@@ -17,6 +17,7 @@ import { renderCarouselFrame, renderImageCarousel } from '../ImageCarousel';
 import { nativePollVoterProfile } from '@monky/client-core';
 import { renderConcealCollapse, renderConcealCover, type ConcealedContent } from '../MessageConceal';
 import { renderNativePoll } from '../nativePoll';
+import { renderAudioPlayer } from './audioPlayer';
 import type { ChatContext } from './chatContext';
 import { lockedAttributes } from '../../utils/desktopOnly';
 import {
@@ -340,29 +341,13 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
     `.toString();
   }
 
-  if (a.mimeType.startsWith('audio/')) {
-    return html`
-      <div class="chat-audio-player">
-        <audio class="chat-attachment-audio" preload="metadata" src="${src}"></audio>
-        <div class="chat-audio-meta">
-          <span class="material-symbols-outlined md-24 chat-audio-icon" aria-hidden="true">audio_file</span>
-          <span class="chat-audio-copy">
-            <strong title="${name}">${name}</strong>
-            <small>${formatBytes(a.sizeBytes)}</small>
-          </span>
-          <button
-            type="button"
-            class="chat-audio-download chat-attachment-download"
-            data-download-url="${src}"
-            data-file-name="${name}"
-            title="${t('common.download')}"
-            aria-label="${t('common.download')} ${name}"
-          >
-            <span class="material-symbols-outlined md-20" aria-hidden="true">download</span>
-          </button>
-        </div>
-      </div>
-    `.toString();
+  if (isAudioFile(a.mimeType, a.originalName)) {
+    return renderAudioPlayer({
+      name: a.originalName,
+      sizeBytes: a.sizeBytes,
+      source: html`src="${src}"`,
+      download: html`data-download-url="${src}" data-file-name="${name}"`,
+    });
   }
 
   return html`

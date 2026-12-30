@@ -14,7 +14,7 @@ import { getLanguage, t, tCount } from '../../i18n';
 import { dmStore, type DmComposerDraft, type DmConversationState } from '../../stores/dmStore';
 import { ownAvatarSource } from '../../core/profileSync';
 import { connectionStore } from '../../stores/connectionStore';
-import { formatBytes, fileIconName } from '../../utils/attachment';
+import { formatBytes, fileIconName, isAudioFile } from '../../utils/attachment';
 import { getAvatarUrl } from '../../utils/avatar';
 import { renderDropOverlay } from '../../utils/fileDrop';
 import { openFileInputPicker } from '../../utils/buttonLoading';
@@ -23,6 +23,7 @@ import { renderMarkdown } from '@monky/client-core';
 import type { MessageClipboardContent } from '../../utils/messageClipboard';
 import { formatMessageClock, formatMessageTime, renderReplyPreview } from '../../utils/messageReply';
 import { setSurfaceVisible } from '../../utils/surfaceVisibility';
+import { initializeCustomMediaPlayers } from '../../utils/videoPlayer';
 import { animateEnter } from '../../utils/surfaceMotion';
 import { renderLoadingSkeleton } from '../../utils/loadingSkeleton';
 import { bindChatComposer, renderChatComposer, renderChatEditComposer, setComposerCounter, setComposerEditMode } from '../ChatComposer';
@@ -42,6 +43,7 @@ import { forwardDestinations, openForwardModal } from '../ForwardMessagesModal';
 import { concealRequestOf, concealedMessageText, type ForwardItem } from '@monky/client-core';
 import { downloadFilesWithChoice, type DownloadableFile } from '../../utils/fileDownloads';
 import { archiveDate, renderForwardedBadge } from '../../utils/messageForward';
+import { renderAudioPlayer } from '../chat/audioPlayer';
 import { AttachmentTray, listFileNames } from '../chat/AttachmentTray';
 import { MessageFeed, type FeedEntry } from '../chat/MessageFeed';
 import { TypingIndicator } from '../chat/TypingIndicator';
@@ -446,7 +448,7 @@ export class DmConversationView {
     const followEnd = reveal || feed.followsEnd();
     const anchor = followEnd ? null : feed.captureAnchor(isMessageKey);
     if (feed.render(this.feedEntries(state))) {
-      this.loadImages();
+      this.loadMedia();
       this.selection.sync();
     }
     if (followEnd) feed.scrollToEnd({ reveal });
@@ -673,6 +675,16 @@ export class DmConversationView {
         </div>
       `;
     }
+    if (available && isAudioFile(attachment.mime, attachment.name)) {
+      // The address stays out of the markup: with it, the row would be swapped after loading, stopping the sound.
+      return renderAudioPlayer({
+        name: attachment.name,
+        sizeBytes: attachment.size,
+        attributes: trustedHtml(data),
+        source: html`data-dm-audio="${key}"`,
+        download: html`data-dm-save`,
+      });
+    }
     const kind = attachment.mime.startsWith('image/') ? 'image' : attachment.mime.startsWith('video/') ? 'video' : 'file';
     const percent = attachment.size > 0 ? Math.min(100, Math.round((attachment.receivedBytes / attachment.size) * 100)) : 0;
     const status = this.attachmentStatus(attachment, mine, percent);
@@ -710,12 +722,20 @@ export class DmConversationView {
     }
   }
 
-  private loadImages(): void {
+  /** Reads the pictures and audio of the rows on the page, and gives the audio its controls. */
+  private loadMedia(): void {
     const feed = this.feed;
-    feed?.element.querySelectorAll<HTMLImageElement>('img[data-dm-image]:not([src])').forEach((image) => {
-      const key = image.dataset.dmImage!;
+    if (!feed) return;
+    initializeCustomMediaPlayers(feed.element);
+    feed.element.querySelectorAll<HTMLImageElement | HTMLAudioElement>(':is(img[data-dm-image], audio[data-dm-audio]):not([src])').forEach((media) => {
+      const key = media.dataset.dmImage ?? media.dataset.dmAudio!;
+      const loaded = this.blobUrls.get(key);
+      if (loaded) {
+        media.src = loaded;
+        return;
+      }
       if (this.loadingBlobs.has(key)) return;
-      const holder = image.closest<HTMLElement>('[data-dm-file]');
+      const holder = media.closest<HTMLElement>('[data-dm-file]');
       const messageId = holder?.dataset.dmMessage;
       const fileId = holder?.dataset.dmFile;
       if (!messageId || !fileId) return;
@@ -725,9 +745,10 @@ export class DmConversationView {
         if (!blob || !this.container) return;
         const url = URL.createObjectURL(blob);
         this.blobUrls.set(key, url);
-        this.container.querySelectorAll<HTMLImageElement>(`img[data-dm-image="${CSS.escape(key)}"]`).forEach((target) => {
+        const name = CSS.escape(key);
+        this.container.querySelectorAll<HTMLImageElement | HTMLAudioElement>(`img[data-dm-image="${name}"], audio[data-dm-audio="${name}"]`).forEach((target) => {
           target.src = url;
-          this.feed?.repinWhileMediaLoads(target);
+          if (target instanceof HTMLImageElement) this.feed?.repinWhileMediaLoads(target);
         });
       });
     });

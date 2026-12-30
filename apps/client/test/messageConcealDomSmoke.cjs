@@ -47,6 +47,18 @@ if (!process.versions.electron) {
         name: 'message-conceal-fixture',
         configureServer(server) {
           server.middlewares.use((request, response, next) => {
+            if (request.url.includes('song.mp3')) {
+              const wav = Buffer.alloc(44 + 160_000, 128);
+              wav.write('RIFF', 0, 'latin1');
+              wav.writeUInt32LE(wav.length - 8, 4);
+              wav.write('WAVEfmt ', 8, 'latin1');
+              for (const [at, value] of [[16, 16], [24, 8000], [28, 8000], [40, 160_000]]) wav.writeUInt32LE(value, at);
+              for (const [at, value] of [[20, 1], [22, 1], [32, 1], [34, 8]]) wav.writeUInt16LE(value, at);
+              wav.write('data', 36, 'latin1');
+              response.setHeader('Content-Type', 'audio/wav');
+              response.end(wav);
+              return;
+            }
             const picture = /^\/attachments\/[\w-]*?(\d+)x(\d+)$/.exec(request.url);
             if (picture) {
               const [, width, height] = picture;
@@ -429,11 +441,23 @@ async function installFixture() {
     film.addEventListener('playing', () => { played++; });
     trayItem('trip.webm').querySelector('.chat-video-big-play').click();
     await until(() => played === 1, 'The video did not play in the tray');
-    check(!document.querySelector('.attachment-lightbox') && !trayItem('trip.webm').querySelector('.tray-media-open'),
-      'Play runs the video where it is, without opening it large');
+    check(!document.querySelector('.attachment-lightbox'), 'Play runs the video where it is, without opening it large');
+    check(!document.querySelector('.tray-item :is([data-action="mute"], [data-action="fullscreen"], .chat-video-volume)'),
+      'A thumbnail has no room for volume or fullscreen');
     film.loop = true;
     await film.play();
     yield 'tray-video';
+    const playToggle = trayItem('trip.webm').querySelector('.chat-video-big-play');
+    check(playToggle.textContent.trim() === 'pause' && getComputedStyle(playToggle).pointerEvents === 'auto', 'While it plays, the same button pauses');
+    playToggle.click();
+    await until(() => film.paused && playToggle.textContent.trim() === 'play_arrow', 'The button did not pause the video');
+    trayItem('trip.webm').querySelector('.tray-media-expand').click();
+    await settle();
+    check(document.querySelector('.attachment-lightbox video') && document.querySelector('.attachment-lightbox [data-action="mute"], .attachment-lightbox .chat-video-volume, .attachment-lightbox video[controls]'),
+      'Opened large, the video has its full controls');
+    find('.attachment-lightbox .lightbox-close').click();
+    await until(() => !document.querySelector('.attachment-lightbox'), 'The large video did not close');
+    await film.play();
     const open = trayItem('portrait.png').querySelector('.tray-media-open');
     check(getComputedStyle(open).cursor === 'pointer', `Over a photo the pointer is the usual hand: ${getComputedStyle(open).cursor}`);
     open.click();
@@ -455,6 +479,10 @@ async function installFixture() {
     card.querySelector('[data-action="play"]').click();
     await until(() => !audio.paused && audio.currentTime > 0, 'The audio did not play in the tray');
     check(film.paused, 'The audio takes over from the video');
+    const parts = [...card.querySelectorAll('.tray-name, [data-action="play"], .chat-video-progress-shell, .chat-video-time, .tray-remove')];
+    const frame = card.getBoundingClientRect();
+    check(parts.length === 5 && parts.every(part => { const box = part.getBoundingClientRect(); return box.left >= frame.left && box.right <= frame.right && box.bottom <= frame.bottom; }),
+      'Everything on the audio card fits in it');
     await until(() => inSight(card), 'What just arrived did not come into sight');
     yield 'tray-audio';
     drag('drop', find('.chat-messages-feed'), [new File(['more'], 'more.txt', { type: 'text/plain' })]);
@@ -501,6 +529,24 @@ async function installFixture() {
     find('#btn-send-message').click();
     await until(() => sent()?.attachmentIds?.length === 3 || sent()?.attachments?.length === 3, `What is on show is what goes: ${JSON.stringify(sent())}`);
     await until(() => trayMedia().length === 0, 'The tray must empty with the message');
+
+    // Sent audio plays in the conversation, also when an older server did not say it was audio.
+    const song = message('song', other, 20, '', { attachments: [file('song', 'image', 'ending.png', 'image/png', '300x700'),
+      { ...file('song', 'file', 'song.mp3', 'application/octet-stream'), url: '/attachments/song.mp3' }] });
+    session.chatStore.addMessage(song);
+    await until(() => document.querySelector('[data-message-id="song"] .chat-audio-player [data-action="play"]'), 'Sent audio has no player');
+    const player = row('song').querySelector('.chat-audio-player');
+    const sound = player.querySelector('audio');
+    await until(() => row('song').querySelector('.chat-attachment-image')?.naturalHeight > 0 && Number.isFinite(sound.duration), 'The audio did not load');
+    player.querySelector('[data-action="play"]').click();
+    await until(() => !sound.paused && sound.currentTime > 0, 'Sent audio did not play');
+    check(player.getBoundingClientRect().height < 160, `Beside a tall photo the player keeps its height: ${player.getBoundingClientRect().height}`);
+    yield 'channel-audio';
+    const before = row('song');
+    session.chatStore.updateMessage({ ...song, content: 'my new song', editedAt: Date.now() });
+    await until(() => row('song') !== before, 'The edit did not redraw the message');
+    await settle();
+    check(row('song').querySelector('audio') === sound && !sound.paused, 'An edited message leaves its audio playing');
     view.destroy();
 
     // A server from before this feature.
@@ -572,7 +618,10 @@ async function installFixture() {
       direct('dm-secret', peer, SECRET, { concealed: { reason: 'surprise' },
         attachments: [{ fileId: 'f1', name: 'ending.png', size: 10, mime: 'image/png', state: 'ready', receivedBytes: 10 }] }),
       direct('dm-mine', self, 'my direct words', { createdAt: now - 50_000 }),
+      direct('dm-song', peer, '', { createdAt: now - 40_000,
+        attachments: [{ fileId: 'f2', name: 'song.mp3', size: 160_044, mime: 'application/octet-stream', state: 'ready', receivedBytes: 160_044 }] }),
     ];
+    let emitDirect = () => {};
     const ok = value => Promise.resolve({ ok: true, value });
     const dmSent = [];
     const dmConcealed = [];
@@ -584,9 +633,9 @@ async function installFixture() {
       conversation: () => ok({ peer, messages: history, hasMore: false, peerReadAt: 0 }),
       sendMessage: input => { dmSent.push(structuredClone(input)); return ok({}); },
       concealMessage: (...input) => { dmConcealed.push(structuredClone(input)); return ok({}); },
-      readAttachment: async () => ok({ data: await (await fetch('/attachments/direct-640x420')).arrayBuffer(), mime: 'image/svg+xml' }),
+      readAttachment: async (...input) => JSON.stringify(input).includes('f2') ? ok({ data: await recording('song.wav').arrayBuffer(), mime: 'audio/wav' }) : ok({ data: await (await fetch('/attachments/direct-640x420')).arrayBuffer(), mime: 'image/svg+xml' }),
       pendingPeers: () => ok([]),
-      onEvent: () => () => {},
+      onEvent: listener => { emitDirect = listener; return () => {}; },
     };
     window.api = { ...window.api, dm: new Proxy({}, { get: (_target, name) => handlers[name] ?? (() => ok({})) }) };
     await dmStore.init();
@@ -629,6 +678,18 @@ async function installFixture() {
     await until(() => trayMedia()[0]?.querySelector('img')?.naturalWidth === 400, 'The photo dropped on a direct message did not show');
     check(!document.querySelector('#chat-attachment-tray .tray-status'), 'A direct message keeps the file until it is sent');
     yield 'dm-tray';
+
+    await until(() => row('dm-song').querySelector('.chat-audio-player audio')?.duration > 0, 'Audio in a direct message did not load');
+    const directSound = row('dm-song').querySelector('audio');
+    row('dm-song').querySelector('[data-action="play"]').click();
+    await until(() => !directSound.paused && directSound.currentTime > 0, 'Audio in a direct message did not play');
+    check(!!row('dm-song').querySelector('.chat-audio-download'), 'The audio can still be downloaded');
+    yield 'dm-audio';
+    const directRow = row('dm-song');
+    emitDirect({ type: 'messages', peer, peerReadAt: 0, messages: [{ ...history[2], reactions: [{ emoji: '👍', users: [peer] }] }] });
+    await until(() => row('dm-song') !== directRow, 'The reaction did not redraw the direct message');
+    await settle();
+    check(row('dm-song').querySelector('audio') === directSound && !directSound.paused, 'A reaction leaves the direct audio playing');
     conversation.destroy();
     return checks;
   }

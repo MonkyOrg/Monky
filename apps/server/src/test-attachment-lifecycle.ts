@@ -79,6 +79,34 @@ function firstTextChannel(auth: Received): string {
   return text(records(record(auth.payload.server).channels).find((channel) => channel.type === 'TEXT')?.id);
 }
 
+test('a sent file is stored and served as the kind it holds, audio included', async (t) => {
+  const f = await createApprovedBotFixture();
+  t.after(() => f.dispose());
+  const storage = new AttachmentStorageService(f.dataDir);
+  const mp4 = (brand: string) => `\0\0\0\x20ftyp${brand}\0\0\0\0`;
+  for (const [name, head, mimeType, extension] of [
+    ['song.mp3', 'ID3\x04\0\0\0\0\0\0', 'audio/mpeg', 'mp3'],
+    ['untagged.MP3', '\xff\xfb\x90\x64', 'audio/mpeg', 'mp3'],
+    ['voice.ogg', 'OggS\0\x02', 'audio/ogg', 'ogg'],
+    ['voice.opus', 'OggS\0\x02', 'audio/ogg', 'opus'],
+    ['album.flac', 'fLaC\0\0\0\x22', 'audio/flac', 'flac'],
+    ['memo.m4a', mp4('M4A '), 'audio/mp4', 'm4a'],
+    ['phone.m4a', mp4('isom'), 'audio/mp4', 'm4a'],
+    ['radio.aac', '\xff\xf1\x50\x80', 'audio/aac', 'aac'],
+    ['call.wav', 'RIFF\0\0\0\0WAVE', 'audio/wav', 'wav'],
+    // Two bytes are too little to call a file of another name audio, and a name alone proves nothing.
+    ['save.dat', '\xff\xfb\x90\x64', 'application/octet-stream', 'dat'],
+    ['fake.mp3', '<script>', 'application/octet-stream', 'mp3'],
+  ]) {
+    const { kind, ...stored } = storage.classifyHead(Buffer.from(head, 'latin1'), name);
+    assert.deepEqual([kind, stored.mimeType, stored.extension], ['file', mimeType, extension], name);
+  }
+  assert.equal(storage.classifyHead(Buffer.from(mp4('isom'), 'latin1'), 'movie.mp4').kind, 'video');
+  const filename = `${randomUUID()}.mp3`;
+  fs.writeFileSync(path.join(f.dataDir, 'attachments', filename), 'ID3');
+  assert.equal(storage.getFile(filename)?.mimeType, 'audio/mpeg');
+});
+
 test('a deleted message keeps its files through the undo window and loses them, and their URL, once it expires (S-APP-6)', async (t) => {
   const f = await createApprovedBotFixture();
   t.after(() => f.dispose());
