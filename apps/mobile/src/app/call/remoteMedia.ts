@@ -1,4 +1,5 @@
 import type { ParticipantManager, RemoteMediaKind, RemoteMediaTarget, RemoteTrack, RemoteVadMonitor } from '@monky/client-core';
+import { setTrackVolume } from './volumes';
 
 /**
  * Where the call's remote media goes on the phone. WebRTC plays every remote
@@ -15,6 +16,8 @@ export class MobileRemoteMedia implements RemoteMediaTarget {
     private readonly participants: () => ParticipantManager,
     private readonly vad: RemoteVadMonitor,
     private readonly isOwnOtherDevice: (peerSessionId: string) => boolean,
+    /** How loud a person plays, 1 as they came. */
+    private readonly gain: (peerSessionId: string) => number,
   ) {}
 
   public trackArrived({ peerSessionId, kind, track, receiver }: RemoteTrack): void {
@@ -22,6 +25,7 @@ export class MobileRemoteMedia implements RemoteMediaTarget {
       if (this.microphones.get(peerSessionId) === track) return;
       this.microphones.set(peerSessionId, track);
       track.enabled = this.audible(peerSessionId);
+      setTrackVolume(track, this.gain(peerSessionId));
       if (receiver) this.vad.setupRemoteReceiverVad(peerSessionId, receiver);
       return;
     }
@@ -61,6 +65,11 @@ export class MobileRemoteMedia implements RemoteMediaTarget {
   public setDeafened(deafened: boolean): void {
     this.deafened = deafened;
     for (const [peerSessionId, track] of this.microphones) track.enabled = this.audible(peerSessionId);
+  }
+
+  /** A volume changed: everyone plays at theirs. */
+  public applyVolumes(): void {
+    for (const [peerSessionId, track] of this.microphones) setTrackVolume(track, this.gain(peerSessionId));
   }
 
   public closeAll(): void {

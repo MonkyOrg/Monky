@@ -1,4 +1,5 @@
 import type { NoiseSuppressionMode } from '@monky/client-core';
+import { DEFAULT_PHONE_QUALITY, restorePhoneQuality, type NamedQuality } from './call/phoneQuality';
 import { restoreSavedCallDevice, type SavedCallDevice } from './call/callAudio';
 
 /** Open microphone, or held while a button is pressed (push to talk), as the desktop names them. */
@@ -24,6 +25,8 @@ export interface VoicePreferences {
   audioDevice: SavedCallDevice | null;
   /** The camera keeps filming with the phone locked or another app open; off, only with Monky on screen. */
   cameraInBackground: boolean;
+  /** What this phone sends in calls: camera, screen and voice (the desktop's quality profiles). */
+  quality: NamedQuality;
 }
 
 export const DEFAULT_VOICE: Readonly<VoicePreferences> = {
@@ -33,6 +36,7 @@ export const DEFAULT_VOICE: Readonly<VoicePreferences> = {
   noiseSuppression: 'browser',
   audioDevice: null,
   cameraInBackground: true,
+  quality: DEFAULT_PHONE_QUALITY,
 };
 
 /** A saved choice, value by value: anything damaged or unknown falls back to the default. */
@@ -51,5 +55,6 @@ export function restoreVoice(value: unknown): VoicePreferences {
     noiseSuppression: noise ?? DEFAULT_VOICE.noiseSuppression,
     audioDevice: restoreSavedCallDevice(read('audioDevice')),
     cameraInBackground: typeof background === 'boolean' ? background : DEFAULT_VOICE.cameraInBackground,
+    quality: restorePhoneQuality(read('quality')),
   };
 }

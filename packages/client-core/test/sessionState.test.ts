@@ -5,7 +5,7 @@ import {
   type AuthSuccessPayload, type ChannelSummary, type ChatMessage, type UserSummary, type VoiceParticipantState,
 } from '@monky/shared';
 import {
-  ChatStore, ChannelTypingSender, ChannelTypingStore, channelTypingText, EventBus, ParticipantManager, ServerStore, bindServerSessionState,
+  ChatStore, ChannelTypingSender, ChannelTypingStore, channelTypingText, EventBus, ParticipantManager, ServerStore, bindServerSessionState, listScreenViewers,
   type ParticipantEvents, type ProtocolClientEvents, type ServerStoreEvents, type ChatEvents,
 } from '../src';
 
@@ -181,4 +181,9 @@ test('who is in each voice room follows the server', () => {
   assert.equal(s.stores.participants.getInVoiceChannel('room').length, 1);
   s.events.emit(`message.${MessageType.VOICE_USER_LEFT}`, { sessionId: 'desk', userId: 'friend', channelId: 'room' });
   assert.equal(s.stores.participants.getInVoiceChannel('room').length, 0);
+});
+
+test('who watches a screen: this person first, the others by name, nobody twice', () => {
+  const names: Record<string, string> = { me: 'Zeca', a: 'Bruno', b: 'Ana' };
+  assert.deepEqual(listScreenViewers(['a', 'me', 'b', 'a'], 'me', id => names[id]).map(viewer => viewer.name), ['Zeca', 'Ana', 'Bruno']);
 });

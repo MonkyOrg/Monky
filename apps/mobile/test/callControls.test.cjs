@@ -18,14 +18,19 @@ test('no call control ignores a touch: a locked one explains why instead of bein
 });
 
 function renderScreen(file, name, props) {
+  const person = { user: { id: 'peer' }, voiceState: { nativeScreenShares: [{ shareId: 'screen', video: { width: 1280, height: 720, fps: 30, maxBitrateKbps: 2500 } }] } };
   const call = {
     channelId: 'voice',
     switches: { isMuted: false, isDeafened: false },
     share: { availability: () => 'available' },
-    screens: { status: () => ({ state: 'playing', stream: { toURL: () => 'screen-stream' } }) },
+    screens: {
+      status: () => ({ state: 'playing', stream: { toURL: () => 'screen-stream' } }),
+      isWatching: () => true,
+      quality: () => 'source',
+    },
     session: { stores: {
       server: { getChannel: () => ({ name: 'Voice' }) },
-      participants: { getInVoiceChannel: () => [], get: () => null },
+      participants: { getInVoiceChannel: () => [], get: () => person, displayName: () => 'Peer' },
     } },
   };
   const jsx = (type, props) => ({ type, props });
@@ -35,9 +40,11 @@ function renderScreen(file, name, props) {
     'react-native': { View: 'View', FlatList: 'FlatList', StyleSheet: { create: styles => styles } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'react-native-webrtc': { RTCView: 'RTCView' },
+    '@monky/shared': require('@monky/shared'),
+    '../app/call/volumes': require('../src/app/call/volumes.ts'),
     '../app/monky': { monky: { call } },
     '../app/useBus': { useBus() {} },
-    '../app/preferences': { preferences: () => ({ voice: { inputMode: 'voice_activity' } }) },
+    '../app/preferences': { preferences: () => ({ voice: { inputMode: 'voice_activity' }, screenVolumes: {} }) },
     '../app/call/voiceLocks': { microphoneLock() {}, headphonesLock() {}, flipCameraLock() {}, audioDeviceLock() {} },
     '../app/call/callAudio': { currentCallDevice() {} },
     '../components/CallDevicePicker': { callDeviceIcon: () => 'headset' },

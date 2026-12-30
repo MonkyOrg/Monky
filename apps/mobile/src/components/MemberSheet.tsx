@@ -5,6 +5,9 @@ import { activityIconSrc, canAskToWatchGame, canCallAttention, formatElapsed, is
 import { monky, type MobileSession } from '../app/monky';
 import { askToWatchGame, callAttention } from '../app/voiceActions';
 import { useDirectMessages } from '../app/useDirectMessages';
+import { preferenceEvents, preferences, setPersonVolume } from '../app/preferences';
+import { useBus } from '../app/useBus';
+import { volumeOf } from '../app/call/volumes';
 import { t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
 import { personActions } from './friendActions';
@@ -13,6 +16,7 @@ import { memberPresence, PresenceDot, PresenceTag } from './MemberPresence';
 import { ModerationActions, ModerationPageView, moderationPageTitle, type ModerationPage } from './MemberModeration';
 import { Sheet, SheetAction } from './Sheet';
 import { Avatar, Badge, Button, Icon } from './ui';
+import { VolumeControl } from './VolumeControl';
 
 /** The identity a member signs in with, for friends and DMs; bots and members without one have none. */
 export function identityOf(member: UserSummary): string | null {
@@ -69,6 +73,7 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
   onBotSettings?: (botId: string) => void;
 }) {
   const dms = useDirectMessages(['changed']);
+  useBus(preferenceEvents, ['changed']);
   const [viewing, setViewing] = useState(false);
   const [page, setPage] = useState<ModerationPage | null>(null);
   // Another member, or the card closing, starts again from the card itself.
@@ -96,6 +101,7 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
   const features = server.serverDetails?.protocol?.features;
   const targetStates = session.stores.participants.getSessionsOfUser(shown.id)
     .flatMap(participant => participant.voiceState ? [participant.voiceState] : []);
+  const inMyCall = !!call && targetStates.some(state => state.channelId === call.channelId);
   const canAskToWatch = canAskToWatchGame({
     isSelf: me, activity, features, myVoiceChannelId: call?.channelId ?? null, targetVoiceStates: targetStates,
   });
@@ -158,6 +164,17 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
         </View>
       ) : null}
 
+      {me ? null : (
+        <View style={styles.volumes}>
+          <VolumeControl label={t('userMenu.voiceVolume')} value={volumeOf(preferences().userVolumes, shown.id)}
+            hint={inMyCall ? undefined : t('volume.nextCall')} onChange={volume => setPersonVolume('userVolumes', shown.id, volume)} />
+          {inMyCall && targetStates.some(state => state.nativeScreenShares?.some(source => source.audio)) ? (
+            <VolumeControl label={t('stage.screenAudioVolume')} value={volumeOf(preferences().screenVolumes, shown.id)}
+              onChange={volume => setPersonVolume('screenVolumes', shown.id, volume)} />
+          ) : null}
+        </View>
+      )}
+
       <View style={styles.actions}>
         {me ? <SheetAction icon="edit" label={t('profile.edit')} onPress={() => { onClose(); onEditProfile(); }} /> : null}
         {canCall ? (
@@ -215,6 +232,7 @@ const styles = StyleSheet.create({
   activityText: { flex: 1, gap: 2 },
   activityName: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
   activityElapsed: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
+  volumes: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
   actions: { borderTopWidth: 1, borderTopColor: colors.borderColor, paddingTop: spacing.xs },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
 });

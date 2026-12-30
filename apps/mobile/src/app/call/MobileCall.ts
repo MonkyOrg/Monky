@@ -1,7 +1,6 @@
 import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import {
-  DEFAULT_QUALITY_PRESET, MessageType, ProtocolErrorCode, QUALITY_PRESETS, voiceModeTransitionSchema,
-  type QualityPresetType, type QualityProfile, type VoiceConnectionHealth, type VoiceRestrictions, type VoiceUserJoinedPayload,
+  MessageType, ProtocolErrorCode, voiceModeTransitionSchema, type VoiceConnectionHealth, type VoiceRestrictions, type VoiceUserJoinedPayload,
 } from '@monky/shared';
 import {
   EventBus, P2pMeshTransport, ProtocolRequestError, RemoteVadMonitor, SfuCallSession, isMicrophoneSilenced,
@@ -19,6 +18,8 @@ import { soundboardPlayer } from '../soundboard/playback';
 import { NO_CALL_AUDIO, findSavedDevice, readCallAudio, savedCallDevice } from './callAudio';
 import { CameraPause } from './cameraPause';
 import { isCameraSeen, leavesCamera } from './cameraVisibility';
+import { phoneQualityProfile, type NamedQuality } from './phoneQuality';
+import { trackGain, volumeOf } from './volumes';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
 import { MobileScreenWatches } from './screenWatches';
@@ -104,6 +105,8 @@ export class MobileCall {
   /** This phone's own screen, while it shares it. */
   public readonly share: MobileScreenShare;
 
+  /** What this phone sends: the camera is opened again, and the encoders are told, when it changes. */
+  private quality: NamedQuality = preferences().voice.quality;
   private microphone: MediaStreamTrack | null = null;
   /** The transport the admitted call runs on; the server's setting may already say otherwise. */
   private transport: 'p2p' | 'sfu' | null = null;
@@ -122,10 +125,7 @@ export class MobileCall {
     const participants = () => session.stores.participants;
     const env: VoiceEnv = { log, events: session.events, fromClient: () => true };
     this.vad = new RemoteVadMonitor(participants);
-    this.media = new MobileRemoteMedia(participants, this.vad, peer => this.isOwnOtherDevice(peer));
-    const quality: { preset: QualityPresetType; profile: QualityProfile } = {
-      preset: DEFAULT_QUALITY_PRESET, profile: QUALITY_PRESETS[DEFAULT_QUALITY_PRESET],
-    };
+    this.media = new MobileRemoteMedia(participants, this.vad, peer => this.isOwnOtherDevice(peer), peer => this.gain('userVolumes', peer));
     this.p2p = new P2pMeshTransport({
       client: () => session.client,
       participants,
@@ -135,7 +135,7 @@ export class MobileCall {
       microphone: () => this.microphone,
       camera: () => this.camera,
       media: this.media,
-      applyQuality: () => { void this.p2p.applyQuality(quality.preset, quality.profile, () => !this.ended); },
+      applyQuality: () => { void this.p2p.applyQuality(this.quality, phoneQualityProfile(this.quality), () => !this.ended); },
       linkConnected: () => {},
       reconnect: (peer, initiator) => this.suspended ? Promise.resolve() : this.p2p.addParticipant(peer, initiator),
       removePeer: peer => this.removePeer(peer),
@@ -153,7 +153,7 @@ export class MobileCall {
       rosterChanged: () => {},
       microphoneEnded: track => this.microphoneEnded(track),
       cameraFailed: track => { if (this.camera === track) void this.setCamera(false); },
-      applyQuality: () => this.sfu.applyQuality(quality.preset, quality.profile, () => !this.ended),
+      applyQuality: () => this.sfu.applyQuality(this.quality, phoneQualityProfile(this.quality), () => !this.ended),
       mediaFlowing: () => {},
       voice: {
         channelId: () => this.ended ? null : this.channelId,
@@ -164,7 +164,7 @@ export class MobileCall {
       },
       env,
     });
-    this.screens = new MobileScreenWatches(session, () => this.channelId, () => this.update(() => {}), log);
+    this.screens = new MobileScreenWatches(session, () => this.channelId, () => this.update(() => {}), log, peer => this.gain('screenVolumes', peer));
     this.share = new MobileScreenShare(session, () => this.channelId, () => this.update(() => {}), log);
     this.unbind = this.bindEvents();
   }
@@ -181,6 +181,12 @@ export class MobileCall {
   private isOwnOtherDevice(peerSessionId: string): boolean {
     const me = this.me();
     return !!me && isOwnOtherDevice(this.session.stores.participants, me, peerSessionId);
+  }
+
+  /** The volume chosen for the person of that session, under the call's general one. */
+  private gain(kind: 'userVolumes' | 'screenVolumes', peerSessionId: string): number {
+    const userId = this.session.stores.participants.get(peerSessionId)?.user.id ?? peerSessionId;
+    return trackGain(volumeOf(preferences()[kind], userId), preferences().outputVolume);
   }
 
   public get isDeafened(): boolean {
@@ -392,7 +398,9 @@ export class MobileCall {
   private applyLocalAudio(): void {
     if (this.microphone) this.microphone.enabled = this.transmitting;
     this.media.setDeafened(this.isDeafened);
+    this.media.applyVolumes();
     this.screens.setMuted(this.isDeafened);
+    this.screens.applyVolumes();
     soundboardPlayer.setDeafened(this.isDeafened);
     this.showSpeaking();
   }
@@ -525,8 +533,10 @@ export class MobileCall {
       return;
     }
     if (previous) return;
+    const { cameraWidth, cameraHeight, cameraFps } = phoneQualityProfile(this.quality);
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: false, video: { facingMode: this.facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } },
+      audio: false,
+      video: { facingMode: this.facing, width: { ideal: cameraWidth }, height: { ideal: cameraHeight }, frameRate: { ideal: cameraFps } },
     });
     const track = stream.getVideoTracks()[0];
     if (!track) throw new Error(t('call.cameraUnavailable'));
@@ -552,6 +562,20 @@ export class MobileCall {
       }
       throw error;
     }
+  }
+
+  /** The profile picked in Settings applies to the call going on; a shared screen takes it the next time it is shared. */
+  private async followQuality(): Promise<void> {
+    const { quality } = preferences().voice;
+    if (quality === this.quality) return;
+    this.quality = quality;
+    if (this.suspended) return;
+    const profile = phoneQualityProfile(quality);
+    if (this.transport === 'sfu') await this.sfu.applyQuality(quality, profile, () => !this.ended && this.quality === quality);
+    else await this.p2p.applyQuality(quality, profile, () => !this.ended && this.quality === quality);
+    if (!this.camera || this.ended || this.quality !== quality) return;
+    await this.switchCamera(false);
+    await this.switchCamera(true);
   }
 
   /** Films with the other side of the phone; the published track keeps going. */
@@ -805,6 +829,7 @@ export class MobileCall {
       preferenceEvents.on('changed', () => {
         this.holdCamera();
         this.update(() => this.applyLocalAudio());
+        this.followQuality().catch(() => { if (!this.ended && !this.camera) this.bus.emit('call.camera_failed'); });
       }),
       appStateChanges(() => { void this.cameraPause.sync(); }),
       cameraPauses(() => { if (this.camera) this.tellRoomCamera(); }),

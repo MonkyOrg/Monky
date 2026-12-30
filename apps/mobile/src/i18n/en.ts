@@ -309,4 +309,11 @@ export const en: TranslationMap = {
   'call.botScreens': 'Bot screens in this room',
   'call.botScreenBy': 'by {bot}',
   'call.botScreenDesktopOnly': 'Bot screens and miniapps open only in the Monky desktop app.',
+  'volume.silence': 'Silence for me only',
+  'volume.nextCall': 'Applies in the calls you are in together. Only you hear the difference.',
+  'call.personOpen': 'Opens their profile and volume',
+  'screen.adjust': 'Volume and quality',
+  'screen.noAudio': 'This screen has no sound.',
+  'quality.phoneDescription': 'What this phone sends in calls: voice, camera and screen. The higher, the more data, battery and heat. The screen changes the next time you share it.',
+  'quality.desktopOnly': 'Computer only: a phone captures its screen at 30 FPS.',
 };

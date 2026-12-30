@@ -5,6 +5,7 @@ import {
   type AccessibilityPreferences, type ChatSoundMode, type PinnedSoundPack, type ResolvedChatSoundMode, type ServerSoundPackMode,
 } from '@monky/client-core';
 import { DEFAULT_VOICE, restoreVoice, type VoicePreferences } from './voicePreferences';
+import { NORMAL_VOLUME, readVolume, readVolumes, withVolume } from './call/volumes';
 import { readJson, writeJson } from '../platform/storage';
 
 const PREFERENCES_KEY = 'monky_preferences';
@@ -39,6 +40,12 @@ export interface AppPreferences {
   soundboardLoudnessLimit: number;
   /** Sounds of this phone's soundboard marked as favorites, by file name. */
   soundboardFavorites: string[];
+  /** How loud calls play here (0 to 200): everything heard in them, then each person and each person's screens, by member id. */
+  outputVolume: number;
+  userVolumes: Record<string, number>;
+  screenVolumes: Record<string, number>;
+  /** How loud the audio files of a conversation play here, 0 to 100. */
+  audioVolume: number;
 }
 
 /** The name the app gives a file it keeps: letters, digits, dashes and one extension. */
@@ -75,6 +82,10 @@ const DEFAULTS: AppPreferences = {
   soundboardLimiterEnabled: false,
   soundboardLoudnessLimit: SOUNDBOARD_DEFAULT_LIMIT,
   soundboardFavorites: [],
+  outputVolume: NORMAL_VOLUME,
+  userVolumes: {},
+  screenVolumes: {},
+  audioVolume: 100,
 };
 
 export const preferenceEvents = new EventBus<{ changed: void }>();
@@ -91,7 +102,10 @@ function read(): AppPreferences {
   const field = (key: string): unknown => key in stored ? Reflect.get(stored, key) : undefined;
   const pinned = readPinnedSoundPack(field('serverSoundPackPinned'));
   const mode = SERVER_SOUND_PACK_MODES.find(own => own === field('serverSoundPackMode'));
-  const volume = field('soundboardVolume');
+  const percent = (key: 'soundboardVolume' | 'audioVolume'): number => {
+    const value = field(key);
+    return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : DEFAULTS[key];
+  };
   const limit = field('soundboardLoudnessLimit');
   return {
     chatSound: flag('chatSound'),
@@ -107,11 +121,15 @@ function read(): AppPreferences {
     serverSoundPackPinned: pinned,
     serverSoundPackOfferMuted: readMutedSoundPackOffers(field('serverSoundPackOfferMuted')),
     customSounds: readCustomSounds(field('customSounds')),
-    soundboardVolume: typeof volume === 'number' && Number.isFinite(volume) ? Math.max(0, Math.min(100, Math.round(volume))) : DEFAULTS.soundboardVolume,
+    soundboardVolume: percent('soundboardVolume'),
     soundboardMuted: flag('soundboardMuted'),
     soundboardLimiterEnabled: flag('soundboardLimiterEnabled'),
     soundboardLoudnessLimit: isSoundboardLimitLevel(limit) ? limit : SOUNDBOARD_DEFAULT_LIMIT,
     soundboardFavorites: readNames(field('soundboardFavorites')),
+    outputVolume: readVolume(field('outputVolume')),
+    userVolumes: readVolumes(field('userVolumes')),
+    screenVolumes: readVolumes(field('screenVolumes')),
+    audioVolume: percent('audioVolume'),
   };
 }
 
@@ -126,6 +144,11 @@ export function updateAccessibility(change: Partial<AccessibilityPreferences>): 
 
 export function updateVoice(change: Partial<VoicePreferences>): void {
   updatePreferences({ voice: { ...preferences().voice, ...change } });
+}
+
+/** How loud a person, or the screens they share, sound in this phone's calls. */
+export function setPersonVolume(kind: 'userVolumes' | 'screenVolumes', userId: string, volume: number): void {
+  updatePreferences({ [kind]: withVolume(preferences()[kind], userId, volume) });
 }
 
 export function updatePreferences(change: Partial<AppPreferences>): void {

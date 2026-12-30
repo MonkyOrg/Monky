@@ -3,12 +3,14 @@ import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { NOISE_SUPPRESSION_MODES, type NoiseSuppressionMode } from '@monky/client-core';
 import { callDeviceState } from '../app/call/callDeviceState';
 import { monky } from '../app/monky';
-import { preferenceEvents, preferences, updateVoice } from '../app/preferences';
+import { preferenceEvents, preferences, updatePreferences, updateVoice } from '../app/preferences';
 import { useBus } from '../app/useBus';
 import { PHONE_NOISE_MODES, PTT_RELEASE_DELAYS, type PhoneNoiseMode, type VoiceInputMode } from '../app/voicePreferences';
+import { QUALITY_NAMES, isPhoneQuality, type NamedQuality } from '../app/call/phoneQuality';
 import { CallDeviceSheet } from '../components/CallDeviceSheet';
 import { choiceSummary } from '../components/CallDevicePicker';
 import { Card, ChoiceCards, Icon, PillChoices, Section, Toggle, type IconName } from '../components/ui';
+import { VolumeControl } from '../components/VolumeControl';
 import { i18nEvents, t, type TranslationKey } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, spacing } from '../theme';
@@ -19,6 +21,11 @@ const NOISE_TEXT: Record<NoiseSuppressionMode, { label: TranslationKey; descript
   gtcrn: { label: 'audioNoise.gtcrn', description: 'audioNoise.gtcrnDescription' },
   browser: { label: 'audioNoise.browser', description: 'audioNoise.browserDescription' },
   off: { label: 'audioNoise.off', description: 'audioNoise.offDescription' },
+};
+
+const QUALITY_TEXT: Record<NamedQuality, TranslationKey> = {
+  ECONOMIC: 'settings.presetEconomic', NORMAL: 'settings.presetNormal', HIGH: 'settings.presetHigh', GAMING: 'settings.presetGaming',
+  QHD: 'settings.presetQhd', UHD: 'settings.presetUhd', UHD120: 'settings.presetUhd120',
 };
 
 const isPhoneNoiseMode = (mode: NoiseSuppressionMode): mode is PhoneNoiseMode => PHONE_NOISE_MODES.some(own => own === mode);
@@ -54,6 +61,8 @@ export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
           <Icon name="chevron-right" />
         </Card>
         <Text style={styles.hint}>{t('callAudio.coupled')}</Text>
+        <VolumeControl label={t('settings.outputVolume')} hint={t('settings.outputVolumeHint')} value={preferences().outputVolume}
+          onChange={outputVolume => updatePreferences({ outputVolume })} />
       </Section>
 
       <Section icon="record-voice-over" title={t('settings.inputMode')}>
@@ -85,6 +94,14 @@ export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
 
       <Section icon="hearing" title={t('settings.speechDetectionSection')}>
         {desktopOnly('settings.speechDetection', 'hearing')}
+      </Section>
+
+      <Section icon="high-quality" title={t('settings.qualitySection')} description={t('quality.phoneDescription')}>
+        <ChoiceCards<NamedQuality> value={voice.quality} onChange={quality => updateVoice({ quality })}
+          options={QUALITY_NAMES.map(name => ({
+            value: name, label: t(QUALITY_TEXT[name]), disabled: !isPhoneQuality(name),
+            description: isPhoneQuality(name) ? undefined : t('quality.desktopOnly'),
+          }))} />
       </Section>
 
       <Section icon="videocam" title={t('settings.camera')}>

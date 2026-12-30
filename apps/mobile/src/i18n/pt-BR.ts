@@ -312,4 +312,11 @@ export const ptBR = {
   'call.botScreens': 'Telas de bots nesta sala',
   'call.botScreenBy': 'de {bot}',
   'call.botScreenDesktopOnly': 'Telas e miniapps de bots abrem só no app do Monky para computador.',
+  'volume.silence': 'Silenciar só para mim',
+  'volume.nextCall': 'Vale nas chamadas em que vocês estiverem juntos. Só você ouve a diferença.',
+  'call.personOpen': 'Abre o perfil e o volume',
+  'screen.adjust': 'Volume e qualidade',
+  'screen.noAudio': 'Esta tela está sem som.',
+  'quality.phoneDescription': 'O que este telefone envia nas chamadas: voz, câmera e tela. Quanto maior, mais internet, bateria e calor. A tela muda no próximo compartilhamento.',
+  'quality.desktopOnly': 'Só no computador: o telefone captura a tela a 30 FPS.',
 } as const;

@@ -2,13 +2,15 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RTCView } from 'react-native-webrtc';
-import { browserScreenRefusal, type ParticipantViewModel } from '@monky/client-core';
+import { browserScreenRefusal, resolveImageUrl, type ParticipantViewModel } from '@monky/client-core';
 import type { NativeScreenFailure, NativeScreenSource } from '@monky/shared';
 import type { MobileCall } from '../app/call/MobileCall';
 import { MAIN_UNDER_BASELINE } from '../app/call/screenWatches';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { reportError } from '../components/feedback';
+import { MemberSheet } from '../components/MemberSheet';
+import { ScreenViewers } from '../components/ScreenViewers';
 import { Avatar, Button, Icon, type IconName } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
@@ -33,17 +35,19 @@ function liveVideo(stream: MediaStream | null | undefined): boolean {
   return !!stream?.getVideoTracks().some(track => track.readyState === 'live');
 }
 
-function Tile({ name, speaking, muted, url, mirror }: {
-  name: string; speaking: boolean; muted: boolean; url: string | null; mirror?: boolean;
+/** Someone in the call: their camera or picture. Pressed, it opens their card, with their volume and what can be done. */
+function Tile({ name, avatar, speaking, muted, url, mirror, onPress }: {
+  name: string; avatar: string | null; speaking: boolean; muted: boolean; url: string | null; mirror?: boolean; onPress: () => void;
 }) {
   return (
-    <View style={[styles.tile, speaking && styles.tileSpeaking]} accessible accessibilityLabel={name}>
-      {url ? <RTCView streamURL={url} style={styles.video} objectFit="cover" mirror={mirror} /> : <Avatar name={name} size={64} />}
+    <Pressable style={[styles.tile, speaking && styles.tileSpeaking]} accessibilityRole="button" accessibilityLabel={name}
+      accessibilityHint={t('call.personOpen')} onPress={onPress}>
+      {url ? <RTCView streamURL={url} style={styles.video} objectFit="cover" mirror={mirror} /> : <Avatar name={name} uri={avatar} size={64} />}
       <View style={styles.nameTag}>
         <Text style={styles.name} numberOfLines={1}>{name}</Text>
         {muted ? <Icon name="mic-off" size={14} color={colors.dangerText} /> : null}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -92,6 +96,7 @@ function ScreenTile({ call, publisher, name, source, onOpen }: {
       <View style={styles.screenBar}>
         <Text style={styles.name} numberOfLines={1}>{title}</Text>
         {source.audio ? <Icon name="volume-up" size={16} color={colors.textPrimary} /> : null}
+        <View style={styles.screenEnd}><ScreenViewers call={call} publisher={publisher} shareId={source.shareId} /></View>
         {watching ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('call.screenStop')} hitSlop={8}
             onPress={() => screens.stop(publisher, source.shareId)} style={styles.screenStop}>
@@ -128,6 +133,8 @@ function Control({ icon, label, onPress, active = false, danger = false, unavail
 
 /** This phone's own screen while it shares it: what the room sees is the phone itself, so the tile only offers to stop. */
 function OwnScreenTile({ call }: { call: MobileCall }) {
+  const { shareId } = call.share;
+  const me = call.session.stores.server.currentUser?.sessionId;
   return (
     <View style={styles.screenTile}>
       <View style={styles.screenIdle}>
@@ -135,6 +142,11 @@ function OwnScreenTile({ call }: { call: MobileCall }) {
         <Text style={styles.screenNote}>{t('call.screenSharing')}</Text>
         <Button label={t('call.screenShareStop')} icon="stop-screen-share" variant="secondary" onPress={() => call.share.stop()} />
       </View>
+      {shareId && me ? (
+        <View style={styles.screenBar}>
+          <View style={styles.screenEnd}><ScreenViewers call={call} publisher={me} shareId={shareId} /></View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -147,6 +159,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   useBus(preferenceEvents, ['changed']);
   const call = monky.call;
   const [audioOpen, setAudioOpen] = useState(false);
+  const [personId, setPersonId] = useState<string | null>(null);
   const channelName = call?.session.stores.server.getChannel(call.channelId)?.name ?? '';
   const camera = call?.camera ?? null;
   const preview = useMemo(() => camera ? new MediaStream([camera]) : null, [camera]);
@@ -206,6 +219,8 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           return (
             <Tile
               name={mine ? `${item.user.nickname} (${t('call.you')})` : participants.displayName(item)}
+              avatar={resolveImageUrl(item.user.avatarUrl, call.session.client.getHttpBaseUrl())}
+              onPress={() => setPersonId(item.user.id)}
               speaking={mine ? call.speaking : item.isSpeaking}
               muted={muted}
               url={mine ? streamUrl(preview) : remote}
@@ -257,6 +272,9 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           onPress={() => navigation.navigate('Soundboard', { key: call.session.key })} />
         <Control icon="call-end" label={t('call.leave')} danger onPress={() => monky.leaveCall()} />
       </View>
+      <MemberSheet session={call.session} member={people.find(person => person.user.id === personId)?.user ?? null} onClose={() => setPersonId(null)}
+        onMessage={peer => navigation.navigate('Dm', { peer })} onEditProfile={() => navigation.navigate('Profile')}
+        onBotSettings={botId => navigation.navigate('BotSettings', { key: call.session.key, botId })} />
       <CallDeviceSheet kind={audioOpen ? 'both' : null} call={call} onClose={() => setAudioOpen(false)} />
     </SafeAreaView>
   );
@@ -282,7 +300,8 @@ const styles = StyleSheet.create({
   screenBar: {
     position: 'absolute', left: spacing.sm, right: spacing.sm, top: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.xs,
   },
-  screenStop: { marginLeft: 'auto', padding: spacing.xs, borderRadius: radius.full, backgroundColor: translucent(colors.bgApp, 70) },
+  screenEnd: { marginLeft: 'auto' },
+  screenStop: { padding: spacing.xs, borderRadius: radius.full, backgroundColor: translucent(colors.bgApp, 70) },
   nameTag: {
     position: 'absolute', left: spacing.sm, bottom: spacing.sm, right: spacing.sm, flexDirection: 'row', alignItems: 'center',
     gap: spacing.xs, alignSelf: 'flex-start',
