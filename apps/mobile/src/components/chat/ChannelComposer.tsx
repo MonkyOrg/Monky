@@ -7,10 +7,11 @@ import {
   ChannelTypingSender, applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, concealBlocker, mentionCandidates, mentionQueryAt, messageEditErrorText,
   parseTypedCommand, queueChatMessage, replyPreviewText, resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
 } from '@monky/client-core';
-import { useAttachmentTray, type PickedFile } from '../../app/attachmentTray';
+import { useAttachmentTray } from '../../app/attachmentTray';
 import { botLocaleFor } from '../../app/bots';
 import { selectCommand } from '../../app/commandInvocation';
 import type { MobileSession } from '../../app/monky';
+import { TrayFiles, type PickedFile } from '../../app/trayFiles';
 import { useBus } from '../../app/useBus';
 import { getLanguage, t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
@@ -56,7 +57,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   const [emoji, setEmoji] = useState(false);
   const [attachMenu, setAttachMenu] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const tray = useAttachmentTray(session, channelId);
+  const tray = useAttachmentTray(session, channelId, chat.unsentFilesOf(channelId, TrayFiles));
   const edit = chat.getMessageEdit(channelId);
   const connected = client.getStatus() === 'CONNECTED';
   const blocker = connected ? channelSendBlocker(server, channelId) : t('server.offline');

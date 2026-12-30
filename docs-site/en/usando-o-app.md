@@ -70,7 +70,8 @@ picker accepts any attachment, including photos and videos, and shows compact
 cards with their name, format, and size before publishing. You can also drag
 files from your computer and drop them on the new post.
 When multiple media items are published, the first message keeps the carousel
-instead of displaying each item separately.
+instead of displaying each item separately. If you leave the forum before
+publishing, the post is kept with its title, text and files until you come back.
 Large forums load threads in batches as you approach the end of the list and
 show skeleton cards during each load.
 
@@ -344,7 +345,7 @@ packet protection. The counter follows changes without reconnecting. On compatib
 servers, controls for features that were not negotiated explain that an update
 is needed.
 
-A message you started but haven't sent stays with the channel you were typing in. Jumping to the voice stage, opening another channel and coming back does not wipe the text — each channel keeps its own draft, which only goes away when you send the message or leave the server.
+A message you started but haven't sent stays with the channel you were typing in. Jumping to the voice stage, opening another channel and coming back does not wipe the text or the attached files — each channel keeps its own draft, which only goes away when you send the message or leave the server.
 
 What you attach shows as thumbnails inside the text box itself, side by side; when
 they don't all fit, arrows slide the row. Click a photo to enlarge it, play a video

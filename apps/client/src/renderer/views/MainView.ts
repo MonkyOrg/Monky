@@ -927,7 +927,7 @@ export class MainView {
         this.forumView?.destroy();
         root.innerHTML = '<div class="forum-layout"><div class="forum-header"></div><div class="forum-list-pane"></div><aside class="forum-discussion-pane" hidden></aside></div>';
         this.forumView = new ForumView(root.querySelector<HTMLElement>('.forum-list-pane')!, session.client, session.serverStore,
-          forumId, id => this.activateTextChannel(id), root.querySelector<HTMLElement>('.forum-header')!);
+          forumId, id => this.activateTextChannel(id), root.querySelector<HTMLElement>('.forum-header')!, session.chatStore);
         this.chatView = new ChatView(root.querySelector<HTMLElement>('.forum-discussion-pane')!);
         this.chatView.onOpenForum = id => this.activateTextChannel(id);
         this.chatInForum = true;

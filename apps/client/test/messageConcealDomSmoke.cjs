@@ -24,6 +24,7 @@ if (!process.versions.electron) {
   app.setPath('userData', process.env.MONKY_CONCEAL_PROFILE);
   app.on('window-all-closed', () => {});
   let vite;
+  const held = [];
   let window;
   let timeout;
   const finish = async code => {
@@ -70,10 +71,18 @@ if (!process.versions.electron) {
             }
             if (request.method === 'POST' && request.url.startsWith('/attachments?')) {
               request.resume();
-              request.on('end', () => {
+              const name = new URL(request.url, 'http://local').searchParams.get('name');
+              const answer = () => {
                 response.setHeader('Content-Type', 'application/json');
-                response.end(JSON.stringify({ id: new URL(request.url, 'http://local').searchParams.get('name') }));
-              });
+                response.end(JSON.stringify({ id: name }));
+              };
+              // A slow file is only stored once the test says so.
+              request.on('end', () => { if (name.startsWith('slow-')) held.push(answer); else answer(); });
+              return;
+            }
+            if (request.url === '/__finish_uploads__') {
+              for (const answer of held.splice(0)) answer();
+              response.end();
               return;
             }
             if (request.url !== '/__message_conceal_smoke__') return next();
@@ -601,7 +610,51 @@ async function installFixture() {
     check(Math.abs(sentVideo.volume - 0.4) < 0.01, 'The volume of a sent video follows its slider');
     yield 'channel-video-volume';
     clipLoud.blur();
+
+    // Files not sent yet wait with the text: leaving the channel, or closing its chat, loses nothing.
+    const staged = () => [...document.querySelectorAll('#chat-attachment-tray .tray-item')].map(item => item.title).join();
+    const waiting = () => view.composer.tray.uploading;
+    drag('drop', find('.chat-messages-feed'), [wide, clip('trip.webm'), new File(['slow'], 'slow-report.pdf')]);
+    await until(() => document.querySelectorAll('#chat-attachment-tray .tray-done').length === 2 && waiting(), 'The files were not staged');
+    const leftPlaying = trayItem('trip.webm').querySelector('video');
+    await leftPlaying.play();
+    view.setChannel('second');
+    await settle();
+    check(staged() === '' && view.composer.tray.count === 0 && leftPlaying.paused, `The files stay with their own channel, in silence: ${staged()}`);
+    drag('drop', find('.chat-messages-feed'), [notes]);
+    await until(() => document.querySelectorAll('#chat-attachment-tray .tray-done').length === 1, 'The other channel did not take its own file');
+    await fetch('/__finish_uploads__');
+    await settle();
+    find('#btn-send-message').click();
+    await until(() => sent()?.channelId === 'second' && sent().attachmentIds?.join() === 'notes.pdf', `The other channel sent the wrong files: ${JSON.stringify(sent())}`);
+    view.setChannel('chat');
+    await until(() => staged() === 'beach.png,trip.webm,slow-report.pdf', `The files did not come back: ${staged()}`);
+    await until(() => !waiting() && document.querySelectorAll('#chat-attachment-tray .tray-done').length === 3, 'The upload did not go on out of sight');
+    await until(() => trayItem('beach.png').querySelector('img').naturalWidth === 900, 'The photo lost its preview');
+    yield 'tray-kept';
+    // The view is thrown away with the chat, as when a call's chat is closed.
     view.destroy();
+    root.innerHTML = '';
+    const reopened = new ChatView(root);
+    reopened.setChannel('chat');
+    await until(() => staged() === 'beach.png,trip.webm,slow-report.pdf' && trayItem('beach.png').querySelector('img').naturalWidth === 900,
+      `Closing and opening the chat lost the files: ${staged()}`);
+    trayItem('trip.webm').querySelector('[data-tray-remove]').click();
+    await settle();
+    find('#btn-send-message').click();
+    await until(() => sent()?.attachmentIds?.join() === 'beach.png,slow-report.pdf', `The kept files did not go with the message: ${JSON.stringify(sent())}`);
+    reopened.setChannel('second');
+    await settle();
+    reopened.setChannel('chat');
+    await settle();
+    check(staged() === '', 'What was sent does not come back');
+    reopened.setChannel('second');
+    await settle();
+    drag('drop', find('.chat-messages-feed'), [notes]);
+    await until(() => staged() === 'notes.pdf', 'The file was not staged');
+    session.chatStore.revokeChannel('second');
+    await until(() => reopened.composer.tray.count === 0, 'Losing the channel must let its files go');
+    reopened.destroy();
 
     // A server from before this feature.
     session.serverStore.setServerDetails(details([]), me);
@@ -647,7 +700,7 @@ async function installFixture() {
     root.innerHTML = '';
 
     // Files dropped on the forum start a post with them; more can join it.
-    const dropped = new ForumView(root, session.client, session.serverStore, 'forum', () => {});
+    const dropped = new ForumView(root, session.client, session.serverStore, 'forum', () => {}, undefined, session.chatStore);
     await until(() => document.querySelector('[data-forum-id="open-post"]'), 'The forum did not render again');
     drag('dragenter', find('[data-forum-id="open-post"]'), [wide]);
     check(dragging(), 'The drop area shows over the forum');
@@ -659,7 +712,38 @@ async function installFixture() {
     check(!dragging() && find('.forum-composer').textContent.includes('notes.pdf') && document.querySelectorAll('.forum-composer .forum-media-slide video').length === 1,
       'Photos and videos go to the carousel and the document to the files');
     yield 'forum-dropped';
+    // The post being written waits too, whether the form is closed or the forum left.
+    const write = (name, text) => {
+      const field = find(`.forum-composer [name="${name}"]`);
+      field.value = text;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    write('title', 'Trip');
+    write('content', '\nThe photos <b>and</b> the video');
+    find('[data-conceal-switch]').click();
+    find('[data-post-close]').click();
+    await until(() => !document.querySelector('.forum-composer'), 'The post form did not close');
     dropped.destroy();
+    root.innerHTML = '';
+    const back = new ForumView(root, session.client, session.serverStore, 'forum', () => {}, undefined, session.chatStore);
+    await until(() => document.querySelector('[data-forum-id="open-post"]'), 'The forum did not come back');
+    find('[data-forum-create]').click();
+    await until(() => document.querySelector('.forum-composer .forum-media-slide img')?.naturalWidth === 900, 'The post lost its photo');
+    check(find('.forum-composer [name="title"]').value === 'Trip' && find('.forum-composer [name="content"]').value === '\nThe photos <b>and</b> the video'
+      && document.querySelectorAll('.forum-composer .forum-media-slide').length === 2 && find('.forum-composer').textContent.includes('notes.pdf')
+      && find('[data-conceal-switch]').getAttribute('aria-pressed') === 'true', 'The post comes back as it was left');
+    yield 'forum-kept';
+    find('.forum-composer [type="submit"]').click();
+    await until(() => requests.filter(request => request.kind === 'FORUM_CREATE_POST').at(-1).payload.title === 'Trip', 'The kept post was not published');
+    check(requests.filter(request => request.kind === 'FORUM_CREATE_POST').at(-1).payload.attachmentIds.length === 3, 'The kept files go with the post');
+    back.destroy();
+    root.innerHTML = '';
+    const fresh = new ForumView(root, session.client, session.serverStore, 'forum', () => {}, undefined, session.chatStore);
+    await until(() => document.querySelector('[data-forum-id="open-post"]'), 'The forum did not come back');
+    find('[data-forum-create]').click();
+    await settle();
+    check(!find('.forum-composer [name="title"]').value && !document.querySelector('.forum-composer .forum-media-slide'), 'A published post is not offered again');
+    fresh.destroy();
     root.innerHTML = '';
 
     // Direct messages.

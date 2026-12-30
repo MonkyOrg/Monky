@@ -75,8 +75,6 @@ export class ChatView implements ChatContext {
     this.currentChannelId = channelId;
     this.feed.cancelJump();
     this.feed.coverRevealed();
-    // Switching channels discards any files staged for the previous channel (#11).
-    this.composer.tray.clear();
     // Opening a channel reads its mentions: clear the local badge and tell the
     // server so offline-delivered mentions aren't re-shown next connect (#14).
     chatStore.clearMention(channelId);
@@ -149,7 +147,7 @@ export class ChatView implements ChatContext {
     this.container.innerHTML = markup;
     const tray = this.container.querySelector<HTMLElement>('#chat-attachment-tray');
     this.feed.mount(this.container.querySelector<HTMLElement>('#chat-messages-feed'), tray);
-    this.composer.tray.mount(tray);
+    this.composer.mountTray(tray);
 
     if (readDenied) this.store.revokeChannel(channelId);
     this.feed.render({ forceScroll: true });

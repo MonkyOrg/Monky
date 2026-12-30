@@ -29,7 +29,7 @@ import type { MarkdownInput } from '../MarkdownInput';
 import { ConcealComposer } from '../MessageConceal';
 import { renderMessageBlockComposer } from '../MessageBlockComposer';
 import { openNativePollWizard } from '../NativePollWizard';
-import { AttachmentTray, listFileNames } from './AttachmentTray';
+import { AttachmentTray, TrayFiles, listFileNames } from './AttachmentTray';
 import type { ChatContext } from './chatContext';
 import { ComposeLinkPreview } from './ComposeLinkPreview';
 
@@ -84,6 +84,13 @@ export class ChatComposerController {
 
   private isMessageTooLong(content: string): boolean {
     return this.messageLengthLimit > 0 && content.length > this.messageLengthLimit;
+  }
+
+  /** The tray of the composer just drawn, with the files the channel still holds unsent. */
+  public mountTray(element: HTMLElement | null): void {
+    const { channelId, store } = this.ctx;
+    if (channelId) this.tray.open(store.unsentFilesOf(channelId, TrayFiles));
+    this.tray.mount(element);
   }
 
   /** The sent message being edited in the composer, if any. */
@@ -905,6 +912,7 @@ export class ChatComposerController {
         if (JSON.stringify(messageBlocksInput(store.getBlockDraft(channelId))) === originalBlocks) store.setBlockDraft(channelId, []);
         if (store.getDraft(channelId) === originalDraft) store.clearDraft(channelId);
         store.setConcealDraft(channelId);
+        store.unsentFilesOf(channelId, TrayFiles).clear();
         if (!this.owns(input) || this.ctx.channelId !== channelId) return;
       } catch (error) {
         console.warn('[ChatView] Block message was not acknowledged', error);

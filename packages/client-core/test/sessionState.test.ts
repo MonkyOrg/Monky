@@ -114,6 +114,22 @@ test('typing is deduplicated by person, renewed per device and bounded by its li
   assert.match(channelTypingText(['Ana', 'Bia', 'Cris', 'Dani']), /2/);
 });
 
+test('files not sent yet stay with their channel until it is lost or the server is left', () => {
+  class Files { public cleared = 0; public clear() { this.cleared++; } }
+  class Post extends Files { public title = ''; }
+  const { stores: { chat }, unbind } = session();
+  const files = chat.unsentFilesOf('general', Files);
+  assert.equal(chat.unsentFilesOf('general', Files), files, 'coming back finds the same files');
+  const post = chat.unsentFilesOf('forum', Post);
+  assert.notEqual(post, files);
+  chat.revokeChannel('general');
+  assert.deepEqual([files.cleared, post.cleared], [1, 0], 'only the lost channel lets its files go');
+  chat.clear();
+  assert.deepEqual([files.cleared, post.cleared], [2, 1]);
+  assert.equal(chat.unsentFilesOf('general', Files), files, 'a view still on screen keeps using what it has');
+  unbind();
+});
+
 test('typing follows channel access, messages, devices and session lifecycle', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const s = session();

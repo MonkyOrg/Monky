@@ -1,5 +1,5 @@
-import type { AttachmentMeta } from '@monky/shared';
-import type { UploadHandle } from '@monky/client-core';
+import { LIMITS, type AttachmentMeta } from '@monky/shared';
+import type { UnsentFiles, UploadHandle } from '@monky/client-core';
 import { getLanguage, t } from '../../i18n';
 import { fileIconName, formatBytes, isAudioFile } from '../../utils/attachment';
 import { errorMessage, reportError } from '../../utils/feedback';
@@ -50,11 +50,69 @@ interface TrayFile {
   status: TrayStatus;
   progress: number;
   meta?: AttachmentMeta;
+  /** When the server finished storing it. */
+  storedAt?: number;
   handle?: UploadHandle;
   /** The size limit a refused file is over. */
   limit?: number;
   /** Why the upload failed. */
   failure?: string;
+}
+
+/** The server lets go of a file no message used after a while: past this, coming back sends it again. */
+const RENEW_AFTER_MS = LIMITS.ATTACHMENT_PENDING_TTL_MS / 2;
+
+/** Ids are unique across trays, since files move from one to another. */
+let sequence = 0;
+
+/**
+ * The files of one unsent message. They outlive the tray showing them: leaving
+ * the channel and coming back finds them there, and uploads go on meanwhile.
+ */
+export class TrayFiles implements UnsentFiles {
+  public readonly items: TrayFile[] = [];
+  /** The tray on screen with these files, if any. */
+  public tray: AttachmentTray | null = null;
+
+  public release(item: TrayFile): void {
+    this.tray?.letGo(item);
+    item.handle?.cancel();
+    item.element?.querySelector<HTMLMediaElement>('video, audio')?.pause();
+    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  }
+
+  public clear(): void {
+    if (this.items.length === 0) return;
+    for (const item of this.items.splice(0)) this.release(item);
+    this.tray?.changed();
+  }
+
+  public upload(item: TrayFile, upload: TrayUpload): void {
+    item.status = 'uploading';
+    item.progress = 0;
+    item.meta = undefined;
+    item.handle = upload(item.file, (fraction) => {
+      item.progress = fraction;
+      this.tray?.renderProgress(item);
+    });
+    item.handle.promise.then((meta) => {
+      if (!this.items.includes(item)) return;
+      item.status = 'done';
+      item.meta = meta;
+      item.storedAt = Date.now();
+      item.handle = undefined;
+      this.tray?.changed();
+    }, (error: unknown) => {
+      // A cancelled upload already left the tray.
+      if (!this.items.includes(item)) return;
+      item.status = 'failed';
+      item.failure = errorMessage(error, t('upload.failed'));
+      item.handle = undefined;
+      // Out of sight, the file is found marked on the way back.
+      this.tray?.reportFailures();
+      this.tray?.changed();
+    });
+  }
 }
 
 /** `"a.txt", "b.txt" e "c.txt"`: file names listed in the app's language. */
@@ -88,16 +146,48 @@ function keepChildren(parent: Element, wanted: readonly Element[]): void {
  * and handles removal and, when the view uploads at once, progress and cancelling.
  */
 export class AttachmentTray {
-  private items: TrayFile[] = [];
+  /** The files kept by the view's own tray (direct messages), or by the channel on screen. */
+  private readonly own = new TrayFiles();
+  private kept = this.own;
   private element: HTMLElement | null = null;
   private listeners: AbortController | null = null;
-  private sequence = 0;
   /** Watches the row and its items: a photo only takes its width once decoded. */
   private sizes: ResizeObserver | null = null;
   /** The first of the files that just arrived, kept in sight until the person moves the row. */
   private arrival: TrayFile | null = null;
 
-  constructor(private readonly options: AttachmentTrayOptions) {}
+  constructor(private readonly options: AttachmentTrayOptions) {
+    this.own.tray = this;
+  }
+
+  private get items(): TrayFile[] {
+    return this.kept.items;
+  }
+
+  /** Shows the files kept for a channel; the ones shown until now stay with theirs. */
+  public open(files: TrayFiles): void {
+    if (files === this.kept) return;
+    this.leave();
+    files.tray?.open(files.tray.own);
+    this.kept = files;
+    files.tray = this;
+    const { upload } = this.options;
+    for (const item of files.items) {
+      if (upload && item.status === 'done' && Date.now() - (item.storedAt ?? 0) > RENEW_AFTER_MS) files.upload(item, upload);
+    }
+    this.render();
+  }
+
+  /** What plays stops, and each place in the row, bound to this tray, is built again by the next one. */
+  private leave(): void {
+    this.pausePlayback();
+    this.arrival = null;
+    for (const item of this.items) {
+      if (item.element) this.sizes?.unobserve(item.element);
+      item.element = null;
+    }
+    this.kept.tray = null;
+  }
 
   /** The tray element of the composer on screen; a rebuilt composer brings a new one. */
   public mount(element: HTMLElement | null): void {
@@ -150,7 +240,7 @@ export class AttachmentTray {
         continue;
       }
       const item = this.stage(file);
-      if (this.options.upload) this.upload(item, this.options.upload);
+      if (this.options.upload) this.kept.upload(item, this.options.upload);
     }
     if (added > 0) {
       this.arrival = this.items[before];
@@ -175,15 +265,13 @@ export class AttachmentTray {
     const index = this.items.findIndex((item) => item.id === id);
     if (index < 0) return;
     const [item] = this.items.splice(index, 1);
-    this.release(item);
+    this.kept.release(item);
     this.changed();
   }
 
   /** Forgets every file, cancelling the uploads still running. */
   public clear(): void {
-    if (this.items.length === 0) return;
-    for (const item of this.items.splice(0)) this.release(item);
-    this.changed();
+    this.kept.clear();
   }
 
   public render(): void {
@@ -291,17 +379,21 @@ export class AttachmentTray {
     if (focused?.hidden) (focused === next ? previous : next).focus({ preventScroll: true });
   }
 
+  /** The view is gone: its own files go with it, a channel's stay with the channel. A later `open` brings the tray back. */
   public destroy(): void {
     this.unbind();
-    for (const item of this.items.splice(0)) this.release(item);
     this.element = null;
+    this.leave();
+    this.own.clear();
+    this.kept = this.own;
+    this.own.tray = this;
   }
 
   /** Adds a file to the tray; one over `refusedOver` bytes is kept marked, with no preview, and never sent. */
   private stage(file: File, refusedOver?: number): TrayFile {
     const refused = refusedOver !== undefined;
     const item: TrayFile = {
-      id: `tray-${++this.sequence}`,
+      id: `tray-${++sequence}`,
       file,
       preview: 'none',
       previewUrl: null,
@@ -326,7 +418,8 @@ export class AttachmentTray {
     const media = document.createElement(item.preview === 'image' ? 'img' : item.preview === 'video' ? 'video' : 'audio');
     // A format this device can't open (HEIC, some MKV) is still sent, as a plain card.
     media.addEventListener('error', () => {
-      if (!this.items.includes(item)) return;
+      // The file may have left, or be on show somewhere else by now.
+      if (!this.items.includes(item) || !item.element?.contains(media)) return;
       item.preview = 'none';
       item.element = null;
       this.render();
@@ -391,35 +484,12 @@ export class AttachmentTray {
     return item.status !== 'refused' && item.status !== 'failed';
   }
 
-  private upload(item: TrayFile, upload: TrayUpload): void {
-    item.status = 'uploading';
-    item.handle = upload(item.file, (fraction) => {
-      item.progress = fraction;
-      this.renderProgress(item);
-    });
-    item.handle.promise.then((meta) => {
-      if (!this.items.includes(item)) return;
-      item.status = 'done';
-      item.meta = meta;
-      item.handle = undefined;
-      this.changed();
-    }, (error: unknown) => {
-      // A cancelled upload already left the tray.
-      if (!this.items.includes(item)) return;
-      item.status = 'failed';
-      item.failure = errorMessage(error, t('upload.failed'));
-      item.handle = undefined;
-      this.reportFailures();
-      this.changed();
-    });
-  }
-
   /**
    * Uploads fail one by one, often together (the server's storage is full):
    * each report covers every failed file still in the tray, so a later one
    * does not hide an earlier one in the single toast.
    */
-  private reportFailures(): void {
+  public reportFailures(): void {
     const failed = this.items.filter((item) => item.status === 'failed');
     const [first] = failed;
     if (!first) return;
@@ -429,20 +499,18 @@ export class AttachmentTray {
       : t('chat.attachmentsUploadFailed', { names: listFileNames(failed.map((item) => item.file)), reason }));
   }
 
-  private release(item: TrayFile): void {
+  /** `item` is leaving for good. */
+  public letGo(item: TrayFile): void {
     if (this.arrival === item) this.arrival = null;
     if (item.element) this.sizes?.unobserve(item.element);
-    item.handle?.cancel();
-    item.element?.querySelector<HTMLMediaElement>('video, audio')?.pause();
-    if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
   }
 
-  private changed(): void {
+  public changed(): void {
     this.render();
     this.options.onChange?.();
   }
 
-  private renderProgress(item: TrayFile): void {
+  public renderProgress(item: TrayFile): void {
     const percent = Math.round(item.progress * 100);
     const bar = this.element?.querySelector<HTMLElement>(`[data-tray-progress="${CSS.escape(item.id)}"]`);
     if (bar) bar.style.width = `${percent}%`;

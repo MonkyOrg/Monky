@@ -124,6 +124,12 @@ export interface BotInvocation extends CommandInvokedPayload {
   };
 }
 
+/** Files picked for something not sent yet. Each app holds them its own way; the store keeps them per channel. */
+export interface UnsentFiles {
+  /** Lets every file go, cancelling the uploads still running. The holder stays usable. */
+  clear(): void;
+}
+
 export class ChatStore {
   public readonly typing = new ChannelTypingStore(channelId => this.bus.emit('chat.typing_updated', { channelId }));
   /** See ServerStore.bus: background servers get a silent bus (#400). */
@@ -146,6 +152,8 @@ export class ChatStore {
   /** Channels whose next message goes out hidden: lost with the view, the draft would be sent in the open. */
   private concealDrafts = new Map<string, MessageConcealRequest>();
   private blockDrafts = new Map<string, ResolvedMessageBlock[]>();
+  /** Files picked and not sent, which outlive the view as the text does. A forum's new post is kept under the forum. */
+  private unsentFiles = new Map<string, UnsentFiles>();
   private messageEdits = new Map<string, MessageEditDraft>();
   private composerScope: string | null = null;
   private commands: SlashCommand[] = [];
@@ -419,6 +427,21 @@ export class ChatStore {
     else this.concealDrafts.delete(channelId);
   }
 
+  /** What `channelId` holds unsent, as a `Kind`: created on the first visit, the same one on the next. */
+  public unsentFilesOf<T extends UnsentFiles>(channelId: string, Kind: new () => T): T {
+    const kept = this.unsentFiles.get(channelId);
+    if (kept instanceof Kind) return kept;
+    kept?.clear();
+    const created = new Kind();
+    this.unsentFiles.set(channelId, created);
+    return created;
+  }
+
+  /** The holders stay in place: a view still on screen keeps using the one it has. */
+  private clearUnsentFiles(): void {
+    for (const files of this.unsentFiles.values()) files.clear();
+  }
+
   public getBlockDraft(channelId: string): ResolvedMessageBlock[] {
     return this.blockDrafts.get(channelId) ?? [];
   }
@@ -549,6 +572,7 @@ export class ChatStore {
       this.messageEdits.clear();
       this.commandDrafts.clear();
       this.outgoing.clear();
+      this.clearUnsentFiles();
     }
     this.composerScope = key;
     const recovered = disconnectedComposers.get(key);
@@ -978,6 +1002,7 @@ export class ChatStore {
     this.blockDrafts.delete(channelId);
     this.messageEdits.delete(channelId);
     this.drafts.delete(channelId);
+    this.unsentFiles.get(channelId)?.clear();
     if (this.mentionChannels.delete(channelId)) this.bus.emit('chat.mentions_updated');
     if (this.unreadChannels.delete(channelId)) this.bus.emit('chat.unread_updated');
     this.bus.emit('chat.history_loaded', { channelId });
@@ -1026,6 +1051,7 @@ export class ChatStore {
     this.mentionChannels.clear();
     this.unreadChannels.clear();
     this.drafts.clear();
+    this.clearUnsentFiles();
     this.messageEdits.clear();
     this.composerScope = null;
     this.commands = [];

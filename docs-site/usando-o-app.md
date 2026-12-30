@@ -70,7 +70,8 @@ de arquivos aceita qualquer anexo, inclusive fotos e vídeos, e os apresenta em
 cards compactos com nome, formato e tamanho antes da publicação. Também dá para
 arrastar arquivos do computador e soltá-los na nova postagem. Ao publicar
 várias mídias, a primeira mensagem preserva o
-carrossel em vez de exibir cada item isoladamente.
+carrossel em vez de exibir cada item isoladamente. Se você sair do fórum antes de
+publicar, a postagem fica guardada com título, texto e arquivos até você voltar.
 Fóruns extensos carregam as threads em lotes conforme você se aproxima do fim
 da lista e mostram cards de skeleton durante cada carregamento.
 
@@ -353,7 +354,7 @@ proteção de transporte de 8 MiB por pacote. O contador acompanha mudanças sem
 reconectar. Em servidores compatíveis, os controles de recursos não negociados
 indicam que é preciso atualizar.
 
-Uma mensagem começada e não enviada fica guardada no canal onde você estava digitando. Ir para o palco de voz, abrir outro canal e voltar não apaga o texto — cada canal guarda o seu rascunho, que só some quando você envia a mensagem ou sai do servidor.
+Uma mensagem começada e não enviada fica guardada no canal onde você estava digitando. Ir para o palco de voz, abrir outro canal e voltar não apaga o texto nem os arquivos anexados — cada canal guarda o seu rascunho, que só some quando você envia a mensagem ou sai do servidor.
 
 O que você anexa aparece em miniaturas dentro da própria caixa de escrever, lado a
 lado; quando não cabem todas, setas deslizam a fileira. Clique em uma foto para
