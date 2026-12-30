@@ -269,8 +269,6 @@ export class MobileCall {
     if (joined.voiceState.isMuted !== this.switches.isMuted || joined.voiceState.isDeafened !== this.switches.isDeafened) {
       client.send(MessageType.VOICE_STATE_UPDATE, { isMuted: this.switches.isMuted, isDeafened: this.switches.isDeafened });
     }
-    // A camera kept through a re-admission is published again by the transports; the room is told.
-    if (this.camera) this.announceCamera();
     this.p2p.setIceServers(this.session.iceServers);
     // The microphone first: Android only keeps a call alive in the background once it is granted.
     if (!this.microphone) await this.openMicrophone();
@@ -278,6 +276,8 @@ export class MobileCall {
     this.startCallAudio();
     this.applyLocalAudio();
     this.suspended = false;
+    // The room must be told after suspension ends, or only the local preview comes back.
+    if (this.camera) this.announceCamera();
     this.update(() => { this.reconnecting = false; });
     this.listenToRoom();
     this.startVoiceActivity();

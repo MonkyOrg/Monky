@@ -417,6 +417,8 @@ export async function joinCallOnSession(
       }
     }
     webRtcManager.resumeAfterVoiceReconnect();
+    // A retained camera needs a fresh announcement even when its local state never changed.
+    if (voiceStore.isCameraOn) session.client.send(MessageType.VOICE_STATE_UPDATE, { isCameraOn: true });
     await webRtcManager.setLocalAudioTrack(audioTrack);
     assertCurrent();
     if (webRtcManager.isSfuMode()) {
