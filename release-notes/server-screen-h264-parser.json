@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Compartilhar tela voltou a funcionar em servidores instalados ou atualizados recentemente pela linha de comando. Algumas telas eram recusadas pelo servidor e quem tentava assistir só via falha de conexão. Quem hospeda precisa atualizar o servidor.",
+  "en": "Screen sharing works again on servers recently installed or updated from the command line. The server was refusing some screens, and anyone trying to watch only saw a connection failure. Whoever hosts needs to update the server."
+}

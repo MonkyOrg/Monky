@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@monky/shared": "*",
+    "h264-profile-level-id": "2.3.3",
     "mediasoup": "^3.26.0",
     "sql.js": "^1.12.0",
     "uuid": "^11.1.0",
