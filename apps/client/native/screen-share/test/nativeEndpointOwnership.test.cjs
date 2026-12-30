@@ -398,12 +398,12 @@ test('cached failure logs retain the blocked native operation before recent call
 const captureFailure = (code = 'ERR_SCREEN_CAPTURE_GAME_UNAVAILABLE') => Object.assign(new Error(code), { code });
 
 async function captureFixture(t, { failures = [captureFailure()], packetBeforeFailure = false, retirementGate,
-  retirementFails = false, expectCloseFailure = false, gpuPriority } = {}) {
+  retirementFails = false, expectCloseFailure = false, gpuPriority, target = targets[1] } = {}) {
   const directory = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'monky-game-fallback-')));
   const hosts = [], bitrates = [];
   let allowRetirement = !retirementFails;
   const f = fixture({
-    role: 'publish', target: targets[1], captureEncoder: 'h264_texture_amf', preserveAspectRatio: true,
+    role: 'publish', target, captureEncoder: 'h264_texture_amf', preserveAspectRatio: true,
     captureDirectory: directory, gpuPriority,
     captureRuntime: {
       host: { kind: 'verified-native-screen-capture-host', executable: path.join(directory, 'modeled-host.exe'), sha256: 'a'.repeat(64) },
@@ -605,6 +605,68 @@ test('Stop during failed-Game retirement cancels fallback without a late Normal 
   await Promise.all([starting, closing]);
   assert.equal(f.hosts.length, 1);
   assert.equal(f.states.some(state => state.type === 'capture-fallback'), false);
+  assert.deepEqual(f.errors, []);
+});
+
+// The host's own text when OBS loaded without the GPU's encoder; the same code with another text is permanent.
+const unregisteredEncoder = () => Object.assign(new Error('The selected hardware codec is not registered for this GPU'),
+  { code: 'ERR_SCREEN_CAPTURE_ENCODER_UNSUPPORTED' });
+
+for (const target of targets) {
+  test(`${target.kind}: an encoder OBS left out while loading is tried once more on the same source, silently`, async t => {
+    const failure = unregisteredEncoder();
+    const f = await captureFixture(t, { target, failures: [failure] });
+    await f.start();
+    assert.deepEqual(f.hosts.map(host => host.source), [target, target]);
+    assert.notEqual(f.hosts[0].runId, f.hosts[1].runId);
+    assert.equal(f.endpoint.snapshot().captureState, 'running');
+    assert.equal(f.states.some(state => state.type === 'capture-fallback'), false);
+    assert.deepEqual(f.diagnostics, [failure], 'The recovered failure stays in the log.');
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(f.requests, ['source.createEncodedVideo'], 'The engine and its viewers survive the retry.');
+  });
+}
+
+test('an encoder missing twice in a row is reported once, without a third host', async t => {
+  const failures = [unregisteredEncoder(), unregisteredEncoder()];
+  const f = await captureFixture(t, { target: targets[0], failures, expectCloseFailure: true });
+  await assert.rejects(f.start(), failures[1]);
+  assert.equal(f.hosts.length, 2);
+  assert.deepEqual(f.errors, [failures[1]]);
+  assert.deepEqual(f.diagnostics, [failures[0]]);
+});
+
+test('an encoder the GPU really lacks, or one that already emitted video, is not retried', async t => {
+  for (const [name, error, packetBeforeFailure] of [
+    ['permanent', captureFailure('ERR_SCREEN_CAPTURE_ENCODER_UNSUPPORTED'), false], ['live', unregisteredEncoder(), true],
+  ]) await t.test(name, async child => {
+    const f = await captureFixture(child, { target: targets[0], failures: [error], packetBeforeFailure, expectCloseFailure: true });
+    await assert.rejects(f.start(), error);
+    assert.equal(f.hosts.length, 1);
+    assert.deepEqual(f.errors, [error]);
+  });
+});
+
+test('Game Capture keeps its Normal fallback after the encoder retry', async t => {
+  const f = await captureFixture(t, { failures: [unregisteredEncoder(), captureFailure()] });
+  await f.start();
+  assert.deepEqual(f.hosts.map(host => host.source.kind), ['game', 'game', 'window']);
+  assert.equal(f.states.filter(state => state.type === 'capture-fallback').length, 1);
+  assert.deepEqual(f.errors, []);
+});
+
+test('Stop while the host without an encoder retires starts no other host', async t => {
+  let resolve, enter;
+  const gate = { promise: new Promise(yes => { resolve = yes; }), resolve: () => resolve(),
+    entered: new Promise(yes => { enter = yes; }), enter: () => enter() };
+  const f = await captureFixture(t, { target: targets[0], failures: [unregisteredEncoder()], retirementGate: gate });
+  const starting = assert.rejects(f.start(), { name: 'AbortError' });
+  await gate.entered;
+  const closing = f.endpoint.close();
+  gate.resolve();
+  f.finish({ closed: true });
+  await Promise.all([starting, closing]);
+  assert.equal(f.hosts.length, 1);
   assert.deepEqual(f.errors, []);
 });
 

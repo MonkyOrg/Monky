@@ -140,6 +140,13 @@ const OBS_LINES = new Map([
     [/^Source ID '[\s\S]*' not found$/, 'obs-source-type-missing', 'libobs'],
     [/^Failed to create source '[\s\S]*'!$/, 'obs-source-create-failed', 'libobs'],
     [/^Already in non_texture encoder, can't fall back further!$/, 'nvenc-no-fallback', 'obs-nvenc'],
+    // obs-ffmpeg's amf_load: when its test helper gives no answer, no AMF encoder is registered.
+    [/^amf_load: Seems the AMF test subprocess crashed\./, 'amf-test-crashed', 'amf'],
+    [/^amf_load: Failed to launch the AMF test process/, 'amf-test-launch-failed', 'amf'],
+    [/^amf_load: No AMF library$/, 'amf-library-missing', 'amf'],
+    [/^amf_load: AMF library failed to load$/, 'amf-library-failed', 'amf'],
+    [/^amf_load: Neither AVC, HEVC, nor AV1 are supported by any devices$/, 'amf-no-codec', 'amf'],
+    [/^amf_load: /, 'amf-load-failed', 'amf'],
   ]],
 ]);
 
@@ -179,6 +186,7 @@ const CONTRACT_TEXTS = [
   [/^Encoded output stopped without STOP$/, 'output-stopped'],
   [/^Encoder initialization reported an error or reroute$/, 'encoder-init-error'],
   [/^Cannot create pinned screen encoder object$/, 'encoder-create-failed'],
+  [/^The selected hardware codec is not registered for this GPU$/, 'encoder-not-registered'],
   [/^[a-z0-9_]{1,40} refused \d{1,5}x\d{1,5}@\d{1,3} at \d{1,6} Kbps[;.]/, 'encoder-refused-profile'],
   [/^Hardware encoder did not expose its current H264 parameter sets$/, 'encoder-no-parameter-sets'],
   [/^libobs core startup failed$/, 'core-startup-failed'],
@@ -300,6 +308,15 @@ function stageLine(line) {
 }
 
 /**
+ * OBS left out the GPU's encoder while loading, instead of trying it and being refused. Its vendor test runs in a
+ * helper process with a short deadline, so a busy PC fails it once and passes the next time.
+ */
+function isEncoderRegistrationFailure(error) {
+  return error?.code === 'ERR_SCREEN_CAPTURE_ENCODER_UNSUPPORTED'
+    && classifyMessage(error.message).reason === 'encoder-not-registered';
+}
+
+/**
  * The evidence of one capture failure: the reason of its message and code, the host's progress before it
  * failed (the last stage boundary without a failure), the first failure the host traced, and up to twelve
  * distinct recent OBS events with how often each appeared in the retained stderr.
@@ -397,4 +414,6 @@ function attachCaptureEvidence(error, readStderr, settled = () => false) {
   return error;
 }
 
-module.exports = { classifyCaptureFailure, sanitizeCaptureEvidence, attachCaptureEvidence };
+module.exports = {
+  classifyCaptureFailure, sanitizeCaptureEvidence, attachCaptureEvidence, isEncoderRegistrationFailure,
+};

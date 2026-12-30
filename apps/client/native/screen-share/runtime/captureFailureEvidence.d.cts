@@ -30,3 +30,4 @@ export function classifyCaptureFailure(failure: { readonly message?: unknown; re
   stderr: string): CaptureFailureEvidence;
 export function sanitizeCaptureEvidence(value: unknown): CaptureFailureEvidence | null;
 export function attachCaptureEvidence<T>(error: T, readStderr: () => string, settled?: () => boolean): T;
+export function isEncoderRegistrationFailure(error: unknown): boolean;

@@ -1,4 +1,5 @@
-import { MessageType, ProtocolErrorCode, type NativeScreenEvent, type ServerErrorPayload } from '@monky/shared';
+import { MessageType, ProtocolErrorCode, type ServerErrorPayload } from '@monky/shared';
+import type { NativeScreenFailureNotice } from './appEventMap';
 import { appEvents } from './EventBus';
 import type { LocalExecutionTaskNotice } from './LocalExecutionController';
 import { presentServerShutdownNotice } from './serverShutdownNotice';
@@ -98,7 +99,7 @@ export function bindUserNotices(): () => void {
     appEvents.on('native_screen.capture_fallback', (_payload: { shareId: string }) => {
       showWarningToast(t('screenShare.gameFallback'), 10000);
     }),
-    appEvents.on('native_screen.source_failed', (payload: Pick<Extract<NativeScreenEvent, { type: 'error' }>, 'reason' | 'code'>) => {
+    appEvents.on('native_screen.source_failed', (payload: NativeScreenFailureNotice) => {
       if (payload.reason === 'source-unavailable') {
         showInfoToast(t('screenShare.sourceStopping'), 8000);
         return;
@@ -108,7 +109,8 @@ export function bindUserNotices(): () => void {
         return;
       }
       mediaFailure(t('screenShare.errorTitle'), payload.code === 'ERR_SCREEN_CAPTURE_GAME_UNAVAILABLE'
-        ? t('screenShare.gameCaptureUnavailable') : t(`screenShare.nativeFailure.${payload.reason}`));
+        ? t('screenShare.gameCaptureUnavailable')
+        : payload.category === 'encoder' ? t('screenShare.failure.encoder') : t(`screenShare.nativeFailure.${payload.reason}`));
     }),
 
     // A server ended the session on purpose (closed, updating or removed us).

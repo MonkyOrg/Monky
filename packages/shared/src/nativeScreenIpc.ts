@@ -274,6 +274,8 @@ export const nativeScreenEventSchema = z.discriminatedUnion('type', [
     sourceInstanceId: uuid.optional(),
     presentationId: uuid.optional(), reason: nativeScreenFailureSchema, message: z.string().min(1).max(4096),
     code: z.literal('ERR_SCREEN_CAPTURE_GAME_UNAVAILABLE').optional(),
+    // The failures whose explanation is more useful than the one of `reason`.
+    category: z.literal('encoder').optional(),
   }).strict(),
 ]);
 export type NativeScreenEvent = z.infer<typeof nativeScreenEventSchema>;
