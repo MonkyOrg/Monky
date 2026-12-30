@@ -479,6 +479,8 @@ o merge e costumam pegar de surpresa quem não as conhece:
   de módulo nativo antes do merge.
 - **Docs traduzidos em sincronia** — toda página em `docs-site/` precisa do par
   PT/EN. Adicionar só um dos idiomas reprova o PR.
+- **Site do Monky** — compila o site em todo PR. Link interno quebrado ou erro no
+  tema reprova o `Build check` antes do merge.
 - **Mudança de protocolo exige release major** — mexer no `PROTOCOL_VERSION` sem
   marcar a mudança como major reprova. Cliente e servidor exigem igualdade
   exata, então subir o protocolo é sempre breaking change.
@@ -490,14 +492,17 @@ CI**, porque o `Build check (mac)` roda `--dir`, que pula a assinatura por
 completo. Só a release exercita esse caminho; veja
 [Certificado de assinatura do macOS](#certificado-de-assinatura-do-macos).
 
-**PR só de documentação** roda apenas o `Docs traduzidos em sincronia`. O job
-`Classificar mudanças` (`scripts/ci-changes.cjs`) compara o PR com a base e só
-o considera documentação quando todo arquivo alterado é Markdown da raiz ou de
-`docs/`, ou página, imagem ou fonte de diagrama de `docs-site/`. Ficam de fora o tema e os scripts do
-site e as páginas que viram README de pacote (`bots-desenvolvimento.md` e
-`cli.md`); `apps/`, `packages/`, `scripts/`, `.github/` e `release-notes/` nunca
-contam como documentação. Os demais checks obrigatórios aparecem aprovados como
-não aplicáveis. Na dúvida, e sempre em execução manual, o CI roda tudo.
+**PR só de documentação ou do site** roda apenas o `Docs traduzidos em sincronia`
+e o `Site do Monky`. O job `Classificar mudanças` (`scripts/ci-changes.cjs`)
+compara o PR com a base e só pula os testes do app quando todo arquivo alterado é
+Markdown da raiz ou de `docs/`, parte de `docs-site/` (páginas, tema, imagens,
+vídeos, fontes e geradores) ou ferramenta que grava o app para o site
+(`scripts/docs-screenshots*` e `scripts/docs-videos.js`). Em `docs-site/`, rodam
+tudo os instaladores do SDK em `public/` e as páginas que os testes leem
+(`bots-desenvolvimento.md`, `cli.md` e `verificar-releases.md`). `apps/`,
+`packages/`, `.github/`, `release-notes/` e o resto de `scripts/` também rodam
+tudo. Os demais checks obrigatórios aparecem aprovados como não aplicáveis. Na
+dúvida, e sempre em execução manual, o CI roda tudo.
 
 Os checks obrigatórios da `main` exigem que o PR esteja atualizado com a base.
 Quando outro PR entra primeiro, o resultado anterior não basta para liberar o
@@ -523,8 +528,8 @@ A execução completa leva dezenas de minutos. Para reproduzir uma falha do CI,
 use `--only` com os passos que cobrem os arquivos alterados.
 
 Passos que só rodam num runner descartável, como o clipboard real e a exportação
-do artefato, aparecem como **PULADO (só CI)**. Se a branch só muda documentação,
-todos os estágios menos `docs` aparecem como pulados, como no CI. Sem `npm run prepare:native-screen`,
+do artefato, aparecem como **PULADO (só CI)**. Se a branch só muda documentação ou o site,
+todos os estágios menos `docs` e `site` aparecem como pulados, como no CI. Sem `npm run prepare:native-screen`,
 os testes nativos também aparecem como pulados, não como falha. O E2E de execução local
 (estágio `local-e2e`) aparece como pulado até existir o FFmpeg fixado de teste
 (`node scripts/fixture-ffmpeg.cjs ensure`) ou `MONKY_WORKER_TEST_FFMPEG`. No fim, ele
