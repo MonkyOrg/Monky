@@ -51,24 +51,25 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
     controls.className = isVideo ? 'chat-video-controls' : 'chat-video-controls chat-audio-controls';
     const seekLabel = t(isVideo ? 'chat.videoSeek' : 'chat.audioSeek');
     const volumeLabel = t(isVideo ? 'chat.videoVolume' : 'chat.audioVolume');
-    const volumePopup = `
-      <div class="stage-volume-popup chat-video-volume-popup">
-        <span class="chat-media-track" aria-hidden="true"></span>
-        <input
-          type="range"
-          class="chat-media-slider chat-video-volume"
-          min="0"
-          max="1"
-          step="0.05"
-          value="${media.volume || 0.8}"
-          aria-label="${volumeLabel}"
-          title="${volumeLabel}"
-        >
+    const volumeControl = `
+      <div class="chat-video-volume-wrapper">
+        <div class="chat-video-volume-popup">
+          <span class="chat-media-track" aria-hidden="true"></span>
+          <input
+            type="range"
+            class="chat-media-slider chat-video-volume"
+            min="0"
+            max="1"
+            step="0.05"
+            value="${media.volume || 0.8}"
+            aria-label="${volumeLabel}"
+            title="${volumeLabel}"
+          >
+        </div>
+        <button type="button" class="chat-video-control-btn" data-action="mute" title="${t('common.mute')}">
+          <span class="material-symbols-outlined md-20" aria-hidden="true">volume_up</span>
+        </button>
       </div>`;
-    const volumeButton = `
-      <button type="button" class="chat-video-control-btn stage-volume-btn" data-action="mute" title="${t('common.mute')}">
-        <span class="material-symbols-outlined md-20" aria-hidden="true">volume_up</span>
-      </button>`;
     const progressShell = `
       <div class="chat-video-progress-shell">
         <span class="chat-media-track" aria-hidden="true"></span>
@@ -91,15 +92,13 @@ export function initializeCustomMediaPlayers(root: ParentNode): void {
     controls.innerHTML = preview && isVideo ? `
       ${progressShell}
       <div class="chat-video-time">--:--</div>
-      <div class="stage-volume-wrapper chat-video-volume-wrapper">${volumePopup + volumeButton}</div>
+      ${volumeControl}
     ` : `
       ${progressShell}
       <div class="chat-video-controls-row">
         ${playControl}
-        <div class="stage-volume-wrapper chat-video-volume-wrapper">
-          ${isVideo ? volumePopup + volumeButton : volumeButton + volumePopup}
-        </div>
         <div class="chat-video-time">00:00 / --:--</div>
+        ${volumeControl}
         ${isVideo ? `<button type="button" class="chat-video-control-btn" data-action="fullscreen" title="${t('common.fullscreen')}">
           <span class="material-symbols-outlined md-20" aria-hidden="true">fullscreen</span>
         </button>` : ''}

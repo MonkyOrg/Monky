@@ -8024,6 +8024,7 @@
 
 /* The chat's players, without a frame of their own: the tray's item holds them. */
 .tray-item .tray-player {
+  --chat-volume-width: 56px;
   width: 100%;
   border: 0;
   border-radius: 0;
@@ -8101,23 +8102,9 @@
   overflow: hidden;
 }
 
-.tray-player.chat-video-player .stage-volume-btn {
+.tray-player.chat-video-player .chat-video-volume-wrapper .chat-video-control-btn {
   width: 22px;
   height: 100%;
-  background: transparent;
-  backdrop-filter: none;
-}
-
-.tray-player.chat-video-player .chat-video-volume-popup {
-  width: 0;
-  opacity: 0;
-  transition: width 0.15s ease, opacity 0.15s ease;
-}
-
-.tray-player.chat-video-player .chat-video-volume-wrapper:is(:hover, .dragging, :has(:focus-visible)) .chat-video-volume-popup {
-  width: 56px;
-  margin-left: 6px;
-  opacity: 1;
 }
 
 .tray-player.chat-video-player:has(.chat-video-volume-wrapper:is(:hover, .dragging), .chat-video-volume-wrapper :focus-visible) .chat-video-time {
@@ -8159,10 +8146,6 @@
 
 .tray-file--audio .chat-audio-controls {
   padding: 0;
-}
-
-.tray-file--audio .chat-video-time {
-  text-align: right;
 }
 
 .tray-thumb-icon {
@@ -8715,10 +8698,6 @@
   line-height: 34px;
 }
 
-.chat-video-player [data-action="fullscreen"] {
-  margin-left: auto;
-}
-
 .chat-video-player:not(.chat-media-preview) .chat-video-progress-shell > .chat-media-track {
   height: 4px;
   box-shadow: 0 0 0 1px var(--overlay-control-bg);
@@ -8809,34 +8788,82 @@
   height: 12px;
 }
 
-.chat-video-volume {
-  writing-mode: vertical-lr;
-  direction: rtl;
-  appearance: slider-vertical;
-  width: 22px;
-  height: 96px;
+/* Every chat player has the same volume: a slider that opens to the left of the speaker. */
+.chat-video-volume-wrapper {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  margin-left: auto;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--overlay-control-bg);
+  transition: background-color 0.15s ease;
+}
+
+.chat-video-volume-wrapper:hover {
+  background: var(--overlay-control-bg-hover);
+}
+
+.chat-audio-controls .chat-video-volume-wrapper {
+  background: var(--bg-input);
+}
+
+.chat-audio-controls .chat-video-volume-wrapper:hover {
+  background: var(--bg-card-hover);
+}
+
+.chat-video-volume-wrapper .chat-video-control-btn,
+.chat-video-volume-wrapper .chat-video-control-btn:hover {
+  background: transparent;
+}
+
+.chat-video-volume-wrapper .chat-video-control-btn:focus-visible {
+  outline-offset: -2px;
 }
 
 .chat-video-volume-popup {
-  min-width: 40px;
-  --slider-progress: 80%;
+  position: relative;
+  width: 0;
+  height: 20px;
+  overflow: hidden;
+  opacity: 0;
+  transition: width 0.15s ease, margin-left 0.15s ease, opacity 0.15s ease;
+}
+
+.chat-video-volume-wrapper:is(:hover, .dragging, :has(:focus-visible)) .chat-video-volume-popup {
+  width: var(--chat-volume-width, 72px);
+  margin-left: 8px;
+  opacity: 1;
+}
+
+.chat-video-volume {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 20px;
 }
 
 .chat-video-volume-popup > .chat-media-track {
+  /* Half of the round handle: at either end it stays whole. */
   position: absolute;
-  left: 50%;
-  top: 12px;
-  bottom: 16px;
-  width: 3px;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 3px;
   border-radius: var(--radius-full);
-  transform: translateX(-50%);
-  background: linear-gradient(
-    to top,
-    var(--accent-primary) 0%,
-    var(--accent-primary) var(--slider-progress, 80%),
-    rgba(255, 255, 255, 0.22) var(--slider-progress, 80%),
-    rgba(255, 255, 255, 0.22) 100%
-  );
+  transform: translateY(-50%);
+}
+
+.chat-video-volume-popup > .chat-media-track::after {
+  content: '';
+  position: absolute;
+  left: var(--slider-progress);
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  transform: translate(-50%, -50%);
 }
 
 .chat-video-player:fullscreen,
@@ -10340,62 +10367,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-/* Where a slider standing above the button would be cut off, it lies beside it. */
-:is(.chat-audio-player, .chat-media-preview) .chat-video-volume-popup {
-  display: flex;
-  position: relative;
-  inset: auto;
-  min-width: 0;
-  width: 72px;
-  height: 20px;
-  padding: 0;
-  overflow: hidden;
-  transform: none;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
-}
-
-:is(.chat-audio-player, .chat-media-preview) .chat-video-volume {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 20px;
-  writing-mode: horizontal-tb;
-  direction: ltr;
-  appearance: none;
-}
-
-:is(.chat-audio-player, .chat-media-preview) .chat-video-volume-popup > .chat-media-track {
-  /* Half of the round handle: at either end it stays whole. */
-  left: 4px;
-  right: 4px;
-  top: 50%;
-  bottom: auto;
-  width: auto;
-  height: 3px;
-  transform: translateY(-50%);
-  background: linear-gradient(
-    to right,
-    var(--accent-primary) 0%,
-    var(--accent-primary) var(--slider-progress, 80%),
-    rgba(255, 255, 255, 0.22) var(--slider-progress, 80%),
-    rgba(255, 255, 255, 0.22) 100%
-  );
-}
-
-:is(.chat-audio-player, .chat-media-preview) .chat-video-volume-popup > .chat-media-track::after {
-  content: '';
-  position: absolute;
-  left: var(--slider-progress);
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-primary);
-  transform: translate(-50%, -50%);
 }
 
 /* A tile's volume (StageVolumeControl) also opens from the keyboard. */

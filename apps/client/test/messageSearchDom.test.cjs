@@ -636,27 +636,30 @@ async function* regression(language) {
     && parseFloat(getComputedStyle(firstResult.querySelector('.message-search-result-jump')).opacity) === 0,
   'Hovering a downloadable file does not activate the outer navigation hover or jump label');
   cardProbe.remove();
-  check(getComputedStyle(firstResult.querySelector('.message-search-result-audio-player .chat-video-volume-popup')).display === 'flex',
-    'Audio volume control stays visible without requiring a precise hover');
-  yield 'search-audio-volume';
   const audioPlayer = firstResult.querySelector('.message-search-result-audio-player');
   const audioVolumePopup = audioPlayer.querySelector('.chat-video-volume-popup');
   const audioVolume = audioPlayer.querySelector('.chat-video-volume');
   const audioSeek = audioPlayer.querySelector('.chat-video-seek');
   const audioSeekTrack = audioPlayer.querySelector('.chat-video-progress-shell > .chat-media-track');
+  const audioSpeaker = audioPlayer.querySelector('[data-action="mute"]');
+  check(audioVolumePopup.getBoundingClientRect().width === 0 && audioSpeaker.getBoundingClientRect().width >= 34,
+    'The audio volume stays behind its speaker until it is reached');
+  audioVolume.focus({ focusVisible: true });
+  for (let frame = 0; frame < 120 && audioVolumePopup.getBoundingClientRect().width < 72; frame++) await new Promise(requestAnimationFrame);
+  yield 'search-audio-volume';
   const audioPopupBox = audioVolumePopup.getBoundingClientRect();
   const audioPlayerBox = audioPlayer.getBoundingClientRect();
-  check(getComputedStyle(audioVolumePopup).display === 'flex'
-    && getComputedStyle(audioVolume).writingMode === 'horizontal-tb'
+  check(getComputedStyle(audioVolume).writingMode === 'horizontal-tb'
     && audioPopupBox.width > audioPopupBox.height
     && audioPopupBox.left >= audioPlayerBox.left && audioPopupBox.right <= audioPlayerBox.right
-    && audioVolumePopup.previousElementSibling?.matches('[data-action="mute"]')
+    && audioPopupBox.right <= audioSpeaker.getBoundingClientRect().left
     && parseFloat(getComputedStyle(audioVolume).height) >= 20
     && parseFloat(getComputedStyle(audioPlayer.querySelector('[data-action="play"]')).width) >= 34
     && getComputedStyle(audioSeek).opacity === '0'
     && parseFloat(getComputedStyle(audioSeekTrack).height) <= 3.1
     && getComputedStyle(audioSeekTrack).backgroundImage.includes('linear-gradient'),
-  'Media ranges keep thin tracks with accessible targets and visible unclipped audio volume');
+  'Media ranges keep thin tracks with accessible targets, and the audio volume opens unclipped');
+  audioVolume.blur();
   const link = firstResult.querySelector('a');
   // A last-resort guard keeps the fixture page in place even if the app let the link through.
   let preventedByApp = null;

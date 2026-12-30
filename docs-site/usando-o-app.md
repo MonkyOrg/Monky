@@ -358,13 +358,14 @@ Uma mensagem começada e não enviada fica guardada no canal onde você estava d
 O que você anexa aparece em miniaturas dentro da própria caixa de escrever, lado a
 lado; quando não cabem todas, setas deslizam a fileira. Clique em uma foto para
 ampliá-la, toque o vídeo ou o áudio ali mesmo antes de enviar e use o `×` para
-retirar um arquivo. O volume também se ajusta ali: no áudio ele fica à vista; no
-vídeo, aparece ao passar o mouse no alto-falante. O botão de ampliar do vídeo abre a
+retirar um arquivo. O volume também se ajusta ali: passe o mouse no alto-falante e
+o controle abre ao lado dele, igual em vídeos e áudios. O botão de ampliar do vídeo abre a
 versão grande. Outros arquivos, e formatos que o aparelho não consegue abrir, aparecem
 em cards com nome e tamanho. Vale para canais, fóruns e mensagens diretas.
 
 Áudios enviados, como MP3, OGG, FLAC, M4A, AAC e WAV, aparecem na conversa com play,
-barra de tempo e volume, nos canais e nas mensagens diretas.
+barra de tempo e o mesmo volume, nos canais e nas mensagens diretas. Em telas de toque,
+o controle já fica aberto quando há espaço.
 
 O botão **+** abre as ações do compositor. **Anexar arquivo** mantém o fluxo de
 upload existente; **Criar enquete** abre um fluxo em três etapas para a pergunta,

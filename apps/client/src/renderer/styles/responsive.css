@@ -2264,8 +2264,15 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     height: 44px;
   }
 
-  :root .tray-player.chat-video-player .stage-volume-btn {
+  :root .tray-player.chat-video-player .chat-video-volume-wrapper .chat-video-control-btn {
     width: 44px;
+  }
+
+  /* Nothing hovers here: where it has its own room, the volume stays open. */
+  :root .chat-video-controls-row .chat-video-volume-popup {
+    width: var(--chat-volume-width, 72px);
+    margin-left: 8px;
+    opacity: 1;
   }
 
   :root .tray-media--video {

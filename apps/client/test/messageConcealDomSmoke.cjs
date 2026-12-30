@@ -453,11 +453,22 @@ async function installFixture() {
       input.value = String(value);
       input.dispatchEvent(new Event('input', { bubbles: true }));
     };
+    // Every player has the same volume: closed until it is reached, then open to the left of the speaker, moving nothing.
+    const opensVolume = async (holder, name, still) => {
+      const slider = holder.querySelector('.chat-video-volume'), speaker = holder.querySelector('[data-action="mute"]');
+      const places = () => [holder, speaker, ...holder.querySelectorAll(still)].map(part => { const box = part.getBoundingClientRect(); return [box.left, box.top, box.width].map(Math.round).join(); }).join(' ');
+      check(slider.getBoundingClientRect().width === 0 && within(speaker, holder), `${name}: only the speaker shows at first`);
+      const before = places();
+      slider.focus({ focusVisible: true });
+      await until(() => slider.getBoundingClientRect().width > 50, `${name}: the volume did not open`);
+      check(within(slider, holder) && slider.getBoundingClientRect().right <= speaker.getBoundingClientRect().left && places() === before,
+        `${name}: the slider opens whole, left of the speaker, and nothing moves`);
+      return slider;
+    };
     film.loop = true;
     await film.play();
     yield 'tray-video';
-    clipVolume.focus();
-    await until(() => clipVolume.getBoundingClientRect().width > 50, 'The volume of the video did not open');
+    await opensVolume(clipPlayer, 'Video in the tray', '.chat-video-big-play');
     setVolume(clipVolume, 0.3);
     check(Math.abs(film.volume - 0.3) < 0.01 && within(clipVolume, clipPlayer) && within(clipPlayer.querySelector('[data-action="mute"]'), clipPlayer),
       `A loud video can be turned down before it is sent, with the slider whole: ${film.volume}`);
@@ -500,7 +511,8 @@ async function installFixture() {
     card.querySelector('[data-action="play"]').click();
     await until(() => !audio.paused && audio.currentTime > 0, 'The audio did not play in the tray');
     check(film.paused, 'The audio takes over from the video');
-    const loudness = card.querySelector('.chat-video-volume');
+    yield 'tray-audio-closed';
+    const loudness = await opensVolume(card, 'Audio in the tray', '[data-action="play"], .chat-video-progress-shell');
     setVolume(loudness, 1);
     check(audio.volume === 1, 'The audio volume did not follow its slider');
     const parts = [...card.querySelectorAll('.tray-name, [data-action="play"], [data-action="mute"], .chat-video-volume, .chat-video-progress-shell, .chat-video-time, .tray-remove')];
@@ -566,11 +578,29 @@ async function installFixture() {
     await until(() => !sound.paused && sound.currentTime > 0, 'Sent audio did not play');
     check(player.getBoundingClientRect().height < 160, `Beside a tall photo the player keeps its height: ${player.getBoundingClientRect().height}`);
     yield 'channel-audio';
+    const loud = await opensVolume(player, 'Audio in the channel', '[data-action="play"], .chat-video-progress-shell');
+    setVolume(loud, 1);
+    check(sound.volume === 1, 'The volume of sent audio follows its slider');
+    yield 'channel-audio-volume';
+    loud.blur();
     const before = row('song');
     session.chatStore.updateMessage({ ...song, content: 'my new song', editedAt: Date.now() });
     await until(() => row('song') !== before, 'The edit did not redraw the message');
     await settle();
     check(row('song').querySelector('audio') === sound && !sound.paused, 'An edited message leaves its audio playing');
+    session.chatStore.addMessage(message('clip', other, 21, '', { attachments: [file('clip', 'video', 'trip.webm', 'video/webm')] }));
+    await until(() => row('clip')?.querySelector('.chat-video-player .chat-video-controls'), 'Sent video has no player');
+    const sentClip = row('clip').querySelector('.chat-video-player');
+    const sentVideo = sentClip.querySelector('video');
+    sentVideo.src = URL.createObjectURL(clip('trip.webm'));
+    await until(() => sentVideo.readyState > 1, 'The sent video did not load');
+    sentClip.scrollIntoView({ block: 'end' });
+    await settle();
+    const clipLoud = await opensVolume(sentClip, 'Video in the channel', '.chat-video-time, .chat-video-progress-shell, [data-action="play"], [data-action="fullscreen"]');
+    setVolume(clipLoud, 0.4);
+    check(Math.abs(sentVideo.volume - 0.4) < 0.01, 'The volume of a sent video follows its slider');
+    yield 'channel-video-volume';
+    clipLoud.blur();
     view.destroy();
 
     // A server from before this feature.
