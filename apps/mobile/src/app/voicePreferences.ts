@@ -22,6 +22,8 @@ export interface VoicePreferences {
   noiseSuppression: PhoneNoiseMode;
   /** The microphone and output picked for calls; null follows the system default. */
   audioDevice: SavedCallDevice | null;
+  /** The camera keeps filming with the phone locked or another app open; off, only with Monky on screen. */
+  cameraInBackground: boolean;
 }
 
 export const DEFAULT_VOICE: Readonly<VoicePreferences> = {
@@ -30,6 +32,7 @@ export const DEFAULT_VOICE: Readonly<VoicePreferences> = {
   pttSoundCue: true,
   noiseSuppression: 'browser',
   audioDevice: null,
+  cameraInBackground: true,
 };
 
 /** A saved choice, value by value: anything damaged or unknown falls back to the default. */
@@ -40,11 +43,13 @@ export function restoreVoice(value: unknown): VoicePreferences {
   const noise = PHONE_NOISE_MODES.find(mode => mode === read('noiseSuppression'));
   const delay = PTT_RELEASE_DELAYS.find(option => option === read('pttReleaseDelay'));
   const cue = read('pttSoundCue');
+  const background = read('cameraInBackground');
   return {
     inputMode: inputMode ?? DEFAULT_VOICE.inputMode,
     pttReleaseDelay: delay ?? DEFAULT_VOICE.pttReleaseDelay,
     pttSoundCue: typeof cue === 'boolean' ? cue : DEFAULT_VOICE.pttSoundCue,
     noiseSuppression: noise ?? DEFAULT_VOICE.noiseSuppression,
     audioDevice: restoreSavedCallDevice(read('audioDevice')),
+    cameraInBackground: typeof background === 'boolean' ? background : DEFAULT_VOICE.cameraInBackground,
   };
 }

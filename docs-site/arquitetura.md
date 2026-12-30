@@ -853,7 +853,10 @@ A câmera segue as dimensões e o FPS do perfil de qualidade escolhido.
 
 No Android, a câmera continua ligada com o celular bloqueado ou com o Monky em
 segundo plano: enquanto ela está ligada, o serviço da chamada (`monky-call`)
-também declara o uso da câmera, sem o que o sistema a corta. O iPhone para a
+também declara o uso da câmera, sem o que o sistema a corta. Quem preferir
+desliga **Câmera em segundo plano** em **Configurações › Voz e Vídeo** do
+celular: o app então solta a câmera ao sair da tela e a abre de novo ao voltar
+(`cameraPause.ts`). O iPhone para a
 câmera de qualquer app fora da tela. Nesse caso, o app avisa a sala que a câmera
 está desligada (`cameraVisibility.ts`), para ninguém ver uma imagem congelada, e
 avisa de novo quando volta.

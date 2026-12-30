@@ -845,7 +845,10 @@ The camera follows the resolution and FPS of the selected quality profile.
 
 On Android, the camera stays on with the phone locked or Monky in the
 background: while it is on, the call's service (`monky-call`) also declares
-camera use, without which the system cuts it. The iPhone stops the camera of any
+camera use, without which the system cuts it. Anyone who prefers otherwise turns
+off **Camera in the background** in the phone's **Settings › Voice and Video**: the
+app then releases the camera when it leaves the screen and opens it again on
+return (`cameraPause.ts`). The iPhone stops the camera of any
 app that is off screen. There, the app tells the room the camera is off
 (`cameraVisibility.ts`), so nobody sees a frozen picture, and tells it again
 when it returns.

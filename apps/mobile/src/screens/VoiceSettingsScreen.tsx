@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { NOISE_SUPPRESSION_MODES, type NoiseSuppressionMode } from '@monky/client-core';
 import { callDeviceState } from '../app/call/callDeviceState';
 import { monky } from '../app/monky';
@@ -32,6 +32,7 @@ export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
   const voice = preferences().voice;
   const call = monky.call;
   const devices = callDeviceState(call);
+  const android = Platform.OS === 'android';
   const pushToTalk = voice.inputMode === 'push_to_talk';
   const desktopOnly = (title: TranslationKey, icon: IconName, reason: TranslationKey = 'voice.desktopAudio') => (
     <Card title={t(title)} description={t(reason)}>
@@ -84,6 +85,13 @@ export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
 
       <Section icon="hearing" title={t('settings.speechDetectionSection')}>
         {desktopOnly('settings.speechDetection', 'hearing')}
+      </Section>
+
+      <Section icon="videocam" title={t('settings.camera')}>
+        <Card title={t('voice.cameraInBackground')} description={t(android ? 'voice.cameraInBackgroundDesc' : 'voice.cameraInBackgroundIos')}>
+          <Toggle value={android && voice.cameraInBackground} label={t('voice.cameraInBackground')} disabled={!android}
+            onChange={cameraInBackground => updateVoice({ cameraInBackground })} />
+        </Card>
       </Section>
       <CallDeviceSheet kind={picking} call={call} onClose={() => setPicking(null)} />
     </ScrollView>

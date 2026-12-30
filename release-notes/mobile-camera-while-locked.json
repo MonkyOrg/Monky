@@ -1,5 +1,5 @@
 {
   "group": "correcoes",
-  "pt-BR": "No Android, a câmera não congela mais ao bloquear o celular ou sair do Monky durante a chamada: ela continua transmitindo. No iPhone, o sistema não permite câmera com o app fora da tela, então os outros veem a câmera desligada, em vez de uma imagem congelada, até você voltar.",
-  "en": "On Android, your camera no longer freezes when you lock the phone or leave Monky during a call: it keeps streaming. On the iPhone, the system doesn't allow the camera while the app is off screen, so others see it as off, instead of a frozen picture, until you return."
+  "pt-BR": "No Android, a câmera continua transmitindo com o celular bloqueado ou outro app aberto. Para usá-la só com o Monky na tela, desligue “Câmera em segundo plano” em Configurações › Voz e Vídeo. No iPhone, a sala vê a câmera desligada até você voltar.",
+  "en": "On Android, the camera keeps streaming with the phone locked or another app open. To use it only with Monky on screen, turn off “Camera in the background” in Settings › Voice and Video. On the iPhone, the room sees the camera as off until you return."
 }

@@ -17,7 +17,8 @@ import { preferenceEvents, preferences, updateVoice } from '../preferences';
 import { playCue, setReconnectingCue } from '../sounds';
 import { soundboardPlayer } from '../soundboard/playback';
 import { NO_CALL_AUDIO, findSavedDevice, readCallAudio, savedCallDevice } from './callAudio';
-import { isCameraSeen } from './cameraVisibility';
+import { CameraPause } from './cameraPause';
+import { isCameraSeen, leavesCamera } from './cameraVisibility';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
 import { MobileRemoteMedia } from './remoteMedia';
 import { MobileScreenWatches } from './screenWatches';
@@ -30,6 +31,8 @@ export interface CallEvents {
   'call.changed': void;
   /** The microphone could not be opened: the call goes on, listening only. */
   'call.microphone_failed': void;
+  /** The camera paused off screen could not be opened again on the way back. */
+  'call.camera_failed': void;
   'call.ended': { reason: CallEndReason; error?: string };
 }
 
@@ -72,6 +75,13 @@ export class MobileCall {
   public facing: 'user' | 'environment' = 'user';
   /** Bumped by every camera change: a slow start that a newer change overtook is dropped. */
   private cameraRevision = 0;
+  /** Lets go of the camera while Monky is off screen, when the person chose so in Settings. */
+  private readonly cameraPause = new CameraPause({
+    filming: () => !!this.camera,
+    offScreen: () => leavesCamera(preferences().voice.cameraInBackground, Platform.OS, AppState.currentState),
+    switchCamera: on => this.switchCamera(on),
+    failed: () => { if (!this.ended) this.bus.emit('call.camera_failed'); },
+  });
   /** The room whose arrival was heard: a join rings once per room, a leave only after it (desktop's callCues). */
   private announcedChannel: string | null = null;
   /** Who in the room was heard arriving, and who shares a screen: a second report of the same thing stays silent. */
@@ -491,6 +501,13 @@ export class MobileCall {
    * when they link up, so a re-admission brings it back by itself.
    */
   public async setCamera(on: boolean): Promise<void> {
+    this.cameraPause.forget();
+    await this.switchCamera(on);
+    // Monky may have left the screen while the camera was opening.
+    if (on) void this.cameraPause.sync();
+  }
+
+  private async switchCamera(on: boolean): Promise<void> {
     const revision = ++this.cameraRevision;
     const ensureCurrent = () => {
       if (revision !== this.cameraRevision || this.ended) throw new DOMException('Camera change was overtaken', 'AbortError');
@@ -545,9 +562,14 @@ export class MobileCall {
   }
 
   private announceCamera(): void {
-    MonkyCall.setCamera(!!this.camera);
+    this.holdCamera();
     this.update(() => {});
     this.tellRoomCamera();
+  }
+
+  /** Android only keeps the camera off screen while the call's service holds it. */
+  private holdCamera(): void {
+    MonkyCall.setCamera(!!this.camera && preferences().voice.cameraInBackground);
   }
 
   /** What the room is told about the camera: off while the system pauses it, so nobody watches a frozen picture. */
@@ -600,6 +622,7 @@ export class MobileCall {
     if (this.microphone) releaseTrack(this.microphone);
     this.microphone = null;
     this.cameraRevision++;
+    this.cameraPause.forget();
     if (this.camera) releaseTrack(this.camera);
     this.camera = null;
     this.screens.dispose();
@@ -779,7 +802,11 @@ export class MobileCall {
       }),
       events.on('network.disposed', () => this.end('unavailable')),
       // Switching between an open microphone and push to talk applies to the call going on.
-      preferenceEvents.on('changed', () => this.update(() => this.applyLocalAudio())),
+      preferenceEvents.on('changed', () => {
+        this.holdCamera();
+        this.update(() => this.applyLocalAudio());
+      }),
+      appStateChanges(() => { void this.cameraPause.sync(); }),
       cameraPauses(() => { if (this.camera) this.tellRoomCamera(); }),
       routeChanges(audio => this.update(() => { this.audio = readCallAudio(audio); })),
     ];
@@ -796,6 +823,11 @@ function cameraPauses(listener: () => void): () => void {
     seen = next;
     listener();
   });
+  return () => subscription.remove();
+}
+
+function appStateChanges(listener: () => void): () => void {
+  const subscription = AppState.addEventListener('change', listener);
   return () => subscription.remove();
 }
 

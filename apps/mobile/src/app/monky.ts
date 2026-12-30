@@ -172,6 +172,7 @@ export interface MonkyAppEvents {
   'call.changed': void;
   /** The microphone could not be opened: the call goes on, listening only. */
   'call.microphone_failed': void;
+  'call.camera_failed': void;
   /** The call ended without the person hanging up; `error` says why when it failed. */
   'call.ended': { reason: CallEndReason; error?: string };
   /** Direct messages started or stopped (the identity became ready, or was signed out). */
@@ -409,6 +410,7 @@ export class MonkyApp {
       this.bus.emit('call.changed');
     });
     call.bus.on('call.microphone_failed', () => this.bus.emit('call.microphone_failed'));
+    call.bus.on('call.camera_failed', () => this.bus.emit('call.camera_failed'));
     call.bus.on('call.ended', ended => {
       if (this.call === call) this.call = null;
       this.bus.emit('call.changed');

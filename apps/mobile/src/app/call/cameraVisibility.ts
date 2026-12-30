@@ -6,3 +6,8 @@
 export function isCameraSeen(on: boolean, os: string, appState: string | null | undefined): boolean {
   return on && !(os === 'ios' && appState === 'background');
 }
+
+/** Whether the phone has to let go of the camera now: the person wants it only with Monky on screen. */
+export function leavesCamera(inBackground: boolean, os: string, appState: string | null | undefined): boolean {
+  return os === 'android' && !inBackground && appState === 'background';
+}

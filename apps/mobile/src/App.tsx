@@ -97,10 +97,11 @@ export default function App() {
       reportError(null, reason);
     });
     const microphone = monky.bus.on('call.microphone_failed', () => reportError(null, t('call.microphoneUnavailable')));
+    const camera = monky.bus.on('call.camera_failed', () => reportError(null, t('call.cameraUnavailable')));
     const notices = bindLiveNotices();
     // The chosen server's sounds stay on the phone, ready before a cue needs them.
     const pack = serverSoundPack.start();
-    return () => { ended(); microphone(); notices(); pack(); };
+    return () => { ended(); microphone(); camera(); notices(); pack(); };
   }, []);
 
   useEffect(() => {
