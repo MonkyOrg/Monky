@@ -9,6 +9,7 @@ export * from './protocol/protocolErrors';
 export * from './address/serverAddress';
 export * from './connection/ProtocolClient';
 export * from './connection/events';
+export * from './connection/inviteCard';
 export * from './identity/ed25519';
 export * from './identity/secretEnvelopeErrors';
 export * from './state/events';

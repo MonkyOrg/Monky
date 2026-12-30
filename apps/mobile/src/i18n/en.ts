@@ -316,4 +316,12 @@ export const en: TranslationMap = {
   'screen.noAudio': 'This screen has no sound.',
   'quality.phoneDescription': 'What this phone sends in calls: voice, camera and screen. The higher, the more data, battery and heat. The screen changes the next time you share it.',
   'quality.desktopOnly': 'Computer only: a phone captures its screen at 30 FPS.',
+  'stickers.save': 'Save to my stickers',
+  'stickers.saveFailed': 'Could not save the sticker.',
+  'stickers.addFailed': 'Could not add the sticker.',
+  'stickers.hint': 'Tap to send. Hold to remove.',
+  'stickers.emptyTitle': 'You have no stickers yet',
+  'stickers.emptyText': 'Add photos from your gallery, or hold a sticker someone sent to save it. They are kept on this phone.',
+  'stickers.remove': 'Remove sticker',
+  'stickers.removeConfirm': 'Remove "{name}" from this phone?',
 };

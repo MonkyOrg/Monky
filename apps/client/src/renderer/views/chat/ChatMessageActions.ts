@@ -3,7 +3,7 @@ import type { ChatMessage, ChatMessageUpdatedPayload, NativePoll } from '@monky/
 import {
   SERVER_FILES_FAILURE_KEYS, ServerFilesError, ServerFilesSource, canDeleteMessage, canUndoDeletion, concealChannelMessage, concealedMessageText, deleteChannelMessages, extractStickerIds,
   isAbortError, removableAttachments, restoreDeletedMessage, fetchNativePoll, forwardItemOf, forwardSourceLabel,
-  isForwardableMessage, isNativePollClosed, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, stripStickerTokens, submitNativePollVote,
+  isForwardableMessage, isNativePollClosed, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, splitStickers, stripStickerTokens, submitNativePollVote,
 } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { getLanguage, t, tCount } from '../../i18n';
@@ -192,9 +192,7 @@ export class ChatMessageActions {
     // Copying a covered message must not hand over what the reader has not opened.
     if (message.concealed && !this.ctx.feed.isRevealed(messageId)) return { text: concealedMessageText(message.concealed) };
     const messageText = getMessageText(message, getLanguage());
-    const stickerIds = extractStickerIds(messageText).filter((id) =>
-      message.attachments?.some((attachment) => attachment.id === id && attachment.kind === 'image'));
-    const content = stripStickerTokens(messageText, stickerIds);
+    const { text: content } = splitStickers(messageText, message.attachments);
     return messageClipboardContent(this.ctx.container, messageId, content,
       message.attachments?.map((entry) => entry.originalName) ?? []);
   }

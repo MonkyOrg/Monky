@@ -13,10 +13,13 @@ import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
 import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { ForwardedBadge, Reactions, ReplyQuote, formatTime, type ReactionView } from '../components/chat/ChannelMessage';
+import { ComposeLinkPreview } from '../components/chat/ComposeLinkPreview';
+import { ComposerBanner } from '../components/chat/ComposerBanner';
 import { composerPill } from '../components/chat/composerPill';
 import { ConcealCollapse, ConcealCover, ConcealPanel, ConcealReasonSheet, concealActions, useRevealedMessages } from '../components/chat/MessageConceal';
 import { FormatBar } from '../components/chat/FormatBar';
 import { ForwardSheet } from '../components/chat/ForwardSheet';
+import { LinkCards } from '../components/chat/LinkCards';
 import { HeaderButton, HeaderTitle } from '../components/CompactHeader';
 import { MessageActionsSheet, type MessageAction } from '../components/chat/MessageActionsSheet';
 import { useTextSelection } from '../components/chat/useTextSelection';
@@ -380,6 +383,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                     {item.replyTo ? <ReplyQuote reply={replyOf(history.find(message => message.id === item.replyTo), author, item.replyTo)}
                       onPress={() => item.replyTo && jumpTo(item.replyTo)} /> : null}
                     {item.content.trim() ? <Markdown text={item.content} /> : null}
+                    <LinkCards texts={[item.content]} sent={mine} disabled={selecting} onLongPress={openMenu} />
                     {item.attachments.map(attachment => (
                       <AttachmentChip key={attachment.fileId} attachment={attachment} onOpen={() => void openAttachment(item, attachment)} />
                     ))}
@@ -421,9 +425,9 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
           {canSend ? (
             <>
               {editing ? (
-                <Banner icon="edit" title={t('chat.editingMessage')} onCancel={() => setEditing(null)} cancelLabel={t('common.cancel')} />
+                <ComposerBanner icon="edit" title={t('chat.editingMessage')} onCancel={() => setEditing(null)} cancelLabel={t('common.cancel')} />
               ) : reply ? (
-                <Banner icon="reply" title={t('chat.replyingTo', { user: reply.userNickname })} detail={replyPreviewText(reply, getLanguage())}
+                <ComposerBanner icon="reply" title={t('chat.replyingTo', { user: reply.userNickname })} detail={replyPreviewText(reply, getLanguage())}
                   onCancel={() => setReplyTo(null)} cancelLabel={t('chat.cancelReply')} />
               ) : null}
               {!editing && concealing ? <ConcealPanel value={concealing} onChange={setConcealing} onCancel={() => setConcealing(undefined)} /> : null}
@@ -441,6 +445,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                   ))}
                 </View>
               ) : null}
+              <ComposeLinkPreview key={editing?.messageId ?? ''} text={shown} />
               {formatting || caret.start !== caret.end ? (
                 <FormatBar value={shown} selection={caret} maxLength={DM_MAX_MESSAGE_LENGTH} onEdit={(value, next) => { change(value); select(next); }}
                   onHide={formatting ? () => setFormatting(false) : undefined} />
@@ -538,19 +543,6 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   );
 }
 
-function Banner({ icon, title, detail, onCancel, cancelLabel }: { icon: 'edit' | 'reply'; title: string; detail?: string; onCancel: () => void; cancelLabel: string }) {
-  return (
-    <View style={styles.banner}>
-      <Icon name={icon} size={18} color={colors.accentPrimary} />
-      <View style={styles.bannerText}>
-        <Text style={styles.bannerTitle} numberOfLines={1}>{title}</Text>
-        {detail ? <Text style={styles.bannerDetail} numberOfLines={1}>{detail}</Text> : null}
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={cancelLabel} onPress={onCancel} hitSlop={8}><Icon name="close" size={20} /></Pressable>
-    </View>
-  );
-}
-
 function SelectionButton({ icon, label, onPress, disabled = false, danger = false }: {
   icon: 'content-copy' | 'forward' | 'delete'; label: string; onPress: () => void; disabled?: boolean; danger?: boolean;
 }) {
@@ -597,13 +589,6 @@ const styles = StyleSheet.create({
   ...composerPill,
   disabled: { opacity: 0.4 },
   readOnly: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary, textAlign: 'center', paddingVertical: spacing.md },
-  banner: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
-    borderRadius: radius.md, backgroundColor: translucent(colors.accentPrimary, 15),
-  },
-  bannerText: { flex: 1 },
-  bannerTitle: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textPrimary },
-  bannerDetail: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   selectionBar: { flexDirection: 'row', justifyContent: 'space-around', paddingTop: spacing.sm, backgroundColor: colors.bgSidebar, borderTopWidth: 1, borderTopColor: colors.borderColor },
   selectionButton: { alignItems: 'center', gap: 2, minWidth: 64, paddingVertical: spacing.xs, borderRadius: radius.md },
   selectionLabel: { fontFamily: fonts.medium, fontSize: fontSize.xs, color: colors.textPrimary },

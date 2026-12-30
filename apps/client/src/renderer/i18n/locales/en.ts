@@ -153,7 +153,6 @@ export const en: TranslationMap = {
   // ── User context menu (UserContextMenu.ts) ───────────────────────────────
 
   // ── Invite (InviteModal.ts) ──────────────────────────────────────────────
-  'channelLink.unavailable': "This channel no longer exists or you don't have access to it.",
 
   // ── Server monitor (ServerMonitorModal.ts) ───────────────────────────────
   'serverMonitor.title': 'Server Monitor',
@@ -231,14 +230,10 @@ export const en: TranslationMap = {
   'chat.deliverySending': 'Sending',
   'chat.deliveryRetry': 'Try again',
   'chat.codeBlockCopied': 'Copied!',
-  'chat.stickerPermissionDenied': "You don't have permission to send stickers in this channel.",
   'chat.stickerReadFailed': 'Could not read the sticker. Check that the file still exists in the folder.',
-  'chat.stickerSendFailed': 'Could not send the sticker.',
   'chat.saveSticker': 'Save to my stickers folder',
-  'chat.stickerSaved': 'Sticker saved as "{name}".',
   'chat.stickerSaveFailed': 'Could not save the sticker to your folder.',
   'chat.stickerSaveTooLarge': 'This sticker is too large to be saved to your folder.',
-  'chat.stickerSaveBadFormat': 'This image format cannot be saved as a sticker.',
   'chat.dropTitle': 'Drop to attach',
   'chat.dropSubtitle': 'Images, videos or files',
   'chat.attachmentsTooLarge': '{names} are over this server\'s {size} file limit.',
@@ -284,14 +279,10 @@ export const en: TranslationMap = {
   'soundboard.noAudioFilesDesc': 'The selected folder has no .mp3, .wav, .ogg or .m4a files.',
   'soundboard.changeFolderButton': 'Change Folder',
   'media.browserStorage': 'Kept in this browser',
-  'media.addStickers': 'Add stickers',
   'media.noSoundsStoredDesc': 'Add .mp3, .wav, .ogg or .m4a files. They are kept in this browser.',
   'media.noStickersStoredDesc': 'Add PNG, GIF, WEBP, JPG, APNG or AVIF images up to 8 MB. They are kept in this browser.',
 
   // Chat emojis and stickers (#356)
-  'emojiPicker.tabEmojis': 'Emojis',
-  'emojiPicker.tabStickers': 'Stickers',
-  'emojiPicker.searchStickers': 'Search sticker...',
   'emojiPicker.chooseFolder': 'Choose Folder',
   'emojiPicker.changeFolder': 'Change Folder',
   'emojiPicker.noFolderTitle': 'No stickers folder',
@@ -306,7 +297,6 @@ export const en: TranslationMap = {
   'emojiPicker.stickersFound.one': '{count} sticker',
   'emojiPicker.stickersFound.other': '{count} stickers',
   'emojiPicker.refresh': 'Reload the folder',
-  'emojiPicker.stickerTooLarge': '"{name}" is too large to be used as a sticker (8 MB limit).',
   'soundboard.playingAudio': 'Playing audio...',
   'soundboard.renameHelp': 'Changes the actual file name in your computer folder. The extension and audio are preserved.',
   'soundboard.deleteConfirm': 'Permanently delete “{name}” from your computer folder? This cannot be undone.',

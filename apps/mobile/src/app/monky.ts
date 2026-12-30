@@ -387,6 +387,11 @@ export class MonkyApp {
     }
   }
 
+  /** The key this app expects of the server at an address (#821). */
+  public pinnedKey(address: ServerAddress): string | undefined {
+    return this.pins.expectation(address).pinned;
+  }
+
   /** Signs in again with what was saved for that server: its nickname and password. */
   public reconnect(address: ServerAddress): Promise<MobileSession> {
     const saved = this.findServer(address);

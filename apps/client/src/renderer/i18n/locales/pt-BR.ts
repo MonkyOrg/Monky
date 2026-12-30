@@ -151,7 +151,6 @@ export const ptBR = {
   // ── Menu de contexto do usuário (UserContextMenu.ts) ─────────────────────
 
   // ── Convite (InviteModal.ts) ─────────────────────────────────────────────
-  'channelLink.unavailable': 'Esse canal não existe mais ou você não tem acesso a ele.',
 
   // ── Monitor do servidor (ServerMonitorModal.ts) ──────────────────────────
   'serverMonitor.title': 'Monitor do Servidor',
@@ -229,14 +228,10 @@ export const ptBR = {
   'chat.deliverySending': 'Enviando',
   'chat.deliveryRetry': 'Tentar novamente',
   'chat.codeBlockCopied': 'Copiado!',
-  'chat.stickerPermissionDenied': 'Você não tem permissão para enviar figurinhas neste canal.',
   'chat.stickerReadFailed': 'Não foi possível ler a figurinha. Verifique se o arquivo ainda existe na pasta.',
-  'chat.stickerSendFailed': 'Não foi possível enviar a figurinha.',
   'chat.saveSticker': 'Salvar na minha pasta de figurinhas',
-  'chat.stickerSaved': 'Figurinha salva como "{name}".',
   'chat.stickerSaveFailed': 'Não foi possível salvar a figurinha na sua pasta.',
   'chat.stickerSaveTooLarge': 'Esta figurinha é grande demais para ser salva na sua pasta.',
-  'chat.stickerSaveBadFormat': 'Este formato de imagem não pode ser salvo como figurinha.',
   'chat.dropTitle': 'Solte para anexar',
   'chat.dropSubtitle': 'Imagens, vídeos ou arquivos',
   'chat.attachmentsTooLarge': '{names} passam do limite de {size} por arquivo deste servidor.',
@@ -282,14 +277,10 @@ export const ptBR = {
   'soundboard.noAudioFilesDesc': 'A pasta selecionada não contém arquivos .mp3, .wav, .ogg ou .m4a.',
   'soundboard.changeFolderButton': 'Trocar de Pasta',
   'media.browserStorage': 'Guardados neste navegador',
-  'media.addStickers': 'Adicionar figurinhas',
   'media.noSoundsStoredDesc': 'Adicione arquivos .mp3, .wav, .ogg ou .m4a. Eles ficam guardados neste navegador.',
   'media.noStickersStoredDesc': 'Adicione imagens PNG, GIF, WEBP, JPG, APNG ou AVIF de até 8 MB. Elas ficam guardadas neste navegador.',
 
   // Emojis e figurinhas do chat (#356)
-  'emojiPicker.tabEmojis': 'Emojis',
-  'emojiPicker.tabStickers': 'Figurinhas',
-  'emojiPicker.searchStickers': 'Buscar figurinha...',
   'emojiPicker.chooseFolder': 'Escolher Pasta',
   'emojiPicker.changeFolder': 'Trocar de Pasta',
   'emojiPicker.noFolderTitle': 'Nenhuma pasta de figurinhas',
@@ -304,7 +295,6 @@ export const ptBR = {
   'emojiPicker.stickersFound.one': '{count} figurinha',
   'emojiPicker.stickersFound.other': '{count} figurinhas',
   'emojiPicker.refresh': 'Recarregar a pasta',
-  'emojiPicker.stickerTooLarge': '"{name}" é grande demais para ser usada como figurinha (limite de 8 MB).',
   'soundboard.playingAudio': 'Tocando áudio...',
   'soundboard.renameHelp': 'Altera o nome do arquivo na pasta do computador. A extensão e o áudio serão preservados.',
   'soundboard.deleteConfirm': 'Apagar permanentemente “{name}” da pasta do computador? Esta ação não pode ser desfeita.',

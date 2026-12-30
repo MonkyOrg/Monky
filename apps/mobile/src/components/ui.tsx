@@ -43,8 +43,10 @@ export function Icon({ name, size = 20, color = colors.textSecondary }: { name: 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 /** The desktop's `.btn`: same variants, same radius, a pressed state instead of hover. */
-export function Button({ label, onPress, variant = 'primary', icon, busy = false, disabled = false, style }: {
+export function Button({ label, accessibilityLabel = label, onPress, variant = 'primary', icon, busy = false, disabled = false, style }: {
   label: string;
+  /** What a screen reader says when the text alone doesn't tell which item the button acts on. */
+  accessibilityLabel?: string;
   onPress: () => void;
   variant?: ButtonVariant;
   icon?: IconName;
@@ -57,7 +59,7 @@ export function Button({ label, onPress, variant = 'primary', icon, busy = false
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       onPress={onPress}

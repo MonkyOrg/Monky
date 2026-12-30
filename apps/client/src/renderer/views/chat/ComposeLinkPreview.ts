@@ -1,9 +1,10 @@
+import { serverInviteFromLink } from '@monky/client-core';
 import { linkPreviewService } from '../../core/LinkPreviewService';
 import { t } from '../../i18n';
 import { escapeHtml } from '../../utils/html';
 import { setSurfaceVisible } from '../../utils/surfaceVisibility';
 import type { MarkdownInput } from '../MarkdownInput';
-import { renderComposeServerInvite, serverInviteFromLink } from '../ServerInviteCard';
+import { renderComposeServerInvite } from '../ServerInviteCard';
 
 /**
  * The card previewing the first link of a message while it is written: the

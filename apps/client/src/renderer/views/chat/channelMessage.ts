@@ -10,7 +10,7 @@ import { renderCodeBlock, renderMarkdown } from '@monky/client-core';
 import { serverMentionMatcher } from '@monky/client-core';
 import { renderForwardedBadge } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
-import { extractStickerIds, stripStickerTokens } from '@monky/client-core';
+import { splitStickers } from '@monky/client-core';
 import { attachmentRemovalKey } from '@monky/client-core';
 import { renderBotCommandContext } from '../botResponse';
 import { renderCarouselFrame, renderImageCarousel } from '../ImageCarousel';
@@ -99,20 +99,8 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
     });
   }
   const covered = !!m.concealed && !ctx.feed.isRevealed(m.id);
-  // Attachments flagged as stickers are drawn as fixed-size squares instead of
-  // going into the regular media grid (#356). A marker only takes effect when
-  // it resolves to an image attachment of this message: anything else (a
-  // hand-typed marker, an id that no longer exists, a video/file attachment)
-  // is left alone so no text or attachment can disappear from the UI.
-  const stickers: AttachmentMeta[] = [];
-  for (const id of extractStickerIds(messageText)) {
-    const found = m.attachments?.find((a) => a.id === id);
-    if (found && found.kind === 'image') stickers.push(found);
-  }
-  const stickerIds = stickers.map((a) => a.id);
-  const visibleText = stickerIds.length > 0 ? stripStickerTokens(messageText, stickerIds) : messageText;
-  const otherAttachments =
-    stickerIds.length > 0 ? m.attachments?.filter((a) => !stickerIds.includes(a.id)) : m.attachments;
+  // Attachments flagged as stickers are drawn as fixed-size squares instead of going into the regular media grid (#356).
+  const { stickers, text: visibleText, attachments: otherAttachments } = splitStickers(messageText, m.attachments);
 
   const textHtml = m.poll ? '' : m.blocks?.length
     ? `<div class="chat-message-text">${m.blocks.map(block => block.type === 'reply'

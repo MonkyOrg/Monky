@@ -1133,7 +1133,7 @@ async function regression(locale) {
     // Channel links: copied from the channel menu, opened by the server view on screen.
     const [{ sessionManager }, { connectionStore }, { requestChannelOpen, takeChannelRequest }, { serverInviteFromLink }, { voiceStore }] = await Promise.all([
       import('/core/SessionManager.ts'), import('/stores/connectionStore.ts'), import('/core/serverLinks.ts'),
-      import('/views/ServerInviteCard.ts'), import('/stores/voiceStore.ts'),
+      import('/@id/@monky/client-core'), import('/stores/voiceStore.ts'),
     ]);
     const serverKey = `302a300506032b6570032100${'ab'.repeat(32)}`;
     const saved = { host: '203.0.113.7', port: 3000, name: 'Server', lastConnected: 1, password: 'fixture-only-password', serverKey };

@@ -1,5 +1,5 @@
 import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, useFonts } from '@expo-google-fonts/inter';
-import { DarkTheme, NavigationContainer, createNavigationContainerRef, type Theme } from '@react-navigation/native';
+import { DarkTheme, NavigationContainer, createNavigationContainerRef, StackActions, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -7,15 +7,16 @@ import { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { directMessages, startDirectMessages } from './app/directMessages';
-import { DmIncomingBurst } from '@monky/client-core';
+import { DmIncomingBurst, knownInviteServer, serverInviteFromLink } from '@monky/client-core';
 import { bindLiveNotices } from './app/liveNotices';
-import { monky } from './app/monky';
+import { monky, type MobileSession } from './app/monky';
+import { handleInvites } from './app/openLink';
 import { announceDirectMessage } from './app/announcements';
 import { playCue } from './app/sounds';
 import { profileSync } from './app/profile';
 import { serverSoundPack } from './app/serverSoundPack';
 import { useBus } from './app/useBus';
-import { reportError, reportSuccess, Toasts } from './components/feedback';
+import { reportError, reportNotice, reportSuccess, Toasts } from './components/feedback';
 import { peerName } from './components/friendActions';
 import { i18nEvents, t } from './i18n';
 import type { RootStackParams } from './navigation';
@@ -75,10 +76,49 @@ const theme: Theme = {
   },
 };
 
-/** A `monky://` or web invitation opened from outside lands on "Add server", filled in. */
-function openInvite(url: string | null | undefined): void {
+/** Shows the channel a link points at, over whatever screen is open, so going back returns to it. */
+function showLinkedChannel(session: MobileSession, channelId: string): void {
+  const { key } = session;
+  const channel = session.stores.server.getChannel(channelId);
+  if (!channel) reportError(null, t('channelLink.unavailable'));
+  if (!channel || channel.type === 'VOICE') return navigation.navigate('Home', { key });
+  const screen = channel.type === 'FORUM' ? 'Forum' : 'Chat';
+  const current = navigation.getCurrentRoute();
+  const params = current?.params as { key?: string; channelId?: string } | undefined;
+  if (current?.name === screen && params?.key === key && params.channelId === channelId) return;
+  navigation.dispatch(StackActions.push(screen, { key, channelId }));
+}
+
+/**
+ * An invitation followed in the app or opened from outside (`monky://` or its web address): a link to a channel
+ * of a server this phone already has goes straight to it, and any other lands on "Add server", filled in.
+ */
+async function openInvite(url: string | null | undefined): Promise<void> {
   if (!url || !navigation.isReady() || monky.identity.kind !== 'ready') return;
-  navigation.navigate('AddServer', { address: url });
+  const invite = serverInviteFromLink(url);
+  const known = invite?.channelId ? knownInviteServer(invite, {
+    sessions: monky.allSessions().map(session => ({ ...session.address, session })),
+    saved: monky.servers(),
+    sessionAt: address => {
+      const session = monky.sessionFor(address);
+      return session && { ...session.address, session };
+    },
+    savedAt: address => monky.findServer(address),
+    pinnedKey: address => monky.pinnedKey(address),
+  }) : null;
+  const open = known?.session?.session;
+  const reachable = open && open.client.getStatus() !== 'DISCONNECTED' ? open : undefined;
+  if (!invite?.channelId || (!reachable && !known?.saved)) return navigation.navigate('AddServer', { address: url });
+  const from = navigation.getCurrentRoute()?.key;
+  try {
+    if (reachable?.client.getStatus() !== 'CONNECTED') reportNotice({ message: t('server.reconnecting') });
+    if (reachable) await reachable.connected();
+    const session = reachable ?? (known?.saved ? await monky.reconnect(known.saved) : undefined);
+    // The person may have gone elsewhere while the server was connecting.
+    if (session && navigation.getCurrentRoute()?.key === from) showLinkedChannel(session, invite.channelId);
+  } catch (error) {
+    reportError(error, t('server.offline'));
+  }
 }
 
 export default function App() {
@@ -170,8 +210,9 @@ export default function App() {
     if (!ready) return undefined;
     void SplashScreen.hideAsync();
     void Linking.getInitialURL().then(openInvite);
-    const subscription = Linking.addEventListener('url', event => openInvite(event.url));
-    return () => subscription.remove();
+    const subscription = Linking.addEventListener('url', event => { void openInvite(event.url); });
+    const stopHandling = handleInvites(link => { void openInvite(link); });
+    return () => { subscription.remove(); stopHandling(); };
   }, [ready]);
 
   if (!ready) return null;

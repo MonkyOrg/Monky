@@ -5,7 +5,7 @@ import {
   type NativePoll,
 } from '@monky/shared';
 import {
-  extractStickerIds, formatCommandContext, replyPreviewText, resolveAttachmentUrl, resolveImageUrl, stripStickerTokens, type NativePollVoterProfile, type OutgoingMessage,
+  formatCommandContext, replyPreviewText, resolveAttachmentUrl, resolveImageUrl, splitStickers, type NativePollVoterProfile, type OutgoingMessage,
 } from '@monky/client-core';
 import { getLanguage, t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
@@ -14,6 +14,7 @@ import { Markdown, MessageCodeBlock } from '../Markdown';
 import type { MediaItem } from '../MediaViewer';
 import { Avatar, Icon } from '../ui';
 import { Attachments, Stickers, mediaAspectRatio } from './Attachments';
+import { LinkCards } from './LinkCards';
 import { ConcealCollapse, ConcealCover, type ConcealedContent } from './MessageConceal';
 import { PollCard } from './PollCard';
 
@@ -168,14 +169,7 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
   const mentioned = !!text && props.mentions.mentions(text, props.currentNickname ?? '');
   const mine = !!props.currentUserId && m.userId === props.currentUserId && !isBot;
 
-  const stickers: AttachmentMeta[] = [];
-  for (const id of extractStickerIds(text)) {
-    const found = m.attachments?.find(attachment => attachment.id === id);
-    if (found?.kind === 'image') stickers.push(found);
-  }
-  const stickerIds = stickers.map(sticker => sticker.id);
-  const visibleText = stickerIds.length ? stripStickerTokens(text, stickerIds) : text;
-  const others = stickerIds.length ? m.attachments?.filter(attachment => !stickerIds.includes(attachment.id)) : m.attachments;
+  const { stickers, text: visibleText, attachments: others } = splitStickers(text, m.attachments);
   const actionable = !m.isEphemeral && !outgoing;
   // A bot's choice shows its current question in place of the text it was posted with.
   const shownText = props.selector ? props.selector.title : visibleText;
@@ -240,7 +234,7 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
         ) : (
           <>
             {m.concealed && covered ? (
-              <ConcealCover conceal={m.concealed} content={concealedContent(m, shownText, stickers, others ?? [], baseUrl)} disabled={props.selecting} onPress={() => props.onToggleConceal(m)} onLongPress={onLongPress} />
+              <ConcealCover conceal={m.concealed} content={concealedContent(m, shownText, stickers, others, baseUrl)} disabled={props.selecting} onPress={() => props.onToggleConceal(m)} onLongPress={onLongPress} />
             ) : (
             <>
             {m.forwarded ? <ForwardedBadge forwarded={m.forwarded} /> : null}
@@ -268,6 +262,11 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
               );
             })}
             {props.selector && props.renderSelector ? props.renderSelector(props.selector) : null}
+            {m.poll ? null : (
+              <LinkCards texts={m.blocks?.length ? m.blocks.flatMap(block => block.type === 'text' ? block.text : []) : [shownText]} sent={mine}
+                attachmentUrls={m.attachments?.flatMap(({ url }) => resolveAttachmentUrl(url, baseUrl) ?? [])}
+                disabled={props.selecting} onLongPress={onLongPress} />
+            )}
             {stickers.length ? <Stickers stickers={stickers} baseUrl={baseUrl} /> : null}
             {others?.length ? (
               <Attachments attachments={others} baseUrl={baseUrl} caption={`${author?.nickname ?? m.userNickname} · ${formatDateTime(m.createdAt)}`}

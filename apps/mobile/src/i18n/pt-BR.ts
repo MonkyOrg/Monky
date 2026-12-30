@@ -319,4 +319,12 @@ export const ptBR = {
   'screen.noAudio': 'Esta tela está sem som.',
   'quality.phoneDescription': 'O que este telefone envia nas chamadas: voz, câmera e tela. Quanto maior, mais internet, bateria e calor. A tela muda no próximo compartilhamento.',
   'quality.desktopOnly': 'Só no computador: o telefone captura a tela a 30 FPS.',
+  'stickers.save': 'Salvar nas minhas figurinhas',
+  'stickers.saveFailed': 'Não foi possível salvar a figurinha.',
+  'stickers.addFailed': 'Não foi possível adicionar a figurinha.',
+  'stickers.hint': 'Toque para enviar. Segure para remover.',
+  'stickers.emptyTitle': 'Você ainda não tem figurinhas',
+  'stickers.emptyText': 'Adicione fotos da galeria ou segure uma figurinha que alguém enviou para salvar. Elas ficam guardadas neste celular.',
+  'stickers.remove': 'Remover figurinha',
+  'stickers.removeConfirm': 'Remover "{name}" deste celular?',
 } as const;

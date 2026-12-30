@@ -9,7 +9,7 @@ export interface PageHop {
   body: string;
 }
 
-interface MonkyNetNative {
+export interface MonkyNet {
   /** Every address a name (or an IP literal) resolves to; rejects when it resolves to none. */
   resolve(host: string): Promise<string[]>;
   /**
@@ -19,4 +19,4 @@ interface MonkyNetNative {
   read(url: string, addresses: string[], contentType: string, maxBytes: number, timeoutMs: number, userAgent: string): Promise<PageHop>;
 }
 
-export default requireNativeModule<MonkyNetNative>('MonkyNet');
+export default requireNativeModule<MonkyNet>('MonkyNet');

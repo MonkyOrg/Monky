@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LIMITS, MessageType, Permission, getMessageText, type ChatMessage, type MessageConcealRequest, type NativePoll } from '@monky/shared';
 import {
   canUndoDeletion, channelSendBlocker, channelTypingText, commandDeniedReason, concealChannelMessage, concealedMessageText, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage,
-  isInvocationCardShown, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, resolveAttachmentUrl,
+  isInvocationCardShown, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, attachmentRemovalKey, resolveAttachmentUrl, splitStickers,
   restoreDeletedMessage, serverMentionMatcher, submitNativePollVote, transmitChatMessage, type BotInvocation, type ForwardItem,
 } from '@monky/client-core';
 import { monky } from '../app/monky';
@@ -24,6 +24,7 @@ import { MessageActionsSheet, type MessageAction } from '../components/chat/Mess
 import { PollVotersSheet } from '../components/chat/PollCard';
 import { PollWizard } from '../components/chat/PollWizard';
 import { EmojiPicker } from '../components/EmojiPicker';
+import { StickerError, saveSticker } from '../app/stickers';
 import { reportError, reportSuccess } from '../components/feedback';
 import { MediaViewer, type MediaItem } from '../components/MediaViewer';
 import { MemberSheet } from '../components/MemberSheet';
@@ -209,7 +210,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
 
   /** Copying a covered message must not hand over what the reader has not opened. */
   const copiedText = (message: ChatMessage) => message.concealed && revealed.covers(message)
-    ? concealedMessageText(message.concealed) : getMessageText(message, getLanguage());
+    ? concealedMessageText(message.concealed) : splitStickers(getMessageText(message, getLanguage()), message.attachments).text;
 
   const changeConceal = (message: ChatMessage, conceal: MessageConcealRequest | null) => {
     concealChannelMessage({ client: session.client, server, chat }, message, conceal)
@@ -254,6 +255,14 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
     });
   };
 
+  const keepSticker = async (url: string, name: string) => {
+    try {
+      reportSuccess(t('chat.stickerSaved', { name: await saveSticker(url, name) }));
+    } catch (error) {
+      reportError(error instanceof StickerError ? error : null, t('stickers.saveFailed'));
+    }
+  };
+
   const press = (message: ChatMessage) => {
     if (selecting) {
       if (!message.isSystem && !message.deletedAt) toggleSelected(message);
@@ -275,6 +284,11 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
       { key: 'reply', icon: 'reply', label: t('chat.replyMessage'), onPress: close(() => composer.current?.startReply(message)),
         disabledReason: rules.reply ? undefined : noPermission },
       ...(text.trim() ? [{ key: 'copy', icon: 'content-copy' as const, label: t('chat.copyMessage'), onPress: close(() => copy(text)) }] : []),
+      ...(!message.concealed || revealed.has(message.id) ? splitStickers(message.content, message.attachments).stickers.map(sticker => {
+        const url = resolveAttachmentUrl(sticker.url, baseUrl);
+        return { key: `sticker-${sticker.id}`, icon: 'bookmark-add' as const, label: t('stickers.save'), onPress: close(() => { if (url) void keepSticker(url, sticker.originalName); }),
+          disabledReason: url ? undefined : t(attachmentRemovalKey(sticker)) };
+      }) : []),
       { key: 'forward', icon: 'forward', label: t('chat.forwardMessage'), onPress: close(() => forward([message])),
         disabledReason: rules.forward ? undefined : t('chat.selectionForwardUnsupported') },
       ...(message.userId === me?.id && !message.poll ? [{ key: 'edit', icon: 'edit' as const, label: t('chat.editMessage'),
