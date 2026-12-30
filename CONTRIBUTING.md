@@ -201,7 +201,7 @@ instalação continuam inalterados. Nada é copiado do perfil instalado.
 
 | Cenário | O que já fica preparado | O que não é pulado |
 |---|---|---|
-| `connected` (padrão) | Identidade nova, autenticação como primeiro administrador, canais, mensagem de exemplo e os cargos personalizados `QA Moderador` (QA Ana) e `QA Convidado` (QA Bruno) | A funcionalidade que será exercitada no chat |
+| `connected` (padrão) | Identidade nova, autenticação como primeiro administrador, canais, mensagem de exemplo, foto e banner do servidor e os cargos personalizados `QA Moderador` (QA Ana) e `QA Convidado` (QA Bruno) | A funcionalidade que será exercitada no chat |
 | `empty-forum` | Fórum e chat vazios, 20 membros incluindo você, 10 cargos incluindo os padrões e eventos habilitados | Busca sem threads e rolagem de membros/cargos na visibilidade privada |
 | `server-settings` | O mesmo, com Geral nas configurações reais aberto | Alterar/aplicar configurações |
 | `voice` | Usuário mutado, dispositivos sintéticos e segundo participante SDK por P2P real | Teste de voz; a fixture é identificada e não simula música de produção |

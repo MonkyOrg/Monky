@@ -441,6 +441,10 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
           assert.equal(state.stats.onlineUsers, 2);
           assert.equal(state.stats.members, 102);
           assert.equal(state.stats.messages, 62, '60 history messages, the owner seed and the member greeting');
+          for (const picture of [state.pictures.icon, state.pictures.banner]) {
+            const response = await fetch(new URL(picture, state.serverUrl.replace(/^ws/, 'http')));
+            assert.equal(response.headers.get('content-type'), 'image/png', 'the server picture and banner are ready to view');
+          }
           const [owner, member] = state.clients;
           assert.equal(owner.root, state.root);
           assert.notEqual(member.runId, owner.runId);

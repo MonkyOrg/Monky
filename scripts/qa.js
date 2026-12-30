@@ -81,7 +81,7 @@ export function isolatedEnvironment(root, extra = {}, { useSystemKeychain = fals
 }
 
 export const scenarioPreparation = {
-  connected: 'Fresh identity, authenticated owner, 100 QA respondents, custom roles held by QA Ana and QA Bruno, 60 sample chat messages for scrolling, and identified plus anonymous all-field QA forms with 100 varied responses each; no local consent, and voice only with --in-voice.',
+  connected: 'Fresh identity, authenticated owner, 100 QA respondents, custom roles held by QA Ana and QA Bruno, a server picture and banner, 60 sample chat messages for scrolling, and identified plus anonymous all-field QA forms with 100 varied responses each; no local consent, and voice only with --in-voice.',
   'empty-forum': 'Empty forum and chat, 20 members including the authenticated owner, 10 roles including built-in roles, and events enabled; no threads, messages or forms are seeded.',
   'server-settings': 'Connected owner and real General settings; no setting is edited for the test.',
   voice: 'Connected owner, muted synthetic input and real P2P SDK peer. The SDK fixture is not production music.',
@@ -194,11 +194,14 @@ export async function runQa(options, hooks = {}) {
         throw new Error('The empty forum and audience fixture was not prepared.');
       }
     }
+    let pictures;
     if (options.scenario === 'connected') {
       const seeded = await startup(server.call('qa-seed-members', ['QA Ana', 'QA Bruno', 'QA Carla']));
       if (seeded.members !== 3) throw new Error('Connected QA member fixtures were not prepared.');
       const roles = await startup(server.call('qa-seed-roles'));
       if (roles.roles < 2) throw new Error('Connected QA custom roles were not prepared.');
+      pictures = await startup(server.call('qa-seed-pictures'));
+      if (!pictures.icon || !pictures.banner) throw new Error('Connected QA server picture and banner were not prepared.');
       const history = await startup(server.call('qa-seed-chat-history'));
       if (history.messages !== 60) throw new Error('Connected QA scrollable chat history was not prepared.');
       if (!options.smoke) {
@@ -364,7 +367,7 @@ export async function runQa(options, hooks = {}) {
         (options.screenCodec ? ` The host's screens go out in ${options.screenCodec === 'h264' ? 'H.264' : 'AV1'}, chosen in its settings.` : '') +
         (options.sfu ? ' Voice and screens go through the server SFU.' : '') +
         (options.withFiles ? ' 17 chat files in qa-chat (images, PDF, .exe and a 400 MB backup downloaded at 20 MB/s), storage 93% full with the next files to be removed marked.' : ''),
-      mediaDevices: options.realMedia ? 'real' : 'synthetic', windowVisible, ready, stats, reports, clients };
+      mediaDevices: options.realMedia ? 'real' : 'synthetic', windowVisible, ready, stats, pictures, reports, clients };
     await hooks.onReady?.(result);
     hooks.log?.(`QA_READY ${JSON.stringify(result)}`);
     if (!options.smoke) await Promise.race([member ? Promise.all([client.closed, member.closed]) : client.closed, failure]);

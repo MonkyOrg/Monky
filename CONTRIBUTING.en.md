@@ -203,7 +203,7 @@ and the installed application are unchanged. No installed profile is copied.
 
 | Scenario | Preconfigured | Deliberately left to test |
 |---|---|---|
-| `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
+| `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message, a server picture and banner, and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
 | `empty-forum` | Empty forum and chat, 20 members including you, 10 roles including built-ins, and events enabled | Empty thread search and scrolling members/roles in private visibility |
 | `server-settings` | Connected owner and the real General settings panel | Editing/applying settings |
 | `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; the labeled fixture is not production music |

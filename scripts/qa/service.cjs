@@ -348,6 +348,17 @@ async function startServer() {
         for (const listener of listeners) listener.call(server.httpServer, req, res);
       });
     };
+    // A server picture and banner, so viewing, changing and removing them can be tested right away.
+    const seedPictures = async () => {
+      assert.equal(config.scenario, 'connected');
+      const { authService, communityService } = server.wsServer;
+      const icon = await authService.updateServerSettings({ iconBase64: qaPng(256, 256, [88, 101, 242]).toString('base64') });
+      assert.ok(icon.success, icon.errorMessage);
+      const { eventsEnabled, disabledAt } = communityService.repository.settings();
+      const banner = await communityService.saveImage(qaPng(1000, 400, [181, 93, 214]).toString('base64'));
+      communityService.repository.setSettings(eventsEnabled, banner, disabledAt);
+      return { icon: icon.settings?.iconUrl, banner: communityService.settings().bannerUrl };
+    };
     // Chat files of every kind, one of them large enough to watch a download progress, with the storage
     // filled past the share where the list marks what the automatic cleanup takes first (server-files).
     const seedFiles = async () => {
@@ -450,6 +461,7 @@ async function startServer() {
       seedEmptyForum,
       seedForum,
       seedFiles,
+      seedPictures,
       seedChatHistory,
       seedLiveForm,
       close: () => server.stop(),
@@ -597,6 +609,7 @@ process.on('message', message => {
     else if (message.type === 'qa-seed-roles' && service?.seedRoles) value = await service.seedRoles();
     else if (message.type === 'qa-seed-empty-forum' && service?.seedEmptyForum) value = await service.seedEmptyForum();
     else if (message.type === 'qa-seed-forum' && service?.seedForum) value = await service.seedForum(message.value);
+    else if (message.type === 'qa-seed-pictures' && service?.seedPictures) value = await service.seedPictures();
     else if (message.type === 'qa-seed-files' && service?.seedFiles) value = await service.seedFiles();
     else if (message.type === 'qa-seed-chat-history' && service?.seedChatHistory) value = await service.seedChatHistory();
     else if (message.type === 'qa-seed-live-form' && service?.seedLiveForm) value = await service.seedLiveForm(message.value);
