@@ -3,11 +3,12 @@ import type { UploadHandle } from '@monky/client-core';
 import { getLanguage, t } from '../../i18n';
 import { fileIconName, formatBytes } from '../../utils/attachment';
 import { errorMessage, reportError } from '../../utils/feedback';
-import { html, trustedHtml, type SafeHtml } from '../../utils/html';
+import { html, type SafeHtml } from '../../utils/html';
 import { preserveViewState } from '../../utils/preserveViewState';
+import { smoothScrollTo } from '../../utils/scroll';
 import { setSurfaceVisible } from '../../utils/surfaceVisibility';
+import { initializeCustomMediaPlayers } from '../../utils/videoPlayer';
 import { downloadLightboxFile, lightboxModal } from '../LightboxModal';
-import { imageCarouselNavigationButton, moveImageCarousel, renderCarouselFrame } from '../ImageCarousel';
 
 /** Sends a picked file right away, reporting progress from 0 to 1. */
 export type TrayUpload = (file: File, progress: (fraction: number) => void) => UploadHandle;
@@ -35,15 +36,17 @@ export interface AttachmentTrayOptions {
 /** `refused`: over the size limit, kept in sight but never sent. `failed`: its upload did not go through. */
 type TrayStatus = 'staged' | 'uploading' | 'done' | 'failed' | 'refused';
 
+/** How a file shows: the photo itself, a video or audio that plays right there, or a plain card. */
+type TrayPreview = 'image' | 'video' | 'audio' | 'none';
+
 interface TrayFile {
   id: string;
   file: File;
-  /**
-   * The photo or video itself, loaded once and put back by every render. Null for
-   * other files, for refused ones and for formats that turned out not to open here.
-   */
-  preview: HTMLImageElement | HTMLVideoElement | null;
+  /** `none` also for refused files and for formats that turned out not to open here. */
+  preview: TrayPreview;
   previewUrl: string | null;
+  /** The file's place in the row, built once: taking a video or audio out of the page would stop it. */
+  element: HTMLElement | null;
   status: TrayStatus;
   progress: number;
   meta?: AttachmentMeta;
@@ -59,44 +62,48 @@ export function listFileNames(files: readonly File[]): string {
   return new Intl.ListFormat(getLanguage(), { type: 'conjunction' }).format(files.map((file) => `"${file.name}"`));
 }
 
+function buildElement(markup: SafeHtml | string): HTMLElement {
+  const holder = document.createElement('div');
+  holder.innerHTML = markup.toString();
+  return holder.firstElementChild as HTMLElement;
+}
+
+/** Breathing room at the ends of the row, as in the stylesheet. */
+const STRIP_INSET = 10;
+
+/** Leaves exactly `wanted` in `parent`, never moving the ones already in order. */
+function keepChildren(parent: Element, wanted: readonly Element[]): void {
+  for (const child of [...parent.children]) if (!wanted.includes(child)) child.remove();
+  wanted.forEach((child, index) => {
+    if (parent.children[index] !== child) parent.insertBefore(child, parent.children[index] ?? null);
+  });
+}
+
 /**
  * Files picked for the next message, shared by server channels and direct
- * messages (R-CHAT-5): photos and videos on show in a carousel and their object
- * URLs, other files as cards, the per-message limits
- * (a file over the size limit stays marked in the tray; the explanation goes
- * to the shared toast), removal and, when the view uploads at once, progress
- * and cancelling.
+ * messages (R-CHAT-5): one row inside the text box, with photos on show, videos
+ * and audio that play right there and other files as cards. When the row does not
+ * fit, arrows slide it. It also applies the per-message limits (a file over the
+ * size limit stays marked in the tray; the explanation goes to the shared toast)
+ * and handles removal and, when the view uploads at once, progress and cancelling.
  */
 export class AttachmentTray {
   private items: TrayFile[] = [];
   private element: HTMLElement | null = null;
   private listeners: AbortController | null = null;
   private sequence = 0;
-  /** Which photo or video the carousel is on. */
-  private mediaIndex = 0;
+  /** Watches the row and its items: a photo only takes its width once decoded. */
+  private sizes: ResizeObserver | null = null;
+  /** The first of the files that just arrived, kept in sight until the person moves the row. */
+  private arrival: TrayFile | null = null;
 
   constructor(private readonly options: AttachmentTrayOptions) {}
 
   /** The tray element of the composer on screen; a rebuilt composer brings a new one. */
   public mount(element: HTMLElement | null): void {
-    this.listeners?.abort();
-    this.listeners = null;
+    this.unbind();
     this.element = element;
-    if (element) {
-      this.listeners = new AbortController();
-      element.addEventListener('click', (event) => {
-        const navigation = imageCarouselNavigationButton(event.target);
-        if (navigation) {
-          moveImageCarousel(navigation);
-          this.mediaIndex = Number(navigation.closest<HTMLElement>('[data-image-carousel]')?.dataset.carouselIndex ?? 0);
-          return;
-        }
-        const button = event.target instanceof Element
-          ? event.target.closest<HTMLElement>('[data-tray-remove], [data-tray-open]') : null;
-        if (button?.dataset.trayRemove) this.remove(button.dataset.trayRemove);
-        else if (button?.dataset.trayOpen) this.openMedia(button.dataset.trayOpen);
-      }, { signal: this.listeners.signal });
-    }
+    if (element) this.bind(element);
     this.render();
   }
 
@@ -128,7 +135,7 @@ export class AttachmentTray {
   public add(files: Iterable<File>): void {
     const limit = this.options.maxBytes();
     const tooLarge: File[] = [];
-    const mediaBefore = this.media().length;
+    const before = this.items.length;
     let added = 0;
     let leftOut = false;
     for (const file of files) {
@@ -145,9 +152,10 @@ export class AttachmentTray {
       const item = this.stage(file);
       if (this.options.upload) this.upload(item, this.options.upload);
     }
-    // The first photo or video that just arrived is the one on show.
-    if (this.media().length > mediaBefore) this.mediaIndex = mediaBefore;
-    if (added > 0) this.changed();
+    if (added > 0) {
+      this.arrival = this.items[before];
+      this.changed();
+    }
     const refused = [
       tooLarge.length > 0 ? this.options.tooLarge(tooLarge, limit) : '',
       leftOut ? this.options.tooMany(this.options.maxFiles) : '',
@@ -166,9 +174,7 @@ export class AttachmentTray {
   public remove(id: string): void {
     const index = this.items.findIndex((item) => item.id === id);
     if (index < 0) return;
-    const mediaPosition = this.media().indexOf(this.items[index]);
     const [item] = this.items.splice(index, 1);
-    if (mediaPosition >= 0 && mediaPosition < this.mediaIndex) this.mediaIndex--;
     this.release(item);
     this.changed();
   }
@@ -187,31 +193,106 @@ export class AttachmentTray {
       setSurfaceVisible(tray, false, 'panel', undefined, () => tray.replaceChildren());
       return;
     }
-    const media = this.media();
-    this.mediaIndex = Math.max(0, Math.min(this.mediaIndex, media.length - 1));
+    const visible = !this.options.hidden?.();
+    if (!visible) this.pausePlayback();
     preserveViewState(tray, () => {
-      tray.innerHTML = html`${trustedHtml(renderCarouselFrame({
-        count: media.length,
-        index: this.mediaIndex,
-        label: t('chat.attachedMedia'),
-        className: `tray-carousel${media.length === 1 ? ' tray-carousel--single' : ''}`,
-        slide: (index, inert) => this.renderMedia(media[index], inert).toString(),
-      }))}${this.items.filter((item) => !item.preview).map((item) => this.renderFile(item))}`.toString();
-      // The loaded elements go back in place: a new one would flicker at every upload update.
-      for (const { id, preview } of media) {
-        if (preview) tray.querySelector(`[data-tray-preview="${CSS.escape(id)}"]`)?.replaceWith(preview);
-      }
-      setSurfaceVisible(tray, !this.options.hidden?.(), 'panel', 'flex');
+      keepChildren(this.strip(tray), this.items.map((item) => this.syncElement(item)));
+      setSurfaceVisible(tray, visible, 'panel', 'flex');
     }, {
       scroller: null,
       itemKeys: ['data-tray-item'],
-      fallback: () => tray.querySelector<HTMLElement>('.tray-item:not([inert]) [data-tray-remove]'),
+      fallback: () => tray.querySelector<HTMLElement>('[data-tray-remove]'),
     });
+    this.settleStrip();
+  }
+
+  /** The row holding the files, with the arrows that slide it. */
+  private strip(tray: HTMLElement): HTMLElement {
+    const current = tray.querySelector<HTMLElement>(':scope > .tray-strip');
+    if (current) return current;
+    const arrow = (direction: 'previous' | 'next'): SafeHtml => html`<button type="button"
+      class="image-carousel-arrow image-carousel-arrow--${direction}" data-tray-slide="${direction}" hidden
+      title="${t(`community.${direction}`)}" aria-label="${t(`community.${direction}`)}">
+      <span class="material-symbols-outlined md-20" aria-hidden="true">${direction === 'previous' ? 'chevron_left' : 'chevron_right'}</span>
+    </button>`;
+    const strip = buildElement(html`<div class="tray-strip" role="group" aria-label="${t('chat.attachedFiles')}"></div>`);
+    tray.replaceChildren(strip, buildElement(arrow('previous')), buildElement(arrow('next')));
+    strip.addEventListener('scroll', () => this.syncArrows());
+    this.sizes?.observe(strip);
+    return strip;
+  }
+
+  private bind(tray: HTMLElement): void {
+    this.listeners = new AbortController();
+    const { signal } = this.listeners;
+    this.sizes = new ResizeObserver(() => this.settleStrip());
+    for (const { element } of this.items) if (element) this.sizes.observe(element);
+    tray.addEventListener('click', (event) => {
+      const button = event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-tray-remove], [data-tray-open], [data-tray-slide]') : null;
+      if (button?.dataset.trayRemove) this.remove(button.dataset.trayRemove);
+      else if (button?.dataset.trayOpen) this.openMedia(button.dataset.trayOpen);
+      else if (button?.dataset.traySlide) this.slide(button.dataset.traySlide === 'next');
+    }, { signal });
+    for (const kind of ['pointerdown', 'wheel', 'keydown'] as const) {
+      tray.addEventListener(kind, () => { this.arrival = null; }, { signal, passive: true });
+    }
+    // One at a time: starting a video or audio stops the one before it.
+    tray.addEventListener('play', (event) => this.pausePlayback(event.target), { signal, capture: true });
+  }
+
+  private unbind(): void {
+    this.listeners?.abort();
+    this.listeners = null;
+    this.sizes?.disconnect();
+    this.sizes = null;
+  }
+
+  /** After the row or something in it changed size: what just arrived stays in sight and the arrows follow. */
+  private settleStrip(): void {
+    const strip = this.element?.querySelector<HTMLElement>('.tray-strip');
+    const arrived = this.arrival?.element;
+    if (strip && arrived && strip.contains(arrived)) this.slideTo(strip, arrived.offsetLeft - STRIP_INSET);
+    this.syncArrows();
+  }
+
+  private slideTo(strip: HTMLElement, left: number): void {
+    const target = Math.max(0, Math.min(left, strip.scrollWidth - strip.clientWidth));
+    if (Math.abs(target - strip.scrollLeft) > 1) smoothScrollTo(strip, { left: target });
+  }
+
+  /** Slides to the files out of sight on one side, starting from the first one cut off. */
+  private slide(forward: boolean): void {
+    const strip = this.element?.querySelector<HTMLElement>('.tray-strip');
+    if (!strip) return;
+    this.arrival = null;
+    const start = strip.scrollLeft;
+    const end = start + strip.clientWidth;
+    const items = [...strip.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
+    if (forward) {
+      const cut = items.find((item) => item.offsetLeft + item.offsetWidth > end + 1);
+      this.slideTo(strip, cut ? cut.offsetLeft - STRIP_INSET : strip.scrollWidth);
+    } else {
+      const cut = items.reverse().find((item) => item.offsetLeft < start - 1);
+      this.slideTo(strip, cut ? cut.offsetLeft + cut.offsetWidth + STRIP_INSET - strip.clientWidth : 0);
+    }
+  }
+
+  /** An arrow only shows while a file is cut off on its side: the row's own margin does not count. */
+  private syncArrows(): void {
+    const strip = this.element?.querySelector<HTMLElement>('.tray-strip');
+    const [previous, next] = (['previous', 'next'] as const)
+      .map((direction) => this.element?.querySelector<HTMLButtonElement>(`[data-tray-slide="${direction}"]`));
+    if (!strip || !previous || !next) return;
+    const focused = [previous, next].find((arrow) => arrow === document.activeElement);
+    const room = strip.scrollWidth - strip.clientWidth;
+    previous.hidden = strip.scrollLeft <= STRIP_INSET;
+    next.hidden = strip.scrollLeft >= room - STRIP_INSET;
+    if (focused?.hidden) (focused === next ? previous : next).focus({ preventScroll: true });
   }
 
   public destroy(): void {
-    this.listeners?.abort();
-    this.listeners = null;
+    this.unbind();
     for (const item of this.items.splice(0)) this.release(item);
     this.element = null;
   }
@@ -222,52 +303,79 @@ export class AttachmentTray {
     const item: TrayFile = {
       id: `tray-${++this.sequence}`,
       file,
-      preview: null,
+      preview: 'none',
       previewUrl: null,
+      element: null,
       status: refused ? 'refused' : 'staged',
       progress: 0,
       limit: refusedOver,
     };
     // Decoding a file over the limit for a preview is not worth it.
-    if (!refused && /^(?:image|video)\//.test(file.type)) this.loadPreview(item);
+    const kind = /^(image|video|audio)\//.exec(file.type)?.[1] as TrayPreview | undefined;
+    if (!refused && kind) {
+      item.preview = kind;
+      item.previewUrl = URL.createObjectURL(file);
+    }
     this.items.push(item);
     return item;
   }
 
-  private loadPreview(item: TrayFile): void {
-    item.previewUrl = URL.createObjectURL(item.file);
-    if (item.file.type.startsWith('video/')) {
-      const video = document.createElement('video');
-      video.muted = true;
-      video.playsInline = true;
-      video.preload = 'metadata';
-      item.preview = video;
-    } else {
-      const image = document.createElement('img');
-      image.alt = '';
-      image.draggable = false;
-      item.preview = image;
-    }
-    item.preview.classList.add('tray-media-preview');
-    // A format this device can't open (HEIC, some MKV) is still sent, as a file card.
-    item.preview.addEventListener('error', () => {
-      if (!item.preview || !this.items.includes(item)) return;
-      item.preview = null;
+  /** The photo itself, or the chat's player holding the video or audio. */
+  private createPreview(item: TrayFile): HTMLElement {
+    const media = document.createElement(item.preview === 'image' ? 'img' : item.preview === 'video' ? 'video' : 'audio');
+    // A format this device can't open (HEIC, some MKV) is still sent, as a plain card.
+    media.addEventListener('error', () => {
+      if (!this.items.includes(item)) return;
+      item.preview = 'none';
+      item.element = null;
       this.render();
     }, { once: true });
-    item.preview.src = item.previewUrl;
+    if (media instanceof HTMLImageElement) {
+      media.alt = '';
+      media.draggable = false;
+    } else media.preload = 'metadata';
+    media.className = item.preview === 'audio' ? 'chat-attachment-audio' : 'tray-media-preview';
+    media.src = item.previewUrl ?? '';
+    if (media instanceof HTMLImageElement) return media;
+    const player = document.createElement('div');
+    player.className = `tray-player chat-${item.preview}-player`;
+    player.append(media);
+    return player;
   }
 
-  /** The files on show in the carousel, in order. */
+  /** The place of `item` in the row, with its state up to date. */
+  private syncElement(item: TrayFile): HTMLElement {
+    if (item.element) {
+      item.element.querySelector('.tray-info')?.replaceWith(buildElement(this.renderInfo(item)));
+    } else {
+      item.element = buildElement(item.preview === 'image' || item.preview === 'video' ? this.renderMedia(item) : this.renderFile(item));
+      item.element.querySelector('[data-tray-preview]')?.replaceWith(this.createPreview(item));
+      initializeCustomMediaPlayers(item.element);
+      this.sizes?.observe(item.element);
+    }
+    item.element.classList.toggle('is-error', item.status === 'failed' || item.status === 'refused');
+    return item.element;
+  }
+
+  /** Stops what plays in the tray, other than `except`. */
+  private pausePlayback(except?: EventTarget | null): void {
+    for (const item of this.items) {
+      const media = item.element?.querySelector<HTMLMediaElement>('video, audio');
+      if (media && media !== except) media.pause();
+    }
+  }
+
+  /** The photos and videos, in order: what opens large. */
   private media(): TrayFile[] {
-    return this.items.filter((item) => item.preview);
+    return this.items.filter((item) => item.preview === 'image' || item.preview === 'video');
   }
 
-  /** Opens the photo or video large, with the others one step away. */
+  /** Opens a photo large, with the other photos and videos one step away. */
   private openMedia(id: string): void {
     const media = this.media();
+    this.pausePlayback();
     lightboxModal.open(media.map(({ file, previewUrl, preview }) => ({
-      kind: preview instanceof HTMLVideoElement ? 'video' : 'image',
+      kind: preview === 'video' ? 'video' : 'image',
       url: previewUrl ?? '',
       fileName: file.name,
       senderName: '',
@@ -319,8 +427,10 @@ export class AttachmentTray {
   }
 
   private release(item: TrayFile): void {
+    if (this.arrival === item) this.arrival = null;
+    if (item.element) this.sizes?.unobserve(item.element);
     item.handle?.cancel();
-    item.preview = null;
+    item.element?.querySelector<HTMLMediaElement>('video, audio')?.pause();
     if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
   }
 
@@ -337,27 +447,25 @@ export class AttachmentTray {
     if (label) label.textContent = `${percent}%`;
   }
 
-  private renderMedia(item: TrayFile, inert: '' | 'inert'): SafeHtml {
-    const video = item.preview instanceof HTMLVideoElement;
-    return html`<div class="image-carousel-slide tray-item tray-media${item.status === 'failed' ? ' is-error' : ''}"
-      data-tray-item="${item.id}" title="${item.file.name}" ${trustedHtml(inert)}>
-      <span data-tray-preview="${item.id}"></span>
-      <button type="button" class="tray-media-open" data-tray-open="${item.id}" aria-label="${t('chat.viewAttachment', { name: item.file.name })}">
-        ${video ? html`<span class="material-symbols-outlined md-28 tray-media-play" aria-hidden="true">play_arrow</span>` : ''}
-      </button>
+  private renderMedia(item: TrayFile): SafeHtml {
+    return html`<div class="tray-item tray-media tray-media--${item.preview}" data-tray-item="${item.id}" title="${item.file.name}">
+      <span data-tray-preview></span>
+      ${item.preview === 'image' ? html`<button type="button" class="tray-media-open" data-tray-open="${item.id}"
+        aria-label="${t('chat.viewAttachment', { name: item.file.name })}"></button>` : ''}
       ${this.renderInfo(item)}
       ${this.renderRemove(item)}
     </div>`;
   }
 
   private renderFile(item: TrayFile): SafeHtml {
-    const marked = item.status === 'failed' || item.status === 'refused';
     const { name, type } = item.file;
     const kind = type.startsWith('image/') ? 'image' : type.startsWith('video/') ? 'video' : 'file';
-    return html`<div class="tray-item tray-file${marked ? ' is-error' : ''}" data-tray-item="${item.id}" title="${name}">
+    const audio = item.preview === 'audio';
+    return html`<div class="tray-item tray-file${audio ? ' tray-file--audio' : ''}" data-tray-item="${item.id}" title="${name}">
       <span class="material-symbols-outlined md-22 tray-thumb-icon" aria-hidden="true">${fileIconName(kind, type, name)}</span>
       ${this.renderInfo(item)}
       ${this.renderRemove(item)}
+      ${audio ? html`<span data-tray-preview></span>` : ''}
     </div>`;
   }
 

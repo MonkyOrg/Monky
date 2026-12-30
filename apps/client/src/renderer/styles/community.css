@@ -8,7 +8,7 @@
 .server-header--banner .server-dropdown-toggle { color: var(--white); text-shadow: 0 1px 4px #000a; }
 .server-header--banner .server-dropdown-toggle:is(:hover, :focus-visible, .open) { background-color: rgb(0 0 0 / 20%); backdrop-filter: blur(10px); }
 .server-header--banner .server-dropdown-toggle { position: relative; z-index: 1; }
-.server-header-banner-view { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding: 8px; border: 0; background: transparent; color: var(--white); cursor: zoom-in; }
+.server-header-banner-view { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding: 8px; border: 0; background: transparent; color: var(--white); cursor: pointer; }
 .server-header-banner-view > span { padding: 4px; border-radius: var(--radius-full); background: var(--overlay-control-bg); opacity: 0; transition: opacity var(--motion-popover-duration) ease; }
 .server-header-banner-view:is(:hover, :focus-visible) > span { opacity: 1; }
 .server-header-banner-view:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
@@ -16,19 +16,23 @@
 .main-layout[data-compact] .server-header-banner-view { display: none; }
 .community-banner { position: relative; margin: 0 0 8px; overflow: hidden; background: transparent; }
 .community-banner img, .community-cover { width: 100%; aspect-ratio: 2.5; object-fit: cover; display: block; }
-.server-banner-frame { position: relative; overflow: hidden; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-input); }
-.server-banner-frame [hidden] { display: none; }
-.server-banner-frame > img { cursor: zoom-in; }
-.server-banner-empty { display: none; }
-.server-banner-actions { position: absolute; inset: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px; padding: 12px; background: color-mix(in srgb, var(--bg-app) 55%, transparent); opacity: 0; pointer-events: none; transition: opacity var(--motion-popover-duration) ease; }
-.server-banner-actions > .btn { gap: 6px; pointer-events: auto; }
-.server-banner-actions > .btn:disabled { opacity: .45; cursor: not-allowed; }
-.server-banner-frame:is(:hover, :focus-within) .server-banner-actions { opacity: 1; }
-.server-banner-frame.is-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 20px 12px 12px; border-style: dashed; }
-.is-empty > .server-banner-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; text-align: center; }
-.is-empty > .server-banner-actions { position: static; background: none; opacity: 1; }
-@media (hover: none) {
-  .server-banner-actions { align-content: flex-end; background: none; opacity: 1; }
+.server-profile-card { margin-bottom: 16px; padding: 14px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-card); }
+.server-profile-row { display: flex; gap: 16px; align-items: center; }
+.settings-avatar-wrapper.server-profile-picture { width: 64px; height: 64px; border: 0; border-radius: var(--radius-lg); }
+.server-profile-picture :is(.settings-avatar-img, .settings-avatar-overlay) { border-radius: inherit; }
+.server-cover { position: relative; height: 132px; margin: -14px -14px 0; overflow: hidden; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg-input); }
+.server-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.server-cover img[hidden], .server-cover:not(.is-empty) .server-cover-empty { display: none; }
+.server-cover-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; padding: 0 48px; color: var(--text-muted); font-size: 12px; text-align: center; }
+.server-cover-edit { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--overlay-control-bg); color: var(--white); cursor: pointer; transition: background-color var(--motion-popover-duration) ease; }
+.server-cover-edit:is(:hover, [aria-expanded="true"]) { background: var(--accent-primary); }
+.server-cover-edit:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
+/* The picture stands on the edge of the cover, cut out from it by a ring in the card's own color. */
+.has-cover > .server-profile-row { align-items: flex-start; }
+.has-cover .server-profile-picture { position: relative; width: 84px; height: 84px; margin-top: -46px; border: 4px solid var(--bg-card); background: var(--bg-card); }
+.has-cover > .server-profile-row .form-group { padding-top: 12px; }
+@media (pointer: coarse) {
+  .server-cover-edit { width: 44px; height: 44px; }
 }
 .community-banner-body { padding: 10px; }
 .community-banner-body h3 { font-size: 14px; margin: 6px 28px 6px 0; overflow-wrap: anywhere; }

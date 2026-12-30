@@ -67,9 +67,15 @@ export class ChatComposerController {
         : t('chat.attachmentsTooLarge', { names: listFileNames(files), size: formatBytes(limit) }),
       tooMany: (max) => t('chat.tooManyAttachments', { max }),
       upload: (file, progress) => uploadAttachment(ctx.channelId ?? '', file, progress),
-      hidden: () => !!this.messageEdit,
+      hidden: () => !!this.messageEdit || this.commandSelected(),
       onChange: () => this.syncPermissionState(),
     });
+  }
+
+  /** A command's form is in the text box's place. */
+  private commandSelected(): boolean {
+    const { channelId } = this.ctx;
+    return !!channelId && !!chatStore.getCommandDraft(channelId);
   }
 
   public get messageLengthLimit(): number {
@@ -253,6 +259,8 @@ export class ChatComposerController {
     const channelId = this.ctx.channelId;
     if (!channelId) return;
     this.syncPermissionState();
+    // The tray leaves with the text box: what plays in it stops.
+    this.tray.render();
     if (!this.messageEdit && input && (selected || wasSelected)) {
       input.value = this.ctx.store.getDraft(channelId);
       this.setCounter(input.value.length);
@@ -402,7 +410,7 @@ export class ChatComposerController {
     const canAttachFiles = canSendMessages && (!permissionsResolved || serverStore.hasPermission(Permission.ATTACH_FILES, channelId));
     const locked = !edit && permissionsResolved && !canSendMessages;
     const readOnly = locked || !!edit?.pending || this.blockSendPending;
-    const commandSelected = !!channelId && !!chatStore.getCommandDraft(channelId);
+    const commandSelected = this.commandSelected();
     const surface = container.querySelector<HTMLElement>('.chat-composer-surface');
     if (surface) setSurfaceVisible(surface, !commandSelected || !!edit);
     else inputWrapper.style.display = commandSelected && !edit ? 'none' : '';
@@ -502,6 +510,7 @@ export class ChatComposerController {
   public addFiles(fileList: FileList): void {
     if (this.messageEdit || !this.canAttachFiles()) return;
     this.tray.add(fileList);
+    if (this.commandSelected() && this.tray.count > 0) this.ctx.commands.showInfo(t('botChat.attachmentsKept'));
   }
 
   /**

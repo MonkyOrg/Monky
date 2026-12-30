@@ -260,7 +260,7 @@ export const en: TranslationMap = {
   'chat.dropTitle': 'Drop to attach',
   'chat.dropSubtitle': 'Images, videos or files',
   'chat.attachmentsTooLarge': '{names} are over this server\'s {size} file limit.',
-  'chat.attachedMedia': 'Attached photos and videos',
+  'chat.attachedFiles': 'Attached files',
   'chat.viewAttachment': 'View {name}',
   'chat.alreadyOnDevice': 'This file is already on your device',
   'chat.attachmentOverLimit': 'Over {size}',

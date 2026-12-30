@@ -355,10 +355,11 @@ indicam que é preciso atualizar.
 
 Uma mensagem começada e não enviada fica guardada no canal onde você estava digitando. Ir para o palco de voz, abrir outro canal e voltar não apaga o texto — cada canal guarda o seu rascunho, que só some quando você envia a mensagem ou sai do servidor.
 
-Fotos e vídeos anexados aparecem acima do campo antes do envio, em carrossel
-quando há mais de um. Clique em um deles para ampliá-lo e use o `×` para
-retirá-lo. Outros arquivos, e formatos que o aparelho não consegue abrir,
-aparecem em cards com nome e tamanho. Vale para canais, fóruns e mensagens
+O que você anexa aparece em miniaturas dentro da própria caixa de escrever, lado a
+lado; quando não cabem todas, setas deslizam a fileira. Clique em uma foto para
+ampliá-la, toque o vídeo ou o áudio ali mesmo antes de enviar e use o `×` para
+retirar um arquivo. Outros arquivos, e formatos que o aparelho não consegue
+abrir, aparecem em cards com nome e tamanho. Vale para canais, fóruns e mensagens
 diretas.
 
 O botão **+** abre as ações do compositor. **Anexar arquivo** mantém o fluxo de

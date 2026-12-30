@@ -161,7 +161,7 @@ export class ServerCommunityView {
         view = document.createElement('button');
         view.type = 'button';
         view.className = 'server-header-banner-view';
-        view.innerHTML = '<span class="material-symbols-outlined md-18" aria-hidden="true">zoom_in</span>';
+        view.innerHTML = '<span class="material-symbols-outlined md-18" aria-hidden="true">open_in_full</span>';
         view.addEventListener('click', () => {
           if (this.headerImage) openPictureViewer(assetUrl(this.feed, this.headerImage), t('community.banner'));
         }, { signal: this.abort.signal });

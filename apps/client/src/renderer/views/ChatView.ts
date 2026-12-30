@@ -135,7 +135,6 @@ export class ChatView implements ChatContext {
           ${renderChatEditComposer()}
           <div id="mention-dropup" class="mention-dropup" style="display: none;"></div>
           <div id="command-dropup" class="command-dropup" style="display: none;"></div>
-          <div id="chat-attachment-tray" class="chat-attachment-tray" style="display: none;"></div>
           <div id="chat-compose-link-preview" class="chat-compose-link-preview" style="display: none;"></div>
           <div id="chat-send-permission-banner" class="chat-permission-banner" style="display: none;"></div>
           <div id="chat-command-composer" class="bot-command-composer" hidden></div>

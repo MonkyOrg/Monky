@@ -306,7 +306,6 @@ export class DmConversationView {
         <div class="chat-input-container">
           <div class="chat-permission-banner dm-banner" data-dm-banner hidden></div>
           ${renderChatEditComposer()}
-          <div id="chat-attachment-tray" class="chat-attachment-tray" style="display: none;"></div>
           ${renderChatComposer({
             kind: 'direct',
             placeholder: t('dm.inputPlaceholder', { nickname: this.nickname() }),

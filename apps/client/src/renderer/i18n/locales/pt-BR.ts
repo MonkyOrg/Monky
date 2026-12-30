@@ -258,7 +258,7 @@ export const ptBR = {
   'chat.dropTitle': 'Solte para anexar',
   'chat.dropSubtitle': 'Imagens, vídeos ou arquivos',
   'chat.attachmentsTooLarge': '{names} passam do limite de {size} por arquivo deste servidor.',
-  'chat.attachedMedia': 'Fotos e vídeos anexados',
+  'chat.attachedFiles': 'Arquivos anexados',
   'chat.viewAttachment': 'Ver {name}',
   'chat.alreadyOnDevice': 'Este arquivo já está no seu aparelho',
   'chat.attachmentOverLimit': 'Acima de {size}',

@@ -222,6 +222,25 @@ async function installFixture() {
   // One second of plain green, 320x180 (VP8).
   const CLIP = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAKTEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEzTbuMU6uEHFO7a1OsggJ97AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjMuMS4xMDJXQYxMYXZmNjMuMS4xMDJEiYhAj0AAAAAAABZUrmvYrgEAAAAAAABP14EBc8WIffj7DIFAz/CcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QdzWUA4JGwggFAuoG0moECVbCEVbmBAVXugQDsAQAAAAAAAAIAABJUw2f6c3OfY8CAZ8iZRaOHRU5DT0RFUkSHjExhdmY2My4xLjEwMnNz1WPAi2PFiH34+wyBQM/wZ8igRaOHRU5DT0RFUkSHk0xhdmM2My4xLjEwMiBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAxLjAwMDAwMDAwMAAfQ7Z1QMXngQCjQKCBAACAkA8AnQEqQAG0AABHCIWFiIWEiAICAnWqA/gCBoaE9waBZJ9r25snOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnOHsnLgD++7Ar/ylXgsbo8//Ndvmu3zXb/mgwo52BAfQAsQIAARAQABgAGFgv9AAIgAQzX61yT5WAABxTu2uRu4+zgQC3iveBAfGCAbLwgQM=';
   const clip = name => new File([Uint8Array.from(atob(CLIP), letter => letter.charCodeAt(0))], name, { type: 'video/webm' });
+  // Twenty seconds of silence: long enough to still be playing while the tray changes.
+  const recording = name => {
+    const samples = 8000 * 20;
+    const wav = new DataView(new ArrayBuffer(44 + samples));
+    [...'RIFF'].forEach((letter, index) => wav.setUint8(index, letter.charCodeAt(0)));
+    wav.setUint32(4, 36 + samples, true);
+    [...'WAVEfmt '].forEach((letter, index) => wav.setUint8(8 + index, letter.charCodeAt(0)));
+    wav.setUint32(16, 16, true);
+    wav.setUint16(20, 1, true);
+    wav.setUint16(22, 1, true);
+    wav.setUint32(24, 8000, true);
+    wav.setUint32(28, 8000, true);
+    wav.setUint16(32, 1, true);
+    wav.setUint16(34, 8, true);
+    [...'data'].forEach((letter, index) => wav.setUint8(36 + index, letter.charCodeAt(0)));
+    wav.setUint32(40, samples, true);
+    for (let index = 0; index < samples; index++) wav.setUint8(44 + index, 128);
+    return new File([wav.buffer], name, { type: 'audio/wav' });
+  };
   const drag = (kind, target, files) => {
     const dataTransfer = new DataTransfer();
     for (const entry of files) dataTransfer.items.add(entry);
@@ -229,7 +248,14 @@ async function installFixture() {
   };
   const dragging = () => !!document.querySelector('.chat-drag-over') && getComputedStyle(find('.chat-drag-over .chat-drop-overlay')).display !== 'none';
   const trayMedia = () => [...document.querySelectorAll('#chat-attachment-tray .tray-media')];
-  const trayNow = () => trayMedia().find(slide => !slide.inert)?.title;
+  const strip = () => find('.tray-strip');
+  /** Whether the whole item is in sight, not just part of it. */
+  const inSight = (item) => {
+    const [view, box] = [strip().getBoundingClientRect(), item.getBoundingClientRect()];
+    return box.left >= view.left - 1 && box.right <= view.right + 1;
+  };
+  const arrow = (direction) => find(`#chat-attachment-tray [data-tray-slide="${direction}"]`);
+  const trayItem = (name) => [...document.querySelectorAll('#chat-attachment-tray .tray-item')].find(item => item.title === name);
 
   async function* run() {
     session.serverStore.setServerDetails(details(['message-conceal']), me);
@@ -378,35 +404,100 @@ async function installFixture() {
     yield 'tray-drag';
     drag('drop', find('.chat-messages-feed'), [wide]);
     await until(() => trayMedia()[0]?.querySelector('img')?.naturalWidth === 900 && trayMedia()[0].querySelector('.tray-done'), 'The dropped photo did not show');
-    check(!dragging() && trayMedia().length === 1 && !document.querySelector('.tray-carousel [data-carousel-move]'),
-      'A single photo shows by itself, with nothing to page through');
+    check(!dragging() && trayMedia().length === 1 && arrow('previous').hidden && arrow('next').hidden,
+      'A single photo shows by itself, with nothing to slide');
+    // The row opens with a motion, so its place only settles at the end of it.
+    await until(() => find('.chat-composer-surface').contains(strip()) && strip().getBoundingClientRect().bottom <= find('.chat-input-wrapper').getBoundingClientRect().top + 1,
+      'The files must wait inside the text box, above the text');
     const alone = trayMedia()[0].querySelector('img').getBoundingClientRect();
     check(Math.abs(alone.width / alone.height - 1.8) < 0.05, `The photo keeps its own shape: ${alone.width}x${alone.height}`);
     const feed = find('.chat-messages-feed');
     await until(() => feed.scrollHeight - feed.scrollTop - feed.clientHeight < 2, 'The photo on show covered the newest message');
+    check(alone.height === 120, `The photo stays small enough to write under it: ${alone.height}`);
     yield 'tray-single';
     const kept = trayMedia()[0].querySelector('img');
     drag('drop', find('.chat-messages-feed'), [high, movie, notes]);
     await until(() => document.querySelectorAll('#chat-attachment-tray .tray-done').length === 4, 'The other files were not sent to the server');
     check(trayMedia().length === 3 && trayMedia()[0].querySelector('img') === kept && trayMedia()[2].querySelector('video')
-      && find('.tray-file').title === 'notes.pdf', 'Photos and videos share the carousel, other files stay as cards');
-    check(trayNow() === 'portrait.png', `The carousel moves to what just arrived: ${trayNow()}`);
+      && find('.tray-file').title === 'notes.pdf', 'Each file has its own place, in the order it came');
+    const rows = new Set([...document.querySelectorAll('.tray-item')].map(item => Math.round(item.getBoundingClientRect().top)));
+    check(rows.size === 1 && [...document.querySelectorAll('.tray-item')].every(inSight) && arrow('next').hidden,
+      'What fits shows side by side, with no arrows');
     yield 'tray-several';
-    find('.tray-carousel .image-carousel-arrow--next').click();
-    await until(() => trayNow() === 'trip.webm', 'The arrow did not move the carousel');
+    const film = trayItem('trip.webm').querySelector('video');
+    let played = 0;
+    film.addEventListener('playing', () => { played++; });
+    trayItem('trip.webm').querySelector('.chat-video-big-play').click();
+    await until(() => played === 1, 'The video did not play in the tray');
+    check(!document.querySelector('.attachment-lightbox') && !trayItem('trip.webm').querySelector('.tray-media-open'),
+      'Play runs the video where it is, without opening it large');
+    film.loop = true;
+    await film.play();
     yield 'tray-video';
-    find('.tray-media:not([inert]) .tray-media-open').click();
+    const open = trayItem('portrait.png').querySelector('.tray-media-open');
+    check(getComputedStyle(open).cursor === 'pointer', `Over a photo the pointer is the usual hand: ${getComputedStyle(open).cursor}`);
+    open.click();
     await settle();
-    check(find('.attachment-lightbox .lightbox-counter').textContent.includes('3') && document.querySelector('.attachment-lightbox video'),
-      'A click opens the video large, among the others');
+    check(film.paused, 'Opening a photo large stops the video');
+    check(find('.attachment-lightbox .lightbox-counter').textContent.includes('3') && document.querySelector('.attachment-lightbox img'),
+      'A click opens the photo large, among the others');
     yield 'tray-lightbox';
     find('.attachment-lightbox .lightbox-close').click();
-    await until(() => !document.querySelector('.attachment-lightbox'), 'The large video did not close');
-    find('.tray-media:not([inert]) [data-tray-remove]').focus();
+    await until(() => !document.querySelector('.attachment-lightbox'), 'The large photo did not close');
+
+    // Audio plays on its own card, and nothing that happens around it interrupts it.
+    await film.play();
+    drag('drop', find('.chat-messages-feed'), [recording('voice-memo.wav')]);
+    await until(() => document.querySelector('.tray-file--audio .tray-done'), 'The audio was not sent to the server');
+    const card = find('.tray-file--audio');
+    const audio = card.querySelector('audio');
+    await until(() => card.querySelector('.chat-video-time').textContent.includes('00:20'), 'The audio card did not show how long it is');
+    card.querySelector('[data-action="play"]').click();
+    await until(() => !audio.paused && audio.currentTime > 0, 'The audio did not play in the tray');
+    check(film.paused, 'The audio takes over from the video');
+    await until(() => inSight(card), 'What just arrived did not come into sight');
+    yield 'tray-audio';
+    drag('drop', find('.chat-messages-feed'), [new File(['more'], 'more.txt', { type: 'text/plain' })]);
+    await until(() => document.querySelectorAll('#chat-attachment-tray .tray-done').length === 6, 'The last file was not sent to the server');
+    [...document.querySelectorAll('.tray-file')].find(entry => entry.title === 'more.txt').querySelector('[data-tray-remove]').click();
+    await settle();
+    check(find('.tray-file--audio') === card && audio.isConnected && !audio.paused, 'Files coming and going leave the audio playing');
+    card.querySelector('[data-tray-remove]').click();
+    await settle();
+    check(audio.paused && !document.querySelector('.tray-file--audio'), 'Removing the audio stops it');
+    // A sound this device can't open still goes, as a plain card.
+    drag('drop', find('.chat-messages-feed'), [new File(['not a sound'], 'broken.mp3', { type: 'audio/mpeg' })]);
+    await until(() => [...document.querySelectorAll('.tray-file:not(.tray-file--audio)')].some(entry => entry.title === 'broken.mp3' && entry.querySelector('.tray-done')),
+      'A sound that does not open here became a plain card');
+    [...document.querySelectorAll('.tray-file')].find(entry => entry.title === 'broken.mp3').querySelector('[data-tray-remove]').click();
+
+    // More than fits: arrows slide the row, each one only while there is something on its side.
+    root.style.width = '430px';
+    await until(() => !arrow('next').hidden || !arrow('previous').hidden, 'No arrow showed in a narrow window');
+    strip().scrollTo({ left: 0, behavior: 'instant' });
+    await until(() => arrow('previous').hidden && !arrow('next').hidden, 'At the start only the next arrow shows');
+    yield 'tray-narrow';
+    arrow('next').focus();
+    for (let press = 0; press < 5 && !arrow('next').hidden; press++) {
+      const from = strip().scrollLeft;
+      arrow('next').click();
+      await until(() => strip().scrollLeft > from, 'The arrow did not slide the row');
+      await new Promise(resolve => setTimeout(resolve, 0));
+      await until(() => inSight([...strip().children].find(item => item.offsetLeft >= from + strip().clientWidth) ?? strip().lastElementChild) || arrow('next').hidden,
+        'The arrow did not bring the files out of sight');
+    }
+    check(arrow('next').hidden && inSight(strip().lastElementChild) && document.activeElement === arrow('previous'),
+      'At the end the next arrow leaves, and the keyboard goes to the other one');
+    drag('drop', find('.chat-messages-feed'), [new File(['z'], 'last.txt', { type: 'text/plain' })]);
+    await until(() => trayItem('last.txt') && inSight(trayItem('last.txt')) && trayItem('last.txt').querySelector('.tray-done'), 'A file added to a full row did not come into sight');
+    trayItem('last.txt').querySelector('[data-tray-remove]').click();
+    root.style.width = '';
+    await until(() => arrow('next').hidden && arrow('previous').hidden, 'The arrows stayed with nothing to slide');
+
+    trayItem('trip.webm').querySelector('[data-tray-remove]').focus();
     document.activeElement.click();
     await settle();
-    check(trayMedia().length === 2 && trayNow() === 'portrait.png' && document.activeElement?.matches('.tray-media:not([inert]) [data-tray-remove]'),
-      'Removing the last one falls back to the one before it, keeping the keyboard there');
+    check(trayMedia().length === 2 && document.activeElement?.matches('.tray-item [data-tray-remove]'), 'Removing a file keeps the keyboard in the row');
     find('#btn-send-message').click();
     await until(() => sent()?.attachmentIds?.length === 3 || sent()?.attachments?.length === 3, `What is on show is what goes: ${JSON.stringify(sent())}`);
     await until(() => trayMedia().length === 0, 'The tray must empty with the message');

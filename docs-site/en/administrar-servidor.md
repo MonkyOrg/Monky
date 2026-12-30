@@ -250,9 +250,9 @@ a selected role removes access immediately. The creator and members with
 access.
 
 The banner is under **General**, alongside the server name and photo.
-**Manage server** permits uploading a banner cropped to 1000 × 400. Click the
-banner to see it enlarged; hovering shows **View**, **Change** and **Remove**. The
-server picture opens a menu with the same options.
+**Manage server** permits uploading a banner cropped to 1000 × 400. The
+pencil button over the banner opens a menu to view, change or remove the image.
+The server picture opens a menu with the same options.
 It occupies the top of the sidebar behind the server name. Cropping supports
 zoom, dragging, rotation, and reset. **Events** and **Live Actions** shortcuts
 show status and counts, while banners and carousels appear only in details.

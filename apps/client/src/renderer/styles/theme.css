@@ -7943,146 +7943,189 @@
   color: var(--text-primary);
 }
 
-/* Staged-uploads tray above the input box: photos and videos in a carousel, other files as cards */
+/* Files waiting to be sent, in one row inside the text box: photos on show, players and cards */
 .chat-attachment-tray {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
-  margin-bottom: 10px;
 }
 
-.tray-file {
+.tray-strip {
+  position: relative;
   display: flex;
-  align-items: center;
+  flex: 1;
   gap: 8px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: 6px 8px;
-  width: 220px;
-  max-width: 100%;
+  min-width: 0;
+  padding: 10px 10px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-padding-inline: 10px;
+  scrollbar-width: none;
 }
 
-.tray-item.is-error {
-  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+.chat-attachment-tray .image-carousel-arrow[hidden] {
+  display: none;
 }
 
-.image-carousel.tray-carousel {
-  flex: 0 0 auto;
+.tray-item {
+  position: relative;
   box-sizing: border-box;
-  width: min(340px, 100%);
-  height: 200px;
-  aspect-ratio: auto;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: var(--bg-app);
-}
-
-/* On its own, a photo or video sets the frame's size. */
-.image-carousel.tray-carousel--single {
-  width: fit-content;
-  min-width: min(200px, 100%);
+  flex: 0 0 auto;
+  height: 120px;
   max-width: 100%;
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+  overflow: hidden;
 }
 
-.tray-carousel--single .tray-media {
-  width: auto;
-  min-width: 100%;
+.tray-item.is-error::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 60%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 .tray-media {
-  position: relative;
   display: flex;
   justify-content: center;
+  min-width: 64px;
+}
+
+.tray-media--video {
+  width: 214px;
 }
 
 .tray-media-preview {
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: min(260px, 100%);
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
 }
 
-.tray-carousel--single .tray-media-preview {
-  width: auto;
+.tray-media--video .tray-media-preview {
   max-width: 100%;
+  object-fit: contain;
 }
 
 .tray-media-open {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: inherit;
   background: transparent;
-  color: var(--white);
-  cursor: zoom-in;
+  cursor: pointer;
 }
 
 .tray-media-open:focus-visible {
   outline: 2px solid var(--accent-primary);
-  outline-offset: -3px;
+  outline-offset: -2px;
 }
 
-.tray-media-play {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--bg-app) 66.7%, transparent);
-  backdrop-filter: blur(8px);
+/* The chat's players, without a frame of their own: the tray's item holds them. */
+.tray-item .tray-player {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.tray-media .tray-info {
-  position: absolute;
-  top: 9px;
-  left: 9px;
-  max-width: calc(100% - 66px);
-  box-sizing: border-box;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--bg-app) 73.3%, transparent);
-  backdrop-filter: blur(6px);
-  pointer-events: none;
+.tray-player.chat-video-player {
+  display: flex;
+  justify-content: center;
 }
 
-.tray-media :is(.tray-name, .tray-size, .tray-status:not(.tray-error, .tray-done)) {
-  color: var(--white);
+.tray-player .chat-video-big-play {
+  width: 40px;
+  height: 40px;
 }
 
-.tray-media .tray-progress {
-  flex: 0 0 72px;
+/* One line of controls: there is no room for two. */
+.tray-player.chat-video-player .chat-video-controls {
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
 }
 
-.tray-media.is-error::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--danger);
-  border-radius: var(--radius-md);
-  pointer-events: none;
+.tray-player.chat-video-player .chat-video-controls-row {
+  display: contents;
+}
+
+.tray-player.chat-video-player [data-action="play"] {
+  order: -1;
+}
+
+.tray-player.chat-video-player .chat-video-progress-shell {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.tray-player.chat-video-player .chat-video-control-btn {
+  width: 26px;
+  height: 26px;
+  background: transparent;
+}
+
+.tray-player.chat-video-player .chat-video-time {
+  flex: 0 0 auto;
+}
+
+.tray-file {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 150px;
+  padding: 10px;
+}
+
+.tray-file--audio {
+  flex-flow: row wrap;
+  align-content: space-between;
+  align-items: center;
+  width: 264px;
+  padding: 8px 6px 4px;
+}
+
+.tray-file--audio .tray-info {
+  padding-right: 30px;
+}
+
+.tray-file--audio .chat-audio-controls {
+  padding: 0 4px;
+}
+
+.tray-file--audio .chat-video-controls-row {
+  gap: 6px;
 }
 
 .tray-thumb-icon {
-  width: 34px;
-  height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 34px;
+  height: 34px;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
 
 .tray-info {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.tray-file--audio .tray-info {
+  flex: 1;
 }
 
 .tray-name {
@@ -8096,8 +8139,39 @@
 
 .tray-sub {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
+}
+
+/* A photo or video speaks for itself: only its progress, or what went wrong, goes over it. */
+.tray-media .tray-info {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  max-width: calc(100% - 36px);
+  box-sizing: border-box;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-app) 80%, transparent);
+  pointer-events: none;
+}
+
+.tray-media .tray-info:not(:has(.tray-progress, .tray-error)) {
+  clip-path: inset(50%);
+}
+
+.tray-media :is(.tray-name, .tray-size) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.tray-media .tray-sub {
+  flex-wrap: nowrap;
+}
+
+.tray-media .tray-progress {
+  flex: 0 1 60px;
 }
 
 .tray-size {
@@ -8124,7 +8198,6 @@
 .tray-status {
   font-size: 10px;
   color: var(--text-muted);
-  flex-shrink: 0;
 }
 
 .tray-status.tray-done {
@@ -8136,38 +8209,25 @@
 }
 
 .tray-remove {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
+  position: absolute;
+  top: 4px;
+  right: 4px;
   display: flex;
   align-items: center;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
-}
-
-.tray-remove:hover {
-  color: var(--danger);
-  background: var(--bg-input);
-}
-
-.tray-media .tray-remove {
-  position: absolute;
-  top: 9px;
-  right: 9px;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   padding: 0;
+  border: 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--bg-app) 80%, transparent);
-  color: var(--white);
-  backdrop-filter: blur(8px);
+  color: var(--text-primary);
+  cursor: pointer;
 }
 
-.tray-media .tray-remove:is(:hover, :focus-visible) {
+.tray-remove:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--danger) 72%, var(--bg-app));
+  color: var(--white);
 }
 
 /* Drag & drop affordance */

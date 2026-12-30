@@ -30,11 +30,12 @@ export class ServerGeneralTab {
     const iconSrc = s.iconUrl ? getAvatarUrl(s.iconUrl) : logoUrl;
 
     return `
-      <div data-settings-section="server-profile" data-settings-label="${escapeHtml(t('serverSettings.nameLabel'))}" style="padding: 14px; background: var(--bg-card); border-radius: var(--radius-md); margin-bottom: 16px; border: 1px solid var(--border-color);">
-        <div style="display: flex; gap: 16px; align-items: center;">
-        <button type="button" id="server-icon-wrapper" class="settings-avatar-wrapper" aria-haspopup="menu" aria-expanded="false" style="border-radius: var(--radius-lg); width: 64px; height: 64px; padding: 0; border: 0; flex-shrink: 0;" title="${t('serverSettings.iconTitle')}">
-          ${html`<img id="server-icon-preview" class="settings-avatar-img" style="border-radius: var(--radius-lg); width: 64px; height: 64px; object-fit: cover;" src="${iconSrc}" alt="${t('serverSettings.iconAlt')}">`}
-          <div class="settings-avatar-overlay" style="border-radius: var(--radius-lg);">
+      <div class="server-profile-card${community ? ' has-cover' : ''}" data-settings-section="server-profile" data-settings-label="${escapeHtml(t('serverSettings.nameLabel'))}">
+        ${community?.renderCoverHtml() ?? ''}
+        <div class="server-profile-row">
+        <button type="button" id="server-icon-wrapper" class="settings-avatar-wrapper server-profile-picture" aria-haspopup="menu" aria-expanded="false" title="${t('serverSettings.iconTitle')}">
+          ${html`<img id="server-icon-preview" class="settings-avatar-img" src="${iconSrc}" alt="${t('serverSettings.iconAlt')}">`}
+          <div class="settings-avatar-overlay">
             <span class="material-symbols-outlined md-20" aria-hidden="true">photo_camera</span>
           </div>
         </button>
@@ -50,7 +51,6 @@ export class ServerGeneralTab {
           </div>
         </fieldset>
         </div>
-        ${community?.renderBannerHtml() ?? ''}
       </div>
 
       ${community?.renderEventsHtml() ?? ''}

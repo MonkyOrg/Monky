@@ -5,10 +5,14 @@ import { t } from '../../i18n';
 import { escapeHtml, html } from '../../utils/html';
 import { resolveAvatarUrl } from '../../utils/avatar';
 import { openPictureViewer } from '../avatarViewer';
+import { ContextMenu } from '../ContextMenu';
 import { pickAndCropImage } from '../ImageCropModal';
+import { pictureMenuItems } from './pictureMenu';
 import '../../styles/community.css';
 
 export class ServerCommunitySettings {
+  private readonly bannerMenu = new ContextMenu();
+
   constructor(private readonly feed: CommunityFeed) {}
 
   renderEventsHtml(): string {
@@ -27,25 +31,17 @@ export class ServerCommunitySettings {
     </fieldset>`;
   }
 
-  /** The actions sit over the banner: always there without one, on hover or focus once it has something to show. */
-  renderBannerHtml(): string {
-    return html`<div class="form-group" data-settings-section="server-banner" data-settings-label="${t('community.banner')}" style="margin: 16px 0 0;">
-        <label for="community-choose-banner">${t('community.banner')}</label>
-        <div class="server-banner-frame">
-          <img id="community-server-banner" class="community-cover" alt="${t('community.banner')}" hidden>
-          <div class="server-banner-empty">
-            <span class="material-symbols-outlined md-28" aria-hidden="true">panorama</span>
-            <span>${t('community.bannerEmpty')}</span>
-          </div>
-          <div class="server-banner-actions">
-            <button class="btn btn-secondary" type="button" data-community-setting="view" disabled>
-              <span class="material-symbols-outlined md-18" aria-hidden="true">visibility</span>${t('community.bannerView')}</button>
-            <button id="community-choose-banner" class="btn btn-secondary" type="button" data-community-setting="image" disabled>
-              <span class="material-symbols-outlined md-18" aria-hidden="true">photo_camera</span><span data-banner-choose-label>${t('community.bannerChoose')}</span></button>
-            <button class="btn btn-secondary" type="button" data-community-setting="remove" disabled>
-              <span class="material-symbols-outlined md-18" aria-hidden="true">delete</span>${t('common.remove')}</button>
-          </div>
+  /** The cover on top of the server's card. The picture itself does nothing on click: its actions are in the pencil's menu. */
+  renderCoverHtml(): string {
+    return html`<div class="server-cover is-empty" data-settings-section="server-banner" data-settings-label="${t('community.banner')}">
+        <img id="community-server-banner" alt="${t('community.banner')}" hidden>
+        <div class="server-cover-empty">
+          <span class="material-symbols-outlined md-24" aria-hidden="true">panorama</span>
+          <span>${t('community.bannerEmpty')}</span>
         </div>
+        <button id="community-banner-menu" class="server-cover-edit" type="button" aria-haspopup="menu" aria-expanded="false"
+          title="${t('community.bannerEdit')}" aria-label="${t('community.bannerEdit')}">
+          <span class="material-symbols-outlined md-18" aria-hidden="true">edit</span></button>
       </div>`.toString();
   }
 
@@ -63,27 +59,40 @@ export class ServerCommunitySettings {
         await context.request([MessageType.COMMUNITY_UPDATE_SETTINGS, { eventsEnabled: enabled }], Permission.MANAGE_SERVER);
       }).then(() => { if (!abort.signal.aborted) sync(); });
     }, { signal: abort.signal });
-    root.addEventListener('click', (event) => {
-      if (!(event.target instanceof Element)) return;
-      const button = event.target.closest<HTMLElement>('[data-community-setting]');
-      const action = button?.dataset.communitySetting;
-      if (action === 'view' || event.target.id === 'community-server-banner') {
-        const url = this.bannerUrl();
-        if (url) openPictureViewer(url, t('community.banner'));
-        return;
-      }
-      if (action !== 'image' && action !== 'remove') return;
-      void context.operations.run('community-banner', t('community.banner'), Permission.MANAGE_SERVER, async () => {
-        const image = action === 'image' && button ? await pickAndCropImage(button, 'banner') : null;
-        if (action === 'image' && image === null) return;
-        context.assertAllowed(Permission.MANAGE_SERVER);
-        await context.request([MessageType.COMMUNITY_UPDATE_SETTINGS, { bannerBase64: image }], Permission.MANAGE_SERVER);
-      }).then(() => { if (!abort.signal.aborted) sync(); });
+    const bannerButton = root.querySelector<HTMLButtonElement>('#community-banner-menu');
+    bannerButton?.addEventListener('click', () => {
+      if (this.bannerMenu.isOpenFor(bannerButton)) this.bannerMenu.close();
+      else this.openBannerMenu(bannerButton, context, () => { if (!abort.signal.aborted) sync(); });
     }, { signal: abort.signal });
     const sync = () => this.refreshState(root, context);
     const unsubscribe = this.feed.subscribe(sync);
     sync();
-    return () => { abort.abort(); unsubscribe(); };
+    return () => { abort.abort(); unsubscribe(); this.bannerMenu.close(); };
+  }
+
+  private openBannerMenu(button: HTMLButtonElement, context: ServerSettingsContext, applied: () => void): void {
+    const url = this.bannerUrl();
+    const apply = (pick: boolean) => {
+      void context.operations.run('community-banner', t('community.banner'), Permission.MANAGE_SERVER, async () => {
+        const image = pick ? await pickAndCropImage(button, 'banner') : null;
+        if (pick && image === null) return;
+        context.assertAllowed(Permission.MANAGE_SERVER);
+        await context.request([MessageType.COMMUNITY_UPDATE_SETTINGS, { bannerBase64: image }], Permission.MANAGE_SERVER);
+      }).then(applied);
+    };
+    const { left, bottom } = button.getBoundingClientRect();
+    this.bannerMenu.open(left, bottom + 6, pictureMenuItems({
+      labels: {
+        view: t('community.bannerView'), change: t(url ? 'community.bannerChange' : 'community.bannerChoose'),
+        remove: t('community.bannerRemove'), empty: t('community.bannerEmpty'),
+      },
+      hasPicture: !!url,
+      canManage: context.store.hasPermission(Permission.MANAGE_SERVER),
+      busy: context.operations.isPending('community-banner'),
+      view: () => { if (url) openPictureViewer(url, t('community.banner')); },
+      change: () => apply(true),
+      remove: () => apply(false),
+    }), button);
   }
 
   refreshState(root: HTMLElement, context: ServerSettingsContext): void {
@@ -107,17 +116,7 @@ export class ServerCommunitySettings {
           image.removeAttribute('src');
         }
       }
-      image.closest('.server-banner-frame')?.classList.toggle('is-empty', !url);
-    }
-    const chooseLabel = root.querySelector('[data-banner-choose-label]');
-    if (chooseLabel) chooseLabel.textContent = t(url ? 'community.bannerChange' : 'community.bannerChoose');
-    const canManage = context.store.hasPermission(Permission.MANAGE_SERVER);
-    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-community-setting]')) {
-      const { communitySetting: action } = button.dataset;
-      const looking = action === 'view';
-      const missing = action !== 'image' && !url;
-      button.disabled = missing || (!looking && (context.operations.pendingCount > 0 || !canManage));
-      button.title = !looking && !canManage ? t('serverSettings.manageOnly') : missing ? t('community.bannerEmpty') : '';
+      image.closest('.server-cover')?.classList.toggle('is-empty', !url);
     }
   }
 }

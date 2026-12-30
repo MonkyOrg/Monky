@@ -346,10 +346,10 @@ is needed.
 
 A message you started but haven't sent stays with the channel you were typing in. Jumping to the voice stage, opening another channel and coming back does not wipe the text — each channel keeps its own draft, which only goes away when you send the message or leave the server.
 
-Attached photos and videos appear above the field before you send them, in a
-carousel when there is more than one. Click one to enlarge it and use the `×` to
-remove it. Other files, and formats the device can't open, appear as cards with
-their name and size. This works in channels, forums and direct messages.
+What you attach shows as thumbnails inside the text box itself, side by side; when
+they don't all fit, arrows slide the row. Click a photo to enlarge it, play a video
+or audio right there before sending, and use the `×` to remove a file. Other
+files, and formats the device can't open, appear as cards with their name and size. This works in channels, forums and direct messages.
 
 The **+** button opens composer actions. **Attach file** keeps the existing upload
 flow; **Create poll** opens a three-step flow for the question, 2–10 answers with

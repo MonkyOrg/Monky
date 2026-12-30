@@ -64,6 +64,7 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
           <div id="chat-reply-composer" class="chat-reply-composer" hidden></div>
           ${channel ? `<div id="chat-composer-blocks" aria-label="${t('chat.composerBlocks')}" hidden></div>` : ''}
           ${renderConcealComposer()}
+          <div id="chat-attachment-tray" class="chat-attachment-tray" style="display: none;"></div>
           <div class="chat-input-wrapper">
             <div class="chat-create-wrap">
             <button id="btn-attach" type="button" class="chat-attach-btn" title="${attachLabel}"

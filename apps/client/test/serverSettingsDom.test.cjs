@@ -355,10 +355,15 @@ async function* runRegression(language, sharedModule) {
   check(general.contains(field('#community-events-enabled'))
     && field('#community-events-enabled').closest('[data-settings-section="server-events"]').textContent.includes(t('community.enabled')),
   'The master Events and Live Actions switch is in General with localized copy');
-  const bannerLabel = getComputedStyle(field('[data-settings-section="server-banner"] > label'));
-  const nameLabel = getComputedStyle(field('#input-server-name').closest('.form-group').querySelector('label'));
-  check(['fontSize', 'fontFamily', 'fontWeight', 'textTransform', 'letterSpacing'].every(key => bannerLabel[key] === nameLabel[key]),
-    'Banner title uses the same typography as the server name field');
+  const bannerItems = () => [...document.querySelectorAll('.floating-context-menu:not([data-ui-closing]) button')];
+  const openBannerMenu = async () => { field('#community-banner-menu').click(); await flush(); return bannerItems(); };
+  const closeBannerMenu = async () => { field('#community-banner-menu').click(); await flush(); };
+  const emptyBannerMenu = await openBannerMenu();
+  check(emptyBannerMenu.map(item => item.disabled).join() === 'true,false,true'
+    && emptyBannerMenu[1].textContent.includes(t('community.bannerChoose')) && emptyBannerMenu[0].textContent.includes(t('community.bannerEmpty')),
+  'Without a banner its menu keeps every option and says why viewing and removing are off');
+  await closeBannerMenu();
+  check(!bannerItems().length && field('.server-cover-empty').getBoundingClientRect().height > 0, 'The pencil closes its own menu and the cover says there is no banner');
   for (const selector of ['#community-events-enabled', '#toggle-message-limit', '#checkbox-limit-members']) {
     const toggle = field(selector).closest('.toggle-switch');
     const row = toggle.parentElement;
@@ -383,11 +388,13 @@ async function* runRegression(language, sharedModule) {
   store.myPermissions = Permission.MANAGE_EVENTS;
   appEvents.emit('server.updated');
   check(field('#community-events-enabled').matches(':disabled') && field('#input-server-name').matches(':disabled') &&
-    field('#community-choose-banner').matches(':disabled'), 'Event managers cannot change the server-wide master switch');
+    (await openBannerMenu())[1].disabled && bannerItems()[1].textContent.includes(t('serverSettings.manageOnly')), 'Event managers cannot change the server-wide master switch');
+  await closeBannerMenu();
   store.myPermissions = Permission.MANAGE_SERVER;
   appEvents.emit('server.updated');
   check(!field('#community-events-enabled').matches(':disabled') && !field('#input-server-name').matches(':disabled') &&
-    !field('#community-choose-banner').matches(':disabled'), 'Server managers can change the master switch and server profile');
+    !(await openBannerMenu())[1].disabled, 'Server managers can change the master switch and server profile');
+  await closeBannerMenu();
   store.myPermissions = 0xFFFFFFFF;
   appEvents.emit('server.updated');
   change('#community-events-enabled', true);
@@ -398,18 +405,35 @@ async function* runRegression(language, sharedModule) {
   await community.load();
   await settle(() => field('#community-server-banner').complete && field('#community-server-banner').naturalWidth > 0,
     'The server banner preview did not finish loading');
-  check(!field('#community-server-banner').hidden && !field('[data-community-setting="remove"]').disabled,
-    'Banner preview updates without rebuilding the profile form');
-  check(field('#community-server-banner').getBoundingClientRect().right <= profile.getBoundingClientRect().right,
-    'The banner preview fits within the name and photo card');
+  const cover = field('#community-server-banner').getBoundingClientRect();
+  const card = profile.getBoundingClientRect();
+  const picture = field('#server-icon-wrapper').getBoundingClientRect();
+  check(cover.height > 0 && cover.height <= 140 && cover.left >= card.left && cover.right <= card.right && cover.top >= card.top,
+    'The banner is a low cover inside the name and photo card, and updates without rebuilding the form');
+  check(picture.top < cover.bottom && picture.bottom > cover.bottom && picture.bottom <= card.bottom
+    && document.elementFromPoint(picture.left + picture.width / 2, picture.top + 8)?.closest('#server-icon-wrapper'),
+  'The server picture stands on the edge of the cover, over it');
+  field('#community-server-banner').click();
+  await flush();
+  check(!field('.attachment-lightbox') && !bannerItems().length && getComputedStyle(field('#community-server-banner')).cursor === 'auto',
+    'Clicking the cover itself does nothing: only its button acts');
   yield 'settings-banner';
-  field('[data-community-setting="remove"]').click();
+  check((await openBannerMenu()).every(item => !item.disabled) && bannerItems()[1].textContent.includes(t('community.bannerChange')),
+    'With a banner its menu offers viewing, changing and removing it');
+  yield 'settings-banner-menu';
+  bannerItems()[0].click();
+  await flush();
+  check(field('.attachment-lightbox .lightbox-media--image')?.src, 'The banner opens large from its menu');
+  field('.attachment-lightbox .lightbox-close').click();
+  await settle(() => !field('.attachment-lightbox'), 'The large banner did not close');
+  (await openBannerMenu())[2].click();
   await flush();
   check(locked() && pendingRequest('COMMUNITY_UPDATE_SETTINGS').payload.bannerBase64 === null, 'Removing the profile banner preserves immediate persistence');
   acknowledge('COMMUNITY_UPDATE_SETTINGS');
   await flush();
-  check(field('#community-server-banner').hidden && field('[data-community-setting="remove"]').disabled,
+  check(field('#community-server-banner').hidden && (await openBannerMenu())[2].disabled,
     'Removing the banner clears its preview and disables a second removal');
+  await closeBannerMenu();
   tab('members');
   const memberIds = () => [...document.querySelectorAll('#tab-panel-members .member-actions-trigger')].map(button => button.dataset.userId);
   const memberRow = id => field(`#tab-panel-members .member-actions-trigger[data-user-id="${id}"]`)?.closest('[data-member-id]');

@@ -31,6 +31,7 @@ import { ServerMembersTab } from './serverSettings/tabs/ServerMembersTab';
 import { ServerRolesTab } from './serverSettings/tabs/ServerRolesTab';
 import { ServerBotsTab } from './serverSettings/tabs/ServerBotsTab';
 import { ServerCommunitySettings } from './serverSettings/ServerCommunitySettings';
+import { pictureMenuItems } from './serverSettings/pictureMenu';
 import { sessionManager } from '../core/SessionManager';
 import { SettingsSectionNavigation } from './settings/SettingsSectionNavigation';
 import { renderSettingsTabButtons, renderSettingsTabLabel, selectSettingsTab, type SettingsTabEntry } from './settings/settingsLayout';
@@ -471,14 +472,9 @@ export class ServerSettingsModal {
     if (cards) selectChoiceCard(cards, 'data-mode', mode);
   }
 
-  /** Everyone can look at the server's picture; changing it is for who manages the server. */
   private openIconMenu(button: HTMLButtonElement, context: ServerSettingsContext): void {
     const details = context.store.serverDetails;
     const iconUrl = details?.iconUrl;
-    const canManage = context.store.hasPermission(Permission.MANAGE_SERVER);
-    const busy = context.operations.isPending('icon');
-    const manageHint = canManage ? undefined : t('serverSettings.manageOnly');
-    const emptyHint = iconUrl ? undefined : t('serverSettings.iconEmpty');
     const apply = (pick: boolean) => {
       void context.operations.run('icon', t('serverSettings.iconAlt'), Permission.MANAGE_SERVER, async () => {
         const image = pick ? await pickAndCropImage(button) : null;
@@ -489,21 +485,18 @@ export class ServerSettingsModal {
       });
     };
     const { left, bottom } = button.getBoundingClientRect();
-    this.iconMenu.open(left, bottom + 6, [
-      {
-        label: t('serverSettings.iconView'), icon: 'image', disabled: !iconUrl, hint: emptyHint,
-        onClick: () => { if (iconUrl) openAvatarViewer(iconUrl, details.name); },
+    this.iconMenu.open(left, bottom + 6, pictureMenuItems({
+      labels: {
+        view: t('serverSettings.iconView'), change: t('settings.avatarChange'),
+        remove: t('settings.avatarRemove'), empty: t('serverSettings.iconEmpty'),
       },
-      {
-        label: t('settings.avatarChange'), icon: 'photo_camera', disabled: !canManage || busy, hint: manageHint,
-        onClick: () => apply(true),
-      },
-      {
-        label: t('settings.avatarRemove'), icon: 'delete', danger: true, disabled: !iconUrl || !canManage || busy,
-        hint: manageHint ?? emptyHint,
-        onClick: () => apply(false),
-      },
-    ], button);
+      hasPicture: !!iconUrl,
+      canManage: context.store.hasPermission(Permission.MANAGE_SERVER),
+      busy: context.operations.isPending('icon'),
+      view: () => { if (iconUrl) openAvatarViewer(iconUrl, details.name); },
+      change: () => apply(true),
+      remove: () => apply(false),
+    }), button);
   }
 
   private trackInstallProgress(context: ServerSettingsContext): () => void {

@@ -259,9 +259,9 @@ interpretados de forma diferente pelo aplicativo de calendário; confira essas
 ocorrências após importar.
 
 O banner fica em **Geral**, junto do nome e da foto do servidor. Quem tem
-**Gerenciar servidor** pode configurá-lo com recorte 1000 × 400. Clique no banner
-para vê-lo ampliado; ao passar o mouse, aparecem **Ver**, **Trocar** e
-**Remover**. A foto do servidor abre um menu com as mesmas opções.
+**Gerenciar servidor** pode configurá-lo com recorte 1000 × 400. O botão de
+lápis sobre o banner abre um menu para ver, trocar ou remover a imagem. A foto do
+servidor abre um menu com as mesmas opções.
 O banner ocupa o topo da barra lateral, atrás do nome do servidor. O recorte
 oferece zoom, arraste, rotação e redefinição. Os atalhos de **Eventos** e
 **Ações ao vivo** mostram estado e contagem, mas banners e carrosséis aparecem
