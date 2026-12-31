@@ -299,6 +299,24 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     white-space: nowrap;
   }
 
+  /* The call time sits beside the channel name, so the strip keeps its two lines. */
+  :root .compact-footer .voice-conn-text {
+    display: grid;
+    grid-template-columns: minmax(0, auto) minmax(max-content, 1fr);
+    column-gap: 6px;
+    align-items: baseline;
+  }
+
+  :root .compact-footer .voice-conn-status-line { display: contents; }
+
+  :root .compact-footer .voice-conn-status { grid-area: 1 / 1 / auto / -1; }
+
+  :root .compact-footer .voice-conn-server { grid-area: 3 / 1 / auto / -1; }
+
+  :root .compact-footer .voice-conn-channel { grid-area: 2 / 1; }
+
+  :root .compact-footer .voice-conn-text .call-clock { grid-area: 2 / 2; }
+
   :root .compact-footer .voice-conn-channel {
     font-size: 14px;
     font-weight: 600;
@@ -463,6 +481,10 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .main-layout[data-compact] .voice-channel-actions {
     gap: 0;
+  }
+
+  :root .main-layout[data-compact] .voice-channel-info {
+    padding-right: 10px;
   }
 
   :root .main-layout[data-compact] .channel-item .channel-menu-btn {
@@ -2247,6 +2269,16 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   :root :is(.channel-menu-btn, .voice-chat-btn, .forum-post-menu, .home-dm-hide, .stage-card-controls, .stage-controls-bar) {
     opacity: 1;
     pointer-events: auto;
+  }
+
+  /* The row's buttons never hide here, so the call time and the limit sit beside them. */
+  :root .voice-channel-trailing {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  :root .channel-item .voice-channel-info {
+    opacity: 1;
   }
 
   :root :is(.channel-item, .home-dm-open, .home-nav-entry, .server-dropdown-item, .ctx-submenu-item, .monky-select-option,

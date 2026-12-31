@@ -18,6 +18,7 @@ import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { haptic } from '../app/haptics';
+import { CallClock } from '../components/CallClock';
 import { BotScreensNotice } from '../components/BotScreensNotice';
 import { callDeviceIcon } from '../components/CallDevicePicker';
 import { CallDeviceSheet } from '../components/CallDeviceSheet';
@@ -170,7 +171,10 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   const shareAvailability = useMemo(() => call?.share.availability() ?? 'available', [call]);
 
   useLayoutEffect(() => {
-    navigation.setOptions({ title: channelName || t('call.title') });
+    navigation.setOptions({
+      title: channelName || t('call.title'),
+      headerRight: call ? () => <View style={styles.clock}><CallClock session={call.session} channelId={call.channelId} /></View> : undefined,
+    });
   });
 
   // The call ended while this screen was open.
@@ -286,6 +290,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
+  clock: { paddingHorizontal: spacing.md },
   grid: { padding: spacing.sm, gap: spacing.sm },
   row: { gap: spacing.sm },
   tile: {

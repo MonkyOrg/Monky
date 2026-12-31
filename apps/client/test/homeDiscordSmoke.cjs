@@ -264,6 +264,37 @@ async function setupHomeDiscordSmoke() {
   check(sessions.isHome(), 'background auto-connect keeps Home focused');
   check(signatures.length === 2, 'background connections authenticate with the saved identity');
 
+  // Called to a voice channel by someone of a server that is not on screen: a notice offers to join, and only a click does.
+  const { voiceInvite } = await import('/core/VoiceInvite.ts');
+  const joins = [];
+  voiceInvite.dispose();
+  voiceInvite.start({ enterVoiceChannel: async (sessionKey, channelId) => { joins.push([sessionKey, channelId]); return true; } });
+  const inviteNotice = () => [...document.querySelectorAll('.chat-copy-toast:not([data-ui-closing])')].find(node => node.textContent.includes('<i>Ana</i>'));
+  const firstSocket = sockets.find(socket => socket.port === 5101);
+  const callTo = channelId => firstSocket.reply(MessageType.VOICE_INVITE_RECEIVED, undefined, { fromUserId: 'ana', nickname: '<i>Ana</i>', channelId });
+  settings.voiceAttentionEnabled = false;
+  callTo('voice-5101');
+  await tick();
+  check(!inviteNotice(), 'who turned attention calls off sees no invitation');
+  settings.voiceAttentionEnabled = true;
+  callTo('text-5101');
+  callTo('unknown');
+  await tick();
+  check(!inviteNotice(), 'an invitation to a room this person does not see is ignored');
+  callTo('voice-5101');
+  await until(inviteNotice, 'the invitation did not show');
+  check(inviteNotice().textContent.includes('Voice') && inviteNotice().textContent.includes('Server 5101') && !inviteNotice().querySelector('i'),
+    'the invitation names the room and the server, with the nickname as text');
+  check(joins.length === 0 && sessions.isHome(), 'being called joins nothing by itself');
+  const [joinButton, dismissButton] = inviteNotice().querySelectorAll('button');
+  check(!!dismissButton, 'the invitation can be declined');
+  joinButton.click();
+  await until(() => joins.length === 1, 'accepting the invitation did not join');
+  equal(joins[0], [sessionKeyFor('first.test', 5101), 'voice-5101'], 'accepting joins that room on that server');
+  check(!sessions.isHome(), 'accepting shows the server of the call');
+  document.querySelector('#server-rail-home').click();
+  await until(() => !!document.querySelector('#home-view'), 'Home did not come back after the invitation');
+
   document.querySelector('#server-rail-add').click();
   await until(() => !!document.querySelector('#add-server-modal'), 'plus modal did not open');
   check(!!document.querySelector('#add-server-option-create'), 'plus modal offers server creation');
@@ -721,5 +752,33 @@ async function setupDirectMessagesAfterHomeSmoke() {
     && !document.querySelector('#home-dm-list .loading-skeleton'), 'the conversations did not replace the placeholders');
   await until(() => sockets.length === 1, 'auto-entry did not start once direct messages were up');
   check(painted === 1, 'Home is reported painted once');
+
+  // Where a friend is (servers in common) shows under their name, follows them, and opens that server.
+  const [{ dmStore }, { setLanguage }] = await Promise.all([import('/stores/dmStore.ts'), import('/i18n/index.ts')]);
+  setLanguage('en');
+  let places = [];
+  dmStore.isOnline = () => true;
+  dmStore.placesOf = () => places;
+  const move = next => { places = next; dmStore.bus.emit('presence'); };
+  const friendRow = () => document.querySelector(`.friends-row[data-friend-id="${peer}"]`);
+  const whereabouts = () => friendRow()?.querySelector('.friends-row-main span')?.textContent;
+  const openMenu = () => document.querySelector('.floating-context-menu:not([data-ui-closing])');
+  move([]);
+  await until(friendRow, 'the online friend is not listed');
+  check(whereabouts() === 'Online', 'a friend on no common server is just online');
+  move([{ sessionKey: 'a', serverName: '<b>Casa</b>', voice: { channelId: 'room', name: 'Geral' } }]);
+  check(whereabouts() === 'In voice in Geral · <b>Casa</b>' && !friendRow().querySelector('.friends-row-main b'),
+    `the room and the server show as text: ${whereabouts()}`);
+  const kept = friendRow();
+  dmStore.bus.emit('presence');
+  check(friendRow() === kept, 'an update that changes nothing leaves the row alone');
+  const more = friendRow().querySelector('[data-friend-action="menu"]');
+  more.focus();
+  more.click();
+  await until(openMenu, 'the friend menu did not open');
+  check(openMenu().textContent.includes('Go to <b>Casa</b>'), 'the friend menu opens the server they are on');
+  move([{ sessionKey: 'a', serverName: 'Casa', voice: null }]);
+  check(!openMenu() && whereabouts() === 'On the Casa server', 'the menu closes when its row is redrawn');
+  check(document.activeElement === friendRow().querySelector('[data-friend-action="menu"]'), 'focus goes back to the same friend');
   return checks;
 }

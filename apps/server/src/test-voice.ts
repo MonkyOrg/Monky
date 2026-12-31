@@ -35,7 +35,7 @@ function memoryRestrictions(): IVoiceRestrictionRepository {
   };
 }
 
-function signaling(restrictions: IVoiceRestrictionRepository = memoryRestrictions()) {
+function signaling(restrictions: IVoiceRestrictionRepository = memoryRestrictions(), now?: () => number) {
   const channel: ChannelRecord = {
     id: 'room', serverId: 'server', name: 'Voice', type: 'VOICE', position: 0,
     createdAt: 1, maxParticipants: 10, isPrivate: false, allowedRoleIds: [], botCommandsEnabled: false,
@@ -43,9 +43,37 @@ function signaling(restrictions: IVoiceRestrictionRepository = memoryRestriction
   return new SignalingService({
     findById: async (id) => ({ ...channel, id }), listByServerId: async () => [channel],
     create: async () => {}, update: async () => {}, delete: async () => {}, updatePosition: async () => {},
-  }, restrictions);
+  }, restrictions, now);
 }
 
+test('a call lasts from its first arrival until the room empties, unless someone who dropped is coming back', async () => {
+  let clock = 1_000;
+  const service = signaling(memoryRestrictions(), () => clock);
+  assert.equal(service.callElapsedMs('room'), undefined, 'an empty room has no call');
+  await service.joinVoiceChannel('alice', 'alice', 'room');
+  clock += 60_000;
+  await service.joinVoiceChannel('bob', 'bob', 'room');
+  await service.joinVoiceChannel('carol', 'carol', 'other-room');
+  assert.equal(service.callElapsedMs('room'), 60_000, 'a later arrival joins the call already going');
+  assert.equal(service.callElapsedMs('other-room'), 0, 'each room has its own call');
+
+  service.leaveVoiceChannel('alice');
+  clock += 5_000;
+  assert.equal(service.callElapsedMs('room'), 65_000, 'the call outlives whoever started it');
+
+  let awaited = true;
+  service.setCallAwaited(channelId => awaited && channelId === 'room');
+  service.leaveVoiceChannel('bob');
+  clock += 5_000;
+  await service.joinVoiceChannel('bob-again', 'bob', 'room');
+  assert.equal(service.callElapsedMs('room'), 70_000, 'a dropped connection does not restart the call');
+
+  awaited = false;
+  service.leaveVoiceChannel('bob-again');
+  clock += 5_000;
+  await service.joinVoiceChannel('dave', 'dave', 'room');
+  assert.equal(service.callElapsedMs('room'), 0, 'an emptied room starts a new call');
+});
 test('administrative voice restrictions belong to the user on this server, not a disposable connection', async () => {
   const service = signaling();
   await service.joinVoiceChannel('one', 'alice', 'room');

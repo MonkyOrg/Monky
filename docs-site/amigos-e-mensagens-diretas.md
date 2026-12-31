@@ -35,6 +35,13 @@ Clique em um amigo para abrir a conversa. O botão **⋮** e o clique com o
 botão direito oferecem **Enviar mensagem**, **Desfazer amizade** e
 **Bloquear**.
 
+Abaixo do nome de um amigo online aparece onde ele está: o canal de voz e o
+servidor, ou só o servidor quando ele não está em uma chamada. O Monky mostra
+apenas o que você já veria entrando lá: servidores em que vocês dois estão
+conectados e canais que os seus cargos permitem ver. Se ele estiver em um canal
+que você não vê, aparece só o servidor. O botão direito também oferece **Ir para**
+o servidor em que ele está.
+
 ## Conversar
 
 A conversa abre no centro da Home, e a lista **Mensagens diretas** à esquerda

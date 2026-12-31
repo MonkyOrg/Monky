@@ -130,6 +130,8 @@ and explains why in its placeholder without an additional warning.
 
 Click a **voice channel** to join the call. Whoever speaks gets a green ring around the avatar. The bottom bar has microphone, headphones/deafen and disconnect. The panel shows average ping and lets you leave only the call.
 
+While someone is in the voice channel, a clock next to its name shows **how long the call has been going**, counting from when the first person joined. Even people outside the call see it, it is also on the panel of whoever is in it, and it only resets when the last person leaves. The server must run a version that supports this feature.
+
 On Windows, during a call, Monky's thumbnail on the taskbar also shows microphone, deafen and leave call buttons. Hover over the Monky icon to use them without opening the window.
 
 Private channels show a padlock on the corner of their own icon. A voice channel
@@ -302,6 +304,21 @@ seconds. Anyone who does not want these turns them off in
 [Notifications and Sounds → Attention calls](/en/configuracoes#attention-calls),
 and whoever tries to call them is told so. Both people's Monky, and the call's
 server, must run a version that supports this feature.
+
+### Calling someone to the voice channel {#calling-someone-to-the-voice-channel}
+
+You are in a voice channel and someone is online outside it? Right-click them
+and choose **Call to voice channel**. Their Monky plays a sound and shows a notice with your
+name, the channel and the server, with **Join** and **Not now** buttons.
+They only join if they want to.
+
+When you cannot call someone, the option is disabled and says why: you are not
+in a voice channel, or they are offline or already in one. People without access
+to the channel do not get the invitation. The same person can only be called
+again after 30 seconds, and anyone who turned
+[attention calls](/en/configuracoes#attention-calls) off gets no invitations
+either. Both people's Monky, and the server, must run a version that supports
+this feature.
 
 ## Events
 

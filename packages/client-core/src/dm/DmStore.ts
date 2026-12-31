@@ -20,6 +20,7 @@ import {
 } from '@monky/shared';
 import { EventBus } from '../events/EventBus';
 import type { CoreLogger } from '../log';
+import { locateFriends, type FriendPlace, type WhereaboutsSession } from '../profile/whereabouts';
 import { DmTransport, type DmTransportHost } from './DmTransport';
 
 const EMPTY: DmSnapshot = {
@@ -71,6 +72,7 @@ export interface DmEvents {
   'self-profile': { profile: DmSelfProfile };
   'attachment-progress': DmAttachmentProgressEvent;
   typing: { peer: string };
+  /** A friend came online or went offline, or moved between servers and voice channels. */
   presence: void;
 }
 
@@ -78,6 +80,8 @@ export interface DmEvents {
 export interface DmStoreHost {
   /** The app's server connections, which carry the DMs. */
   readonly relay: DmTransportHost;
+  /** The same connections, with what they show of who is in each voice channel. */
+  places(): readonly WhereaboutsSession[];
   /** Whether the person is looking at the app: a message arriving in the open conversation is read only then. */
   hasFocus(): boolean;
   readonly log: CoreLogger;
@@ -104,6 +108,7 @@ export class DmStore<TFile> {
   private offEvent: (() => void) | null = null;
   private presenceTimer: ReturnType<typeof setInterval> | null = null;
   private presenceSignature = '';
+  private places = new Map<string, FriendPlace[]>();
   private firstSnapshotPending = false;
   /** Conversation currently on screen (marks read, silences notifications). */
   activePeer: string | null = null;
@@ -213,6 +218,11 @@ export class DmStore<TFile> {
 
   isOnline(peer: string): boolean {
     return this.transport?.isReachable(normalizeKey(peer)) ?? false;
+  }
+
+  /** Servers and voice channels where a friend is seen right now, voice first; empty when they are on none in common. */
+  placesOf(peer: string): readonly FriendPlace[] {
+    return this.places.get(normalizeKey(peer)) ?? [];
   }
 
   isTyping(peer: string): boolean {
@@ -535,8 +545,9 @@ export class DmStore<TFile> {
   }
 
   private checkPresence(): void {
-    const online = this.friends().filter((friend) => this.isOnline(friend.publicKey)).map((friend) => friend.publicKey);
-    const signature = online.sort().join(',');
+    const friends = this.friends().map((friend) => friend.publicKey);
+    this.places = locateFriends(new Set(friends), this.host.places());
+    const signature = JSON.stringify(friends.sort().map((friend) => [friend, this.isOnline(friend), this.placesOf(friend)]));
     if (signature === this.presenceSignature) return;
     this.presenceSignature = signature;
     this.bus.emit('presence');

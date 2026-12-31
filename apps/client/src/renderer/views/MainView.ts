@@ -34,6 +34,7 @@ import { t } from '../i18n';
 import { ServerCommunityView } from './ServerCommunityView';
 import { MessageSearch } from './MessageSearch';
 import { ForumView } from './ForumView';
+import { updateCallClocks } from '../utils/callClock';
 import { ChannelSidebar } from './main/ChannelSidebar';
 import { MemberList } from './main/MemberList';
 import { ServerHeader } from './main/ServerHeader';
@@ -449,6 +450,9 @@ export class MainView {
     this.unbindEvents.push(this.footer.bind());
     this.attachChannelListMenu();
     this.unbindEvents.push(this.header.bind(), this.channels.bind(), this.notices.bind(), this.bindSidebarToggles());
+
+    const callClocks = window.setInterval(() => updateCallClocks(this.container), 1000);
+    this.unbindEvents.push(() => window.clearInterval(callClocks));
 
     let lastLocalMuted = voiceStore.isMuted;
     let lastLocalDeafened = voiceStore.isDeafened;

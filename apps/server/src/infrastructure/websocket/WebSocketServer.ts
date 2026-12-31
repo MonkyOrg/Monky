@@ -70,6 +70,7 @@ import { ScreenAccessCoordinator, type ScreenAccessHost } from './voice/ScreenAc
 import { SfuSignalingHandler, type SfuSignalingHost } from './voice/SfuSignalingHandler';
 import { VoiceSessionHandler, type VoiceSessionHost } from './voice/VoiceSessionHandler';
 import { VoiceAttentionHandler, type VoiceAttentionHost } from './voice/VoiceAttentionHandler';
+import { VoiceInviteHandler, type VoiceInviteHost } from './voice/VoiceInviteHandler';
 import { VoiceSoftMuteHandler } from './voice/VoiceSoftMuteHandler';
 import { requestHostname, requestServerUrl } from './requestAddress';
 import { isLocalRequest } from '../http/publicRoutes';
@@ -144,7 +145,8 @@ export interface WebSocketServerDeps {
 /** What the modules of the server use of it, each through its own part of it. */
 type ServerHost = IdentityAccessHost & AuditRecorderHost & OutboxHost & AuthorizerHost & RouterHost & ChannelVisibilityHost
   & AuthHost & ChatHost & PollHost & ChannelHost & PresenceHost & RoleHost & ServerSettingsHost & SoundboardHost & ServerSoundPackHost & BotManagementHost
-  & ServerFilesHost & ScreenAccessHost & RtcSignalHost & SfuSignalingHost & VoiceSessionHost & VoiceAttentionHost;
+  & ServerFilesHost & ScreenAccessHost & RtcSignalHost & SfuSignalingHost & VoiceSessionHost & VoiceAttentionHost
+  & VoiceInviteHost;
 
 /**
  * The WebSocket side of a Monky server. It accepts connections and keeps the
@@ -207,6 +209,7 @@ export class WebSocketServer {
   private serverSoundPackHandler?: ServerSoundPackHandler;
   private serverFilesHandler?: ServerFilesHandler;
   private voiceAttentionHandler?: VoiceAttentionHandler;
+  private voiceInviteHandler?: VoiceInviteHandler;
   private voiceSoftMuteHandler?: VoiceSoftMuteHandler;
   private botManagementHandler?: BotManagementHandler;
   private authHandler?: AuthHandler;
@@ -531,7 +534,7 @@ export class WebSocketServer {
       ...this.connectionRoutes(), ...this.authentication.routes(), ...this.chatMessages.routes(), ...this.polls.routes(), ...this.channelAdmin.routes(),
       ...this.identityAccess.routes(),
       ...this.presence.routes(), ...this.roleAdmin.routes(), ...this.serverSettings.routes(), ...this.soundboard.routes(),
-      ...this.voiceAttention.routes(), ...this.voiceSoftMute.routes(), ...this.soundPack.routes(), ...this.files.routes(),
+      ...this.voiceAttention.routes(), ...this.voiceInvite.routes(), ...this.voiceSoftMute.routes(), ...this.soundPack.routes(), ...this.files.routes(),
       ...this.botManagement.routes(), ...this.callRoutes(), ...this.featureRoutes(), ...this.botRoutes());
   }
 
@@ -576,6 +579,11 @@ export class WebSocketServer {
   /** "Chamar a atenção" of someone in the same voice channel. */
   private get voiceAttention(): VoiceAttentionHandler {
     return this.voiceAttentionHandler ??= new VoiceAttentionHandler(this.host);
+  }
+
+  /** "Chamar para o canal de voz": inviting someone who is in none. */
+  private get voiceInvite(): VoiceInviteHandler {
+    return this.voiceInviteHandler ??= new VoiceInviteHandler(this.host);
   }
 
   /** A moderator turning off someone's microphone or audio as a mute they can undo themselves. */

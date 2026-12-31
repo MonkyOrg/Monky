@@ -18,6 +18,7 @@ import { colors, fontSize, fonts, radius, spacing, translucent } from '../../the
 import { CommunityStrip } from '../community/CommunityStrip';
 import { sessionStatus } from './sessionStatus';
 import { reportError, reportSuccess } from '../feedback';
+import { CallClock } from '../CallClock';
 import { MemberSheet } from '../MemberSheet';
 import { Menu, MenuDivider, MenuItem, measureAnchor, type AnchorRect, type ViewHandle } from '../Menu';
 import { Avatar, Button, Icon, type IconName } from '../ui';
@@ -415,6 +416,7 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
                 )}
                 <Text style={[styles.channelName, (unread || mention || active) && styles.channelUnread]} numberOfLines={1}>{channel.name}</Text>
                 {mention ? <View style={styles.mention}><Text style={styles.mentionText}>@</Text></View> : unread ? <View style={styles.unreadDot} /> : null}
+                {inVoice.length ? <CallClock session={session} channelId={channel.id} /> : null}
                 {channel.type === 'VOICE' ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('server.voiceChat', { channel: channel.name })}
                     onPress={() => navigation.navigate('Chat', { key: session.key, channelId: channel.id })}

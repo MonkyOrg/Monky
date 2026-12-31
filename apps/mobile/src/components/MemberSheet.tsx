@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { normalizePublicKeyHex, type Role, type UserSummary } from '@monky/shared';
-import { activityIconSrc, canAskToWatchGame, canCallAttention, formatElapsed, isHexColor, resolveImageUrl } from '@monky/client-core';
+import { activityIconSrc, afkChannelIdOf, canAskToWatchGame, canCallAttention, isHexColor, resolveImageUrl, voiceInviteBlock } from '@monky/client-core';
 import { monky, type MobileSession } from '../app/monky';
-import { askToWatchGame, callAttention } from '../app/voiceActions';
+import { askToWatchGame, callAttention, inviteToVoice } from '../app/voiceActions';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { preferenceEvents, preferences, setPersonVolume } from '../app/preferences';
 import { useBus } from '../app/useBus';
+import { useElapsed } from '../app/useElapsed';
 import { volumeOf } from '../app/call/volumes';
 import { t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
@@ -46,17 +47,6 @@ export function RoleTags({ roles, max }: { roles: readonly Role[]; max?: number 
       {hidden > 0 ? <Text style={styles.roleMore}>+{hidden}</Text> : null}
     </View>
   );
-}
-
-/** The clock of the game a member is playing, ticking while their card is open. */
-function useElapsed(startedAt: number | undefined): string | null {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (startedAt === undefined) return undefined;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [startedAt]);
-  return startedAt === undefined ? null : formatElapsed(startedAt, now);
 }
 
 /**
@@ -107,6 +97,12 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
   });
   const canCall = canCallAttention({
     isSelf: me, isBot: !!shown.isBot, features, myVoiceChannelId: call?.channelId ?? null,
+    targetVoiceChannelIds: targetStates.map(state => state.channelId),
+  });
+
+  const inviteBlock = voiceInviteBlock({
+    isSelf: me, isBot: !!shown.isBot, features, myVoiceChannelId: call?.channelId ?? null,
+    afkChannelId: afkChannelIdOf(server.serverDetails), isOnline: !presence.offline,
     targetVoiceChannelIds: targetStates.map(state => state.channelId),
   });
 
@@ -180,6 +176,11 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
         {canCall ? (
           <SheetAction icon="notifications-active" label={t('userMenu.callAttention')}
             onPress={() => { onClose(); void callAttention(monky, { id: shown.id, nickname: shown.nickname }); }} />
+        ) : null}
+        {inviteBlock !== 'hidden' ? (
+          <SheetAction icon="add-call" label={t('userMenu.inviteToVoice')}
+            disabledReason={inviteBlock ? t(`userMenu.inviteBlocked.${inviteBlock}`) : undefined}
+            onPress={() => { onClose(); void inviteToVoice(monky, { id: shown.id, nickname: shown.nickname }); }} />
         ) : null}
         {shown.isBot && onBotSettings ? (
           <SheetAction icon="settings" label={t('botSettings.title')} onPress={() => { onClose(); onBotSettings(shown.id); }} />

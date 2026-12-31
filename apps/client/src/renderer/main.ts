@@ -14,6 +14,7 @@ import { gamePresence } from './core/GamePresenceController';
 import { gameShareRequests } from './core/GameShareRequests';
 import { gameShareSuggestion } from './core/GameShareSuggestion';
 import { voiceAttention } from './core/VoiceAttention';
+import { voiceInvite } from './core/VoiceInvite';
 import { voiceSoftMute } from './core/VoiceSoftMute';
 import { afkMonitor } from './core/AfkMonitor';
 import { currentEventOrigin, isForegroundEvent } from './core/sessionRouting';
@@ -187,6 +188,9 @@ class App {
     afkMonitor.start();
     this.homeView = new HomeView();
     this.mainView = new MainView(this.appContainer, this.homeView);
+    voiceInvite.start({
+      enterVoiceChannel: (sessionKey, channelId) => this.mainView.enterVoiceChannelOf(sessionKey, channelId),
+    });
     appEvents.on('dm.open', (peer) => {
       this.homeView.openConversation(peer);
       if (!sessionManager.isHome()) showHome();
@@ -199,6 +203,7 @@ class App {
       gameShareRequests.dispose();
       gameShareSuggestion.dispose();
       voiceAttention.dispose();
+      voiceInvite.dispose();
       voiceSoftMute.dispose();
       serverSoundPack.dispose();
       serverSoundPackOffer.dispose();

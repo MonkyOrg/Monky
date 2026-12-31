@@ -13,6 +13,7 @@ import { choosePresenceStatus } from '../../app/profile';
 import { useBus } from '../../app/useBus';
 import { i18nEvents, t, type TranslationKey } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { CallClock } from '../CallClock';
 import { Menu, MenuItem, useMenuAnchor } from '../Menu';
 import { memberPresence, PresenceDot, type MemberPresence } from '../MemberPresence';
 import { Avatar, Icon, type IconName } from '../ui';
@@ -115,7 +116,10 @@ function CallStripRow({ call, onOpenCall, alone = false, children }: {
         <Icon name="signal-cellular-alt" size={20} color={status.warning ? colors.warning : colors.success} />
         <View style={styles.stripText}>
           <Text style={styles.stripChannel} numberOfLines={1}>{channel?.name ?? ''}</Text>
-          <Text style={[styles.stripServer, status.warning && styles.stripWarning]} numberOfLines={1}>{status.text}</Text>
+          <View style={styles.stripDetail}>
+            <Text style={[styles.stripServer, status.warning && styles.stripWarning]} numberOfLines={1}>{status.text}</Text>
+            <CallClock session={call.session} channelId={call.channelId} />
+          </View>
         </View>
       </Pressable>
       {children}
@@ -240,7 +244,8 @@ const styles = StyleSheet.create({
   stripInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: spacing.md, paddingRight: 6 },
   stripText: { flex: 1, minWidth: 0 },
   stripChannel: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
-  stripServer: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+  stripDetail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stripServer: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
   stripWarning: { color: colors.warning },
   user: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: spacing.sm, paddingRight: spacing.xs, gap: 2 },
   avatarButton: { padding: 2 },

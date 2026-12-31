@@ -375,6 +375,8 @@ export const LIMITS = {
     // "Chamar a atenção" (voice-attention): how long the same person waits before
     // calling the same person again, so the cue cannot be turned into a siren.
     VOICE_ATTENTION_COOLDOWN_MS: 10000,
+    // "Chamar para o canal de voz" (voice-invite): the same wait for an invitation, longer because it asks for an answer.
+    VOICE_INVITE_COOLDOWN_MS: 30000,
     MAX_AVATAR_SIZE: 5 * 1024 * 1024, // 5 MB
     MAX_USERS_DEFAULT: 20,
     // Sentinel stored in `max_users` when the owner chose not to cap membership
@@ -817,6 +819,12 @@ export enum MessageType {
     VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
     /** Client -> server: this device receives attention calls, or not (voice-attention). */
     VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
+    /** Client -> server: invite someone who is in no voice channel to the one the caller is in (voice-invite). */
+    VOICE_INVITE_SEND = 'VOICE_INVITE_SEND',
+    /** Server -> caller: the invitation reached the person, or they turned the calls off (voice-invite). */
+    VOICE_INVITE_SENT = 'VOICE_INVITE_SENT',
+    /** Server -> invited person: someone invites them to a voice channel (voice-invite). */
+    VOICE_INVITE_RECEIVED = 'VOICE_INVITE_RECEIVED',
     /** Client -> server: mute someone's microphone, or deafen them, in a way they can undo themselves (voice-soft-mute). */
     ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
     /** Server -> moderator: the person was asked to mute or deafen, or already was (voice-soft-mute). */

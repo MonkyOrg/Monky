@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { ActivityIndicator, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { friendPlacesText } from '@monky/client-core';
 import type { DmConversationSummary, DmPeerView } from '@monky/shared';
 import type { MobileDmStore } from '../app/directMessages';
 import { monky } from '../app/monky';
@@ -94,7 +95,7 @@ export function FriendsScreen({ navigation }: ScreenProps<'Friends'>) {
         const subtitle = conversation
           ? dms.isTyping(peer) ? t('dm.typing') : conversation.lastMessageAuthor === me
             ? t('dm.youSaid', { text: lastMessage }) : lastMessage
-          : online ? t('dm.online') : t('dm.offline');
+          : online ? friendPlacesText(dms.placesOf(peer)) ?? t('dm.online') : t('dm.offline');
         return (
           <Pressable
             accessibilityRole="button"

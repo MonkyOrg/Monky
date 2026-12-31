@@ -38,6 +38,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments(['connected', '--two-clients']).twoClients, true);
   assert.equal(parseQaArguments(['connected', '--in-voice']).inVoice, true);
   assert.equal(parseQaArguments([]).inVoice, false);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--voice-invite']).voiceInvite, true);
+  assert.equal(parseQaArguments([]).voiceInvite, false);
   assert.equal(parseQaArguments(['connected', '--sfu']).sfu, true);
   assert.equal(parseQaArguments([]).sfu, false);
   assert.equal(parseQaArguments(['connected', '--with-files']).withFiles, true);
@@ -64,6 +66,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice-receive', `--bot-root=${repoRoot}`],
     ['--smoke', '--real-media'], ['--real-media', '--smoke'],
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
+    ['--voice-invite'], ['--two-clients', '--in-voice', '--voice-invite'],
     ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
     ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
     ['--screen-audio'], ['--two-clients', '--in-voice', '--screen-audio'],
@@ -83,6 +86,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', camera: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch', camera: true }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, befriend: 'accept' }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', befriend: 'ask' }).success, true);
   for (const config of [
     { ...valid, server: { ...valid.server, host: '0.0.0.0' } },
     { ...valid, server: { ...valid.server, password: 'short' } },
@@ -98,6 +103,9 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, role: 'administrator' },
     { ...valid, role: 'member', scenario: 'server-settings' },
     { ...valid, scenario: 'server-settings', joinVoice: true },
+    { ...valid, befriend: 'ask' },
+    { ...valid, role: 'member', befriend: 'accept' },
+    { ...valid, scenario: 'server-settings', befriend: 'accept' },
     { ...valid, screens: 'share' },
     { ...valid, joinVoice: true, screens: 'watch' },
     { ...valid, role: 'member', joinVoice: true, screens: 'share' },
@@ -486,6 +494,18 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
       for (const client of result.clients) await assert.rejects(fs.access(client.root), /ENOENT/);
     });
   }
+});
+
+test('voice-invite QA leaves the host in the call and the member out of it, already friends', { timeout: 60_000 }, async () => {
+  await runQa(parseQaArguments(['connected', '--two-clients', '--voice-invite', '--smoke']), {
+    onReady(state) {
+      const [owner, member] = state.clients;
+      assert.ok(owner.ready.voiceChannelId && owner.ready.muted);
+      // The member only reports ready once the owner accepted the friend request.
+      assert.equal(member.ready.phase, 'ready');
+      assert.equal(member.ready.voiceChannelId, undefined);
+    },
+  });
 });
 
 test('failure after actual readiness cleans every real child and its private run directory', { timeout: 60_000 }, async () => {

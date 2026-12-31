@@ -912,7 +912,9 @@ Os seus **Sons Personalizados** sempre têm prioridade, e a lista mostra
 **Receber chamadas de atenção** vem ligado. Com ele, quem está no mesmo canal
 de voz pode [chamar a sua atenção](/usando-o-app#chamar-a-atencao): o Monky toca
 um som por alguns segundos, mesmo com o microfone ou o áudio desligados, e mostra
-quem chamou. Desligado, nada toca neste dispositivo, e quem tentar chamar recebe
+quem chamou. Ele vale também para os convites de quem
+[chama você para um canal de voz](/usando-o-app#chamar-para-o-canal-de-voz).
+Desligado, nada toca neste dispositivo, e quem tentar chamar recebe
 o aviso de que você desativou as chamadas. A escolha vale por dispositivo.
 
 ### Notificações por servidor e mensagens não lidas

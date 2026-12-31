@@ -130,6 +130,8 @@ sem exibir um alerta adicional.
 
 Clique em um **canal de voz** para entrar na chamada. Quem fala ganha um anel verde no avatar. A barra inferior tem microfone, fone/ensurdecer e desconectar. O painel mostra ping médio e permite sair só da chamada.
 
+Enquanto há alguém no canal de voz, um relógio ao lado do nome mostra **há quanto tempo a chamada está no ar**, contando desde que a primeira pessoa entrou. Ele aparece até para quem está fora da chamada, também fica no painel de quem está nela e só zera quando a última pessoa sai. O servidor precisa ser de uma versão com suporte a esse recurso.
+
 No Windows, durante a chamada, a miniatura do Monky na barra de tarefas também mostra os botões de microfone, ensurdecer e sair da chamada. Passe o mouse sobre o ícone do Monky para usá-los sem abrir a janela.
 
 Canais privados mostram um cadeado no canto do próprio ícone. Um canal de voz
@@ -304,6 +306,21 @@ segundos. Quem não quiser receber desliga em
 [Notificações e Sons → Chamadas de atenção](/configuracoes#chamadas-de-atencao),
 e quem tentar chamar fica sabendo disso. Os dois precisam de uma versão do
 Monky, e o servidor da chamada também, com suporte a esse recurso.
+
+### Chamar para o canal de voz {#chamar-para-o-canal-de-voz}
+
+Você está em um canal de voz e alguém está online fora dele? Clique com o botão
+direito na pessoa e escolha **Chamar para o canal de voz**. O Monky dela toca um
+som e mostra um aviso com o seu nome, o canal e o servidor, com os botões
+**Entrar** e **Agora não**. Ela só entra se quiser.
+
+Quando não dá para chamar, a opção fica desativada e diz por quê: você não está
+em um canal de voz, a pessoa está offline ou já está em um canal. Quem não tem
+acesso ao canal não recebe o convite. A mesma pessoa só pode ser chamada de novo
+depois de 30 segundos, e quem desligou as
+[chamadas de atenção](/configuracoes#chamadas-de-atencao) também não recebe
+convites. Os dois precisam de uma versão do Monky, e o servidor também, com
+suporte a esse recurso.
 
 ## Eventos
 

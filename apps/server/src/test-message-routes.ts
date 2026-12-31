@@ -161,6 +161,7 @@ const ROUTES: Record<ClientMessageType, Checks | null> = {
   [MessageType.GAME_SHARE_RESPONSE]: {},
   // "Chamar a atenção" (VoiceAttentionHandler).
   [MessageType.VOICE_ATTENTION_SEND]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
+  [MessageType.VOICE_INVITE_SEND]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
   [MessageType.VOICE_ATTENTION_PREFERENCE]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },
   // "Mutar microfone" and "Ensurdecer" by a moderator (VoiceSoftMuteHandler); the permission depends on the action.
   [MessageType.ADMIN_SOFT_MUTE_USER]: { unavailable: ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, schema: true },

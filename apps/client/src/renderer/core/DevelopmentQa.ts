@@ -4,6 +4,7 @@ import {
   type BotPermissionsSnapshot, type DevelopmentQaConfig, type DevelopmentQaReport,
 } from '@monky/shared';
 import { connectionStore, type CreatedServer } from '../stores/connectionStore';
+import { dmStore } from '../stores/dmStore';
 import { settingsStore } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { sessionManager } from './SessionManager';
@@ -121,6 +122,17 @@ async function focusPreparedCamera(channelId: string, ownSessionId: string, sign
     card(key)?.click();
     await until(() => focused(key) !== wasFocused, 'the focus of a prepared card', signal);
   }
+}
+
+/** The member's friend request to the owner, the only other person online, until the owner's app accepts it. */
+async function befriendOwner(ownKey: string, signal: AbortSignal): Promise<void> {
+  const ownerKey = () => [...dmStore.onlineIdentities()].find(key => key !== ownKey);
+  await until(() => !!ownerKey(), "the owner's identity", signal);
+  const key = ownerKey();
+  if (!key) throw new Error('The QA owner is no longer online.');
+  const failure = await dmStore.sendFriendRequest(key, 'QA Host');
+  if (failure) throw new Error(`The QA friend request was refused: ${JSON.stringify(failure)}`);
+  await until(() => dmStore.peer(key)?.relation === 'friend', 'friend request accepted by the owner', signal);
 }
 
 export async function prepareDevelopmentQaProfile(config: DevelopmentQaConfig): Promise<void> {
@@ -406,6 +418,9 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       (await import('../views/ServerSettingsModal')).serverSettingsModal.open('general');
       if (!document.querySelector('.server-settings-modal-card')) throw new Error('The real server-settings UI did not open.');
     }
+    // The member only opens after this window is ready, so the owner accepts from then on.
+    if (config.befriend === 'accept') dmStore.bus.on('friend-request', ({ peer }) => { void dmStore.acceptFriend(peer); });
+    if (config.befriend === 'ask') await befriendOwner(identity.publicKey, owner.signal);
     if (config.joinVoice) {
       sessionManager.saveCustomStatus({ emoji: '💻', tag: 'QA STATUS', text: 'QA', color: '#FF0000', showEmoji: true, showTag: true });
       await until(() => session.serverStore.currentUser?.customStatus?.tag === 'QA STATUS',

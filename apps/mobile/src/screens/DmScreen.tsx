@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { concealRequestOf, concealedMessageText, formatBytes, isAudioFile, replyPreviewText, resolveImageUrl, type ForwardItem } from '@monky/client-core';
+import { concealRequestOf, concealedMessageText, formatBytes, friendPlacesText, isAudioFile, replyPreviewText, resolveImageUrl, type ForwardItem } from '@monky/client-core';
 import { DM_MAX_MESSAGE_LENGTH, type DmAttachmentView, type DmMessageView, type MessageConcealRequest, type MessageReply } from '@monky/shared';
 import { openDmFile, type MobileDmStore, type MobileDraftFile } from '../app/directMessages';
 import { monky } from '../app/monky';
@@ -121,13 +121,14 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
 
   const name = dms ? peerName(dms, peer) : '';
   const online = dms?.isOnline(peer) ?? false;
+  const place = dms && online ? friendPlacesText(dms.placesOf(peer)) : null;
   const typing = dms?.isTyping(peer) ?? false;
   const selecting = selection !== null;
   const revealed = useRevealedMessages(dms?.conversation(peer)?.messages ?? []);
   useLayoutEffect(() => {
     navigation.setOptions({
       headerTitle: () => selecting ? <HeaderTitle text={selectionCount(selection.length)} />
-        : <HeaderTitle text={name} detail={typing ? t('dm.typing') : online ? t('dm.online') : t('dm.offline')} />,
+        : <HeaderTitle text={name} detail={typing ? t('dm.typing') : online ? place ?? t('dm.online') : t('dm.offline')} />,
       headerRight: selecting ? () => (
         <HeaderButton icon="close" label={t('chat.selectionCancel')} onPress={() => setSelection(null)} />
       ) : undefined,

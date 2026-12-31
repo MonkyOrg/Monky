@@ -29,6 +29,10 @@ Não é preciso programar ou instalar um bot para conversar.
   dele com um clique; quem está na chamada pode pedir para ver a partida.
 - **Chamar a atenção:** toque um som no Monky de quem está mutado na sua
   chamada, mesmo com o áudio dela desligado.
+- **Chamar para o canal de voz:** convide quem está online fora da chamada para
+  entrar no canal em que você está.
+- **Tempo da chamada:** um relógio ao lado do canal mostra há quanto tempo a
+  chamada está no ar.
 - **Soundboard:** biblioteca local, favoritos, busca, atalhos e permissões
   controladas pelo servidor.
 - **Discord no Monky:** no app de computador, abra o Discord em uma aba do

@@ -5,6 +5,8 @@ export interface FriendHomeEntry {
   nickname: string;
   avatarUrl?: string;
   presence: FriendPresence;
+  /** Where an online friend is, when this person shares a server with them. */
+  location?: string;
 }
 
 export interface PendingFriendEntry {

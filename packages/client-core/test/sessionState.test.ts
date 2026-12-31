@@ -187,3 +187,26 @@ test('who watches a screen: this person first, the others by name, nobody twice'
   const names: Record<string, string> = { me: 'Zeca', a: 'Bruno', b: 'Ana' };
   assert.deepEqual(listScreenViewers(['a', 'me', 'b', 'a'], 'me', id => names[id]).map(viewer => viewer.name), ['Zeca', 'Ana', 'Bruno']);
 });
+
+test('the call time counts from when the call began, on this clock, and ends with the call', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const s = session();
+  const state = (callElapsedMs?: number): VoiceParticipantState => ({
+    sessionId: 'desk', userId: 'friend', channelId: 'room', isMuted: false, isDeafened: false, isSpeaking: false,
+    isCameraOn: false, isScreenSharing: false, isSharingScreenAudio: false, serverMuted: false, serverDeafened: false,
+    ...(callElapsedMs === undefined ? {} : { callElapsedMs }),
+  });
+  const { participants } = s.stores;
+  participants.updateVoiceState(state(60_000));
+  assert.equal(participants.callStartedAt('room'), 940_000);
+  t.mock.timers.tick(30_000);
+  participants.updateVoiceState(state());
+  assert.equal(participants.callStartedAt('room'), 940_000, 'muting does not restart the count');
+  participants.updateVoiceState(state(90_200));
+  assert.equal(participants.callStartedAt('room'), 940_000, 'network delay does not make the count jump');
+  participants.removeVoiceState('desk');
+  assert.equal(participants.callStartedAt('room'), undefined);
+  participants.updateVoiceState(state(0));
+  assert.equal(participants.callStartedAt('room'), 1_030_000, 'the next call starts from zero');
+  s.unbind();
+});

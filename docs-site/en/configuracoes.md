@@ -892,7 +892,9 @@ server** on the sounds that come from the chosen server.
 **Receive attention calls** is on by default. With it, people in the same voice
 channel can [get your attention](/en/usando-o-app#getting-someones-attention):
 Monky plays a sound for a few seconds, even with your microphone or audio off,
-and shows who called. When off, nothing plays on this device, and whoever tries
+and shows who called. It also covers invitations from people who
+[call you to a voice channel](/en/usando-o-app#calling-someone-to-the-voice-channel).
+When off, nothing plays on this device, and whoever tries
 to call is told you turned the calls off. The choice applies per device.
 
 ### Per-server notifications and unread messages

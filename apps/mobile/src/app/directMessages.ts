@@ -97,6 +97,9 @@ export async function startDirectMessages(): Promise<void> {
   if (store) return;
   const started: MobileDmStore = new DmStore<MobileDraftFile>({
     relay: { sessions: () => monky.allSessions(), session: key => monky.session(key), log: mobileLog },
+    places: () => monky.allSessions().map(session => ({
+      key: session.key, client: session.client, serverStore: session.serverStore, participants: session.stores.participants,
+    })),
     hasFocus: () => AppState.currentState === 'active',
     log: mobileLog,
   });

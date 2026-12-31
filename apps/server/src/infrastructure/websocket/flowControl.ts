@@ -89,6 +89,7 @@ export const MESSAGE_BUDGETS: ReadonlyMap<MessageType, MessageBudget> = new Map<
   // Each one plays a cue on someone else's app; the handler also spaces calls to the same person.
   [MessageType.VOICE_ATTENTION_SEND, { max: 20, windowMs: 60_000 }],
   [MessageType.VOICE_ATTENTION_PREFERENCE, { max: 20, windowMs: 60_000 }],
+  [MessageType.VOICE_INVITE_SEND, { max: 20, windowMs: 60_000 }],
   // Each one turns off a microphone or the audio on someone else's app.
   [MessageType.ADMIN_SOFT_MUTE_USER, { max: 30, windowMs: 60_000 }],
   // Each writes a file of up to 1 MB and reaches every member online.

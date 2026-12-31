@@ -21,6 +21,8 @@ export const developmentQaConfigSchema = z.object({
   realMedia: z.boolean().optional(),
   /** Joins the first voice channel, microphone muted, before reporting ready. */
   joinVoice: z.boolean().optional(),
+  /** The two people become friends: the member asks and the owner accepts, through the real requests. */
+  befriend: z.enum(['ask', 'accept']).optional(),
   /** In the prepared call, the owner shares two screens and the member watches them. */
   screens: z.enum(['share', 'watch']).optional(),
   /** Opts the owner's prepared monitor into sharing computer audio. */
@@ -48,6 +50,9 @@ export const developmentQaConfigSchema = z.object({
   }
   if (value.joinVoice && value.scenario !== 'connected') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Joining voice is prepared only in the connected scenario; voice scenarios already join.' });
+  }
+  if (value.befriend && (value.scenario !== 'connected' || (value.befriend === 'ask') !== (value.role === 'member'))) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'The prepared friendship is asked by the member and accepted by the owner, in the connected scenario.' });
   }
   if (value.screens && (!value.joinVoice || (value.screens === 'watch') !== (value.role === 'member'))) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Prepared screens are shared by the owner and watched by the member, both in the prepared call.' });

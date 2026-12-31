@@ -228,6 +228,7 @@ npm run qa -- connected --two-clients --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
 npm run qa -- connected --two-clients --in-voice --watching
 npm run qa -- connected --two-clients --in-voice --watching --camera
+npm run qa -- connected --two-clients --voice-invite
 npm run qa -- connected --in-voice --sfu
 npm run qa -- connected --two-clients --with-files
 ```
@@ -278,6 +279,12 @@ prontas para testar. Com `--two-clients`, dono e membro ficam na mesma chamada.
 Os participantes recebem um status de exemplo com emoji e tag `QA STATUS`.
 A janela do membro já abre com o próprio card em foco e o dono na miniatura,
 para conferir nome e avatar sem sobreposição, com o status no hover da miniatura.
+
+`--voice-invite` (com `--two-clients`, sem `--in-voice`) deixa o **QA Host** na
+primeira sala de voz, com o microfone mutado, e o **QA Espectador** online fora
+dela, com os dois já amigos. Use-o para o que depende de uma pessoa na chamada e
+outra fora: chamar para o canal de voz, ver onde um amigo está e o tempo da
+chamada.
 
 `--watching` (com `--two-clients --in-voice`) faz o **QA Host** compartilhar duas
 telas sem som, o monitor e a própria janela, e o **QA Espectador** assistir às duas

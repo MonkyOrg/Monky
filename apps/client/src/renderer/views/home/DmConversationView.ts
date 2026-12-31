@@ -9,7 +9,7 @@ import {
   type MessageConcealRequest,
   type MessageReply,
 } from '@monky/shared';
-import { channelTypingText, dmFailureMessage } from '@monky/client-core';
+import { channelTypingText, dmFailureMessage, friendPlacesText } from '@monky/client-core';
 import { getLanguage, t, tCount } from '../../i18n';
 import { dmStore, type DmComposerDraft, type DmConversationState } from '../../stores/dmStore';
 import { ownAvatarSource } from '../../core/profileSync';
@@ -331,7 +331,7 @@ export class DmConversationView {
           <span class="status-indicator ${online ? 'online' : 'offline'}" aria-hidden="true"></span>
         </span>
         <span class="channel-title">${escapeHtml(this.nickname())}</span>
-        <span class="dm-header-presence">${online ? t('main.statusOnline') : t('main.statusOffline')}</span>
+        <span class="dm-header-presence">${escapeHtml(online ? friendPlacesText(dmStore.placesOf(this.peer)) ?? t('main.statusOnline') : t('main.statusOffline'))}</span>
       </div>
       <div class="header-status-badge dm-header-badge" title="${escapeHtml(t('dm.encryptedHint'))}">
         <span class="material-symbols-outlined md-14" aria-hidden="true">lock</span>

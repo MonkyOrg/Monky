@@ -32,7 +32,7 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
   'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor', 'game-activity', 'game-activity-detected',
   'server-audit', 'identity-ban-history', 'native-live-forms', 'event-history-cursor', 'voice-attention', 'voice-soft-mute',
-  'game-share-request', 'server-sound-pack', 'recent-sounds', 'message-conceal',
+  'game-share-request', 'server-sound-pack', 'recent-sounds', 'message-conceal', 'voice-invite', 'voice-call-time',
   'bot-storage', 'bot-manifest-url', 'miniapp-platforms', 'miniapp-browser', 'miniapp-browser-broadcast',
 ];
 
@@ -189,6 +189,8 @@ export interface MonkyAppEvents {
   'server.sound_pack_updated': { key: string };
   /** Someone in this phone's call called its attention, and the setting lets it ring. */
   'voice.attention_received': { nickname: string };
+  /** Someone called this phone to the voice channel they are in, and the setting lets it ring. */
+  'voice.invite_received': { nickname: string; key: string; channelId: string };
   /** A moderator muted or deafened this phone in its call; turning it back on is up to the person. */
   'voice.soft_muted': { nickname: string; action: SoftMuteAction };
 }

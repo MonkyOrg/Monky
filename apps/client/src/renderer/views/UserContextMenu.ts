@@ -29,8 +29,11 @@ import { dmStore } from '../stores/dmStore';
 import { gameShareRequests } from '../core/GameShareRequests';
 import { canAskToWatchGame } from '@monky/client-core';
 import { voiceAttention } from '../core/VoiceAttention';
+import { voiceInvite } from '../core/VoiceInvite';
+import { sessionManager } from '../core/SessionManager';
+import { afkChannelIdOf } from '../utils/voiceRooms';
 import { voiceSoftMute } from '../core/VoiceSoftMute';
-import { canCallAttention as canCallAttentionOf } from '@monky/client-core';
+import { canCallAttention as canCallAttentionOf, voiceInviteBlock } from '@monky/client-core';
 import { confirmBlock, openDirectMessage, reportDmFailure, sendFriendRequest } from './home/friendActions';
 
 const VOLUME_PRESETS = [0, 25, 50, 100, 200] as const;
@@ -95,6 +98,19 @@ export class UserContextMenu {
         .flatMap(participant => participant.voiceState ? [participant.voiceState.channelId] : []),
     });
 
+    const callSession = voiceStore.voiceSessionKey;
+    const status = serverStore.serverDetails?.members.find(member => member.id === user.id)?.status;
+    const inviteBlock = voiceInviteBlock({
+      isSelf,
+      isBot: !!user.isBot,
+      features: serverStore.serverDetails?.protocol?.features,
+      myVoiceChannelId: callSession !== null && callSession === sessionManager.getActiveKey() ? voiceStore.currentVoiceChannelId : null,
+      afkChannelId: serverStore.serverDetails && afkChannelIdOf(serverStore.serverDetails),
+      isOnline: status !== undefined && status !== 'DISCONNECTED',
+      targetVoiceChannelIds: participantManager.getSessionsOfUser(user.id)
+        .flatMap(participant => participant.voiceState ? [participant.voiceState.channelId] : []),
+    });
+
     // The subtitle names the member's highest role; the menu is about the person, not only audio.
     const topRole = serverStore.roles
       .filter((role) => !role.isDefault && roleIds.has(role.id))
@@ -145,8 +161,12 @@ export class UserContextMenu {
 
       ${this.renderFriendSection(user, isSelf)}
 
-      ${canCallAttention || user.isBot ? html`<div class="context-menu-actions">
+      ${canCallAttention || inviteBlock !== 'hidden' || user.isBot ? html`<div class="context-menu-actions">
         ${canCallAttention ? renderMenuRow({ action: 'call-attention', icon: 'notifications_active', label: t('userMenu.callAttention') }) : ''}
+        ${inviteBlock !== 'hidden' ? renderMenuRow({
+          action: 'invite-to-voice', icon: 'add_call', label: t('userMenu.inviteToVoice'),
+          disabled: inviteBlock !== null, note: inviteBlock ? t(`userMenu.inviteBlocked.${inviteBlock}`) : undefined,
+        }) : ''}
         ${user.isBot ? renderMenuRow({ action: 'bot-settings', icon: 'settings', label: t('botSettings.title') }) : ''}
       </div>` : ''}
 
@@ -673,6 +693,11 @@ export class UserContextMenu {
       void voiceAttention.call({ id: user.id, nickname: user.nickname });
     });
 
+    this.menuEl.querySelector('[data-action="invite-to-voice"]')?.addEventListener('click', () => {
+      this.close();
+      void voiceInvite.call({ id: user.id, nickname: user.nickname });
+    });
+
     for (const action of ['mute', 'deafen'] as const) {
       this.menuEl.querySelector(`[data-action="soft-${action}"]`)?.addEventListener('click', () => {
         const client = getActiveNetworkClient();
@@ -929,6 +954,8 @@ interface MenuRow {
   loading?: boolean;
   disabled?: boolean;
   title?: string;
+  /** A line under the label, such as why the row is disabled. */
+  note?: string;
   submenu?: boolean;
 }
 
@@ -943,7 +970,9 @@ function renderMenuRow(row: MenuRow): SafeHtml {
     row.loading ? trustedHtml(' disabled aria-busy="true"') : row.disabled ? trustedHtml(' disabled') : ''}${
     row.submenu ? trustedHtml(' aria-haspopup="menu" aria-expanded="false"') : ''}>
     <span class="material-symbols-outlined md-18" aria-hidden="true" data-row-icon>${row.icon}</span>
-    <span class="context-menu-row-label" data-row-label>${row.label}</span>
+    ${row.note
+      ? html`<span class="context-menu-row-text"><span class="context-menu-row-label" data-row-label>${row.label}</span><span class="context-menu-row-note">${row.note}</span></span>`
+      : html`<span class="context-menu-row-label" data-row-label>${row.label}</span>`}
     ${row.submenu ? trustedHtml('<span class="material-symbols-outlined md-18 context-menu-trailing" aria-hidden="true">chevron_right</span>') : ''}
   </button>`;
 }

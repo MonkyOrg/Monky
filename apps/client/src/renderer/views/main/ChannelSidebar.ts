@@ -24,6 +24,7 @@ import { contextMenu, type ContextMenuEntry } from '../ContextMenu';
 import { showConfirm } from '../Dialog';
 import { showVoicePermissionDenied, warnIfMoveBlocked } from '../../utils/channelAccess';
 import { afkChannelIdOf, renderVoiceUserLimitBadge, voiceUserLimitOf } from '../../utils/voiceRooms';
+import { renderCallClock, updateCallClocks } from '../../utils/callClock';
 import { renderChannelIcon } from '../channelIcon';
 import { renderKeyedList, type KeyedItem } from '../../utils/keyedList';
 import { followPointerReorder, onPrimaryPress } from '../../utils/pointerReorder';
@@ -272,6 +273,7 @@ export class ChannelSidebar {
     });
     this.applyCategoryCollapse(categoryList);
     this.updateSpeaking();
+    updateCallClocks(categoryList);
     this.markDraggedTreeEntry(categoryList);
     this.syncRovingRows();
   }
@@ -333,7 +335,10 @@ export class ChannelSidebar {
           <span class="channel-name">${channel.name}</span>
           ${showRestrictedIcon ? html`<span class="material-symbols-outlined md-16 channel-restricted-icon" title="${t('main.voiceChannelRestricted')}" role="img" aria-label="${t('main.voiceChannelRestricted')}">lock</span>` : ''}
           <span class="voice-channel-trailing">
-            ${room.userLimit !== null ? trustedHtml(renderVoiceUserLimitBadge(inVoice.length, room.userLimit)) : ''}
+            <span class="voice-channel-info">
+              ${inVoice.length ? renderCallClock(sessionManager.getActiveKey(), channel.id) : ''}
+              ${room.userLimit !== null ? trustedHtml(renderVoiceUserLimitBadge(inVoice.length, room.userLimit)) : ''}
+            </span>
             <span class="voice-channel-actions">
               ${serverStore.hasPermission(Permission.READ_MESSAGES, channel.id) ? html`<button type="button" class="voice-chat-btn ${hasMention ? 'has-mention' : hasUnread ? 'has-unread' : ''}"
                 data-voice-chat-channel="${channel.id}" title="${t('voiceChat.open')}" aria-label="${t('voiceChat.open')}">
