@@ -41,7 +41,7 @@ export function FolderSettings({ folder, onClose }: { folder: RailFolderNode | n
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
         <Field label={t('folderSettings.nameLabel')} placeholder={t('folderSettings.namePlaceholder')} value={name}
           maxLength={MAX_FOLDER_NAME_LENGTH} onChangeText={setName} />
-        <Text style={styles.label}>{t('folderSettings.colorLabel').toUpperCase()}</Text>
+        <Text style={styles.label}>{t('folderSettings.colorLabel')}</Text>
         <ColorSwatches label={t('folderSettings.colorLabel')} options={COLORS} value={color} onChange={setColor}
           describe={option => option === DEFAULT_FOLDER_COLOR ? t('folderSettings.defaultColor') : t('folderSettings.swatch', { color: option })} />
         <Field label={t('serverAdmin.colorHex')} value={color} onChangeText={setColor} maxLength={7} autoCapitalize="none" autoCorrect={false} />

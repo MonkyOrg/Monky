@@ -11,8 +11,10 @@ import { Avatar, Icon, type IconName } from '../ui';
 const votesText = (count: number) => t(count === 1 ? 'poll.oneVote' : 'poll.voteCount', { count });
 
 /** A native poll in a message, as the desktop draws it: answers with their share, tally, deadline and state. */
-export function PollCard({ poll, canVote, pending, baseUrl, formatTime, onVote, onViewVoters, profile }: {
+export function PollCard({ poll, page = false, canVote, pending, baseUrl, formatTime, onVote, onViewVoters, profile }: {
   poll: NativePoll;
+  /** On a page of its own the card takes the whole width, and the page shows the pictures. */
+  page?: boolean;
   /** The voters' current names and pictures. */
   profile?: NativePollVoterProfile;
   canVote: boolean;
@@ -33,8 +35,8 @@ export function PollCard({ poll, canVote, pending, baseUrl, formatTime, onVote, 
   const details = [votesText(total), poll.maxVoters === null ? '' : t('poll.voterLimit', { count: poll.maxVoters }),
     poll.closesAt === null ? '' : t('poll.closesAt', { time: formatTime(poll.closesAt) })].filter(Boolean).join(' · ');
   return (
-    <View style={styles.card} accessibilityState={{ busy: pending !== undefined }}>
-      {images.length ? (
+    <View style={[styles.card, page && styles.cardPage]} accessibilityState={{ busy: pending !== undefined }}>
+      {images.length && !page ? (
         <FlatList horizontal data={images} keyExtractor={url => url} showsHorizontalScrollIndicator={false} style={styles.images}
           renderItem={({ item }) => <Image source={{ uri: item }} style={styles.image} accessibilityLabel={poll.question} />} />
       ) : null}
@@ -64,7 +66,7 @@ export function PollCard({ poll, canVote, pending, baseUrl, formatTime, onVote, 
               onPress={() => onVote(option.id)}
               style={({ pressed }) => [styles.option, selected && styles.optionSelected, pressed && styles.optionPressed]}
             >
-              <View style={[styles.fill, { right: `${(1 - share) * 100}%` }, selected && styles.fillSelected]} />
+              <View style={[styles.fill, { width: `${share * 100}%` }, selected && styles.fillSelected]} />
               {option.emoji ? <Text style={styles.optionEmoji}>{option.emoji}</Text> : null}
               <Text style={styles.optionLabel}>{option.label}</Text>
               {selected ? <Icon name="check-circle" size={18} color={colors.accentPrimary} /> : null}
@@ -77,7 +79,7 @@ export function PollCard({ poll, canVote, pending, baseUrl, formatTime, onVote, 
               style={styles.tally}
             >
               {publicVotes ? (option.voters ?? []).slice(0, 3).map(voter => (
-                <Avatar key={voter.userId} name={voterProfile(voter).userNickname} size={18}
+                <Avatar key={voter.userId} size={18}
                   uri={resolveImageUrl(voterProfile(voter).userAvatarUrl, baseUrl)} />
               )) : null}
               <Text style={styles.tallyText}>{option.votes}</Text>
@@ -153,7 +155,7 @@ export function PollVotersSheet({ client, poll, optionId, profile, baseUrl, onCl
                 <Text style={styles.voterHeading}>{option.emoji ? `${option.emoji} ` : ''}{option.label} · {votesText(option.votes)}</Text>
                 {list.length ? list.map(voter => (
                   <View key={voter.userId} style={styles.voter}>
-                    <Avatar name={name(voter)} uri={resolveImageUrl(profile(voter).userAvatarUrl, baseUrl)} size={28} />
+                    <Avatar uri={resolveImageUrl(profile(voter).userAvatarUrl, baseUrl)} size={28} />
                     <Text style={styles.voterName}>{name(voter)}</Text>
                   </View>
                 )) : <Text style={styles.details}>{t('poll.noVotersForOption')}</Text>}
@@ -171,6 +173,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm, padding: spacing.md, marginTop: spacing.xs, borderRadius: radius.md, borderWidth: 1,
     borderColor: colors.borderColor, backgroundColor: colors.bgCard, maxWidth: 420,
   },
+  cardPage: { maxWidth: undefined, marginTop: 0 },
   images: { marginHorizontal: -spacing.xs },
   image: { width: 220, height: 140, borderRadius: radius.md, marginHorizontal: spacing.xs, backgroundColor: colors.bgPanel },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },

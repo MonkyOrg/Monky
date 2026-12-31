@@ -1,4 +1,5 @@
 import { CapacityEstimator, type HostSpecs, type VoiceMode } from '@monky/shared';
+import { VOICE_MODE_ROUTES } from '@monky/client-core';
 import { t } from '../i18n';
 import { announce } from './a11y';
 import { isDisclosureOpen, renderDisclosureCard, setDisclosureOpen } from './disclosure';
@@ -18,71 +19,21 @@ export function renderVoiceModeCards(id: string, selected: VoiceMode): SafeHtml 
 }
 
 export function renderWhatPassesWhereTableHtml(): string {
-  return `
-    <details style="font-size: var(--font-option-hint); color: var(--text-muted); cursor: pointer; margin-top: 10px;">
-      <summary style="font-weight: 600; color: var(--text-secondary); margin-bottom: 8px;">
-        ${t('serverSettings.whatPassesWhereTitle')}
-      </summary>
-      <div style="overflow-x: auto; background: var(--bg-tertiary); border-radius: var(--radius-sm); border: 1px solid var(--border-color); padding: 6px;">
-        <table style="width: 100%; border-collapse: collapse; font-size: var(--font-option-hint); text-align: left;">
+  return html`
+    <details class="voice-routes">
+      <summary>${t('serverSettings.whatPassesWhereTitle')}</summary>
+      <div class="voice-routes-table">
+        <table>
           <thead>
-            <tr style="border-bottom: 1px solid var(--border-color); color: var(--text-primary);">
-              <th style="padding: 6px 8px; font-weight: 600;">${t('voiceMode.tableDataCol')}</th>
-              <th style="padding: 6px 8px; font-weight: 600;">${t('voiceMode.tableP2pCol')}</th>
-              <th style="padding: 6px 8px; font-weight: 600;">${t('voiceMode.tableSfuCol')}</th>
-            </tr>
+            <tr><th>${t('voiceMode.tableDataCol')}</th><th>${t('voiceMode.tableP2pCol')}</th><th>${t('voiceMode.tableSfuCol')}</th></tr>
           </thead>
-          <tbody>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">🎤 ${t('voiceMode.rowAudio')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.directPeers')}</td>
-              <td style="padding: 6px 8px; color: var(--accent-primary); font-weight: 500;">${t('voiceMode.viaServer')}</td>
-            </tr>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">📹 ${t('voiceMode.rowVideo')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.directPeers')}</td>
-              <td style="padding: 6px 8px; color: var(--accent-primary); font-weight: 500;">${t('voiceMode.viaServer')}</td>
-            </tr>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">🖥️ ${t('voiceMode.rowScreen')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.directPeers')}</td>
-              <td style="padding: 6px 8px; color: var(--accent-primary); font-weight: 500;">${t('voiceMode.viaServer')}</td>
-            </tr>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">💬 ${t('voiceMode.rowChat')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.viaServer')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.viaServer')}</td>
-            </tr>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">📎 ${t('voiceMode.rowAttachments')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.storedServer')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.storedServer')}</td>
-            </tr>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">🔗 ${t('voiceMode.rowSignaling')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.viaServer')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.viaServer')}</td>
-            </tr>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">👤 ${t('voiceMode.rowProfiles')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.storedServer')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.storedServer')}</td>
-            </tr>
-            <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">⚙️ ${t('voiceMode.rowConfig')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.storedServer')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.storedServer')}</td>
-            </tr>
-            <tr>
-              <td style="padding: 6px 8px; font-weight: 500; color: var(--text-secondary);">🟢 ${t('voiceMode.rowPresence')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.viaServer')}</td>
-              <td style="padding: 6px 8px; color: var(--text-muted);">${t('voiceMode.viaServer')}</td>
-            </tr>
+          <tbody>${VOICE_MODE_ROUTES.map((route) => html`
+            <tr><th scope="row">${t(route.data)}</th><td>${t(route.p2p)}</td><td${
+              route.p2p === route.sfu ? null : html` class="is-different"`}>${t(route.sfu)}</td></tr>`)}
           </tbody>
         </table>
       </div>
-    </details>
-  `;
+    </details>`.toString();
 }
 
 /** Upload speeds offered as answers, in Mbps. */

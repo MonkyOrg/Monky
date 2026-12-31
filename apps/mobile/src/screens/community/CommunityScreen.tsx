@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   EVENT_HISTORY_PAGE_SIZE, MessageType, Permission, eventHistoryResultSchema,
   type EventHistoryCursor, type LiveAction, type NativeLiveForm, type NativePoll, type ServerEventPublic,
@@ -10,40 +10,41 @@ import { monky, type MobileSession } from '../../app/monky';
 import { bindSession } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
 import { Dropdown } from '../../components/bots/BotFields';
-import { PollWizard } from '../../components/chat/PollWizard';
-import { EventCard, PrivateBadge } from '../../components/community/EventCard';
+import { EventCard, PrivateBadge, eventImageUrls } from '../../components/community/EventCard';
+import { HeaderButton, HeaderTitle } from '../../components/CompactHeader';
 import { reportError, reportSuccess } from '../../components/feedback';
 import { Sheet, SheetAction } from '../../components/Sheet';
-import { Button, Card, ChoiceCards, Icon, PillChoices, Toggle } from '../../components/ui';
+import { Button, Card, ChoiceCards, Icon, Toggle } from '../../components/ui';
 import { t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+import { confirmDialog } from '../../components/Dialog';
 
-type Tab = 'events' | 'live';
 type LiveItem =
   | { kind: 'action'; item: LiveAction }
   | { kind: 'poll'; item: NativePoll }
   | { kind: 'form'; item: NativeLiveForm };
 
 /** Ends a live action, poll or form for everyone, after asking. */
-export function confirmCloseLiveItem(session: MobileSession, live: LiveItem, onClosed?: () => void): void {
-  Alert.alert(t('community.closeLiveAction'), t('community.confirmCloseLiveAction'), [
-    { text: t('common.cancel'), style: 'cancel' },
-    { text: t('community.closeLiveAction'), style: 'destructive', onPress: () => {
-      const binding = bindSession(session);
-      const type = live.kind === 'action' ? MessageType.LIVE_ACTION_CLOSE : live.kind === 'poll' ? MessageType.POLL_CLOSE : MessageType.NATIVE_FORM_CLOSE;
-      session.client.sendRequest(type, { id: live.item.id }).then(() => {
-        if (binding.failure()) return;
-        reportSuccess(t('community.liveActionClosed'));
-        onClosed?.();
-      }, (error: unknown) => { if (!binding.failure()) reportError(error, t('community.actionFailed')); });
-    } },
-  ]);
+export async function confirmCloseLiveItem(session: MobileSession, live: LiveItem, onClosed?: () => void): Promise<void> {
+  const binding = bindSession(session);
+  if (!await confirmDialog({
+    title: t('community.closeLiveAction'), message: t('community.confirmCloseLiveAction'), confirm: t('community.closeLiveAction'), destructive: true,
+  }) || binding.failure()) return;
+  const type = live.kind === 'action' ? MessageType.LIVE_ACTION_CLOSE : live.kind === 'poll' ? MessageType.POLL_CLOSE : MessageType.NATIVE_FORM_CLOSE;
+  try {
+    await session.client.sendRequest(type, { id: live.item.id });
+    if (binding.failure()) return;
+    reportSuccess(t('community.liveActionClosed'));
+    onClosed?.();
+  } catch (error: unknown) {
+    if (!binding.failure()) reportError(error, t('community.actionFailed'));
+  }
 }
 
 /**
  * The server's events and live actions, as the desktop's sidebar opens them:
- * the events with the ended ones on request, and the live actions, polls and
+ * the events with the ended ones on request, or the live actions, polls and
  * forms running now, each with what this person may start or close.
  */
 export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>) {
@@ -51,7 +52,7 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
   const session = monky.session(key);
   const snapshot = useCommunity(session);
   useBus(session?.bus, ['server.updated', 'server.roles_updated']);
-  const [tab, setTab] = useState<Tab>(route.params.tab ?? 'events');
+  const tab = route.params.tab ?? 'events';
   const [history, setHistory] = useState(false);
   const [past, setPast] = useState<ServerEventPublic[]>([]);
   const [cursor, setCursor] = useState<EventHistoryCursor | null>(null);
@@ -59,10 +60,35 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
   const [menu, setMenu] = useState<LiveItem | null>(null);
   const [creating, setCreating] = useState(false);
   const [channelId, setChannelId] = useState<string | undefined>(undefined);
-  const [pollFor, setPollFor] = useState<string | null>(null);
   const [createType, setCreateType] = useState<'poll' | 'form' | ''>('');
 
-  useLayoutEffect(() => { navigation.setOptions({ title: t('community.eventsAndLiveActions') }); });
+  const enabled = snapshot?.settings.eventsEnabled ?? false;
+  const current = snapshot?.events ?? [];
+  const events = [...current, ...(history ? past.filter(event => !current.some(entry => entry.id === event.id)) : [])];
+  const items: LiveItem[] = [
+    ...(snapshot?.liveActions ?? []).map((item): LiveItem => ({ kind: 'action', item })),
+    ...(snapshot?.polls ?? []).map((item): LiveItem => ({ kind: 'poll', item })),
+    ...(snapshot?.nativeForms ?? []).map((item): LiveItem => ({ kind: 'form', item })),
+  ];
+
+  useLayoutEffect(() => {
+    const live = tab === 'live';
+    const count = live ? items.length : events.length;
+    const title = !snapshot ? t(live ? 'community.liveActions' : 'community.events')
+      : live ? t(count === 1 ? 'community.oneLiveAction' : 'community.liveActionCount', { count })
+        : t(count === 1 ? 'community.oneEvent' : 'community.eventCount', { count });
+    const permitted = !!session && (live ? canCreateLiveAction(session.stores.server) : canCreateEvent(session.stores.server));
+    const unavailable = snapshot && !enabled ? t('poll.liveActionsDisabled')
+      : permitted ? undefined : t(live ? 'poll.liveActionPermission' : 'community.createEventPermission');
+    navigation.setOptions({
+      title,
+      headerTitle: () => <HeaderTitle icon={live ? 'bolt' : 'event'} text={title} />,
+      headerRight: () => (
+        <HeaderButton icon="add" label={t(live ? 'liveAction.create' : 'community.newEvent')} unavailable={unavailable}
+          onPress={() => { if (live) setCreating(true); else navigation.navigate('EventForm', { key }); }} />
+      ),
+    });
+  });
   useEffect(() => { if (!session) navigation.goBack(); }, [session, navigation]);
 
   const loadPast = async (after: EventHistoryCursor | null) => {
@@ -85,14 +111,6 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
   if (!session) return null;
   const { server } = session.stores;
   const features = server.serverDetails?.protocol?.features ?? [];
-  const enabled = snapshot?.settings.eventsEnabled ?? false;
-  const current = snapshot?.events ?? [];
-  const events = [...current, ...(history ? past.filter(event => !current.some(entry => entry.id === event.id)) : [])];
-  const items: LiveItem[] = [
-    ...(snapshot?.liveActions ?? []).map((item): LiveItem => ({ kind: 'action', item })),
-    ...(snapshot?.polls ?? []).map((item): LiveItem => ({ kind: 'poll', item })),
-    ...(snapshot?.nativeForms ?? []).map((item): LiveItem => ({ kind: 'form', item })),
-  ];
   const channels = liveActionChannels(server);
   const chosenChannel = channelId && channels.some(channel => channel.id === channelId) ? channelId : channels[0]?.id;
   const canPoll = !!chosenChannel && features.includes('native-polls') && server.hasPermission(Permission.SEND_MESSAGES, chosenChannel);
@@ -103,10 +121,6 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
-        <PillChoices label={t('community.eventsAndLiveActions')} value={tab} onChange={setTab} options={[
-          { value: 'events', label: t('community.events') },
-          { value: 'live', label: t('community.liveActions') },
-        ]} />
         {!snapshot ? (
           session.community.error ? (
             <View style={styles.center}>
@@ -118,13 +132,7 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
           <>
             {!enabled ? <Text style={styles.empty}>{t('poll.liveActionsDisabled')}</Text> : null}
             {enabled ? (
-              <Button label={t('community.newEvent')} icon="add" disabled={!canCreateEvent(server)}
-                onPress={() => navigation.navigate('EventForm', { key })} />
-            ) : null}
-            {enabled && !canCreateEvent(server) ? <Text style={styles.empty}>{t('community.createEventPermission')}</Text> : null}
-            {enabled ? (
               <>
-                <Text style={styles.heading}>{t(events.length === 1 ? 'community.oneEvent' : 'community.eventCount', { count: events.length })}</Text>
                 {events.length === 0 && !loadingPast ? (
                   <View style={styles.center}>
                     <Icon name="event" size={40} color={colors.textMuted} />
@@ -133,7 +141,7 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
                   </View>
                 ) : null}
                 {events.map(event => (
-                  <EventCard key={event.id} session={session} event={event}
+                  <EventCard key={event.id} session={session} event={event} cover={eventImageUrls(session, event)[0]}
                     onPress={() => navigation.navigate('Event', { key, eventId: event.id })} />
                 ))}
                 {history && (loadingPast || cursor) ? (
@@ -154,11 +162,6 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
           </>
         ) : (
           <>
-            <Button label={t('liveAction.create')} icon="add" disabled={!canCreateLiveAction(server) || !enabled}
-              onPress={() => setCreating(true)} />
-            {!enabled ? <Text style={styles.empty}>{t('poll.liveActionsDisabled')}</Text>
-              : !canCreateLiveAction(server) ? <Text style={styles.empty}>{t('poll.liveActionPermission')}</Text> : null}
-            <Text style={styles.heading}>{t(items.length === 1 ? 'community.oneLiveAction' : 'community.liveActionCount', { count: items.length })}</Text>
             {items.length === 0 ? (
               <View style={styles.center}>
                 <Icon name="bolt" size={40} color={colors.textMuted} />
@@ -225,7 +228,7 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
             if (!chosenChannel) return;
             setCreateType('');
             setCreating(false);
-            if (type === 'poll') setPollFor(chosenChannel);
+            if (type === 'poll') navigation.navigate('PollForm', { key, channelId: chosenChannel, liveAction: true });
             else if (type === 'form') navigation.navigate('LiveFormCreate', { key, channelId: chosenChannel });
           }} options={[
             { value: 'poll', label: t('liveAction.poll'), description: canPoll ? t('liveAction.pollHint') : t('chat.featureUpdateRequired'),
@@ -235,9 +238,6 @@ export function CommunityScreen({ navigation, route }: ScreenProps<'Community'>)
           ]} />
         </View>
       </Sheet>
-      {pollFor ? (
-        <PollWizard session={session} channelId={pollFor} visible liveAction onClose={() => setPollFor(null)} />
-      ) : null}
     </View>
   );
 }
@@ -246,7 +246,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   content: { padding: spacing.lg, gap: spacing.md },
   center: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl },
-  heading: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary },
   emptyTitle: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary, textAlign: 'center' },
   empty: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary, textAlign: 'center' },
   live: {

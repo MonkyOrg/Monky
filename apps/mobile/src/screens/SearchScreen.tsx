@@ -203,7 +203,7 @@ export function SearchScreen({ navigation, route }: ScreenProps<'Search'>) {
             <Pressable accessibilityRole="button" accessibilityLabel={`${t('messageSearch.jump')}: ${author?.nickname ?? item.userNickname}`}
               onPress={() => navigation.navigate('Chat', { key, channelId: item.channelId, messageId: item.id })}
               style={({ pressed }) => [styles.result, pressed && styles.pressed]}>
-              <Avatar name={author?.nickname ?? item.userNickname} uri={resolveImageUrl(author?.avatarUrl ?? item.userAvatarUrl, baseUrl)} size={32} />
+              <Avatar uri={resolveImageUrl(author?.avatarUrl ?? item.userAvatarUrl, baseUrl)} size={32} />
               <View style={styles.resultBody}>
                 <Text style={styles.resultHead} numberOfLines={1}>
                   {author?.nickname ?? item.userNickname}<Text style={styles.resultMeta}>  #{channel?.name ?? '?'} · {formatDateTime(item.createdAt)}</Text>
@@ -235,7 +235,7 @@ export function SearchScreen({ navigation, route }: ScreenProps<'Search'>) {
             return (
               <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel={item.label}
                 onPress={() => toggle(pickerValue, item.id, setPickerValue)} style={({ pressed }) => [styles.pickerRow, pressed && styles.pressed]}>
-                {'icon' in item ? <Icon name={item.icon} size={20} /> : <Avatar name={item.label} uri={resolveImageUrl(item.avatar, baseUrl)} size={28} />}
+                {'icon' in item ? <Icon name={item.icon} size={20} /> : <Avatar uri={resolveImageUrl(item.avatar, baseUrl)} size={28} />}
                 <Text style={styles.pickerLabel} numberOfLines={1}>{item.label}</Text>
                 <Icon name={on ? 'check-circle' : 'radio-button-unchecked'} size={22} color={on ? colors.accentPrimary : colors.textMuted} />
               </Pressable>
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   form: { gap: spacing.sm, padding: spacing.lg },
   pickerSearch: { marginHorizontal: spacing.lg, marginBottom: spacing.sm },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
-  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase', marginTop: spacing.xs },
+  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, marginTop: spacing.xs },
   chips: { gap: spacing.sm },
   chip: {
     maxWidth: 220, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.md,

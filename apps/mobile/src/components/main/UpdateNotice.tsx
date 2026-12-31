@@ -14,7 +14,7 @@ export function openDownloadPage(url: string): void {
 }
 
 /** A newer version, told once at the foot of Home: putting it away keeps quiet until the next one. */
-export function UpdateNotice({ onWhatsNew }: { onWhatsNew: (version: string) => void }) {
+export function UpdateNotice({ bottomInset, onWhatsNew }: { bottomInset: number; onWhatsNew: (version: string) => void }) {
   useBus(appUpdates.events, ['changed']);
   useBus(preferenceEvents, ['changed']);
   const onScreen = useOnScreen();
@@ -25,7 +25,7 @@ export function UpdateNotice({ onWhatsNew }: { onWhatsNew: (version: string) => 
   if (!update || update.version === preferences().updateDismissed) return null;
 
   return (
-    <View style={styles.notice} accessibilityLiveRegion="polite">
+    <View style={[styles.notice, { marginBottom: bottomInset }]} accessibilityLiveRegion="polite">
       <View style={styles.header}>
         <Icon name="system-update" size={20} color={colors.accentPrimary} />
         <Text style={styles.text}>{t('update.phoneAvailable', { version: update.version })}</Text>

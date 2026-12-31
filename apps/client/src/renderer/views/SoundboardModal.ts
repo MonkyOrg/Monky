@@ -81,26 +81,26 @@ export class SoundboardModal {
 
         <div class="sb-modal-body">
         <!-- Quick Volume & Mute Toolbar -->
-        <div style="padding: 10px 20px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+        <div class="sb-toolbar">
           <!-- Folder select & Change -->
-          <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0;">
-            <button id="sb-btn-change-folder" class="btn btn-secondary" style="font-size: 11px; padding: 4px 10px; height: 28px; white-space: nowrap;">
+          <div class="sb-toolbar-folder">
+            <button id="sb-btn-change-folder" class="btn btn-secondary">
               ${this.folderButtonContent()}
             </button>
-            <span id="sb-folder-path-label" style="font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(mediaFolderLabel(settingsStore.soundboardFolderPath || ''))}">
+            <span id="sb-folder-path-label" title="${escapeHtml(mediaFolderLabel(settingsStore.soundboardFolderPath || ''))}">
               ${settingsStore.soundboardFolderPath ? escapeHtml(mediaFolderLabel(settingsStore.soundboardFolderPath)) : t('soundboard.noFolderSelected')}
             </span>
           </div>
 
           <!-- Volume & Mute Controls -->
-          <div style="display: flex; align-items: center; gap: 12px;">
-            <button id="sb-btn-mute" class="btn btn-icon ${settingsStore.soundboardMuted ? 'danger-active' : ''}" style="width: 28px; height: 28px; padding: 0;" title="${settingsStore.soundboardMuted ? t('soundboard.unmuteTitle') : t('soundboard.muteTitle')}">
+          <div class="sb-toolbar-volume">
+            <button id="sb-btn-mute" class="btn btn-icon ${settingsStore.soundboardMuted ? 'danger-active' : ''}" title="${settingsStore.soundboardMuted ? t('soundboard.unmuteTitle') : t('soundboard.muteTitle')}">
               <span class="material-symbols-outlined md-16" aria-hidden="true">${settingsStore.soundboardMuted ? 'volume_off' : 'volume_up'}</span>
             </button>
             
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <input id="sb-slider-volume" class="sb-slider" type="range" min="0" max="100" value="${settingsStore.soundboardVolume}" style="--slider-progress: ${settingsStore.soundboardVolume}%; width: 80px;">
-              <span id="sb-volume-label" style="font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); min-width: 32px; text-align: right;">${settingsStore.soundboardVolume}%</span>
+            <div class="sb-toolbar-level">
+              <input id="sb-slider-volume" class="sb-slider" type="range" min="0" max="100" value="${settingsStore.soundboardVolume}" style="--slider-progress: ${settingsStore.soundboardVolume}%;">
+              <span id="sb-volume-label">${settingsStore.soundboardVolume}%</span>
             </div>
             <button id="sb-btn-settings" type="button" class="btn btn-icon sb-settings-trigger"
               aria-controls="sb-settings-section" aria-expanded="false"
@@ -121,15 +121,14 @@ export class SoundboardModal {
         <p id="sb-file-status" class="sb-file-status" role="status" hidden></p>
 
         <!-- Search Bar & View Mode Switcher (#288, #326) -->
-        <div style="padding: 10px 20px 6px; background: var(--bg-card); display: flex; flex-direction: column; gap: 6px;">
-          <div style="position: relative; width: 100%; display: flex; align-items: center;">
+        <div class="sb-search-bar">
+          <div class="sb-search">
             <span class="material-symbols-outlined md-18" style="position: absolute; left: 10px; color: var(--text-muted); pointer-events: none;" aria-hidden="true">search</span>
             <input
               id="sb-search-input"
               type="text"
               placeholder="${t('soundboard.searchPlaceholder')}"
               value="${escapeHtml(this.searchQuery)}"
-              style="width: 100%; height: 32px; padding: 0 32px 0 34px; font-size: 12px; background: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-md); color: var(--text-primary);"
             />
             <button id="sb-search-clear" type="button" class="btn btn-icon" style="position: absolute; right: 6px; width: 20px; height: 20px; padding: 0; color: var(--text-muted); display: ${this.searchQuery ? 'inline-flex' : 'none'};" title="${t('common.clear')}">
               <span class="material-symbols-outlined md-16" aria-hidden="true">close</span>
@@ -180,7 +179,7 @@ export class SoundboardModal {
         ` : ''}
 
         <!-- Sounds Grid Area -->
-        <div id="sb-sounds-container" style="flex: 1; overflow-y: auto; padding: 10px 20px 16px; min-height: 0;">
+        <div id="sb-sounds-container">
           ${renderLoadingSkeleton('lines', 5)}
         </div>
 

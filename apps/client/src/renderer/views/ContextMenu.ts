@@ -54,9 +54,10 @@ export class ContextMenu {
    * `anchor` gets focus back when the menu closes from the keyboard. It is
    * marked expanded while the menu is open unless `expands` is false, for an
    * anchor whose aria-expanded already tells something else (a category's
-   * collapse button).
+   * collapse button). `cover` is the menu it takes the place of,
+   * whose size it keeps.
    */
-  public open(x: number, y: number, items: ContextMenuEntry[], anchor?: HTMLElement, { expands = true }: { expands?: boolean } = {}): void {
+  public open(x: number, y: number, items: ContextMenuEntry[], anchor?: HTMLElement, { expands = true, cover }: { expands?: boolean; cover?: DOMRect } = {}): void {
     this.close();
     if (!items.length) return;
     this.returnFocus = anchor ?? null;
@@ -64,6 +65,10 @@ export class ContextMenu {
     if (expands) anchor?.setAttribute('aria-expanded', 'true');
 
     const menu = this.createMenu(items);
+    if (cover) {
+      menu.style.width = `${cover.width}px`;
+      menu.style.minHeight = `${cover.height}px`;
+    }
     document.body.appendChild(menu);
     this.menuEl = menu;
     this.positionMenu(menu, x, y);

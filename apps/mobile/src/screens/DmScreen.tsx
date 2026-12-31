@@ -3,9 +3,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { concealRequestOf, concealedMessageText, formatBytes, friendPlacesText, isAudioFile, replyPreviewText, resolveImageUrl, type ForwardItem } from '@monky/client-core';
+import { concealRequestOf, concealedMessageText, dayOf, formatBytes, friendPlacesText, replyPreviewText, resolveImageUrl, sharesDmHeader, type ForwardItem } from '@monky/client-core';
 import { DM_MAX_MESSAGE_LENGTH, type DmAttachmentView, type DmMessageView, type MessageConcealRequest, type MessageReply } from '@monky/shared';
 import { openDmFile, type MobileDmStore, type MobileDraftFile } from '../app/directMessages';
 import { monky } from '../app/monky';
@@ -14,6 +14,8 @@ import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
 import { ForwardedBadge, Reactions, ReplyQuote, formatTime, type ReactionView } from '../components/chat/ChannelMessage';
 import { ComposeLinkPreview } from '../components/chat/ComposeLinkPreview';
+import { DayDivider } from '../components/chat/DayDivider';
+import { FileCard, fileIcon } from '../components/chat/FileCard';
 import { ComposerBanner } from '../components/chat/ComposerBanner';
 import { composerPill } from '../components/chat/composerPill';
 import { ConcealCollapse, ConcealCover, ConcealPanel, ConcealReasonSheet, concealActions, useRevealedMessages } from '../components/chat/MessageConceal';
@@ -33,35 +35,28 @@ import { Avatar, Icon, KeyboardScreen, useKeyboardVisible } from '../components/
 import { getLanguage, i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
+import { confirmDialog } from '../components/Dialog';
 
 const MAX_SELECTION = 100;
 const selectionCount = (count: number) => t(`chat.selectionCount.${count === 1 ? 'one' : 'other'}`, { count });
 
+const fileKind = (mime: string) => mime.startsWith('image/') ? 'image' : mime.startsWith('video/') ? 'video' : 'file';
+
+/** A row of the conversation, and where each day begins. */
+type FeedItem = { kind: 'message'; message: DmMessageView; grouped: boolean } | { kind: 'day'; ts: number };
+
 /** A file of a conversation, by how far it got: ready ones open (photos and videos in the viewer, the rest in the share sheet). */
-function AttachmentChip({ attachment, onOpen }: { attachment: DmAttachmentView; onOpen: () => void }) {
+function AttachmentChip({ attachment, onOpen, onLongPress }: { attachment: DmAttachmentView; onOpen: () => void; onLongPress: () => void }) {
   const ready = attachment.state === 'ready' || attachment.state === 'local';
-  const media = attachment.mime.startsWith('image/') || attachment.mime.startsWith('video/');
+  const kind = fileKind(attachment.mime);
   const status = attachment.state === 'downloading' || attachment.state === 'pending'
     ? t('dm.fileReceiving', { percent: attachment.size ? Math.round((attachment.receivedBytes / attachment.size) * 100) : 0 })
     : ready ? formatBytes(attachment.size)
       : attachment.state === 'too-large' ? t('dm.fileTooLarge') : t('dm.fileUnavailable');
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${attachment.name}, ${status}`}
-      accessibilityState={{ disabled: !ready }}
-      disabled={!ready}
-      onPress={onOpen}
-      style={({ pressed }) => [styles.file, pressed && styles.pressed]}
-    >
-      <Icon name={!ready ? 'downloading' : attachment.mime.startsWith('image/') ? 'image' : attachment.mime.startsWith('video/') ? 'movie'
-        : isAudioFile(attachment.mime, attachment.name) ? 'audiotrack' : 'insert-drive-file'} size={20} color={colors.accentPrimary} />
-      <View style={styles.fileText}>
-        <Text style={styles.fileName} numberOfLines={1}>{attachment.name}</Text>
-        <Text style={styles.fileMeta}>{status}</Text>
-      </View>
-      {ready ? <Icon name={media ? 'open-in-full' : 'file-download'} size={18} /> : null}
-    </Pressable>
+    <FileCard icon={ready ? fileIcon(kind, attachment.mime, attachment.name) : 'downloading'} name={attachment.name} detail={status}
+      label={`${attachment.name}, ${status}`} action={!ready ? undefined : kind === 'file' ? 'file-download' : 'open-in-full'}
+      disabled={!ready} onPress={onOpen} onLongPress={onLongPress} />
   );
 }
 
@@ -115,7 +110,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const [selection, setSelection] = useState<string[] | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const list = useRef<FlatList<DmMessageView>>(null);
+  const list = useRef<FlatList<FeedItem>>(null);
   const draft = useRef({ text, files, replyTo, editing, conceal: concealing });
   draft.current = { text, files, replyTo, editing, conceal: concealing };
 
@@ -158,7 +153,11 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   const summary = store.snapshot.conversations.find(conversation => conversation.peer === peer);
   const canSend = view?.relation === 'friend' && !view.blocked && !summary?.readOnly;
   const history = state?.messages ?? [];
-  const messages = [...history].reverse();
+  const feed = history.flatMap((message, index): FeedItem[] => {
+    const previous = history[index - 1];
+    const row: FeedItem = { kind: 'message', message, grouped: sharesDmHeader(previous, message) };
+    return previous && dayOf(previous.createdAt) === dayOf(message.createdAt) ? [row] : [{ kind: 'day', ts: message.createdAt }, row];
+  }).reverse();
   const myName = monky.nickname || t('call.you');
   const author = (key: string) => key === me ? myName : name;
   const reply = replyTo ? replyOf(history.find(message => message.id === replyTo), author, replyTo) : null;
@@ -216,16 +215,13 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
     void Clipboard.setStringAsync(value).then(() => reportSuccess(t('chat.messageCopied')), () => reportError(null, t('chat.copyFailed')));
   };
 
-  const confirmDelete = (ids: string[]) => {
-    Alert.alert(t(`chat.deleteMessagesTitle.${ids.length === 1 ? 'one' : 'other'}`, { count: ids.length }), t('dm.deleteConfirm'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('chat.deleteMessage'), style: 'destructive', onPress: () => {
-        void (async () => {
-          for (const id of ids) await runDm(store.deleteMessage(peer, id), name);
-          setSelection(null);
-        })();
-      } },
-    ]);
+  const confirmDelete = async (ids: string[]) => {
+    if (!await confirmDialog({
+      title: t(`chat.deleteMessagesTitle.${ids.length === 1 ? 'one' : 'other'}`, { count: ids.length }), message: t('dm.deleteConfirm'),
+      confirm: t('chat.deleteMessage'), destructive: true,
+    })) return;
+    for (const id of ids) await runDm(store.deleteMessage(peer, id), name);
+    setSelection(null);
   };
 
   const startEdit = (message: DmMessageView) => {
@@ -242,9 +238,9 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
         disabledReason: canSend ? undefined : t('dm.notFriends') },
       ...(copiedText(message).trim() ? [{ key: 'copy', icon: 'content-copy' as const, label: t('chat.copyMessage'), onPress: close(() => copy(copiedText(message))) }] : []),
       { key: 'forward', icon: 'forward', label: t('chat.forwardMessage'), onPress: close(() => setForwarding(forwardItems([message]))) },
+      { key: 'select', icon: 'checklist', label: t('chat.selectMessages'), onPress: close(() => setSelection([message.id])) },
       ...(mine ? [{ key: 'edit', icon: 'edit' as const, label: t('chat.editMessage'), onPress: close(() => startEdit(message)),
         disabledReason: canSend ? undefined : t('dm.notFriends') }] : []),
-      { key: 'select', icon: 'checklist', label: t('chat.selectMessages'), onPress: close(() => setSelection([message.id])) },
       ...(mine ? concealActions(message.concealed, canSend ? null : t('dm.notFriends'), {
         ask: close(() => setConcealFor(message)),
         reveal: close(() => void runDm(store.concealMessage(peer, message.id, null), name)),
@@ -317,7 +313,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   };
 
   const jumpTo = (id: string) => {
-    const index = messages.findIndex(message => message.id === id);
+    const index = feed.findIndex(item => item.kind === 'message' && item.message.id === id);
     if (index < 0) return;
     setHighlight(id);
     list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
@@ -348,12 +344,15 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
         keyboardShouldPersistTaps="handled"
         ref={list}
         inverted
-        data={messages}
-        keyExtractor={message => message.id}
+        data={feed}
+        keyExtractor={item => item.kind === 'day' ? `day:${dayOf(item.ts)}` : item.message.id}
         contentContainerStyle={styles.list}
         onEndReached={() => void store.loadOlder(peer)}
         onScrollToIndexFailed={info => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })}
-        renderItem={({ item }) => {
+        renderItem={({ item: row }) => {
+          if (row.kind === 'day') return <DayDivider ts={row.ts} />;
+          const { message: item, grouped } = row;
+          const edited = item.editedAt && !item.deleted ? <Text style={styles.time}>{t('chat.messageEdited')}</Text> : null;
           const mine = item.author === me;
           const delivery = mine ? deliveryText(item) : null;
           const openMenu = () => selecting ? toggleSelected(item) : !item.deleted && setActionsFor(item);
@@ -364,17 +363,19 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
               onPress={selecting ? () => !item.deleted && toggleSelected(item)
                 : item.delivery === 'failed' ? () => void runDm(store.resendMessage(item.peer, item.id), name) : undefined}
               accessibilityState={selecting ? { selected: isSelected } : undefined}
-              style={({ pressed }) => [styles.message, highlight === item.id && styles.highlighted, isSelected && styles.selected, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.message, grouped && styles.grouped, highlight === item.id && styles.highlighted, isSelected && styles.selected, pressed && styles.pressed]}
             >
               {selecting ? <Icon name={isSelected ? 'check-circle' : 'radio-button-unchecked'} size={22}
                 color={isSelected ? colors.accentPrimary : colors.textMuted} /> : null}
-              <Avatar name={author(item.author)} uri={resolveImageUrl(mine ? myAvatar : view?.avatar, '')} />
+              {grouped ? <View style={styles.avatarSpace} /> : <Avatar uri={resolveImageUrl(mine ? myAvatar : view?.avatar, '')} />}
               <View style={styles.messageBody}>
-                <View style={styles.messageHeader}>
-                  <Text style={styles.author} numberOfLines={1}>{author(item.author)}</Text>
-                  <Text style={styles.time}>{formatTime(item.createdAt)}</Text>
-                  {item.editedAt && !item.deleted ? <Text style={styles.time}>{t('chat.messageEdited')}</Text> : null}
-                </View>
+                {grouped ? null : (
+                  <View style={styles.messageHeader}>
+                    <Text style={styles.author} numberOfLines={1}>{author(item.author)}</Text>
+                    <Text style={styles.time}>{formatTime(item.createdAt)}</Text>
+                    {edited}
+                  </View>
+                )}
                 {item.deleted ? <Text style={styles.deleted}>{t('chat.messageDeleted')}</Text> : (
                   <>
                     {item.concealed && revealed.covers(item) ? (
@@ -385,9 +386,10 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                     {item.replyTo ? <ReplyQuote reply={replyOf(history.find(message => message.id === item.replyTo), author, item.replyTo)}
                       onPress={() => item.replyTo && jumpTo(item.replyTo)} /> : null}
                     {item.content.trim() ? <Markdown text={item.content} /> : null}
+                    {grouped ? edited : null}
                     <LinkCards texts={[item.content]} sent={mine} disabled={selecting} onLongPress={openMenu} />
                     {item.attachments.map(attachment => (
-                      <AttachmentChip key={attachment.fileId} attachment={attachment} onOpen={() => void openAttachment(item, attachment)} />
+                      <AttachmentChip key={attachment.fileId} attachment={attachment} onOpen={() => void openAttachment(item, attachment)} onLongPress={openMenu} />
                     ))}
                     {item.concealed ? (
                       <ConcealCollapse conceal={item.concealed} disabled={selecting} onPress={() => revealed.toggle(item.id)} onLongPress={openMenu} />
@@ -409,8 +411,18 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
             </Pressable>
           );
         }}
-        ListEmptyComponent={state ? <Text style={styles.empty}>{t('dm.noMessages', { nickname: name })}</Text>
-          : <View style={styles.emptyLoading}><ActivityIndicator color={colors.accentPrimary} /></View>}
+        ListEmptyComponent={state ? undefined : <View style={styles.emptyLoading}><ActivityIndicator color={colors.accentPrimary} /></View>}
+        ListFooterComponent={state && !state.hasMore ? (
+          <View style={styles.intro}>
+            <Avatar size={80} uri={resolveImageUrl(view?.avatar, '')} />
+            <Text style={styles.introName} accessibilityRole="header">{name}</Text>
+            <Text style={styles.introText}>{t('dm.conversationStart', { nickname: name })}</Text>
+            <View style={styles.introHint}>
+              <Icon name="lock" size={16} color={colors.textMuted} />
+              <Text style={styles.introHintText}>{t('dm.conversationStartDesc')}</Text>
+            </View>
+          </View>
+        ) : undefined}
       />
       {selecting ? (
         <View style={[styles.selectionBar, { paddingBottom: bottom }]}>
@@ -437,7 +449,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                 <View style={styles.tray}>
                   {files.map((file, index) => (
                     <View key={`${file.uri}:${index}`} style={styles.trayFile}>
-                      <Icon name="insert-drive-file" size={16} />
+                      <Icon name={fileIcon(fileKind(file.mime), file.mime, file.name)} size={16} />
                       <Text style={styles.trayName} numberOfLines={1}>{file.name}</Text>
                       <Pressable accessibilityRole="button" accessibilityLabel={t('dm.removeFile', { name: file.name })} hitSlop={8}
                         onPress={() => setFiles(current => current.filter((_, at) => at !== index))}>
@@ -559,11 +571,20 @@ function SelectionButton({ icon, label, onPress, disabled = false, danger = fals
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   center: { alignItems: 'center', justifyContent: 'center' },
-  list: { paddingVertical: spacing.sm, flexGrow: 1 },
-  // No transform of its own: the inverted list already turns its empty state right side up.
-  empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl },
+  // Upside down: a short conversation starts at the top of the screen, as in the web app.
+  list: { paddingVertical: spacing.sm, flexGrow: 1, justifyContent: 'flex-end' },
+  intro: {
+    alignItems: 'flex-start', gap: 6, marginHorizontal: spacing.lg, marginBottom: spacing.xs, paddingTop: spacing.md, paddingBottom: spacing.sm,
+    borderBottomWidth: 1, borderBottomColor: colors.borderColor,
+  },
+  introName: { marginTop: spacing.xs, fontFamily: fonts.bold, fontSize: fontSize.hero, color: colors.textPrimary },
+  introText: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary },
+  introHint: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  introHintText: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
   emptyLoading: { marginTop: spacing.xl, alignItems: 'center' },
   message: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  grouped: { paddingTop: 0 },
+  avatarSpace: { width: 36 },
   highlighted: { backgroundColor: translucent(colors.accentPrimary, 15) },
   selected: { backgroundColor: translucent(colors.accentPrimary, 20) },
   pressed: { backgroundColor: colors.bgCardHover },
@@ -574,13 +595,6 @@ const styles = StyleSheet.create({
   deleted: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textMuted, fontStyle: 'italic' },
   delivery: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
   deliveryFailed: { color: colors.dangerText },
-  file: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, marginTop: spacing.xs, borderRadius: radius.md,
-    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor, maxWidth: 320,
-  },
-  fileText: { flex: 1 },
-  fileName: { fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },
-  fileMeta: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textSecondary },
   tray: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   trayFile: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, maxWidth: 220,

@@ -110,14 +110,14 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
         <Text style={styles.hint}>{t(everyone ? 'roles.everyoneHint' : 'serverSettings.roleImmediateHint')}</Text>
         <PendingNotice count={operations.pendingCount} />
         {!everyone ? (
-          <Section icon="tune" title={t('roles.generalTab')}>
+          <Section title={t('roles.generalTab')}>
             {role ? (
               <SettingInput label={t('roles.roleName')} persisted={role.name} pending={busy} maxLength={32}
                 placeholder={t('roles.roleNamePlaceholder')} onCommit={value => update(role, () => ({ roleId: role.id, name: value.trim() }))} />
             ) : (
               <Field label={t('roles.roleName')} value={name} onChangeText={setName} maxLength={32} placeholder={t('roles.roleNamePlaceholder')} autoFocus />
             )}
-            <Text style={styles.label}>{t('roles.roleColor').toUpperCase()}</Text>
+            <Text style={styles.label}>{t('roles.roleColor')}</Text>
             <Text style={styles.hint}>{t('serverAdmin.colorHint')}</Text>
             <ColorSwatches label={t('roles.roleColor')} options={COLOR_PRESETS} value={currentColor} disabled={busy}
               onChange={preset => role ? update(role, () => ({ roleId: role.id, color: preset })) : setColor(preset)} />
@@ -138,7 +138,7 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
           </Section>
         ) : null}
 
-        <Section icon="lock" title={t('roles.permissionsTab')} description={everyone || server.roleModel === 'legacy' ? undefined : t('roles.permissionSwitchesHint')}>
+        <Section title={t('roles.permissionsTab')} description={everyone || server.roleModel === 'legacy' ? undefined : t('roles.permissionSwitchesHint')}>
           {items.map(item => (
             <Card key={item.bit} title={t(item.label)} description={t(item.description)}>
               <Toggle value={(currentPermissions & item.bit) !== 0} label={t(item.label)} disabled={busy}
@@ -155,9 +155,9 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
         </Section>
 
         {role && !everyone ? (
-          <Section icon="group" title={t('roles.membersTab')} description={t('roles.membersEditorHint')}>
+          <Section title={t('roles.membersTab')} description={t('roles.membersEditorHint')}>
             {holders.length ? holders.slice(0, MEMBERS_SHOWN).map(member => (
-              <Card key={member.id} title={member.nickname} leading={<Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
+              <Card key={member.id} title={member.nickname} leading={<Avatar uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
                 <IconButton icon="person-remove" label={t('roles.removeMemberLabel', { name: member.nickname })}
                   busy={operations.isPending(`assignment:${member.id}:${role.id}`)} onPress={() => assign(member.id, false)} />
               </Card>
@@ -168,7 +168,7 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
                 <Text style={styles.hint}>{t('roles.addMembersHint')}</Text>
                 <SearchField label={t('roles.searchMembersPlaceholder')} value={query} onChangeText={setQuery} />
                 {candidates.length ? candidates.slice(0, MEMBERS_SHOWN).map(member => (
-                  <Card key={member.id} title={member.nickname} leading={<Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
+                  <Card key={member.id} title={member.nickname} leading={<Avatar uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
                     <IconButton icon="person-add" label={t('roles.addMemberLabel', { name: member.nickname })}
                       busy={operations.isPending(`assignment:${member.id}:${role.id}`)} onPress={() => assign(member.id, true)} />
                   </Card>
@@ -180,7 +180,7 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
 
         {!role ? <Button label={t('roles.createRole')} icon="add" busy={creating} onPress={create} /> : null}
         {role && !everyone ? (
-          <Section icon="delete" title={t('roles.deleteRole')} description={t('roles.deleteHint')}>
+          <Section title={t('roles.deleteRole')} description={t('roles.deleteHint')}>
             <Button label={t('roles.deleteRole')} icon="delete" variant="danger"
               disabled={operations.pendingCount > 0 || !canDeleteRole(server, role)} onPress={() => void remove(role)} />
           </Section>

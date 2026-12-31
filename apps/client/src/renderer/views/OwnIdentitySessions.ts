@@ -28,7 +28,8 @@ export function renderOwnIdentitySessions(): string {
   </section>`);
 }
 
-export function mountOwnIdentitySessions(root: HTMLElement): () => void {
+/** `onCount` hears how many devices are connected after each reading, or null when no server answered. */
+export function mountOwnIdentitySessions(root: HTMLElement, onCount?: (count: number | null) => void): () => void {
   const section = root.querySelector<HTMLElement>('[data-settings-section="identity-sessions"]');
   if (!section) return () => {};
   const publicKey = connectionStore.publicKey;
@@ -82,7 +83,7 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
       </div>
       <div class="settings-card-control">
         <button type="button" class="btn btn-danger" data-disconnect-device="${device.id}"
-          aria-expanded="false" aria-controls="identity-device-confirm-${device.id}">${t('identity.disconnectDevice')}</button>
+          aria-expanded="false" aria-controls="identity-device-confirm-${device.id}"><span class="material-symbols-outlined md-16" aria-hidden="true">logout</span>${t('identity.disconnectDevice')}</button>
       </div>
       <div class="identity-session-confirmation" id="identity-device-confirm-${device.id}" data-device-confirmation hidden
         role="group" aria-label="${t('identity.disconnectDevice')}">
@@ -108,6 +109,7 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
     if (current() && read && !changing) {
       ({ devices, consulted } = read);
       render();
+      onCount?.(consulted === 0 ? null : devices.length);
       section.querySelector('[data-session-coverage]')!.textContent =
         t('identity.sessionsCoverage', { count: consulted, unavailable: read.unavailable });
     }

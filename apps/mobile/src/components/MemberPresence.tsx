@@ -1,9 +1,12 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Permission, type CustomStatus, type UserSummary } from '@monky/shared';
-import { memberPresenceKind, memberPresenceText, visibleCustomStatus, type MemberPresenceKind } from '@monky/client-core';
+import {
+  memberPresenceKind, memberPresenceText, presenceStatusOf, publishedCustomStatus, visibleCustomStatus, type MemberPresenceKind,
+} from '@monky/client-core';
 import type { MobileSession } from '../app/monky';
+import { ownPresence } from '../app/ownProfile';
 import { t } from '../i18n';
-import { colors, fontSize, fonts, radius } from '../theme';
+import { colors, fontSize, fonts, radius, translucent } from '../theme';
 import { StatusDot, type DotShape } from './ui';
 
 export interface MemberPresence {
@@ -28,6 +31,14 @@ export function memberPresence(session: MobileSession, member: UserSummary): Mem
   const customStatus = offline ? null : visibleCustomStatus(member);
   const kind = memberPresenceKind(member, { offline, inVoice, reconnecting });
   return { kind, text: memberPresenceText(kind, customStatus, inVoice), customStatus, offline, inVoice };
+}
+
+/** The person's own presence where no server tells it: the status they chose on this phone. */
+export function ownPresenceView(): MemberPresence {
+  const settings = ownPresence();
+  const kind = presenceStatusOf(settings);
+  const customStatus = publishedCustomStatus(settings);
+  return { kind, text: memberPresenceText(kind, customStatus, false), customStatus, offline: false, inVoice: false };
 }
 
 const DOT_TONE: Record<MemberPresenceKind, 'online' | 'pending' | 'offline'> = {
@@ -57,12 +68,14 @@ export function PresenceDot({ presence }: { presence: MemberPresence }) {
     color={presence.kind === 'custom' ? presence.customStatus?.color : undefined} />;
 }
 
+export function BrbTag() {
+  return <Text style={[styles.tag, styles.brb]} accessibilityLabel={t('main.statusBrb')}>{t('main.brbTag')}</Text>;
+}
+
 /** What sits next to a name: the BRB tag, or the emoji and tag of a custom status the person chose to show. */
 export function PresenceTag({ member, presence }: { member: UserSummary; presence: MemberPresence }) {
   if (presence.offline) return null;
-  if (member.brb && !member.invisible) {
-    return <Text style={[styles.tag, styles.brb]} accessibilityLabel={t('main.statusBrb')}>{t('main.brbTag')}</Text>;
-  }
+  if (member.brb && !member.invisible) return <BrbTag />;
   const status = presence.customStatus;
   if (!status) return null;
   const emoji = status.showEmoji ? status.emoji : undefined;
@@ -72,16 +85,20 @@ export function PresenceTag({ member, presence }: { member: UserSummary; presenc
   return (
     <View style={styles.custom} accessible accessibilityRole="image" accessibilityLabel={t('customStatus.aria', { status: label })}>
       {emoji ? <Text style={styles.emoji}>{emoji}</Text> : null}
-      {tag ? <Text style={[styles.tag, { borderColor: status.color, color: status.color }]}>{tag}</Text> : null}
+      {tag ? <Text style={[styles.tag, tagColors(status.color)]}>{tag}</Text> : null}
     </View>
   );
+}
+
+function tagColors(color: string) {
+  return { color, backgroundColor: translucent(color, 18), borderColor: translucent(color, 40) };
 }
 
 const styles = StyleSheet.create({
   custom: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   emoji: { fontSize: fontSize.md },
   tag: {
-    fontFamily: fonts.bold, fontSize: fontSize.xs, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 4, overflow: 'hidden',
+    fontFamily: fonts.bold, fontSize: fontSize.tiny, borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: 4, overflow: 'hidden',
   },
-  brb: { borderColor: colors.warning, color: colors.warning },
+  brb: tagColors(colors.warning),
 });

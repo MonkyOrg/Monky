@@ -32,7 +32,7 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
   'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor', 'game-activity', 'game-activity-detected',
   'server-audit', 'identity-ban-history', 'native-live-forms', 'event-history-cursor', 'voice-attention', 'voice-soft-mute',
-  'game-share-request', 'server-sound-pack', 'recent-sounds', 'message-conceal', 'voice-invite', 'voice-call-time',
+  'game-share-request', 'server-sound-pack', 'recent-sounds', 'message-conceal', 'voice-invite', 'voice-call-time', 'server-files',
   'bot-storage', 'bot-manifest-url', 'miniapp-platforms', 'miniapp-browser', 'miniapp-browser-broadcast',
 ];
 

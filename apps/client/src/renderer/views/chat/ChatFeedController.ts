@@ -9,12 +9,12 @@ import { getActiveServerStore, serverStore } from '../../stores/serverStore';
 import { reportError } from '../../utils/feedback';
 import { escapeHtml } from '../../utils/html';
 import { renderLoadingSkeleton } from '../../utils/loadingSkeleton';
-import { serverMentionMatcher } from '@monky/client-core';
+import { dayOf, serverMentionMatcher } from '@monky/client-core';
 import { animateEnter } from '../../utils/surfaceMotion';
 import { initializeCustomMediaPlayers } from '../../utils/videoPlayer';
 import { renderBotInvocation } from '../BotChatView';
 import { botSettingsMenuItem } from '../BotSettingsModal';
-import { contextMenu, type ContextMenuItem } from '../ContextMenu';
+import { contextMenu, type ContextMenuEntry, type ContextMenuItem } from '../ContextMenu';
 import { EmojiPicker } from '../EmojiPicker';
 import { CONCEAL_TOGGLE, settleConcealToggle } from '../MessageConceal';
 import { imageCarouselNavigationButton, moveImageCarousel } from '../ImageCarousel';
@@ -25,7 +25,6 @@ import { userContextMenu } from '../UserContextMenu';
 import { openAvatarViewer } from '../avatarViewer';
 import {
   dayKey,
-  dayOf,
   invocationKey,
   isDayKey,
   isInvocationKey,
@@ -37,6 +36,7 @@ import {
 } from './channelMessage';
 import { bindChatMedia } from './chatMedia';
 import type { ChatContext } from './chatContext';
+import { MessageActionSheet } from './messageActionSheet';
 import { MessageFeed, type FeedEntry } from './MessageFeed';
 
 /**
@@ -49,6 +49,7 @@ export class ChatFeedController {
   /** The rows on screen; rebuilt with the view's markup. */
   public list: MessageFeed | null = null;
   private reactionPicker: EmojiPicker | null = null;
+  private readonly actionSheet = new MessageActionSheet();
   // A history reload asked for by a reconnection, not by the reader: it must
   // not throw them back to the bottom or rebuild a feed that did not change.
   private resyncSnapshot: string | null = null;
@@ -72,6 +73,7 @@ export class ChatFeedController {
   }
 
   public unmount(): void {
+    this.actionSheet.close();
     this.pendingJumpId = null;
     this.list?.destroy();
     this.list = null;
@@ -520,7 +522,7 @@ export class ChatFeedController {
       const items = actions.menuItems(row.dataset.messageId ?? null).map((item) =>
         'submenu' in item ? { ...item, submenu: item.submenu.map(dismissItem),
           onClick: item.onClick ? () => { dismissToolbar(); item.onClick?.(); } : undefined } : dismissItem(item));
-      contextMenu.open(rect.right, rect.bottom, items, more);
+      this.openMessageMenu(row, rect.right, rect.bottom, items, more);
     });
     row.querySelector<HTMLButtonElement>('[data-reply-target]')?.addEventListener('click', (event) => {
       const button = event.currentTarget;
@@ -532,7 +534,7 @@ export class ChatFeedController {
       if (image && row.contains(image)) {
         mouseEvent.preventDefault();
         userContextMenu.close();
-        contextMenu.open(mouseEvent.clientX, mouseEvent.clientY, [{
+        this.openMessageMenu(row, mouseEvent.clientX, mouseEvent.clientY, [{
           label: t('chat.copyImage'), icon: 'content_copy',
           onClick: () => { void actions.copyAttachmentImage(image); },
         }, ...actions.menuItems(row.dataset.messageId ?? null)]);
@@ -557,7 +559,7 @@ export class ChatFeedController {
       if (messageActions.length > 0) {
         mouseEvent.preventDefault();
         userContextMenu.close();
-        contextMenu.open(mouseEvent.clientX, mouseEvent.clientY, messageActions);
+        this.openMessageMenu(row, mouseEvent.clientX, mouseEvent.clientY, messageActions);
         return;
       }
 
@@ -619,6 +621,25 @@ export class ChatFeedController {
     return false;
   }
 
+  /** A menu at the pointer; on a phone, the sheet the app opens for a message that is held. */
+  private openMessageMenu(row: HTMLElement, x: number, y: number, items: ContextMenuEntry[], owner?: HTMLElement): void {
+    const message = this.messageOf(row);
+    if (message && this.actionSheet.open(message.userNickname, items, (emoji) => this.toggleReaction(message.id, emoji))) return;
+    contextMenu.open(x, y, items, owner);
+  }
+
+  private toggleReaction(messageId: string | undefined, emoji: string): void {
+    const channelId = this.ctx.channelId;
+    if (!channelId || !serverStore.hasPermission(Permission.SEND_MESSAGES, channelId)) return;
+    const message = getActiveChatStore().getMessages(channelId).find((entry) => entry.id === messageId);
+    if (!message || message.deletedAt || message.isSystem || message.isEphemeral) return;
+    const me = serverStore.currentUser?.id;
+    const mine = message.reactions?.find((reaction) => reaction.emoji === emoji)?.users.some((user) => user.userId === me);
+    getActiveNetworkClient().send(mine ? MessageType.CHAT_REACTION_REMOVE : MessageType.CHAT_REACTION_ADD, {
+      channelId, messageId: message.id, emoji,
+    });
+  }
+
   private bindReactionButtons(row: HTMLElement): void {
     row.querySelectorAll<HTMLButtonElement>('.chat-reaction, .chat-reaction-add').forEach((button) => {
       button.addEventListener('click', (event) => {
@@ -628,14 +649,7 @@ export class ChatFeedController {
         const client = getActiveNetworkClient();
         const me = serverStore.currentUser?.id;
         const messageId = row.closest<HTMLElement>('.chat-message-row')?.dataset.messageId;
-        const toggle = (emoji: string) => {
-          const message = store.getMessages(channelId).find((entry) => entry.id === messageId);
-          if (!message || message.deletedAt || message.isSystem || message.isEphemeral) return;
-          const mine = message.reactions?.find((reaction) => reaction.emoji === emoji)?.users.some((user) => user.userId === me);
-          client.send(mine ? MessageType.CHAT_REACTION_REMOVE : MessageType.CHAT_REACTION_ADD, {
-            channelId, messageId: message.id, emoji,
-          });
-        };
+        const toggle = (emoji: string) => this.toggleReaction(messageId, emoji);
         if (button.dataset.reactionEmoji) { toggle(button.dataset.reactionEmoji); return; }
         const messageRow = button.closest<HTMLElement>('.chat-message-row');
         if (this.reactionPicker?.isOpenFor(button)) {

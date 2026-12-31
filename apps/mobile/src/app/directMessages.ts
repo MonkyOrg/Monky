@@ -114,16 +114,18 @@ export async function startDirectMessages(): Promise<void> {
 }
 
 /** Friends and history that came inside an imported identity file. */
-export async function importDirectMessages(data: unknown): Promise<void> {
-  if (data === undefined || data === null) return;
+export async function importDirectMessages(data: unknown): Promise<boolean> {
+  if (data === undefined || data === null) return false;
   const service = await currentService();
-  if (!service) return;
+  if (!service) return false;
   try {
     service.importData(data);
     service.flush();
     await store?.reload();
+    return true;
   } catch (error) {
     mobileLog.warn('DM', 'Could not import friends from the identity file', { error: error instanceof Error ? error.message : String(error) });
+    return false;
   }
 }
 

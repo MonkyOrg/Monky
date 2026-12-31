@@ -71,7 +71,7 @@ export function ServerSoundsSection({ session, operations, canManage }: {
   };
 
   return (
-    <Section icon="graphic-eq" title={t('serverSounds.section')} description={t('serverSounds.sectionDesc')}>
+    <Section title={t('serverSounds.section')} description={t('serverSounds.sectionDesc')}>
       {supported ? APP_SOUND_KEYS.map(key => {
         const label = t(SOUND_LABEL_KEYS[key]);
         const custom = Boolean(details.soundPack?.[key]);

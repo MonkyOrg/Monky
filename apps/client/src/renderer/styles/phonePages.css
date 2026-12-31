@@ -1,0 +1,3044 @@
+/*
+ * On a phone a dialog is a page, like in the Monky app: it covers the screen,
+ * its header has the back arrow and the title, and its buttons stay at the
+ * bottom. A card that is a short choice in the app declares `.modal-sheet` and
+ * keeps rising from the bottom; confirmations, settings and the first steps
+ * have their own shape. A step inside settings (`.modal-step--panel`) already
+ * sits under the header of its page.
+ */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .modal-backdrop:has(> .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *)) {
+    align-items: stretch;
+    padding: 0;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) {
+    --page-pad: 16px;
+    --dialog-pad-top: 0px;
+    --dialog-pad-bottom: max(16px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 100% !important;
+    max-width: none !important;
+    height: 100% !important;
+    max-height: none !important;
+    margin: 0;
+    padding: 0 var(--page-pad) var(--dialog-pad-bottom);
+    border: 0;
+    border-radius: 0;
+    background: var(--bg-app);
+    box-shadow: none;
+  }
+
+  /* A card that draws its own header, with its own padding, only takes the page's bar. */
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *)[style*="overflow: hidden"] {
+    --page-pad: 0px;
+    --dialog-pad-bottom: 0px;
+    gap: 0;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > .modal-header:first-child,
+  :root .modal-card .native-form-action-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    min-height: calc(64px + env(safe-area-inset-top));
+    margin: 0 calc(-1 * var(--page-pad, 16px));
+    padding: env(safe-area-inset-top) 12px 0 4px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-panel);
+  }
+
+  /* The form draws the page's header itself. */
+  :root .modal-card.native-live-form-action-modal:not(#_) > .modal-header {
+    display: none;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > .modal-header:first-child > :is(h1, h2, h3, .modal-title),
+  :root .modal-card .native-form-action-header > h2 {
+    display: -webkit-box;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: left;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > .modal-header:first-child:not(#_) :is(.modal-close-btn, [data-community-close], [data-modal-close]),
+  :root .modal-card .native-form-action-header:not(#_) > .native-form-action-close {
+    order: -1;
+    display: flex;
+    flex: 0 0 44px;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: none;
+    color: var(--text-secondary);
+    position: relative;
+    overflow: hidden;
+    text-indent: -999px;
+    white-space: nowrap;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > .modal-header:first-child :is(.modal-close-btn, [data-community-close], [data-modal-close])::before,
+  :root .modal-card .native-form-action-header > .native-form-action-close::before {
+    content: 'arrow_back';
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    text-indent: 0;
+    font-family: 'Material Symbols Outlined';
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1;
+    text-transform: none;
+    white-space: nowrap;
+    font-feature-settings: 'liga';
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > .modal-header:first-child:not(#_) :is(.modal-close-btn, [data-community-close], [data-modal-close]) > *,
+  :root .modal-card .native-form-action-header:not(#_) > .native-form-action-close > * {
+    display: none;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > .modal-footer:last-child {
+    position: sticky;
+    bottom: calc(-1 * var(--dialog-pad-bottom, 0px));
+    z-index: 2;
+    flex: 0 0 auto;
+    margin: auto calc(-1 * var(--page-pad)) calc(-1 * var(--dialog-pad-bottom, 0px));
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border-color);
+    background: var(--bg-panel);
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > .modal-footer:last-child > .btn {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+
+  /* ── Community pages ── */
+  :root .modal-card.community-modal:not(#_) > [data-community-content] {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin: 0;
+  }
+
+  /* A list's create button is the "+" at the end of the page's bar. */
+  :root .modal-card.event-list-modal .modal-header:not(#_) > .community-create {
+    display: flex;
+    flex: 0 0 44px;
+    align-items: center;
+    justify-content: center;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: none;
+    color: var(--text-secondary);
+    position: relative;
+    overflow: hidden;
+    text-indent: -999px;
+    white-space: nowrap;
+  }
+
+  :root .modal-card.event-list-modal .community-create::before {
+    content: 'add';
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    text-indent: 0;
+    font-family: 'Material Symbols Outlined';
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1;
+    font-feature-settings: 'liga';
+  }
+
+  :root .modal-card.event-list-modal .modal-header:not(#_) > .modal-title {
+    display: flex;
+    gap: 4px;
+  }
+
+  :root .modal-card .modal-header .modal-title > .material-symbols-outlined {
+    color: var(--text-muted);
+    font-size: 20px;
+    font-weight: 400;
+  }
+
+  :root .modal-card .community-empty {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    padding: 24px;
+  }
+
+  :root .modal-card .community-empty > .material-symbols-outlined {
+    padding: 0;
+    background: none;
+    color: var(--text-muted);
+    font-size: 32px;
+  }
+
+  :root .modal-card .community-empty h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  :root .modal-card .community-empty p {
+    margin: 0;
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-event-row {
+    position: relative;
+    margin-bottom: 12px;
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-cover {
+    aspect-ratio: 5 / 2;
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-event-content {
+    display: grid;
+    gap: 4px;
+    padding: 12px 12px 4px;
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-event-content h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-event-content p {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text-secondary);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-interest-count {
+    gap: 4px;
+    padding: 0;
+    background: none;
+    color: var(--text-secondary);
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-event-footer {
+    gap: 8px;
+    padding: 0 12px 12px;
+    border-top: 0;
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-event-location {
+    gap: 4px;
+    color: var(--text-secondary);
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-event-location > .material-symbols-outlined {
+    color: var(--text-muted);
+  }
+
+  /* A live action is one short row: picture, what it is and its menu; touching it opens it. */
+  :root .live-action-list-modal .live-action-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 12px;
+  }
+
+  :root .live-action-card > .live-action-card-image {
+    grid-row: 1 / span 2;
+    width: 64px;
+    height: 64px;
+    margin-right: 12px;
+    border-radius: var(--radius-md);
+    aspect-ratio: 1;
+    object-fit: cover;
+  }
+
+  :root .live-action-list-modal .live-action-card .community-event-content {
+    grid-column: 2;
+    gap: 2px;
+    padding: 0;
+  }
+
+  :root .live-action-card .community-live-label {
+    min-height: 0;
+    margin: 0;
+  }
+
+  :root .live-action-list-modal .live-action-card .community-event-content h3 {
+    font-size: 14px;
+  }
+
+  :root .live-action-list-modal .live-action-card .community-event-content p {
+    font-size: 12px;
+  }
+
+  :root .live-action-list-modal .live-action-card .community-event-footer {
+    display: contents;
+  }
+
+  :root .live-action-card .community-event-location {
+    grid-row: 2;
+    grid-column: 2;
+    margin-top: 2px;
+  }
+
+  :root .live-action-card .community-actions {
+    display: contents;
+  }
+
+  :root .live-action-card .community-actions > .event-more {
+    position: relative;
+    z-index: 1;
+    grid-row: 1 / span 2;
+    grid-column: 3;
+    width: 44px;
+    height: 44px;
+    margin-right: -8px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+    color: var(--text-secondary);
+  }
+
+  :root .live-action-card .community-actions > .btn-primary {
+    position: absolute;
+    inset: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    overflow: hidden;
+    text-indent: -999px;
+    white-space: nowrap;
+  }
+
+  :root :is(.event-list-modal, .server-event-wizard) .community-history {
+    min-height: 52px;
+    margin-bottom: 12px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    font-size: 14px;
+  }
+
+  :root .modal-card.native-live-form-action-modal,
+  :root .modal-card.native-live-form-action-modal:not(#_) {
+    --page-pad: 0px;
+    --dialog-pad-bottom: 0px;
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  :root .native-live-form-action-modal .live-action-step {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 16px;
+    overflow-y: auto;
+  }
+
+  :root .native-live-form-action-modal .live-action-footer:not(#_) {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border-color);
+    background: var(--bg-panel);
+  }
+
+  :root .native-live-form-action-modal .live-action-footer:not(#_) .btn {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+
+  /* The header's back arrow already leaves the form. */
+  :root .native-live-form-action-modal .live-action-footer:not(#_) > :is(.event-footer-spacer, [data-native-form-cancel], [data-live-cancel]) {
+    display: none;
+  }
+
+  /* 16px only where a smaller field makes the browser zoom in: Safari on the iPhone. */
+  @supports not (-webkit-touch-callout: none) {
+    :root .modal-card :is(input:not([type="range"]), textarea, select) {
+      font-size: 14px;
+    }
+  }
+}
+
+/* ── Questions of a live form, the same in the app (components/bots/BotFields.tsx) ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .event-wizard .event-wizard-hint {
+    font-size: 14px;
+  }
+
+  :root .native-form-fields:not(.native-form-fields--readonly) {
+    gap: 24px;
+    margin-block: 0;
+  }
+
+  :root .native-form-fields:not(.native-form-fields--readonly) .native-form-question {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  :root .native-form-question .bot-field-heading {
+    flex-wrap: nowrap;
+    margin-bottom: 8px;
+  }
+
+  :root .native-form-question .bot-field-heading label {
+    min-width: 0;
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  /* The asterisk says it in less room; fields carry aria-required. */
+  :root .native-form-question .bot-field-requirement {
+    display: none;
+  }
+
+  :root .native-form-question .bot-field-heading:has(> .bot-field-requirement--required) label::after {
+    content: ' *';
+    color: var(--danger-text);
+  }
+
+  :root .native-form-question .bot-field-clear {
+    flex-shrink: 0;
+    font-size: 12px;
+  }
+
+  :root .native-form-question .bot-field-description {
+    margin: 0 0 8px;
+    color: var(--text-secondary);
+  }
+
+  :root .native-form-question .bot-field-description:last-child {
+    margin: 6px 0 0;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  :root .native-form-question > .input-field,
+  :root .native-form-question[data-field-type="select"] > .input-field {
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+  }
+
+  :root .native-form-question > .bot-textarea {
+    min-height: 88px;
+  }
+
+  :root .native-form-choice-list {
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+  }
+
+  :root .native-form-choice-option {
+    min-height: 48px;
+    padding: 8px 14px;
+    font-size: 14px;
+  }
+
+  :root .native-form-choice-option + .native-form-choice-option {
+    border-top: 1px solid var(--border-color);
+  }
+
+  :root .native-form-choice-option .native-form-answer-marker {
+    width: 17px;
+    height: 17px;
+    margin: 0 1px;
+  }
+
+  :root .native-form-question > select:has(> option[value=""]:checked) {
+    color: var(--text-muted);
+  }
+
+  :root .native-form-choice-option:focus-visible {
+    outline-offset: -2px;
+  }
+
+  :root .native-form-question .bot-switch-row {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    min-height: 48px;
+    padding: 8px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+  }
+
+  :root .native-form-question .bot-switch-row .bot-switch-value {
+    color: var(--text-primary);
+    font-size: 14px;
+  }
+
+  :root .native-form-question .bot-switch-row .toggle-switch {
+    margin: 0;
+  }
+
+  :root .native-form-rating {
+    display: flex;
+    gap: 0;
+    margin-left: -2px;
+  }
+
+  :root .native-form-rating button {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 44px;
+    padding: 0;
+    background: none;
+    color: var(--text-muted);
+  }
+
+  :root .native-form-rating-number {
+    display: none;
+  }
+
+  :root .native-form-rating .material-symbols-outlined {
+    font-size: 32px;
+  }
+
+  /* Every star up to the chosen one, not only the pressed one. */
+  :root .native-form-rating button:has(~ button[aria-pressed="true"]),
+  :root .native-form-rating button[aria-pressed="true"] {
+    background: none;
+    color: var(--warning);
+  }
+
+  :root .native-form-rating button:has(~ button[aria-pressed="true"]) .material-symbols-outlined {
+    font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
+
+  /* The standard property hands scrolling back to the phone, whose bar floats over the content and fades. */
+  :where(*) {
+    scrollbar-width: thin;
+  }
+
+  :root .community-create[aria-disabled="true"] {
+    opacity: 0.45;
+  }
+
+  :root .server-dropdown-caret {
+    color: inherit;
+    font-size: 24px;
+  }
+
+  :root .server-rail-home .material-symbols-outlined,
+  :root .compact-footer .user-quick-actions .btn-icon .material-symbols-outlined {
+    font-size: 24px;
+  }
+
+  :root :is(.presence-custom-tag, .presence-brb-tag) {
+    font-size: 10px;
+  }
+
+  :root .chat-messages-feed {
+    padding-inline: 16px;
+  }
+
+  :root .chat-message-row {
+    gap: 12px;
+  }
+
+  :root .chat-author-avatar {
+    width: 36px;
+    height: 36px;
+  }
+
+  :root .chat-message-text {
+    line-height: 20px;
+  }
+
+  :root .chat-input-wrapper :is(.chat-attach-btn, #btn-emoji):not(:disabled) {
+    color: var(--text-secondary);
+  }
+
+  /* Nothing to send yet: the button waits, dimmed, as in the app. */
+  :root .chat-composer-surface:has(.cm-placeholder):not(:has(#chat-attachment-tray > *)) .chat-send-btn {
+    opacity: 0.4;
+  }
+
+  :root .compact-footer :is(.voice-conn-signal, .voice-conn-leave .material-symbols-outlined) {
+    font-size: 20px;
+  }
+
+  :root .compact-footer .voice-conn-leave .material-symbols-outlined {
+    font-size: 24px;
+  }
+
+  /* The signal's colour already tells how good the connection is. */
+  :root .compact-footer .voice-conn-ping {
+    display: none;
+  }
+
+  :root .compact-footer .camera-control-group #media-btn-camera .material-symbols-outlined {
+    font-size: 24px;
+  }
+
+  :root .main-layout[data-compact] .voice-participants-sublist {
+    gap: 0;
+  }
+
+  :root .main-layout[data-compact] .home-sidebar {
+    gap: 0;
+  }
+
+  :root .home-nav-entry {
+    gap: 12px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  :root .home-section-heading {
+    margin: 0;
+    padding: 24px 8px 4px;
+    letter-spacing: 0.5px;
+  }
+
+  :root .home-dm-empty {
+    padding: 8px;
+    border: 0;
+    font-size: 13px;
+  }
+
+  :root .home-dm-empty > .material-symbols-outlined {
+    display: none;
+  }
+
+  :root .content-header .stage-chat-toggle .material-symbols-outlined {
+    font-size: 24px;
+  }
+
+  :root .main-layout[data-compact] .channel-title-container {
+    gap: 4px;
+  }
+
+  :root .main-layout[data-compact] .channel-title {
+    font-size: 18px;
+  }
+}
+
+/* ── Short choices and confirmations rise from the bottom, with the app's handle and equal buttons (components/Sheet.tsx, Dialog.tsx) ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .modal-card:is(.modal-sheet, .dialog-card):not(:has(> .compact-sheet-grabber))::before {
+    content: '';
+    flex: 0 0 4px;
+    align-self: center;
+    width: 36px;
+    margin: 8px 0 -10px;
+    border-radius: var(--radius-full);
+    background: var(--bg-active);
+  }
+
+  :root .dialog-card:not(#_) > .modal-header {
+    padding-block: 8px 0;
+    border: 0;
+  }
+
+  :root .dialog-card:not(#_) > .modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    border: 0;
+  }
+
+  :root .dialog-card:not(#_) > .modal-footer > .btn {
+    flex: 1 1 0;
+    justify-content: center;
+    min-width: 0;
+    min-height: 44px;
+    white-space: normal;
+  }
+
+  :root .logout-dialog-spacer {
+    display: none;
+  }
+
+  /* Saving a copy first is neither yes nor no: it has a row of its own, above both. */
+  :root .logout-dialog:not(#_) .logout-dialog-footer > #logout-dialog-export {
+    flex-basis: 100%;
+    order: -1;
+  }
+}
+
+/* ── Friends, the same in the app (screens/FriendsScreen.tsx) ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .friends-home-header {
+    padding: 0;
+    background: none;
+  }
+
+  :root .friends-home-heading {
+    gap: 4px;
+    min-height: 64px;
+    padding: 0 12px 0 52px;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-panel);
+  }
+
+  :root .friends-home-heading h1 {
+    font-size: 18px;
+  }
+
+  :root .friends-home-heading > .material-symbols-outlined {
+    color: var(--text-muted);
+    font-size: 20px;
+  }
+
+  :root .friends-tabs {
+    margin-top: 0;
+    padding-inline: 12px;
+  }
+
+  :root .friends-home-panel {
+    background: var(--bg-app);
+  }
+
+  :root .home-nav-entry.selected {
+    background: var(--bg-card);
+  }
+}
+/* ── Same veil, scrollbar and settings rhythm as the app ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :where(*) {
+    scrollbar-color: var(--bg-active) transparent;
+  }
+
+  :root .modal-backdrop:not(#_) {
+    background: color-mix(in srgb, var(--bg-app) 80%, transparent);
+  }
+
+  :root .dialog-card:not(#_) > .modal-header .modal-title > .material-symbols-outlined {
+    font-size: 24px;
+  }
+
+  :root :is(.compact-settings-index-header .btn-icon, .compact-settings-back) > .material-symbols-outlined {
+    font-size: 24px;
+  }
+}
+/* ── Settings pages: the app's blocks, buttons and controls ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .settings-modal-card .settings-index-title {
+    margin-top: 26px;
+  }
+
+  :root .settings-index-group {
+    border-radius: var(--radius-xl);
+  }
+
+  :root .settings-content-body :is(.settings-card, .input-mode-cards, .settings-profile-card, .vad-level-slider, .master-volume-control, .camera-effects-preview-controls, .camera-effects-mirror-row) {
+    border-radius: var(--radius-xl);
+  }
+
+  :root .settings-content-body .settings-card:not(#_):has(+ .settings-card:not([hidden])) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  :root .settings-content-body .settings-card + .settings-card:not(#_) {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  :root .settings-content-body :is(.settings-card-title, .input-mode-card-title) {
+    line-height: 1.25;
+  }
+
+  :root .settings-content-body :is(.settings-card-title + .settings-card-desc, .input-mode-card-title + .input-mode-card-description) {
+    margin-top: 2px;
+  }
+
+  :root .settings-content-body .input-mode-card-title + .input-mode-card-description:not(#_) {
+    margin-top: 4px;
+  }
+
+  :root .settings-content-body .settings-group-title:not(#_) + .settings-group-desc {
+    margin-top: 10px;
+  }
+
+  /* Without a pointer to hover the photo, a badge says it can be changed. */
+  :root .settings-content-body .settings-profile-card .settings-avatar-wrapper {
+    width: 48px;
+    height: 48px;
+    border: 0;
+    overflow: visible;
+  }
+
+  :root .settings-content-body .settings-profile-card .settings-avatar-overlay {
+    top: auto;
+    left: auto;
+    right: -4px;
+    bottom: -4px;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--bg-panel);
+    background: var(--bg-active);
+    opacity: 1;
+  }
+
+  :root .settings-content-body .settings-profile-card .settings-avatar-overlay .material-symbols-outlined {
+    font-size: 12px;
+  }
+
+  :root .settings-content-body .settings-profile-card {
+    gap: 12px;
+  }
+
+  :root .settings-content-body .settings-card select.settings-card-select {
+    min-width: 0;
+  }
+
+  :root .settings-content-body .presence-custom-edit {
+    top: 50%;
+    right: 8px;
+    min-width: 36px;
+    min-height: 36px;
+    width: 36px;
+    height: 36px;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--btn-tonal-bg);
+    color: var(--text-primary);
+  }
+
+  /* The box keeps the app's size; the finger still gets 44px. */
+  :root .settings-content-body .presence-custom-edit::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  :root .settings-content-body .input-mode-card:not(:has(.input-mode-card-description)) {
+    align-content: center;
+    justify-content: center;
+  }
+
+  /* One block of notification switches, as in the app: these sections have a single card and no title. */
+  :root .settings-content-body [data-settings-section="chat-notifications"]:not(#_),
+  :root .settings-content-body [data-settings-section="voice-attention"]:not(#_):has(+ [data-settings-section="haptics"]) {
+    margin-bottom: 0;
+  }
+
+  :root .settings-content-body [data-settings-section="chat-notifications"] > .settings-card:last-child:not(#_),
+  :root .settings-content-body [data-settings-section="voice-attention"]:has(+ [data-settings-section="haptics"]) > .settings-card:not(#_) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  :root .settings-content-body :is([data-settings-section="voice-attention"], [data-settings-section="haptics"]) > .settings-card:not(#_) {
+    position: relative;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  :root .settings-content-body :is([data-settings-section="voice-attention"], [data-settings-section="haptics"]) > .settings-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 14px;
+    height: 1px;
+    background: var(--border-color);
+  }
+
+  /* dropdowns.css styles every select with the same weight and loads later. */
+  :root .settings-content-body select:not(#_) {
+    padding-left: 14px;
+    border-color: transparent;
+    border-radius: var(--radius-xl);
+    background-color: var(--bg-panel);
+  }
+
+  :root .settings-content-body .settings-card select:not(#_) {
+    padding-left: 0;
+    border-radius: var(--radius-md);
+    background-color: transparent;
+  }
+
+  :root .settings-content-body .btn:not(.btn-icon) {
+    padding: 9px 16px;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  :root .settings-content-body .btn:not(.btn-icon) > .material-symbols-outlined {
+    font-size: 18px;
+  }
+
+  :root .settings-content-body .identity-key-text {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  :root .settings-content-body .identity-key-label {
+    margin-top: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  :root .settings-content-body :is(.btn-danger:not([data-confirm-disconnect]), .settings-btn-danger) {
+    border: 1px solid var(--danger);
+    background: color-mix(in srgb, var(--danger) 15%, transparent);
+    color: var(--danger-text);
+  }
+
+  :root .settings-content-body :is(.btn-danger:not([data-confirm-disconnect]), .settings-btn-danger):active {
+    background: color-mix(in srgb, var(--danger) 25%, transparent);
+  }
+
+  /* 36 px to the eye, 44 px to the finger. */
+  :root .settings-content-body :is(.btn-sound-preview, .btn-sound-change, .btn-sound-reset):not(#_) {
+    position: relative;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
+
+  :root .settings-content-body :is(.btn-sound-preview, .btn-sound-change, .btn-sound-reset)::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  :root .settings-content-body :is(.btn-sound-preview, .btn-sound-change, .btn-sound-reset):not(#_) > .material-symbols-outlined {
+    font-size: 20px;
+  }
+
+  :root .settings-content-body input[type="range"].sb-slider:not(.sb-limiter-ceiling, .vad-level-slider *) {
+    height: 4px;
+    background: linear-gradient(
+      to right,
+      var(--accent-primary) var(--slider-progress, 50%),
+      var(--bg-active) var(--slider-progress, 50%)
+    ) !important;
+  }
+
+  :root .settings-content-body .sb-slider:not(.sb-limiter-ceiling, .vad-level-slider *)::-webkit-slider-runnable-track {
+    height: 4px;
+  }
+
+  :root .settings-content-body .sb-slider:not(.sb-limiter-ceiling, .vad-level-slider *)::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
+    border-color: var(--text-primary);
+    box-shadow: none;
+  }
+
+  /* The app's slider is a 44 px row: the line gets the same air above and below. */
+  :root .settings-content-body .settings-card-stack > .sb-slider {
+    margin: 14px 0 16px;
+  }
+
+  :root .settings-content-body .sb-limiter-description {
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-secondary);
+  }
+
+  :root .settings-content-body .settings-card.settings-group-empty:not(#_) {
+    justify-content: center;
+    padding: 32px 14px;
+    background: none;
+    font-size: 16px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--text-primary);
+  }
+
+  :root .settings-content-body .sb-limiter-value {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  /* The ceiling stays on the page while the control is off, dimmed instead of folded away. */
+  :root .settings-content-body .sb-limiter-details:not(.is-expanded) {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+  }
+
+  :root .settings-content-body .sb-limiter-details:not(.is-expanded) .sb-limiter-details-content {
+    transform: none;
+  }
+
+  :root .settings-content-body .sb-limiter-details:not(.is-expanded) .sb-limiter-details-content > :not(.sb-limiter-description) {
+    opacity: 0.5;
+  }
+
+  /* Version and what's new: a row, then its buttons on the page. */
+  :root .settings-content-body .settings-card:has(> .settings-card-control > #btn-view-changelog):not(#_) {
+    gap: 8px;
+    margin-bottom: 8px;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  :root .settings-content-body .settings-card:has(> .settings-card-control > #btn-view-changelog) > .settings-card-info {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 50px;
+    padding: 12px 14px;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .settings-content-body .settings-card:has(> .settings-card-control > #btn-view-changelog) + .settings-card:not(#_) {
+    border-top-left-radius: var(--radius-xl);
+    border-top-right-radius: var(--radius-xl);
+  }
+
+  :root .settings-content-body .settings-card:has(> .settings-card-control > #btn-view-changelog) + .settings-card::before {
+    display: none;
+  }
+
+  :root .settings-content-body .version-copy {
+    font-family: inherit;
+  }
+
+  :root .settings-content-body .settings-license > summary {
+    display: flex;
+    align-items: center;
+    min-height: 50px;
+    padding: 0 14px;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-weight: 500;
+    list-style: none;
+  }
+
+  :root .settings-content-body .settings-license > summary::after {
+    content: 'expand_more';
+    margin-left: auto;
+    font-family: 'Material Symbols Outlined';
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--text-muted);
+    transition: transform 160ms ease;
+  }
+
+  :root .settings-content-body .settings-license[open] > summary::after {
+    transform: rotate(180deg);
+  }
+
+  :root .settings-content-body .identity-session-card .settings-card-title {
+    width: 100%;
+  }
+
+  :root .settings-content-body .identity-session-current {
+    margin-left: auto;
+    padding: 1px 6px;
+    background: var(--bg-active);
+    color: var(--text-secondary);
+    font-weight: 600;
+  }
+
+  :root .settings-content-body .identity-session-card .settings-card-title > .material-symbols-outlined:not(#_) {
+    display: inline-block;
+    font-size: 20px;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-content-body .identity-session-connection {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+
+  :root .settings-content-body .identity-session-connection > :first-child {
+    font-weight: 500;
+  }
+
+  :root .settings-content-body .identity-session-connection > :last-child {
+    font-size: inherit;
+  }
+}
+@media (max-width: 600px) and (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  :root .settings-content-body .settings-license > summary::after { transition: none; }
+}
+@media (max-width: 600px) and (pointer: coarse) {
+  /* ── Notices: the app's card across the bottom ── */
+  :root .chat-copy-toast:not(.chat-copy-toast--notice) {
+    right: 0;
+    bottom: calc(env(safe-area-inset-bottom) + 24px);
+    left: 0;
+    width: max-content;
+    margin: 0 auto;
+    padding: 10px 16px;
+    background: var(--bg-card);
+    line-height: 18px;
+    transform: none;
+  }
+  :root .chat-copy-toast:not(.chat-copy-toast--notice) .chat-copy-toast-label { flex: 1; min-width: 0; }
+  :root .chat-copy-toast--danger:not(.chat-copy-toast--notice) { border-color: var(--danger); }
+  :root .chat-copy-toast--danger:not(.chat-copy-toast--notice) > .material-symbols-outlined { color: var(--danger-text); }
+}
+
+/* Adding a server: the app's one page, with what only the computer does locked below. */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .add-server-phone {
+    gap: 16px;
+  }
+
+  :root .add-server-phone > .btn {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+    font-size: 13px;
+  }
+
+  :root .add-server-phone .btn:disabled {
+    opacity: .5;
+  }
+
+  :root .add-server-locked-group {
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .add-server-locked {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+  }
+
+  :root .add-server-locked + .add-server-locked {
+    border-top: 1px solid var(--border-color);
+  }
+
+  :root .add-server-locked > div {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+  }
+
+  :root .add-server-locked strong {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  :root .add-server-locked small {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  :root .add-server-locked > .material-symbols-outlined {
+    color: var(--text-muted);
+    font-size: 20px;
+  }
+}
+
+/* A form's field, as the app's: a plain label, the box and its hint close together. */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .modal-card:not(.settings-modal-card) .form-group {
+    gap: 4px;
+  }
+
+  :root .modal-card:not(.settings-modal-card) :is(.form-group label:not(.toggle-switch), .form-group .form-group-label) {
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  :root .modal-card:not(.settings-modal-card) .form-group > :is(input:not([type="range"], [type="color"], [type="checkbox"]), select) {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+
+  :root .modal-card:not(.settings-modal-card) .form-group > small {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 11px;
+  }
+
+  :root .add-server-phone .form-group {
+    margin: 0;
+  }
+
+  :root .modal-card.add-server-card > .modal-header .material-symbols-outlined {
+    display: none;
+  }
+}
+
+/* The server's menu, as the app's: the whole server is in it. */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .server-dropdown-menu {
+    border-radius: var(--radius-lg);
+  }
+
+  :root .server-dropdown-menu .server-dropdown-item {
+    gap: 12px;
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+
+  :root .server-dropdown-menu .server-dropdown-item > .material-symbols-outlined {
+    color: var(--text-secondary);
+    font-size: 20px;
+  }
+
+  :root .server-dropdown-phone {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  :root .server-dropdown-divider {
+    height: 1px;
+    margin: 4px;
+    background: var(--border-color);
+  }
+}
+
+/* A form whose bar has the way back: only its action stays at the end, full width, as in the app. */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > form {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 16px;
+    margin: 0;
+    padding-inline: 0;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > form > .form-group {
+    margin: 0;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > form > .modal-footer:last-child {
+    position: static;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) > form > .modal-footer > .btn {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+
+  :root .modal-card:not(#_, .modal-sheet, .dialog-card, .settings-modal-card, .onboarding-card, .modal-step--panel > *) .modal-footer:has(> :is(.btn-primary, .btn-danger)) > .btn-secondary[data-modal-close] {
+    display: none;
+  }
+}
+
+/* A channel's form: its choices are rows of a block, as in the settings. */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .channel-type-options {
+    gap: 0;
+    margin: 4px 0 0;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .channel-type-options > .channel-type-option {
+    gap: 12px;
+    min-height: 50px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  :root .channel-type-options > .channel-type-option + .channel-type-option {
+    border-top: 1px solid var(--border-color);
+  }
+
+  :root .channel-type-option > .channel-type-icon {
+    color: var(--text-secondary) !important;
+    font-size: 20px;
+  }
+
+  :root :is(.channel-type-title, .channel-privacy-title) {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  :root :is(.channel-type-desc, .channel-privacy-desc) {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  :root .channel-type-option > .channel-type-check {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    overflow: hidden;
+    text-indent: -999px;
+    white-space: nowrap;
+  }
+
+  :root .channel-type-check::before {
+    content: 'check';
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    text-indent: 0;
+    font-size: 20px;
+  }
+
+  :root .channel-privacy-row {
+    min-height: 50px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .channel-privacy-title > .material-symbols-outlined {
+    display: none;
+  }
+
+  :root .channel-role-list {
+    gap: 0;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .channel-role-option {
+    gap: 12px;
+    min-height: 50px;
+    padding: 12px 14px;
+  }
+
+  :root .channel-role-option + .channel-role-option {
+    border-top: 1px solid var(--border-color);
+    border-radius: 0;
+  }
+
+  :root .channel-role-name {
+    font-size: 14px;
+  }
+}
+
+/* ── Server settings: the index as one block, and each tab with the app's cards ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .settings-modal-card .settings-sidebar [role="tablist"] {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .settings-modal-card .settings-sidebar [role="tablist"] > .settings-tab-btn {
+    position: relative;
+    min-height: 50px;
+    padding: 8px 14px;
+    border-radius: 0;
+    outline-offset: -2px;
+  }
+
+  :root .settings-modal-card .settings-sidebar [role="tablist"] > .settings-tab-btn > .material-symbols-outlined {
+    width: 22px;
+    font-size: 20px;
+    text-align: center;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-sidebar [role="tablist"] > .settings-tab-btn ~ .settings-tab-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 50px;
+    height: 1px;
+    background: var(--border-color);
+  }
+
+  /* Everything is saved as it changes: the back arrow is the way out, as in the app. */
+  :root [data-settings-paged] #form-server-settings > .modal-footer {
+    display: none !important;
+  }
+
+  :root .settings-modal-card :is(.settings-content-header, .settings-content-body) .settings-tab-title > .material-symbols-outlined:not(#_) {
+    display: none;
+  }
+
+  :root .settings-modal-card .settings-content-body :is(.server-setting-card, .server-profile-card, .server-password-card, .server-storage-usage):not(#_) {
+    margin: 0 0 24px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .settings-modal-card .settings-content-body .bot-token-card:not(#_) {
+    border: 1px solid var(--warning);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-bots-tab {
+    gap: 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-title:not(#_) {
+    margin: 0;
+    font-size: 14px !important;
+    font-weight: 500;
+    line-height: 1.25;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-title > .material-symbols-outlined {
+    display: none;
+  }
+
+  :root .settings-modal-card .settings-content-body :is(.server-setting-desc, .server-turn-notice):not(#_) {
+    margin-top: 2px;
+    font-size: 12px !important;
+    line-height: 17px;
+    color: var(--text-secondary) !important;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-hint:not(#_) {
+    margin-top: 8px;
+  }
+
+  /* The switch stands beside the whole text, not only its title. */
+  :root .settings-modal-card .settings-content-body .server-setting-card.settings-switch-row,
+  :root .settings-modal-card .settings-content-body .server-setting-card > .settings-switch-row {
+    align-content: center;
+    column-gap: 12px;
+    row-gap: 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-card .toggle-switch:not(#_),
+  :root .settings-modal-card .settings-content-body .server-setting-card.settings-switch-row > .toggle-switch:not(#_) {
+    grid-row: 1 / span 4;
+    align-self: center;
+  }
+
+  :root .settings-modal-card .settings-content-body :is(.server-setting-card.settings-switch-row, .server-setting-card > .settings-switch-row) > div:first-child > :not(:first-child) {
+    grid-column: 1;
+  }
+
+  /* A value of the option above: its name, and the field at the end of the row. */
+  :root .settings-modal-card .settings-content-body .server-setting-card .settings-card-field:not(#_) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px -14px 0;
+    padding: 12px 14px 0;
+    border-top: 1px solid var(--border-color);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-card .settings-card-field > input[type="number"]:not(#_) {
+    flex-shrink: 0;
+    width: 108px;
+    height: 44px;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-voice-mode-desc:not(#_) {
+    margin-bottom: 12px;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-facts > div:not(#_) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    min-height: 50px;
+    padding: 8px 14px;
+    grid-column: 1;
+    border-top: 1px solid var(--border-color);
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-facts strong {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  /* The picture's ring takes the color of the block it is cut from. */
+  :root .settings-modal-card .settings-content-body .server-cover:not(#_) {
+    height: auto;
+    aspect-ratio: 5 / 2;
+    margin: -12px -14px 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .has-cover .server-profile-picture:not(#_) {
+    border-color: var(--bg-panel);
+    background: var(--bg-panel);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-badge:not(#_),
+  :root .settings-modal-card .settings-content-body :is(.member-badge-you, .member-badge-offline):not(#_) {
+    padding: 1px 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: var(--bg-active);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  :root .settings-modal-card .settings-content-body .bot-install-field > label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body :is(.bot-install-controls, .bot-link-panel) {
+    margin-top: 12px;
+  }
+
+  :root .settings-modal-card .settings-content-body :is([data-server-sound-action], .member-actions-trigger, [data-role-menu]):not(#_) {
+    position: relative;
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
+
+  :root .settings-modal-card .settings-content-body :is([data-server-sound-action], .member-actions-trigger, [data-role-menu])::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+
+  :root .settings-modal-card .settings-content-body [data-server-sound-action]:not(#_) > .material-symbols-outlined {
+    font-size: 20px;
+  }
+
+  /* The use and the limits of the storage are one block. */
+  :root .settings-modal-card .settings-content-body .server-storage-usage:not(#_):has(+ .settings-group-list) {
+    margin-bottom: 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-storage-usage + .settings-group-list > .settings-card:first-child:not(#_) {
+    border-top: 1px solid var(--border-color);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-storage-limit:not(#_) {
+    width: 108px;
+    height: 44px;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-password-form:not(#_) {
+    padding: 12px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border-color);
+    border-radius: 0;
+    background: none;
+  }
+
+  /* The server's tabs stand straight in the sidebar: they join as one block too. */
+  :root .server-settings-modal-card[data-settings-paged] .settings-sidebar { gap: 0; }
+
+  :root .server-settings-modal-card[data-settings-paged] .settings-sidebar > .settings-tab-btn:not(#_) {
+    position: relative;
+    min-height: 50px;
+    padding: 8px 14px;
+    border-radius: 0;
+    background: var(--bg-panel);
+    outline-offset: -2px;
+  }
+
+  :root .server-settings-modal-card[data-settings-paged] .settings-sidebar > .settings-tab-btn:not(#_):active { background: var(--bg-active); }
+
+  :root .server-settings-modal-card[data-settings-paged] .settings-sidebar > .settings-tab-btn:nth-child(1 of .settings-tab-btn):not(#_) {
+    border-top-left-radius: var(--radius-xl);
+    border-top-right-radius: var(--radius-xl);
+  }
+
+  :root .server-settings-modal-card[data-settings-paged] .settings-sidebar > .settings-tab-btn:nth-last-child(1 of .settings-tab-btn):not(#_) {
+    border-bottom-left-radius: var(--radius-xl);
+    border-bottom-right-radius: var(--radius-xl);
+  }
+
+  :root .server-settings-modal-card[data-settings-paged] .settings-sidebar > .settings-tab-btn > .material-symbols-outlined:not(#_) {
+    width: 22px;
+    font-size: 20px;
+    text-align: center;
+    color: var(--text-secondary);
+  }
+
+  :root .server-settings-modal-card[data-settings-paged] .settings-sidebar > .settings-tab-btn ~ .settings-tab-btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 50px;
+    height: 1px;
+    background: var(--border-color);
+  }
+
+  /* A line between two parts of a block starts where the text does. */
+  :root .settings-modal-card .settings-content-body .server-setting-card .settings-card-field:not(#_) {
+    margin: 12px -14px 0 0;
+    padding: 12px 14px 0 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-card .settings-card-field:has(input:disabled) > input { opacity: 0.5; }
+
+  /* A number's hint goes under its name, beside the field. */
+  :root .settings-modal-card .settings-content-body .server-setting-value:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 12px;
+    margin: 12px -14px 0 0;
+    padding: 12px 14px 0 0;
+    border-top: 1px solid var(--border-color);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-value > .settings-card-field:not(#_) { display: contents; }
+  :root .settings-modal-card .settings-content-body .server-setting-value > .settings-card-field > input[type="number"]:not(#_) { grid-area: 1 / 2 / span 2; }
+  :root .settings-modal-card .settings-content-body .server-setting-value > .settings-card-field > span { grid-area: 1 / 1; }
+  :root .settings-modal-card .settings-content-body .server-setting-value > .settings-card-field:last-child > span { grid-row: 1 / span 2; }
+  :root .settings-modal-card .settings-content-body .server-setting-value > .server-setting-hint:not(#_) { grid-area: 2 / 1; margin-top: 2px; }
+
+  :root .settings-modal-card .settings-content-body .label-colon { display: none; }
+
+  /* Parts whose title stands over the block, as every other group. */
+  :root .settings-modal-card .settings-content-body [data-settings-section="server-password"]::before {
+    content: attr(data-settings-label);
+    display: block;
+    margin-bottom: 8px;
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-card:is([data-settings-section="voice-mode"], [data-settings-section="server-info"], [data-settings-section="bots"]):not(#_) {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-setting-card:is([data-settings-section="voice-mode"], [data-settings-section="server-info"], [data-settings-section="bots"]) > .server-setting-title:not(#_) {
+    margin-bottom: 8px;
+    padding: 0 4px;
+    font-size: 12px !important;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-voice-mode-desc:not(#_) {
+    margin: -4px 0 8px;
+    padding: 0 4px;
+  }
+
+  :root .settings-modal-card .settings-content-body [data-settings-section="voice-mode"] .input-mode-cards:not(#_) {
+    margin: 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .voice-routes {
+    position: relative;
+    margin: 0;
+    border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+    background: var(--bg-panel);
+    font-size: 12px;
+  }
+
+  :root .settings-modal-card .settings-content-body .voice-routes::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 14px;
+    height: 1px;
+    background: var(--border-color);
+  }
+
+  :root .settings-modal-card .settings-content-body .voice-routes > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 50px;
+    padding: 0 14px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+    list-style: none;
+  }
+
+  :root .settings-modal-card .settings-content-body .voice-routes > summary::-webkit-details-marker { display: none; }
+
+  :root .settings-modal-card .settings-content-body .voice-routes > summary::after {
+    content: 'expand_more';
+    font-family: 'Material Symbols Outlined';
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body .voice-routes[open] > summary::after { content: 'expand_less'; }
+
+  :root .settings-modal-card .settings-content-body .voice-routes-table {
+    margin: 0;
+    padding: 0 14px 12px;
+    border: 0;
+    background: none;
+  }
+
+  :root .settings-modal-card .settings-content-body .voice-routes table { table-layout: fixed; }
+  :root .settings-modal-card .settings-content-body .voice-routes :is(th, td) { padding: 8px 8px 8px 0; vertical-align: top; }
+  :root .settings-modal-card .settings-content-body .voice-routes td { color: var(--text-secondary); }
+  :root .settings-modal-card .settings-content-body .voice-routes tbody th { color: var(--text-primary); }
+  :root .settings-modal-card .settings-content-body .voice-routes .is-different { color: var(--accent-primary); }
+
+  :root .settings-modal-card .settings-content-body .server-info-facts:not(#_) {
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-facts > div:not(#_) {
+    margin-left: 14px;
+    padding: 8px 14px 8px 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-facts > div:first-child:not(#_) { border-top: 0; }
+
+  :root .settings-modal-card .settings-content-body .server-info-facts > .server-info-version:not(#_, .is-none) {
+    position: relative;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 2px;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-version > .version-copy {
+    padding: 0;
+    background: none;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-version > .version-copy::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-version > .version-copy::after {
+    content: 'content_copy';
+    position: absolute;
+    top: 50%;
+    right: 14px;
+    font-family: 'Material Symbols Outlined';
+    font-size: 24px;
+    line-height: 1;
+    transform: translateY(-50%);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-info-facts > .server-info-id:not(#_, .is-none) {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-password-card:not(#_) { gap: 12px; padding: 14px; }
+  :root .settings-modal-card .settings-content-body .server-password-icon { order: 2; margin-left: auto; }
+  :root .settings-modal-card .settings-content-body .server-password-title { font-size: 14px; font-weight: 500; }
+
+  :root .settings-modal-card .settings-content-body :is(.server-password-desc, .server-password-hint) {
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-password-actions {
+    margin-right: -14px;
+    padding: 12px 14px 0 0;
+    border-top: 1px solid var(--border-color);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-password-action:not(#_, [hidden]) {
+    flex: 1 1 40%;
+    justify-content: center;
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  /* The soundboard's switch and what it keeps are one block. */
+  :root .settings-modal-card .settings-content-body [data-settings-section="soundboard"]:has(+ [data-settings-section="recent-sounds"]):not(#_) {
+    margin-bottom: 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+
+  :root .settings-modal-card .settings-content-body [data-settings-section="soundboard"] + [data-settings-section="recent-sounds"]:not(#_) {
+    position: relative;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+
+  :root .settings-modal-card .settings-content-body [data-settings-section="soundboard"] + [data-settings-section="recent-sounds"]::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 14px;
+    height: 1px;
+    background: var(--border-color);
+  }
+
+  :root .settings-modal-card .settings-content-body #server-afk-options .settings-card-field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  :root .settings-modal-card .settings-content-body #server-afk-options .settings-card-field > span {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body #server-afk-options .settings-card-field > :is(input, select):not(#_) {
+    width: 100%;
+    max-width: none;
+    height: 44px;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-turn-notice:not(#_) { margin-top: 16px; }
+
+  :root .settings-modal-card .settings-content-body .server-storage-usage:not(#_):has(+ .settings-group-list) { margin: 4px 0 -8px; }
+
+  :root .settings-modal-card .settings-content-body .server-storage-usage + .settings-group-list > .settings-card:first-child:not(#_) {
+    position: relative;
+    border-top: 0;
+  }
+
+  :root .settings-modal-card .settings-content-body .server-storage-usage + .settings-group-list > .settings-card:first-child::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    left: 14px;
+    height: 1px;
+    background: var(--border-color);
+  }
+
+  :root .settings-modal-card .settings-content-body .server-files-head { grid-auto-rows: auto; }
+  :root .settings-modal-card .settings-content-body .server-files-head :is(.search-field-input, .btn, .server-files-sort):not(#_) { height: 44px; min-height: 44px; }
+  :root .settings-modal-card .settings-content-body .server-files-sort:not(#_) { border: 1px solid var(--border-color); border-radius: var(--radius-md); background-color: var(--bg-input); font-size: 14px; }
+
+  /* The bans are one row that opens their list. */
+  :root .settings-modal-card .settings-content-body [data-settings-section="identity-bans"] > .settings-group-title { display: none; }
+  :root .settings-modal-card .settings-content-body [data-settings-section="identity-bans"] .settings-card { position: relative; }
+
+  :root .settings-modal-card .settings-content-body [data-settings-section="identity-bans"] .settings-card::after {
+    content: 'chevron_right';
+    font-family: 'Material Symbols Outlined';
+    font-size: 24px;
+    line-height: 1;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body [data-settings-section="identity-bans"] .settings-card-control { position: static; width: 0; }
+
+  :root .settings-modal-card .settings-content-body #btn-identity-bans:not(#_) {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: transparent;
+  }
+
+  :root .settings-modal-card .settings-content-body #btn-identity-bans:active { background: var(--bg-active); }
+
+  :root .settings-modal-card .settings-content-body .bot-install-field > input:not(#_) { height: 44px; }
+
+  :root .settings-modal-card .settings-content-body .bot-link-heading {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  :root .settings-modal-card .settings-content-body #btn-toggle-manual-link:not(#_) {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 13px;
+  }
+
+  :root .settings-modal-card .settings-content-body #btn-toggle-manual-link [data-manual-link-icon] { font-size: 24px; color: var(--text-secondary); }
+
+  :root .settings-modal-card .settings-content-body .bot-list {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .settings-modal-card .settings-content-body .bot-list-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 24px 14px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  :root .settings-modal-card .settings-content-body .bot-list-empty > .material-symbols-outlined { display: block; font-size: 32px; }
+
+  :root .settings-modal-card .settings-content-body .bot-list-item {
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-left: 14px;
+    padding: 14px 14px 14px 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  :root .settings-modal-card .settings-content-body .bot-list-item + .bot-list-item { border-top: 1px solid var(--border-color); }
+  :root .settings-modal-card .settings-content-body .bot-list-item > img { width: 40px; height: 40px; }
+  :root .settings-modal-card .settings-content-body .bot-list-name { font-size: 14px; }
+  :root .settings-modal-card .settings-content-body .bot-list-meta { font-size: 12px; line-height: 17px; color: var(--text-secondary); }
+  :root .settings-modal-card .settings-content-body .bot-list-actions { flex-basis: 100%; }
+
+  :root .settings-modal-card .settings-content-body .bot-list-actions > .btn:not(#_) {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 13px;
+  }
+
+  :root .settings-modal-card .settings-content-body #input-delete-undo:not(#_) { width: 108px !important; height: 44px; }
+
+  :root .settings-modal-card .settings-content-body .search-field-input:not(#_) { height: 44px; }
+
+  :root .settings-modal-card .settings-content-body #roles-list .settings-card-media:not(#_) { color: var(--text-secondary); }
+
+  :root .channel-category-subtitle {
+    display: none;
+  }
+}
+
+/* ── Messages ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .chat-date-divider {
+    margin: 14px -6px 10px;
+  }
+
+  :root .chat-attachment-file .af-meta {
+    gap: 2px;
+  }
+
+  :root .chat-attachment-file .af-name {
+    line-height: 19px;
+  }
+
+  :root .chat-attachment-file .af-size {
+    line-height: 16px;
+  }
+
+  /* The keyboard already says where the text goes; a line along the round field's foot looks like a leftover. */
+  :root .chat-composer-surface:focus-within {
+    border-color: var(--border-color);
+    box-shadow: none;
+  }
+}
+
+/* ── Server log, monitor, invitation and soundboard ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .modal-card:is(.server-audit-card, .server-monitor-card, .invite-modal, .soundboard-modal-card) > .modal-header .modal-title > .material-symbols-outlined {
+    display: none;
+  }
+
+  :root .modal-card:is(.server-audit-card, .server-monitor-card):not(#_) {
+    gap: 12px;
+  }
+
+  :root :is(.server-audit-filters, .server-monitor-levels) {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  :root :is(.server-audit-filters > .server-audit-filter, .server-monitor-levels > .server-monitor-level):not(#_),
+  :root .soundboard-modal-card .favorites-filter > .btn:not(#_) {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-full);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  :root :is(.server-audit-filters > .server-audit-filter, .server-monitor-levels > .server-monitor-level)[aria-pressed="true"]:not(#_),
+  :root .soundboard-modal-card .favorites-filter > .btn[aria-pressed="true"]:not(#_) {
+    border-color: var(--accent-primary);
+    background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+    color: var(--text-primary);
+  }
+
+  :root .server-audit-filter > .material-symbols-outlined {
+    display: none;
+  }
+
+  :root :is(.server-audit-toolbar, .server-monitor-toolbar) {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  :root :is(.server-audit-toolbar, .server-monitor-toolbar)::after {
+    content: 'search';
+    position: absolute;
+    bottom: 13px;
+    left: 13px;
+    font-family: 'Material Symbols Outlined';
+    font-size: 20px;
+    line-height: 1;
+    color: var(--text-muted);
+    pointer-events: none;
+    font-feature-settings: 'liga';
+  }
+
+  :root .modal-card :is(.server-audit-toolbar > .server-audit-search, .server-monitor-toolbar > .server-monitor-search):not(#_) {
+    flex: 0 0 46px;
+    width: 100%;
+    height: 46px;
+    padding: 0 12px 0 41px;
+    border-radius: var(--radius-md);
+    background: var(--bg-input);
+    font-size: 14px;
+  }
+
+  /* The page scrolls as one, so the list has no box of its own. */
+  :root :is(.server-audit-list, .server-monitor-logs) {
+    flex: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  :root .server-audit-entries {
+    display: grid;
+    gap: 8px;
+  }
+
+  :root .server-audit-entry,
+  :root .server-audit-entry:last-child,
+  :root .server-monitor-line {
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--bg-card);
+  }
+
+  :root .server-audit-entry {
+    gap: 12px;
+  }
+
+  :root .server-audit-icon {
+    justify-content: flex-start;
+    width: 22px;
+    height: 22px;
+    border-radius: 0;
+    background: none;
+    color: var(--accent-primary);
+    font-size: 20px;
+  }
+
+  :root .server-audit-related {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  :root .server-audit-changes {
+    gap: 4px;
+    padding: 0;
+    background: none;
+  }
+
+  :root .server-audit-field {
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+
+  :root :is(.server-audit-before, .server-audit-after) {
+    color: var(--text-secondary);
+    text-decoration: none;
+  }
+
+  :root .server-audit-footer {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    padding: 8px 0 16px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    text-align: center;
+  }
+
+  :root .server-audit-load-more:not(#_) {
+    min-height: 44px;
+  }
+
+  :root .server-monitor-source {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+
+  :root :is(.server-monitor-hint, .server-monitor-dropped, .server-monitor-clear-hint, .server-monitor-count) {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  :root .server-monitor-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  :root .server-monitor-stat:not([hidden]) {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 2px;
+    padding: 12px;
+  }
+
+  :root .server-monitor-stat-label {
+    font-size: 11px;
+    text-align: center;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  :root .server-monitor-stat-label > .material-symbols-outlined {
+    display: none;
+  }
+
+  :root .server-monitor-stat-value {
+    margin: 0;
+  }
+
+  /* The newest line comes first here, so there is nothing to follow down the page. */
+  :root .server-monitor-autoscroll {
+    display: none;
+  }
+
+  :root .server-monitor-logs {
+    display: flex;
+    flex-direction: column-reverse;
+    order: 3;
+    gap: 8px;
+    padding-bottom: 16px;
+    font-family: inherit;
+  }
+
+  :root .server-monitor-dropped {
+    order: 2;
+  }
+
+  :root .server-monitor-line {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+  }
+
+  :root .server-monitor-time {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  :root .server-monitor-category {
+    grid-row: 1;
+    grid-column: 1;
+    color: var(--accent-primary);
+  }
+
+  :root .server-monitor-bracket {
+    display: none;
+  }
+
+  :root .server-monitor-message {
+    grid-column: 1 / -1;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--text-secondary);
+  }
+
+  :root .modal-card.server-monitor-card:not(#_) > .modal-footer.server-monitor-footer:last-child {
+    position: static;
+    order: 1;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  :root .modal-card.server-monitor-card:not(#_) > .modal-footer.server-monitor-footer:last-child > .btn {
+    flex: 1 1 auto;
+    padding: 0 8px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  :root :is(.server-monitor-clear-hint, .server-monitor-footer > .server-monitor-count) {
+    display: block;
+    flex: 0 0 100%;
+  }
+
+  :root .server-monitor-footer > .server-monitor-count {
+    order: 1;
+  }
+
+  :root .soundboard-modal-card:not(#_) > .modal-header {
+    padding: 8px 16px 8px 0 !important;
+  }
+
+  /* Its text only shows under a mouse pointer. */
+  :root .soundboard-modal-card .sb-help-badge {
+    display: none;
+  }
+
+  /* The whole soundboard scrolls as one page, with its controls in blocks. */
+  :root .soundboard-modal-card > .modal-footer:not(#_) {
+    display: none;
+  }
+
+  :root .soundboard-modal-card > .sb-modal-body {
+    gap: 16px;
+    padding: 8px 16px 24px;
+    overflow-y: auto;
+  }
+
+  :root .sb-toolbar {
+    flex: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root :is(.sb-toolbar-folder, .sb-toolbar-volume) {
+    padding: 12px 14px;
+  }
+
+  :root .sb-toolbar-folder {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  :root #sb-btn-change-folder {
+    height: 44px;
+    font-size: 13px;
+  }
+
+  :root #sb-folder-path-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  :root .sb-toolbar-volume {
+    border-top: 1px solid var(--border-color);
+  }
+
+  :root :is(#sb-btn-mute, #sb-btn-settings) {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+  }
+
+  :root .sb-toolbar-level {
+    flex: 1;
+    min-width: 0;
+  }
+
+  :root .sb-toolbar-level > #sb-slider-volume {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+  }
+
+  :root #sb-volume-label {
+    font-family: inherit;
+    font-size: 13px;
+  }
+
+  :root .sb-modal-body > .sb-settings-section {
+    flex: none;
+    margin-top: -16px;
+  }
+
+  :root .sb-modal-body > .sb-settings-section.is-expanded {
+    margin-top: 0;
+  }
+
+  :root .sb-modal-body .sb-settings-content {
+    padding: 14px;
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .sb-now-playing {
+    height: 42px;
+    padding: 0;
+  }
+
+  :root .sb-now-playing-idle {
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  :root .sb-modal-players {
+    top: 0;
+    right: 0;
+    left: 0;
+  }
+
+  :root .sb-modal-notice {
+    margin: 0;
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  :root .sb-search-bar {
+    flex: none;
+    gap: 8px;
+    padding: 0;
+    background: none;
+  }
+
+  :root #sb-search-input {
+    height: 46px;
+    padding: 0 40px 0 41px;
+    font-size: 14px;
+  }
+
+  :root .soundboard-modal-card .favorites-filter {
+    gap: 8px;
+    padding: 0;
+    border: 0;
+  }
+
+  :root #sb-sounds-container {
+    flex: none;
+    padding: 0;
+    overflow: visible;
+  }
+}
+
+/* ── Members, the same in the app (screens/MembersScreen.tsx) ── */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root .members-sidebar {
+    background: var(--bg-app);
+  }
+
+  :root .members-sidebar > .members-header {
+    height: 64px;
+    background: var(--bg-panel);
+    font-size: 18px;
+    text-transform: none;
+    color: var(--text-primary);
+  }
+
+  :root #members-count {
+    display: none;
+  }
+
+  :root .members-list {
+    gap: 0;
+    padding: 12px;
+  }
+
+  :root .member-section-header {
+    padding: 16px 0 8px;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.5px;
+  }
+
+  :root .members-list .member-item {
+    gap: 12px;
+    padding: 8px 4px;
+  }
+
+  :root .members-list :is(.member-avatar-wrapper, .member-avatar-img) {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  :root .members-list .member-info {
+    gap: 2px;
+  }
+
+  :root .members-list .status-indicator {
+    right: -2px;
+    bottom: -2px;
+    width: 12px;
+    height: 12px;
+    border-color: var(--bg-app);
+  }
+
+  :root :is(.member-badge-you, .member-badge-bot) {
+    padding: 1px 6px;
+    background: var(--bg-active);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+
+  /* A role is a neutral tag with a dot in its colour. */
+  :root .member-role-tags {
+    align-items: center;
+    gap: 4px;
+  }
+
+  :root .member-role-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  :root .member-role-tag::before {
+    content: '';
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-full);
+    background: var(--role-color);
+  }
+
+  :root .member-role-more {
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  :root .members-list .member-name {
+    font-size: 14px;
+  }
+
+  :root .members-list .member-subtext {
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+}
+
+/* ── The member's card is a sheet, the same in the app (components/MemberSheet.tsx) ── */
+.user-context-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+@media (max-width: 600px) and (pointer: coarse) {
+  :root :is(.user-context-menu, .ctx-submenu):not(#_) {
+    inset: auto 0 0 0 !important;
+    width: 100%;
+    max-height: 85dvh;
+    gap: 0;
+    padding: 0 0 calc(12px + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+
+  :root :is(.user-context-menu, .ctx-submenu)::before {
+    content: '';
+    order: -4;
+    flex: 0 0 4px;
+    align-self: center;
+    width: 36px;
+    margin: 8px 0 12px;
+    border-radius: var(--radius-full);
+    background: var(--bg-active);
+  }
+
+  :root .user-context-menu .context-menu-header {
+    position: relative;
+    order: -3;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 0 16px 12px;
+  }
+
+  :root .user-context-menu :is(.context-menu-avatar, .context-menu-avatar-button) {
+    width: 72px;
+    height: 72px;
+  }
+
+  :root .user-context-menu .context-menu-user-info {
+    flex: 1;
+    justify-content: center;
+    gap: 4px;
+    min-height: 72px;
+  }
+
+  :root .context-menu-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  :root .user-context-menu .context-menu-nickname {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  :root .context-menu-presence {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  /* On the avatar's corner. */
+  :root .context-menu-presence > .status-indicator {
+    top: 56px;
+    left: 72px;
+    width: 16px;
+    height: 16px;
+    border: 3px solid var(--bg-panel);
+  }
+
+  :root .user-context-menu > .member-role-tags {
+    order: -3;
+    gap: 4px;
+    margin: 0;
+    padding: 0 16px 12px;
+  }
+
+  :root .user-context-menu .member-role-tag {
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  :root .user-context-menu :is(.context-menu-header, .context-menu-header + .member-role-tags, .context-menu-volume-section) + .context-menu-divider {
+    display: none;
+  }
+
+  :root .user-context-menu > .context-menu-divider {
+    margin: 8px 0;
+  }
+
+  :root .user-context-menu .context-menu-activity {
+    order: -2;
+    margin: 0 16px 12px;
+    padding: 12px;
+  }
+
+  :root .user-context-menu .context-menu-volume-section {
+    order: -1;
+    display: grid;
+    grid-template-columns: 40px 1fr 40px;
+    align-items: center;
+    gap: 4px 12px;
+    margin: 0 16px 12px;
+    padding: 12px 14px;
+    border-radius: var(--radius-xl);
+    background: var(--bg-card);
+  }
+
+  :root .user-context-menu .context-menu-volume-header {
+    grid-column: 1 / -1;
+  }
+
+  :root .user-context-menu .context-menu-volume-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-primary);
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  :root .user-context-menu .context-menu-volume-badge {
+    padding: 0;
+    background: none;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  :root .user-context-menu :is(#ctx-volume-icon, .context-menu-volume-ticks, .btn-ctx-quick:not(#ctx-vol-0, #ctx-vol-100)) {
+    display: none;
+  }
+
+  :root .user-context-menu .context-menu-slider-container {
+    grid-area: 2 / 2;
+  }
+
+  :root .user-context-menu .context-menu-quick-btns {
+    display: contents;
+  }
+
+  /* Silence and back to normal are icons at the ends of the slider; their words stay for screen readers. */
+  :root .user-context-menu .btn-ctx-quick:is(#ctx-vol-0, #ctx-vol-100) {
+    position: relative;
+    grid-area: 2 / 1;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: none;
+    color: var(--text-secondary);
+    text-indent: 100px;
+    white-space: nowrap;
+  }
+
+  :root .user-context-menu .btn-ctx-quick#ctx-vol-100 {
+    grid-area: 2 / 3;
+  }
+
+  :root .user-context-menu .btn-ctx-quick:is(#ctx-vol-0, #ctx-vol-100)::before {
+    content: 'volume_off' / '';
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-family: 'Material Symbols Outlined';
+    font-size: 24px;
+    font-weight: 400;
+    font-feature-settings: 'liga';
+    text-indent: 0;
+  }
+
+  :root .user-context-menu .btn-ctx-quick#ctx-vol-100::before {
+    content: 'restart_alt' / '';
+  }
+
+  :root .user-context-menu .btn-ctx-quick#ctx-vol-0.active {
+    color: var(--danger);
+  }
+
+  :root .user-context-menu .btn-ctx-quick#ctx-vol-100.active {
+    opacity: 0.45;
+  }
+
+  :root .user-context-menu .context-menu-section-label {
+    padding: 8px 16px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: none;
+  }
+
+  :root :is(.user-context-menu .server-dropdown-item, .ctx-submenu > .ctx-submenu-item):not(#_) {
+    gap: 16px;
+    width: 100%;
+    min-height: 52px;
+    padding: 8px 16px;
+    border-radius: 0;
+    font-size: 14px;
+    font-weight: 500;
+    white-space: normal;
+    text-align: start;
+  }
+
+  :root :is(.user-context-menu .server-dropdown-item, .ctx-submenu-item):not(.danger) {
+    color: var(--text-primary);
+  }
+
+  :root .user-context-menu .server-dropdown-item.danger {
+    color: var(--danger-text);
+  }
+
+  :root :is(.user-context-menu .server-dropdown-item, .ctx-submenu-item) > .material-symbols-outlined {
+    color: inherit;
+    font-size: 24px;
+  }
+
+  :root .ctx-submenu > .ctx-submenu-back {
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border-color);
+  }
+}
+
+/* The wizards of events, polls and live forms: the app's stepper, blocks and full-width buttons. */
+@media (max-width: 600px) and (pointer: coarse) {
+  :root :is(.server-event-wizard .event-step-body, .event-wizard .native-poll-step-viewport) {
+    padding-inline: 0;
+  }
+
+  :root .event-wizard .community-steps {
+    margin-bottom: 24px;
+  }
+
+  :root .event-wizard :is(h2, .native-poll-step-heading h2) {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  :root .event-wizard .native-poll-step-heading p {
+    font-size: 13px;
+  }
+
+  :root .native-poll-step-heading > .material-symbols-outlined {
+    display: none;
+  }
+
+  :root .event-wizard :is(label, legend, .event-cover-field > strong):not(.toggle-switch, .toggle-label, .bot-permission-row label) {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  :root .community-location-cards {
+    gap: 0;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  :root .community-location-cards > .event-location-option {
+    align-items: center;
+    gap: 12px;
+    min-height: 50px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  :root .community-location-cards > .event-location-option + .event-location-option {
+    border-top: 1px solid var(--border-color);
+  }
+
+  :root .community-location-cards > .event-location-option:focus-visible {
+    outline-offset: -2px;
+  }
+
+  :root .event-location-option > .material-symbols-outlined {
+    color: var(--text-secondary);
+    font-size: 20px;
+  }
+
+  :root .event-location-option strong {
+    font-weight: 500;
+  }
+
+  :root .event-location-option small {
+    margin-top: 2px;
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  :root .event-location-option > .event-location-selected {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    overflow: hidden;
+    color: var(--accent-primary);
+    text-indent: -999px;
+    white-space: nowrap;
+  }
+
+  :root .event-location-selected::before {
+    content: 'check';
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    text-indent: 0;
+  }
+
+  :root .event-channel-types {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  :root .event-channel-types > .event-channel-type {
+    min-height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-full);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  :root .event-channel-types > .event-channel-type[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--accent-primary) 15%, transparent);
+  }
+
+  :root .event-channel-type > .material-symbols-outlined {
+    display: none;
+  }
+
+  :root .event-wizard :is(.bot-permission-row, .native-live-form-field, .native-live-form-preview-card,
+    .native-poll-edit-notice, .native-poll-edit-summary) {
+    border: 0;
+    border-radius: var(--radius-xl);
+    background: var(--bg-panel);
+  }
+
+  /* One way back at a time, as the system's back does: Cancel on the first step, Back on the others. */
+  :root .event-wizard-footer > :is(.event-footer-spacer, [data-event-back]:not([hidden]) ~ [data-event-cancel],
+    [data-poll-back]:not([hidden]) ~ [data-poll-cancel], [data-live-form-back]:not([hidden]) ~ [data-live-form-cancel]) {
+    display: none;
+  }
+
+  :root .event-wizard .event-wizard-footer {
+    margin-inline: -16px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  :root .event-wizard-footer > .btn {
+    flex: 1 1 0;
+    min-height: 44px;
+  }
+
+  :root .event-wizard .community-steps span {
+    border-top-color: var(--bg-active);
+  }
+
+  :root .event-wizard .bot-permission-row {
+    gap: 12px;
+    min-height: 50px;
+    margin: 0;
+    padding: 12px 14px;
+  }
+
+  :root .event-wizard :is(.resource-audience, .native-poll-live-row + .resource-audience) {
+    margin-top: 16px;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  :root .event-wizard .resource-audience-mode {
+    margin-bottom: 0;
+  }
+
+  :root .event-wizard .bot-permission-label {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  :root .event-wizard .bot-permission-row p {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 17px;
+  }
+
+  :root .event-wizard .native-poll-image-editor {
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  :root .event-wizard .native-poll-image-editor-heading strong {
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  :root .event-wizard .native-poll-image-editor-heading p {
+    font-size: 12px;
+  }
+
+  /* There is nothing to drag on a phone: the drop area is the app's button. */
+  :root .image-carousel-dropzone[class] {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    min-height: 44px;
+    max-width: none;
+    aspect-ratio: auto;
+    padding: 0 16px;
+    border: 0;
+    background: var(--btn-tonal-bg);
+  }
+
+  :root .image-carousel-dropzone > .material-symbols-outlined {
+    color: inherit;
+    font-size: 18px;
+  }
+
+  :root .image-carousel-dropzone > strong {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  :root .image-carousel-dropzone > span:last-child {
+    display: none;
+  }
+
+  :root .event-wizard :is(.event-step-viewport, .native-poll-step-viewport) {
+    scrollbar-width: none;
+  }
+
+  :root .event-wizard .native-poll-switch-list {
+    gap: 16px;
+  }
+
+  :root .event-wizard .native-poll-add-option {
+    justify-self: stretch;
+    justify-content: center;
+    margin-top: 8px;
+  }
+
+  :root .event-wizard [data-live-form-add-field] {
+    justify-content: center;
+    width: 100%;
+  }
+
+  :root .event-wizard .native-poll-number-control {
+    grid-template-columns: minmax(0, 1fr);
+    height: 44px;
+    margin-top: 4px;
+  }
+
+  /* The phone types the number: the steppers are for a mouse. */
+  :root .event-wizard .native-poll-number-control > button {
+    display: none;
+  }
+
+  :root .event-wizard .native-poll-number-control > .native-poll-number-input {
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  :root .event-wizard .native-poll-settings-grid > label > select {
+    height: 44px;
+    margin-top: 4px;
+  }
+
+  :root .event-wizard .native-poll-preview-surface {
+    display: block;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  :root .event-wizard .native-poll-preview-surface > .native-poll {
+    width: 100%;
+    max-width: none;
+  }
+
+  :root .event-wizard :is(.native-live-form-preview-card > h3, .native-live-form-field > header strong) {
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  :root .event-wizard textarea {
+    resize: none;
+  }
+
+  :root .event-wizard .bot-permission-row :is(p, .bot-settings-description):not(.community-inline-warning) {
+    color: var(--text-secondary);
+  }
+}

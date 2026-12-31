@@ -289,7 +289,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
               onPress={() => pickMention(candidate)} style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}>
               {candidate.kind === 'user' ? (
                 <>
-                  <Avatar name={candidate.user.nickname} uri={resolveImageUrl(candidate.user.avatarUrl, client.getHttpBaseUrl())} size={24} />
+                  <Avatar uri={resolveImageUrl(candidate.user.avatarUrl, client.getHttpBaseUrl())} size={24} />
                   <Text style={styles.suggestionName} numberOfLines={1}>{candidate.user.nickname}</Text>
                   <StatusDot tone={candidate.user.status === 'DISCONNECTED' ? 'offline' : 'online'} />
                 </>

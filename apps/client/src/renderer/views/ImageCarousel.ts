@@ -1,6 +1,7 @@
 import { escapeHtml } from '../utils/html';
 import { resolveImageUrl } from '../utils/avatar';
 import { t } from '../i18n';
+import { PHONE_PAGE_QUERY } from '../utils/viewport';
 import {
   resolveBotCarouselPresentation,
   type BotCarouselPresentation,
@@ -77,10 +78,11 @@ export function renderImageCarousel(
 
 export function renderImageDropzone(disabled = false, presentation?: BotCarouselPresentation): string {
   const presentationClass = imageCarouselPresentationClass(presentation);
+  const phone = window.matchMedia(PHONE_PAGE_QUERY).matches;
   return `<button type="button" class="image-carousel-dropzone ${presentationClass}" data-carousel-dropzone data-carousel-edit="add"
     ${disabled ? 'disabled' : ''}>
     <span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span>
-    <strong>${escapeHtml(t('community.imageDropTitle'))}</strong>
+    <strong>${escapeHtml(t(phone ? 'poll.addImage' : 'community.imageDropTitle'))}</strong>
     <span>${escapeHtml(t('community.imageDropHint'))}</span>
   </button>`;
 }

@@ -16,11 +16,11 @@ function operationKey(key: SoundEffectType): string {
   return `serverSound:${key}`;
 }
 
-function soundButton(action: 'play' | 'upload' | 'remove', key: SoundEffectType, label: string, hidden = false) {
+function soundButton(action: 'play' | 'upload' | 'remove', key: SoundEffectType, label: string, disabled = false) {
   const icon = action === 'play' ? 'play_arrow' : action === 'upload' ? 'upload' : 'restart_alt';
   const name = t(action === 'play' ? 'serverSounds.play' : action === 'upload' ? 'serverSounds.upload' : 'serverSounds.remove');
   return html`<button type="button" class="btn btn-secondary" data-server-sound-action="${action}" data-sound="${key}"
-    aria-label="${name}: ${label}" data-tooltip="${name}"${hidden ? html` hidden` : null}>
+    aria-label="${name}: ${label}" data-tooltip="${name}"${disabled ? html` disabled` : null}>
     <span class="material-symbols-outlined md-16" aria-hidden="true">${icon}</span></button>`;
 }
 
@@ -76,8 +76,7 @@ export class ServerSoundsTab {
       if (status) status.textContent = t(custom ? 'serverSounds.fromServer' : 'serverSounds.appDefault');
       for (const button of card.querySelectorAll<HTMLButtonElement>('[data-server-sound-action]')) {
         const action = button.dataset.serverSoundAction;
-        if (action === 'remove') button.hidden = !custom;
-        if (action !== 'play') button.disabled = pending;
+        if (action !== 'play') button.disabled = pending || (action === 'remove' && !custom);
       }
     }
   }

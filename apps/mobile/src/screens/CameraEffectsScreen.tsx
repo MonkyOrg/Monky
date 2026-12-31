@@ -104,7 +104,7 @@ function BackgroundPicture({ settings, frame }: { settings: CameraEffectSettings
     }
   };
   return (
-    <Section icon="image" title={t('cameraEffects.imagePreview')} description={t('cameraEffects.phoneImageHint')}>
+    <Section title={t('cameraEffects.imagePreview')} description={t('cameraEffects.phoneImageHint')}>
       <Text style={styles.label}>{uri && background ? background.name : t('cameraEffects.noImage')}</Text>
       <Button label={t('cameraEffects.chooseImage')} icon="add-photo-alternate" variant="secondary" busy={busy} onPress={() => { void choose(); }} />
       <Button label={t('cameraEffects.removeImage')} icon="delete" variant="secondary" disabled={!background || busy} onPress={remove} />
@@ -136,7 +136,7 @@ export function CameraEffectsScreen(_props: ScreenProps<'CameraEffects'>) {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
       stickyHeaderIndices={pinned ? [1] : []}>
-      <Section icon="auto-awesome" title={t('cameraEffects.title')} description={t('cameraEffects.localOnly')}>
+      <Section title={t('cameraEffects.title')} description={t('cameraEffects.localOnly')}>
         <Card title={t('cameraEffects.showPreview')} description={t('cameraEffects.previewHint')}>
           <Toggle value={previewing} label={t('cameraEffects.showPreview')} onChange={setPreviewing} />
         </Card>
@@ -175,14 +175,14 @@ export function CameraEffectsScreen(_props: ScreenProps<'CameraEffects'>) {
       </View>
 
       {settings && panels?.blur ? (
-        <Section icon="blur-on" title={t('cameraEffects.modeBlur')}>
+        <Section title={t('cameraEffects.modeBlur')}>
           <SettingSlider label={t('cameraEffects.blurStrength')} hint={t('cameraEffects.blurStrengthHelp')} value={settings.blurRadius}
             range={CAMERA_EFFECT_RANGES.blurRadius} format={pixels} onCommit={blurRadius => change({ blurRadius })} />
         </Section>
       ) : null}
 
       {settings && panels?.person ? (
-        <Section icon="person" title={t('cameraEffects.personFocus')} description={t('cameraEffects.personFocusHelp')}>
+        <Section title={t('cameraEffects.personFocus')} description={t('cameraEffects.personFocusHelp')}>
           <ChoiceCards<CameraPersonFocus> value={settings.personFocus} onChange={personFocus => change({ personFocus })}
             options={CAMERA_PERSON_FOCUS.map(focus => ({ value: focus, icon: FOCUS[focus].icon, label: t(FOCUS[focus].label) }))} />
           {settings.personFocus === 'main' ? <Text style={styles.hint}>{t('cameraEffects.focusMainHint')}</Text> : null}
@@ -191,7 +191,7 @@ export function CameraEffectsScreen(_props: ScreenProps<'CameraEffects'>) {
       ) : null}
 
       {settings && panels?.chroma ? (
-        <Section icon="filter-center-focus" title={t('cameraEffects.modeChroma')} description={t('cameraEffects.chromaCompositeHint')}>
+        <Section title={t('cameraEffects.modeChroma')} description={t('cameraEffects.chromaCompositeHint')}>
           <Text style={styles.label}>{t('cameraEffects.keyColor')}</Text>
           <Text style={styles.hint}>{t('cameraEffects.keyColorHelp')}</Text>
           <ColorSetting label={t('cameraEffects.keyColor')} colors={KEY_COLORS} value={settings.keyColor} onChange={keyColor => change({ keyColor })} />
@@ -211,7 +211,7 @@ export function CameraEffectsScreen(_props: ScreenProps<'CameraEffects'>) {
       ) : null}
 
       {settings && panels?.color ? (
-        <Section icon="palette" title={t('cameraEffects.backgroundColor')} description={t('cameraEffects.backgroundColorHelp')}>
+        <Section title={t('cameraEffects.backgroundColor')} description={t('cameraEffects.backgroundColorHelp')}>
           <ColorSetting label={t('cameraEffects.backgroundColor')} colors={COLOR_PRESETS} value={settings.backgroundColor}
             onChange={backgroundColor => change({ backgroundColor })} />
         </Section>

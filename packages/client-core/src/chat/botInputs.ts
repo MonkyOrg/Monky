@@ -175,6 +175,23 @@ const INPUT_ERROR_KEYS: Record<BotInputError, CoreTextKey> = {
   unknown: 'botChat.validationUnknown',
 };
 
+/** The limits a field announces under it, such as "Up to 100 characters". */
+export function botInputLimits(field: BotInputField): string {
+  const hints: string[] = [];
+  if (field.type === 'integer') {
+    if (field.min !== undefined) hints.push(t('botChat.minimum', { value: field.min }));
+    if (field.max !== undefined) hints.push(t('botChat.maximum', { value: field.max }));
+  } else if (field.type === 'text') {
+    if (field.minLength !== undefined) hints.push(t('botChat.minLength', { value: field.minLength }));
+    if (field.maxLength !== undefined) hints.push(t('botChat.maxLength', { value: field.maxLength }));
+  } else if (field.type === 'string-list') {
+    if (field.minItems !== undefined) hints.push(t('botChat.minItems', { value: field.minItems }));
+    if (field.maxItems !== undefined) hints.push(t('botChat.maxItems', { value: field.maxItems }));
+    if (field.maxLength !== undefined) hints.push(t('botChat.maxLength', { value: field.maxLength }));
+  }
+  return hints.join(' · ');
+}
+
 export function botInputError(fields: BotInputField[], fieldName: string, reason: BotInputError): string {
   const field = fields.find((entry) => entry.name === fieldName);
   return t('botChat.validationField', {

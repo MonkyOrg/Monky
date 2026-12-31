@@ -970,7 +970,7 @@ async function* regression(locale, inviteModule, coreModule) {
   document.querySelector('[data-live-action]').click();
   await until(() => document.querySelector('.live-action-wizard'));
   const actionWizard = document.querySelector('.live-action-wizard');
-  check(actionWizard?.querySelector('.live-action-step > h2')?.textContent.trim() === 'Native interaction'
+  check(actionWizard?.querySelector('.native-form-action-header h2')?.textContent.trim() === 'Native interaction'
     && actionWizard.querySelector('.live-action-footer [data-live-cancel]')
     && getComputedStyle(actionWizard).fontFamily === getComputedStyle(document.body).fontFamily,
   'Live action forms reuse the event wizard shell, fixed actions and app typography');
@@ -999,13 +999,13 @@ async function* regression(locale, inviteModule, coreModule) {
   liveSubmit.focus();
   liveSubmit.click();
   check(document.querySelector('[data-live-submit]').disabled
-    && document.activeElement === actionWizard.querySelector('.live-action-step > h2'),
+    && document.activeElement === actionWizard.querySelector('.native-form-action-header h2'),
   'Sending disables the live action submit button and moves focus to the form title instead of losing it');
   await flush();
   check(!document.querySelector('[data-live-submit]').disabled, 'Failed form response restores controls');
   check(document.querySelector('.chat-copy-toast--danger:not([data-ui-closing])')?.getAttribute('role') === 'alert' && !document.querySelector('[data-community-error]'),
     'Form failure is explained in the alert toast, not in the layout');
-  check(document.activeElement === actionWizard.querySelector('.live-action-step > h2'),
+  check(document.activeElement === actionWizard.querySelector('.native-form-action-header h2'),
     'After a failed send, focus stays on the form title');
   document.querySelector('[data-live-submit]').click();
   await flush();
@@ -1308,9 +1308,10 @@ async function* regression(locale, inviteModule, coreModule) {
     && livePollModal.querySelector('[data-native-poll-option=no]').getBoundingClientRect().width
       === yesOption.getBoundingClientRect().width
     && !livePollModal.querySelector('.native-poll-options').textContent.includes('%')
-    && !livePollModal.querySelector('.native-poll-option-check, .native-poll-option .material-symbols-outlined')
+    && [...livePollModal.querySelectorAll('.native-poll-option')].every(option =>
+      !!option.querySelector('.native-poll-option-check') === (option.getAttribute('aria-pressed') === 'true'))
     && livePollModal.querySelector('.native-poll-view-votes')?.textContent.includes(t('poll.viewVotes')),
-  'Like WhatsApp, each answer shows its voters\' avatars beside the vote count on the right, with no check or percentage');
+  'Like WhatsApp, each answer shows its voters\' avatars beside the vote count on the right, with no percentage, and only the chosen answer is checked');
   // #842: someone else's vote reaches the open live action without a new community snapshot.
   const snapshotsBeforeVote = calls.filter(call => call.type === 'COMMUNITY_GET').length;
   const otherVote = structuredClone(poll);

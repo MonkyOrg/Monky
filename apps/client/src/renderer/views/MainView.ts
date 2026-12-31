@@ -107,7 +107,11 @@ export class MainView {
     this.container = container;
     if (homeView) homeView.onNavigate = () => this.responsive.showContent();
     // The parts call back through these methods, so a navigation always takes the same path.
-    this.header = new ServerHeader(container);
+    this.header = new ServerHeader({
+      root: container,
+      openMembers: () => this.responsive.showMembers(),
+      openEvents: () => this.communityView?.openEvents(),
+    });
     this.channels = new ChannelSidebar({
       root: container,
       contentView: () => this.activeContentView,
@@ -213,7 +217,7 @@ export class MainView {
         <aside id="voice-channel-chat-panel" class="voice-channel-chat-panel" aria-label="${t('chat.voiceChannelBadge')}" data-region hidden></aside>
         <aside class="members-sidebar" aria-labelledby="members-count-label" data-region>
           <div class="members-header">
-            <span id="members-count-label">${t('main.membersCount', { count: 0 })}</span>
+            <span id="members-count-label">${t('server.members')}<span id="members-count"> — 0</span></span>
           </div>
           <div id="members-list-items" class="members-list" role="list" aria-labelledby="members-count-label"></div>
           ${this.sidebarEdgeTab('members')}

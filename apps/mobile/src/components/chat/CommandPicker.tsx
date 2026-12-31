@@ -79,7 +79,7 @@ export function CommandPicker({ session, channelId, query, only, onPick, onConfi
               <Pressable key={`${group.id}:${original.botId}:${original.name}`} accessibilityRole="button"
                 accessibilityLabel={`/${displayName}, ${command.description}, ${command.botName}${reason ? `, ${reason}` : ''}`}
                 onPress={() => onPick(original)} style={({ pressed }) => [styles.row, pressed && styles.pressed, reason && styles.dimmed]}>
-                <Avatar name={command.botName} uri={resolveImageUrl(command.botAvatarUrl, baseUrl)} size={28} />
+                <Avatar uri={resolveImageUrl(command.botAvatarUrl, baseUrl)} size={28} />
                 <View style={styles.rowText}>
                   <View style={styles.titleRow}>
                     <Text style={styles.name}>/{displayName}</Text>

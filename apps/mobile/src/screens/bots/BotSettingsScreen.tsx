@@ -210,7 +210,7 @@ export function BotSettingsScreen({ navigation, route }: ScreenProps<'BotSetting
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {bot ? (
           <View style={styles.header}>
-            <Avatar name={bot.name} uri={resolveImageUrl(bot.avatarUrl, session.client.getHttpBaseUrl())} size={48} />
+            <Avatar uri={resolveImageUrl(bot.avatarUrl, session.client.getHttpBaseUrl())} size={48} />
             <View style={styles.headerText}>
               <Text style={styles.name}>{bot.name}</Text>
               <Text style={styles.state}>{t(bot.online ? 'botSettings.online' : 'botSettings.offline')}</Text>
@@ -247,7 +247,7 @@ export function BotSettingsScreen({ navigation, route }: ScreenProps<'BotSetting
           <>
             <Text style={styles.description}>{t(shownScope === 'user' ? 'botSettings.userDescription' : 'botSettings.serverDescription')}</Text>
             {shownScope === 'user' ? (
-              <Section icon="translate" title={t('botSettings.language')} description={t('botSettings.languageDescription')}>
+              <Section title={t('botSettings.language')} description={t('botSettings.languageDescription')}>
                 <ChoiceCards value={locale} onChange={setLocale} options={[
                   { value: 'auto', label: t('botSettings.languageAuto'), description: t('botSettings.languageAutoDescription') },
                   ...BOT_LOCALES.map(code => ({ value: code, label: SUPPORTED_LANGUAGES.find(language => language.code === code)?.label ?? code })),

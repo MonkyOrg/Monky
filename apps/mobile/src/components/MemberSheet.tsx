@@ -123,7 +123,7 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
       <View style={styles.header}>
         <Pressable disabled={!avatar} accessibilityRole={avatar ? 'button' : undefined}
           accessibilityLabel={avatar ? t('userMenu.viewAvatar') : undefined} onPress={() => setViewing(true)}>
-          <Avatar name={shown.nickname} uri={avatar} size={72} />
+          <Avatar uri={avatar} size={72} />
           <View style={styles.dot}><PresenceDot presence={presence} /></View>
         </Pressable>
         <View style={styles.identity}>
@@ -144,7 +144,7 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
 
       {activity ? (
         <View style={styles.activity}>
-          <Text style={styles.activityLabel}>{t('userMenu.playingNow').toUpperCase()}</Text>
+          <Text style={styles.activityLabel}>{t('userMenu.playingNow')}</Text>
           <View style={styles.activityGame}>
             {art ? <Image source={{ uri: art }} style={styles.activityArt} accessibilityIgnoresInvertColors />
               : <View style={styles.activityIcon}><Icon name="sports-esports" size={28} /></View>}
@@ -190,7 +190,7 @@ export function MemberSheet({ session, member, onClose, onMessage, onEditProfile
           <SheetAction key={action.key} icon={action.icon} label={action.label} danger={action.destructive} onPress={action.run} />
         ))}
         {!me && !shown.isBot && !friendship ? (
-          <SheetAction icon="chat-bubble-outline" label={t('dm.message')} onPress={() => undefined}
+          <SheetAction icon="chat" label={t('dm.sendMessage')} onPress={() => undefined}
             disabledReason={identity ? t('profile.dmUnavailable') : t('profile.noIdentity')} />
         ) : null}
       </View>

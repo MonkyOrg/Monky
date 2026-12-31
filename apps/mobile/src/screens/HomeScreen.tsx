@@ -15,6 +15,7 @@ import { ServerRail, type RailSelection } from '../components/main/ServerRail';
 import { sessionStatus } from '../components/main/sessionStatus';
 import { UpdateNotice } from '../components/main/UpdateNotice';
 import { UserCard } from '../components/main/UserCard';
+import { MediaViewer } from '../components/MediaViewer';
 import { Menu, type AnchorRect } from '../components/Menu';
 import { Button } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
@@ -35,6 +36,7 @@ export function HomeScreen({ navigation, route }: ScreenProps<'Home'>) {
   const [joining, setJoining] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ target: RailMenuTarget; anchor: AnchorRect | null } | null>(null);
   const [editingFolder, setEditingFolder] = useState<string | null>(null);
+  const [picture, setPicture] = useState<{ url: string; name: string } | null>(null);
   // Unread messages and friend requests waiting for an answer.
   const homeBadge = dms ? dms.unreadTotal() + dms.incomingRequests() : 0;
 
@@ -73,16 +75,20 @@ export function HomeScreen({ navigation, route }: ScreenProps<'Home'>) {
     setSelected(serverAddressKey(target));
     void connect(target);
   };
+  // The card floats over the columns; what scrolls behind it ends clear of it.
+  const [cardHeight, setCardHeight] = useState(0);
+  const room = cardHeight + insets.bottom;
   const closeMenu = () => setMenu(current => current && { ...current, anchor: null });
   const openCall = () => navigation.navigate('Call');
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.screen, { paddingTop: insets.top }]}>
       <View style={styles.columns}>
         <ServerRail
           selected={selected}
           homeBadge={homeBadge}
           joining={joining}
+          bottomInset={room}
           onHome={() => setSelected('home')}
           onHomeMenu={anchor => setMenu({ target: 'home', anchor })}
           onServer={choose}
@@ -96,13 +102,14 @@ export function HomeScreen({ navigation, route }: ScreenProps<'Home'>) {
         <View style={styles.sidebar}>
           {selected === 'home' ? (
             <>
-              <HomePanel onFriends={() => navigation.navigate('Friends')} onConversation={peer => navigation.navigate('Dm', { peer })} />
-              <UpdateNotice onWhatsNew={version => navigation.navigate('WhatsNew', { version })} />
+              <HomePanel bottomInset={room} onFriends={() => navigation.navigate('Friends')}
+                onConversation={peer => navigation.navigate('Dm', { peer })} />
+              <UpdateNotice bottomInset={room} onWhatsNew={version => navigation.navigate('WhatsNew', { version })} />
             </>
           ) : session && connected ? (
-            <ServerPanel key={session.key} session={session} navigation={navigation} />
+            <ServerPanel key={session.key} session={session} navigation={navigation} bottomInset={room} />
           ) : server ? (
-            <View style={styles.offline}>
+            <View style={[styles.offline, { paddingBottom: room }]}>
               <Text style={styles.offlineName} numberOfLines={2}>{server.name}</Text>
               {joining === selected ? <ActivityIndicator color={colors.accentPrimary} /> : (
                 <>
@@ -114,14 +121,19 @@ export function HomeScreen({ navigation, route }: ScreenProps<'Home'>) {
           ) : null}
         </View>
       </View>
-      <UserCard session={session} onOpenCall={openCall} onProfile={() => navigation.navigate('Profile')}
-        onSettings={() => navigation.navigate('Settings')} />
+      <View pointerEvents="box-none" style={[styles.card, { bottom: insets.bottom }]}
+        onLayout={event => setCardHeight(event.nativeEvent.layout.height)}>
+        <UserCard session={session} onOpenCall={openCall} onProfile={() => navigation.navigate('Profile')}
+          onSettings={() => navigation.navigate('Settings')} />
+      </View>
       <Menu anchor={menu?.anchor ?? null} onClose={closeMenu}>
         {menu ? (
           <RailMenu target={menu.target} onTarget={target => setMenu(current => current && { ...current, target })} onClose={closeMenu}
-            onJoin={choose} onFolderSettings={setEditingFolder} />
+            onJoin={choose} onFolderSettings={setEditingFolder} onPicture={setPicture} />
         ) : null}
       </Menu>
+      <MediaViewer items={picture ? [{ key: picture.url, kind: 'image', mime: 'image/png', ...picture }] : []} index={picture ? 0 : null}
+        onClose={() => setPicture(null)} />
       <FolderSettings folder={(editingFolder && findRailFolder(monky.rail.layout, editingFolder)) || null} onClose={() => setEditingFolder(null)} />
     </View>
   );
@@ -131,6 +143,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   columns: { flex: 1, flexDirection: 'row' },
   sidebar: { flex: 1, backgroundColor: colors.bgSidebar, borderTopLeftRadius: radius.sheet, overflow: 'hidden' },
+  card: { position: 'absolute', left: 0, right: 0 },
   offline: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
   offlineName: { fontFamily: fonts.bold, fontSize: fontSize.heading, color: colors.textPrimary, textAlign: 'center' },
   offlineText: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary, textAlign: 'center' },

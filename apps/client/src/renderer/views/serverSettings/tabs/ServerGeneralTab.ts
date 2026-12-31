@@ -46,20 +46,20 @@ interface LimitCard {
 function renderLimitCard(card: LimitCard): string {
   const label = `${card.section}-label`;
   const description = `${card.section}-desc`;
-  return html`<div data-settings-section="${card.section}" data-settings-label="${card.title}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
+  return html`<div class="server-setting-card" data-settings-section="${card.section}" data-settings-label="${card.title}">
         <div class="settings-switch-row">
           <div>
-            <div id="${label}" style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">${card.title}</div>
-            <div id="${description}" style="font-size: var(--font-option-hint); color: var(--text-muted);">${card.description}</div>
+            <div id="${label}" class="server-setting-title">${card.title}</div>
+            <div id="${description}" class="server-setting-desc">${card.description}</div>
           </div>
           ${renderSwitch({ id: card.switchId, labelledBy: label, describedBy: description, checked: card.enabled, disabled: card.disabled })}
         </div>
-        <div id="${card.groupId}" ${card.enabled ? '' : 'hidden'}>
+        <div id="${card.groupId}" class="server-setting-value" ${card.enabled ? '' : 'hidden'}>
           <label class="settings-card-field" for="${card.inputId}">
             <span>${card.inputLabel}</span>
             <input id="${card.inputId}" type="number" min="1" step="1" value="${card.value}" ${card.disabled ? 'disabled' : ''}>
           </label>
-          ${card.hint ? html`<div id="${card.hint.id}" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 6px;">${card.hint.text}</div>` : ''}
+          ${card.hint ? html`<div id="${card.hint.id}" class="server-setting-desc server-setting-hint">${card.hint.text}</div>` : ''}
         </div>
       </div>`.toString();
 }
@@ -121,12 +121,12 @@ export class ServerGeneralTab {
     hint: { id: 'server-settings-member-limit-hint', text: t('serverSettings.memberLimitHint', { count: memberCount }) },
   })}
 
-      <div data-settings-section="voice-mode" data-settings-label="${escapeHtml(t('serverSettings.voiceModeLabel'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
-        <div style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">hub</span>
+      <div class="server-setting-card" data-settings-section="voice-mode" data-settings-label="${escapeHtml(t('serverSettings.voiceModeLabel'))}">
+        <div class="server-setting-title has-icon">
+          <span class="material-symbols-outlined md-18" aria-hidden="true">hub</span>
           <span>${t('serverSettings.voiceModeLabel')}</span>
         </div>
-        <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-bottom: 12px;">
+        <div class="server-setting-desc server-voice-mode-desc">
           ${t('serverSettings.voiceModeDesc')}
         </div>
 
@@ -137,21 +137,21 @@ export class ServerGeneralTab {
         ${renderCapacityEstimatorHtml('general', s.voiceMode === 'sfu' ? 'sfu' : 'p2p')}
       </div>
 
-      <div data-settings-section="server-info" data-settings-label="${escapeHtml(t('serverSettings.generalInfo'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
-        <div style="font-size: var(--font-option-title); font-weight: 700; color: var(--text-primary); margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">info</span>
+      <div class="server-setting-card server-info-card" data-settings-section="server-info" data-settings-label="${escapeHtml(t('serverSettings.generalInfo'))}">
+        <div class="server-setting-title has-icon">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">info</span>
           <span>${t('serverSettings.generalInfo')}</span>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; font-size: 12px; color: var(--text-secondary);">
-          <div style="grid-column: span 2;">
-            <span>${t('serverSettings.serverVersion')}: </span>
+        <div class="server-info-facts">
+          <div class="is-wide server-info-version">
+            <span>${t('serverSettings.serverVersion')}<span class="label-colon">: </span></span>
             ${s.serverVersion
               ? renderVersionCopyButton('server-settings-version', s.serverVersion)
               : `<span id="server-settings-version-unavailable">${t('serverSettings.serverVersionUnavailable')}</span>`}
           </div>
           <div id="server-settings-channel-count">${t('serverSettings.channelsCount', { count: s.channels.length })}</div>
           <div id="server-settings-member-count">${t('serverSettings.membersCount', { count: memberCount })}</div>
-          ${html`<div style="grid-column: span 2; font-size: var(--font-option-hint); color: var(--text-muted); word-break: break-all;"><strong>ID:</strong> ${s.id}</div>`}
+          ${html`<div class="is-wide server-info-id"><strong>ID<span class="label-colon">:</span></strong> ${s.id}</div>`}
         </div>
       </div>
       </fieldset>

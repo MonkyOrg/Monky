@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { aggregateTransportHealth, VoiceConnectionHealth, VoiceRosterParticipant, SfuConsumedPayload, MessageType, DEFAULT_CUSTOM_PROFILE, ProtocolErrorCode, type SfuNewProducerPayload } from '@monky/shared';
 import { ParticipantManager } from '../src/renderer/core/ParticipantManager';
 import { NetworkClient, ProtocolRequestError } from '../src/renderer/core/NetworkClient';
-import { RemoteVadMonitor, SfuClientEngine } from '@monky/client-core';
+import { participantConnectionIndicators, RemoteVadMonitor, SfuClientEngine } from '@monky/client-core';
 import { rendererVoiceEnv } from '../src/renderer/core/webrtc/voiceEnv';
 import { RemoteMediaRouter } from '../src/renderer/core/webrtc/RemoteMediaRouter';
 import { effectiveAudioOutput, registerAudioOutputConsumer } from '../src/renderer/core/audioOutputRouting';
@@ -13,7 +13,7 @@ import { appEvents } from '../src/renderer/core/EventBus';
 import { sessionManager } from '../src/renderer/core/SessionManager';
 import { currentEventOrigin, setEventOrigin } from '../src/renderer/core/sessionRouting';
 import { createServerStore, getActiveServerStore, setActiveServerStore } from '../src/renderer/stores/serverStore';
-import { isParticipantSpeaking, participantConnectionIndicators, voiceConnectionIndicator } from '../src/renderer/utils/voiceConnection';
+import { isParticipantSpeaking, voiceConnectionIndicator } from '../src/renderer/utils/voiceConnection';
 import { clientLog } from '../src/renderer/core/ClientLogService';
 
 function participant(sessionId: string, channelId = 'room'): VoiceRosterParticipant {

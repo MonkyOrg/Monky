@@ -795,7 +795,7 @@ export class ServerRailView {
           },
         {
           label: t('serverMonitor.title'),
-          icon: 'monitoring',
+          icon: 'monitor_heart',
           disabled: !running,
           onClick: () => { void import('./ServerMonitorModal').then(({ serverMonitorModal }) => serverMonitorModal.openLocal(owned.port)); },
         },

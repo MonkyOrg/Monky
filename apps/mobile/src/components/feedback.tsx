@@ -103,7 +103,7 @@ function ToastAction({ action, onDone }: { action: NoticeAction; onDone: () => v
 const TONES: Record<Tone, { border: string; text: string; icon: IconName }> = {
   error: { border: colors.danger, text: colors.dangerText, icon: 'error-outline' },
   success: { border: colors.success, text: colors.success, icon: 'check-circle-outline' },
-  info: { border: colors.accentPrimary, text: colors.accentPrimary, icon: 'info-outline' },
+  info: { border: colors.accentPrimary, text: colors.accentPrimary, icon: 'info' },
 };
 
 const styles = StyleSheet.create({

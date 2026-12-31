@@ -29,8 +29,3 @@ export function pushToTalkLock(call: MobileCall): string | undefined {
 export function audioDeviceLock(call: MobileCall): string | undefined {
   return hasCallDeviceChoice(call.audio) ? undefined : t('call.speakerOnly');
 }
-
-/** Why the camera can't be flipped: there is no camera on to flip. */
-export function flipCameraLock(call: MobileCall): string | undefined {
-  return call.camera ? undefined : t('call.flipCameraOff');
-}

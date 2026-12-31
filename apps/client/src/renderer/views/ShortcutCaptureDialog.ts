@@ -27,7 +27,7 @@ export function openShortcutCaptureDialog(options: ShortcutCaptureOptions): () =
   let disposeCapture = (): void => {};
   const shell = openModal({
     card: html`
-    <div class="modal-card" style="width: 380px; max-width: 90vw; text-align: center;" aria-labelledby="${id}-title">
+    <div class="modal-card modal-sheet" style="width: 380px; max-width: 90vw; text-align: center;" aria-labelledby="${id}-title">
       <div class="modal-header" style="justify-content: center; position: relative;">
         <div class="modal-title" style="display: flex; align-items: center; gap: 8px; font-size: 16px;">
           <span class="material-symbols-outlined" style="color: var(--accent-primary);" aria-hidden="true">keyboard</span>

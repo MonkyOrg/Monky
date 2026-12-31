@@ -4,18 +4,20 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { importDirectMessages } from '../app/directMessages';
 import { monky } from '../app/monky';
-import { reportError } from '../components/feedback';
+import { reportError, reportSuccess } from '../components/feedback';
 import { Button, Field, KeyboardScreen } from '../components/ui';
 import { t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { importIdentity, OtherIdentityError } from '../platform/identity';
 import { colors, fontSize, fonts, spacing } from '../theme';
 
-export function ImportIdentityScreen({ navigation }: ScreenProps<'ImportIdentity'>) {
+/** Opens an identity file: the first one of this phone, or a backup of the one in use, which adds its friends and conversations. */
+export function ImportIdentityScreen({ navigation, route }: ScreenProps<'ImportIdentity' | 'RestoreIdentity'>) {
   const [code, setCode] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const restoring = route.name === 'RestoreIdentity';
 
   const chooseFile = async () => {
     const result = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
@@ -35,7 +37,13 @@ export function ImportIdentityScreen({ navigation }: ScreenProps<'ImportIdentity
       const { identity, dm } = await importIdentity(code, password);
       monky.setIdentity({ kind: 'ready', identity });
       // Friends (and history) sealed in the file join this phone's DMs.
-      await importDirectMessages(dm);
+      const merged = await importDirectMessages(dm);
+      if (restoring) {
+        if (!merged) return reportError(null, t(dm ? 'identity.restoreFailed' : 'identity.restoreEmpty'));
+        reportSuccess(t('identity.restoreDone'));
+        navigation.goBack();
+        return;
+      }
       navigation.reset({ index: 0, routes: [{ name: monky.nickname ? 'Home' : 'Nickname' }] });
     } catch (error) {
       reportError(error instanceof OtherIdentityError ? new Error(t('identity.otherAccount')) : error, t('identity.importFailed'));
@@ -68,7 +76,7 @@ export function ImportIdentityScreen({ navigation }: ScreenProps<'ImportIdentity
           autoCapitalize="none"
           onSubmitEditing={() => void submit()}
         />
-        <Button label={t('identity.importAction')} icon="vpn-key" busy={busy} disabled={!code.trim() || !password} onPress={() => void submit()} />
+        <Button label={t(restoring ? 'identity.restoreAction' : 'identity.importAction')} icon={restoring ? 'settings-backup-restore' : 'vpn-key'} busy={busy} disabled={!code.trim() || !password} onPress={() => void submit()} />
       </ScrollView>
     </KeyboardScreen>
   );

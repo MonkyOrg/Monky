@@ -6,9 +6,9 @@ import { confirmAction } from '../app/serverAdmin';
 import { useBus } from '../app/useBus';
 import { useOnScreen } from '../app/useOnScreen';
 import { reportError } from '../components/feedback';
-import { Badge, Button, EmptyState, Icon } from '../components/ui';
+import { Badge, Button, EmptyState, Group, GroupRow, Icon } from '../components/ui';
 import { getLanguage, i18nEvents, t } from '../i18n';
-import { colors, fontSize, fonts, radius, spacing } from '../theme';
+import { colors, fontSize, fonts, spacing } from '../theme';
 
 /** The devices signed in with this identity on the connected servers, as the desktop lists them. */
 export function DevicesScreen() {
@@ -84,19 +84,19 @@ export function DevicesScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text style={styles.hint}>{t('identity.sessionsScope')}</Text>
-      <Button label={t('common.refresh')} icon="refresh" variant="secondary" disabled={reading || changing !== null}
+      <Button label={t('common.refresh')} icon="refresh" variant="secondary" disabled={reading || changing !== null} style={styles.button}
         onPress={() => { told.current = false; void refresh(); }} />
+      <Text style={styles.hint}>{t('identity.sessionsScope')}</Text>
       {list ? (
         <Text style={styles.hint}>{t('identity.sessionsCoverage', { count: list.consulted, unavailable: list.unavailable })}</Text>
       ) : <ActivityIndicator color={colors.accentPrimary} accessibilityLabel={t('common.loading')} />}
       {list && !list.devices.length ? (
         <EmptyState icon="devices" text={t(list.consulted ? 'identity.noSessions' : 'identity.sessionsUnreachable')} />
       ) : null}
-      {list?.devices.map(device => (
-        <View key={device.id} style={styles.device}>
+      {list?.devices.length ? <Group>{list.devices.map(device => (
+        <GroupRow key={device.id}>
           <View style={styles.header}>
-            <Icon name="devices" color={colors.accentPrimary} />
+            <Icon name="devices" />
             <Text style={styles.name}>{t('identity.deviceLabel', { id: device.id.slice(0, 8) })}</Text>
             {device.current ? <Badge label={t('identity.thisDevice')} /> : null}
           </View>
@@ -107,21 +107,18 @@ export function DevicesScreen() {
             </Text>
           ))}
           <Button label={t('identity.disconnectDevice')} icon="logout" variant="danger" busy={changing === device.id}
-            disabled={changing !== null} onPress={() => void disconnect(device)} />
-        </View>
-      ))}
+            disabled={changing !== null} onPress={() => void disconnect(device)} style={styles.button} />
+        </GroupRow>
+      ))}</Group> : null}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
-  content: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl * 2 },
-  hint: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
-  device: {
-    gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor,
-    backgroundColor: colors.bgCard,
-  },
+  content: { gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl * 2 },
+  hint: { paddingHorizontal: spacing.xs, fontFamily: fonts.regular, fontSize: fontSize.sm, lineHeight: 17, color: colors.textSecondary },
+  button: { alignSelf: 'flex-start' },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   name: { flex: 1, fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
   connection: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },

@@ -115,7 +115,7 @@ export function ServerMonitorScreen({ navigation, route }: ScreenProps<'ServerMo
           <View style={styles.actions}>
             <Button label={t('serverMonitor.copy')} icon="content-copy" variant="secondary" style={styles.action}
               disabled={!visible.length} onPress={copy} />
-            <Button label={t('serverMonitor.clear')} accessibilityLabel={t('serverMonitor.clearView')} icon="delete-sweep" variant="secondary"
+            <Button label={t('serverMonitor.clearView')} icon="delete-sweep" variant="secondary"
               style={styles.action} disabled={!entries.length} onPress={() => setEntries([])} />
           </View>
           <Text style={styles.hint}>{t('serverMonitor.clearHint')}</Text>
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
   statValue: { fontFamily: fonts.bold, fontSize: fontSize.title, color: colors.textPrimary },
   statLabel: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
   actions: { flexDirection: 'row', gap: spacing.sm },
-  action: { flex: 1 },
+  action: { flexGrow: 1 },
   line: { gap: 2, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard },
   lineHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   category: { fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.accentPrimary },

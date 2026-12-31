@@ -309,7 +309,7 @@ export function askConcealReason(current: MessageConcealRequest | null, signal?:
   return new Promise((resolve) => {
     let answer: MessageConcealRequest | null = null;
     const shell = openModal({
-      card: html`<div class="modal-card">
+      card: html`<div class="modal-card modal-sheet">
         <div class="modal-header">
           <div class="modal-title">${t(current ? 'chat.concealChange' : 'chat.concealMessage')}</div>
           <button type="button" class="modal-close-btn" data-modal-close aria-label="${t('common.close')}">&times;</button>

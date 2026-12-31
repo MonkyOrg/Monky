@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Permission, type ChatMessage, type ProtocolFeature, type ServerDetails, type UserSummary } from '@monky/shared';
 import {
   applyMention, canUndoDeletion, channelForwardBlocker, chatMessageAnnouncement, composeChatMessage, concealedTextShape, concealFromChoice, forwardItemOf,
-  mentionCandidates, mentionQueryAt, messageActionRules,
+  RecentEmojis, dayOf, mentionCandidates, mentionQueryAt, messageActionRules, sharesDmHeader,
 } from '../src';
 
 const me: UserSummary = { id: 'me', clientId: 'me', sessionId: 's', nickname: 'Ana', status: 'ONLINE', joinedAt: 1 };
@@ -128,4 +128,26 @@ test('another reason left blank is no reason', () => {
   assert.deepEqual(concealFromChoice('other', '  '), {});
   assert.deepEqual(concealFromChoice('other', ' final '), { text: 'final' });
   assert.deepEqual(concealFromChoice('surprise', 'ignorado'), { reason: 'surprise' });
+});
+
+test('the reactions one tap away are the latest picked, completed without repeating one', () => {
+  const saved = new Map<string, string>();
+  const recent = new RecentEmojis(() => ({ getItem: key => saved.get(key) ?? null, setItem: (key, value) => { saved.set(key, value); } }));
+  const starters = recent.quick();
+  assert.equal(starters.length, 6);
+  recent.select('🦆');
+  recent.select(starters[2]);
+  assert.deepEqual(recent.quick(), [starters[2], '🦆', starters[0], starters[1], starters[3], starters[4]]);
+});
+
+test('direct messages share a header only within one person\'s run on one day', () => {
+  const at = (day: number, hour: number) => new Date(2026, 0, day, hour).getTime();
+  const first = { author: 'a', createdAt: at(1, 22) };
+  assert.equal(sharesDmHeader(undefined, first), false);
+  assert.equal(sharesDmHeader(first, { author: 'a', createdAt: at(1, 23) }), true);
+  assert.equal(sharesDmHeader(first, { author: 'b', createdAt: at(1, 23) }), false);
+  assert.equal(sharesDmHeader(first, { author: 'a', createdAt: at(2, 0) }), false);
+  assert.equal(sharesDmHeader(first, { author: 'a', createdAt: at(1, 23), replyTo: 'm' }), false);
+  assert.equal(sharesDmHeader({ ...first, deleted: true }, { author: 'a', createdAt: at(1, 23) }), false);
+  assert.notEqual(dayOf(at(1, 23)), dayOf(at(2, 0)));
 });

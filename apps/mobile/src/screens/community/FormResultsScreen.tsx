@@ -207,7 +207,7 @@ export function FormResultsScreen({ navigation, route }: ScreenProps<'FormResult
             index={responseIndex} total={responses.length} onMove={setResponse} />
           <View style={styles.person}>
             {entry.user ? (
-              <Avatar name={entry.user.nickname} uri={resolveImageUrl(entry.user.avatarUrl, session.client.getHttpBaseUrl())} size={40} />
+              <Avatar uri={resolveImageUrl(entry.user.avatarUrl, session.client.getHttpBaseUrl())} size={40} />
             ) : <Icon name="visibility-off" size={28} color={colors.textMuted} />}
             <View style={styles.grow}>
               <Text style={styles.cardTitle}>{responseLabel(responseIndex)}</Text>

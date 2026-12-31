@@ -1,7 +1,7 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   MessageType, Permission, messageLengthLimitFor, type ForumCursor, type ForumPost, type ForumPostSaved,
@@ -19,6 +19,7 @@ import { Button, EmptyState, Field, Icon, PillChoices, SearchField } from '../co
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
+import { confirmDialog } from '../components/Dialog';
 
 type Sort = 'latest' | 'newest' | 'oldest';
 
@@ -126,13 +127,11 @@ export function ForumScreen({ navigation, route }: ScreenProps<'Forum'>) {
       .catch((error: unknown) => reportError(error, t('community.actionFailed')));
   };
 
-  const remove = (post: ForumPost) => Alert.alert(t('forum.delete'), t('forum.deleteConfirm', { title: post.title }), [
-    { text: t('common.cancel'), style: 'cancel' },
-    { text: t('forum.delete'), style: 'destructive', onPress: () => {
-      client.sendRequest(MessageType.FORUM_DELETE_POST, { channelId: post.channelId })
-        .catch((error: unknown) => reportError(error, t('community.actionFailed')));
-    } },
-  ]);
+  const remove = async (post: ForumPost) => {
+    if (!await confirmDialog({ title: t('forum.delete'), message: t('forum.deleteConfirm', { title: post.title }), confirm: t('forum.delete'), destructive: true })) return;
+    client.sendRequest(MessageType.FORUM_DELETE_POST, { channelId: post.channelId })
+      .catch((error: unknown) => reportError(error, t('community.actionFailed')));
+  };
 
   const open = (post: ForumPost) => navigation.navigate('Chat', { key, channelId: post.channelId });
   const rules = menuFor ? forumPostRules(menuFor, server) : null;

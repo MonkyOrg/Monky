@@ -25,7 +25,7 @@ export class FolderSettingsModal {
     this.folderId = folderId;
     this.color = folder.color ?? DEFAULT_FOLDER_COLOR;
     const shell = openModal({
-      card: `<div class="modal-card folder-settings-modal" aria-labelledby="folder-settings-title">
+      card: `<div class="modal-card modal-sheet folder-settings-modal" aria-labelledby="folder-settings-title">
       <div class="modal-header">
         <div class="modal-title" id="folder-settings-title">${t('folderSettings.title')}</div>
         <button type="button" class="modal-close-btn" data-folder-settings-cancel data-modal-close aria-label="${escapeHtml(t('common.close'))}">&times;</button>

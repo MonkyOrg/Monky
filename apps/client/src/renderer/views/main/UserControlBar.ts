@@ -269,7 +269,7 @@ export class UserControlBar {
     const reconnecting = voiceStore.isReconnecting;
     const connecting = voiceStore.isConnecting;
     const connectionClass = reconnecting ? 'reconnecting' : connecting ? 'connecting' : '';
-    const serverName = sessionManager.isHome() ? '' : session?.serverStore.serverDetails?.name ?? '';
+    const serverName = session?.serverStore.serverDetails?.name ?? '';
     const { quality, icon } = voiceConnectionIndicator(null, reconnecting, connecting);
     const statusText = reconnecting ? t('main.reconnecting') : connecting ? t('main.connecting') : t('main.voiceConnected');
     const noiseMode = settingsStore.noiseSuppressionMode;

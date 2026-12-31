@@ -18,10 +18,16 @@ export function setServerNotifications(serverId: string, mode: ChatSoundMode): v
   }
 }
 
+/** The app's icon of each choice, where the choices are a page of their own. */
+export const NOTIFICATION_ICONS: Record<ChatSoundMode, string> = {
+  inherit: 'settings_backup_restore', all: 'notifications_active', mentions: 'alternate_email', none: 'notifications_off',
+};
+
 /** The choices of that sound, the current one checked. */
-export function serverNotificationChoices(serverId: string): ContextMenuItem[] {
+export function serverNotificationChoices(serverId: string): Array<ContextMenuItem & { mode: ChatSoundMode }> {
   const current = settingsStore.getServerChatSoundOverride(serverId);
   return chatSoundChoices('server').map((option) => ({
+    mode: option.mode,
     label: option.label,
     checked: option.mode === current,
     onClick: () => setServerNotifications(serverId, option.mode),

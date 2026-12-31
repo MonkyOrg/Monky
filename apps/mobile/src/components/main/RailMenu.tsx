@@ -1,7 +1,6 @@
-import { Alert } from 'react-native';
 import {
   chatSoundChoices, collapseRailFolders, dissolveRailFolder, findRailFolder, groupRailServers, hasOpenRailFolder, markSessionRead,
-  moveRailServer, railFolderOf, railSteps, serverAddressKey, stepRailItem, type ChatSoundMode, type RailItem,
+  moveRailServer, railFolderOf, railSteps, resolveImageUrl, serverAddressKey, stepRailItem, type ChatSoundMode, type RailItem,
 } from '@monky/client-core';
 import { monky, type SavedServer } from '../../app/monky';
 import { chatSoundOverride, setChatSoundOverride } from '../../app/preferences';
@@ -10,6 +9,7 @@ import { t } from '../../i18n';
 import { MenuDivider, MenuItem, MenuLabel } from '../Menu';
 import type { IconName } from '../ui';
 import { folderName, folderServers } from './railItems';
+import { confirmDialog } from '../Dialog';
 
 const CHAT_SOUND_ICONS: Record<ChatSoundMode, IconName> = {
   inherit: 'settings-backup-restore', all: 'notifications-active', mentions: 'alternate-email', none: 'notifications-off',
@@ -31,13 +31,15 @@ function markRead(servers: readonly SavedServer[]): void {
 }
 
 /** The menus of the server rail: Home, one server or one folder. */
-export function RailMenu({ target, onTarget, onClose, onJoin, onFolderSettings }: {
+export function RailMenu({ target, onTarget, onClose, onJoin, onFolderSettings, onPicture }: {
   target: RailMenuTarget;
   /** Shows another list in this same menu. */
   onTarget: (target: RailMenuTarget) => void;
   onClose: () => void;
   onJoin: (server: SavedServer) => void;
   onFolderSettings: (folderId: string) => void;
+  /** Opens the server's picture or banner large. */
+  onPicture: (picture: { url: string; name: string }) => void;
 }) {
   const dms = useDirectMessages(['changed']);
   const layout = monky.rail.layout;
@@ -95,6 +97,9 @@ export function RailMenu({ target, onTarget, onClose, onJoin, onFolderSettings }
   const live = monky.sessionFor(server);
   const online = !!live && live.client.getStatus() !== 'DISCONNECTED';
   const serverId = live?.stores.server.serverDetails?.id;
+  const baseUrl = live?.client.getHttpBaseUrl() ?? '';
+  const iconUrl = live && resolveImageUrl(live.stores.server.serverDetails?.iconUrl, baseUrl);
+  const bannerUrl = live && resolveImageUrl(live.community.snapshot?.settings.bannerUrl, baseUrl);
   const back = (label: string) => (
     <>
       <MenuItem icon="arrow-back" label={label} onPress={() => onTarget({ item })} />
@@ -135,13 +140,18 @@ export function RailMenu({ target, onTarget, onClose, onJoin, onFolderSettings }
   const muted = !!serverId && chatSoundOverride('server', serverId) === 'none';
   const favorite = monky.rail.isFavorite(server);
   const offlineReason = t('server.offline');
-  const remove = () => Alert.alert(t('home.removeTitle'), t('home.removeConfirm', { name: server.name }), [
-    { text: t('common.cancel'), style: 'cancel' },
-    { text: t('common.remove'), style: 'destructive', onPress: () => monky.removeServer(server) },
-  ]);
+  const remove = async () => {
+    if (await confirmDialog({
+      title: t('home.removeTitle'), message: t('home.removeConfirm', { name: server.name }), confirm: t('common.remove'), destructive: true,
+    })) monky.removeServer(server);
+  };
   return (
     <>
       <MenuItem icon="login" label={t('connection.join')} disabledReason={online ? t('status.connected') : undefined} onPress={run(() => onJoin(server))} />
+      <MenuItem icon="image" label={t('serverSettings.iconView')} disabledReason={iconUrl ? undefined : t(live ? 'serverSettings.iconEmpty' : 'community.bannerNeedsEntry')}
+        onPress={run(() => { if (iconUrl) onPicture({ url: iconUrl, name: server.name }); })} />
+      <MenuItem icon="panorama" label={t('community.bannerViewServer')} disabledReason={bannerUrl ? undefined : t(live ? 'community.bannerEmpty' : 'community.bannerNeedsEntry')}
+        onPress={run(() => { if (bannerUrl) onPicture({ url: bannerUrl, name: t('community.banner') }); })} />
       <MenuItem icon="mark-chat-read" label={t('serverRail.markServerRead')}
         disabledReason={!live ? offlineReason : isUnread(server) ? undefined : t('server.allRead')} onPress={run(() => markRead([server]))} />
       <MenuItem icon={muted ? 'notifications-active' : 'notifications-off'} label={t(muted ? 'serverRail.unmute' : 'serverRail.mute')}

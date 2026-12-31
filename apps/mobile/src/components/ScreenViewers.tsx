@@ -51,7 +51,7 @@ export function ScreenViewers({ call, publisher, shareId }: { call: MobileCall; 
         <ScrollView style={styles.list}>
           {(viewers ?? []).map(viewer => (
             <View key={viewer.id} style={styles.person}>
-              <Avatar name={viewer.name} size={32} uri={resolveImageUrl(participants.get(viewer.id)?.user.avatarUrl, call.session.client.getHttpBaseUrl())} />
+              <Avatar size={32} uri={resolveImageUrl(participants.get(viewer.id)?.user.avatarUrl, call.session.client.getHttpBaseUrl())} />
               <Text style={styles.name} numberOfLines={1}>{viewer.name}{viewer.isSelf ? ` (${t('common.you')})` : ''}</Text>
             </View>
           ))}

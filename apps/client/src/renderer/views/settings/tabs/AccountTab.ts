@@ -1,5 +1,5 @@
 import { escapeHtml } from '../../../utils/html';
-import { renderSwitch } from '../../../utils/formControls';
+import { renderChoiceCards, renderSwitch } from '../../../utils/formControls';
 import { getAvatarUrl } from '../../../utils/avatar';
 import { serverStore } from '../../../stores/serverStore';
 import { settingsStore } from '../../../stores/settingsStore';
@@ -153,37 +153,37 @@ export class AccountTab {
 
   public renderHtml(): string {
     return `
-      <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
+      <div class="settings-intro">
         ${t('settings.accountIntro')}
       </div>
       <!-- Nickname & Profile -->
-      <div data-settings-section="profile" data-settings-label="${escapeHtml(t('settings.tabAccount'))}" style="display: flex; gap: 16px; align-items: center; padding: 14px; background: var(--bg-card); border-radius: var(--radius-md); margin-bottom: 16px; border: 1px solid var(--border-color);">
+      <div data-settings-section="profile" data-settings-label="${escapeHtml(t('settings.tabAccount'))}" class="settings-profile-card">
         <button type="button" id="settings-avatar-wrapper" class="settings-avatar-wrapper" title="${t('settings.avatarTitle')}">
           <img id="settings-avatar-preview" class="settings-avatar-img" src="${connectionStore.savedAvatarBase64 ? getAvatarUrl(connectionStore.savedAvatarBase64) : getAvatarUrl(serverStore.currentUser?.avatarUrl)}" alt="Avatar" data-fallback="avatar">
           <div class="settings-avatar-overlay">
             <span class="material-symbols-outlined md-20" aria-hidden="true">photo_camera</span>
           </div>
         </button>
-        <div style="flex: 1;">
-          <div class="form-group" style="margin-bottom: 0;">
+        <div class="settings-profile-fields">
+          <div class="form-group">
             <label for="settings-nickname-input">${t('connection.nicknameLabel')}</label>
-            <div style="display: flex; gap: 8px; margin-top: 6px;">
-              <div class="input-with-emoji-container" style="flex: 1;">
-                <input id="settings-nickname-input" type="text" value="${escapeHtml(connectionStore.savedNickname || serverStore.currentUser?.nickname || '')}" style="width: 100%; padding-right: 36px;" maxlength="32">
+            <div class="settings-folder-row">
+              <div class="input-with-emoji-container">
+                <input id="settings-nickname-input" type="text" value="${escapeHtml(connectionStore.savedNickname || serverStore.currentUser?.nickname || '')}" maxlength="32">
                 <button type="button" id="btn-emoji-nickname" class="btn-input-emoji" title="${t('chat.emojiPickerTitle')}">
                   <span class="material-symbols-outlined md-18" aria-hidden="true">mood</span>
                 </button>
               </div>
-              <button id="btn-save-nickname" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">${t('common.save')}</button>
+              <button id="btn-save-nickname" class="btn btn-secondary">${t('common.save')}</button>
             </div>
           </div>
         </div>
       </div>
 
       <!-- Status: online, "Volto já" or invisible (#561, user-brb) -->
-      <div data-settings-section="visibility" data-settings-label="${escapeHtml(t('settings.appearOfflineSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label id="settings-presence-label" style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">radio_button_checked</span>
+      <div data-settings-section="visibility" data-settings-label="${escapeHtml(t('settings.appearOfflineSection'))}" class="settings-group">
+        <label class="settings-group-title" id="settings-presence-label">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">radio_button_checked</span>
           ${t('settings.appearOfflineSection')}
         </label>
         <div class="input-mode-cards presence-cards" role="group" aria-labelledby="settings-presence-label">
@@ -199,55 +199,55 @@ export class AccountTab {
       </div>
 
       <!-- Game activity (#675); detecting games needs the desktop (#858) -->
-      ${lockedBlock('gamePresence', 'gamePresence', `<div data-settings-section="game-activity" data-settings-label="${escapeHtml(t('settings.gameActivitySection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">sports_esports</span>
+      ${lockedBlock('gamePresence', 'gamePresence', `<div data-settings-section="game-activity" data-settings-label="${escapeHtml(t('settings.gameActivitySection'))}" class="settings-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">sports_esports</span>
           ${t('settings.gameActivitySection')}
         </label>
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="flex: 1; margin-right: 12px;">
-            <div id="game-activity-label" style="font-size: var(--font-option-title); color: var(--text-primary);">${t('settings.gameActivityLabel')}</div>
-            <div id="game-activity-hint" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.gameActivityHint')}</div>
+        <div class="settings-card settings-card-item">
+          <div class="settings-card-info">
+            <div class="settings-card-title" id="game-activity-label">${t('settings.gameActivityLabel')}</div>
+            <div class="settings-card-desc" id="game-activity-hint">${t('settings.gameActivityHint')}</div>
           </div>
           ${renderSwitch({ id: 'toggle-game-activity', labelledBy: 'game-activity-label', describedBy: 'game-activity-hint', checked: settingsStore.shareGameActivity })}
         </div>
         ${window.api?.platform === 'win32' ? `
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; margin-top: 8px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="flex: 1; margin-right: 12px;">
-            <div id="game-share-suggestion-label" style="font-size: var(--font-option-title); color: var(--text-primary);">${t('settings.gameShareSuggestionLabel')}</div>
-            <div id="game-share-suggestion-hint" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.gameShareSuggestionHint')}</div>
+        <div class="settings-card settings-card-item">
+          <div class="settings-card-info">
+            <div class="settings-card-title" id="game-share-suggestion-label">${t('settings.gameShareSuggestionLabel')}</div>
+            <div class="settings-card-desc" id="game-share-suggestion-hint">${t('settings.gameShareSuggestionHint')}</div>
           </div>
           ${renderSwitch({ id: 'toggle-game-share-suggestion', labelledBy: 'game-share-suggestion-label', describedBy: 'game-share-suggestion-hint', checked: settingsStore.suggestGameShare })}
         </div>
         ${this.renderGameLibrary()}` : ''}
       </div>`)}
 
-      <div data-settings-section="connections" data-settings-label="${escapeHtml(t('settings.connectionsSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">hub</span>
+      <div data-settings-section="connections" data-settings-label="${escapeHtml(t('settings.connectionsSection'))}" class="settings-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">hub</span>
           ${t('settings.connectionsSection')}
         </label>
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="flex: 1; margin-right: 12px;">
-            <div id="auto-connect-servers-label" style="font-size: var(--font-option-title); color: var(--text-primary);">${t('settings.autoConnectServersLabel')}</div>
-            <div id="auto-connect-servers-hint" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.autoConnectServersHint')}</div>
+        <div class="settings-card settings-card-item">
+          <div class="settings-card-info">
+            <div class="settings-card-title" id="auto-connect-servers-label">${t('settings.autoConnectServersLabel')}</div>
+            <div class="settings-card-desc" id="auto-connect-servers-hint">${t('settings.autoConnectServersHint')}</div>
           </div>
           ${renderSwitch({ id: 'toggle-auto-connect-servers', labelledBy: 'auto-connect-servers-label', describedBy: 'auto-connect-servers-hint', checked: settingsStore.autoConnectServers })}
         </div>
       </div>
 
       ${dmStore.available ? `
-      <div data-settings-section="direct-messages" data-settings-label="${escapeHtml(t('settings.dmSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;" for="select-dm-max-file">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">forum</span>
+      <div data-settings-section="direct-messages" data-settings-label="${escapeHtml(t('settings.dmSection'))}" class="settings-group">
+        <label class="settings-group-title" for="select-dm-max-file">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">forum</span>
           ${t('settings.dmSection')}
         </label>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="flex: 1;">
-            <div style="font-size: var(--font-option-title); color: var(--text-primary);">${t('settings.dmMaxFileLabel')}</div>
-            <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.dmMaxFileHint')}</div>
+        <div class="settings-card settings-card-item">
+          <div class="settings-card-info">
+            <div class="settings-card-title">${t('settings.dmMaxFileLabel')}</div>
+            <div class="settings-card-desc">${t('settings.dmMaxFileHint')}</div>
           </div>
-          <select id="select-dm-max-file" style="width: auto; min-width: 110px;">
+          <select id="select-dm-max-file" class="settings-card-select">
             ${DM_MAX_FILE_BYTES_OPTIONS.map((bytes) =>
               `<option value="${bytes}" ${bytes === dmStore.snapshot.settings.maxFileBytes ? 'selected' : ''}>${formatBytes(bytes)}</option>`
             ).join('')}
@@ -257,18 +257,16 @@ export class AccountTab {
       ` : ''}
 
       <!-- Language (#16) -->
-      <div data-settings-section="language" data-settings-label="${escapeHtml(t('settings.languageSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;" for="select-language">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">language</span>
+      <div data-settings-section="language" data-settings-label="${escapeHtml(t('settings.languageSection'))}" class="settings-group">
+        <div class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">language</span>
           ${t('settings.languageSection')}
-        </label>
-        <select id="select-language">
-          ${SUPPORTED_LANGUAGES.map(
-            (lang) =>
-              `<option value="${lang.code}" ${lang.code === getLanguage() ? 'selected' : ''}>${lang.label}</option>`
-          ).join('')}
-        </select>
-        <small style="display: block; margin-top: 6px; color: var(--text-muted); font-size: var(--font-option-hint);">
+        </div>
+        ${renderChoiceCards<SupportedLanguage>({
+          id: 'language-choice', label: t('settings.languageSection'), attribute: 'data-language', selected: getLanguage(),
+          choices: SUPPORTED_LANGUAGES.map(({ code, label }) => ({ value: code, title: label })),
+        })}
+        <small class="settings-group-desc">
           ${t('settings.languageHint')}
         </small>
       </div>
@@ -288,22 +286,30 @@ export class AccountTab {
       onPresenceChanged?: (status: PresenceStatus) => void;
       /** Either game setting changed: detection and what servers see follow both. */
       onGameActivityChanged?: () => void;
+      onDevicesCounted?: (count: number | null) => void;
     }
   ): void {
     const inputNickname = container.querySelector<HTMLInputElement>('#settings-nickname-input');
     const btnSaveNickname = container.querySelector<HTMLButtonElement>('#btn-save-nickname');
-    const selectLanguage = container.querySelector<HTMLSelectElement>('#select-language');
+    const languageChoice = container.querySelector<HTMLElement>('#language-choice');
     const avatarWrapper = container.querySelector<HTMLElement>('#settings-avatar-wrapper');
     const btnExportIdentity = container.querySelector<HTMLButtonElement>('#btn-export-identity');
     const btnRestoreIdentity = container.querySelector<HTMLButtonElement>('#btn-restore-identity');
     this.detachIdentitySessions?.();
-    this.detachIdentitySessions = mountOwnIdentitySessions(container);
+    this.detachIdentitySessions = mountOwnIdentitySessions(container, callbacks.onDevicesCounted);
     this.gameLibrary?.mount(container);
 
     const btnEmojiNickname = container.querySelector<HTMLElement>('#btn-emoji-nickname');
     if (btnEmojiNickname && inputNickname) {
       this.detachEmojiPicker = attachInputEmojiPicker(inputNickname, btnEmojiNickname);
     }
+
+    let savedNick = normalizeNickname(inputNickname?.value ?? '');
+    const syncSaveNickname = () => {
+      if (btnSaveNickname) btnSaveNickname.disabled = normalizeNickname(inputNickname?.value ?? '') === savedNick;
+    };
+    syncSaveNickname();
+    inputNickname?.addEventListener('input', syncSaveNickname);
 
     btnSaveNickname?.addEventListener('click', async () => {
       // Checked before anything is applied: the name is saved locally and synced
@@ -315,6 +321,8 @@ export class AccountTab {
         return;
       }
       await callbacks.onSaveNickname(nextNick);
+      savedNick = nextNick;
+      syncSaveNickname();
     });
 
     avatarWrapper?.addEventListener('click', async () => {
@@ -326,8 +334,10 @@ export class AccountTab {
       }
     });
 
-    selectLanguage?.addEventListener('change', async () => {
-      const newLang = selectLanguage.value as SupportedLanguage;
+    languageChoice?.addEventListener('click', async (event) => {
+      const card = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-language]') : null;
+      const newLang = SUPPORTED_LANGUAGES.find(({ code }) => code === card?.dataset.language)?.code;
+      if (!newLang || newLang === getLanguage()) return;
       setLanguage(newLang);
       if (window.api?.setLanguage) {
         await window.api.setLanguage(newLang);

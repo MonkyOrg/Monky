@@ -179,7 +179,7 @@ export function BotStorageSettings({ session, botId, botName, canManage }: {
   return (
     <>
       {info.server ? (
-        <Section icon="dns" title={t('botStorage.serverTitle')} description={t('botStorage.serverDescription')}>
+        <Section title={t('botStorage.serverTitle')} description={t('botStorage.serverDescription')}>
           {serverNote ? <Text style={styles.text}>{serverNote}</Text> : null}
           <BotStorageUsageView usage={info.server.usage} />
           {canManage ? (
@@ -191,7 +191,7 @@ export function BotStorageSettings({ session, botId, botName, canManage }: {
           ) : null}
         </Section>
       ) : null}
-      <Section icon="smartphone" title={t('botStorage.deviceTitle')} description={t('botStorage.deviceDescription')}>
+      <Section title={t('botStorage.deviceTitle')} description={t('botStorage.deviceDescription')}>
         {deviceNote ? <Text style={styles.text}>{deviceNote}</Text> : null}
         {deviceFailed ? <Text style={styles.text}>{t('botStorage.deviceUnavailable')}</Text> : null}
         {device && !deviceFailed ? (

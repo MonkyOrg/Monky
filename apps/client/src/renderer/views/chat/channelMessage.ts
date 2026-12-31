@@ -11,7 +11,7 @@ import { serverMentionMatcher } from '@monky/client-core';
 import { renderForwardedBadge } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
 import { splitStickers } from '@monky/client-core';
-import { attachmentRemovalKey } from '@monky/client-core';
+import { attachmentRemovalKey, dayLabel } from '@monky/client-core';
 import { renderBotCommandContext } from '../botResponse';
 import { renderCarouselFrame, renderImageCarousel } from '../ImageCarousel';
 import { nativePollVoterProfile } from '@monky/client-core';
@@ -37,19 +37,8 @@ export const isMessageKey = (key: string): boolean => key.startsWith('message:')
 export const isDayKey = (key: string): boolean => key.startsWith('day:');
 export const isInvocationKey = (key: string): boolean => key.startsWith('invocation:');
 
-/** The calendar day of a timestamp, as the feed groups messages under day dividers. */
-export function dayOf(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
-
 export function renderDayDivider(ts: number): string {
-  const label = new Date(ts).toLocaleDateString(getLanguage(), {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-  return `<div class="chat-date-divider"><span class="chat-date-divider-label">${escapeHtml(label)}</span></div>`;
+  return `<div class="chat-date-divider"><span class="chat-date-divider-label">${escapeHtml(dayLabel(ts))}</span></div>`;
 }
 
 /** One message of a channel, as a feed row. */

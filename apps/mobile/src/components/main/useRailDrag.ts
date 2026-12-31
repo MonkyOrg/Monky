@@ -30,10 +30,12 @@ export interface RailHold {
  * Holding an item of the rail picks it up: letting go in place opens its menu, and moving drags it.
  * Every move is also in that menu, for whoever does not drag.
  */
-export function useRailDrag({ locked, onMenu }: {
+export function useRailDrag({ locked, onMenu, bottomInset }: {
   /** A server is being joined: menus still open, but nothing moves. */
   locked: boolean;
   onMenu: (item: RailItem, anchor: AnchorRect) => void;
+  /** The end of the rail that something else covers: scrolling by itself starts above it. */
+  bottomInset: number;
 }) {
   const [held, setHeld] = useState<RailItem | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -42,8 +44,8 @@ export function useRailDrag({ locked, onMenu }: {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const position = useRef(new Animated.Value(0)).current;
   const views = useRef(new Map<string, RailPlace & { view: ViewHandle }>()).current;
-  const latest = useRef({ locked, onMenu });
-  latest.current = { locked, onMenu };
+  const latest = useRef({ locked, onMenu, bottomInset });
+  latest.current = { locked, onMenu, bottomInset };
 
   const drag = useMemo(() => {
     let item: RailItem | null = null;
@@ -68,7 +70,7 @@ export function useRailDrag({ locked, onMenu }: {
     };
     const autoScroll = () => {
       const y = fingerY - railTop;
-      const step = y < SCROLL_EDGE ? -SCROLL_STEP : y > railHeight - SCROLL_EDGE ? SCROLL_STEP : 0;
+      const step = y < SCROLL_EDGE ? -SCROLL_STEP : y > railHeight - latest.current.bottomInset - SCROLL_EDGE ? SCROLL_STEP : 0;
       const next = Math.max(0, Math.min(contentHeight - railHeight, scrollY + step));
       if (!step || next === scrollY) return;
       scrollY = next;

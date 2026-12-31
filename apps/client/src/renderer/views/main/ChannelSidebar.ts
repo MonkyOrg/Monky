@@ -4,7 +4,7 @@ import '../channelCategories.css';
 import { html, trustedHtml } from '../../utils/html';
 import {
   activityIconSrc, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings, chatSoundChoices, deleteChannelPrompt,
-  markChannelsRead, type ChannelTreeTarget,
+  markChannelsRead, participantConnectionIndicators, type ChannelTreeTarget,
 } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { networkClient } from '../../core/NetworkClient';
@@ -32,7 +32,7 @@ import { preserveViewState } from '../../utils/preserveViewState';
 import { userContextMenu } from '../UserContextMenu';
 import { getAvatarUrl } from '../../utils/avatar';
 import { peerFailureTooltip } from '../../utils/peerFailureHint';
-import { isParticipantSpeaking, participantConnectionIndicators } from '../../utils/voiceConnection';
+import { isParticipantSpeaking } from '../../utils/voiceConnection';
 import { renderPresenceTag } from '../../utils/presenceTag';
 import { renderAudioMuteIndicators, audioMuteLabels } from '../AudioStateIcon';
 import { openMemberMiniapp, renderMiniappMemberIndicators } from '../MiniappMemberIndicator';

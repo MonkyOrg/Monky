@@ -200,7 +200,7 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
       ) : null}
       <Pressable disabled={!props.onAuthor || props.selecting} accessibilityRole={props.onAuthor ? 'button' : undefined}
         accessibilityLabel={author?.nickname ?? m.userNickname} onPress={() => props.onAuthor?.(m.userId)}>
-        <Avatar name={author?.nickname ?? m.userNickname} uri={resolveImageUrl(author?.avatarUrl ?? m.userAvatarUrl, baseUrl)} />
+        <Avatar uri={resolveImageUrl(author?.avatarUrl ?? m.userAvatarUrl, baseUrl)} />
       </Pressable>
       <View style={styles.body}>
         {m.botCommand ? (
@@ -269,7 +269,7 @@ export const ChannelMessage = memo(function ChannelMessage(props: ChannelMessage
             )}
             {stickers.length ? <Stickers stickers={stickers} baseUrl={baseUrl} /> : null}
             {others?.length ? (
-              <Attachments attachments={others} baseUrl={baseUrl} caption={`${author?.nickname ?? m.userNickname} · ${formatDateTime(m.createdAt)}`}
+              <Attachments attachments={others} baseUrl={baseUrl} onLongPress={onLongPress} caption={`${author?.nickname ?? m.userNickname} · ${formatDateTime(m.createdAt)}`}
                 onOpenMedia={props.onOpenMedia} />
             ) : null}
             {m.concealed ? (

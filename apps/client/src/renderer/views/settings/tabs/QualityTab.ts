@@ -203,14 +203,14 @@ export class QualityTab {
       ${ScreenEncodingControls.html()}
       <div id="screen-format-section" class="form-group" data-settings-section="screen-format"
         data-settings-label="${escapeHtml(t('screenShare.format'))}" ${this.encoding.transmittedCodec === 'h264' ? '' : 'hidden'}>
-        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">aspect_ratio</span>${t('screenShare.format')}</label>
+        <label class="settings-group-title"><span class="material-symbols-outlined md-16" aria-hidden="true">aspect_ratio</span>${t('screenShare.format')}</label>
         ${renderChoiceCards({ id: 'screen-format-choice', label: t('screenShare.format'), attribute: 'data-screen-format',
           selected: settingsStore.screenFormat, choices: screenFormatSchema.options.map(screenFormatChoice) })}
         <p id="screen-format-apply" class="audio-device-status">${t('settings.screenFormatApply')}</p>
       </div>
       ${this.renderGpuPriority()}
       ${lockedBlock('nativeScreenAudio', 'screenReceiver', `<div data-settings-section="screen-receiver" data-settings-label="${escapeHtml(t('settings.screenReceiverSection'))}" class="form-group">
-        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">cast</span>${t('settings.screenReceiverSection')}</label>
+        <label class="settings-group-title"><span class="material-symbols-outlined md-16" aria-hidden="true">cast</span>${t('settings.screenReceiverSection')}</label>
         <div class="input-mode-cards" role="group" aria-label="${escapeHtml(t('settings.screenReceiverSection'))}" aria-describedby="screen-receiver-warning screen-receiver-apply">
           <button type="button" class="voice-mode-card input-mode-card" id="screen-receiver-native"
             aria-pressed="${settingsStore.getScreenShareReceiver() === 'native'}">
@@ -223,34 +223,34 @@ export class QualityTab {
             <span class="input-mode-card-description">${t('settings.screenReceiverChromiumDesc')}</span>
           </button>
         </div>
-        <p id="screen-receiver-warning" class="audio-device-status" role="note" style="color: var(--warning);">${t('settings.screenReceiverWarning')}</p>
+        <p id="screen-receiver-warning" class="audio-device-status" role="note" data-tone="warning">${t('settings.screenReceiverWarning')}</p>
         <p id="screen-receiver-apply" class="audio-device-status">${t('settings.screenReceiverApply')}</p>
       </div>`)}
 
       <!-- Quality Preset -->
       <div class="form-group">
-        <label data-settings-section="quality-preset" data-settings-label="${escapeHtml(t('settings.qualitySection'))}" style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">speed</span>
+        <label class="settings-group-title" data-settings-section="quality-preset" data-settings-label="${escapeHtml(t('settings.qualitySection'))}">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">speed</span>
           ${t('settings.qualitySection')}
-          <span class="material-symbols-outlined md-16" style="color: var(--text-muted); cursor: help;" title="${t('settings.qualityHelp')}" role="img" aria-label="${t('settings.qualityHelp')}">help</span>
+          <span class="material-symbols-outlined md-16 settings-help-icon" title="${t('settings.qualityHelp')}" role="img" aria-label="${t('settings.qualityHelp')}">help</span>
         </label>
         <select id="select-preset" aria-label="${escapeHtml(t('settings.qualitySection'))}">
           ${QUALITY_PRESET_OPTIONS.map(([value, label]) =>
             `<option value="${value}" ${preset === value ? 'selected' : ''}>${t(label)}</option>`).join('')}
         </select>
-        <div id="preset-details" style="margin-top: 8px; padding: 10px 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
+        <div id="preset-details" class="settings-card settings-card-stack">
           ${this.getPresetDetailsHtml(preset)}
         </div>
-        <small style="display: block; margin-top: 6px; color: var(--text-muted); font-size: var(--font-option-hint);">
+        <small class="settings-group-desc">
           ${t('settings.qualityFootnote')}
         </small>
-        <small style="display: block; margin-top: 4px; color: var(--accent-primary); font-size: var(--font-option-hint);">
-          <span class="material-symbols-outlined" style="font-size: 14px; vertical-align: middle;" aria-hidden="true">bolt</span>
+        <small class="settings-group-desc">
+          <span class="material-symbols-outlined md-14" aria-hidden="true">bolt</span>
           ${t('settings.qualityInstantApply')}
         </small>
       </div>
 
-      ${lockedBlock('automaticPictureInPicture', 'screenAutoPip', `<div data-settings-section="screen-pip" data-settings-label="${escapeHtml(t('settings.screenAutoPipLabel'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
+      ${lockedBlock('automaticPictureInPicture', 'screenAutoPip', `<div data-settings-section="screen-pip" data-settings-label="${escapeHtml(t('settings.screenAutoPipLabel'))}" class="settings-group">
         ${renderSettingsCard({
           icon: 'picture_in_picture_alt', title: t('settings.screenAutoPipLabel'), titleId: 'screen-auto-pip-title',
           description: html`<span id="screen-auto-pip-description">${t('settings.screenAutoPipDesc')}</span>`,
@@ -259,7 +259,7 @@ export class QualityTab {
         })}
       </div>`)}
 
-      <div data-settings-section="screen-preview" data-settings-label="${escapeHtml(t('settings.screenPreviewSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
+      <div data-settings-section="screen-preview" data-settings-label="${escapeHtml(t('settings.screenPreviewSection'))}" class="settings-group">
         ${renderSettingsCard({
           icon: 'pause_presentation', title: t('settings.screenPreviewPauseLabel'), titleId: 'screen-preview-focus-title',
           description: html`<span id="screen-preview-focus-description">${t('settings.screenPreviewPauseDesc')}</span>`,
@@ -270,17 +270,15 @@ export class QualityTab {
 
       ${this.renderAudioHandoff()}
 
-      <div data-settings-section="video-telemetry" data-settings-label="${escapeHtml(t('settings.telemetrySection'))}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <div class="settings-group-title" style="margin-bottom: 10px;">
+      <div class="settings-group" data-settings-section="video-telemetry" data-settings-label="${escapeHtml(t('settings.telemetrySection'))}">
+        <div class="settings-group-title">
           <span class="material-symbols-outlined md-16" aria-hidden="true">monitoring</span>${t('settings.telemetrySection')}
         </div>
-        <div class="form-group" style="margin-bottom: 12px;">
-          ${renderSettingsCard({
-            icon: 'speed', title: t('settings.telemetryLabel'), titleId: 'screen-telemetry-title', description: t('settings.telemetryDesc'),
-            control: renderSwitch({ id: 'checkbox-screen-telemetry', labelledBy: 'screen-telemetry-title', checked: settingsStore.screenShareTelemetryEnabled }),
-          })}
-        </div>
-        <div class="form-group" style="margin-bottom: 12px;">
+        ${renderSettingsCard({
+          icon: 'speed', title: t('settings.telemetryLabel'), titleId: 'screen-telemetry-title', description: t('settings.telemetryDesc'),
+          control: renderSwitch({ id: 'checkbox-screen-telemetry', labelledBy: 'screen-telemetry-title', checked: settingsStore.screenShareTelemetryEnabled }),
+        })}
+        <div class="form-group">
           <label for="select-screen-telemetry-position">${t('settings.telemetryPosition')}</label>
           <select id="select-screen-telemetry-position">
             <option value="top-right" ${settingsStore.screenShareTelemetryPosition === 'top-right' ? 'selected' : ''}>${t('settings.positionTopRight')}</option>
@@ -289,13 +287,13 @@ export class QualityTab {
             <option value="bottom-left" ${settingsStore.screenShareTelemetryPosition === 'bottom-left' ? 'selected' : ''}>${t('settings.positionBottomLeft')}</option>
           </select>
         </div>
-        <div class="form-group" style="margin-bottom: 0;">
+        <div class="form-group">
           <label for="select-screen-telemetry-mode">${t('settings.telemetryMode')}</label>
           <select id="select-screen-telemetry-mode">
             <option value="simple" ${settingsStore.screenShareTelemetryMode === 'simple' ? 'selected' : ''}>${t('settings.telemetryModeSimple')}</option>
             <option value="complete" ${settingsStore.screenShareTelemetryMode === 'complete' ? 'selected' : ''}>${t('settings.telemetryModeComplete')}</option>
           </select>
-          <small style="display: block; margin-top: 6px; color: var(--text-muted); font-size: var(--font-option-hint);">${t('settings.telemetryHelp')}</small>
+          <small class="settings-group-desc">${t('settings.telemetryHelp')}</small>
         </div>
       </div>
     `;
@@ -304,9 +302,9 @@ export class QualityTab {
   /** Where the sound of a whole screen goes when it stops beside other shares; the web's captures cannot gain sound. */
   private renderAudioHandoff(): string {
     const title = t('settings.screenAudioHandoff');
-    return lockedBlock('nativeScreenAudio', 'screenAudio', `<div class="form-group" data-settings-section="screen-audio-handoff"
-        data-settings-label="${escapeHtml(title)}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_up</span>${escapeHtml(title)}</label>
+    return lockedBlock('nativeScreenAudio', 'screenAudio', `<div class="settings-group" data-settings-section="screen-audio-handoff"
+        data-settings-label="${escapeHtml(title)}">
+        <label class="settings-group-title"><span class="material-symbols-outlined md-16" aria-hidden="true">volume_up</span>${escapeHtml(title)}</label>
         ${renderChoiceCards({ id: 'screen-audio-handoff-choice', label: title, attribute: 'data-screen-audio-handoff',
           selected: settingsStore.screenAudioHandoff, choices: SCREEN_AUDIO_HANDOFFS.map(audioHandoffChoice) })}
         <p class="audio-device-status">${escapeHtml(t('settings.screenAudioHandoffDescription'))}</p>
@@ -322,8 +320,8 @@ export class QualityTab {
     const title = t('settings.screenGpuPriority');
     return lockedBlock('screenEncoderChoice', 'screenEncoder', `<div id="screen-gpu-priority-section" class="form-group"
         data-settings-section="screen-gpu-priority" data-settings-label="${escapeHtml(title)}">
-        <label style="display: flex; align-items: center; gap: 6px;"><span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">memory</span>${escapeHtml(title)}</label>
-        ${windowsOnly ? `<p id="screen-gpu-priority-unavailable" class="audio-device-status" role="note" style="color: var(--warning);">${t('settings.screenGpuPriorityWindowsOnly')}</p>` : ''}
+        <label class="settings-group-title"><span class="material-symbols-outlined md-16" aria-hidden="true">memory</span>${escapeHtml(title)}</label>
+        ${windowsOnly ? `<p id="screen-gpu-priority-unavailable" class="audio-device-status" role="note" data-tone="warning">${t('settings.screenGpuPriorityWindowsOnly')}</p>` : ''}
         ${renderChoiceCards({ id: 'screen-gpu-priority-choice', label: title, attribute: 'data-screen-gpu-priority',
           selected: settingsStore.screenCaptureGpuPriority, disabled: windowsOnly,
           choices: screenCaptureGpuPrioritySchema.options.map(gpuPriorityChoice) })}
@@ -338,54 +336,54 @@ export class QualityTab {
 
     if (preset === 'CUSTOM') {
       return `
-        <div style="font-size: 12px;">
+        <div class="quality-details">
           <div class="quality-custom-block" data-settings-section="custom-audio" data-settings-label="${escapeHtml(t('settings.audio'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">mic</span>
-              <strong style="color: var(--text-secondary);">${t('settings.audio')}</strong>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">mic</span>
+              <strong>${t('settings.audio')}</strong>
             </div>
             ${this.renderNumberChoice('audioBitrateKbps', t('settings.bitrate'), AUDIO_BITRATE_OPTIONS, p.audioBitrateKbps, 'kbps', 'audio')}
           </div>
           <div class="quality-custom-block" data-settings-section="custom-camera" data-settings-label="${escapeHtml(t('settings.cameraShort'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">videocam</span>
-              <strong style="color: var(--text-secondary);">${t('settings.cameraShort')}</strong>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">videocam</span>
+              <strong>${t('settings.cameraShort')}</strong>
             </div>
             ${this.renderMediaFields('camera', p.cameraWidth, p.cameraHeight, p.cameraFps, p.cameraBitrateKbps)}
           </div>
           <div class="quality-custom-block" data-settings-section="custom-screen" data-settings-label="${escapeHtml(t('settings.screen'))}">
             <div class="quality-custom-title">
-              <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary);" aria-hidden="true">screen_share</span>
-              <strong style="color: var(--text-secondary);">${t('settings.screen')}</strong>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">screen_share</span>
+              <strong>${t('settings.screen')}</strong>
             </div>
             ${this.renderMediaFields('screen', p.screenWidth, p.screenHeight, p.screenFps, p.screenBitrateKbps)}
           </div>
-          <div style="display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-option-hint);">
-            <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">speed</span>
+          <div class="settings-card-desc quality-bandwidth">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">speed</span>
             ${t('settings.maxBandwidth', { value: totalMbps })}
           </div>
         </div>
-        <p style="margin: 8px 0 0; font-size: var(--font-option-hint); color: var(--text-muted);">
+        <p class="settings-card-desc">
           ${t('settings.bitrateCeilingNote')}
         </p>
       `;
     }
 
     const row = (icon: string, label: string, value: string) => `
-      <div style="display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,0.04);">
-        <span class="material-symbols-outlined" style="font-size: 16px; color: var(--accent-primary); flex-shrink: 0;" aria-hidden="true">${icon}</span>
-        <span style="color: var(--text-secondary); min-width: 70px;">${label}</span>
-        <span style="color: var(--text-primary); font-weight: 500;">${value}</span>
+      <div class="quality-detail-row">
+        <span class="material-symbols-outlined md-16" aria-hidden="true">${icon}</span>
+        <span class="quality-detail-name">${label}</span>
+        <span class="quality-detail-value">${value}</span>
       </div>`;
 
     return `
-      <div style="font-size: 12px; line-height: 1.5;">
+      <div class="quality-details">
         ${row('mic', t('settings.audio'), `${p.audioBitrateKbps} kbps`)}
         ${row('videocam', t('settings.cameraShort'), `${p.cameraWidth}×${p.cameraHeight} &nbsp;│&nbsp; ${p.cameraFps} fps &nbsp;│&nbsp; ${p.cameraBitrateKbps} kbps`)}
         ${row('screen_share', t('settings.screen'), `${p.screenWidth}×${p.screenHeight} &nbsp;│&nbsp; ${p.screenFps} fps &nbsp;│&nbsp; ${p.screenBitrateKbps} kbps`)}
         ${row('speed', t('settings.maxBandwidthLabel'), `~${totalMbps} Mbps`)}
       </div>
-      <p style="margin: 8px 0 0; font-size: var(--font-option-hint); color: var(--text-muted);">
+      <p class="settings-card-desc">
         ${t('settings.bitrateCeilingNote')}
       </p>
     `;

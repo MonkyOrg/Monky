@@ -1,4 +1,5 @@
 import { LIMITS, MAX_SERVER_INVITE_LENGTH, normalizeNickname, parseServerInviteLink, type VoiceMode } from '@monky/shared';
+import { parseJoinInput } from '@monky/client-core';
 import { connectionStore, type CreatedServer, type SavedServer } from '../../stores/connectionStore';
 import { settingsStore } from '../../stores/settingsStore';
 import { t, tTouch } from '../../i18n';
@@ -22,7 +23,8 @@ import { parseServerHostInput, setServerTransport } from '../../utils/serverAddr
 import { joinInviteModal } from '../JoinInviteModal';
 import { onboardingWizard, type WizardExit } from '../OnboardingWizard';
 import { platformSupports } from '../../platform/capabilities';
-import { lockedAttributes, lockedBadge } from '../../utils/desktopOnly';
+import { desktopFeatureName, lockedAttributes, lockedBadge } from '../../utils/desktopOnly';
+import { PHONE_PAGE_QUERY } from '../../utils/viewport';
 
 /** What a new server starts with; everything here can be changed later in the server settings. */
 const DEFAULT_VOICE_MODE: VoiceMode = 'sfu';
@@ -46,6 +48,11 @@ interface DiscoveredServer {
   version: string;
 }
 
+/** Only where the options the phone leaves out are locked anyway: hosting and finding servers on the network. */
+function usesPhonePage(): boolean {
+  return !platformSupports('hostServer') && window.matchMedia(PHONE_PAGE_QUERY).matches;
+}
+
 class AddServerModal {
   private shell: ModalShell | null = null;
   private modalEl: HTMLElement | null = null;
@@ -59,7 +66,7 @@ class AddServerModal {
 
   public open(screen: AddServerScreen = 'choice'): void {
     this.close(true);
-    this.screen = screen;
+    this.screen = screen === 'choice' && usesPhonePage() ? 'join' : screen;
     const shell = this.openShell(this.cardMarkup());
     this.bindCard(shell.card);
   }
@@ -203,7 +210,38 @@ class AddServerModal {
     `;
   }
 
+  /** The phone's page, the same as the mobile app's: one field for the address or the invitation. */
+  private renderPhoneJoin(): string {
+    const locked = (['hostServer', 'lanServers'] as const).map(feature => `
+          <div class="add-server-locked">
+            <div><strong>${escapeHtml(desktopFeatureName(feature))}</strong><small>${t('desktopOnly.tooltip')}</small></div>
+            <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+          </div>`).join('');
+    return `
+      <form id="add-server-join-form" class="add-server-form add-server-phone">
+        <div class="form-group">
+          <label for="add-server-address">${t('addServer.address')}</label>
+          <input id="add-server-address" type="text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false"
+            maxlength="${MAX_SERVER_INVITE_LENGTH}" aria-describedby="add-server-address-hint" required>
+          <small id="add-server-address-hint">${t('addServer.addressHint')}</small>
+        </div>
+        <div class="form-group" id="add-server-password-group">
+          <label for="add-server-password">${t('addServer.password')}</label>
+          <input id="add-server-password" type="password" aria-describedby="add-server-password-hint">
+          <small id="add-server-password-hint">${t('addServer.passwordHint')}</small>
+        </div>
+        <button type="submit" id="add-server-submit-join" class="btn btn-primary" disabled>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">login</span>
+          ${t('connection.join')}
+        </button>
+        <div class="add-server-locked-group">${locked}</div>
+        <button type="button" class="btn btn-secondary" id="add-server-open-guide">${t('onboarding.helpButton')}</button>
+      </form>
+    `;
+  }
+
   private renderJoin(): string {
+    if (usesPhonePage()) return this.renderPhoneJoin();
     const hosting = platformSupports('hostServer');
     return `
       <form id="add-server-join-form" class="add-server-form">
@@ -367,7 +405,19 @@ class AddServerModal {
       event.preventDefault();
       await this.submitJoin();
     });
+    this.modalEl.querySelector('#add-server-address')?.addEventListener('input', () => this.syncPhoneForm());
     this.attachLanEvents();
+  }
+
+  /** An invitation carries its own password, reviewed on the next page. */
+  private syncPhoneForm(): void {
+    const address = this.modalEl?.querySelector<HTMLInputElement>('#add-server-address');
+    const submit = this.modalEl?.querySelector<HTMLButtonElement>('#add-server-submit-join');
+    const password = this.modalEl?.querySelector<HTMLElement>('#add-server-password-group');
+    if (!address || !submit || !password) return;
+    const value = address.value.trim();
+    submit.disabled = this.connectionPending || !value;
+    setSurfaceVisible(password, !value || parseJoinInput(value).kind !== 'invite');
   }
 
   private attachCreateEvents(): void {
@@ -450,6 +500,11 @@ class AddServerModal {
 
   private async submitJoin(): Promise<void> {
     if (!this.modalEl || this.connectionPending) return;
+    const phoneAddress = this.modalEl.querySelector<HTMLInputElement>('#add-server-address');
+    if (phoneAddress) {
+      await this.submitPhoneJoin(phoneAddress);
+      return;
+    }
     const invitation = this.modalEl.querySelector<HTMLInputElement>('#add-server-invite')?.value.trim();
     if (invitation) {
       await this.reviewInviteLink(invitation);
@@ -460,6 +515,20 @@ class AddServerModal {
     const port = Number(this.modalEl.querySelector<HTMLInputElement>('#add-server-port')?.value ?? 0);
     const password = this.modalEl.querySelector<HTMLInputElement>('#add-server-password')?.value || undefined;
     await this.openAndSaveServer(host, port, password, secure ?? false);
+  }
+
+  private async submitPhoneJoin(field: HTMLInputElement): Promise<void> {
+    const target = parseJoinInput(field.value);
+    if (target.kind === 'invalid') {
+      reportError(t(target.reason === 'invite' ? 'addServer.invalidInvite' : 'addServer.invalidAddress'), { field });
+      return;
+    }
+    if (target.kind === 'invite') {
+      await this.reviewInviteLink(field.value);
+      return;
+    }
+    const password = this.modalEl?.querySelector<HTMLInputElement>('#add-server-password')?.value || undefined;
+    await this.openAndSaveServer(target.address.host, target.address.port, password, target.address.secure ?? false);
   }
 
   private async submitCreate(): Promise<void> {
@@ -620,6 +689,7 @@ class AddServerModal {
     this.modalEl?.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
       if (button.id !== 'add-server-close') button.disabled = pending;
     });
+    this.syncPhoneForm();
   }
 
   private showAdvancedError(message: string, field: HTMLElement | null): void {

@@ -1,17 +1,17 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { MAX_VOLUME, NORMAL_VOLUME } from '../app/call/volumes';
 import { t } from '../i18n';
-import { colors, fontSize, fonts, radius, spacing } from '../theme';
+import { colors, fontSize, fonts, spacing } from '../theme';
 import { Slider } from './Slider';
-import { IconButton } from './ui';
+import { GroupRow, IconButton, groupedRow } from './ui';
 
 /** One volume of the call, from silent to twice as loud, with a button to silence it and one back to normal. */
-export function VolumeControl({ label, hint, value, onChange }: {
+export const VolumeControl = groupedRow(function VolumeControl({ label, hint, value, onChange }: {
   label: string; hint?: string; value: number; onChange: (value: number) => void;
 }) {
   const text = value === 0 ? t('userMenu.volumeMuted') : `${value}%`;
   return (
-    <View style={styles.box}>
+    <GroupRow style={styles.box}>
       <View style={styles.header}>
         <Text style={styles.label}>{label}</Text>
         <Text style={[styles.value, value > NORMAL_VOLUME && styles.loud]}>{text}</Text>
@@ -23,17 +23,17 @@ export function VolumeControl({ label, hint, value, onChange }: {
         <IconButton icon="restart-alt" label={t('userMenu.restoreVolume')} disabled={value === NORMAL_VOLUME} onPress={() => onChange(NORMAL_VOLUME)} />
       </View>
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
-    </View>
+    </GroupRow>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  box: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard },
+  box: { gap: spacing.xs },
   header: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-  label: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
+  label: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
   value: { fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textSecondary },
   loud: { color: colors.warning },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   slider: { flex: 1, paddingHorizontal: spacing.xs },
-  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, lineHeight: 17, color: colors.textSecondary },
 });

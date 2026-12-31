@@ -1,11 +1,11 @@
-import { inviteTargets } from '@monky/client-core';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { nicknameSchema } from '@monky/shared';
-import { parseJoinInput } from '../app/joinInput';
+import { inviteTargets, parseJoinInput } from '@monky/client-core';
 import { monky } from '../app/monky';
 import { reportError } from '../components/feedback';
-import { Button, Field, KeyboardScreen } from '../components/ui';
+import { LockedCard } from '../components/SettingsPage';
+import { Button, Field, KeyboardScreen, Section } from '../components/ui';
 import { t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, spacing } from '../theme';
@@ -14,6 +14,7 @@ export function AddServerScreen({ navigation, route }: ScreenProps<'AddServer'>)
   const [address, setAddress] = useState(route.params?.address ?? '');
   const [password, setPassword] = useState('');
   const [nickname, setNickname] = useState(monky.nickname);
+  const [asksNickname] = useState(!monky.nickname);
   const [busy, setBusy] = useState(false);
   const [finding, setFinding] = useState(false);
   const search = useRef<AbortController | null>(null);
@@ -67,7 +68,7 @@ export function AddServerScreen({ navigation, route }: ScreenProps<'AddServer'>)
           keyboardType="url"
           autoFocus={!route.params?.address}
         />
-        <Field label={t('identity.nickname')} value={nickname} onChangeText={setNickname} maxLength={32} />
+        {asksNickname ? <Field label={t('identity.nickname')} value={nickname} onChangeText={setNickname} maxLength={32} /> : null}
         {target?.kind === 'invite' && target.invite.password ? null : (
           <Field
             label={t('addServer.password')}
@@ -85,6 +86,10 @@ export function AddServerScreen({ navigation, route }: ScreenProps<'AddServer'>)
           disabled={!target}
           onPress={() => void submit()}
         />
+        <Section>
+          <LockedCard title="desktopOnly.feature.hostServer" />
+          <LockedCard title="desktopOnly.feature.lanServers" />
+        </Section>
       </ScrollView>
     </KeyboardScreen>
   );

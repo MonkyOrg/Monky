@@ -17,10 +17,12 @@ export type RailSelection = 'home' | string;
  * saved servers and their folders with their markers, and the button that adds one. Holding a
  * server or a folder opens its menu; holding and dragging moves it.
  */
-export function ServerRail({ selected, homeBadge, joining, onHome, onHomeMenu, onServer, onItemMenu, onDiscord, onAdd }: {
+export function ServerRail({ selected, homeBadge, joining, bottomInset, onHome, onHomeMenu, onServer, onItemMenu, onDiscord, onAdd }: {
   selected: RailSelection;
   homeBadge: number;
   joining: string | null;
+  /** What the floating card covers at the end of the rail. */
+  bottomInset: number;
   onHome: () => void;
   onHomeMenu: (anchor: AnchorRect) => void;
   onServer: (server: SavedServer) => void;
@@ -29,7 +31,7 @@ export function ServerRail({ selected, homeBadge, joining, onHome, onHomeMenu, o
   onAdd: () => void;
 }) {
   const homeButton = useRef<ViewHandle>(null);
-  const drag = useRailDrag({ locked: joining !== null, onMenu: onItemMenu });
+  const drag = useRailDrag({ locked: joining !== null, onMenu: onItemMenu, bottomInset });
   const home = selected === 'home';
   const layout = monky.rail.layout;
 
@@ -59,7 +61,7 @@ export function ServerRail({ selected, homeBadge, joining, onHome, onHomeMenu, o
 
   return (
     <View ref={drag.container} collapsable={false} style={styles.rail} {...drag.panHandlers}>
-      <ScrollView ref={drag.scroller} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
+      <ScrollView ref={drag.scroller} contentContainerStyle={[styles.content, { paddingBottom: bottomInset + spacing.md }]} showsVerticalScrollIndicator={false}
         scrollEnabled={drag.scrollEnabled} scrollEventThrottle={16} onScroll={event => drag.onScroll(event.nativeEvent.contentOffset.y)}
         onContentSizeChange={(_width, height) => drag.onContentHeight(height)}>
         <View style={styles.item}>

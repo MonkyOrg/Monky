@@ -1,11 +1,11 @@
 // What the phone accepts in "Address or invitation": the desktop's invitation links and server addresses.
-const assert = require('node:assert/strict');
-const test = require('node:test');
-const { createServerInviteAppLink, createServerInviteLink } = require('@monky/shared');
-const { parseJoinInput } = require('../src/app/joinInput.ts');
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createServerInviteAppLink, createServerInviteLink } from '@monky/shared';
+import { parseJoinInput } from '../src';
 
 test('an invitation, as a web link or an app link, opens with its server, name and password', () => {
-  const invite = { v: 1, host: '203.0.113.7', port: 4000, name: 'Monky', password: 'segredo' };
+  const invite = { v: 1 as const, host: '203.0.113.7', port: 4000, name: 'Monky', password: 'segredo' };
   for (const link of [createServerInviteLink(invite), createServerInviteLink(invite, 'en'), createServerInviteAppLink(invite)]) {
     assert.deepEqual(parseJoinInput(`  ${link}  `), { kind: 'invite', invite });
   }
@@ -13,7 +13,7 @@ test('an invitation, as a web link or an app link, opens with its server, name a
 
 test('an invitation keeps its TLS mark and every address it carries', () => {
   const invite = {
-    v: 1, host: 'monky.example.com', port: 443, tls: true, serverKey: `302a300506032b6570032100${'a'.repeat(64)}`,
+    v: 1 as const, host: 'monky.example.com', port: 443, tls: true as const, serverKey: `302a300506032b6570032100${'a'.repeat(64)}`,
     direct: { port: 3000, hosts: ['26.1.2.3', '192.168.0.10'] },
   };
   assert.deepEqual(parseJoinInput(createServerInviteLink(invite)), { kind: 'invite', invite });

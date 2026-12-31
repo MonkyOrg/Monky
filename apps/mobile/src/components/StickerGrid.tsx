@@ -9,8 +9,8 @@ import { Button, EmptyState, SearchField } from './ui';
 
 const CELL = 88;
 
-/** The stickers kept on this phone: a tap sends one, holding it offers to remove it. */
-export function StickerGrid({ onPick, disabledReason }: { onPick: (sticker: PhoneSticker) => void; disabledReason?: string }) {
+/** The stickers kept on this phone: a tap sends one and holding it offers to remove it; without `onPick` (the settings) the tap offers it. */
+export function StickerGrid({ onPick, disabledReason }: { onPick?: (sticker: PhoneSticker) => void; disabledReason?: string }) {
   const { width } = useWindowDimensions();
   const [stickers, setStickers] = useState(listStickers);
   const [query, setQuery] = useState('');
@@ -47,14 +47,14 @@ export function StickerGrid({ onPick, disabledReason }: { onPick: (sticker: Phon
         keyExtractor={sticker => sticker.name}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.grid}
-        ListHeaderComponent={disabledReason || found.length ? <Text style={styles.hint}>{disabledReason ?? t('stickers.hint')}</Text> : undefined}
+        ListHeaderComponent={disabledReason || found.length ? <Text style={styles.hint}>{disabledReason ?? t(onPick ? 'stickers.hint' : 'stickers.manageHint')}</Text> : undefined}
         ListEmptyComponent={wanted
           ? <EmptyState icon="search-off" text={t('emojiPicker.noResults')} />
           : <EmptyState icon="sticky-note-2" title={t('stickers.emptyTitle')} text={t('stickers.emptyText')} />}
         renderItem={({ item }) => (
           <Pressable accessibilityRole="button" accessibilityLabel={item.name} accessibilityState={{ disabled: !!disabledReason }}
             accessibilityActions={[{ name: 'longpress', label: t('stickers.remove') }]} onAccessibilityAction={() => void remove(item)}
-            onPress={() => disabledReason ? reportError(null, disabledReason) : onPick(item)} onLongPress={() => void remove(item)}
+            onPress={() => disabledReason ? reportError(null, disabledReason) : onPick ? onPick(item) : void remove(item)} onLongPress={() => void remove(item)}
             style={({ pressed }) => [styles.cell, pressed && styles.pressed]}>
             <Image source={{ uri: item.uri }} style={[styles.image, !!disabledReason && styles.disabled]} resizeMode="contain" />
           </Pressable>
@@ -68,7 +68,7 @@ export function StickerGrid({ onPick, disabledReason }: { onPick: (sticker: Phon
 const styles = StyleSheet.create({
   search: { marginHorizontal: spacing.lg },
   grid: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted, paddingBottom: spacing.sm },
+  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary, paddingHorizontal: spacing.xs, paddingBottom: spacing.sm },
   cell: { width: CELL, height: CELL, padding: spacing.xs, borderRadius: radius.md },
   pressed: { backgroundColor: colors.bgCardHover },
   image: { width: '100%', height: '100%' },

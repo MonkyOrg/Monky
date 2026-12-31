@@ -46,7 +46,7 @@ export function BotPermissionsSettings({ session, botId, permissions, disabled, 
   };
 
   return (
-    <Section icon="admin-panel-settings" title={t('botPermissions.title')}>
+    <Section title={t('botPermissions.title')}>
       <BotPermissionToggles requested={permissions.requested} granted={granted} disabled={blocked} onChange={setGranted} />
       <View style={styles.actions}>
         <Button label={t('botSettings.defaults')} variant="secondary" disabled={blocked} onPress={() => setGranted([])} style={styles.action} />

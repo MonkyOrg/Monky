@@ -28,78 +28,70 @@ export class NotificationsTab {
   public renderHtml(): string {
     return `
       <!-- Chat Notifications -->
-      <div data-settings-section="chat-notifications" data-settings-label="${escapeHtml(t('settings.chatNotifications'))}" class="form-group" style="margin-bottom: 16px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">chat</span>
+      <div data-settings-section="chat-notifications" data-settings-label="${escapeHtml(t('settings.chatNotifications'))}" class="settings-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">chat</span>
           ${t('settings.chatNotifications')}
         </label>
-        <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 4px;">
+        <div class="settings-group-desc">
           ${t('settings.chatNotificationsDesc')}
         </div>
-        <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-top: 8px; margin-bottom: 10px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-chat-sound">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">notifications_active</span>
-                ${t('settings.chatSoundEnabled')}
-              </label>
-              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
-                ${t('settings.chatSoundEnabledDesc')}
-              </div>
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-chat-sound">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">notifications_active</span>
+              ${t('settings.chatSoundEnabled')}
+            </label>
+            <div class="settings-card-desc">
+              ${t('settings.chatSoundEnabledDesc')}
             </div>
-            ${renderSwitch({ id: 'checkbox-chat-sound', label: t('settings.chatSoundEnabled'), checked: settingsStore.chatMessageSoundEnabled })}
           </div>
+          ${renderSwitch({ id: 'checkbox-chat-sound', label: t('settings.chatSoundEnabled'), checked: settingsStore.chatMessageSoundEnabled })}
         </div>
-        <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-chat-sound-mentions">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">alternate_email</span>
-                ${t('settings.chatSoundMentionsOnly')}
-              </label>
-              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
-                ${t('settings.chatSoundMentionsDesc')}
-              </div>
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-chat-sound-mentions">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">alternate_email</span>
+              ${t('settings.chatSoundMentionsOnly')}
+            </label>
+            <div class="settings-card-desc">
+              ${t('settings.chatSoundMentionsDesc')}
             </div>
-            ${renderSwitch({ id: 'checkbox-chat-sound-mentions', label: t('settings.chatSoundMentionsOnly'), checked: settingsStore.chatMessageSoundMentionsOnly })}
           </div>
+          ${renderSwitch({ id: 'checkbox-chat-sound-mentions', label: t('settings.chatSoundMentionsOnly'), checked: settingsStore.chatMessageSoundMentionsOnly })}
         </div>
       </div>
 
       <!-- "Chamar a atenção" from people in the same voice channel -->
-      <div data-settings-section="voice-attention" data-settings-label="${escapeHtml(t('settings.voiceAttentionEnabled'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-voice-attention">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">notifications_active</span>
-                ${t('settings.voiceAttentionEnabled')}
-              </label>
-              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
-                ${t('settings.voiceAttentionEnabledDesc')}
-              </div>
+      <div data-settings-section="voice-attention" data-settings-label="${escapeHtml(t('settings.voiceAttentionEnabled'))}" class="settings-group">
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-voice-attention">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">notifications_active</span>
+              ${t('settings.voiceAttentionEnabled')}
+            </label>
+            <div class="settings-card-desc">
+              ${t('settings.voiceAttentionEnabledDesc')}
             </div>
-            ${renderSwitch({ id: 'checkbox-voice-attention', label: t('settings.voiceAttentionEnabled'), checked: settingsStore.voiceAttentionEnabled })}
           </div>
+          ${renderSwitch({ id: 'checkbox-voice-attention', label: t('settings.voiceAttentionEnabled'), checked: settingsStore.voiceAttentionEnabled })}
         </div>
       </div>
 
       ${hapticsSupported() ? `
       <!-- Haptics: only where the device can reply to the touch -->
-      <div data-settings-section="haptics" data-settings-label="${escapeHtml(t('settings.haptics'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-haptics">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">vibration</span>
-                ${t('settings.haptics')}
-              </label>
-              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
-                ${t('settings.hapticsDesc')}
-              </div>
+      <div data-settings-section="haptics" data-settings-label="${escapeHtml(t('settings.haptics'))}" class="settings-group">
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-haptics">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">vibration</span>
+              ${t('settings.haptics')}
+            </label>
+            <div class="settings-card-desc">
+              ${t('settings.hapticsDesc')}
             </div>
-            ${renderSwitch({ id: 'checkbox-haptics', label: t('settings.haptics'), checked: settingsStore.hapticsEnabled })}
           </div>
+          ${renderSwitch({ id: 'checkbox-haptics', label: t('settings.haptics'), checked: settingsStore.hapticsEnabled })}
         </div>
       </div>` : ''}
 
@@ -107,18 +99,20 @@ export class NotificationsTab {
       ${this.serverSoundPackHtml()}
 
       <!-- Custom Sounds -->
-      <div data-settings-section="custom-sounds" data-settings-label="${escapeHtml(t('settings.customSounds'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">music_note</span>
+      <div data-settings-section="custom-sounds" data-settings-label="${escapeHtml(t('settings.customSounds'))}" class="settings-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">music_note</span>
           ${t('settings.customSounds')}
         </label>
-        <div id="custom-sounds-list" style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;">
+        <div id="custom-sounds-list" class="settings-group-list">
           ${this.getCustomSoundsHtml()}
         </div>
-        <button id="btn-reset-all-sounds" class="btn btn-secondary" style="margin-top: 8px; font-size: 11px; padding: 4px 10px;">
-          <span class="material-symbols-outlined md-14" style="margin-right: 4px;" aria-hidden="true">restart_alt</span>
-          ${t('settings.resetAllSounds')}
-        </button>
+        <div class="settings-group-actions">
+          <button id="btn-reset-all-sounds" class="btn btn-secondary" ${this.hasCustomSounds() ? '' : 'disabled'}>
+            <span class="material-symbols-outlined md-14" aria-hidden="true">restart_alt</span>
+            ${t('settings.resetAllSounds')}
+          </button>
+        </div>
       </div>
     `;
   }
@@ -127,12 +121,12 @@ export class NotificationsTab {
   private serverSoundPackHtml(): string {
     const mode = settingsStore.serverSoundPackMode;
     return `
-      <div data-settings-section="server-sound-pack" data-settings-label="${escapeHtml(t('settings.serverSoundPack'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">graphic_eq</span>
+      <div data-settings-section="server-sound-pack" data-settings-label="${escapeHtml(t('settings.serverSoundPack'))}" class="settings-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">graphic_eq</span>
           ${escapeHtml(t('settings.serverSoundPack'))}
         </label>
-        <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 4px; margin-bottom: 8px;">
+        <div class="settings-group-desc">
           ${escapeHtml(t('settings.serverSoundPackDesc'))}
         </div>
         ${renderChoiceCards<ServerSoundPackMode>({
@@ -142,7 +136,7 @@ export class NotificationsTab {
       { value: 'pinned', icon: 'dns', title: t('settings.serverSoundPackPinned'), description: t('settings.serverSoundPackPinnedDesc') },
     ],
   })}
-        <div id="server-sound-pack-server" class="form-group" style="margin-top: 10px; margin-bottom: 0;" ${mode === 'pinned' ? '' : 'hidden'}>
+        <div id="server-sound-pack-server" class="form-group" ${mode === 'pinned' ? '' : 'hidden'}>
           <label for="select-server-sound-pack">${escapeHtml(t('settings.serverSoundPackServer'))}</label>
           <div class="picture-select-field" data-server-sound-pack-field><select id="select-server-sound-pack" class="input-field"></select></div>
         </div>
@@ -191,6 +185,10 @@ export class NotificationsTab {
     this.refreshServerSoundPack(container);
   }
 
+  private hasCustomSounds(): boolean {
+    return Object.values(settingsStore.customSounds).some(Boolean);
+  }
+
   public getCustomSoundsHtml(): string {
     const labels = getSoundLabels();
     return SOUND_EFFECT_TYPES.map((key) => {
@@ -198,18 +196,20 @@ export class NotificationsTab {
       const isCustom = Boolean(settingsStore.customSounds[key]);
       return `
         <div class="settings-card settings-card-item">
-          <span class="settings-card-title" style="flex: 1; min-width: 0;">${label}</span>
-          ${isCustom ? `<span style="font-size: 10px; color: var(--accent-primary);">${t('settings.customBadge')}</span>` : ''}
-          <span data-server-sound-badge="${key}" style="font-size: 10px; color: var(--text-muted);" ${isCustom || !serverSoundPack.soundUrl(key) ? 'hidden' : ''}>${t('settings.serverSoundBadge')}</span>
-          <button class="btn-sound-preview btn btn-secondary" data-sound-key="${key}" style="font-size: 10px; padding: 2px 8px;" title="${t('settings.playSound')}">
+          <span class="settings-card-title settings-card-title-fill">${label}</span>
+          ${isCustom ? `<span class="settings-card-value">${t('settings.customBadge')}</span>` : ''}
+          <span data-server-sound-badge="${key}" class="settings-card-desc" ${isCustom || !serverSoundPack.soundUrl(key) ? 'hidden' : ''}>${t('settings.serverSoundBadge')}</span>
+          <span class="settings-card-control">
+          <button class="btn-sound-preview btn btn-secondary" data-sound-key="${key}" title="${t('settings.playSound')}">
             <span class="material-symbols-outlined md-14" aria-hidden="true">play_arrow</span>
           </button>
-          <button class="btn-sound-change btn btn-secondary" data-sound-key="${key}" style="font-size: 10px; padding: 2px 8px;" title="${t('settings.changeSound')}">
+          <button class="btn-sound-change btn btn-secondary" data-sound-key="${key}" title="${t('settings.changeSound')}">
             <span class="material-symbols-outlined md-14" aria-hidden="true">folder_open</span>
           </button>
-          ${isCustom ? `<button class="btn-sound-reset btn btn-secondary" data-sound-key="${key}" style="font-size: 10px; padding: 2px 8px;" title="${t('settings.resetSound')}">
+          <button class="btn-sound-reset btn btn-secondary" data-sound-key="${key}" title="${t('settings.resetSound')}" ${isCustom ? '' : 'disabled'}>
             <span class="material-symbols-outlined md-14" aria-hidden="true">restart_alt</span>
-          </button>` : ''}
+          </button>
+          </span>
         </div>`;
     }).join('');
   }
@@ -351,6 +351,8 @@ export class NotificationsTab {
         if (nativePicker) setButtonLoading(button, false);
         else button.disabled = false;
       }
+      const resetAll = container.querySelector<HTMLButtonElement>('#btn-reset-all-sounds');
+      if (resetAll) resetAll.disabled = !this.hasCustomSounds();
     }
   }
 }

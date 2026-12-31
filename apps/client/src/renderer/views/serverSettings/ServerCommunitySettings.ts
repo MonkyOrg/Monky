@@ -18,11 +18,10 @@ export class ServerCommunitySettings {
   renderEventsHtml(): string {
     const snapshot = this.feed.snapshot;
     return `<fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">
-      <section data-settings-section="server-events" data-settings-label="${escapeHtml(t('community.events'))}"
-        style="display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
-        <div style="min-width: 0;">
-          <label for="community-events-enabled" style="display: block; font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">${t('community.enabled')}</label>
-          <p style="font-size: var(--font-option-hint); color: var(--text-muted); margin: 0;">${t('community.enabledHint')}</p>
+      <section class="server-setting-card settings-switch-row" data-settings-section="server-events" data-settings-label="${escapeHtml(t('community.events'))}">
+        <div>
+          <label class="server-setting-title" for="community-events-enabled">${t('community.enabled')}</label>
+          <p class="server-setting-desc">${t('community.enabledHint')}</p>
         </div>
         <label class="toggle-switch"><input id="community-events-enabled" type="checkbox" role="switch"
           ${snapshot?.settings.eventsEnabled ? 'checked' : ''} ${!snapshot || !this.feed.server.hasPermission(Permission.MANAGE_SERVER) ? 'disabled' : ''}>

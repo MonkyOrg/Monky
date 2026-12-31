@@ -9,7 +9,7 @@ import {
   type MessageConcealRequest,
   type MessageReply,
 } from '@monky/shared';
-import { channelTypingText, dmFailureMessage, friendPlacesText } from '@monky/client-core';
+import { channelTypingText, dayOf, dmFailureMessage, friendPlacesText, sharesDmHeader } from '@monky/client-core';
 import { getLanguage, t, tCount } from '../../i18n';
 import { dmStore, type DmComposerDraft, type DmConversationState } from '../../stores/dmStore';
 import { ownAvatarSource } from '../../core/profileSync';
@@ -44,6 +44,8 @@ import { concealRequestOf, concealedMessageText, type ForwardItem } from '@monky
 import { downloadFilesWithChoice, type DownloadableFile } from '../../utils/fileDownloads';
 import { archiveDate, renderForwardedBadge } from '../../utils/messageForward';
 import { renderAudioPlayer } from '../chat/audioPlayer';
+import { dayKey, renderDayDivider } from '../chat/channelMessage';
+import { MessageActionSheet } from '../chat/messageActionSheet';
 import { AttachmentTray, listFileNames } from '../chat/AttachmentTray';
 import { MessageFeed, type FeedEntry } from '../chat/MessageFeed';
 import { TypingIndicator } from '../chat/TypingIndicator';
@@ -91,15 +93,6 @@ function isMessageKey(key: string): boolean {
   return key.startsWith('message:');
 }
 
-/** Consecutive messages from the same author on the same local day share one header. */
-function sameLocalDay(a: number, b: number): boolean {
-  const first = new Date(a);
-  const second = new Date(b);
-  return first.getFullYear() === second.getFullYear()
-    && first.getMonth() === second.getMonth()
-    && first.getDate() === second.getDate();
-}
-
 /**
  * One direct-message conversation (#743). History lives in the main process;
  * this view renders what `dmStore` holds and sends through it. The composer,
@@ -109,6 +102,7 @@ export class DmConversationView {
   private container: HTMLElement | null = null;
   private readonly unsubscribers: Array<() => void> = [];
   private listeners: AbortController | null = null;
+  private readonly actionSheet = new MessageActionSheet();
   private typingIndicator: TypingIndicator | null = null;
   private replyTo: string | null = null;
   private editing: string | null = null;
@@ -227,6 +221,7 @@ export class DmConversationView {
     this.renderedSignature = null;
     this.copy.cancel();
     contextMenu.close();
+    this.actionSheet.close();
     this.picker?.destroy();
     this.picker = null;
     this.composerPicker?.destroy();
@@ -468,7 +463,12 @@ export class DmConversationView {
     }
     const context = this.feedContext(messages);
     this.renderedSignature = context.signature;
+    let day = '';
     messages.forEach((message, index) => {
+      if (dayOf(message.createdAt) !== day) {
+        day = dayOf(message.createdAt);
+        entries.push({ key: dayKey(day), html: renderDayDivider(message.createdAt) });
+      }
       entries.push({ key: rowKey(message.id), html: this.rowHtml(message, messages[index - 1], context) });
     });
     return entries;
@@ -502,8 +502,7 @@ export class DmConversationView {
    * change keep their object in the store, so the object is the key.
    */
   private rowHtml(message: DmMessageView, previous: DmMessageView | undefined, context: FeedContext): string {
-    const grouped = !!previous && previous.author === message.author && !previous.deleted && !message.replyTo &&
-      sameLocalDay(previous.createdAt, message.createdAt);
+    const grouped = sharesDmHeader(previous, message);
     const original = message.replyTo && !message.deleted ? context.original(message.replyTo) : null;
     // Hidden again later, it starts covered.
     if (!message.concealed) this.revealed.delete(message.id);
@@ -890,7 +889,7 @@ export class DmConversationView {
     const image = target?.closest<HTMLImageElement>('img.chat-attachment-image');
     if (image?.src && row.contains(image)) {
       event.preventDefault();
-      contextMenu.open(event.clientX, event.clientY, [{
+      this.openMessageMenu(event, messageId, [{
         label: t('chat.copyImage'), icon: 'content_copy',
         onClick: () => { void this.copy.copyImage(image); },
       }, ...this.messageMenuItems(messageId)]);
@@ -901,6 +900,13 @@ export class DmConversationView {
     const items = this.messageMenuItems(messageId);
     if (items.length === 0) return;
     event.preventDefault();
+    this.openMessageMenu(event, messageId, items);
+  }
+
+  /** A menu at the pointer; on a phone, the sheet the app opens for a message that is held. */
+  private openMessageMenu(event: MouseEvent, messageId: string, items: ContextMenuEntry[]): void {
+    const message = this.message(messageId);
+    if (message && this.actionSheet.open(this.authorInfo(message.author).name, items, (emoji) => this.toggleReaction(messageId, emoji))) return;
     contextMenu.open(event.clientX, event.clientY, items);
   }
 
@@ -1043,6 +1049,12 @@ export class DmConversationView {
     });
   }
 
+  private toggleReaction(messageId: string, emoji: string): void {
+    const me = dmStore.snapshot.me?.publicKey;
+    const already = !!me && !!this.message(messageId)?.reactions.some((reaction) => reaction.emoji === emoji && reaction.users.includes(me));
+    void this.report(dmStore.react(this.peer, messageId, emoji, !already));
+  }
+
   private openReactionPicker(anchor: HTMLElement, messageId: string): void {
     if (this.picker?.isOpenFor(anchor)) {
       this.picker.close();
@@ -1056,10 +1068,7 @@ export class DmConversationView {
       floating: true,
       onSelectEmoji: (emoji) => {
         this.picker?.close();
-        const message = dmStore.conversation(this.peer)?.messages.find((entry) => entry.id === messageId);
-        const me = dmStore.snapshot.me?.publicKey;
-        const already = !!me && !!message?.reactions.some((reaction) => reaction.emoji === emoji && reaction.users.includes(me));
-        void this.report(dmStore.react(this.peer, messageId, emoji, !already));
+        this.toggleReaction(messageId, emoji);
       },
     });
     void this.picker.open();

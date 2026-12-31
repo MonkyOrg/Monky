@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LIMITS, type BotFormValues, type UserSummary } from '@monky/shared';
-import { resolveImageUrl, type BotInputField } from '@monky/client-core';
+import { botInputLimits, resolveImageUrl, type BotInputField } from '@monky/client-core';
 import { stageCommunityImage, stagedImagePreview } from '../../app/communityImages';
 import { haptic } from '../../app/haptics';
 import type { MobileSession } from '../../app/monky';
 import { t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
 import { reportError } from '../feedback';
-import { Avatar, Icon, SearchField, Toggle } from '../ui';
+import { Avatar, Icon, SearchField, Toggle, type IconName } from '../ui';
 
 type Value = BotFormValues[string] | undefined;
 
@@ -24,6 +24,8 @@ export interface BotFieldsProps {
   invalidField?: string;
   /** A search field of a command: drawn by its composer, which runs the search. */
   renderAutocomplete?: (field: BotInputField) => ReactNode;
+  /** The questions of a page of their own, instead of the parameters inside a message or a composer. */
+  page?: boolean;
   /** What a field shows next to its name, such as the composer's "remove parameter". */
   renderAccessory?: (field: BotInputField) => ReactNode;
   /** A line under a field, such as the composer's validation of a parameter. */
@@ -43,21 +45,30 @@ export function BotFields(props: BotFieldsProps) {
     props.onChange(next);
   };
   return (
-    <View style={styles.fields}>
+    <View style={[styles.fields, props.page && styles.fieldsPage]}>
       {props.fields.map(field => {
+        const limits = botInputLimits(field);
+        const clearable = !field.required && !props.disabled && props.values[field.name] !== undefined;
         const error = props.fieldError?.(field);
         const invalid = props.invalidField === field.name || !!error;
         return (
-          <View key={field.name} style={styles.field}>
+          <View key={field.name} style={[styles.field, props.page && styles.fieldPage]}>
             <View style={styles.heading}>
-              <Text style={styles.label}>
+              <Text style={[styles.label, props.page && styles.labelPage]}>
                 {field.label}{field.required ? <Text style={styles.required}> *</Text> : null}
               </Text>
+              {props.page && clearable ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`${t('common.clear')}: ${field.label}`} hitSlop={12}
+                  onPress={() => set(field.name, undefined)}>
+                  <Text style={styles.clear}>{t('common.clear')}</Text>
+                </Pressable>
+              ) : null}
               {props.renderAccessory?.(field)}
             </View>
             {field.description ? <Text style={styles.description}>{field.description}</Text> : null}
             <FieldControl {...props} field={field} value={props.values[field.name]} invalid={invalid}
               onValue={value => set(field.name, value)} />
+            {limits ? <Text style={styles.limits}>{limits}</Text> : null}
             {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
           </View>
         );
@@ -89,15 +100,15 @@ function FieldControl(props: BotFieldsProps & { field: BotInputField; value: Val
     case 'boolean':
       return (
         <View style={styles.switchRow}>
-          <Toggle value={value === true} onChange={onValue} label={field.label} disabled={disabled} />
           <Text style={styles.switchText}>{t(typeof value === 'boolean' ? value ? 'botChat.switchOn' : 'botChat.switchOff' : 'botChat.skipped')}</Text>
+          <Toggle value={value === true} onChange={onValue} label={field.label} disabled={disabled} />
         </View>
       );
     case 'select':
       return field.presentation === 'buttons' ? (
-        <View style={styles.wrap}>
-          {field.choices.map(choice => (
-            <Chip key={choice.value} label={choice.label} selected={value === choice.value} disabled={disabled}
+        <View style={[styles.choices, invalid && styles.invalid]} accessibilityRole="radiogroup" accessibilityLabel={field.label}>
+          {field.choices.map((choice, index) => (
+            <Choice key={choice.value} label={choice.label} selected={value === choice.value} disabled={disabled} first={index === 0}
               onPress={() => onValue(!field.required && value === choice.value ? undefined : choice.value)} />
           ))}
         </View>
@@ -125,11 +136,11 @@ function FieldControl(props: BotFieldsProps & { field: BotInputField; value: Val
     case 'multi-select': {
       const chosen = Array.isArray(value) ? value : [];
       return (
-        <View style={styles.wrap}>
-          {field.choices.map(choice => {
+        <View style={[styles.choices, invalid && styles.invalid]}>
+          {field.choices.map((choice, index) => {
             const on = chosen.includes(choice.value);
             return (
-              <Chip key={choice.value} label={choice.label} selected={on} disabled={disabled} multiple
+              <Choice key={choice.value} label={choice.label} selected={on} disabled={disabled} first={index === 0} multiple
                 onPress={() => {
                   const next = on ? chosen.filter(entry => entry !== choice.value) : [...chosen, choice.value];
                   onValue(next.length ? next : undefined);
@@ -157,16 +168,21 @@ function FieldControl(props: BotFieldsProps & { field: BotInputField; value: Val
   }
 }
 
-function Chip({ label, selected, disabled, onPress, multiple = false }: {
-  label: string; selected: boolean; disabled: boolean; onPress: () => void; multiple?: boolean;
+/** One answer of a list: a round mark when only one can be chosen, a square one when several can. */
+function Choice({ label, selected, disabled, onPress, first, multiple = false }: {
+  label: string; selected: boolean; disabled: boolean; onPress: () => void; first: boolean; multiple?: boolean;
 }) {
+  const mark: IconName = multiple ? selected ? 'check-box' : 'check-box-outline-blank'
+    : selected ? 'radio-button-checked' : 'radio-button-unchecked';
   return (
     <Pressable accessibilityRole={multiple ? 'switch' : 'radio'} accessibilityLabel={label}
       accessibilityState={multiple ? { checked: selected, disabled } : { selected, disabled }} disabled={disabled}
       onPress={() => { haptic('selection'); onPress(); }}
-      style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed, disabled && styles.disabled]}>
-      {selected ? <Icon name="check" size={16} color={colors.accentPrimary} /> : null}
-      <Text style={styles.chipText}>{label}</Text>
+      style={({ pressed }) => [
+        styles.choice, !first && styles.choiceDivider, selected && styles.choiceSelected, pressed && styles.pressed, disabled && styles.disabled,
+      ]}>
+      <Icon name={mark} size={20} color={selected ? colors.accentPrimary : colors.textMuted} />
+      <Text style={styles.choiceText}>{label}</Text>
     </Pressable>
   );
 }
@@ -188,7 +204,7 @@ export function Dropdown({ label, placeholder, value, choices, onValue, disabled
       <Pressable accessibilityRole="combobox" accessibilityLabel={label} accessibilityState={{ expanded: open, disabled }}
         accessibilityValue={{ text: selected?.label ?? placeholder }} disabled={disabled} onPress={() => setOpen(current => !current)}
         style={({ pressed }) => [styles.input, styles.dropdown, invalid && styles.invalid, pressed && styles.pressed, disabled && styles.disabled]}>
-        {selected?.member ? <Avatar name={selected.member.nickname} size={22} uri={resolveImageUrl(selected.member.avatarUrl, baseUrl ?? '')} /> : null}
+        {selected?.member ? <Avatar size={22} uri={resolveImageUrl(selected.member.avatarUrl, baseUrl ?? '')} /> : null}
         <Text style={[styles.dropdownText, !selected && styles.placeholder]} numberOfLines={1}>{selected?.label ?? placeholder}</Text>
         <Icon name={open ? 'expand-less' : 'expand-more'} size={20} />
       </Pressable>
@@ -216,7 +232,7 @@ function MenuRow({ label, description, selected = false, icon, member, baseUrl, 
   return (
     <Pressable accessibilityRole="menuitem" accessibilityLabel={label} accessibilityState={{ selected }} onPress={onPress}
       style={({ pressed }) => [styles.menuRow, selected && styles.menuRowSelected, pressed && styles.pressed]}>
-      {member ? <Avatar name={member.nickname} size={24} uri={resolveImageUrl(member.avatarUrl, baseUrl ?? '')} /> : null}
+      {member ? <Avatar size={24} uri={resolveImageUrl(member.avatarUrl, baseUrl ?? '')} /> : null}
       {icon ? <Icon name={icon} size={18} /> : null}
       <View style={styles.menuText}>
         <Text style={styles.menuLabel} numberOfLines={1}>{label}</Text>
@@ -306,9 +322,14 @@ function ImageField({ session, field, value, disabled, imageChannelId, onValue }
 
 const styles = StyleSheet.create({
   fields: { gap: spacing.md },
+  fieldsPage: { gap: spacing.xl },
   field: { gap: spacing.xs },
+  fieldPage: { gap: spacing.sm },
   heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   label: { flex: 1, fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
+  labelPage: { fontSize: fontSize.lg },
+  clear: { fontFamily: fonts.medium, fontSize: fontSize.sm, color: colors.accentPrimary },
+  limits: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
   required: { color: colors.dangerText },
   description: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   error: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.dangerText },
@@ -318,15 +339,20 @@ const styles = StyleSheet.create({
   },
   multiline: { minHeight: 64, maxHeight: 140, paddingVertical: spacing.sm, textAlignVertical: 'top' },
   invalid: { borderColor: colors.danger },
-  switchRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  switchText: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
-  wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  chip: {
-    flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, paddingHorizontal: spacing.md, borderRadius: radius.full,
-    borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
+  switchRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 48,
+    paddingHorizontal: spacing.row, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
   },
-  chipSelected: { borderColor: colors.accentPrimary, backgroundColor: translucent(colors.accentPrimary, 15) },
-  chipText: { fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },
+  switchText: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textPrimary },
+  choices: {
+    overflow: 'hidden', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard,
+  },
+  choice: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.row, paddingVertical: spacing.sm,
+  },
+  choiceDivider: { borderTopWidth: 1, borderTopColor: colors.borderColor },
+  choiceSelected: { backgroundColor: translucent(colors.accentPrimary, 15) },
+  choiceText: { flex: 1, fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textPrimary },
   pressed: { backgroundColor: colors.bgCardHover },
   disabled: { opacity: 0.5 },
   dropdown: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

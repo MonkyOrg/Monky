@@ -1,5 +1,5 @@
 import { parseServerInviteLink, type ServerInvite } from '@monky/shared';
-import { normalizeHost, parseServerHostInput, type ServerAddress } from '@monky/client-core';
+import { normalizeHost, parseServerHostInput, type ServerAddress } from './serverAddress';
 
 /** The default port of a Monky server, as invitations assume it. */
 const DEFAULT_PORT = 3000;

@@ -18,6 +18,7 @@ import { Avatar, Badge, Button, EmptyState, Field, Icon, Section, StatusDot } fr
 import { mobileLog } from '../../platform/log';
 import { t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { SettingHeading, SettingStackRow } from './settingControls';
 
 /** Reading a bot's page and linking it depend on the bot answering the server. */
 const PREVIEW_TIMEOUT_MS = 15_000;
@@ -189,39 +190,43 @@ export function BotsTab({ session, operations, onConfigure }: {
   const base = session.client.getHttpBaseUrl();
   return (
     <>
-      <Section icon="link" title={t('bots.installTitle')} description={t('bots.installDescription')}>
-        <View style={styles.badges}><Badge label={t('bots.recommended')} /></View>
-        <Field label={t('bots.manifestUrlLabel')} placeholder={t('bots.manifestUrlPlaceholder')} value={url} invalid={urlInvalid}
-          keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!installing} returnKeyType="go"
-          onChangeText={value => { setUrl(value); setUrlInvalid(false); }} onSubmitEditing={() => void install()} />
-        <Button label={t('bots.installBtn')} icon="add-circle" busy={installing} disabled={installing} onPress={() => void install()} />
-        {status ? <Text style={styles.text} accessibilityLiveRegion="polite">{status}</Text> : null}
+      <Section>
+        <SettingStackRow>
+          <SettingHeading title={t('bots.installTitle')} badge={t('bots.recommended')} description={t('bots.installDescription')} />
+          <Field label={t('bots.manifestUrlLabel')} placeholder={t('bots.manifestUrlPlaceholder')} value={url} invalid={urlInvalid}
+            keyboardType="url" autoCapitalize="none" autoCorrect={false} editable={!installing} returnKeyType="go"
+            onChangeText={value => { setUrl(value); setUrlInvalid(false); }} onSubmitEditing={() => void install()} />
+          <Button label={t('bots.installBtn')} icon="add-circle" busy={installing} disabled={installing} onPress={() => void install()} />
+          {status ? <Text style={styles.text} accessibilityLiveRegion="polite">{status}</Text> : null}
+        </SettingStackRow>
       </Section>
 
-      <Section icon="vpn-key" title={t('bots.createTitle')} description={t('bots.createDescription')}>
-        <View style={styles.badges}><Badge label={t('bots.advanced')} /></View>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: advanced }} onPress={() => setAdvanced(open => !open)}
-          style={({ pressed }) => [styles.expander, pressed && styles.pressed]}>
-          <Text style={styles.expanderText}>{t(advanced ? 'bots.hideAdvanced' : 'bots.showAdvanced')}</Text>
-          <Icon name={advanced ? 'expand-less' : 'expand-more'} />
-        </Pressable>
-        {advanced ? (
-          <>
-            <Text style={styles.text}>{t('bots.createHint')}</Text>
-            <Button label={t('bots.createBtn')} icon="vpn-key" variant="secondary" busy={operations.isPending('bot-create')}
-              disabled={operations.isPending('bot-create')} onPress={() => void create()} />
-          </>
-        ) : null}
-        {token ? (
-          <View style={styles.token} accessibilityLiveRegion="polite">
-            <Text style={styles.tokenWarning}>{t('bots.tokenWarning')}</Text>
-            <Text style={styles.tokenValue} selectable>{token.value}</Text>
-            <Button label={t('bots.copyToken')} icon="content-copy" variant="secondary" onPress={() => void copyToken()} />
-          </View>
-        ) : null}
+      <Section>
+        <SettingStackRow>
+          <SettingHeading title={t('bots.createTitle')} badge={t('bots.advanced')} description={t('bots.createDescription')} />
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: advanced }} onPress={() => setAdvanced(open => !open)}
+            style={({ pressed }) => [styles.expander, pressed && styles.pressed]}>
+            <Text style={styles.expanderText}>{t(advanced ? 'bots.hideAdvanced' : 'bots.showAdvanced')}</Text>
+            <Icon name={advanced ? 'expand-less' : 'expand-more'} />
+          </Pressable>
+          {advanced ? (
+            <>
+              <Text style={styles.text}>{t('bots.createHint')}</Text>
+              <Button label={t('bots.createBtn')} icon="vpn-key" variant="secondary" busy={operations.isPending('bot-create')}
+                disabled={operations.isPending('bot-create')} onPress={() => void create()} />
+            </>
+          ) : null}
+          {token ? (
+            <View style={styles.token} accessibilityLiveRegion="polite">
+              <Text style={styles.tokenWarning}>{t('bots.tokenWarning')}</Text>
+              <Text style={styles.tokenValue} selectable>{token.value}</Text>
+              <Button label={t('bots.copyToken')} icon="content-copy" variant="secondary" onPress={() => void copyToken()} />
+            </View>
+          ) : null}
+        </SettingStackRow>
       </Section>
 
-      <Section icon="smart-toy" title={t('bots.listTitle')}>
+      <Section title={t('bots.listTitle')}>
         {!bots && !failed ? <ActivityIndicator color={colors.accentPrimary} accessibilityLabel={t('bots.loading')} /> : null}
         {!bots && failed ? <Button label={t('botSettings.reload')} variant="secondary" icon="refresh" onPress={() => void refresh()} /> : null}
         {bots && !bots.length ? <EmptyState icon="smart-toy" text={t('bots.noBots')} /> : null}
@@ -229,9 +234,9 @@ export function BotsTab({ session, operations, onConfigure }: {
           const warning = botCompatibilityWarning(bot);
           const removing = operations.isPending(`bot-revoke:${bot.id}`);
           return (
-            <View key={bot.id} style={styles.bot}>
+            <SettingStackRow key={bot.id}>
               <View style={styles.header}>
-                <Avatar name={botDisplayName(bot)} uri={bot.profilePending ? null : resolveImageUrl(bot.avatarUrl, base)} />
+                <Avatar uri={bot.profilePending ? null : resolveImageUrl(bot.avatarUrl, base)} />
                 <View style={styles.grow}>
                   <View style={styles.nameRow}>
                     <Text style={styles.name} numberOfLines={1}>{botDisplayName(bot)}</Text>
@@ -251,7 +256,7 @@ export function BotsTab({ session, operations, onConfigure }: {
                   accessibilityLabel={`${t('bots.revoke')}: ${botDisplayName(bot)}`}
                   busy={removing} disabled={removing} onPress={() => revoke(bot)} />
               </View>
-            </View>
+            </SettingStackRow>
           );
         })}
       </Section>
@@ -293,9 +298,8 @@ function ReviewContent({ review: { preview: { manifest }, answer }, active }: { 
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
-  text: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
+  text: { fontFamily: fonts.regular, fontSize: fontSize.sm, lineHeight: 17, color: colors.textSecondary },
   description: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
-  badges: { flexDirection: 'row' },
   expander: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
   expanderText: { flex: 1, fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
   pressed: { opacity: 0.7 },
@@ -305,10 +309,6 @@ const styles = StyleSheet.create({
   },
   tokenWarning: { fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.warning },
   tokenValue: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textPrimary },
-  bot: {
-    gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor,
-    backgroundColor: colors.bgCard,
-  },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   name: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },

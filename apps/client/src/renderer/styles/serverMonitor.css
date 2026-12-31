@@ -157,6 +157,11 @@
   gap: 8px;
 }
 
+/* A phone has no pointer to rest on the button, so it reads what clearing does. */
+.server-monitor-clear-hint {
+  display: none;
+}
+
 .server-monitor-count {
   flex: 1;
   align-self: center;

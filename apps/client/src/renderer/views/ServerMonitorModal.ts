@@ -55,7 +55,7 @@ export class ServerMonitorModal {
         aria-describedby="monitor-source" tabindex="-1">
         <div class="modal-header">
           <div id="monitor-title" class="modal-title server-monitor-title">
-            <span class="material-symbols-outlined" aria-hidden="true">monitoring</span>
+            <span class="material-symbols-outlined" aria-hidden="true">monitor_heart</span>
             <span>${t('serverMonitor.title')}</span>
           </div>
           <button type="button" id="modal-close" class="modal-close-btn" data-modal-close aria-label="${t('common.close')}">&times;</button>
@@ -110,6 +110,7 @@ export class ServerMonitorModal {
             <span class="material-symbols-outlined md-16" aria-hidden="true">delete_sweep</span>
             ${t('serverMonitor.clearView')}
           </button>
+          <span class="server-monitor-clear-hint">${t('serverMonitor.clearHint')}</span>
         </div>
       </div>
     `,
@@ -248,7 +249,7 @@ export class ServerMonitorModal {
       .map((entry) => `
           <div class="server-monitor-line">
             <span class="server-monitor-time">${escapeHtml(this.formatTime(entry.timestamp))}</span>
-            <span class="server-monitor-category" data-level="${entry.level}">[${escapeHtml(entry.category)}]</span>
+            <span class="server-monitor-category" data-level="${entry.level}"><span class="server-monitor-bracket">[</span>${escapeHtml(entry.category)}<span class="server-monitor-bracket">]</span></span>
             <span class="server-monitor-message">${escapeHtml(entry.message)}</span>
           </div>
         `)

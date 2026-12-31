@@ -125,7 +125,7 @@ export function ForwardSheet({ items, session, dms, source, onClose }: {
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed, !!item.blocker && styles.rowDisabled]}
             >
               {item.destination.kind === 'dm'
-                ? <Avatar name={item.label} uri={resolveImageUrl(item.avatar, '')} size={32} />
+                ? <Avatar uri={resolveImageUrl(item.avatar, '')} size={32} />
                 : <View style={styles.channelIcon}><Icon name={item.icon ?? 'tag'} size={18} /></View>}
               <View style={styles.rowText}>
                 <Text style={styles.label} numberOfLines={1}>{item.label}</Text>
