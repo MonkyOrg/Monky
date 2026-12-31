@@ -17,7 +17,6 @@ internal class CameraEffectOptions : Record {
   @Field val keyTolerance: Float = 25f
   @Field val keySoftness: Float = 10f
   @Field val spillReduction: Float = 50f
-  @Field val limitQuality: Boolean = false
   @Field val mirror: Boolean = false
   @Field val personFocus: String = "all"
   @Field val backgroundZoom: Float = 100f
@@ -35,7 +34,6 @@ internal class CameraEffects(options: CameraEffectOptions, val image: Bitmap?) {
   val segments = blur || options.mode == "color" || options.mode == "image"
   val mainPersonOnly = segments && options.personFocus == "main"
   val mirror = options.mirror
-  val limitQuality = options.limitQuality
   val backgroundColor = channels(options.backgroundColor)
   val keyColor = channels(options.keyColor)
   val blurRadius = options.blurRadius

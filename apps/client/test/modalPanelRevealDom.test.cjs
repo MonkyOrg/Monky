@@ -3,12 +3,12 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 
-// A panel the user opens inside a modal scrolls into view once it has expanded;
+// A panel the user opens inside a modal or a device menu scrolls into view once it has expanded;
 // a panel that appears on its own (data arriving) never moves the view.
 if (!process.versions.electron) {
   const { test } = require('node:test');
   const assert = require('node:assert/strict');
-  test('panels opened inside modals are scrolled into view only when the user opened them', { timeout: 120000 }, async () => {
+  test('panels opened inside modals and device menus are scrolled into view only when the user opened them', { timeout: 120000 }, async () => {
     const profile = path.join(root, 'dist-test', `modal-reveal-profile-${process.pid}`);
     fs.mkdirSync(profile, { recursive: true });
     const env = { ...process.env, MONKY_MODAL_REVEAL_PROFILE: profile };
@@ -120,6 +120,15 @@ if (!process.versions.electron) {
       browser.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...unfoldPoint });
       await check(await waitFor('window.unfoldFixture.open() && window.unfoldFixture.visible()', 4000),
         'a CSS unfold opened by a click ends scrolled into view');
+
+      // A device menu keeps a sticky footer: what unfolds must end above it, not behind it.
+      await evaluate('window.menuFixture.show()');
+      const menuPoint = await evaluate('window.menuFixture.point()');
+      browser.webContents.sendInputEvent({ type: 'mouseMove', ...menuPoint });
+      browser.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...menuPoint });
+      browser.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...menuPoint });
+      const menuRevealed = await waitFor('window.menuFixture.visible()', 4000);
+      if (!menuRevealed) throw new Error(`the device menu shows the opened panel above its footer: ${JSON.stringify(await evaluate('window.menuFixture.state()'))}`);
       console.log('Modal reveal DOM passed');
       await finish(0);
     } catch (error) {
@@ -175,7 +184,7 @@ async function setupFixture() {
       return box.top >= viewBox.top - 1 && box.bottom <= viewBox.top + container.clientHeight + 1;
     },
   };
-  const { revealWhenUnfolded } = await import('/utils/surfaceVisibility.ts');
+  const { revealWhenUnfolded, setSurfaceVisible } = await import('/utils/surfaceVisibility.ts');
   const unfold = document.createElement('div');
   unfold.innerHTML = '<button type="button" data-unfold-trigger>Unfold</button><section class="sb-settings-section"'
     + ' data-unfold-panel><div class="sb-settings-clip"><div style="height: 260px">Unfolded</div></div></section>';
@@ -211,6 +220,31 @@ async function setupFixture() {
       const box = unfoldPanel.getBoundingClientRect();
       const viewBox = container.getBoundingClientRect();
       return box.height > 200 && box.top >= viewBox.top - 1 && box.bottom <= viewBox.top + container.clientHeight + 1;
+    },
+  };
+  const menu = document.createElement('div');
+  menu.className = 'audio-device-popover media-settings-popover media-settings-popover--camera';
+  menu.style.cssText = 'position: fixed; top: 20px; left: 20px; height: 400px; z-index: 99999';
+  menu.innerHTML = '<div style="height: 280px"></div><button type="button">Fine-tuning</button>'
+    + '<div data-panel hidden><div style="height: 180px">Panel</div></div>'
+    + '<button type="button" class="audio-device-settings"><span></span><span>All settings</span></button>';
+  const menuPanel = menu.querySelector('[data-panel]');
+  const menuButton = menu.querySelector('button');
+  menuButton.addEventListener('click', () => setSurfaceVisible(menuPanel, true, 'panel'));
+  const menuState = () => ({
+    panel: menuPanel.getBoundingClientRect().toJSON(), menu: menu.getBoundingClientRect().toJSON(),
+    footer: menu.querySelector('.audio-device-settings').getBoundingClientRect().toJSON(), scrollTop: menu.scrollTop,
+  });
+  window.menuFixture = {
+    show: () => document.body.append(menu),
+    point: () => {
+      const box = menuButton.getBoundingClientRect();
+      return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) };
+    },
+    state: menuState,
+    visible: () => {
+      const { panel, footer, menu: view } = menuState();
+      return panel.height > 170 && panel.top >= view.top && panel.bottom <= footer.top;
     },
   };
   window.revealState = () => {

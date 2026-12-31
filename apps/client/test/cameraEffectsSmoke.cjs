@@ -83,6 +83,15 @@ if (!process.versions.electron) {
       if (hash !== sourceInfo.model.sha256) throw new Error('Packaged model differs from the pinned licensed asset');
       const manifestHash = createHash('sha256').update(fs.readFileSync(path.join(assets, manifestName))).digest('hex');
       if (manifestHash !== sourceInfo.model.manifestSha256) throw new Error('Packaged graph differs from the approved model');
+      for (const asset of sourceInfo.personModels) {
+        for (const [file, expected] of [[asset.file, asset.sha256], [asset.manifest, asset.manifestSha256]]) {
+          const { name, ext } = path.parse(file);
+          const packed = assetNames.find(candidate => candidate.startsWith(`${name}-`) && candidate.endsWith(ext));
+          if (!packed || createHash('sha256').update(fs.readFileSync(path.join(assets, packed))).digest('hex') !== expected) {
+            throw new Error(`Packaged ${file} differs from the pinned licensed asset`);
+          }
+        }
+      }
       console.log('CAMERA TEST offline assets ' + JSON.stringify({
         model: modelName, sha256: hash,
         manifest: manifestName, manifestSha256: manifestHash,
@@ -154,6 +163,7 @@ if (!process.versions.electron) {
     const keyColorsOnly = process.argv.includes('--key-colors-only');
     const gpuOnly = process.argv.includes('--gpu-only');
     const warmUpOnly = process.argv.includes('--warm-up-only');
+    const peopleOnly = process.argv.includes('--people-only');
     const normalOnly = process.argv.includes('--normal-only');
     const stallOnly = process.argv.includes('--stall-only');
     const withoutTrackGenerator = process.argv.includes('--without-track-generator');
@@ -166,12 +176,12 @@ if (!process.versions.electron) {
     const selectedPhases = [
       ...(ownershipOnly ? ['ownership'] : []), ...(keyColorsOnly ? ['key-colors'] : []),
       ...(fpsOnly ? ['quality'] : []), ...(transitionsOnly ? ['transitions'] : []), ...(chromaOnly ? ['chroma'] : []),
-      ...(gpuOnly ? ['gpu'] : []), ...(warmUpOnly ? ['warm-up'] : []),
+      ...(gpuOnly ? ['gpu'] : []), ...(warmUpOnly ? ['warm-up'] : []), ...(peopleOnly ? ['people'] : []),
       ...(normalOnly ? ['normal'] : []), ...(stallOnly ? ['stall'] : []),
     ];
     const phases = selectedPhases.length ? selectedPhases
       : cpuCompositor ? ['chroma']
-        : ['gpu', 'warm-up', 'ownership', 'key-colors', 'quality', 'transitions', 'stall', 'missing-model', 'normal', 'recovery'];
+        : ['gpu', 'warm-up', 'people', 'ownership', 'key-colors', 'quality', 'transitions', 'stall', 'missing-model', 'normal', 'recovery'];
     let checks = 0;
     for (const phase of phases) {
       blockModel = phase === 'missing-model';
@@ -179,7 +189,8 @@ if (!process.versions.electron) {
       if (blockModel) await window.webContents.session.clearCache();
       if (blockModel && packagedModel) fs.renameSync(packagedModel, `${packagedModel}.smoke-missing`);
       try {
-        const run = phase === 'gpu' ? runCameraGpuChecks : phase === 'warm-up' ? runMattingWarmUpChecks : runCameraEffectsSmoke;
+        const run = phase === 'gpu' ? runCameraGpuChecks : phase === 'warm-up' ? runMattingWarmUpChecks
+          : phase === 'people' ? runPeopleChecks : runCameraEffectsSmoke;
         checks += await window.webContents.executeJavaScript(`window.cameraEffectsTrace = ${process.argv.includes('--camera-trace')}; (${run.toString()})('${phase}')`, true);
       } finally {
         if (blockModel && packagedModel) fs.renameSync(`${packagedModel}.smoke-missing`, packagedModel);
@@ -224,12 +235,153 @@ async function runMattingWarmUpChecks() {
     check(draws > 0, 'The matting model must run on WebGL');
     // Compiling ~330 programs serially inside the first inference made the first blur slow (#878).
     // A handful of late programs (compositor, output upload, recurrent shapes) remain expected.
-    check(linksAfterFirstDraw <= 16,  `RVM programs must be compiled before the first inference: ${linksAfterFirstDraw} linked mid-inference`);
+    check(linksAfterFirstDraw <= 16, `RVM programs must be compiled before the first inference: ${linksAfterFirstDraw} linked mid-inference`);
   } finally {
     prototype.linkProgram = linkProgram;
     prototype.drawElements = drawElements;
     bitmap?.close();
     await matting?.dispose();
+  }
+  return checks;
+}
+
+/** Two drawn people whose shoulders touch, then cross, seen by the real models. */
+async function runPeopleChecks() {
+  const { RvmPersonMatting, DEFAULT_CAMERA_EFFECT_SETTINGS: defaults } = window.cameraEffectsFixture;
+  let checks = 0;
+  const check = (value, message) => { if (!value) throw new Error(message); checks++; };
+  const source = new OffscreenCanvas(640, 360);
+  const context = source.getContext('2d');
+  const oval = (x, y, width, height, color) => {
+    context.fillStyle = color;
+    context.beginPath(); context.ellipse(x, y, width, height, 0, 0, Math.PI * 2); context.fill();
+  };
+  const person = (x, y, size, shirt, skin) => {
+    const at = (dx, dy, width, height, color) => oval(x + dx * size, y + dy * size, width * size, height * size, color);
+    context.fillStyle = shirt;
+    context.beginPath();
+    context.roundRect(x - size * 2, y + size * 1.55, size * 4, size * 8, size * 0.9);
+    context.fill();
+    context.fillStyle = skin[1];
+    context.fillRect(x - size * 0.45, y + size * 0.7, size * 0.9, size * 1.1);
+    at(0, -0.25, 0.95, 1.2, '#1d1512');
+    const light = context.createRadialGradient(x - size * 0.2, y - size * 0.1, size * 0.1, x, y, size * 1.3);
+    light.addColorStop(0, skin[0]); light.addColorStop(1, skin[1]);
+    at(0, 0.1, 0.78, 1.05, light);
+    for (const side of [-1, 1]) {
+      at(side * 0.33, -0.05, 0.16, 0.08, '#f4efe9');
+      at(side * 0.33, -0.05, 0.075, 0.08, '#22160f');
+      at(side * 0.33, -0.27, 0.2, 0.045, '#2a1b14');
+      at(side * 0.09, 0.38, 0.05, 0.035, '#7a4a37');
+    }
+    at(0, 0.3, 0.12, 0.09, skin[1]);
+    at(0, 0.66, 0.28, 0.08, '#9c4640');
+  };
+  const wall = context.createLinearGradient(0, 0, 640, 360);
+  wall.addColorStop(0, '#b9c2c9'); wall.addColorStop(1, '#7f8a94');
+  context.filter = 'blur(1px)';
+  const draw = (main, other) => {
+    context.fillStyle = wall; context.fillRect(0, 0, 640, 360);
+    person(other, 165, 40, '#5d2f35', ['#d9a688', '#a87054']);
+    person(main, 130, 50, '#33262b', ['#e3b294', '#b57d60']);
+    context.strokeStyle = '#d5d9dd'; context.lineWidth = 8;
+    context.beginPath(); context.ellipse(main, 127, 56, 72, 0, Math.PI, Math.PI * 2); context.stroke();
+    for (const side of [-1, 1]) oval(main + side * 58, 132, 14, 25, '#c9ced3');
+  };
+  draw(260, 420);
+  const output = new OffscreenCanvas(source.width, source.height);
+  const result = output.getContext('2d', { willReadFrequently: true });
+  const settings = { ...defaults, mode: 'color', backgroundColor: '#00ff00' };
+  const prototype = WebGL2RenderingContext.prototype;
+  const { linkProgram, drawElements } = prototype;
+  let draws = 0;
+  let lateLinks = 0;
+  prototype.linkProgram = function (program) { if (draws) lateLinks++; return linkProgram.call(this, program); };
+  prototype.drawElements = function (...args) { draws++; return drawElements.apply(this, args); };
+  const matting = await RvmPersonMatting.create();
+  let pixels;
+  const render = async personFocus => {
+    const original = context.getImageData(0, 0, source.width, source.height).data;
+    const bitmap = await createImageBitmap(source);
+    try {
+      const frame = await matting.render(bitmap, { ...settings, personFocus }, null);
+      try { result.drawImage(frame, 0, 0); } finally { frame.close(); }
+    } finally { bitmap.close(); }
+    pixels = result.getImageData(0, 0, output.width, output.height).data;
+    return (x, y) => {
+      const at = (y * source.width + x) * 4;
+      return [0, 1, 2].every(channel => Math.abs(pixels[at + channel] - original[at + channel]) < 40);
+    };
+  };
+  try {
+    let kept = await render('all');
+    check(kept(260, 140) && kept(420, 170), 'Both people stay when everyone is in focus');
+    check(kept(202, 132) && kept(318, 132), 'The headset stays with the person wearing it');
+    check(!kept(40, 40) && !kept(600, 40), 'The wall behind them is replaced');
+    for (let frame = 0; frame < 2; frame++) kept = await render('main');
+    check(kept(260, 140) && kept(260, 330), 'The main person stays, face and body');
+    check(!kept(420, 170) && !kept(455, 330), 'Someone touching the main person gets the background effect');
+    kept = await render('all');
+    check(kept(420, 170), 'Everyone comes back as soon as the choice changes');
+    let other = 420;
+    for (let main = 260; main < 380; main += 5) {
+      draw(main, other -= 12);
+      kept = await render('main');
+      check(kept(main, 140) && kept(main, 330), `The main person stays while someone crosses behind them (${main})`);
+    }
+    check(!kept(other, 170) && !kept(other, 330), 'Whoever crossed behind stays out of focus on the other side');
+    check(kept(375 - 58, 132) && kept(375 + 58, 132), 'The headset follows its owner');
+    for (let frame = 0; frame < 6; frame++) await render('main');
+    let changed = 0;
+    for (let frame = 0; frame < 4; frame++) {
+      const before = pixels;
+      await render('main');
+      for (let at = 1; at < pixels.length; at += 4) if (Math.abs(pixels[at] - before[at]) > 30) changed++;
+    }
+    console.log(`CAMERA TEST still image: ${changed} pixels flickered`);
+    check(changed < 40, `Nothing may flicker while nobody moves: ${changed} pixels changed`);
+    // A lamp next to the camera darkens the room and overexposes the hand held up beside the face.
+    const darkRoom = () => {
+      context.fillStyle = wall; context.fillRect(0, 0, 640, 360);
+      person(300, 130, 50, '#33262b', ['#e3b294', '#b57d60']);
+      context.fillStyle = 'rgba(0, 0, 0, 0.87)'; context.fillRect(0, 0, 640, 360);
+    };
+    const stroke = (width, color, points) => {
+      context.strokeStyle = color; context.lineWidth = width;
+      context.beginPath(); points.forEach(([x, y]) => context.lineTo(x, y)); context.stroke();
+    };
+    context.lineCap = 'round';
+    darkRoom();
+    stroke(40, '#c9a48d', [[452, 350], [446, 235]]);
+    oval(446, 205, 34, 38, '#fffaf0');
+    for (const [x, y] of [[414, 128], [436, 112], [458, 114], [480, 132]]) {
+      stroke(14, '#fffaf0', [[446 + (x - 446) * 0.6, 190], [x, y]]);
+    }
+    stroke(14, '#fffaf0', [[424, 212], [396, 180]]);
+    matting.reset();
+    for (let frame = 0; frame < 8; frame++) kept = await render('all');
+    // Over the green background, the red channel tells how much of the white palm is left.
+    let palm = 0;
+    for (let y = 205; y < 230; y++) for (let x = 434; x < 459; x++) palm += pixels[(y * source.width + x) * 4] / 625;
+    console.log(`CAMERA TEST strong light: palm ${palm.toFixed(0)} of 255`);
+    check(palm > 220, `A hand lit by a strong light stays: ${palm.toFixed(0)} of 255`);
+    const sameColors = (x, y) => {
+      const at = (y * source.width + x) * 4;
+      const original = context.getImageData(x, y, 1, 1).data;
+      return [0, 1, 2].every(channel => Math.abs(pixels[at + channel] - original[channel]) < 6);
+    };
+    check(sameColors(300, 140) && sameColors(300, 330), 'Whoever is in the dark behind that light keeps the camera colors');
+    check(!kept(60, 60) && !kept(590, 60), 'The dark room behind that light is replaced');
+    darkRoom();
+    matting.reset();
+    for (let frame = 0; frame < 8; frame++) kept = await render('all');
+    check(sameColors(300, 140) && sameColors(300, 330), 'Someone in a dark room without a strong light stays');
+    check(!kept(60, 60) && !kept(590, 60), 'The dark room is still replaced');
+    check(lateLinks <= 16, `People programs must be compiled before the first inference: ${lateLinks} linked mid-inference`);
+  } finally {
+    prototype.linkProgram = linkProgram;
+    prototype.drawElements = drawElements;
+    await matting.dispose();
   }
   return checks;
 }
@@ -751,7 +903,7 @@ async function runCameraEffectsSmoke(phase) {
     settings.selectedCameraId = 'camera-fixture-a';
     service.setQualityPreset('NORMAL');
     await service.setCameraEffects({
-      mode: 'off', limitQuality: false, backgroundColor: '#1122dd', backgroundSource: 'color',
+      mode: 'off', backgroundColor: '#1122dd', backgroundSource: 'color',
       keyColor: '#00ff00', keyTolerance: 25, keySoftness: 10, spillReduction: 50,
     });
     if (phase === 'key-colors') {
@@ -869,7 +1021,7 @@ async function runCameraEffectsSmoke(phase) {
       captureMode = 'worker';
       settings.customProfile = { ...settings.customProfile, cameraWidth: 640, cameraHeight: 360, cameraFps: 30 };
       service.setQualityPreset('CUSTOM');
-      await service.setCameraEffects({ mode: 'chroma', backgroundSource: 'color', limitQuality: false });
+      await service.setCameraEffects({ mode: 'chroma', backgroundSource: 'color' });
       const stream = await service.startCamera();
       check(service.cameraProcessor.pipeline, 'Published effects use the worker track pipeline');
       peerA = new RTCPeerConnection({ iceServers: [] });
@@ -984,42 +1136,26 @@ async function runCameraEffectsSmoke(phase) {
       await service.setCameraBackgroundImage(await backgroundImage('legacy-private-fixture.png'));
       await service.setCameraEffects({ mode: 'chroma', backgroundSource: 'image', blurRadius: 28, keyTolerance: 31 });
       const saved = store.snapshot;
-      const { limitQuality, ...legacy } = saved.settings;
-      for (const maxFps of [5, 15, 24]) {
-        await record({ version: 1, settings: { ...legacy, maxFps }, image: saved.image });
-        const migrated = await new CameraEffectsStore().load();
-        check(migrated.settings.limitQuality === false && !('maxFps' in migrated.settings)
-          && !('limitFpsTo30' in migrated.settings),
-        `Legacy ${maxFps} FPS migrates to full profile quality, not a hidden limit`);
-        check(migrated.settings.mode === 'chroma' && migrated.settings.backgroundSource === 'image'
-          && migrated.settings.keyTolerance === 31 && migrated.settings.blurRadius === 28
+      for (const retired of [{ maxFps: 15 }, { limitFpsTo30: true }, { limitQuality: true }]) {
+        await record({ version: 1, settings: { ...saved.settings, keyColor: '#808080', ...retired }, image: saved.image });
+        const migratedStore = new CameraEffectsStore();
+        const migrated = await migratedStore.load();
+        const name = Object.keys(retired)[0];
+        check(!(name in migrated.settings) && migrated.settings.mode === 'chroma' && migrated.settings.backgroundSource === 'image'
+          && migrated.settings.keyColor === '#808080' && migrated.settings.keyTolerance === 31 && migrated.settings.blurRadius === 28
           && migrated.image.id === saved.image.id && migrated.image.blob.size === saved.image.blob.size,
-        'Legacy FPS migration preserves privacy settings and the actual saved image Blob');
+        `A save with the retired ${name} limit loads without it and keeps every choice and the saved image`);
+        await migratedStore.update({ blurRadius: 27 });
+        const canonical = await record();
+        check(!(name in canonical.settings) && canonical.image.id === saved.image.id,
+          `The next atomic write drops ${name} without losing the image`);
       }
-      for (const limitFpsTo30 of [false, true]) {
-        await record({ version: 1, settings: { ...legacy, keyColor: '#808080', limitFpsTo30 }, image: saved.image });
-        const migrated = await new CameraEffectsStore().load();
-        check(migrated.settings.limitQuality === limitFpsTo30 && !('limitFpsTo30' in migrated.settings),
-          `Legacy FPS-only ${limitFpsTo30} migrates to the same combined quality-limit choice`);
-        check(migrated.settings.keyColor === '#808080' && migrated.settings.keyTolerance === 31
-          && migrated.settings.mode === 'chroma' && migrated.settings.backgroundSource === 'image'
-          && migrated.image.id === saved.image.id && migrated.image.blob.size === saved.image.blob.size,
-        'Boolean migration preserves neutral physical key, privacy settings and saved image');
-      }
-      const migratedStore = new CameraEffectsStore();
-      await migratedStore.load();
-      await migratedStore.update({ limitQuality: true });
-      const canonical = await record();
-      check(canonical.settings.limitQuality === true && !('maxFps' in canonical.settings) && !('limitFpsTo30' in canonical.settings)
-        && canonical.image.id === saved.image.id, 'Next atomic write persists the new cap without legacy fields or image loss');
-      for (const policy of [{ maxFps: 0 }, { limitFpsTo30: 'true' }, { limitQuality: null }, {}]) {
-        await record({ version: 1, settings: { ...legacy, ...policy }, image: saved.image });
-        const invalidStore = new CameraEffectsStore();
-        const invalid = await rejected(() => invalidStore.load(), 'Invalid or missing quality policy must not become an Off preference');
-        check(invalid.code === 'settings' && !invalidStore.isLoaded && requests.length === 0,
-          'Corrupt legacy/canonical data stays an explicit error and never starts hardware');
-      }
-      await service.setCameraEffects({ mode: 'chroma', backgroundSource: 'color', limitQuality: false });
+      await record({ version: 1, settings: { ...saved.settings, blurRadius: 0 }, image: saved.image });
+      const invalidStore = new CameraEffectsStore();
+      const invalid = await rejected(() => invalidStore.load(), 'Corrupt settings must not become an Off preference');
+      check(invalid.code === 'settings' && !invalidStore.isLoaded && requests.length === 0,
+        'Corrupt data stays an explicit error and never starts hardware');
+      await service.setCameraEffects({ mode: 'chroma', backgroundSource: 'color' });
       source.width = 1920;
       source.height = 1080;
       drawSource();
@@ -1047,22 +1183,22 @@ async function runCameraEffectsSmoke(phase) {
             source: dimensions(sourceStream.getVideoTracks()[0]), raw: dimensions(captures[0].getVideoTracks()[0]),
             processorInput: [processor.video?.videoWidth, processor.video?.videoHeight],
             output: [processor.outputWidth, processor.outputHeight], preview: [sampleVideo.videoWidth, sampleVideo.videoHeight],
-            limitQuality: processor.limitQuality, pipeline: processor.pipeline,
+            pipeline: processor.pipeline,
           }));
           throw error;
         }
         check(stream.getVideoTracks()[0].getSettings().width === width
           && stream.getVideoTracks()[0].getSettings().height === height, message);
       };
-      check(processor.targetFps === 60 && store.snapshot.settings.limitQuality === false,
-        'Real processor follows a 60 FPS profile by default instead of the old 15/24 ceiling');
+      check(processor.targetFps === 60,
+        'Real processor follows a 60 FPS profile instead of the old 15/24 ceiling');
       check(!processor.video && (processor.pipeline ? !processor.reader && !processor.canvas : !!processor.reader),
         'Direct camera capture does not rely on a hidden video compositor');
       check(processor.pipeline === (typeof window.MediaStreamTrackGenerator === 'function'),
         'Effects run in the worker track pipeline exactly when the browser provides a track generator');
       check(requests[0].video.width.exact === 1920 && requests[0].video.height.exact === 1080
         && requests[0].video.frameRate.exact === 60, 'Capture requests the selected full-resolution/FPS profile');
-      await expectSize(1920, 1080, 'Uncapped genuine output retains the selected 1080p resolution');
+      await expectSize(1920, 1080, 'Genuine output retains the selected 1080p resolution');
       await expectVideoPixel(0.9, 0.85, actual => near(actual, [17, 34, 221]),
         'Profile-rate processing still exposes only the keyed composite');
       // Test scheduling, not the runner's full-HD software rasterization throughput.
@@ -1084,43 +1220,24 @@ async function runCameraEffectsSmoke(phase) {
       }
       check(receivedFrames >= 5, `Hidden-window capture must not throttle to 1 FPS: ${receivedFrames} frames in 1.2s`);
       await expectSize(1920, 1080, 'Full-HD processing resumes after the isolated cadence probe');
-      await service.setCameraEffects({ limitQuality: true });
-      check(processor.targetFps === 30 && service.getCameraState().stream === stream,
-        'Combined quality cap changes the real scheduler without replacing its processed track');
-      await expectSize(1280, 720, 'The enabled quality switch caps actual 1080p frames at 720p');
       settings.customProfile = { ...settings.customProfile, cameraWidth: 800, cameraHeight: 600, cameraFps: 20 };
       await service.applyQualityPreset('CUSTOM');
-      check(processor.targetFps === 20, 'An enabled cap never raises a lower selected profile FPS');
+      check(processor.targetFps === 20, 'A lower selected profile FPS reaches the running effect');
       await expectSize(800, 450, 'A lower non-widescreen profile bounds resolution while preserving source aspect ratio');
-      await service.setCameraEffects({ limitQuality: false });
-      check(processor.targetFps === 20, 'Disabling the cap preserves a lower profile target');
-      await expectSize(800, 450, 'Disabling the cap never raises a lower selected resolution');
       settings.customProfile = { ...settings.customProfile, cameraWidth: 1920, cameraHeight: 1080, cameraFps: 60 };
       await service.applyQualityPreset('CUSTOM');
       check(processor.targetFps === 60 && requests.length === 1 && service.getCameraState().stream === stream,
         'Live profile changes update effect FPS without another capture or sender track');
-      await expectSize(1920, 1080, 'A live profile increase restores uncapped full resolution on the same track');
+      await expectSize(1920, 1080, 'A live profile increase restores full resolution on the same track');
       const published = await service.startCamera();
       check(published === stream && requests.length === 1, 'Full-resolution preview promotes to the same active call capture');
-      for (const enabled of [true, false, true, false]) {
-        const changing = service.setCameraEffects({ limitQuality: enabled });
-        check(!stream.getVideoTracks()[0].enabled, 'Quality-limit changes synchronously gate old frames');
-        await changing;
-        await expectSize(enabled ? 1280 : 1920, enabled ? 720 : 1080,
-          'Repeated quality-switch changes resize the stable published track');
-        check(processor.targetFps === (enabled ? 30 : 60) && service.getCameraStream() === stream,
-          'Published resolution and FPS limits change together without replacing the stream');
-      }
       source.width = 640;
       source.height = 360;
       drawSource();
-      await expectSize(640, 360, 'Uncapped output never upscales a lower-resolution actual source');
-      await service.setCameraEffects({ limitQuality: true });
-      await expectSize(640, 360, 'The enabled cap also never upscales a lower-resolution source');
+      await expectSize(640, 360, 'Output never upscales a lower-resolution actual source');
       source.width = 1920;
       source.height = 1080;
       drawSource();
-      await service.setCameraEffects({ limitQuality: false });
       settings.customProfile = { ...settings.customProfile, cameraWidth: 3840, cameraHeight: 2160 };
       await service.applyQualityPreset('CUSTOM');
       await expectSize(1920, 1080, 'A selected 4K profile remains bounded by actual 1080p input, not an invented larger frame');
@@ -1128,7 +1245,7 @@ async function runCameraEffectsSmoke(phase) {
       await service.applyQualityPreset('CUSTOM');
       for (const mode of ['color', 'image', 'blur', 'chroma']) {
         await service.setCameraEffects({ mode, backgroundSource: 'color', blurRadius: 24 });
-        await expectSize(1920, 1080, `Actual ${mode} processing preserves full 1080p without the quality limit`);
+        await expectSize(1920, 1080, `Actual ${mode} processing preserves full 1080p`);
         if (mode === 'blur') {
           await expectVideoPixel(0.07, 0.2, actual => actual[0] > 15 && actual[0] < 240,
             'Real AI blur processes the full-resolution input');
@@ -1137,21 +1254,7 @@ async function runCameraEffectsSmoke(phase) {
           await expectVideoPixel(0.9, 0.85, actual => near(actual, replacement),
             `Full-resolution ${mode} contains the genuine processed replacement`);
         }
-        await service.setCameraEffects({ limitQuality: true });
-        await expectSize(1280, 720, `Actual ${mode} processing honors the same 720p limit`);
-        check(processor.targetFps === 30, `Actual ${mode} processing also honors the 30 FPS limit`);
-        await service.setCameraEffects({ limitQuality: false });
-        await expectSize(1920, 1080, `Removing the quality limit restores full-resolution ${mode} output`);
       }
-      const rapidQuality = await Promise.allSettled([true, false, true, false]
-        .map(limitQuality => service.setCameraEffects({ limitQuality })));
-      check(rapidQuality.every(result => result.status === 'fulfilled' || result.reason?.name === 'AbortError'),
-        'Rapid quality-limit changes safely cancel superseded configurations');
-      await expectSize(1920, 1080, 'The last rapid quality choice owns actual full-resolution output');
-      check(processor.targetFps === 60 && !store.snapshot.settings.limitQuality
-        && service.getCameraStream() === stream && requests.length === 1,
-      'Rapid combined-limit changes preserve selected FPS, publication identity and single capture');
-
       const Processor = processor.constructor;
       const timeoutProbe = new Processor(sourceStream, service.getProfile(), error => { throw error; });
       const scheduleTimeout = window.setTimeout;
@@ -1171,9 +1274,8 @@ async function runCameraEffectsSmoke(phase) {
         window.setTimeout = scheduleTimeout;
         timeoutProbe.stop();
       }
-      for (const [profileFps, sourceFps, cap, expected] of [
-        [60, 60, false, 60], [60, 120, true, 30], [20, 60, true, 20], [24, 120, false, 24], [120, 240, false, 120],
-        [60, 12, false, 12], [60, 12, true, 12],
+      for (const [profileFps, sourceFps, expected] of [
+        [60, 60, 60], [60, 30, 30], [20, 60, 20], [24, 120, 24], [120, 240, 120], [60, 12, 12],
       ]) {
         const profile = { ...service.getProfile(), cameraFps: profileFps };
         const simulation = new Processor(sourceStream, profile, error => { throw error; });
@@ -1188,7 +1290,6 @@ async function runCameraEffectsSmoke(phase) {
         input.cancelVideoFrameCallback = () => { callback = null; };
         simulation.video = input;
         simulation.active = true;
-        simulation.limitQuality = cap;
         simulation.setProfile(profile);
         simulation.captureFrame = async (revision, now) => {
           captured.push(now);
@@ -1208,7 +1309,7 @@ async function runCameraEffectsSmoke(phase) {
           check(Math.abs(steady - expected) <= 1,
             `Scheduler tracks ${expected} FPS with source callback jitter; actual ${steady}`);
           check(simulation.inFlightRevision === null, 'Clock-driven scheduler clears its sole in-flight slot');
-          // A final real source frame may still be waiting for its cap deadline.
+          // A final real source frame may still be waiting for its cadence deadline.
           timestamp += 1000 / expected;
           const drain = callback;
           callback = null;
@@ -1249,7 +1350,6 @@ async function runCameraEffectsSmoke(phase) {
         const direct = new Processor(sourceStream, profile, error => { throw error; });
         const directFrames = [];
         direct.active = true;
-        direct.limitQuality = cap;
         direct.setProfile(profile);
         direct.scheduleFrame = () => {};
         direct.captureBitmap = async (frame, _width, _height, revision) => {
@@ -1270,12 +1370,12 @@ async function runCameraEffectsSmoke(phase) {
             `Direct capture follows ${expected} FPS using source timestamps, independent of batched delivery: ${steady}`);
         } finally { direct.stop(); }
       }
-      await service.setCameraEffects({ mode: 'off', limitQuality: true });
+      await service.setCameraEffects({ mode: 'off' });
       const raw = service.getCameraStream();
       await watch(raw);
-      check(!service.cameraProcessor && store.snapshot.settings.limitQuality === true
+      check(!service.cameraProcessor
         && sampleVideo.videoWidth === 1920 && sampleVideo.videoHeight === 1080,
-      'Off keeps full-resolution raw/profile behavior despite a saved combined limit');
+      'Off keeps full-resolution raw/profile behavior');
       check(captures[0].getVideoTracks()[0].getConstraints().frameRate.max === 60
         && raw.getVideoTracks()[0].getSettings().frameRate === captures[0].getVideoTracks()[0].getSettings().frameRate
         && requests.length === 1,
@@ -1290,7 +1390,7 @@ async function runCameraEffectsSmoke(phase) {
     }
     if (phase === 'transitions') {
       await service.setCameraBackgroundImage(await backgroundImage('transition-fixture.png'));
-      await service.setCameraEffects({ mode: 'chroma', backgroundSource: 'color', limitQuality: false });
+      await service.setCameraEffects({ mode: 'chroma', backgroundSource: 'color' });
       transitionLease = await service.acquireCameraPreview();
       await watch(transitionLease.stream);
       await expectVideoPixel(0.9, 0.85, actual => near(actual, [17, 34, 221]),
@@ -1646,7 +1746,7 @@ async function runCameraEffectsSmoke(phase) {
     'Same-track tuning suspends preview readiness, not the validity of an in-flight publication');
     await tuning;
     await service.setCameraBackgroundImage(image);
-    await service.setCameraEffects({ backgroundSource: 'image', limitQuality: false });
+    await service.setCameraEffects({ backgroundSource: 'image' });
     check(service.getCameraStream().getVideoTracks()[0] === stableTrack, 'Effect/image changes preserve the processed sender track');
     await watch(service.getCameraStream());
     await expectVideoPixel(0.9, 0.85, actual => near(actual, [222, 32, 170]),

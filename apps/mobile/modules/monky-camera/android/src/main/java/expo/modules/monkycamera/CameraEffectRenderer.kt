@@ -83,11 +83,8 @@ internal class CameraEffectRenderer(private val handler: Handler) {
   }
 
   /** Copies the frame, turned upright and in the size that is sent, so the camera gets its buffer back at once. */
-  fun capture(frame: VideoFrame, limitQuality: Boolean) {
-    val width = frame.rotatedWidth
-    val height = frame.rotatedHeight
-    val scale = if (limitQuality) min(1f, min(MAX_LONG_SIDE / max(width, height), MAX_SHORT_SIDE / min(width, height))) else 1f
-    camera.setSize(even(width * scale), even(height * scale))
+  fun capture(frame: VideoFrame) {
+    camera.setSize(even(frame.rotatedWidth.toFloat()), even(frame.rotatedHeight.toFloat()))
     GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, camera.frameBufferId)
     frameDrawer.drawFrame(frame, rectDrawer, null, 0, 0, camera.width, camera.height)
     // The camera may write over its buffer as soon as it is given back.
@@ -226,7 +223,7 @@ internal class CameraEffectRenderer(private val handler: Handler) {
   }
 
   private fun blurBackground(effects: CameraEffects) {
-    val sigma = effects.blurRadius * min(camera.width, camera.height) / MAX_SHORT_SIDE
+    val sigma = effects.blurRadius * min(camera.width, camera.height) / BLUR_SHORT_SIDE
     val scale = floor(sigma / 2).coerceIn(1f, 4f)
     blurSource.setSize(camera.width, camera.height)
     draw(prepareBlur, blurSource) {
@@ -293,9 +290,8 @@ internal class CameraEffectRenderer(private val handler: Handler) {
   }
 
   private companion object {
-    /** "Limit to 720p" (`CAMERA_EFFECT_LIMITS`), in either orientation. */
-    const val MAX_LONG_SIDE = 1280f
-    const val MAX_SHORT_SIDE = 720f
+    /** The blur strength is measured on a 720p image and grows with the frame. */
+    const val BLUR_SHORT_SIDE = 720f
     const val SEGMENTED_SHORT_SIDE = 256f
     const val MAX_LENT = 6
     /** Where the edge's smoothstep reaches 40%: from there on a cell is part of a person. */

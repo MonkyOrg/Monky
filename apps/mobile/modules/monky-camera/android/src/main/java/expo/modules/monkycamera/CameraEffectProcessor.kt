@@ -71,7 +71,7 @@ internal class CameraEffectProcessor(
     }
     attempt(current, "processing") {
       val gl = try {
-        (renderer ?: CameraEffectRenderer(handler).also { renderer = it }).also { it.capture(frame, current.limitQuality) }
+        (renderer ?: CameraEffectRenderer(handler).also { renderer = it }).also { it.capture(frame) }
       } finally {
         frame.release()
       }

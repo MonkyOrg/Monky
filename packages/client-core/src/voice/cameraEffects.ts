@@ -18,7 +18,6 @@ export interface CameraEffectSettings {
   keyTolerance: number;
   keySoftness: number;
   spillReduction: number;
-  limitQuality: boolean;
   /** Flips the transmitted video horizontally; the replacement background is not flipped. */
   mirror: boolean;
   personFocus: CameraPersonFocus;
@@ -40,7 +39,6 @@ export const DEFAULT_CAMERA_EFFECT_SETTINGS: Readonly<CameraEffectSettings> = Ob
   keyTolerance: 25,
   keySoftness: 10,
   spillReduction: 50,
-  limitQuality: false,
   mirror: false,
   personFocus: 'all',
   backgroundZoom: 100,
@@ -66,7 +64,6 @@ export const CAMERA_EFFECT_RANGES = Object.freeze({
 export const CAMERA_EFFECT_LIMITS = Object.freeze({
   maxWidth: 1280,
   maxHeight: 720,
-  optionalFpsCap: 30,
   maxImageBytes: 8 * 1024 * 1024,
   maxStoredImageBytes: 2 * 1024 * 1024,
   maxImagePixels: 24 * 1024 * 1024,
@@ -141,11 +138,6 @@ export function restoreCameraEffectSettings(value: unknown): CameraEffectSetting
     || !inRange(value.keyTolerance, 'keyTolerance')
     || !inRange(value.keySoftness, 'keySoftness')
     || !inRange(value.spillReduction, 'spillReduction')
-    || (Object.hasOwn(value, 'limitQuality')
-      ? typeof value.limitQuality !== 'boolean'
-      : !Object.hasOwn(value, 'limitFpsTo30') && !Object.hasOwn(value, 'maxFps'))
-    || (Object.hasOwn(value, 'limitFpsTo30') && typeof value.limitFpsTo30 !== 'boolean')
-    || (Object.hasOwn(value, 'maxFps') && !numberInRange(value.maxFps, 5, 24))
     || !optional(value, 'mirror', mirror => typeof mirror === 'boolean')
     || !optional(value, 'personFocus', focus => CAMERA_PERSON_FOCUS.some(option => option === focus))
     || !optional(value, 'backgroundZoom', zoom => inRange(zoom, 'backgroundZoom'))
@@ -165,8 +157,6 @@ export function restoreCameraEffectSettings(value: unknown): CameraEffectSetting
     keyTolerance: value.keyTolerance,
     keySoftness: value.keySoftness,
     spillReduction: value.spillReduction,
-    // Preserve the explicit legacy switch; older numeric caps stay removed.
-    limitQuality: typeof value.limitQuality === 'boolean' ? value.limitQuality : value.limitFpsTo30 === true,
     // Choices added later are absent from older saves and start at their defaults.
     mirror: typeof value.mirror === 'boolean' ? value.mirror : defaults.mirror,
     personFocus: value.personFocus === 'main' ? 'main' : defaults.personFocus,
@@ -281,9 +271,9 @@ export function zoomBackgroundAt(
   };
 }
 
-export function cameraEffectFrameRate(profileFps: number, limitQuality: boolean): number {
+export function cameraEffectFrameRate(profileFps: number): number {
   if (!Number.isFinite(profileFps) || profileFps <= 0) throw new CameraEffectError('settings');
-  return limitQuality ? Math.min(profileFps, CAMERA_EFFECT_LIMITS.optionalFpsCap) : profileFps;
+  return profileFps;
 }
 
 export function needsPersonSegmentation(mode: CameraEffectMode): boolean {
@@ -311,15 +301,13 @@ export function fitCameraEffectSize(
 }
 
 /** Which groups of adjustments the chosen effect uses. */
-export function cameraEffectPanels(settings: CameraEffectSettings): Record<'blur' | 'person' | 'chroma' | 'color' | 'image' | 'performance', boolean> {
+export function cameraEffectPanels(settings: CameraEffectSettings): Record<'blur' | 'person' | 'chroma' | 'color' | 'image', boolean> {
   return {
     blur: settings.mode === 'blur',
     person: needsPersonSegmentation(settings.mode),
     chroma: settings.mode === 'chroma',
     color: settings.mode === 'color' || (settings.mode === 'chroma' && settings.backgroundSource === 'color'),
     image: needsBackgroundImage(settings),
-    // The mirror alone also runs through the processor, so its limits apply too.
-    performance: needsCameraProcessing(settings),
   };
 }
 

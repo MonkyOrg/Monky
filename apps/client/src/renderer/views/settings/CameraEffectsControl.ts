@@ -27,6 +27,13 @@ const modeLabels: Record<CameraEffectMode, TranslationKey> = {
   chroma: 'cameraEffects.modeChroma',
 };
 
+/** Names short enough for the five background cards to share one row. */
+const quickModeLabels: Record<CameraEffectMode, TranslationKey> = {
+  ...modeLabels,
+  color: 'cameraEffects.quickColor',
+  image: 'cameraEffects.quickImage',
+};
+
 const modeDescriptions: Record<CameraEffectMode, TranslationKey> = {
   off: 'cameraEffects.offDescription',
   blur: 'cameraEffects.blurDescription',
@@ -71,6 +78,14 @@ function clampPosition(value: number): number {
   return Math.round(Math.max(0, Math.min(100, value)) * 10) / 10;
 }
 
+/** Which adjustment panels the chosen effect uses. */
+function visiblePanels(settings: CameraEffectSettings, hasImage: boolean): Record<string, boolean> {
+  return {
+    ...cameraEffectPanels(settings),
+    tuning: settings.mode === 'chroma' || (needsBackgroundImage(settings) && hasImage),
+  };
+}
+
 export class CameraEffectsControl {
   private root: HTMLElement | null = null;
   private unbind: Array<() => void> = [];
@@ -80,6 +95,8 @@ export class CameraEffectsControl {
   private failure: unknown = null;
   private previewWanted = false;
   private previewEnabled = false;
+  /** The preview was on when the background turned out to have no image; it returns with one. */
+  private previewAwaitsImage = false;
   private active = false;
   private intersecting = false;
   private previewGeneration = 0;
@@ -96,8 +113,10 @@ export class CameraEffectsControl {
     frameWidth: number; frameHeight: number; imageWidth: number; imageHeight: number; framing: CameraBackgroundFraming;
   } | null = null;
   private readonly colorPickers: Record<'keyColor' | 'backgroundColor', ColorPicker>;
+  private tuningOpen = false;
 
-  public constructor(private readonly prefix = '') {
+  /** `quick` is the compact menu beside the camera button; `full` is the settings tab. */
+  public constructor(private readonly prefix = '', private readonly layout: 'full' | 'quick' = 'full') {
     this.colorPickers = {
       keyColor: new ColorPicker({
         id: this.id('camera-effect-keyColor'), name: 'keyColor', label: 'cameraEffects.keyColor',
@@ -120,86 +139,153 @@ export class CameraEffectsControl {
   }
 
   public renderHtml(): string {
-    const settings = cameraEffectsStore.snapshot.settings;
-    // Rendered as they are; only later changes unfold or fold with motion.
-    const visible = cameraEffectPanels(settings);
-    const shown = (panel: keyof typeof visible): string => visible[panel] ? '' : 'hidden';
-    const helpId = (setting: string) => this.id(`camera-effect-${setting}-help`);
-    const help = (setting: string, label: TranslationKey, description: TranslationKey) => `
+    return this.layout === 'quick' ? this.renderQuickHtml() : this.renderFullHtml();
+  }
+
+  private helpId(setting: string): string {
+    return this.id(`camera-effect-${setting}-help`);
+  }
+
+  private renderHelp(setting: string, label: TranslationKey, text: string): string {
+    return this.renderHelpHtml(setting, label, escapeHtml(text));
+  }
+
+  private renderHelpHtml(setting: string, label: TranslationKey, html: string): string {
+    return `
       <button type="button" class="camera-effects-help" data-camera-help="${setting}"
-        data-tooltip-source="${helpId(setting)}" aria-label="${escapeHtml(t('cameraEffects.adjustmentHelp', { name: t(label) }))}">
+        data-tooltip-source="${this.helpId(setting)}" aria-label="${escapeHtml(t('cameraEffects.adjustmentHelp', { name: t(label) }))}">
         <span aria-hidden="true">?</span>
       </button>
-      <span id="${helpId(setting)}" hidden>${escapeHtml(t(description))}</span>`;
-    const range = (setting: typeof ranges[number]['setting']) => {
-      const field = ranges.find((entry) => entry.setting === setting);
-      if (!field) throw new Error('Camera range definition is missing');
-      const id = this.id(`camera-effect-${field.setting}`);
-      return `<div class="camera-effects-field">
+      <span id="${this.helpId(setting)}" hidden>${html}</span>`;
+  }
+
+  private renderRange(setting: typeof ranges[number]['setting'], label?: TranslationKey): string {
+    const field = ranges.find((entry) => entry.setting === setting);
+    if (!field) throw new Error('Camera range definition is missing');
+    const value = cameraEffectsStore.snapshot.settings[field.setting];
+    const name = label ?? field.label;
+    const id = this.id(`camera-effect-${field.setting}`);
+    return `<div class="camera-effects-field">
         <div class="camera-effects-field-heading">
           <span class="camera-effects-label">
-            <label for="${id}">${t(field.label)}</label>${help(field.setting, field.label, field.help)}
+            <label for="${id}">${t(name)}</label>${this.renderHelp(field.setting, name, t(field.help))}
           </span>
-          <output id="${id}-value" for="${id}">${t(field.unit, { value: settings[field.setting] })}</output>
+          <output id="${id}-value" for="${id}">${t(field.unit, { value })}</output>
         </div>
         <input id="${id}" data-camera-setting="${field.setting}" class="sb-slider" type="range"
-          min="${CAMERA_EFFECT_RANGES[field.setting].min}" max="${CAMERA_EFFECT_RANGES[field.setting].max}" step="1" value="${settings[field.setting]}" aria-describedby="${helpId(field.setting)} ${this.id('camera-effects-status')}">
+          min="${CAMERA_EFFECT_RANGES[field.setting].min}" max="${CAMERA_EFFECT_RANGES[field.setting].max}" step="1" value="${value}" aria-describedby="${this.helpId(field.setting)} ${this.id('camera-effects-status')}">
       </div>`;
-    };
+  }
+
+  private renderPreviewFrame(overlay = ''): string {
+    return `
+    <div id="${this.id('camera-effects-preview-frame')}" class="camera-effects-preview-frame" data-camera-preview-frame>
+      <video id="${this.id('camera-effects-preview')}" class="camera-effects-preview" autoplay playsinline muted hidden aria-label="${escapeHtml(t('settings.previewCamera'))}"></video>
+      <div class="camera-effects-preview-placeholder" data-camera-preview-placeholder>${t('cameraEffects.previewOff')}</div>${overlay}
+    </div>`;
+  }
+
+  private renderPreviewToggle(): string {
+    return `
+      <button type="button" class="camera-effects-switch camera-effects-preview-toggle" data-camera-preview-toggle role="switch" aria-checked="false"
+        aria-labelledby="${this.id('camera-effects-preview-label')}" aria-controls="${this.id('camera-effects-preview-frame')}"
+        aria-describedby="${this.id('camera-effects-preview-hint')} ${this.id('camera-effects-status')}"><span aria-hidden="true"></span></button>`;
+  }
+
+  private renderErrorActions(): string {
+    return `
+    <div class="camera-effects-actions" data-camera-error-actions hidden>
+      <button type="button" class="btn btn-secondary" data-camera-retry>${t('cameraEffects.retryPreview')}</button>
+      <button type="button" class="btn btn-secondary" data-camera-disable>${t('cameraEffects.disableEffect')}</button>
+    </div>`;
+  }
+
+  private renderMirrorSwitch(settings: CameraEffectSettings): string {
+    return `
+    <button id="${this.id('camera-effect-mirror')}" type="button" class="camera-effects-switch"
+      data-camera-setting="mirror" data-camera-mirror role="switch" aria-checked="${settings.mirror}"
+      aria-labelledby="${this.id('camera-effect-mirror-label')}"
+      aria-describedby="${this.helpId('mirror')} ${this.id('camera-effects-status')}"><span aria-hidden="true"></span></button>`;
+  }
+
+  private renderModeCards(settings: CameraEffectSettings, labels: Record<CameraEffectMode, TranslationKey>): string {
+    return CAMERA_EFFECT_MODES.map((mode) => `
+      <button class="voice-mode-card camera-effect-card" type="button" data-camera-mode="${mode}" aria-pressed="${settings.mode === mode}">
+        <span class="material-symbols-outlined md-20" aria-hidden="true">${icons[mode]}</span>
+        <span>${t(labels[mode])}</span>
+      </button>`).join('');
+  }
+
+  private renderFocusCards(settings: CameraEffectSettings): string {
+    return focusChoices.map((choice) => `
+      <button type="button" class="voice-mode-card camera-effect-card" data-camera-focus="${choice.value}" aria-pressed="${settings.personFocus === choice.value}">
+        <span class="material-symbols-outlined md-20" aria-hidden="true">${choice.icon}</span>
+        <span>${t(choice.label)}</span>
+      </button>`).join('');
+  }
+
+  private renderFileInput(): string {
+    return `<input id="${this.id('camera-effects-file')}" type="file" accept="image/png,image/jpeg,image/webp" hidden>`;
+  }
+
+  private renderFramingEditor(): string {
+    return `
+    <div class="camera-effects-field-heading">
+      <span class="camera-effects-label">
+        <span id="${this.id('camera-effects-framing-label')}">${t('cameraEffects.framing')}</span>
+        ${this.renderHelp('backgroundFraming', 'cameraEffects.framing', t('cameraEffects.framingHelp'))}
+      </span>
+      <output id="${this.id('camera-effects-framing-value')}"></output>
+    </div>
+    <div id="${this.id('camera-effects-framing-frame')}" class="camera-effects-framing-frame" data-camera-framing-frame
+      tabindex="0" role="group" aria-labelledby="${this.id('camera-effects-framing-label')}"
+      aria-describedby="${this.id('camera-effects-framing-value')} ${this.helpId('backgroundFraming')}">
+      <img id="${this.id('camera-effects-image-preview')}" data-camera-thumbnail alt="${escapeHtml(t('cameraEffects.imagePreview'))}" draggable="false" hidden>
+      <span class="material-symbols-outlined md-18 camera-effects-framing-move" aria-hidden="true">open_with</span>
+    </div>
+    ${this.renderRange('backgroundZoom')}`;
+  }
+
+  private renderFullHtml(): string {
+    const { settings, image } = cameraEffectsStore.snapshot;
+    // Rendered as they are; only later changes unfold or fold with motion.
+    const visible = visiblePanels(settings, !!image);
+    const shown = (panel: string): string => visible[panel] ? '' : 'hidden';
     return `
       <section id="${this.id('camera-effects')}" class="camera-effects">
         <div class="camera-effects-preview-controls">
           <span id="${this.id('camera-effects-preview-label')}">${t('cameraEffects.showPreview')}</span>
-          <button type="button" class="camera-effects-switch camera-effects-preview-toggle" data-camera-preview-toggle role="switch" aria-checked="false"
-            aria-labelledby="${this.id('camera-effects-preview-label')}" aria-controls="${this.id('camera-effects-preview-frame')}"
-            aria-describedby="${this.id('camera-effects-preview-hint')} ${this.id('camera-effects-status')}"><span aria-hidden="true"></span></button>
+          ${this.renderPreviewToggle()}
         </div>
-        <div id="${this.id('camera-effects-preview-frame')}" class="camera-effects-preview-frame" data-camera-preview-frame>
-          <video id="${this.id('camera-effects-preview')}" class="camera-effects-preview" autoplay playsinline muted hidden aria-label="${escapeHtml(t('settings.previewCamera'))}"></video>
-          <div class="camera-effects-preview-placeholder" data-camera-preview-placeholder>${t('cameraEffects.previewOff')}</div>
-        </div>
+        ${this.renderPreviewFrame()}
         <p id="${this.id('camera-effects-preview-hint')}" class="camera-effects-hint">${t('cameraEffects.previewHint')}</p>
         <div id="${this.id('camera-effects-status')}" class="camera-effects-status" role="status" aria-live="polite"></div>
-        <div class="camera-effects-actions" data-camera-error-actions hidden>
-          <button type="button" class="btn btn-secondary" data-camera-retry>${t('cameraEffects.retryPreview')}</button>
-          <button type="button" class="btn btn-secondary" data-camera-disable>${t('cameraEffects.disableEffect')}</button>
-        </div>
+        ${this.renderErrorActions()}
         <div data-settings-section="camera-effects" data-settings-label="${escapeHtml(t('cameraEffects.title'))}">
         <h3 class="settings-group-title"><span class="material-symbols-outlined md-16" aria-hidden="true">auto_awesome</span>${t('cameraEffects.title')}</h3>
         <p class="camera-effects-hint" id="${this.id('camera-effects-local')}">${t('cameraEffects.localOnly')}</p>
         <div class="camera-effects-field-heading camera-effects-mirror-row">
           <span class="camera-effects-label">
             <span id="${this.id('camera-effect-mirror-label')}">${t('cameraEffects.mirror')}</span>
-            ${help('mirror', 'cameraEffects.mirror', 'cameraEffects.mirrorHelp')}
+            ${this.renderHelp('mirror', 'cameraEffects.mirror', t('cameraEffects.mirrorHelp'))}
           </span>
-          <button id="${this.id('camera-effect-mirror')}" type="button" class="camera-effects-switch"
-            data-camera-setting="mirror" data-camera-mirror role="switch" aria-checked="${settings.mirror}"
-            aria-labelledby="${this.id('camera-effect-mirror-label')}"
-            aria-describedby="${helpId('mirror')} ${this.id('camera-effects-status')}"><span aria-hidden="true"></span></button>
+          ${this.renderMirrorSwitch(settings)}
         </div>
         <div class="camera-effects-cards" role="group" aria-label="${escapeHtml(t('cameraEffects.title'))}" aria-describedby="${this.id('camera-effects-local')} ${this.id('camera-effects-description')}">
-          ${CAMERA_EFFECT_MODES.map((mode) => `
-            <button class="voice-mode-card camera-effect-card" type="button" data-camera-mode="${mode}" aria-pressed="${settings.mode === mode}">
-              <span class="material-symbols-outlined md-20" aria-hidden="true">${icons[mode]}</span>
-              <span>${t(modeLabels[mode])}</span>
-            </button>`).join('')}
+          ${this.renderModeCards(settings, modeLabels)}
         </div>
         <p id="${this.id('camera-effects-description')}" class="camera-effects-hint">${t(modeDescriptions[settings.mode])}</p>
-        <div data-camera-panel="blur" ${shown('blur')}>${range('blurRadius')}</div>
+        <div data-camera-panel="blur" ${shown('blur')}>${this.renderRange('blurRadius')}</div>
         <div data-camera-panel="person" ${shown('person')}>
           <div class="camera-effects-field-heading">
             <span class="camera-effects-label">
               <span id="${this.id('camera-effects-focus-label')}">${t('cameraEffects.personFocus')}</span>
-              ${help('personFocus', 'cameraEffects.personFocus', 'cameraEffects.personFocusHelp')}
+              ${this.renderHelp('personFocus', 'cameraEffects.personFocus', t('cameraEffects.personFocusHelp'))}
             </span>
           </div>
           <div class="camera-effects-cards camera-effects-pair" role="group"
-            aria-labelledby="${this.id('camera-effects-focus-label')}" aria-describedby="${helpId('personFocus')}">
-            ${focusChoices.map((choice) => `
-              <button type="button" class="voice-mode-card camera-effect-card" data-camera-focus="${choice.value}" aria-pressed="${settings.personFocus === choice.value}">
-                <span class="material-symbols-outlined md-20" aria-hidden="true">${choice.icon}</span>
-                <span>${t(choice.label)}</span>
-              </button>`).join('')}
+            aria-labelledby="${this.id('camera-effects-focus-label')}" aria-describedby="${this.helpId('personFocus')}">
+            ${this.renderFocusCards(settings)}
           </div>
           <p class="camera-effects-hint">${t('cameraEffects.focusMainHint')}</p>
           <p class="camera-effects-hint">${t('cameraEffects.mattingHint')}</p>
@@ -209,19 +295,19 @@ export class CameraEffectsControl {
           <div class="camera-effects-color-row">
             <span class="camera-effects-label">
               <label for="${this.id('camera-effect-keyColor')}">${t('cameraEffects.keyColor')}</label>
-              ${help('keyColor', 'cameraEffects.keyColor', 'cameraEffects.keyColorHelp')}
+              ${this.renderHelp('keyColor', 'cameraEffects.keyColor', t('cameraEffects.keyColorHelp'))}
             </span>
             ${this.colorPickers.keyColor.renderHtml(settings.keyColor)}
           </div>
-          ${range('keyTolerance')}${range('keySoftness')}${range('spillReduction')}
+          ${this.renderRange('keyTolerance')}${this.renderRange('keySoftness')}${this.renderRange('spillReduction')}
           <div class="camera-effects-field-heading">
             <span class="camera-effects-label">
               <span id="${this.id('camera-effects-replacement-label')}">${t('cameraEffects.chromaReplacement')}</span>
-              ${help('backgroundSource', 'cameraEffects.chromaReplacement', 'cameraEffects.chromaReplacementHelp')}
+              ${this.renderHelp('backgroundSource', 'cameraEffects.chromaReplacement', t('cameraEffects.chromaReplacementHelp'))}
             </span>
           </div>
           <div class="camera-effects-cards camera-effects-background-cards" role="group"
-            aria-labelledby="${this.id('camera-effects-replacement-label')}" aria-describedby="${helpId('backgroundSource')}">
+            aria-labelledby="${this.id('camera-effects-replacement-label')}" aria-describedby="${this.helpId('backgroundSource')}">
             <button type="button" class="voice-mode-card camera-effect-card" data-camera-background="color" aria-pressed="${settings.backgroundSource === 'color'}">${t('cameraEffects.replacementColor')}</button>
             <button type="button" class="voice-mode-card camera-effect-card" data-camera-background="image" aria-pressed="${settings.backgroundSource === 'image'}">${t('cameraEffects.replacementImage')}</button>
           </div>
@@ -230,7 +316,7 @@ export class CameraEffectsControl {
         <div data-camera-panel="color" class="camera-effects-color-row" ${shown('color')}>
           <span class="camera-effects-label">
             <label for="${this.id('camera-effect-backgroundColor')}">${t('cameraEffects.backgroundColor')}</label>
-            ${help('backgroundColor', 'cameraEffects.backgroundColor', 'cameraEffects.backgroundColorHelp')}
+            ${this.renderHelp('backgroundColor', 'cameraEffects.backgroundColor', t('cameraEffects.backgroundColorHelp'))}
           </span>
           ${this.colorPickers.backgroundColor.renderHtml(settings.backgroundColor)}
         </div>
@@ -238,56 +324,142 @@ export class CameraEffectsControl {
           <div class="camera-effects-field-heading">
             <span class="camera-effects-label">
               <span>${t('cameraEffects.modeImage')}</span>
-              ${help('backgroundImage', 'cameraEffects.modeImage', 'cameraEffects.imageHelp')}
+              ${this.renderHelp('backgroundImage', 'cameraEffects.modeImage', t('cameraEffects.imageHelp'))}
             </span>
           </div>
           <div class="camera-effects-image-row">
             <span id="${this.id('camera-effects-image-name')}" class="camera-effects-hint"></span>
           </div>
           <div class="camera-effects-actions">
-            <button type="button" class="btn btn-secondary" data-camera-pick-image aria-controls="${this.id('camera-effects-file')}" aria-describedby="${helpId('backgroundImage')}">${t('cameraEffects.chooseImage')}</button>
-            <button type="button" class="btn btn-secondary" data-camera-remove-image aria-describedby="${helpId('backgroundImage')}">${t('cameraEffects.removeImage')}</button>
+            <button type="button" class="btn btn-secondary" data-camera-pick-image aria-controls="${this.id('camera-effects-file')}" aria-describedby="${this.helpId('backgroundImage')}">${t('cameraEffects.chooseImage')}</button>
+            <button type="button" class="btn btn-secondary" data-camera-remove-image aria-describedby="${this.helpId('backgroundImage')}">${t('cameraEffects.removeImage')}</button>
           </div>
-          <input id="${this.id('camera-effects-file')}" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          ${this.renderFileInput()}
           <p class="camera-effects-hint">${t('cameraEffects.imageHint')}</p>
-          <div class="camera-effects-framing" data-camera-framing ${cameraEffectsStore.snapshot.image ? '' : 'hidden'}>
-            <div class="camera-effects-field-heading">
-              <span class="camera-effects-label">
-                <span id="${this.id('camera-effects-framing-label')}">${t('cameraEffects.framing')}</span>
-                ${help('backgroundFraming', 'cameraEffects.framing', 'cameraEffects.framingHelp')}
-              </span>
-              <output id="${this.id('camera-effects-framing-value')}"></output>
-            </div>
-            <div id="${this.id('camera-effects-framing-frame')}" class="camera-effects-framing-frame" data-camera-framing-frame
-              tabindex="0" role="group" aria-labelledby="${this.id('camera-effects-framing-label')}"
-              aria-describedby="${this.id('camera-effects-framing-value')} ${helpId('backgroundFraming')}">
-              <img id="${this.id('camera-effects-image-preview')}" alt="${escapeHtml(t('cameraEffects.imagePreview'))}" draggable="false" hidden>
-              <span class="material-symbols-outlined md-18 camera-effects-framing-move" aria-hidden="true">open_with</span>
-            </div>
-            ${range('backgroundZoom')}
+          <div class="camera-effects-framing" data-camera-framing ${image ? '' : 'hidden'}>
+            ${this.renderFramingEditor()}
             <div class="camera-effects-actions">
               <button type="button" class="btn btn-secondary" data-camera-framing-reset>${t('cameraEffects.resetFraming')}</button>
             </div>
           </div>
-        </div>
-        <div data-camera-panel="performance" ${shown('performance')}>
-          <div class="camera-effects-field-heading">
-            <span class="camera-effects-label">
-              <span id="${this.id('camera-effect-limitQuality-label')}">${t('cameraEffects.limitQuality')}</span>
-              ${help('limitQuality', 'cameraEffects.limitQuality', 'cameraEffects.limitQualityHelp')}
-            </span>
-            <button id="${this.id('camera-effect-limitQuality')}" type="button" class="camera-effects-switch"
-              data-camera-setting="limitQuality" data-camera-quality-limit role="switch" aria-checked="${settings.limitQuality}"
-              aria-labelledby="${this.id('camera-effect-limitQuality-label')}"
-              aria-describedby="${helpId('limitQuality')} ${this.id('camera-effects-status')}"><span aria-hidden="true"></span></button>
-          </div>
-          <p class="camera-effects-hint">${t('cameraEffects.performanceHint')}</p>
         </div>
         <div class="camera-effects-notices">
           <a href="${escapeHtml(rvmLicenseUrl)}" download="RVM-LICENSE.txt">${t('cameraEffects.license')} (RVM)</a>
           <a href="${escapeHtml(licenseUrl)}" download="TensorFlow-LICENSE.txt">${t('cameraEffects.license')} (TensorFlow.js)</a>
           <a href="${escapeHtml(sourcesUrl)}" download="camera-effects-sources.json">${t('cameraEffects.sources')}</a>
         </div>
+        </div>
+      </section>`;
+  }
+
+  /**
+   * Everything the settings tab offers, one glance tall: explanations move behind the
+   * question marks, and what is rarely touched waits under "fine-tuning".
+   */
+  private renderQuickHtml(): string {
+    const { settings, image } = cameraEffectsStore.snapshot;
+    const visible = visiblePanels(settings, !!image);
+    const shown = (panel: string): string => visible[panel] ? '' : 'hidden';
+    const texts = (...keys: TranslationKey[]): string => keys.map((key) => t(key)).join(' ');
+    const title = (label: string, help: string): string => `
+      <div class="camera-effects-title"><span class="camera-effects-label">${label}${help}</span></div>`;
+    const backgroundLabel = this.id('camera-effects-background-label');
+    const focusLabel = this.id('camera-effects-focus-label');
+    const replacementLabel = this.id('camera-effects-replacement-label');
+    const tuning = this.id('camera-effects-tuning');
+    return `
+      <section id="${this.id('camera-effects')}" class="camera-effects camera-effects--quick">
+        ${this.renderPreviewFrame('<span class="camera-effects-preview-badge" data-camera-preview-badge hidden></span>')}
+        <span id="${this.id('camera-effects-preview-hint')}" hidden>${t('cameraEffects.previewHint')}</span>
+        <div data-camera-device-slot></div>
+        <div class="camera-effects-toggles">
+          <div class="camera-effects-toggle">
+            <span class="camera-effects-label">
+              <span id="${this.id('camera-effect-mirror-label')}">${t('cameraEffects.quickMirror')}</span>
+              ${this.renderHelp('mirror', 'cameraEffects.mirror', t('cameraEffects.mirrorHelp'))}
+            </span>
+            ${this.renderMirrorSwitch(settings)}
+          </div>
+          <div class="camera-effects-toggle">
+            <span class="camera-effects-label" id="${this.id('camera-effects-preview-label')}">${t('cameraEffects.quickPreview')}</span>
+            ${this.renderPreviewToggle()}
+          </div>
+        </div>
+        <div id="${this.id('camera-effects-status')}" class="camera-effects-status" role="status" aria-live="polite"></div>
+        ${this.renderErrorActions()}
+        ${title(`<span id="${backgroundLabel}">${t('cameraEffects.quickBackground')}</span>`, this.renderHelpHtml('mode', 'cameraEffects.quickBackground',
+          `<span id="${this.id('camera-effects-local')}">${t('cameraEffects.localOnly')}</span> <span id="${this.id('camera-effects-description')}">${t(modeDescriptions[settings.mode])}</span>`))}
+        <div class="camera-effects-cards camera-effects-modes" role="group" aria-labelledby="${backgroundLabel}" aria-describedby="${this.helpId('mode')}">
+          ${this.renderModeCards(settings, quickModeLabels)}
+        </div>
+        <div data-camera-panel="blur" ${shown('blur')}>${this.renderRange('blurRadius')}</div>
+        <div data-camera-panel="chroma" ${shown('chroma')}>
+          <div class="camera-effects-color-row">
+            <span class="camera-effects-label">
+              <label for="${this.id('camera-effect-keyColor')}">${t('cameraEffects.keyColor')}</label>
+              ${this.renderHelp('keyColor', 'cameraEffects.keyColor', t('cameraEffects.keyColorHelp'))}
+            </span>
+            ${this.colorPickers.keyColor.renderHtml(settings.keyColor)}
+          </div>
+          ${this.renderRange('keyTolerance', 'cameraEffects.quickTolerance')}
+        </div>
+        <div data-camera-panel="color" class="camera-effects-color-row" ${shown('color')}>
+          <span class="camera-effects-label">
+            <label for="${this.id('camera-effect-backgroundColor')}">${t('cameraEffects.backgroundColor')}</label>
+            ${this.renderHelp('backgroundColor', 'cameraEffects.backgroundColor', t('cameraEffects.backgroundColorHelp'))}
+          </span>
+          ${this.colorPickers.backgroundColor.renderHtml(settings.backgroundColor)}
+        </div>
+        <div data-camera-panel="image" ${shown('image')}>
+          ${title(`<span>${t('cameraEffects.quickYourImage')}</span>`,
+            this.renderHelp('backgroundImage', 'cameraEffects.quickYourImage', texts('cameraEffects.imageHelp', 'cameraEffects.imageHint')))}
+          <div class="camera-effects-image-card">
+            <span class="camera-effects-thumbnail">
+              <span class="material-symbols-outlined md-18" aria-hidden="true">image</span>
+              <img data-camera-thumbnail alt="" draggable="false" hidden>
+            </span>
+            <span id="${this.id('camera-effects-image-name')}" class="camera-effects-image-name"></span>
+            <button type="button" class="camera-effects-image-pick" data-camera-pick-image
+              aria-controls="${this.id('camera-effects-file')}" aria-describedby="${this.id('camera-effects-image-name')} ${this.helpId('backgroundImage')}"></button>
+          </div>
+          ${this.renderFileInput()}
+        </div>
+        <div data-camera-panel="person" ${shown('person')}>
+          ${title(`<span id="${focusLabel}">${t('cameraEffects.personFocus')}</span>`, this.renderHelp('personFocus', 'cameraEffects.personFocus',
+            texts('cameraEffects.personFocusHelp', 'cameraEffects.focusMainHint', 'cameraEffects.approximation')))}
+          <div class="camera-effects-cards camera-effects-pair" role="group" aria-labelledby="${focusLabel}" aria-describedby="${this.helpId('personFocus')}">
+            ${this.renderFocusCards(settings)}
+          </div>
+        </div>
+        <div data-camera-panel="tuning" ${shown('tuning')}>
+          <button type="button" class="camera-effects-tuning-toggle" data-camera-tuning-toggle aria-expanded="${this.tuningOpen}" aria-controls="${tuning}">
+            <span class="material-symbols-outlined md-18" aria-hidden="true">tune</span>
+            <span class="camera-effects-tuning-text">${t('cameraEffects.quickTuning')} <small data-camera-tuning-summary></small></span>
+            <span class="material-symbols-outlined md-18" data-camera-tuning-icon aria-hidden="true">expand_more</span>
+          </button>
+          <div id="${tuning}" class="camera-effects-tuning" ${this.tuningOpen ? '' : 'hidden'}>
+            <div data-camera-panel="chroma" ${shown('chroma')}>
+              ${this.renderRange('keySoftness', 'cameraEffects.quickSoftness')}${this.renderRange('spillReduction')}
+              ${title(`<span id="${replacementLabel}">${t('cameraEffects.quickReplacement')}</span>`,
+                this.renderHelp('backgroundSource', 'cameraEffects.quickReplacement', t('cameraEffects.chromaReplacementHelp')))}
+              <div class="camera-effects-cards camera-effects-pair" role="group" aria-labelledby="${replacementLabel}" aria-describedby="${this.helpId('backgroundSource')}">
+                ${(['color', 'image'] as const).map((source) => `
+                  <button type="button" class="voice-mode-card camera-effect-card" data-camera-background="${source}" aria-pressed="${settings.backgroundSource === source}">
+                    <span class="material-symbols-outlined md-20" aria-hidden="true">${icons[source]}</span>
+                    <span>${t(quickModeLabels[source])}</span>
+                  </button>`).join('')}
+              </div>
+            </div>
+            <div data-camera-panel="image" ${shown('image')}>
+              <div class="camera-effects-framing" data-camera-framing ${image ? '' : 'hidden'}>
+                ${this.renderFramingEditor()}
+                <div class="camera-effects-actions">
+                  <button type="button" class="btn btn-secondary" data-camera-framing-reset>${t('cameraEffects.resetFraming')}</button>
+                  <button type="button" class="btn btn-secondary" data-camera-remove-image aria-describedby="${this.helpId('backgroundImage')}">${t('cameraEffects.removeImage')}</button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>`;
   }
@@ -312,6 +484,13 @@ export class CameraEffectsControl {
           }
           await this.changeEffects({ mode });
         });
+      });
+    }
+    const tuningToggle = root.querySelector<HTMLButtonElement>('[data-camera-tuning-toggle]');
+    if (tuningToggle) {
+      bind(tuningToggle, 'click', () => {
+        this.tuningOpen = !this.tuningOpen;
+        this.renderTuning();
       });
     }
     for (const card of root.querySelectorAll<HTMLButtonElement>('[data-camera-background]')) {
@@ -366,9 +545,6 @@ export class CameraEffectsControl {
       if (button) bind(button, 'click', listener);
     };
     const fileInput = this.element<HTMLInputElement>('camera-effects-file');
-    onClick('[data-camera-quality-limit]', () => {
-      void this.apply(() => videoService.setCameraEffects({ limitQuality: !cameraEffectsStore.snapshot.settings.limitQuality }));
-    });
     onClick('[data-camera-mirror]', () => {
       void this.apply(() => videoService.setCameraEffects({ mirror: !cameraEffectsStore.snapshot.settings.mirror }));
     });
@@ -438,7 +614,8 @@ export class CameraEffectsControl {
     const { settings, image } = cameraEffectsStore.snapshot;
     if (needsBackgroundImage({ ...settings, ...patch }) && !image) {
       // An unfinished preference is editable, not a failed camera operation.
-      this.stopPreview();
+      this.holdPreviewForImage();
+      this.releasePreview();
       videoService.stopCamera();
     }
     await videoService.setCameraEffects(patch);
@@ -654,12 +831,13 @@ export class CameraEffectsControl {
   public deactivate(): void {
     this.active = false;
     this.previewEnabled = false;
+    this.previewAwaitsImage = false;
     this.releasePreview();
   }
 
   private showPreview(): void {
     this.active = true;
-    this.previewEnabled = !this.missingBackground;
+    this.previewEnabled = true;
     this.updatePreviewVisibility();
   }
 
@@ -670,10 +848,19 @@ export class CameraEffectsControl {
   }
 
   private updatePreviewVisibility(): void {
-    if (this.missingBackground) this.previewEnabled = false;
+    if (this.missingBackground) this.holdPreviewForImage();
+    else if (this.previewAwaitsImage) {
+      this.previewAwaitsImage = false;
+      this.previewEnabled = true;
+    }
     if (!this.previewIsVisible()) this.releasePreview();
     else if (!this.previewWanted) void this.startPreview();
     this.refreshStatus();
+  }
+
+  private holdPreviewForImage(): void {
+    this.previewAwaitsImage ||= this.previewEnabled;
+    this.previewEnabled = false;
   }
 
   public stopPreview(): void {
@@ -728,6 +915,7 @@ export class CameraEffectsControl {
         this.activeActions--;
         this.busy = this.activeActions > 0;
         this.refresh();
+        if (this.previewAwaitsImage && !this.missingBackground && !this.failure) this.updatePreviewVisibility();
       }
     }
   }
@@ -795,6 +983,8 @@ export class CameraEffectsControl {
     const loaded = cameraEffectsStore.isLoaded;
     for (const button of root.querySelectorAll<HTMLButtonElement>('button')) {
       if (button.closest('.color-picker')) continue;
+      // Reading help, unfolding and choosing the device (its own row owns that state) never wait for an effect.
+      if (button.matches('[data-camera-tuning-toggle], .audio-device-current')) continue;
       button.disabled = !button.hasAttribute('data-camera-help') && (this.busy || (!loaded && !this.failure));
     }
     for (const input of root.querySelectorAll<HTMLInputElement>('input')) {
@@ -809,11 +999,10 @@ export class CameraEffectsControl {
     for (const card of root.querySelectorAll<HTMLButtonElement>('[data-camera-focus]')) {
       card.setAttribute('aria-pressed', String(card.dataset.cameraFocus === settings.personFocus));
     }
-    root.querySelector('[data-camera-quality-limit]')?.setAttribute('aria-checked', String(settings.limitQuality));
     root.querySelector('[data-camera-mirror]')?.setAttribute('aria-checked', String(settings.mirror));
     const description = this.element<HTMLElement>('camera-effects-description');
     if (description) description.textContent = t(modeDescriptions[settings.mode]);
-    const visible: Record<string, boolean> = cameraEffectPanels(settings);
+    const visible = visiblePanels(settings, !!image);
     for (const panel of root.querySelectorAll<HTMLElement>('[data-camera-panel]')) {
       setSurfaceVisible(panel, visible[panel.dataset.cameraPanel ?? ''] === true, 'panel');
     }
@@ -828,18 +1017,25 @@ export class CameraEffectsControl {
       picker.setValue(settings[setting], this.busy);
       picker.setDisabled(!loaded || (this.busy && !picker.isOpen));
     }
+    this.renderTuning();
     const imageName = this.element<HTMLElement>('camera-effects-image-name');
-    if (imageName) imageName.textContent = image?.name || t('cameraEffects.noImage');
+    if (imageName) {
+      imageName.textContent = image?.name || t('cameraEffects.noImage');
+      if (this.layout === 'quick') imageName.title = image?.name ?? '';
+    }
+    const pick = root.querySelector<HTMLButtonElement>('[data-camera-pick-image]');
+    if (pick && this.layout === 'quick') pick.textContent = t(image ? 'cameraEffects.quickChange' : 'cameraEffects.quickChoose');
     const remove = root.querySelector<HTMLButtonElement>('[data-camera-remove-image]');
     if (remove) remove.disabled = this.busy || !image;
     if (this.thumbnailId !== (image?.id ?? null)) {
       this.releaseThumbnail();
-      const thumbnail = this.element<HTMLImageElement>('camera-effects-image-preview');
-      if (thumbnail && image) {
+      if (image) {
         this.thumbnailUrl = URL.createObjectURL(image.blob);
         this.thumbnailId = image.id;
-        thumbnail.src = this.thumbnailUrl;
-        thumbnail.hidden = false;
+        for (const thumbnail of this.thumbnails()) {
+          thumbnail.src = this.thumbnailUrl;
+          thumbnail.hidden = false;
+        }
       }
     }
     const framingPanel = root.querySelector<HTMLElement>('[data-camera-framing]');
@@ -851,6 +1047,26 @@ export class CameraEffectsControl {
     }
     this.renderFraming();
     this.refreshStatus();
+  }
+
+  /** The framing editor's image and, in the quick menu, the small one beside its name. */
+  private thumbnails(): HTMLImageElement[] {
+    return Array.from(this.root?.querySelectorAll<HTMLImageElement>('[data-camera-thumbnail]') ?? []);
+  }
+
+  private renderTuning(): void {
+    const toggle = this.root?.querySelector<HTMLButtonElement>('[data-camera-tuning-toggle]');
+    const region = this.element<HTMLElement>('camera-effects-tuning');
+    if (!toggle || !region) return;
+    toggle.setAttribute('aria-expanded', String(this.tuningOpen));
+    const icon = toggle.querySelector<HTMLElement>('[data-camera-tuning-icon]');
+    if (icon) icon.textContent = this.tuningOpen ? 'expand_less' : 'expand_more';
+    const summary = toggle.querySelector<HTMLElement>('[data-camera-tuning-summary]');
+    if (summary) {
+      summary.textContent = this.tuningOpen ? '' : t(cameraEffectsStore.snapshot.settings.mode === 'chroma'
+        ? 'cameraEffects.quickTuningChroma' : 'cameraEffects.quickTuningImage');
+    }
+    setSurfaceVisible(region, this.tuningOpen, 'panel');
   }
 
   private showRangeValue(setting: typeof ranges[number]['setting'], value: number): void {
@@ -867,7 +1083,7 @@ export class CameraEffectsControl {
   private refreshStatus(): void {
     if (!this.root) return;
     const missingBackground = this.missingBackground;
-    if (missingBackground) this.previewEnabled = false;
+    if (missingBackground) this.holdPreviewForImage();
     const state = videoService.getCameraState();
     const status = this.element<HTMLElement>('camera-effects-status');
     if (status) {
@@ -877,7 +1093,15 @@ export class CameraEffectsControl {
           : !cameraEffectsStore.isLoaded ? t('cameraEffects.loading')
             : this.previewWanted ? t(state.status === 'ready' ? 'cameraEffects.previewActive' : 'cameraEffects.previewStarting')
               : '';
-      status.classList.toggle('is-error', missingBackground || !!this.failure);
+      const failed = missingBackground || !!this.failure;
+      status.classList.toggle('is-error', failed);
+      // The quick menu shows progress on the preview itself, so its controls never jump under the pointer.
+      if (this.layout === 'quick') status.classList.toggle('sr-only', !failed);
+    }
+    const badge = this.root.querySelector<HTMLElement>('[data-camera-preview-badge]');
+    if (badge) {
+      badge.hidden = !this.busy && !this.element<HTMLVideoElement>('camera-effects-preview')?.srcObject;
+      badge.textContent = t(this.busy ? 'cameraEffects.quickApplying' : 'cameraEffects.quickBadge');
     }
     const toggle = this.root.querySelector<HTMLButtonElement>('[data-camera-preview-toggle]');
     if (toggle) {
@@ -895,8 +1119,7 @@ export class CameraEffectsControl {
   }
 
   private releaseThumbnail(): void {
-    const thumbnail = this.element<HTMLImageElement>('camera-effects-image-preview');
-    if (thumbnail) {
+    for (const thumbnail of this.thumbnails()) {
       thumbnail.removeAttribute('src');
       thumbnail.hidden = true;
     }

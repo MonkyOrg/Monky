@@ -13,7 +13,6 @@ const framing = (backgroundZoom: number, backgroundPositionX: number, background
 
 test('camera effects default to Off and preserve all four explicit effect choices', () => {
   assert.equal(defaults().mode, 'off');
-  assert.equal(defaults().limitQuality, false);
   assert.deepEqual(CAMERA_EFFECT_MODES, ['off', 'blur', 'color', 'image', 'chroma']);
   for (const mode of CAMERA_EFFECT_MODES) {
     assert.equal(restoreCameraEffectSettings({ ...defaults(), mode }).mode, mode);
@@ -34,33 +33,22 @@ test('corrupt saved privacy choices reject instead of silently becoming Off', ()
   }
   for (const patch of [
     { backgroundColor: 'url(https://invalid.example/image)' }, { backgroundColor: '#fff' },
-    { keyColor: '<svg>' }, { backgroundSource: 'transparent' }, { maxFps: 1000 }, { maxFps: NaN },
+    { keyColor: '<svg>' }, { backgroundSource: 'transparent' },
     { blurRadius: Infinity }, { personThreshold: -1 }, { edgeSoftness: 101 },
     { keyTolerance: 0 }, { keySoftness: 0 }, { spillReduction: -2 },
-    { limitFpsTo30: 'false' }, { limitFpsTo30: 0 }, { limitFpsTo30: null }, { limitFpsTo30: undefined },
-    { limitQuality: 'false' }, { limitQuality: 0 }, { limitQuality: null }, { limitQuality: undefined },
   ]) {
     assert.throws(() => restoreCameraEffectSettings({ ...defaults(), ...patch }), isSettingsError);
   }
   assert.equal(restoreCameraEffectSettings({ ...defaults(), backgroundColor: '#00FF00' }).backgroundColor, '#00ff00');
 });
 
-test('valid legacy FPS settings migrate to profile FPS without changing privacy choices', () => {
-  const { limitQuality: _limit, ...legacy } = defaults();
-  for (const mode of CAMERA_EFFECT_MODES) {
-    for (const maxFps of [5, 15, 15.5, 24]) {
-      const restored = restoreCameraEffectSettings({
-        ...legacy, mode, maxFps, backgroundSource: 'image', backgroundColor: '#112233', blurRadius: 28,
-      });
-      assert.deepEqual(restored, {
-        ...defaults(), mode, backgroundSource: 'image', backgroundColor: '#112233', blurRadius: 28,
-      });
-      assert.equal('maxFps' in restored, false);
-      assert.equal(cameraEffectFrameRate(60, restored.limitQuality), 60);
-    }
+test('a camera limit saved by an older version is dropped without losing the other choices', () => {
+  const kept = { mode: 'chroma', backgroundSource: 'image', backgroundColor: '#112233', keyColor: '#808080', blurRadius: 28 } as const;
+  for (const retired of [
+    {}, { limitQuality: true }, { limitQuality: false }, { limitFpsTo30: true }, { maxFps: 15 }, { maxFps: 15, limitFpsTo30: true, limitQuality: true },
+  ]) {
+    assert.deepEqual(restoreCameraEffectSettings({ ...defaults(), ...kept, ...retired }), { ...defaults(), ...kept });
   }
-  assert.equal(restoreCameraEffectSettings({ ...defaults(), limitQuality: true }).limitQuality, true);
-  assert.equal(restoreCameraEffectSettings({ ...legacy, maxFps: 15, limitFpsTo30: true }).limitQuality, true);
 });
 
 test('settings saved before mirror, person focus and framing existed load with their defaults', () => {
@@ -129,51 +117,9 @@ test('zooming around a point keeps the image under it and never uncovers the fra
   assert.equal(at(framing(150, 50, 50), 10, 0, 0).backgroundZoom, 100);
 });
 
-test('the prior FPS-only switch migrates to the combined quality policy without losing its choice', () => {
-  const { limitQuality: _limit, ...legacy } = defaults();
-  for (const mode of CAMERA_EFFECT_MODES) {
-    for (const limitFpsTo30 of [false, true]) {
-      const restored = restoreCameraEffectSettings({
-        ...legacy, mode, limitFpsTo30, keyColor: '#808080', keyTolerance: 31, backgroundSource: 'image',
-      });
-      assert.deepEqual(restored, {
-        ...defaults(), mode, limitQuality: limitFpsTo30, keyColor: '#808080', keyTolerance: 31, backgroundSource: 'image',
-      });
-      assert.equal('limitFpsTo30' in restored, false);
-      assert.equal('maxFps' in restored, false);
-    }
-  }
-  for (const limitQuality of [false, true]) {
-    assert.equal(restoreCameraEffectSettings({
-      ...legacy, limitQuality, limitFpsTo30: !limitQuality, maxFps: 15,
-    }).limitQuality, limitQuality, 'A valid canonical choice takes precedence over valid legacy fields');
-  }
-});
-
-test('FPS migration never repairs malformed settings or ignores an invalid explicit choice', () => {
-  const { limitQuality: _limit, ...legacy } = defaults();
-  for (const maxFps of [undefined, null, '15', 0, 4, 25, NaN, Infinity]) {
-    assert.throws(() => restoreCameraEffectSettings({ ...legacy, maxFps }), isSettingsError);
-    assert.throws(() => restoreCameraEffectSettings({ ...defaults(), maxFps }), isSettingsError);
-  }
-  assert.throws(() => restoreCameraEffectSettings(legacy), isSettingsError);
-  assert.throws(() => restoreCameraEffectSettings({ ...legacy, maxFps: 15, limitFpsTo30: 'false' }), isSettingsError);
-  assert.throws(() => restoreCameraEffectSettings({ ...legacy, maxFps: 15, mode: 'unknown' }), isSettingsError);
-  for (const invalid of [undefined, null, 0, 'true']) {
-    assert.throws(() => restoreCameraEffectSettings({ ...legacy, limitFpsTo30: invalid }), isSettingsError);
-    assert.throws(() => restoreCameraEffectSettings({ ...legacy, limitFpsTo30: true, limitQuality: invalid }), isSettingsError);
-  }
-});
-
-test('effect cadence follows the selected profile unless the combined quality limit is enabled', () => {
-  for (const fps of [12, 20, 24, 30, 60, 120]) {
-    assert.equal(cameraEffectFrameRate(fps, false), fps);
-    assert.equal(cameraEffectFrameRate(fps, true), Math.min(fps, 30));
-  }
-  for (const fps of [0, -1, NaN, Infinity]) {
-    assert.throws(() => cameraEffectFrameRate(fps, false), isSettingsError);
-    assert.throws(() => cameraEffectFrameRate(fps, true), isSettingsError);
-  }
+test('effect cadence follows the selected profile', () => {
+  for (const fps of [12, 20, 24, 30, 60, 120]) assert.equal(cameraEffectFrameRate(fps), fps);
+  for (const fps of [0, -1, NaN, Infinity]) assert.throws(() => cameraEffectFrameRate(fps), isSettingsError);
 });
 
 test('image-size defaults remain bounded while explicit output profiles are not unconditionally capped', () => {

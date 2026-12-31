@@ -446,8 +446,12 @@ If the call camera is already
 on, both share one capture; hiding or closing the preview does not stop it.
 Changing the device also updates the call, even with the preview closed.
 
-In quick controls, the arrow beside the camera opens device selection, preview
-and effect controls, with a button that opens the corresponding settings section.
+In quick controls, the arrow beside the camera opens a short menu with the
+preview, device selection, the **Mirror** and **Show preview** switches, the
+background and who stays in focus. What is rarely changed (image position and
+zoom, chroma key softness and spill) sits under **Fine-tuning**. **All camera
+settings** opens the full section. Choosing an image background without an image
+stops the preview, which returns on its own once you pick one.
 
 | Mode | Result |
 | --- | --- |
@@ -472,10 +476,8 @@ focus it with the keyboard to read the help without changing the setting.
 PNG, JPEG and WebP images up to **8 MiB** are accepted, with additional
 dimension limits to prevent excessive resource use. The image is normalized
 and saved locally with the preferences, outside the general settings backup.
-With **Limit to 720p / 30 FPS** off by default, effects follow both the selected
-quality profile's **resolution and FPS**. Enable the switch to reduce processing,
-capping both at **1280 × 720 and 30 FPS**. It never raises a lower resolution or
-frame rate, or upscales a smaller capture. Camera capabilities and processing
+Effects follow both the selected quality profile's **resolution and FPS**,
+without upscaling a smaller capture. Camera capabilities and processing
 capacity can also reduce the actual frame rate. Turning effects off preserves
 normal camera quality.
 
@@ -495,10 +497,20 @@ Blur preserves framing and uses the mask to prevent foreground colors from
 spreading into the background near the contour. Matting is automatic: legacy
 **Person cutout threshold** and **Cutout edge softness** controls are not applied
 to RVM, preserving hair and edge transparency. Their saved values are retained
-without changing other preferences. The graph and weights total about 4.4 MB,
-in addition to the TensorFlow.js runtime. Licenses and sources are available in
+without changing other preferences. The three models total about 14.5 MB,
+in addition to the TensorFlow.js runtime. With a strong light in the frame, such as a
+lamp or a window, the cutout makes up for the parts the camera darkened; the video
+sent does not get brighter because of it. Licenses and sources are available in
 camera settings. Lighting and framing limitations
 still apply; this does not guarantee an identical cutout to other apps.
+
+Two smaller models complete the cutout: one finds faces and the other outlines each
+person starting from their face. With them, headsets, hands and fingers stay visible
+instead of fading into the background, even with more people and everyone moving.
+Under **Who stays in focus**, **Everyone** keeps all people, and **Main person**
+keeps only whoever appears largest and closest to the center: anyone behind, passing
+by or touching them gets the same effect as the background. If the other person's
+face is not visible, such as turned away or covered, both may stay in focus.
 
 ### Call overlay
 

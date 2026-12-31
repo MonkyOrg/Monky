@@ -218,12 +218,6 @@ export function CameraEffectsScreen(_props: ScreenProps<'CameraEffects'>) {
       ) : null}
 
       {settings && panels?.image ? <BackgroundPicture settings={settings} frame={frame} /> : null}
-
-      {settings && panels?.performance ? (
-        <Card title={t('cameraEffects.limitQuality')} description={t('cameraEffects.performanceHint')}>
-          <Toggle value={settings.limitQuality} label={t('cameraEffects.limitQuality')} onChange={limitQuality => change({ limitQuality })} />
-        </Card>
-      ) : null}
     </ScrollView>
   );
 }

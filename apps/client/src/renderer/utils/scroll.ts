@@ -51,12 +51,14 @@ export function scrollParentOf(element: HTMLElement, boundary: HTMLElement): HTM
 /**
  * Smallest scroll that brings `target` fully into view inside `container`.
  * When it is taller than the view its top wins, so it is never revealed by
- * hiding where it starts.
+ * hiding where it starts. A container whose sticky footer covers its end says
+ * how much through `scroll-padding-bottom`.
  */
 export function revealWithin(container: HTMLElement, target: HTMLElement, inset = 12): void {
   const view = container.getBoundingClientRect();
   const viewTop = view.top + container.clientTop;
-  const viewBottom = viewTop + container.clientHeight;
+  const covered = parseFloat(getComputedStyle(container).scrollPaddingBottom) || 0;
+  const viewBottom = viewTop + container.clientHeight - covered;
   const box = target.getBoundingClientRect();
   let delta = 0;
   if (box.bottom + inset > viewBottom) delta = box.bottom + inset - viewBottom;

@@ -429,13 +429,38 @@ loop JavaScript dos pixels do vídeo inteiro. O desfoque exclui a pessoa antes
 da filtragem e normaliza o resultado pelo peso de fundo disponível, sem ampliar
 a imagem. Isso evita espalhar as cores da pessoa para o contorno ou desenhar
 uma segunda silhueta deslocada. O RVM recebe RGB na resolução completa e mantém
-quatro estados recorrentes. A razão interna é `min(1, 480 / max(largura, altura))`;
+quatro estados recorrentes. A razão interna é `min(1, 640 / max(largura, altura))`;
 cor do primeiro plano e alpha saem na resolução completa, sem download para a CPU.
 A composição compartilha o contexto WebGL2 do TensorFlow e restaura seu estado.
 O alpha não recebe o limiar ou a suavidade do segmentador antigo; os valores
 legados continuam armazenados, mas a interface informa que não são aplicados.
 Sem WebGL2, os efeitos de IA falham explicitamente. O chroma físico mantém
 o compositor Canvas2D com aviso no log; não há troca silenciosa do modelo de IA.
+
+Os pesos do RVM são `float16`: em `int8`, o arredondamento apagava mãos e dedos
+em áreas claras. Quando uma luz forte faz a câmera escurecer o resto da cena, o
+worker clareia as sombras só na entrada do modelo e desfaz a mudança na cor que
+volta, então o vídeo enviado não muda. A dose depende de duas medidas suavizadas
+no tempo, quanto a imagem está escura e quanto dela está estourada; sala escura sem
+luz estourada não é alterada. `scripts/convert-matting-model.py` gera o modelo a
+partir do ONNX oficial.
+
+O alpha do RVM, calculado com 640 pixels no maior lado, não distingue pessoas e
+apaga fones, mãos e dedos. Por isso `FaceFinder` (BlazeFace, 128 × 128) procura
+rostos a cada três frames e `PersonOutliner` (MagicTouch, maior lado de 512) traça o
+contorno de cada pessoa a partir de um toque no rosto: um contorno por pessoa, com
+no máximo três por frame (da terceira em diante, as pessoas dividem o último). O
+contorno devolve ao alpha o que o RVM apagou, desde que esteja ligado à pessoa e não
+seja o fundo já visto naquele lugar. Onde a imagem está parada, ele é misturado ao
+do frame anterior, para nada piscar; onde há movimento, vale o novo. `cameraFaces`
+acompanha cada rosto pela velocidade entre as detecções e reconhece quem passou por
+trás de outra pessoa. Em **Pessoa em destaque**, `cameraPersonFocus` decide, numa
+grade com no máximo 128 células no maior lado, quais partes são da pessoa principal;
+só essa grade é lida pela CPU, e o alpha final é recortado na GPU. Sem rosto
+visível, vale a maior região do alpha. Os shaders dos três modelos são compilados
+juntos antes do primeiro frame. `scripts/convert-camera-model.py` gera os dois
+modelos a partir dos arquivos originais citados em `SOURCES.json`.
+
 Perda do contexto GPU durante o processamento interrompe a câmera, sem
 publicar frames crus ou trocar silenciosamente de backend.
 O modelo é criado sob demanda e reutilizado entre desfoque, cor e imagem.
@@ -450,8 +475,7 @@ Os testes CI usam D3D11 WARP no Windows e Metal no macOS ARM, mantendo
 inferência real e sem alterar a seleção gráfica do aplicativo.
 Desativar efeitos ou encerrar a captura libera leitor, tensores,
 texturas, contexto e worker. Resolução e cadência seguem
-o perfil selecionado. O limitador opcional, desligado por padrão, restringe
-ambas a 1280 × 720 e 30 FPS, sem ampliar uma captura menor ou duplicar frames
+o perfil selecionado, sem ampliar uma captura menor ou duplicar frames
 para compensar limitações de captura ou processamento.
 `CameraPublication` coordena substituições e falhas com os publishers
 P2P/SFU; a captura pertence ao `VideoService`, não ao preview ou ao producer.

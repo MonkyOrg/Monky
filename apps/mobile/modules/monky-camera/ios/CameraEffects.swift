@@ -13,7 +13,6 @@ struct CameraEffectOptions: Record {
   @Field var keyTolerance: Double = 25
   @Field var keySoftness: Double = 10
   @Field var spillReduction: Double = 50
-  @Field var limitQuality: Bool = false
   @Field var mirror: Bool = false
   @Field var personFocus: String = "all"
   @Field var backgroundZoom: Double = 100
@@ -29,7 +28,6 @@ final class CameraEffects {
   let segments: Bool
   let mainPersonOnly: Bool
   let mirror: Bool
-  let limitQuality: Bool
   let backgroundColor: CIColor
   let blurRadius: Double
   /** Confidence where the person starts to show and where they are fully opaque. */
@@ -47,7 +45,6 @@ final class CameraEffects {
     segments = blur || options.mode == "color" || options.mode == "image"
     mainPersonOnly = segments && options.personFocus == "main"
     mirror = options.mirror
-    limitQuality = options.limitQuality
     let color = CameraEffects.channels(options.backgroundColor)
     backgroundColor = CIColor(red: color.r / 255, green: color.g / 255, blue: color.b / 255)
     blurRadius = options.blurRadius

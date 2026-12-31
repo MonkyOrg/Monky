@@ -1327,6 +1327,12 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   :root .floating-context-menu .server-dropdown-item,
   :root .ctx-submenu-item,
   :root .audio-device-popover button { min-height: 44px; }
+  /* The help mark and the switches keep their own size; the ::after gives them a 44px touch target. */
+  :root .audio-device-popover :is(.camera-effects-help, .camera-effects-switch) { position: relative; min-height: 0; }
+  :root .audio-device-popover .camera-effects-help::after { content: ""; position: absolute; inset: -14px; }
+  :root .audio-device-popover .camera-effects-switch::after { content: ""; position: absolute; inset: -11px 0; }
+  /* Columns follow their labels: five equal ones cut the longest name on a phone. */
+  :root .audio-device-popover .camera-effects-modes { grid-template-columns: repeat(5, auto); }
   :root :is(.floating-context-menu .server-dropdown-item, .ctx-submenu-item) { gap: 12px; font-size: 14px; padding: 10px 12px; }
 }
 

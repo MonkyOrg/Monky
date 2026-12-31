@@ -4,7 +4,11 @@ import {
   CameraEffectError, CameraFrameAdmission, DEFAULT_CAMERA_EFFECT_SETTINGS, applyChromaKey, cameraCaptureError,
   restoreCameraEffectSettings, smoothStep, writePersonMask,
 } from '../src/renderer/utils/cameraEffects';
-import { ProminentPersonTracker } from '../src/renderer/utils/cameraPersonFocus';
+import { ProminentPersonTracker, type PersonFocusInput } from '../src/renderer/utils/cameraPersonFocus';
+import {
+  CameraFaceTracker, FACE_CANDIDATES, FACE_INPUT_SIZE, decodeFaces, faceInputRect, isSamePerson,
+  type CameraFace,
+} from '../src/renderer/utils/cameraFaces';
 import { cameraImageDimensions, validateStoredCameraBackground } from '../src/renderer/utils/cameraBackgroundImage';
 import { CameraEffectsStore } from '../src/renderer/stores/cameraEffectsStore';
 import { COLOR_PRESETS, hexToHsv, hsvToHex, isHexColor, normalizeHexColor } from '../src/renderer/utils/colors';
@@ -77,22 +81,14 @@ test('the main person is the largest one, and the margin around them never reach
     '.........###',
     '.........###',
   ]);
-  const weights = tracker.select(alpha, width, height);
+  const weights = tracker.select({ alpha, width, height }).keep;
   assert.ok(kept(weights, width, 10, 2), 'The largest person is kept');
   assert.ok(kept(weights, width, 8, 1), 'Soft edges around the main person are kept');
   assert.ok(!kept(weights, width, 0, 0) && !kept(weights, width, 1, 1), 'The smaller person gets the background effect');
   assert.ok(!kept(weights, width, 4, 3), 'Far background is not kept');
 
-  const touching = matte([
-    '##.###',
-    '#####.',
-  ]);
-  const neighbor = new ProminentPersonTracker().select(touching.alpha, touching.width, touching.height);
-  assert.ok([...neighbor].every((value, index) => value === 1 || touching.alpha[index] === 0),
-    'People touching each other form a single region');
-
   const close = matte(['###...##', '###...##']);
-  const margin = new ProminentPersonTracker().select(close.alpha, close.width, close.height);
+  const margin = new ProminentPersonTracker().select(close).keep;
   assert.ok(kept(margin, close.width, 4, 0), 'Background beside the main person is kept as its edge');
   assert.ok(!kept(margin, close.width, 6, 0), 'Even within the margin, another person is excluded');
 });
@@ -100,21 +96,325 @@ test('the main person is the largest one, and the margin around them never reach
 test('focus stays on the current person while comparable in size and resets without anyone in view', () => {
   const tracker = new ProminentPersonTracker();
   const first = matte(['###.......##', '###.......##', '###.......##']);
-  assert.ok(kept(tracker.select(first.alpha, first.width, first.height), first.width, 0, 0));
+  assert.ok(kept(tracker.select(first).keep, first.width, 0, 0));
   // The other person grows a little larger: the current one keeps the focus.
   const similar = matte(['###.....####', '###.....####', '###.....####']);
-  const weights = tracker.select(similar.alpha, similar.width, similar.height);
+  const weights = tracker.select(similar).keep;
   assert.ok(kept(weights, similar.width, 0, 0) && !kept(weights, similar.width, 11, 0));
   // The other person becomes clearly larger: the focus moves.
   const larger = matte(['#.....######', '#.....######', '#.....######']);
-  const moved = tracker.select(larger.alpha, larger.width, larger.height);
+  const moved = tracker.select(larger).keep;
   assert.ok(kept(moved, larger.width, 11, 0) && !kept(moved, larger.width, 0, 0));
 
   const empty = matte(['....', '....']);
-  assert.ok(tracker.select(empty.alpha, empty.width, empty.height).every((value) => value === 1),
+  assert.ok(tracker.select(empty).keep.every((value) => value === 1),
     'Without anyone clearly present the matte is left untouched');
-  assert.throws(() => tracker.select(new Float32Array(3), 2, 2), (error: unknown) =>
+  assert.throws(() => tracker.select({ alpha: new Float32Array(3), width: 2, height: 2 }), (error: unknown) =>
     error instanceof CameraEffectError && error.code === 'processing');
+});
+
+/**
+ * A frame drawn from rows of text: 'm' is outlined as the main person and 'o' as someone
+ * else, '?' is a person nobody outlined and '.' is background.
+ */
+function people(rows: string[], mainFace: CameraFace, otherFaces: CameraFace[] = []) {
+  const cells = rows.join('');
+  const drawn = (values: string) => Float32Array.from(cells, cell => (values.includes(cell) ? 0.9 : 0));
+  return {
+    alpha: drawn('mo?'), main: drawn('m'), others: otherFaces.length ? drawn('o') : null,
+    mainFace, otherFaces, width: rows[0].length, height: rows.length,
+  };
+}
+
+/** The cells that end up in focus, border included, drawn over the same rows. */
+function focused(rows: string[], { keep, border }: { keep: Float32Array; border: Float32Array }): string[] {
+  const width = rows[0].length;
+  return rows.map((row, y) => [...row].map((cell, x) =>
+    (cell !== '.' && keep[y * width + x] + border[y * width + x] > 0 ? '#' : '.')).join(''));
+}
+
+/** The cells taken as the main person, without the border that the full-size outlines settle. */
+function owned(rows: string[], input: PersonFocusInput, tracker = new ProminentPersonTracker()): string[] {
+  tracker.select(input);
+  return rows.map((row, y) => [...row].map((_cell, x) =>
+    (tracker.inFocus?.((x + 0.5) / row.length, (y + 0.5) / rows.length) ? '#' : '.')).join(''));
+}
+
+/** A face centered on a cell of a grid. */
+function faceAt(rows: string[], x: number, y: number, size = 2): CameraFace {
+  const width = rows[0].length;
+  return { x: (x + 0.5) / width, y: (y + 0.5) / rows.length, width: size / width, height: size / rows.length };
+}
+
+test('someone touching the main person is left out of the focus', () => {
+  const rows = [
+    '..mmmm..oooo..',
+    '..mmmm..oooo..',
+    '..mmmmooooo...',
+    '.mmmmmmoooo...',
+    '.mmmmmmoooo...',
+    '.mmmmmmoooo...',
+  ];
+  const tracker = new ProminentPersonTracker();
+  const input = people(rows, faceAt(rows, 3, 1), [faceAt(rows, 9, 1)]);
+  const { keep, border } = tracker.select(input);
+  const at = (x: number, y: number) => y * input.width + x;
+  assert.ok(keep[at(2, 1)] === 1 && keep[at(2, 5)] === 1, 'The main person stays');
+  assert.ok([8, 9, 10, 11].every(x => keep[at(x, 0)] === 0), 'The other person gets the background effect');
+  assert.ok(keep[at(7, 4)] === 0 && border[at(7, 4)] === 1 && border[at(6, 4)] === 1,
+    'Where they touch, the full-size outlines draw the line');
+  assert.ok(tracker.inFocus?.(3.5 / 14, 1.5 / 6) && !tracker.inFocus?.(9.5 / 14, 1.5 / 6));
+});
+
+test('body parts the outline missed stay with the main person, but not a stranger behind them', () => {
+  const profile = [
+    '...mmm....',
+    '...mmm....',
+    '...???....',
+    '..?????...',
+    '..?????...',
+  ];
+  const torso = new ProminentPersonTracker().select(people(profile, faceAt(profile, 4, 0)));
+  assert.deepEqual(focused(profile, torso), ['...###....', '...###....', '...###....', '..#####...', '..#####...'],
+    'A torso the outline missed is still theirs');
+
+  const hand = ['.......?..', '.mmmmmmm..', '.mmmmmmm..', '.mmmmmmm..'];
+  assert.equal(focused(hand, new ProminentPersonTracker().select(people(hand, faceAt(hand, 3, 1))))[0], '.......#..',
+    'A raised hand is small enough to be theirs');
+
+  const behind = [
+    '.......???',
+    '.mmmmmm???',
+    '.mmmmmm???',
+    '.mmmmmm...',
+    '.mmmmmm...',
+  ];
+  const { keep } = new ProminentPersonTracker().select(people(behind, faceAt(behind, 3, 2)));
+  assert.ok([0, 1, 2].every(y => keep[y * 10 + 9] === 0), 'Someone behind whose face was not found is not theirs');
+});
+
+test("someone's arm across the main person goes away with the rest of them", () => {
+  // The outline of the other person only got the head; the arm reaches under the main face.
+  const rows = [
+    '........mmmm..',
+    '..oo....mmmm..',
+    '..oo....mmmm..',
+    '.????...mmmm..',
+    '.???????????m.',
+    '.???????????m.',
+    '.????..mmmmmm.',
+  ];
+  const input = people(rows, faceAt(rows, 9, 1), [faceAt(rows, 2, 1)]);
+  const rowsInFocus = focused(rows, new ProminentPersonTracker().select(input));
+  assert.ok(rowsInFocus.every(row => row.slice(0, 6) === '......'), rowsInFocus.join('\n'));
+
+  // Here the arm covers the area right below the main face, but their body was outlined.
+  const across = [
+    '..oo....mmmm..',
+    '..oo....mmmm..',
+    '.????...mmmm..',
+    '.??????????mm.',
+    '.??????????mm.',
+    '.????..mmmmmm.',
+  ];
+  assert.deepEqual(owned(across, people(across, faceAt(across, 9, 1), [faceAt(across, 2, 1)])),
+    across.map(row => row.replaceAll('m', '#').replace(/[^#]/g, '.')));
+});
+
+test('when two bodies form a single part, each person keeps their side of it', () => {
+  // The outlines only got the heads.
+  const rows = [
+    '..mm......oo..',
+    '..mm......oo..',
+    '.????....????.',
+    '.????????????.',
+    '.????????????.',
+    '.????????????.',
+  ];
+  const mine = owned(rows, people(rows, faceAt(rows, 2.5, 0.5), [faceAt(rows, 10.5, 0.5)]));
+  assert.deepEqual(mine, [
+    '..##..........',
+    '..##..........',
+    '.####.........',
+    '.######.......',
+    '.######.......',
+    '.######.......',
+  ]);
+});
+
+test('someone coming in from the side is not the main person, even if the outline leaks onto them', () => {
+  const rows = ['..mmm.....', '..mmm.....', '.mmmmm..mm', '.mmmmm..mm'];
+  const sides = focused(rows, new ProminentPersonTracker().select(people(rows, faceAt(rows, 3, 0))));
+  assert.deepEqual(sides, ['..###.....', '..###.....', '.#####....', '.#####....']);
+
+  const hand = ['..mmm.....', '..mmm.....', '.mmmmm.mm.', '.mmmmm.mm.'];
+  assert.deepEqual(focused(hand, new ProminentPersonTracker().select(people(hand, faceAt(hand, 3, 0)))).at(-1),
+    '.#####.##.', 'A hand that comes from below is theirs');
+});
+
+test('a part of someone else does not come back when their face is lost', () => {
+  const rows = [
+    '..mmmm.oo...',
+    '..mmmm.oo...',
+    '..mmmmoo....',
+    '.mmmmmm.....',
+    '.mmmmmm.....',
+    '.mmmmmm.....',
+  ];
+  const tracker = new ProminentPersonTracker();
+  tracker.select(people(rows, faceAt(rows, 3, 1), [faceAt(rows, 7, 0)]));
+  const lost = rows.map(row => row.replaceAll('o', '.'));
+  lost[2] = '..mmmm??....';
+  const input = people(lost, faceAt(lost, 3, 1));
+  assert.equal(owned(lost, input, tracker)[2], '..####......');
+  assert.equal(owned(lost, input)[2], '..######....',
+    'Without that history it would be a hand');
+});
+
+test('what shows up beside the head after someone went behind it is not the main person', () => {
+  const rows = ['.mmmmmmm??', '.mmmmmmm..', '.mmmmmmm..', '.mmmmmmm..'];
+  const input = people(rows, faceAt(rows, 3, 1));
+  assert.equal(owned(rows, input)[0], '.#########');
+  assert.equal(owned(rows, { ...input, hiddenBehind: true })[0], '.#######..');
+});
+
+test('someone standing in front of the main person does not take their place', () => {
+  const before = ['..mmmmmm..', '..mmmmmm..', '..mmmmmm..'];
+  const tracker = new ProminentPersonTracker();
+  tracker.select(people(before, faceAt(before, 4, 0)));
+  const during = ['..??oooooo', '..??oooooo', '..??oooooo'];
+  const input = { ...people(during, faceAt(during, 4, 0), [faceAt(during, 6, 0)]), covered: true };
+  for (let frame = 0; frame < 3; frame++) {
+    assert.deepEqual(focused(during, tracker.select(input)), Array(3).fill('..##......'), 'Only what still shows of them stays');
+  }
+  assert.deepEqual(focused(before, tracker.select(people(before, faceAt(before, 4, 0)))), Array(3).fill('..######..'));
+});
+
+test('without the main face, the others are still kept out of the focus', () => {
+  const rows = ['mmmm..oooooo', 'mmmm..oooooo'];
+  const tracker = new ProminentPersonTracker();
+  const input = people(rows, faceAt(rows, 1, 0), [faceAt(rows, 8, 0)]);
+  tracker.select(input);
+  const { keep } = tracker.select({ ...input, main: null, mainFace: null });
+  assert.ok(keep[0] === 1 && keep[8] === 0, 'Turning away does not hand the focus to someone larger');
+});
+
+test('detections become faces in frame coordinates, without duplicates or weak candidates', () => {
+  const rect = faceInputRect(1280, 720);
+  assert.deepEqual(rect, { x: 0, y: 28, width: FACE_INPUT_SIZE, height: 72 });
+  assert.deepEqual(faceInputRect(720, 1280), { x: 28, y: 0, width: 72, height: FACE_INPUT_SIZE });
+
+  const scores = new Float32Array(FACE_CANDIDATES).fill(-10);
+  const values = new Float32Array(FACE_CANDIDATES * 16);
+  const candidate = (index: number, score: number, offsetX = 0) => {
+    scores[index] = score;
+    values.set([offsetX, 0, 32, 32], index * 16);
+  };
+  // Two candidates per cell of 8 pixels: this one is centered at pixel (68, 68).
+  const center = (8 * 16 + 8) * 2;
+  candidate(center, 3);
+  candidate(center + 1, 2, 1);
+  candidate((8 * 16 + 1) * 2, -2);
+  // Inside the bars that complete the square, so outside the camera's image.
+  candidate(8 * 2, 3);
+  const faces = decodeFaces(scores, values, rect);
+  assert.equal(faces.length, 1);
+  assert.deepEqual([faces[0].x, faces[0].y, faces[0].width, faces[0].height], [68 / 128, 40 / 72, 32 / 128, 32 / 72]);
+});
+
+const seen = (x: number, y: number, size: number, score = 0.9) => ({ x, y, width: size, height: size, score });
+const solid = () => 1;
+
+test('the main face is the most prominent one and is not given up for a similar one', () => {
+  const tracker = new CameraFaceTracker();
+  tracker.update([seen(0.5, 0.5, 0.2), seen(0.1, 0.2, 0.22)], solid);
+  assert.equal(tracker.main(null)?.x, 0.5, 'A centered face wins over one barely larger in a corner');
+  tracker.update([seen(0.5, 0.5, 0.2), seen(0.6, 0.2, 0.24)], solid);
+  assert.equal(tracker.main(null)?.x, 0.5, 'A slightly larger face does not take the focus');
+  const closer = (detections: number) => {
+    for (let detection = 0; detection < detections; detection++) {
+      tracker.update([seen(0.5, 0.5, 0.2), seen(0.6, 0.2, 0.45)], solid);
+    }
+  };
+  closer(12);
+  assert.equal(tracker.main(null)?.x, 0.5, 'Someone who just walks by close to the camera does not either');
+  for (let detection = 0; detection < 20; detection++) tracker.update([seen(0.5, 0.5, 0.2)], solid);
+  assert.equal(tracker.main(null)?.x, 0.5, 'Time out of view does not count');
+  closer(12);
+  assert.equal(tracker.main(null)?.x, 0.5, 'Walking by twice does not add up');
+  closer(12);
+  assert.equal(tracker.main(null)?.x, 0.6, 'Someone clearly closer who stays there does');
+});
+
+test('people who cross keep their own identity, even while one of them is hidden', () => {
+  const tracker = new CameraFaceTracker();
+  const at = (step: number) => [seen(0.2 + step * 0.05, 0.5, 0.15), seen(0.8 - step * 0.05, 0.45, 0.13)];
+  tracker.update(at(0), solid);
+  const [first, second] = tracker.faces.map(face => face.id);
+  for (let step = 1; step <= 12; step++) {
+    // Around the middle, whoever is behind is not detected.
+    tracker.update(step >= 5 && step <= 7 ? at(step).slice(0, 1) : at(step), solid);
+  }
+  assert.equal(tracker.faces.length, 2);
+  assert.ok((tracker.faces.find(face => face.id === first)?.x ?? 0) > 0.7);
+  assert.ok((tracker.faces.find(face => face.id === second)?.x ?? 1) < 0.3);
+});
+
+test('someone who disappears beside the main person may be behind them for a while', () => {
+  const tracker = new CameraFaceTracker();
+  const main = seen(0.5, 0.5, 0.2);
+  tracker.update([main, seen(0.75, 0.5, 0.15)], solid);
+  tracker.main(null);
+  tracker.update([main, seen(0.7, 0.5, 0.15)], solid);
+  assert.equal(tracker.hiddenBehind, false);
+  tracker.update([main], solid);
+  assert.equal(tracker.hiddenBehind, true);
+  for (let detection = 0; detection < 80; detection++) tracker.update([main], solid);
+  assert.equal(tracker.hiddenBehind, false);
+});
+
+test('a face that turns away is kept while its person is there, and forgotten when they leave', () => {
+  const tracker = new CameraFaceTracker();
+  tracker.update([seen(0.5, 0.5, 0.2)], solid);
+  const main = tracker.main(null);
+  for (let missed = 0; missed < 10; missed++) tracker.update([], solid);
+  assert.deepEqual([tracker.main(null)?.x, tracker.main(null)?.y], [main?.x, main?.y]);
+  tracker.update([], () => 0);
+  assert.equal(tracker.faces.length, 0);
+  assert.equal(tracker.main(null), null);
+
+  tracker.update([seen(0.8, 0.5, 0.2)], solid);
+  assert.equal(tracker.main(() => false), null, 'Someone outside the area in focus is not the main person facing away');
+  assert.equal(tracker.main(() => true)?.x, 0.8);
+});
+
+test('faces drawn on the background and weak detections are ignored', () => {
+  const tracker = new CameraFaceTracker();
+  tracker.update([seen(0.2, 0.5, 0.2), seen(0.7, 0.5, 0.2, 0.4)], x => (x > 0.5 ? 1 : 0));
+  assert.equal(tracker.faces.length, 0);
+});
+
+test('someone who moved too fast to follow does not become a second person', () => {
+  const tracker = new CameraFaceTracker();
+  tracker.update([seen(0.3, 0.5, 0.1)], solid);
+  tracker.main(null);
+  tracker.update([seen(0.6, 0.5, 0.1)], solid);
+  assert.equal(tracker.faces.length, 2);
+  assert.ok(isSamePerson(new Float32Array([1, 1, 1, 0]), new Float32Array([0, 1, 1, 0])));
+  assert.ok(!isSamePerson(new Float32Array([1, 1, 0, 0]), new Float32Array([0, 0, 1, 1])));
+  assert.equal(tracker.resolveRepeated(), 'dropped');
+  assert.equal(tracker.faces.length, 1);
+  assert.equal(tracker.main(null)?.x, 0.6);
+});
+
+test('someone already being followed who stands in front of the main person does not become them', () => {
+  const tracker = new CameraFaceTracker();
+  tracker.update([seen(0.5, 0.5, 0.2), seen(0.8, 0.5, 0.15)], solid);
+  const main = tracker.main(null)?.id;
+  tracker.update([seen(0.5, 0.5, 0.2), seen(0.73, 0.5, 0.15)], solid);
+  tracker.update([seen(0.66, 0.5, 0.15)], solid);
+  assert.equal(tracker.resolveRepeated(), 'covered');
+  assert.equal(tracker.main(null)?.id, main);
 });
 
 test('frame admission follows capture timestamps, never duplicating frames or drifting with batched delivery', () => {

@@ -12,9 +12,8 @@ enum CameraEffectFailure: Error {
 
 /** Draws one camera frame with its effect, with the desktop's formulas. Everything here runs on a single queue. */
 final class CameraEffectRenderer {
-  /** "Limit to 720p" (`CAMERA_EFFECT_LIMITS`), in either orientation. */
-  private static let maxLongSide = 1280.0
-  private static let maxShortSide = 720.0
+  /** The blur strength is measured on a 720p image and grows with the frame. */
+  private static let blurShortSide = 720.0
   /** Enough to tell people apart. */
   private static let trackedShortSide = 256.0
   /** Where the edge's smoothstep reaches 40%: from there on a cell is part of a person. */
@@ -82,11 +81,8 @@ final class CameraEffectRenderer {
       .oriented(orientation)
     if effects.mirror { image = image.oriented(.upMirrored) }
     let size = image.extent.size
-    let long = max(size.width, size.height)
-    let short = min(size.width, size.height)
-    let scale = effects.limitQuality ? min(1, Self.maxLongSide / long, Self.maxShortSide / short) : 1
-    let width = max(2, (size.width * scale / 2).rounded(.down) * 2)
-    let finalHeight = max(2, (size.height * scale / 2).rounded(.down) * 2)
+    let width = max(2, (size.width / 2).rounded(.down) * 2)
+    let finalHeight = max(2, (size.height / 2).rounded(.down) * 2)
     return image
       .transformed(by: CGAffineTransform(translationX: -image.extent.minX, y: -image.extent.minY))
       .clampedToExtent()
@@ -157,7 +153,7 @@ final class CameraEffectRenderer {
     withoutPerson.inputImage = CIImage(color: .clear).cropped(to: bounds)
     withoutPerson.backgroundImage = camera
     withoutPerson.maskImage = person
-    let sigma = effects.blurRadius * min(bounds.width, bounds.height) / Self.maxShortSide
+    let sigma = effects.blurRadius * min(bounds.width, bounds.height) / Self.blurShortSide
     return try result(withoutPerson)
       .clampedToExtent()
       .applyingGaussianBlur(sigma: sigma)
