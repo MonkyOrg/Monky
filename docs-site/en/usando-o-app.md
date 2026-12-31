@@ -34,6 +34,29 @@ index: choosing a category opens a full page, and the back arrow or **Esc**
 returns to the index. Widening the window restores your desktop panel
 preferences.
 
+## On a phone
+
+In the Android and iPhone app, almost everything in this guide works the same.
+What changes is where to tap:
+
+- **Volume and quality in a call:** tap someone in the room to open their profile
+  with their volume, from 0% to 200%, or **Silence for me only**. On a shared
+  screen, **Volume and quality** adjusts the sound and picks the resolution and
+  FPS you receive. Pinch to zoom the picture and drag to move around it.
+- **What the phone sends:** voice, camera and screen quality live in
+  **Settings › Voice and Video**. A phone captures its own screen at 30 FPS at
+  most, so the profiles above that show disabled.
+- **Formatting:** select some text in the message field to open the bar with bold,
+  italic, quote, code and lists.
+- **Stickers:** they are kept in the app, with no folder. On the **Stickers** tab
+  of the emoji picker, add photos from your gallery, tap to send and hold to
+  remove. To keep one someone sent, hold the message and choose **Save to my
+  stickers**. As on the computer, stickers work in channels, not in direct
+  messages.
+- **Links:** YouTube and page links show a preview below the message, and a Monky
+  invitation becomes a card. A link to a channel of a server you already have
+  opens the channel right there.
+
 ## Channels and categories
 
 People allowed to manage channels can drag channels to reorder them or move them

@@ -34,6 +34,29 @@ As configurações abrem como uma lista vertical de categorias: tocar em uma
 delas abre uma página inteira, e a seta ou **Esc** volta à lista. Ao ampliar a
 janela, o layout desktop recupera suas preferências de painéis.
 
+## No celular
+
+No app para Android e iPhone, quase tudo deste guia funciona igual. O que muda
+é onde tocar:
+
+- **Volume e qualidade na chamada:** toque em uma pessoa da sala para abrir o
+  perfil dela com o volume, de 0% a 200%, ou **Silenciar só para mim**. Em uma tela
+  compartilhada, **Volume e qualidade** ajusta o som e escolhe a resolução e o
+  FPS recebidos. Use dois dedos para ampliar a imagem e arraste para percorrê-la.
+- **O que o telefone envia:** a qualidade de voz, câmera e tela fica em
+  **Configurações › Voz e Vídeo**. O telefone captura a própria tela a no máximo
+  30 FPS, então os perfis acima disso aparecem desativados.
+- **Formatação:** selecione um trecho no campo de mensagem para abrir a barra de
+  negrito, itálico, citação, código e listas.
+- **Figurinhas:** elas ficam guardadas no aplicativo, sem pasta. Na aba
+  **Figurinhas** do seletor de emojis, adicione fotos da galeria, toque para
+  enviar e segure para remover. Para guardar uma que alguém enviou, segure a
+  mensagem e escolha **Salvar nas minhas figurinhas**. Como no computador, as
+  figurinhas valem nos canais, não nas mensagens diretas.
+- **Links:** links do YouTube e de páginas mostram a prévia abaixo da mensagem, e
+  um convite do Monky vira um cartão. O link de um canal de um servidor que você
+  já tem abre o canal ali mesmo.
+
 ## Canais e categorias
 
 Quem possui permissão para gerenciar canais pode arrastar canais para reordenar

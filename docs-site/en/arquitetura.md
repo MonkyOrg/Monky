@@ -839,6 +839,16 @@ output are separate lists, as on the desktop, but picking one changes the other:
 in a call, Android and iPhone listen and play through the same device. The
 choice is kept for the next calls.
 
+### Link previews on the phone
+
+The desktop reads a link's page in the Main process; the phone reads it through
+the native module `monky-net`, with the same rules from `@monky/shared`
+(`linkPreview.ts`, `publicAddress.ts`): HTTP and HTTPS only, public addresses
+only, checked at every redirect, and a limited size. On Android, the connection
+uses exactly the address that was checked. On the iPhone, the system resolves the
+name again when connecting, so a DNS that changes its answer between the two
+lookups is not stopped. A hidden message fetches no preview before it is revealed.
+
 ### Video and screen sharing
 
 The camera follows the resolution and FPS of the selected quality profile.

@@ -847,6 +847,16 @@ aparecem em listas separadas, como no desktop, mas escolher um muda o outro:
 numa chamada, o Android e o iPhone ouvem e tocam pelo mesmo aparelho. A escolha
 fica salva para as próximas chamadas.
 
+### Prévias de link no celular
+
+O desktop lê a página do link no processo Main; o celular lê pelo módulo nativo
+`monky-net`, com as mesmas regras de `@monky/shared` (`linkPreview.ts`,
+`publicAddress.ts`): só HTTP e HTTPS, só endereços públicos, conferidos a cada
+redirecionamento, e tamanho limitado. No Android, a conexão usa exatamente o
+endereço que foi conferido. No iPhone, o sistema resolve o nome outra vez ao
+conectar, então um DNS que muda de resposta entre as duas consultas não é
+barrado. Uma mensagem oculta não busca prévia antes de ser revelada.
+
 ### Vídeo e compartilhamento de tela
 
 A câmera segue as dimensões e o FPS do perfil de qualidade escolhido.
