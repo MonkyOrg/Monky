@@ -126,8 +126,9 @@ export class MessageFeed {
         this.checkFlight();
         return;
       }
+      const end = this.seenEnd;
       this.look();
-      this.following = this.atEnd();
+      this.following = this.stillFollows(end);
     }, { passive: true, signal });
     // The composer can grow under the feed while the conversation opens (a toolbar
     // wrapping onto another line in a narrow window): the smaller viewport moves the
@@ -170,8 +171,21 @@ export class MessageFeed {
    */
   public followsEnd(): boolean {
     if (this.autoScrollUntil) this.checkFlight();
-    else if (this.look() > DRIFT_PX) this.following = this.atEnd();
+    else {
+      const end = this.seenEnd;
+      if (this.look() > DRIFT_PX) this.following = this.stillFollows(end);
+    }
     return this.following;
+  }
+
+  /**
+   * Whether the reader follows from where they scrolled to: at the end, or where
+   * the end was until now. The end can move away in the same frame as the scroll
+   * (files going on show below the feed, an image loading), and that is not the
+   * reader leaving it.
+   */
+  private stillFollows(end: number): boolean {
+    return this.atEnd() || (this.following && this.element.scrollTop >= end - END_THRESHOLD_PX);
   }
 
   /** Whether the feed shows a state (placeholders, an empty or locked conversation) instead of entries. */
