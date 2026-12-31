@@ -10,6 +10,7 @@ import {
   type CameraFace,
 } from '../src/renderer/utils/cameraFaces';
 import { cameraImageDimensions, validateStoredCameraBackground } from '../src/renderer/utils/cameraBackgroundImage';
+import { matteSide } from '../src/renderer/core/cameraEffects/matteSide';
 import { CameraEffectsStore } from '../src/renderer/stores/cameraEffectsStore';
 import { COLOR_PRESETS, hexToHsv, hsvToHex, isHexColor, normalizeHexColor } from '../src/renderer/utils/colors';
 
@@ -606,4 +607,21 @@ test('device errors retain actionable distinctions without leaking raw Error mes
   const processing = new CameraEffectError('processing');
   assert.equal(cameraCaptureError(processing), processing);
   assert.equal(cameraCaptureError(new Error('device-internal-detail')).code, 'camera');
+});
+
+test('the larger matte is only used where a real GPU can keep up with it', () => {
+  const side = (renderer: string | null) => matteSide({
+    getExtension: () => renderer === null ? null : { UNMASKED_RENDERER_WEBGL: 37446 },
+    getParameter: () => renderer,
+  } as unknown as WebGL2RenderingContext);
+  for (const renderer of [
+    'ANGLE (Microsoft, Microsoft Basic Render Driver (0x0000008C) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',
+    'ANGLE (Mesa, llvmpipe (LLVM 15.0.7, 256 bits), OpenGL 4.5)',
+  ]) assert.equal(side(renderer), 480, renderer);
+  for (const renderer of [
+    'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002503) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+    'ANGLE (Apple, ANGLE Metal Renderer: Apple M1, Unspecified Version)', null,
+  ]) assert.equal(side(renderer), 640, String(renderer));
 });

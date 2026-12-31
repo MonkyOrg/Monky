@@ -8,6 +8,7 @@ import { CameraEffectError, needsPersonSegmentation, type CameraEffectSettings }
 import { isSamePerson, type CameraFace, type TrackedFace } from '../../utils/cameraFaces';
 import { ProminentPersonTracker } from '../../utils/cameraPersonFocus';
 import { CameraGpuCompositor } from './CameraGpuCompositor';
+import { matteSide } from './matteSide';
 import { loadCameraModel } from './cameraModel';
 import { FaceFinder } from './FaceFinder';
 import { PersonOutliner } from './PersonOutliner';
@@ -15,8 +16,6 @@ import { PersonOutliner } from './PersonOutliner';
 const MODEL_OUTPUTS = ['fgr', 'pha', 'r1o', 'r2o', 'r3o', 'r4o'];
 /** Longest side of the grid used to tell people apart; enough for faces at call distance. */
 const FOCUS_GRID = 128;
-/** Longest side of the image the matte is computed on; smaller loses fingers and headset bands. */
-const MATTE_SIDE = 640;
 /** Outlines drawn for each frame, one per person; from there on people share the last one. */
 const MAX_OUTLINES = 3;
 /**
@@ -63,6 +62,7 @@ export class RvmPersonMatting {
   private disposed = false;
   private readonly focus = new ProminentPersonTracker();
   private readonly compositor: CameraGpuCompositor;
+  private readonly matteSide: number;
 
   public static async create(): Promise<RvmPersonMatting> {
     const loaded: { dispose(): unknown }[] = [];
@@ -97,7 +97,9 @@ export class RvmPersonMatting {
     private readonly model: GraphModel, private readonly backend: MathBackendWebGL,
     private readonly faces: FaceFinder, private readonly outliner: PersonOutliner,
   ) {
-    this.compositor = CameraGpuCompositor.forMatting(backend.getGPGPUContext().gl);
+    const { gl } = backend.getGPGPUContext();
+    this.compositor = CameraGpuCompositor.forMatting(gl);
+    this.matteSide = matteSide(gl);
     this.reset();
   }
 
@@ -120,7 +122,9 @@ export class RvmPersonMatting {
       await Promise.race([
         gpu.createAndWaitForFence(),
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new CameraEffectError('processing')), 6000);
+          timer = setTimeout(() => reject(new CameraEffectError('processing', {
+            cause: new Error('The GPU did not finish the camera frame in time'),
+          })), 6000);
         }),
       ]);
       if (gpu.gl.isContextLost()) throw new CameraEffectError('processing');
@@ -197,7 +201,7 @@ export class RvmPersonMatting {
     const size = `${bitmap.width}x${bitmap.height}`;
     if (size !== this.size) {
       this.reset();
-      this.ratio = tf.scalar(Math.min(1, MATTE_SIDE / Math.max(bitmap.width, bitmap.height)));
+      this.ratio = tf.scalar(Math.min(1, this.matteSide / Math.max(bitmap.width, bitmap.height)));
       const scale = Math.min(1, FOCUS_GRID / Math.max(bitmap.width, bitmap.height));
       this.grid = [Math.max(1, Math.round(bitmap.height * scale)), Math.max(1, Math.round(bitmap.width * scale))];
       this.outliner.resize(bitmap.width, bitmap.height);

@@ -104,7 +104,9 @@ class CameraEffectWorker {
         return true;
       } catch (error) {
         const code = error instanceof CameraEffectError ? error.code : 'processing';
-        if (!(error instanceof OutputClosedError)) console.error('[CameraEffectsWorker]', error);
+        if (!(error instanceof OutputClosedError)) {
+          console.error('[CameraEffectsWorker]', error, ...(error instanceof CameraEffectError && error.cause ? [error.cause] : []));
+        }
         self.postMessage({ type: 'error', revision, code });
         return false;
       }
