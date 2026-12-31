@@ -319,9 +319,9 @@ function playHover(glyph: HTMLElement, play: Play, decorate: Decorate): Animatio
       }
       return replaceGlyph();
     }
-    case 'view_quilt': {
-      const layer = decorate('layout', '<rect x="3" y="4" width="18" height="16" rx="2"/>'
-        + '<path data-divider d="M14 4v16"/><path data-split d="M14 12h7"/>');
+    case 'space_dashboard': {
+      const layer = decorate('layout', '<rect x="3" y="3" width="18" height="18" rx="2"/>'
+        + '<path data-divider d="M12 3v18"/><path data-split d="M12 11.5h9"/>');
       part(layer, '[data-divider]', [
         { transform: 'translateX(0)' }, { transform: 'translateX(-4px)' },
         { transform: 'translateX(2px)' }, { transform: 'translateX(0)' },
