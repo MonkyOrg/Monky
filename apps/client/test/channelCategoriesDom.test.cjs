@@ -1008,17 +1008,19 @@ async function regression(locale) {
     'a limited room shows nobody inside and its limit as two digits each');
   const limitRow = root.querySelector('.channel-item[data-channel-id="voice"]');
   const limitMenu = () => limitRow.querySelector('.channel-menu-btn');
-  check(limitBadge().parentElement.classList.contains('voice-channel-trailing') && limitBadge().parentElement === limitRow.lastElementChild
+  // The limit shares its slot with how long the call has been going, and both give way together.
+  const limitInfo = () => limitBadge().closest('.voice-channel-info');
+  check(limitInfo().parentElement.classList.contains('voice-channel-trailing') && limitInfo().parentElement === limitRow.lastElementChild
     && limitBadge().getBoundingClientRect().left >= limitRow.querySelector('.channel-name').getBoundingClientRect().right
     && Math.abs(limitBadge().getBoundingClientRect().right - limitMenu().getBoundingClientRect().right) < 1,
   'the limit closes the row, in the same place as the buttons that replace it');
-  check(getComputedStyle(limitBadge()).opacity === '1' && getComputedStyle(limitMenu()).opacity === '0'
+  check(getComputedStyle(limitInfo()).opacity === '1' && getComputedStyle(limitMenu()).opacity === '0'
     && getComputedStyle(limitBadge()).pointerEvents === 'none' && !limitBadge().hasAttribute('title'),
   'at rest the limit shows, its buttons stay hidden and clicks reach the row');
   limitMenu().focus();
   // A fixed delay raced the opacity transition on slow macOS runners.
   await Promise.allSettled(limitRow.getAnimations({ subtree: true }).map(animation => animation.finished));
-  check(limitRow.matches(':focus-within') && getComputedStyle(limitBadge()).opacity === '0'
+  check(limitRow.matches(':focus-within') && getComputedStyle(limitInfo()).opacity === '0'
     && getComputedStyle(limitMenu()).opacity === '1', 'hovering or focusing the row trades the limit for its buttons');
   limitMenu().blur();
   const insiders = ['ana', 'bia', 'caio'].map(id => ({ id, clientId: id, nickname: id, status: 'ONLINE', joinedAt: 1, sessionId: `${id}:device` }));
