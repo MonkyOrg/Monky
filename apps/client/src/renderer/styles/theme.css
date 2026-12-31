@@ -9717,6 +9717,8 @@
 .stage-focused-stack[data-focus-layout="floating"] {
   --stage-float-gap: 8px;
   --stage-float-inset: 12px;
+  /* On a short stage, a fixed distance would push the bottom corners above the top ones. */
+  --stage-float-edge: min(56px, 15cqh);
   --stage-float-room: calc((100cqw - 2 * var(--stage-float-inset) - (var(--stage-side-count, 1) - 1) * var(--stage-float-gap)) / var(--stage-side-count, 1));
   /* Never narrower than the tile's row of buttons. */
   --stage-float-width: min(max(var(--stage-float-share, 0.25) * 100cqw, 168px), var(--stage-float-room));
@@ -9746,11 +9748,11 @@
 }
 
 .stage-focused-stack[data-float-corner^="top"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
-  top: 56px;
+  top: var(--stage-float-edge);
 }
 
 .stage-focused-stack[data-float-corner^="bottom"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
-  bottom: 56px;
+  bottom: var(--stage-float-edge);
 }
 
 /* No room there for the way out hint; a click still leaves focus. */
