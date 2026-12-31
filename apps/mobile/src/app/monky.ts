@@ -1,10 +1,10 @@
 import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
 import {
-  MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer, type SoftMuteAction, type UserSummary,
+  MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer, type ServerInvite, type SoftMuteAction, type UserSummary,
 } from '@monky/shared';
 import {
-  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, adoptOwnPresence, signInPresence, ServerKeyPins, ServerStore, ServerTransports, bindBotCommandState, bindServerSessionState, coreText,
+  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, adoptOwnPresence, signInPresence, ServerKeyPins, ServerStore, ServerTransports, bindBotCommandState, bindServerSessionState, coreText, findInviteAddress, inviteTargets,
   sameServerAddress, serverAddressKey, withDeafen, withMute,
   type ChatEvents, type LocalVoiceSwitches, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
   type CommunityStartNotice, type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
@@ -356,6 +356,17 @@ export class MonkyApp {
         return () => subscription.remove();
       },
     };
+  }
+
+  /** The address of an invitation that works from this phone: the one of a session already open, or the first that proves to be the invited server. */
+  public async inviteAddress(invite: ServerInvite, signal: AbortSignal): Promise<ServerAddress> {
+    const isKnown = (target: ServerAddress, serverKey: string): boolean => this.findServer(target)?.serverKey === serverKey;
+    const { serverKey } = invite;
+    const connected = serverKey ? inviteTargets(invite).find(target =>
+      this.sessionFor(target)?.client.getStatus() === 'CONNECTED' && isKnown(target, serverKey)) : undefined;
+    return connected ?? findInviteAddress(invite, {
+      httpBase: target => this.transports.toHttpBase(target), canReach: () => true, isKnown, signal,
+    });
   }
 
   /**

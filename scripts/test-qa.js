@@ -44,6 +44,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments([]).sfu, false);
   assert.equal(parseQaArguments(['connected', '--with-files']).withFiles, true);
   assert.equal(parseQaArguments([]).withFiles, false);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--invite']).invite, true);
+  assert.equal(parseQaArguments([]).invite, false);
   assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching']).watching, true);
   assert.equal(parseQaArguments([]).watching, false);
   assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--screen-audio']).screenAudio, true);
@@ -68,6 +70,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
     ['--voice-invite'], ['--two-clients', '--in-voice', '--voice-invite'],
     ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
+    ['--invite'], ['home', '--invite'], ['--two-clients', '--in-voice', '--invite'],
     ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
     ['--screen-audio'], ['--two-clients', '--in-voice', '--screen-audio'],
     ['--two-clients', '--in-voice', '--screen-codec=h264'], ['--two-clients', '--in-voice', '--watching', '--screen-codec=vp8'],
@@ -541,6 +544,20 @@ test('SFU QA runs voice through the server and invites another participant into 
       assert.equal(invite.ok, true);
       assert.deepEqual([invite.invite.host, `ws://127.0.0.1:${invite.invite.port}`], ['127.0.0.1', state.serverUrl]);
       assert.ok(invite.invite.password);
+    },
+  });
+  assert.ok(result.pids.every(pid => !alive(pid)));
+  await assert.rejects(fs.access(result.root), /ENOENT/);
+});
+
+test('invitation QA leaves the invited person outside a server that answers beyond loopback', { timeout: 60_000 }, async () => {
+  const result = await runQa(parseQaArguments(['connected', '--two-clients', '--invite', '--smoke']), {
+    async onReady(state) {
+      assert.equal(state.ready.connected, true);
+      assert.equal(state.clients[1].ready.connected, false);
+      assert.equal(state.stats.onlineUsers, 1);
+      const address = Object.values(os.networkInterfaces()).flat().find(entry => entry.family === 'IPv4' && !entry.internal)?.address;
+      if (address) assert.equal((await fetch(`http://${address}:${new URL(state.serverUrl).port}/health`)).ok, true);
     },
   });
   assert.ok(result.pids.every(pid => !alive(pid)));

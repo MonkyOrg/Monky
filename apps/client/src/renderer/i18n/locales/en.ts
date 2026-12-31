@@ -779,7 +779,7 @@ export const en: TranslationMap = {
   'responsive.content': 'Back to conversation',
   'main.serverOptions': 'Server options',
   'main.serverSettingsTitle': 'Server Settings (change/remove password)',
-  'main.inviteTitle': 'Invite Friends (copy IP)',
+  'main.inviteTitle': 'Copy an invite to this server',
   'main.textChannels': 'Text Channels',
   'main.voiceChannels': 'Voice Channels',
   'main.createTextChannel': 'Create text channel',
@@ -1529,7 +1529,7 @@ export const en: TranslationMap = {
   'tutorial.shotSshAlt': 'Terminal connected over SSH to an Ubuntu VM',
   'tutorial.shotInstallAlt': 'Terminal installing the Monky CLI',
   'tutorial.shotMonkyCreateAlt': 'The monky create wizard showing the owner link',
-  'tutorial.shotInviteAlt': 'Monky Invite Friends window with the IP to share',
+  'tutorial.shotInviteAlt': 'Monky Invite friends window with the Copy invitation button',
   'tutorial.shotLanAlt': 'Illustration of a local network: the home router connected to your PC, the Monky server, and to your friends\' computers',
   'tutorial.shotRouterMenuAlt': 'Illustration of a router panel with the Port Forwarding menu highlighted',
   'tutorial.shotRouterRuleAlt': 'Illustration of the forwarding rule: TCP, port 3000 and your PC IP, plus the voice rule: UDP and TCP, port 40000',
@@ -1627,7 +1627,7 @@ export const en: TranslationMap = {
   'tutorial.lan.step3.content': 'On <strong>macOS</strong>, open Terminal and run:<code class="tutorial-cmd">ipconfig getifaddr en0</code>If you\'re on <strong>Wi-Fi</strong>, it\'s usually <strong>en0</strong>. For Ethernet, try <strong>en1</strong>.<br><br>On <strong>Linux</strong>, use:<code class="tutorial-cmd">hostname -I</code>The first IP listed is usually the correct one. For more details:<code class="tutorial-cmd">ip addr show</code>Look for the <strong>wlan0</strong> (Wi-Fi) or <strong>eth0</strong> (Ethernet) adapter.',
   'tutorial.lan.step3.tip': 'On macOS you can also find your IP in <strong>System Preferences → Network</strong>. On Linux, in <strong>Settings → Network</strong>.',
   'tutorial.lan.step4.title': 'Share with your friends',
-  'tutorial.lan.step4.content': 'Now that you know your local IP, just create a server in Monky and send the <strong>invite</strong> to your friends.<br><br>Monky automatically generates an invite with IP and password. But if you need to share manually:<br><br>🔹 <strong>IP:</strong> the address you found (e.g., 192.168.0.105)<br>🔹 <strong>Port:</strong> the port configured on the server (default: 3000)<br>🔹 <strong>Password:</strong> the password you set when creating the server<br><br>Your friends just need to be on the <strong>same network</strong>, open Monky, and use the invite to connect!',
+  'tutorial.lan.step4.content': 'Now that you know your local IP, just create a server in Monky and send the <strong>invite</strong> to your friends.<br><br>Monky already generates the invite with the address and password. But if you need to share manually:<br><br>🔹 <strong>IP:</strong> the address you found (e.g., 192.168.0.105)<br>🔹 <strong>Port:</strong> the port configured on the server (default: 3000)<br>🔹 <strong>Password:</strong> the password you set when creating the server<br><br>Your friends just need to be on the <strong>same network</strong>, open Monky, and use the invite to connect!',
 
   // ── Port Forward Tutorial ────────────────────────────────────────────
   'tutorial.portForward.name': 'Setting up Port Forwarding',

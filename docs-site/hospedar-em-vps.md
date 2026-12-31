@@ -138,8 +138,8 @@ proxy: as portas UDP da tabela acima continuam valendo.
 No app, em **Entrar em um servidor**, digite o host com `wss://` na frente
 (`wss://monky.exemplo.com`) e a porta `443`. Sem o esquema, o app conecta sem
 TLS (`ws://`), como sempre. O convite gerado por quem está conectado pelo proxy
-já sai com TLS: em **Convidar Amigos**, escolha **Esta conexão, com TLS**. Apps de
-versões anteriores abrem esse convite, mas tentam conectar sem TLS e não entram
+já sai com TLS, sem escolher nada em **Convidar Amigos**. Apps de versões anteriores
+ao suporte a TLS abrem esse convite, mas tentam conectar sem TLS e não entram
 até serem atualizados.
 :::
 

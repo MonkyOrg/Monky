@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { inviteTargets } from '@monky/client-core';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 import { nicknameSchema } from '@monky/shared';
 import { parseJoinInput } from '../app/joinInput';
@@ -14,6 +15,9 @@ export function AddServerScreen({ navigation, route }: ScreenProps<'AddServer'>)
   const [password, setPassword] = useState('');
   const [nickname, setNickname] = useState(monky.nickname);
   const [busy, setBusy] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const search = useRef<AbortController | null>(null);
+  useEffect(() => () => search.current?.abort(), []);
   const target = address.trim() ? parseJoinInput(address) : null;
   const invalid = target?.kind === 'invalid';
 
@@ -27,19 +31,24 @@ export function AddServerScreen({ navigation, route }: ScreenProps<'AddServer'>)
       reportError(null, t('addServer.nicknameRequired'));
       return;
     }
+    const invite = target.kind === 'invite' ? target.invite : undefined;
+    const abort = new AbortController();
+    search.current = abort;
     setBusy(true);
     try {
+      setFinding(invite !== undefined && inviteTargets(invite).length > 1);
+      const found = target.kind === 'invite' ? await monky.inviteAddress(target.invite, abort.signal) : target.address;
+      if (abort.signal.aborted) return;
+      setFinding(false);
       const session = await monky.connect({
-        address: target.address,
-        nickname: name,
-        password: password || (target.kind === 'invite' ? target.password : undefined),
-        invitedKey: target.kind === 'invite' ? target.serverKey : undefined,
+        address: found, nickname: name, password: password || invite?.password, invitedKey: invite?.serverKey,
       });
       if (!monky.nickname) monky.nickname = name;
       navigation.popTo('Home', { key: session.key });
     } catch (error) {
       reportError(error, t('server.offline'));
     } finally {
+      setFinding(false);
       setBusy(false);
     }
   };
@@ -59,7 +68,7 @@ export function AddServerScreen({ navigation, route }: ScreenProps<'AddServer'>)
           autoFocus={!route.params?.address}
         />
         <Field label={t('identity.nickname')} value={nickname} onChangeText={setNickname} maxLength={32} />
-        {target?.kind === 'invite' && target.password ? null : (
+        {target?.kind === 'invite' && target.invite.password ? null : (
           <Field
             label={t('addServer.password')}
             hint={t('addServer.passwordHint')}
@@ -70,7 +79,7 @@ export function AddServerScreen({ navigation, route }: ScreenProps<'AddServer'>)
           />
         )}
         <Button
-          label={busy ? t('addServer.connecting') : t('addServer.connect')}
+          label={finding ? t('invite.findingAddress') : busy ? t('addServer.connecting') : t('addServer.connect')}
           icon="login"
           busy={busy}
           disabled={!target}

@@ -34,7 +34,7 @@ if (!process.versions.electron) {
   });
 } else {
   const { app, BrowserWindow } = require('electron');
-  const { createServerInviteAppLink, createServerInviteLink } = require('@monky/shared');
+  const { createServerInviteAppLink, createServerInviteLink, createServerInviteSiteLink } = require('@monky/shared');
   app.disableHardwareAcceleration();
   app.setPath('userData', process.env.MONKY_INVITE_CARD_PROFILE);
   app.setPath('sessionData', process.env.MONKY_INVITE_CARD_PROFILE);
@@ -60,7 +60,7 @@ if (!process.versions.electron) {
     channelLink: createServerInviteLink(channel),
     pt: createServerInviteLink(server),
     en: createServerInviteLink(server, 'en'),
-    legacy: createServerInviteLink(event).replace('/Monky/convite/', '/Monky/'),
+    legacy: createServerInviteSiteLink(event).replace('/Monky/convite/', '/Monky/'),
     unnamedLink: createServerInviteLink(unnamed),
     native: createServerInviteAppLink(server),
   };

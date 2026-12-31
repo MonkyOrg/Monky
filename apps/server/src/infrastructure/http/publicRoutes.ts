@@ -1,6 +1,7 @@
 import type http from 'http';
-import type { ServerInviteInfoPayload } from '@monky/shared';
+import { serverIdentityNonceSchema, type ServerInviteInfoPayload } from '@monky/shared';
 import type { AvatarStorageService } from '../security/AvatarStorageService';
+import type { ServerIdentity } from '../security/ServerIdentity';
 import type { ServerSoundPackService } from '../../application/services/ServerSoundPackService';
 import { Logger } from '../logger/Logger';
 import { GET_OR_HEAD, sendJson, sendStatus, type HttpRoute } from './HttpRouter';
@@ -14,6 +15,7 @@ export interface PublicRouteOptions {
   preview: () => Promise<object>;
   /** Addresses this host can be reached at, for the invite screen. */
   inviteInfo: () => Promise<ServerInviteInfoPayload>;
+  identity: Pick<ServerIdentity, 'proveIdentity'>;
 }
 
 /** Routes anyone who reaches the port may call, without an account. */
@@ -51,6 +53,21 @@ export function publicRoutes(options: PublicRouteOptions): HttpRoute[] {
           return;
         }
         sendJson(res, 200, await options.inviteInfo());
+      },
+    },
+    {
+      methods: GET_OR_HEAD,
+      path: '/identity',
+      // An invitation carries several addresses, and on another network one of
+      // them may be someone else's machine: the app asks here which one is this
+      // server before it sends the password or signs in.
+      handle: (_req, res, target) => {
+        const nonce = serverIdentityNonceSchema.safeParse(target.query.get('nonce'));
+        if (!nonce.success) {
+          sendStatus(res, 400);
+          return;
+        }
+        sendJson(res, 200, options.identity.proveIdentity(nonce.data));
       },
     },
     {

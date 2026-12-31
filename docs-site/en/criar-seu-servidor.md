@@ -57,13 +57,17 @@ the server rail.
 
 ## Invite friends
 
-Inside the server, click the **server name** › **Invite Friends**. The app shows the name, public IP and port, and copies the invite.
+Inside the server, click the **server name** › **Invite Friends**. Click **Copy invitation** and send the link to your friends.
 
-| Situation | IP your friends should use |
+The same link works for everyone. It carries the server addresses that may work, and the recipient's Monky finds the one that does. The screen shows who can get in:
+
+| Who gets in | What it takes |
 |---|---|
-| Same local network | Your local IP, or the app's automatic discovery |
-| Different internet connection | Your public IP + forwarded router port |
-| Without touching the router | VPN IP, such as Radmin VPN, Hamachi, ZeroTier or Tailscale |
+| People in the same house as the server | Nothing: the same Wi-Fi or cable is enough |
+| People somewhere else, over the internet | The server port [open on the router](#open-access-over-the-internet) |
+| People on your VPN (Radmin VPN, Hamachi, ZeroTier or Tailscale) | The VPN open and on the same network, without touching the router |
+
+Whoever receives the invitation can see these addresses. To choose which ones go in the link, or to add a domain, open **Advanced options**.
 
 ## Voice & Media Modes (P2P Mesh vs SFU)
 

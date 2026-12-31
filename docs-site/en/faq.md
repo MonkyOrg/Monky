@@ -45,7 +45,7 @@ default. Pick one option:
 | A VPN such as Radmin VPN, Hamachi, ZeroTier or Tailscale | You don't want to or can't change your router; everyone joins the same VPN |
 | [Host on a VPS](/en/hospedar-em-vps) | You want the server online all the time |
 
-The invite carries the address and port, but it **doesn't open ports or set up
+The invite carries the server's addresses and port, but it **doesn't open ports or set up
 the VPN**. See [Open access over the internet](/en/criar-seu-servidor#open-access-over-the-internet).
 If your ISP uses CGNAT, opening the port isn't enough; check
 [how to know if you're behind CGNAT](/en/solucao-de-problemas#how-to-know-if-you-re-behind-cgnat).

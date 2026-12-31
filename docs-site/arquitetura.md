@@ -526,7 +526,8 @@ depende do quê.
 
 Além do WebSocket, o servidor expõe algumas rotas HTTP: `/health`, `/preview`,
 `/invite-info` (endereços para a tela de convite, respondida só no próprio
-computador do servidor; os membros recebem o mesmo pelo WebSocket), `/avatars/*`
+computador do servidor; os membros recebem o mesmo pelo WebSocket), `/identity`
+(prova da chave de identidade, usada pelos convites com vários endereços), `/avatars/*`
 e o upload/download de `/attachments`.
 
 A porta padrão é a **3000**.
@@ -617,6 +618,11 @@ assinatura passa a nomear essa chave (recurso negociado `server-key-auth`):
    salvo (TOFU) e a guarda no próprio servidor salvo, que vai junto no backup
    de servidores. Um convite também pode trazer a chave; ele continua abrindo em
    versões anteriores do app, que só não a fixam.
+4. Um convite com vários endereços também traz a chave. Antes de conectar, o app
+   chama `GET /identity?nonce=…` em cada um e usa um que assine o nonce com aquela
+   chave (`findInviteAddress`, em `@monky/client-core`). Os outros endereços podem
+   existir na rede de quem recebe e ser outra máquina: sem a prova, eles nunca
+   recebem a senha. Se nenhum provar, vale o endereço principal do convite.
 
 O app decide (`decideServerKey`, em `@monky/shared`) antes de assinar
 qualquer coisa:

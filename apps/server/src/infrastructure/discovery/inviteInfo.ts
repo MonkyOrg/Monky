@@ -26,5 +26,6 @@ export async function describeServerInvite(source: InviteInfoSource): Promise<Se
     networkInterfaces: secure
       ? interfaces.map((item) => item.address === secure ? { ...item, secure: true as const } : item)
       : interfaces,
+    identityProof: true,
   };
 }

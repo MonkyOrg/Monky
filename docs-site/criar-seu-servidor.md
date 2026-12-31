@@ -58,13 +58,17 @@ trilho lateral.
 
 ## Convidar amigos
 
-Dentro do servidor, clique no **nome do servidor** › **Convidar Amigos**. O app mostra nome, IP público e porta, e copia o convite.
+Dentro do servidor, clique no **nome do servidor** › **Convidar Amigos**. Clique em **Copiar convite** e mande o link para seus amigos.
 
-| Situação | IP que seus amigos devem usar |
+O mesmo link serve para todo mundo. Ele leva os endereços do servidor que podem funcionar, e o Monky de quem recebe encontra sozinho o que funciona. A tela mostra quem consegue entrar:
+
+| Quem entra | O que precisa |
 |---|---|
-| Mesma rede local | Seu IP local, ou a descoberta automática do app |
-| Outra internet | Seu IP público + porta liberada no roteador |
-| Sem mexer no roteador | IP da VPN, como Radmin VPN, Hamachi, ZeroTier ou Tailscale |
+| Quem está na mesma casa que o servidor | Nada: basta o mesmo Wi-Fi ou cabo |
+| Quem está em outro lugar, pela internet | A porta do servidor [liberada no roteador](#liberar-acesso-pela-internet) |
+| Quem está na sua VPN (Radmin VPN, Hamachi, ZeroTier ou Tailscale) | A VPN aberta e na mesma rede, sem mexer no roteador |
+
+Quem recebe o convite consegue ver esses endereços. Para escolher quais vão no link, ou acrescentar um domínio, abra **Opções avançadas**.
 
 ## Modos de Voz e Mídia (P2P Mesh vs SFU)
 

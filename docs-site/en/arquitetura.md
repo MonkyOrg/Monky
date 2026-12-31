@@ -523,7 +523,8 @@ what.
 
 Beyond the WebSocket, the server exposes a few HTTP routes: `/health`, `/preview`,
 `/invite-info` (addresses for the invite screen, answered only on the server's own
-machine; members get the same over the WebSocket), `/avatars/*` and the
+machine; members get the same over the WebSocket), `/identity`
+(proof of the identity key, used by invitations with several addresses), `/avatars/*` and the
 `/attachments` upload/download.
 
 The default port is **3000**.
@@ -612,6 +613,12 @@ has its own **Ed25519 identity key** and the signature names that key
    address (TOFU) and keeps it in the saved server itself, which travels with
    the servers backup. An invitation may also carry the key; it still opens in
    earlier versions of the app, which only do not pin it.
+4. An invitation with several addresses also carries the key. Before connecting, the
+   app calls `GET /identity?nonce=…` on each one and uses one that signs the nonce
+   with that key (`findInviteAddress`, in `@monky/client-core`). The other addresses
+   may exist on the recipient's network and be another machine: without the proof
+   they never receive the password. If none proves it, the invitation's main
+   address is used.
 
 The app decides (`decideServerKey`, in `@monky/shared`) before signing
 anything:

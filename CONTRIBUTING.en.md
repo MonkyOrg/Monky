@@ -233,6 +233,7 @@ npm run qa -- connected --two-clients --in-voice --watching --camera
 npm run qa -- connected --two-clients --voice-invite
 npm run qa -- connected --in-voice --sfu
 npm run qa -- connected --two-clients --with-files
+npm run qa -- connected --two-clients --invite
 ```
 
 `--bot=fixture` is an explicitly labeled SDK fixture, never a MonkyBot substitute.
@@ -321,10 +322,16 @@ run at 20 MB/s, like a real link, so their progress can be followed. Storage is 
 settings file list marks the next files to be removed; uploading a file of about
 40 MB makes the automatic cleanup remove them.
 
+`--invite` (with `connected --two-clients`) prepares an invitation test from start to
+finish: **QA Host** is in the server and **QA Espectador** waits at Home, still
+outside it. The server then answers at every address of the computer, the local
+network included, because the invitation carries the real addresses. Copy the
+invitation in **QA Host** and paste it in **+** › **Join with an invitation** in **QA Espectador**.
+
 Wait for **QA_READY**, not merely a visible window. The launcher checks that the
 window is visible in interactive mode and hidden with `--smoke`. Server health, authentication,
 persisted chat, command registration and the voice peer are checked as applicable.
-Services use loopback without LAN announcements; all state stays under
+Services use loopback (except with `--invite`) without LAN announcements; all state stays under
 `.qa\runs\<short-id>` and is deleted on shutdown. Each client uses the `client`
 subdirectory of its own run. Closing the window (both with `--two-clients`) or
 pressing `Ctrl+C` stops owned processes. Startup failures perform the same cleanup.

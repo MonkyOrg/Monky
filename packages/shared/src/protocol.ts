@@ -1249,6 +1249,8 @@ export interface ServerInviteInfoPayload {
   serverName: string;
   publicIp?: string | null;
   networkInterfaces: ServerNetworkInterface[];
+  /** The server answers `GET /identity`, so an invitation may carry several of its addresses. */
+  identityProof?: true;
 }
 
 // SFU Payloads (#515)

@@ -1,127 +1,112 @@
-import { createServerInviteLink, MessageType, ServerInviteInfoPayload, ServerNetworkInterface } from '@monky/shared';
-import { describeServerInterface, inviteTipKey, parseInviteInfo } from '@monky/client-core';
+import { createServerInviteLink, MessageType, type ServerInviteInfoPayload } from '@monky/shared';
+import {
+  addInviteAddress, draftServerInvite, inviteAddresses, inviteAddressText, inviteAudience, inviteServerPort, inviteTakesSeveralAddresses,
+  parseInviteInfo, setInviteAddress,
+  type InviteAddress, type InviteAddressKind, type InviteAudience, type InviteAudienceKind, type InviteDraft, type InviteSource,
+} from '@monky/client-core';
 import { v4 as uuidv4 } from 'uuid';
-import { getActiveNetworkClient, networkClient, type NetworkClient } from '../core/NetworkClient';
+import { getActiveNetworkClient, type NetworkClient } from '../core/NetworkClient';
 import { serverStore } from '../stores/serverStore';
 import { connectionStore } from '../stores/connectionStore';
 import { sessionManager } from '../core/SessionManager';
 import { knownServerPassword } from '../core/hostedServerStart';
-import { escapeHtml } from '../utils/html';
+import { html, trustedHtml, type SafeHtml } from '../utils/html';
 import { getLanguage, t } from '../i18n';
 import { openModal, type ModalShell } from '../utils/modalShell';
-import { copyText, reportError } from '../utils/feedback';
+import { clearFieldError, copyText, openExternalUrl, reportError } from '../utils/feedback';
+import { renderChoiceCards, renderSwitch, selectChoiceCard } from '../utils/formControls';
+import { renderSettingsCard } from './settings/settingsLayout';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { renderLoadingError, renderLoadingSkeleton } from '../utils/loadingSkeleton';
 import { parseServerUrl } from '../utils/serverAddress';
+import { docsUrl } from '../utils/docsLinks';
 
-/** The select value of the TLS address of this connection. */
-const TLS_OPTION = '__tls__';
+const KIND_ICONS: Readonly<Record<InviteAudienceKind | InviteAddressKind, string>> = {
+  home: 'home', lan: 'home', vpn: 'group', internet: 'public', public: 'public', virtual: 'dns', loopback: 'computer', custom: 'link',
+};
 
+/**
+ * "Invite friends": one button that copies one invitation carrying every useful
+ * address of the server. Which one works is found out by whoever opens it, so
+ * nothing about networks has to be chosen here; the addresses are listed in the
+ * advanced options.
+ */
 export class InviteModal {
   private shell: ModalShell | null = null;
-  private modalEl: HTMLElement | null = null;
-  private selectedIp: string = '';
-  private selectedPort: number = 3000;
-  private serverName: string = 'Monky';
-  private networkInterfaces: ServerNetworkInterface[] = [];
-  private isLoading = true;
   private requestAbort: AbortController | null = null;
   private pendingRequest: { client: NetworkClient; id: string } | null = null;
+  private serverName = '';
   private knownPassword: string | undefined;
-  /** The address of this connection when it runs over TLS: the proxy's, which the server's own interfaces are not. */
-  private tlsAddress: { host: string; port: number } | null = null;
-  /** The port the server listens on, for the invitations that skip the proxy. */
-  private serverPort = 3000;
   /** The key the active server signed in with here, so the invited sign in bound to it (#821). */
   private serverKey: string | undefined;
+  /** `null` while the server is still being asked where it is reached. */
+  private source: InviteSource | null = null;
+  private addresses: InviteAddress[] = [];
+  /** Whether the invitation may carry more than one address. */
+  private several = false;
 
   public async open(): Promise<void> {
     this.close();
 
-    this.serverName = serverStore.serverDetails?.name || 'Monky';
-    this.selectedPort = this.getFallbackPort();
-    this.serverPort = this.selectedPort;
-    this.selectedIp = this.getFallbackHost();
-    this.tlsAddress = InviteModal.tlsAddressOf(getActiveNetworkClient().getCurrentServerUrl());
-    this.isLoading = true;
-    this.networkInterfaces = [];
-
     const active = sessionManager.getActive();
+    const details = serverStore.serverDetails;
+    this.serverName = details?.name ?? '';
     this.knownPassword = active ? knownServerPassword(active) : undefined;
     this.serverKey = active ? connectionStore.serverKeyExpectation(active).pinned : undefined;
+    this.source = null;
+    this.addresses = [];
+
+    const withPassword = details?.hasPassword !== false && this.knownPassword !== undefined;
+    const passwordHint = details?.hasPassword === false ? 'invite.passwordNotNeeded'
+      : withPassword ? 'invite.passwordHint' : 'invite.passwordUnavailable';
 
     const shell = openModal({
-      card: `
-      <div class="modal-card" style="max-width: 520px;">
+      card: html`
+      <div class="modal-card invite-modal" aria-labelledby="invite-title">
         <div class="modal-header">
-          <div class="modal-title" style="display: flex; align-items: center; gap: 8px;">
-            <span class="material-symbols-outlined" style="color: var(--accent-primary);" aria-hidden="true">person_add</span>
-            <span>${t('invite.title')}</span>
-          </div>
-          <button type="button" id="modal-close" class="modal-close-btn" data-modal-close aria-label="${escapeHtml(t('common.close'))}">&times;</button>
+          <div class="modal-title" id="invite-title">${t('invite.title')}</div>
+          <button type="button" id="modal-close" class="modal-close-btn" data-modal-close aria-label="${t('common.close')}">&times;</button>
         </div>
-
-        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
-          ${t('invite.intro', { join: t('addServer.joinTitle') })}
-        </div>
-
-        <div style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 16px; display: flex; flex-direction: column; gap: 12px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px;">
-            <span style="color: var(--text-muted); font-weight: 500;">${t('invite.serverLabel')}</span>
-            <span id="invite-server-name" style="font-weight: 700; color: var(--text-primary);">${escapeHtml(this.serverName)}</span>
-          </div>
-
-          <div class="form-group" style="margin-bottom: 0;">
-            <label for="select-invite-ip" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-size: 12px;">
-              <span>${t('invite.ipLabel')}</span>
-            </label>
-            <div id="invite-loading-tag">${renderLoadingSkeleton('lines', 2)}</div>
-            <div id="invite-ip-control" hidden><select id="select-invite-ip" style="width: 100%; font-size: 13px; padding: 8px 10px;">
-              <option value="${this.selectedIp}">${t('invite.loadingIps')}</option>
-            </select></div>
-            <div id="invite-network-error" hidden></div>
-          </div>
-
-          <div id="custom-ip-container" hidden style="margin-top: -4px;">
-            <input id="input-custom-ip" type="text" placeholder="${t('invite.customIpPlaceholder')}" aria-label="${escapeHtml(t('invite.customIpPlaceholder'))}" style="width: 100%; font-size: 12px; padding: 6px 10px;">
-          </div>
-
-          <div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; border-top: 1px solid var(--border-color); padding-top: 10px; margin-top: 2px;">
-            <span style="color: var(--text-muted); font-weight: 500;">${t('invite.portLabel')}</span>
-            <span id="invite-port" style="font-family: var(--font-mono); font-weight: 700; color: var(--accent-primary); font-size: 14px;">${this.selectedPort}</span>
-          </div>
-
-          <!-- Password Option -->
-          <div style="border-top: 1px solid var(--border-color); padding-top: 10px; margin-top: 2px; display: flex; flex-direction: column; gap: 8px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-              <label for="chk-invite-password" style="font-size: 12px; font-weight: 500; color: var(--text-primary); cursor: pointer; user-select: none; -webkit-user-select: none;">${t('invite.includePassword')}</label>
-              <label class="toggle-switch">
-                <input id="chk-invite-password" type="checkbox" role="switch" ${this.knownPassword ? '' : 'disabled'}>
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-            <small>${t(this.knownPassword ? 'invite.passwordSharingWarning' : 'invite.passwordUnavailable')}</small>
-          </div>
-        </div>
-
-        <!-- Explanatory Notice -->
-        <div style="background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 10px 12px; font-size: 11px; color: var(--text-muted); line-height: 1.4;">
-          ${t('invite.notice')}
-        </div>
-
-        <!-- Dynamic Context Tip Box -->
-        <div id="invite-tip-box" style="background: color-mix(in srgb, var(--accent-primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent-primary) 30%, transparent); border-radius: var(--radius-md); padding: 10px 12px; font-size: 11px; color: var(--text-secondary); line-height: 1.4; display: flex; gap: 8px; align-items: flex-start;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary); flex-shrink: 0; margin-top: 1px;" aria-hidden="true">info</span>
-          <div id="invite-tip-text">
-            ${t('invite.tip')}
-          </div>
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" id="btn-copy-invite" class="btn btn-primary" disabled style="width: 100%; font-size: 13px; padding: 10px 16px; display: flex; align-items: center; justify-content: center; gap: 8px;">
-            <span class="material-symbols-outlined md-18" aria-hidden="true">content_copy</span>
-            <span>${t('invite.copyButton')}</span>
+        <p class="invite-intro">${t('invite.intro')}</p>
+        <button type="button" id="btn-copy-invite" class="btn btn-primary invite-wide-btn" disabled>
+          <span class="material-symbols-outlined md-18" aria-hidden="true">content_copy</span>
+          <span>${t('invite.copyButton')}</span>
+        </button>
+        <div id="invite-loading-tag">${trustedHtml(renderLoadingSkeleton('lines', 3))}</div>
+        <div id="invite-network-error" hidden></div>
+        <div id="invite-audience" class="invite-audience" aria-live="polite" hidden></div>
+        ${renderSettingsCard({
+          item: true, icon: 'lock', titleId: 'invite-password-title', title: t('invite.passwordTitle'),
+          description: html`<span id="invite-password-hint">${t(passwordHint)}</span>`,
+          control: renderSwitch({
+            id: 'chk-invite-password', labelledBy: 'invite-password-title', describedBy: 'invite-password-hint',
+            checked: withPassword, disabled: !withPassword,
+          }),
+        })}
+        <div class="invite-advanced">
+          <button type="button" id="invite-advanced-toggle" class="invite-advanced-toggle" aria-expanded="false" aria-controls="invite-advanced-panel">
+            <span class="material-symbols-outlined md-18" aria-hidden="true">tune</span>
+            <span>${t('invite.advanced')}</span>
+            <span class="material-symbols-outlined md-20" data-disclosure-icon aria-hidden="true">expand_more</span>
           </button>
+          <div id="invite-advanced-panel" hidden>
+            <div class="invite-advanced-body">
+              <div id="invite-addresses" class="invite-addresses"></div>
+              <button type="button" id="invite-add-toggle" class="btn btn-secondary invite-wide-btn" aria-expanded="false" aria-controls="invite-add-panel" disabled>
+                <span class="material-symbols-outlined md-18" aria-hidden="true">add</span>
+                <span>${t('invite.addAddress')}</span>
+              </button>
+              <form id="invite-add-panel" novalidate hidden>
+                <div class="form-group invite-add-field">
+                  <label for="input-custom-ip">${t('invite.addAddressLabel')}</label>
+                  <div class="invite-add-row">
+                    <input id="input-custom-ip" type="text" autocomplete="off" spellcheck="false" placeholder="${t('invite.customIpPlaceholder')}">
+                    <button type="submit" class="btn btn-primary">${t('invite.addAddressButton')}</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
         </div>
       </div>
     `,
@@ -129,257 +114,205 @@ export class InviteModal {
       onClose: () => this.teardown(shell),
     });
     this.shell = shell;
-    this.modalEl = shell.element;
-    this.attachEvents();
-    await this.fetchServerInviteInfo();
+    this.attachEvents(shell);
+    await this.loadAddresses(shell);
   }
 
-  private getFallbackHost(): string {
-    const url = networkClient.getCurrentServerUrl();
-    if (url) {
-      try {
-        const parsed = new URL(url);
-        return parsed.hostname || '127.0.0.1';
-      } catch {}
-    }
-    return '127.0.0.1';
+  /** How this app reaches the server now: an address that is known to work. */
+  private static currentConnection(): InviteSource['connection'] {
+    const url = getActiveNetworkClient().getCurrentServerUrl();
+    const address = parseServerUrl(url);
+    return { host: address?.host ?? '127.0.0.1', port: address?.port ?? 3000, secure: url.startsWith('wss://') };
   }
 
-  private getFallbackPort(): number {
-    const url = networkClient.getCurrentServerUrl();
-    if (url) {
-      try {
-        const parsed = new URL(url);
-        if (parsed.port) return parseInt(parsed.port, 10);
-      } catch {}
-    }
-    return 3000;
-  }
-
-  private async fetchServerInviteInfo(): Promise<void> {
-    const modal = this.modalEl;
-    if (!modal) return;
+  private async loadAddresses(shell: ModalShell): Promise<void> {
     this.requestAbort?.abort();
     if (this.pendingRequest) this.pendingRequest.client.cancelRequest(this.pendingRequest.id);
     const abort = new AbortController();
     this.requestAbort = abort;
     const client = getActiveNetworkClient();
-    const request = { client, id: uuidv4() };
-    const fallbackHost = this.getFallbackHost();
+    const connection = InviteModal.currentConnection();
     const httpBase = client.getHttpBaseUrl();
-    const isCurrent = (): boolean => this.modalEl === modal && this.requestAbort === abort
-      && !abort.signal.aborted && getActiveNetworkClient() === client;
+    const request = { client, id: uuidv4() };
     this.pendingRequest = request;
-    this.isLoading = true;
-    const loading = modal.querySelector<HTMLElement>('#invite-loading-tag');
-    const control = modal.querySelector<HTMLElement>('#invite-ip-control');
-    const failure = modal.querySelector<HTMLElement>('#invite-network-error');
-    const copy = modal.querySelector<HTMLButtonElement>('#btn-copy-invite');
-    if (loading) loading.hidden = false;
-    if (control) { control.hidden = true; control.setAttribute('aria-busy', 'true'); }
-    if (failure) failure.hidden = true;
-    if (copy) copy.disabled = true;
+    const isCurrent = (): boolean => this.shell === shell && this.requestAbort === abort
+      && !abort.signal.aborted && getActiveNetworkClient() === client;
+
+    this.source = null;
+    this.render(shell);
+    let info: ServerInviteInfoPayload | null = null;
     try {
-      // 1. Try WebSocket request
-      let info: ServerInviteInfoPayload | null = null;
       try {
-        info = parseInviteInfo(await client.sendRequest<unknown>(
-          MessageType.SERVER_GET_INVITE_INFO,
-          {},
-          request.id,
-          4000
-        ));
+        info = parseInviteInfo(await client.sendRequest<unknown>(MessageType.SERVER_GET_INVITE_INFO, {}, request.id, 4000));
       } catch {
         if (!isCurrent()) return;
-        // 2. Fallback to HTTP endpoint
         if (httpBase) {
-          const res = await fetch(`${httpBase}/invite-info`, {
+          const response = await fetch(`${httpBase}/invite-info`, {
             signal: AbortSignal.any([abort.signal, AbortSignal.timeout(4000)]),
           });
-          if (!res.ok) throw new Error(`Invite information request failed: HTTP ${res.status}`);
-          info = parseInviteInfo(await res.json());
+          if (!response.ok) throw new Error(`Invite information request failed: HTTP ${response.status}`);
+          info = parseInviteInfo(await response.json());
         }
       }
-
+    } catch (error: unknown) {
       if (!isCurrent()) return;
-      if (info && info.networkInterfaces && info.networkInterfaces.length > 0) {
-        this.networkInterfaces = info.networkInterfaces.map((iface) => ({ ...iface, description: describeServerInterface(iface) }));
-        if (info.port) this.selectedPort = this.serverPort = info.port;
-        if (info.serverName) this.serverName = info.serverName;
-        this.renderInterfaceOptions();
-        return;
-      }
-    } catch (e) {
-      if (!isCurrent()) return;
-      console.warn('[InviteModal] Could not fetch server network interfaces, falling back to local detection', e);
+      console.warn('[InviteModal] Could not ask the server for its addresses; using the one of this connection', error);
     } finally {
       if (this.pendingRequest === request) this.pendingRequest = null;
     }
-
-    // Fallback: build default options with connected host
     if (!isCurrent()) return;
-    this.networkInterfaces = [
-      {
-        name: t('invite.connectedServer'),
-        address: fallbackHost,
-        family: 'IPv4',
-        type: fallbackHost === '127.0.0.1' || fallbackHost === 'localhost' ? 'loopback' : 'lan',
-        description: t('invite.connectedIpDesc', { host: fallbackHost }),
-      },
-    ];
-    this.renderInterfaceOptions();
+
+    if (info?.serverName) this.serverName = info.serverName;
+    this.several = inviteTakesSeveralAddresses(info, this.serverKey);
+    this.source = { info, connection };
+    this.addresses = inviteAddresses(this.source, this.several);
+    this.render(shell);
+  }
+
+  private render(shell: ModalShell): void {
+    const root = shell.element;
+    const source = this.source;
+    const loading = root.querySelector<HTMLElement>('#invite-loading-tag');
+    const failure = root.querySelector<HTMLElement>('#invite-network-error');
+    const addToggle = root.querySelector<HTMLButtonElement>('#invite-add-toggle');
+    if (loading) loading.hidden = source !== null;
+    if (addToggle) addToggle.disabled = source === null;
     if (failure) {
-      failure.hidden = false;
-      failure.innerHTML = renderLoadingError(t('invite.discoveryUnavailable'));
-      failure.querySelector('[data-loading-retry]')?.addEventListener('click', () => {
-        if (isCurrent()) void this.fetchServerInviteInfo();
+      const failed = source !== null && source.info === null;
+      failure.hidden = !failed;
+      failure.innerHTML = failed ? renderLoadingError(t('invite.discoveryUnavailable')) : '';
+    }
+    this.renderAddresses(shell);
+    this.renderAudience(shell);
+  }
+
+  private renderAddresses(shell: ModalShell): void {
+    const list = shell.element.querySelector<HTMLElement>('#invite-addresses');
+    if (!list) return;
+    if (!this.source) {
+      list.innerHTML = html`<p class="settings-group-desc">${t('invite.loadingAddresses')}</p>`.toString();
+      return;
+    }
+    const hint = this.several ? 'invite.addressesHint'
+      : this.source.info && !this.source.info.identityProof ? 'invite.addressHint' : 'invite.addressOnlyHint';
+    const title = t(this.several ? 'invite.addressesTitle' : 'invite.addressTitle');
+    list.innerHTML = html`
+      <div class="invite-section-title">${title}</div>
+      <p class="settings-group-desc">${t(hint)}</p>
+      ${this.several ? this.addresses.map((address, index) => renderSettingsCard({
+        item: true, icon: KIND_ICONS[address.kind], titleId: `invite-address-${index}`, title: address.label,
+        description: html`<span class="invite-address" id="invite-address-${index}-host">${inviteAddressText(address)}</span>`,
+        control: renderSwitch({
+          labelledBy: `invite-address-${index}`, describedBy: `invite-address-${index}-host`,
+          checked: address.included, attributes: html`data-invite-address="${address.id}"`,
+        }),
+      })) : renderChoiceCards({
+        id: 'invite-address-choice', label: title, attribute: 'data-invite-address',
+        choices: this.addresses.map(address => ({
+          value: address.id, title: address.label, description: inviteAddressText(address), icon: KIND_ICONS[address.kind],
+        })),
+        selected: this.addresses.find(address => address.included)?.id ?? '',
+      })}`.toString();
+  }
+
+  /** Who gets in with the addresses switched on, or what is missing to have an invitation at all. */
+  private renderAudience(shell: ModalShell): void {
+    const audience = shell.element.querySelector<HTMLElement>('#invite-audience');
+    const copy = shell.element.querySelector<HTMLButtonElement>('#btn-copy-invite');
+    if (!audience || !copy) return;
+    audience.hidden = this.source === null;
+    if (!this.source) {
+      copy.disabled = true;
+      return;
+    }
+    const draft = this.draft();
+    // An invitation that cannot be written still answers the click, with the reason.
+    copy.disabled = draft !== null && !draft.ok;
+    audience.innerHTML = (draft && !draft.ok
+      ? html`<p class="invite-audience-problem">${t(draft.reason === 'none' ? 'invite.addressNone' : 'invite.addressTooMany')}</p>`
+      : html`<div class="invite-section-title">${t('invite.audienceTitle')}</div>
+        <ul class="invite-audience-list">${inviteAudience(this.addresses).map(renderAudienceItem)}</ul>`).toString();
+  }
+
+  private draft(): InviteDraft | null {
+    if (!this.source) return null;
+    const password = this.shell?.element.querySelector<HTMLInputElement>('#chk-invite-password');
+    try {
+      return draftServerInvite({
+        name: this.serverName, addresses: this.addresses, serverPort: inviteServerPort(this.source),
+        password: password?.checked ? this.knownPassword : undefined, serverKey: this.serverKey,
       });
+    } catch {
+      return null;
     }
   }
 
-  private renderInterfaceOptions(): void {
-    if (!this.modalEl) return;
-
-    const selectEl = this.modalEl.querySelector('#select-invite-ip') as HTMLSelectElement | null;
-    const portEl = this.modalEl.querySelector('#invite-port') as HTMLElement | null;
-    const loadingTag = this.modalEl.querySelector('#invite-loading-tag') as HTMLElement | null;
-    const control = this.modalEl.querySelector<HTMLElement>('#invite-ip-control');
-    const copy = this.modalEl.querySelector<HTMLButtonElement>('#btn-copy-invite');
-    const name = this.modalEl.querySelector('#invite-server-name');
-
-    this.isLoading = false;
-    if (loadingTag) loadingTag.hidden = true;
-    if (control) { control.hidden = false; control.setAttribute('aria-busy', 'false'); }
-    if (copy) copy.disabled = false;
-    if (name) name.textContent = this.serverName;
-    if (portEl) portEl.textContent = String(this.selectedPort);
-
-    if (!selectEl) return;
-
-    selectEl.innerHTML = '';
-
-    // Group interfaces by type for clear selection
-    const getIconForType = (type: string) => {
-      switch (type) {
-        case 'public': return '🌐 ';
-        case 'vpn': return '🔒 ';
-        case 'lan': return '🏠 ';
-        default: return '💻 ';
-      }
-    };
-
-    let firstIp = '';
-
-    if (this.tlsAddress) {
-      firstIp = TLS_OPTION;
-      const opt = document.createElement('option');
-      opt.value = TLS_OPTION;
-      opt.textContent = `🔐 wss://${this.tlsAddress.host} — ${t('invite.ifaceTls')}`;
-      selectEl.appendChild(opt);
-    }
-
-    for (const iface of this.networkInterfaces) {
-      if (!firstIp) firstIp = iface.address;
-      const opt = document.createElement('option');
-      opt.value = iface.address;
-      opt.setAttribute('data-type', iface.type);
-      opt.setAttribute('data-desc', iface.description);
-      // Covered by the server's automatic TLS certificate: the invitation goes out as wss:// (#860).
-      opt.textContent = iface.secure
-        ? `🔐 wss://${iface.address} — ${iface.description}`
-        : `${getIconForType(iface.type)} ${iface.address} — ${iface.description}`;
-      selectEl.appendChild(opt);
-    }
-
-    // Add Custom IP option
-    const optCustom = document.createElement('option');
-    optCustom.value = '__custom__';
-    optCustom.setAttribute('data-type', 'custom');
-    optCustom.textContent = `✏️ ${t('invite.customOption')}`;
-    selectEl.appendChild(optCustom);
-
-    this.selectedIp = firstIp || this.getFallbackHost();
-    selectEl.value = this.selectedIp;
-    const custom = this.modalEl.querySelector<HTMLElement>('#custom-ip-container');
-    if (custom) setSurfaceVisible(custom, false);
-    this.showPort();
-    this.updateTip(this.selectedIp);
-  }
-
-  /** Behind the proxy the invitation carries the proxy's port; the server's own interfaces, the server's. */
-  private showPort(): void {
-    const tls = this.selectedIp === TLS_OPTION ? this.tlsAddress : null;
-    this.selectedPort = tls?.port ?? this.serverPort;
-    const portEl = this.modalEl?.querySelector<HTMLElement>('#invite-port');
-    if (portEl) portEl.textContent = String(this.selectedPort);
-  }
-
-  private static tlsAddressOf(url: string): { host: string; port: number } | null {
-    if (!url.startsWith('wss://')) return null;
-    const address = parseServerUrl(url);
-    return address ? { host: address.host.replace(/^\[(.+)\]$/, '$1'), port: address.port } : null;
-  }
-
-  private updateTip(selectedAddress: string): void {
-    if (!this.modalEl) return;
-
-    const tipText = this.modalEl.querySelector('#invite-tip-text') as HTMLElement | null;
-    if (!tipText) return;
-    const iface = this.networkInterfaces.find((i) => i.address === selectedAddress);
-    const key = selectedAddress === TLS_OPTION ? inviteTipKey({ tls: true })
-      : inviteTipKey({ type: iface?.type ?? 'custom', secure: iface?.secure });
-    // The tips are the app's own text, with bold words in it.
-    tipText.innerHTML = t(key, { port: this.selectedPort });
-  }
-
-  private attachEvents(): void {
-    const shell = this.shell;
-    if (!shell) return;
-    const modal = shell.element;
+  private attachEvents(shell: ModalShell): void {
+    const root = shell.element;
     const options = { signal: shell.signal };
+    const field = root.querySelector<HTMLInputElement>('#input-custom-ip');
+    const addToggle = root.querySelector<HTMLButtonElement>('#invite-add-toggle');
+    const addPanel = root.querySelector<HTMLFormElement>('#invite-add-panel');
 
-    const btnCopy = modal.querySelector('#btn-copy-invite');
-    const selectIp = modal.querySelector('#select-invite-ip') as HTMLSelectElement | null;
-    const customContainer = modal.querySelector('#custom-ip-container') as HTMLElement | null;
-    const inputCustomIp = modal.querySelector('#input-custom-ip') as HTMLInputElement | null;
-    const chkPassword = modal.querySelector('#chk-invite-password') as HTMLInputElement | null;
-
-    selectIp?.addEventListener('change', () => {
-      if (selectIp.value === '__custom__') {
-        if (customContainer) setSurfaceVisible(customContainer, true);
-        inputCustomIp?.focus();
-        this.selectedIp = inputCustomIp?.value.trim() || '';
-      } else {
-        if (customContainer) setSurfaceVisible(customContainer, false);
-        this.selectedIp = selectIp.value;
-      }
-      this.showPort();
-      this.updateTip(this.selectedIp);
-    }, options);
-
-    inputCustomIp?.addEventListener('input', () => {
-      this.selectedIp = inputCustomIp.value.trim();
-      this.updateTip(this.selectedIp);
-    }, options);
-
-    btnCopy?.addEventListener('click', () => {
-      if (this.isLoading || shell.closed) return;
-      let link: string;
-      try {
-        const secure = this.networkInterfaces.some((iface) => iface.secure && iface.address === this.selectedIp);
-        const tls = selectIp?.value === TLS_OPTION ? this.tlsAddress
-          : secure ? { host: this.selectedIp, port: this.selectedPort } : null;
-        link = createServerInviteLink({
-          v: 1, name: this.serverName, host: tls?.host ?? this.selectedIp, port: tls?.port ?? this.selectedPort,
-          ...(tls ? { tls: true as const } : {}),
-          ...(chkPassword?.checked && this.knownPassword ? { password: this.knownPassword } : {}),
-          ...(this.serverKey ? { serverKey: this.serverKey } : {}),
-        }, getLanguage());
-      } catch (error: unknown) {
-        reportError(t('invite.copyFailed'), { log: 'APP', error });
+    root.querySelector('#btn-copy-invite')?.addEventListener('click', () => {
+      const draft = this.draft();
+      if (!draft?.ok) {
+        reportError(t('invite.copyFailed'), { log: 'APP' });
         return;
       }
-      void copyText(link, { copied: t('invite.copied'), failed: t('invite.copyFailed') });
+      void copyText(createServerInviteLink(draft.invite, getLanguage()), { copied: t('invite.copied'), failed: t('invite.copyFailed') });
+    }, options);
+
+    root.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('[data-loading-retry]')) void this.loadAddresses(shell);
+      if (target?.closest('[data-invite-port-help]')) {
+        const url = docsUrl('openPort');
+        void openExternalUrl(url, t('settings.linkOpenFailed', { url }));
+      }
+      const choice = target?.closest<HTMLElement>('button[data-invite-address]');
+      if (choice?.dataset.inviteAddress) {
+        this.addresses = setInviteAddress(this.addresses, choice.dataset.inviteAddress, true, false);
+        selectChoiceCard(root, 'data-invite-address', choice.dataset.inviteAddress);
+        this.renderAudience(shell);
+      }
+    }, options);
+
+    root.addEventListener('change', (event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !input.dataset.inviteAddress) return;
+      this.addresses = setInviteAddress(this.addresses, input.dataset.inviteAddress, input.checked, this.several);
+      this.renderAudience(shell);
+    }, options);
+
+    const toggle = root.querySelector<HTMLButtonElement>('#invite-advanced-toggle');
+    const panel = root.querySelector<HTMLElement>('#invite-advanced-panel');
+    toggle?.addEventListener('click', () => {
+      if (panel) toggleDisclosure(toggle, panel);
+    }, options);
+
+    addToggle?.addEventListener('click', () => {
+      if (addPanel && toggleDisclosure(addToggle, addPanel)) field?.focus({ preventScroll: true });
+    }, options);
+
+    addPanel?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!this.source || !field) return;
+      const before = this.addresses;
+      const added = addInviteAddress(before, field.value, inviteServerPort(this.source), this.several);
+      if (!added) {
+        reportError(t('invite.addressInvalid'), { field, focus: true });
+        return;
+      }
+      clearFieldError(field);
+      this.addresses = added;
+      field.value = '';
+      this.renderAddresses(shell);
+      this.renderAudience(shell);
+      if (addToggle) {
+        toggleDisclosure(addToggle, addPanel);
+        addToggle.focus({ preventScroll: true });
+      }
     }, options);
   }
 
@@ -395,10 +328,31 @@ export class InviteModal {
     this.requestAbort = null;
     if (this.pendingRequest) this.pendingRequest.client.cancelRequest(this.pendingRequest.id);
     this.pendingRequest = null;
-    this.networkInterfaces = [];
+    this.source = null;
+    this.addresses = [];
     this.shell = null;
-    this.modalEl = null;
   }
+}
+
+function renderAudienceItem(audience: InviteAudience): SafeHtml {
+  return html`<li class="invite-audience-item" data-invite-audience="${audience.kind}">
+    <span class="material-symbols-outlined md-20" aria-hidden="true">${KIND_ICONS[audience.kind]}</span>
+    <div>
+      <div class="invite-audience-title">${audience.title}</div>
+      <div class="invite-audience-hint">${audience.hint}${audience.needsOpenPort
+        ? html` <button type="button" class="invite-help-link" data-invite-port-help>${t('invite.openPortHelp')}</button>` : null}</div>
+    </div>
+  </li>`;
+}
+
+/** Opens or closes a panel under its button; returns whether it is open now. */
+function toggleDisclosure(button: HTMLButtonElement, panel: HTMLElement): boolean {
+  const expanded = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', String(expanded));
+  const icon = button.querySelector('[data-disclosure-icon]');
+  if (icon) icon.textContent = expanded ? 'expand_less' : 'expand_more';
+  setSurfaceVisible(panel, expanded);
+  return expanded;
 }
 
 export const inviteModal = new InviteModal();

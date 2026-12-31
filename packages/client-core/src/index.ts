@@ -10,6 +10,7 @@ export * from './address/serverAddress';
 export * from './connection/ProtocolClient';
 export * from './connection/events';
 export * from './connection/inviteCard';
+export * from './connection/inviteAddress';
 export * from './identity/ed25519';
 export * from './identity/secretEnvelopeErrors';
 export * from './identity/OwnIdentitySessions';

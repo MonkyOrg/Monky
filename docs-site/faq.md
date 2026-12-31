@@ -47,7 +47,7 @@ acesso por padrão. Escolha uma opção:
 | VPN como Radmin VPN, Hamachi, ZeroTier ou Tailscale | Você não quer ou não pode mexer no roteador; todos entram na mesma VPN |
 | [Hospedar em uma VPS](/hospedar-em-vps) | Você quer o servidor no ar o tempo todo |
 
-O convite leva o endereço e a porta, mas **não libera portas nem configura a
+O convite leva os endereços do servidor e a porta, mas **não libera portas nem configura a
 VPN**. Veja [Liberar acesso pela internet](/criar-seu-servidor#liberar-acesso-pela-internet).
 Se a sua operadora usa CGNAT, liberar a porta não basta; confira
 [como saber se você está atrás de CGNAT](/solucao-de-problemas#como-saber-se-estou-atras-de-cgnat).

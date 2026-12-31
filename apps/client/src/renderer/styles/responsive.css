@@ -49,7 +49,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     flex-shrink: 0;
   }
 
-  :root :is(.server-dropdown-toggle, .category-collapse-btn, .community-sidebar-link, .community-dismiss, .friends-tab) {
+  :root :is(.server-dropdown-toggle, .category-collapse-btn, .community-sidebar-link, .community-dismiss, .friends-tab, .invite-advanced-toggle) {
     min-height: 44px;
   }
 

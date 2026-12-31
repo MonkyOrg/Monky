@@ -231,6 +231,7 @@ npm run qa -- connected --two-clients --in-voice --watching --camera
 npm run qa -- connected --two-clients --voice-invite
 npm run qa -- connected --in-voice --sfu
 npm run qa -- connected --two-clients --with-files
+npm run qa -- connected --two-clients --invite
 ```
 
 `--bot=fixture` é uma fixture SDK claramente identificada, nunca substituição do
@@ -318,10 +319,16 @@ confirmação para abrir) e um backup de 400 MB. Os downloads desse servidor sae
 75% em que a lista de arquivos das configurações do servidor marca os próximos a
 serem apagados; enviar um arquivo de uns 40 MB faz a limpeza automática apagá-los.
 
+`--invite` (com `connected --two-clients`) prepara o teste de um convite do começo
+ao fim: **QA Host** está no servidor e **QA Espectador** espera na Home, ainda fora
+dele. O servidor passa a atender em todos os endereços do computador, inclusive na
+rede local, porque o convite leva os endereços reais. Copie o convite no **QA Host** e
+cole em **+** › **Entrar por convite** no **QA Espectador**.
+
 Aguarde **QA_READY**, não apenas a abertura da janela. O launcher confere que a
 janela está visível no modo interativo e oculta em `--smoke`. Servidor, autenticação,
 mensagem persistida, catálogo e peer de voz são conferidos conforme o cenário.
-Os serviços usam loopback, não anunciam na LAN, e os dados ficam exclusivamente
+Os serviços usam loopback (menos com `--invite`), não anunciam na LAN, e os dados ficam exclusivamente
 em `.qa\runs\<id-curto>`, apagados ao encerrar. Cada cliente usa o subdiretório
 `client` de um run próprio. Fechar a janela (ambas em `--two-clients`) ou usar `Ctrl+C`
 encerra os processos próprios; falhas de inicialização também fazem essa limpeza.

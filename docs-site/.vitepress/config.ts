@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type HeadConfig, type PageData } from 'vitepress';
 import { withMermaid } from 'vitepress-plugin-mermaid';
+import { MONKY_WEB_APP_URL } from '../../packages/shared/src/serverInvites';
 
 const SITE_URL = 'https://monkyorg.github.io/Monky/';
 const SITE_NAME = 'Monky';
@@ -11,19 +12,9 @@ const descriptions = {
   en: 'Chat, voice, video and screen sharing on servers you or your group host, with no central account. App guides, servers and the bot SDK.',
 };
 
-/** Imagens de `public/og/`, geradas por `og/gerar.mjs`: uma por seção e idioma. */
-function previewSection(page: string): 'home' | 'download' | 'bots' | 'guias' {
-  if (page === 'index') return 'home';
-  if (page === 'download' || page === 'instalacao') return 'download';
-  if (page.startsWith('bots-')) return 'bots';
-  return 'guias';
-}
-
 const previewAlt = {
-  home: { pt: 'Mascote do Monky com chat, voz, tela e bots.', en: 'Monky mascot with chat, voice, screen and bots.' },
-  download: { pt: 'Mascote do Monky com o download para Windows, macOS, Android e iPhone.', en: 'Monky mascot with the Windows, macOS, Android and iPhone download.' },
-  guias: { pt: 'Mascote do Monky com os guias para usar e hospedar.', en: 'Monky mascot with the guides to use and host it.' },
-  bots: { pt: 'Mascote do Monky com um exemplo do SDK de bots.', en: 'Monky mascot with a bot SDK example.' },
+  pt: 'Uma chamada do Monky com um lugar vago: falta você.',
+  en: 'A Monky call with an empty seat: missing you.',
 };
 
 function pageUrl(relativePath: string): string {
@@ -43,14 +34,14 @@ function previewHead(pageData: PageData, siteTitle: string, srcDir: string): Hea
 
   const english = relativePath.startsWith('en/');
   const lang = english ? 'en' : 'pt';
-  const page = relativePath.replace(/^en\//, '').replace(/\.md$/, '');
-  const section = previewSection(page.replace(/\/index$/, ''));
   const template = frontmatter.titleTemplate;
   const title = typeof template === 'string' ? `${pageData.title} | ${template}`
     : pageData.title === siteTitle || template === false ? pageData.title : `${pageData.title} | ${siteTitle}`;
   const description = pageData.description || descriptions[lang];
   const url = pageUrl(relativePath);
-  const image = `${SITE_URL}og/${section}-${lang}.jpg`;
+  // Gerada por `og/gerar.mjs`. Fica na versão web, que troca a imagem conforme
+  // o app que pede; por isso o card não declara largura e altura.
+  const image = `${MONKY_WEB_APP_URL}previa/${lang}.jpg`;
 
   const head: HeadConfig[] = [
     ['link', { rel: 'canonical', href: url }],
@@ -62,9 +53,7 @@ function previewHead(pageData: PageData, siteTitle: string, srcDir: string): Hea
     ['meta', { property: 'og:description', content: description }],
     ['meta', { property: 'og:image', content: image }],
     ['meta', { property: 'og:image:type', content: 'image/jpeg' }],
-    ['meta', { property: 'og:image:width', content: '1200' }],
-    ['meta', { property: 'og:image:height', content: '630' }],
-    ['meta', { property: 'og:image:alt', content: previewAlt[section][lang] }],
+    ['meta', { property: 'og:image:alt', content: previewAlt[lang] }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
   ];
 

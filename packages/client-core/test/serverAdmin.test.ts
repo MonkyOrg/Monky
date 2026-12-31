@@ -7,7 +7,7 @@ import {
 } from '@monky/shared';
 import {
   EventBus, ServerStore, categoryOrderRequest, channelOrderRequests, channelPermissionRows, channelPermissionState,
-  channelSettingsRequest, identityBanRequest, inviteTipKey, memberAdminActions, readIdentityBans, serverSettingsTabVisible,
+  channelSettingsRequest, identityBanRequest, memberAdminActions, readIdentityBans, serverSettingsTabVisible,
   settingsConfirmation, turnBlockedReason, unbanRequest, withChannelPermissionState,
   type ServerStoreEvents,
 } from '../src';
@@ -167,11 +167,4 @@ test('members and roles pages go to who manages them, bans count for members', (
   assert.equal(serverSettingsTabVisible(moderator, 'general'), true);
   const owner = store('owner');
   assert.equal(serverSettingsTabVisible(owner, 'members') && serverSettingsTabVisible(owner, 'roles') && serverSettingsTabVisible(owner, 'bots'), true);
-});
-
-test('the invitation tip follows the address picked', () => {
-  assert.equal(inviteTipKey({ tls: true }), 'invite.tipTls');
-  assert.equal(inviteTipKey({ type: 'lan', secure: true }), 'invite.tipSecure');
-  assert.equal(inviteTipKey({ type: 'vpn' }), 'invite.tipVpn');
-  assert.equal(inviteTipKey({ type: 'custom' }), 'invite.tipCustom');
 });

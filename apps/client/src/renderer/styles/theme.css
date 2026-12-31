@@ -12993,6 +12993,65 @@ button.member-live-badge:focus-visible {
   transition: opacity var(--motion-step-duration) var(--motion-easing);
 }
 
+/* "Invite friends" (views/InviteModal.ts) */
+.invite-modal :is(.invite-intro, .settings-group-desc, .invite-audience-problem) { margin: 0; }
+.invite-intro { font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.invite-wide-btn { width: 100%; justify-content: center; }
+.invite-modal .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.invite-section-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.invite-audience-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.invite-audience-item { display: flex; gap: 12px; }
+.invite-audience-item > .material-symbols-outlined { flex-shrink: 0; color: var(--accent-primary); }
+.invite-audience-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.invite-audience-hint { font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.invite-audience-problem { font-size: 13px; color: var(--text-secondary); }
+.invite-help-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.invite-advanced { padding-top: 12px; border-top: 1px solid var(--border-color); }
+.invite-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.invite-advanced-toggle:hover { color: var(--text-primary); }
+.invite-advanced-toggle > [data-disclosure-icon] { margin-left: auto; }
+.invite-modal :is(.invite-advanced-toggle, .invite-help-link):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.invite-advanced-body { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.invite-addresses { display: flex; flex-direction: column; gap: 8px; }
+.invite-addresses .input-mode-cards { grid-template-columns: 1fr; gap: 8px; }
+.invite-address, .invite-addresses .input-mode-card-description { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.invite-add-field { margin: 0; }
+.invite-add-row { display: flex; gap: 8px; }
+.invite-add-row > input { flex: 1; min-width: 0; }
+
 /* Groups and cards of a settings tab (settingsLayout.ts): the same look every tab had inline. */
 .settings-group {
   display: flex;

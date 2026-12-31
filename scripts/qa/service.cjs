@@ -100,6 +100,8 @@ async function startServer() {
     SqliteUserRepository,
   } = require(path.join(repo, 'apps', 'server', 'dist', 'infrastructure', 'database', 'SqliteRepositories.js'));
   const port = await freePort();
+  // An invitation carries this computer's real addresses, so the server has to answer at them.
+  const listenHost = config.invite ? '0.0.0.0' : '127.0.0.1';
   const server = await MonkyServer.create({
     port, dataDir: process.cwd(), password: config.password, serverName: `Monky QA ${config.scenario}`,
     maxUsers: config.scenario === 'connected' ? 150 : undefined,
@@ -115,11 +117,11 @@ async function startServer() {
     socketServer.listen = function(requestedPort, host, ...args) {
       assert.equal(requestedPort, port);
       assert.equal(host, '0.0.0.0');
-      return Reflect.apply(listen, this, [port, '127.0.0.1', ...args]);
+      return Reflect.apply(listen, this, [port, listenHost, ...args]);
     };
     server.lanBroadcaster.start = async () => {};
     await server.start();
-    assert.equal(server.listener.address().address, '127.0.0.1');
+    assert.equal(server.listener.address().address, listenHost);
     if (config.scenario === 'connected' && !config.smoke) {
       await new SqliteServerRepository(server.dbConn.getDb()).updateServer({
         recentSoundCacheEnabled: true,

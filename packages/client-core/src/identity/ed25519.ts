@@ -1,6 +1,6 @@
 import {
-  deriveClientIdFromPublicKey, memberAuthChallenge, normalizePublicKeyHex, serverAuthChallenge, serverChallengeBindingSchema,
-  type ServerChallengeBinding, type SignChallengeResult,
+  deriveClientIdFromPublicKey, memberAuthChallenge, normalizePublicKeyHex, serverAuthChallenge, serverChallengeBindingSchema, serverIdentityProbe,
+  type ServerChallengeBinding, type ServerIdentityProof, type SignChallengeResult,
 } from '@monky/shared';
 
 /**
@@ -59,13 +59,19 @@ export async function generateEd25519PrivateKey(): Promise<Uint8Array<ArrayBuffe
   return new Uint8Array(await subtle().exportKey('pkcs8', pair.privateKey));
 }
 
-async function verifyServerProof(nonceHex: string, serverKey: string, serverSignature: string): Promise<boolean> {
+async function verifyServerSignature(serverKey: string, signature: string, message: string): Promise<boolean> {
   try {
     const key = await subtle().importKey('spki', hexToBytes(serverKey), ED25519, false, ['verify']);
-    return await subtle().verify(ED25519, key, hexToBytes(serverSignature), new TextEncoder().encode(serverAuthChallenge(nonceHex, serverKey)));
+    return await subtle().verify(ED25519, key, hexToBytes(signature), new TextEncoder().encode(message));
   } catch {
     return false;
   }
+}
+
+/** Whether an answer of `/identity` comes from the server that holds `serverKey`. */
+export async function provesServerIdentity(proof: ServerIdentityProof, nonceHex: string, serverKey: string): Promise<boolean> {
+  return proof.serverKey === serverKey
+    && await verifyServerSignature(serverKey, proof.signature, serverIdentityProbe(nonceHex, serverKey));
 }
 
 /**
@@ -81,7 +87,7 @@ export async function signIdentityChallenge(
     return { signature: bytesToHex(await subtle().sign(ED25519, identity.signingKey, hexToBytes(nonceHex))) };
   }
   const { serverKey, serverSignature } = serverChallengeBindingSchema.parse(binding);
-  if (!await verifyServerProof(nonceHex, serverKey, serverSignature)) return { refused: 'server-signature' };
+  if (!await verifyServerSignature(serverKey, serverSignature, serverAuthChallenge(nonceHex, serverKey))) return { refused: 'server-signature' };
   const challenge = new TextEncoder().encode(memberAuthChallenge(nonceHex, serverKey));
   return { signature: bytesToHex(await subtle().sign(ED25519, identity.signingKey, challenge)) };
 }

@@ -777,7 +777,7 @@ export const ptBR = {
   'responsive.content': 'Voltar à conversa',
   'main.serverOptions': 'Opções do servidor',
   'main.serverSettingsTitle': 'Configurações do Servidor (Alterar/Remover Senha)',
-  'main.inviteTitle': 'Convidar Amigos (Copiar IP)',
+  'main.inviteTitle': 'Copiar um convite para este servidor',
   'main.textChannels': 'Canais de Texto',
   'main.voiceChannels': 'Canais de Voz',
   'main.createTextChannel': 'Criar Canal de Texto',
@@ -1527,7 +1527,7 @@ export const ptBR = {
   'tutorial.shotSshAlt': 'Terminal conectado via SSH a uma VM Ubuntu',
   'tutorial.shotInstallAlt': 'Terminal instalando o Monky CLI',
   'tutorial.shotMonkyCreateAlt': 'Assistente do monky create mostrando o link de dono',
-  'tutorial.shotInviteAlt': 'Janela Convidar Amigos do Monky com o IP a compartilhar',
+  'tutorial.shotInviteAlt': 'Janela Convidar amigos do Monky com o botão Copiar convite',
   'tutorial.shotLanAlt': 'Ilustração de uma rede local: o roteador da casa ligado ao seu PC, que é o servidor Monky, e aos computadores dos amigos',
   'tutorial.shotRouterMenuAlt': 'Ilustração do painel de um roteador com o menu Redirecionamento de portas destacado',
   'tutorial.shotRouterRuleAlt': 'Ilustração da regra de redirecionamento: TCP, porta 3000 e o IP do seu PC, mais a regra da voz: UDP e TCP, porta 40000',
@@ -1625,7 +1625,7 @@ export const ptBR = {
   'tutorial.lan.step3.content': 'No <strong>macOS</strong>, abra o Terminal e execute:<code class="tutorial-cmd">ipconfig getifaddr en0</code>Se estiver no <strong>Wi-Fi</strong>, geralmente é <strong>en0</strong>. Se for cabo, tente <strong>en1</strong>.<br><br>No <strong>Linux</strong>, use:<code class="tutorial-cmd">hostname -I</code>O primeiro IP listado geralmente é o correto. Se precisar de mais detalhes:<code class="tutorial-cmd">ip addr show</code>Procure pelo adaptador <strong>wlan0</strong> (Wi-Fi) ou <strong>eth0</strong> (cabo).',
   'tutorial.lan.step3.tip': 'No macOS você também pode ver o IP em <strong>Preferências do Sistema → Rede</strong>. No Linux, em <strong>Configurações → Rede</strong>.',
   'tutorial.lan.step4.title': 'Compartilhar com seus amigos',
-  'tutorial.lan.step4.content': 'Agora que você sabe seu IP local, basta criar o servidor no Monky e enviar o <strong>convite</strong> para seus amigos.<br><br>O Monky já gera um convite automático com o IP e senha. Mas se precisar informar manualmente:<br><br>🔹 <strong>IP:</strong> o endereço que você descobriu (ex.: 192.168.0.105)<br>🔹 <strong>Porta:</strong> a porta configurada no servidor (padrão: 3000)<br>🔹 <strong>Senha:</strong> a senha que você definiu ao criar o servidor<br><br>Seus amigos só precisam estar na <strong>mesma rede</strong>, abrir o Monky e usar o convite para se conectar!',
+  'tutorial.lan.step4.content': 'Agora que você sabe seu IP local, basta criar o servidor no Monky e enviar o <strong>convite</strong> para seus amigos.<br><br>O Monky já gera o convite com o endereço e a senha. Mas se precisar informar manualmente:<br><br>🔹 <strong>IP:</strong> o endereço que você descobriu (ex.: 192.168.0.105)<br>🔹 <strong>Porta:</strong> a porta configurada no servidor (padrão: 3000)<br>🔹 <strong>Senha:</strong> a senha que você definiu ao criar o servidor<br><br>Seus amigos só precisam estar na <strong>mesma rede</strong>, abrir o Monky e usar o convite para se conectar!',
 
   // ── Port Forward Tutorial ────────────────────────────────────────────
   'tutorial.portForward.name': 'Abrindo porta no roteador',
