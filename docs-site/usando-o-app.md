@@ -62,9 +62,7 @@ No app para Android e iPhone, quase tudo deste guia funciona igual. O que muda
   pasta para mudar o nome e a cor dela.
 - **Monitor do servidor:** fica no menu do servidor, para quem também o vê no
   computador, e só é atualizado enquanto está aberto.
-- **Dispositivos conectados e cor de destaque:** ficam em **Configurações**. No
-  celular, a nova cor vale a partir da próxima vez que o app for aberto. No
-  computador e na web, ela fica em **Configurações → Aparência** e muda na hora.
+- **Dispositivos conectados:** ficam em **Configurações**.
 - **Bots e miniapps:** a aba **Bots** das configurações do servidor instala,
   vincula, revisa e remove bots. Um miniapp aberto por um bot aparece na tela da
   chamada, e tocar em **Abrir miniapp** mostra o pedido de permissão. Veja

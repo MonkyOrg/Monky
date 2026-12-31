@@ -3,18 +3,14 @@ import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import {
-  ACCENT_COLORS, ACCENT_NAMES, DEFAULT_ACCENT, formatBytes, secretPasswordHint, secretPasswordMessage, type AccentName,
-} from '@monky/client-core';
+import { formatBytes, secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
 import { appUpdates, installedVersion } from '../app/appUpdates';
 import { exportDirectMessages, wipeDirectMessages } from '../app/directMessages';
 import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
-import { preferenceEvents, preferences, updatePreferences } from '../app/preferences';
+import { preferenceEvents, preferences } from '../app/preferences';
 import { shareLogs } from '../app/sendLogs';
-import { appliedAccent } from '../app/startupColors';
 import { useBus } from '../app/useBus';
-import { ColorSwatches } from '../components/ColorSwatches';
 import { reportError, reportSuccess } from '../components/feedback';
 import { openDownloadPage } from '../components/main/UpdateNotice';
 import { SendLogsSheet } from '../components/SendLogsSheet';
@@ -32,22 +28,6 @@ const DESKTOP_ONLY: readonly TranslationKey[] = [
   'desktopOnly.feature.screenEncoder', 'desktopOnly.feature.screenReceiver', 'desktopOnly.feature.tray',
   'desktopOnly.feature.autoStart',
 ];
-
-const accentOf = (color: string): AccentName => ACCENT_NAMES.find(name => ACCENT_COLORS[name] === color) ?? DEFAULT_ACCENT;
-
-/** The color of buttons, switches and highlights, applied when the app opens. */
-function AccentChoice() {
-  useBus(preferenceEvents, ['changed']);
-  const { accent } = preferences();
-  return (
-    <View style={styles.accent}>
-      <Text style={styles.label}>{t('settings.accentColor')}</Text>
-      <ColorSwatches label={t('settings.accentColor')} options={ACCENT_NAMES.map(name => ACCENT_COLORS[name])} value={ACCENT_COLORS[accent]}
-        onChange={color => updatePreferences({ accent: accentOf(color) })} describe={color => t(`accent.${accentOf(color)}`)} />
-      {accent !== appliedAccent ? <Text style={styles.version}>{t('a11y.reopenToApply')}</Text> : null}
-    </View>
-  );
-}
 
 function UpdatesSection({ onWhatsNew }: { onWhatsNew: () => void }) {
   useBus(appUpdates.events, ['changed']);
@@ -189,10 +169,6 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
           </Card>
         </Section>
 
-        <Section icon="palette" title={t('settings.appearance')} description={t('settings.appearanceHint')}>
-          <AccentChoice />
-        </Section>
-
         <Section icon="language" title={t('settings.language')} description={t('settings.languageHint')}>
           <ChoiceCards
             value={getLanguage()}
@@ -297,8 +273,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   content: { padding: spacing.lg, gap: spacing.xl },
   export: { gap: spacing.md },
-  accent: { gap: spacing.sm },
-  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary },
   row: { flexDirection: 'row', gap: spacing.sm },
   grow: { flex: 1 },
   version: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },

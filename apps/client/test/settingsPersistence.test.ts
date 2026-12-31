@@ -232,23 +232,6 @@ test('the screen format is saved, keeps the web\'s earlier key, and an unknown o
   settingsStore.setScreenFormat('main');
 });
 
-test('the accent color survives a restart, and one that is not offered falls back to the default', async () => {
-  const { settingsStore } = await loaded;
-  const { updates, off } = recordUpdates();
-  try {
-    settingsStore.setAccent('teal');
-    assert.deepEqual(updates.at(-1)?.keys, ['accent']);
-    settingsStore.load();
-    assert.equal(settingsStore.accent, 'teal');
-    storage.setItem('monky_settings', JSON.stringify({ ...stored(), accent: '#ff0000' }));
-    settingsStore.load();
-    assert.equal(settingsStore.accent, 'indigo');
-  } finally {
-    off();
-    settingsStore.setAccent('indigo');
-  }
-});
-
 test('accessibility choices survive a restart, and damaged ones fall back one by one', async () => {
   const { settingsStore } = await loaded;
   const { updates, off } = recordUpdates();

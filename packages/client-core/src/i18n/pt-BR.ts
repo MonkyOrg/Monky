@@ -1,7 +1,6 @@
 import { communityPtBR } from './community';
 import { messageSearchPtBR } from './messageSearch';
 import { accessibilityPtBR } from './accessibility';
-import { appearancePtBR } from './appearance';
 import { serverAuditPtBR } from './serverAudit';
 import { botStoragePtBR } from './botStorage';
 import { serverFilesPtBR } from './serverFiles';
@@ -15,7 +14,6 @@ export const coreTextsPtBR = {
   ...communityPtBR,
   ...messageSearchPtBR,
   ...accessibilityPtBR,
-  ...appearancePtBR,
   ...serverAuditPtBR,
   ...botStoragePtBR,
   ...serverFilesPtBR,

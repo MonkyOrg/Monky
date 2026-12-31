@@ -1,7 +1,6 @@
 import { communityEn } from './community';
 import { messageSearchEn } from './messageSearch';
 import { accessibilityEn } from './accessibility';
-import { appearanceEn } from './appearance';
 import { serverAuditEn } from './serverAudit';
 import { botStorageEn } from './botStorage';
 import { serverFilesEn } from './serverFiles';
@@ -15,7 +14,6 @@ export const coreTextsEn: CoreTextMap = {
   ...communityEn,
   ...messageSearchEn,
   ...accessibilityEn,
-  ...appearanceEn,
   ...serverAuditEn,
   ...botStorageEn,
   ...serverFilesEn,

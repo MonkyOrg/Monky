@@ -5,8 +5,6 @@ import type {
   OverlaySyncState,
   OverlayCardSize,
 } from '@monky/shared';
-import { restoreAccent } from '@monky/client-core';
-import { applyAccent } from '../utils/accent';
 import { escapeHtml, html, trustedHtml } from '../utils/html';
 import { t } from '../i18n';
 import { renderAudioMuteIndicators } from './AudioStateIcon';
@@ -75,7 +73,6 @@ export class OverlayStageView {
             this.acceptCardConfig(state.config);
           }
           this.currentState = state;
-          applyAccent(restoreAccent(state.accent));
           this.render();
         })
       );

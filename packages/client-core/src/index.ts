@@ -79,7 +79,6 @@ export * from './dm/DmStore';
 export * from './dm/dmFailureText';
 export * from './dm/incomingBurst';
 export * from './sounds/cues';
-export * from './settings/accent';
 export * from './settings/accessibility';
 export * from './a11y/announcements';
 export * from './voice/screen/browserScreenCodecs';

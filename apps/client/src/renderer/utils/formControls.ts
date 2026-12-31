@@ -84,17 +84,16 @@ export interface ColorSwatchOptions {
   color: string;
   /** The color's name, announced and shown on hover. */
   label: string;
-  selected?: boolean;
-  size?: 'medium' | 'large';
+  large?: boolean;
 }
 
 /**
  * One color of a set to choose from. The set goes in an element with
- * `role="radiogroup"`, made to work by `bindColorSwatches`.
+ * `role="radiogroup"`: `bindColorSwatches` makes it work and `selectColorSwatch` marks the chosen one.
  */
-export function renderColorSwatch({ color, label, selected = false, size }: ColorSwatchOptions): SafeHtml {
-  return html`<button type="button" role="radio" class="color-swatch${size ? ` color-swatch--${size}` : ''}" data-swatch-color="${color}"
-    style="--swatch-color: ${color}" aria-label="${label}" data-tooltip="${label}" aria-checked="${selected}" tabindex="${selected ? 0 : -1}">
+export function renderColorSwatch({ color, label, large = false }: ColorSwatchOptions): SafeHtml {
+  return html`<button type="button" role="radio" class="color-swatch${large ? ' color-swatch--large' : ''}" data-swatch-color="${color}"
+    style="--swatch-color: ${color}" aria-label="${label}" data-tooltip="${label}" aria-checked="false" tabindex="-1">
     <span class="material-symbols-outlined md-18" aria-hidden="true">check</span>
   </button>`;
 }

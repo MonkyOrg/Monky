@@ -1,8 +1,8 @@
 import { isAppSoundKey, isReleaseVersion, type AppSoundKey } from '@monky/shared';
 import {
-  DEFAULT_ACCENT, DEFAULT_ACCESSIBILITY, EventBus, SERVER_SOUND_PACK_MODES, chatSoundModeMap, globalChatSoundMode, readMutedSoundPackOffers,
-  SOUNDBOARD_DEFAULT_LIMIT, isSoundboardLimitLevel, readPinnedSoundPack, resolveChatSoundMode, restoreAccent, restoreAccessibility,
-  type AccentName, type AccessibilityPreferences, type ChatSoundMode, type PinnedSoundPack, type ResolvedChatSoundMode, type ServerSoundPackMode,
+  DEFAULT_ACCESSIBILITY, EventBus, SERVER_SOUND_PACK_MODES, chatSoundModeMap, globalChatSoundMode, readMutedSoundPackOffers,
+  SOUNDBOARD_DEFAULT_LIMIT, isSoundboardLimitLevel, readPinnedSoundPack, resolveChatSoundMode, restoreAccessibility,
+  type AccessibilityPreferences, type ChatSoundMode, type PinnedSoundPack, type ResolvedChatSoundMode, type ServerSoundPackMode,
 } from '@monky/client-core';
 import { DEFAULT_VOICE, restoreVoice, type VoicePreferences } from './voicePreferences';
 import { KEPT_FILE_NAME } from './keptFileName';
@@ -50,7 +50,6 @@ export interface AppPreferences {
   screenAutoPip: boolean;
   /** How loud the audio files of a conversation play here, 0 to 100. */
   audioVolume: number;
-  accent: AccentName;
   /** "Receive beta versions": which releases count when looking for a newer one. */
   betaUpdates: boolean;
   /** The version whose notice was put away; a newer one is told again. */
@@ -94,7 +93,6 @@ const DEFAULTS: AppPreferences = {
   miniappVolumes: {},
   screenAutoPip: true,
   audioVolume: 100,
-  accent: DEFAULT_ACCENT,
   betaUpdates: false,
   updateDismissed: null,
 };
@@ -144,7 +142,6 @@ function read(): AppPreferences {
     miniappVolumes: readVolumes(field('miniappVolumes')),
     screenAutoPip: flag('screenAutoPip'),
     audioVolume: percent('audioVolume'),
-    accent: restoreAccent(field('accent')),
     betaUpdates: flag('betaUpdates'),
     updateDismissed: isReleaseVersion(dismissed) ? dismissed : null,
   };

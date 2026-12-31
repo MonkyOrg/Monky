@@ -62,9 +62,7 @@ What changes is where to tap:
   name and color.
 - **Server monitor:** it is in the server menu, for whoever also sees it on the
   computer, and only updates while it is open.
-- **Connected devices and accent color:** both are in **Settings**. On the phone,
-  a new color applies the next time the app is opened. On the computer and the web
-  it is in **Settings → Appearance** and changes at once.
+- **Connected devices:** they are in **Settings**.
 - **Bots and miniapps:** the **Bots** tab of the server settings installs, links,
   reviews and removes bots. A miniapp opened by a bot shows on the call screen,
   and tapping **Open miniapp** shows the permission request. See

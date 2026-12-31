@@ -14,7 +14,6 @@ import { StickersTab } from './settings/tabs/StickersTab';
 import { KeybindsTab } from './settings/tabs/KeybindsTab';
 import { NotificationsTab } from './settings/tabs/NotificationsTab';
 import { AccessibilityTab } from './settings/tabs/AccessibilityTab';
-import { AppearanceTab } from './settings/tabs/AppearanceTab';
 import { QualityTab } from './settings/tabs/QualityTab';
 import { LocalToolsTab } from './settings/tabs/LocalToolsTab';
 import { AutomationTab } from './settings/tabs/AutomationTab';
@@ -28,7 +27,7 @@ import { isDesktopOnly, isShown, lockedPanel, type DesktopFeature } from '../uti
 import type { PlatformCapabilities } from '../platform/api';
 
 type SettingsTabId = 'account' | 'voice_video' | 'soundboard' | 'stickers' | 'keybinds' | 'notifications'
-  | 'appearance' | 'accessibility' | 'quality' | 'local_tools' | 'automation' | 'discord' | 'logs' | 'about';
+  | 'accessibility' | 'quality' | 'local_tools' | 'automation' | 'discord' | 'logs' | 'about';
 
 /** A tab of the app's settings, declared once: its entry in the sidebar, its panel and its life. */
 interface SettingsTab extends SettingsTabEntry {
@@ -58,7 +57,6 @@ export class SettingsModal {
   private stickersTab = new StickersTab();
   private keybindsTab = new KeybindsTab();
   private notificationsTab = new NotificationsTab();
-  private appearanceTab = new AppearanceTab();
   private accessibilityTab = new AccessibilityTab();
   private qualityTab = new QualityTab();
   private localToolsTab = new LocalToolsTab();
@@ -126,12 +124,6 @@ export class SettingsModal {
       render: () => this.notificationsTab.renderHtml(),
       attach: (root) => this.notificationsTab.attachEvents(root),
       cleanup: () => this.notificationsTab.cleanup(),
-    },
-    {
-      id: 'appearance', icon: 'palette', label: 'settings.appearance',
-      render: () => this.appearanceTab.renderHtml(),
-      attach: (root) => this.appearanceTab.attachEvents(root),
-      cleanup: () => this.appearanceTab.cleanup(),
     },
     {
       id: 'accessibility', icon: 'accessibility_new', label: 'settings.tabAccessibility',

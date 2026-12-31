@@ -1,6 +1,0 @@
-/* Appearance tab (views/settings/tabs/AppearanceTab.ts). */
-.appearance-accents {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}

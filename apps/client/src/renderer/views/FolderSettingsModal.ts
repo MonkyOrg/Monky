@@ -40,7 +40,7 @@ export class FolderSettingsModal {
           <span class="folder-settings-label" id="folder-settings-color-label">${t('folderSettings.colorLabel')}</span>
           <div class="folder-settings-colors">
             <div class="folder-settings-swatches" role="radiogroup" aria-labelledby="folder-settings-color-label">
-              ${renderColorSwatch({ color: DEFAULT_FOLDER_COLOR, label: t('folderSettings.defaultColor'), size: 'large' })}
+              ${renderColorSwatch({ color: DEFAULT_FOLDER_COLOR, label: t('folderSettings.defaultColor'), large: true })}
               <div class="folder-settings-grid">
                 ${FOLDER_SWATCHES.map((color) => String(renderColorSwatch({ color, label: t('folderSettings.swatch', { color: color.toUpperCase() }) }))).join('')}
               </div>

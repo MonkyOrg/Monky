@@ -16178,11 +16178,6 @@ button:hover .role-option-check:not(.checked) {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
-.color-swatch--medium {
-  width: 28px;
-  height: 28px;
-}
-
 .color-swatch--large {
   width: 50px;
   height: 50px;
