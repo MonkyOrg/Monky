@@ -592,9 +592,9 @@ async function* runRegression(language, sharedModule) {
     const elements = [...mainBackdrop().querySelectorAll(selector)];
     return elements.length > 1 ? [...new Set(elements.map(element => getComputedStyle(element).fontSize))].join() : 'missing';
   };
-  const optionTitles = textSizes('.input-mode-card-title, .settings-card-item .settings-card-title, .server-password-title, #server-member-limit-label');
-  const optionHints = textSizes('.input-mode-card-description, .settings-card-desc, .settings-group-desc, .server-password-desc, #server-member-limit-desc, .form-group > small');
-  check(optionTitles === '14px' && optionHints === '13px',
+  const optionTitles = textSizes('.input-mode-card-title, .settings-card-item .settings-card-title, .server-password-title, .server-setting-card:not([data-settings-section="voice-mode"], [data-settings-section="server-info"], [data-settings-section="bots"]) .server-setting-title');
+  const optionHints = textSizes('.input-mode-card-description, .settings-card-desc, .settings-group-desc, .server-password-desc, .server-setting-desc, .form-group > small');
+  check(optionTitles === '14px' && optionHints === '12px',
     `On a phone every option shares one title size and one description size (${optionTitles} / ${optionHints})`);
   yield 'viewport-normal';
   tab('members');

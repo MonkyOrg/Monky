@@ -287,7 +287,7 @@
 .server-setting-title {
   display: block;
   margin-bottom: 2px;
-  font-size: 13px;
+  font-size: var(--font-option-title);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -304,13 +304,13 @@ label.server-setting-title.is-blocked { cursor: not-allowed; }
 
 .server-setting-desc {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   color: var(--text-muted);
 }
 
 .server-setting-hint { margin-top: 6px; }
 .server-voice-mode-desc { margin-bottom: 12px; }
-.server-turn-notice { margin-top: 4px; font-size: 11px; color: var(--text-secondary); }
+.server-turn-notice { margin-top: 4px; font-size: var(--font-option-hint); color: var(--text-secondary); }
 
 .server-info-card > .server-setting-title { margin-bottom: 10px; }
 .server-info-facts {

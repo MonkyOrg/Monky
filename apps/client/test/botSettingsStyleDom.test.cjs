@@ -29,6 +29,8 @@ if (!process.versions.electron) {
 } else {
   const { app, BrowserWindow } = require('electron');
   app.setPath('userData', process.env.MONKY_BOT_SETTINGS_STYLE_PROFILE);
+  // The page slides back to its index only with motion on; the result must not depend on this computer's setting.
+  app.commandLine.appendSwitch('force-prefers-reduced-motion');
   app.on('window-all-closed', () => {});
   const screenshots = process.env.MONKY_BOT_SETTINGS_SCREENSHOTS || path.join(clientRoot, 'dist-test');
   const dump = process.argv.includes('--dump');
@@ -398,7 +400,7 @@ async function* runBotSettingsStyle(language, dump) {
     standard.sidebarTitle = styleOf(find('.server-settings-modal-card .settings-sidebar > :first-child'));
     standard.headerTitle = styleOf(find('#server-settings-tab-title'));
     standard.sectionTitle = styleOf(find('[data-settings-section="server-profile"] label[for="input-server-name"]'));
-    standard.rowTitle = styleOf(find('[data-settings-section="member-limit"] div[style*="font-weight: 600"]'));
+    standard.rowTitle = styleOf(find('[data-settings-section="member-limit"] .server-setting-title'));
     standard.description = styleOf(find('#message-limit-desc'));
     standard.tabs = live('.server-settings-modal-card .settings-tab-btn').map(tabMetrics);
     standard.menu = subsectionMenu(find('.server-settings-modal-card .settings-tab-btn.active'));

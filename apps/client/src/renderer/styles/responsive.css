@@ -31,7 +31,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 @media (max-width: 960px), (max-width: 1440px) and (hover: none) and (pointer: coarse) {
   :root {
     --font-option-title: 14px;
-    --font-option-hint: 13px;
+    --font-option-hint: 12px;
   }
 
   /* On a wide screen these keep a size of their own, between the title and the description. */
@@ -1742,7 +1742,7 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   :root .settings-content-body :is(.form-group, .settings-group, .settings-group-list) > :is(.settings-card-desc, p),
   :root .settings-content-body :is(.a11y-choice-title, .noise-suppression-control label, .camera-effects-hint) {
     padding: 0 4px;
-    font-size: 12px;
+    font-size: var(--font-option-hint);
     line-height: 1.4;
     color: var(--text-secondary);
   }
@@ -1888,14 +1888,14 @@ html[data-compact-transition]::view-transition-new(compact-page) {
   }
 
   :root .settings-content-body .settings-card-title {
-    font-size: 14px;
+    font-size: var(--font-option-title);
     font-weight: 500;
     line-height: 1.35;
     color: var(--text-primary);
   }
 
   :root .settings-content-body :is(.settings-card-desc, .input-mode-card-description, .master-volume-hint) {
-    font-size: 12px;
+    font-size: var(--font-option-hint);
     line-height: 1.4;
     color: var(--text-secondary);
   }
@@ -2013,14 +2013,14 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .settings-content-body .input-mode-card-title {
     margin-bottom: 0;
-    font-size: 14px;
+    font-size: var(--font-option-title);
     font-weight: 500;
   }
 
   :root .settings-content-body .input-mode-card-title + .input-mode-card-description {
     display: block;
     margin-top: 2px;
-    font-size: 12px;
+    font-size: var(--font-option-hint);
   }
 
   :root .settings-content-body :is(.vad-level-slider, .master-volume-control) {

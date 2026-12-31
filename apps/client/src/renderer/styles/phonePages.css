@@ -1434,7 +1434,7 @@
 
   :root .settings-modal-card .settings-content-body .server-setting-title:not(#_) {
     margin: 0;
-    font-size: 14px !important;
+    font-size: var(--font-option-title) !important;
     font-weight: 500;
     line-height: 1.25;
   }
@@ -1445,7 +1445,7 @@
 
   :root .settings-modal-card .settings-content-body :is(.server-setting-desc, .server-turn-notice):not(#_) {
     margin-top: 2px;
-    font-size: 12px !important;
+    font-size: var(--font-option-hint) !important;
     line-height: 17px;
     color: var(--text-secondary) !important;
   }
