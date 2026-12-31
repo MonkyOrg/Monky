@@ -434,6 +434,138 @@ async function runScreenStageSmoke(fallbackHandlerSource) {
         }
       }
 
+      // The viewer picks how the focused tiles share the stage, from the header or by hand.
+      {
+        const cameraKey = `${remote.sessionId}:camera`;
+        const screenKey = `${remote.sessionId}:screen:${remoteSource.shareId}`;
+        const otherKey = `${remote.sessionId}:screen:remote-browser`;
+        const stack = () => root.querySelector('.stage-focused-stack');
+        const handle = () => root.querySelector('.stage-layout-handle');
+        const box = element => element.getBoundingClientRect();
+        const tileBox = key => box(stack().querySelector(`[data-tile-key="${key}"]`));
+        const picker = root.querySelector('#stage-btn-layout');
+        const menu = root.querySelector('#stage-layout-menu');
+        const choice = value => menu.querySelector(`[data-choice="${value}"]`);
+        const settled = async () => {
+          await frame();
+          for (const tile of stack().children) for (const animation of tile.getAnimations()) animation.finish();
+          await frame();
+        };
+        const isOpen = () => picker.getAttribute('aria-expanded') === 'true';
+        const pick = async value => { if (!isOpen()) picker.click(); choice(value).click(); await settled(); };
+        const point = (target, type, x, y) => target.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true,
+          pointerType: 'mouse', button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1,
+          clientX: x, clientY: y, bubbles: true, cancelable: true }));
+        const drag = async (target, from, to) => {
+          const capture = target.setPointerCapture;
+          target.setPointerCapture = () => {};
+          point(target, 'pointerdown', ...from);
+          point(target, 'pointermove', from[0] + (to[0] - from[0]) / 2, from[1] + (to[1] - from[1]) / 2);
+          await frame();
+          point(target, 'pointermove', ...to);
+          await frame();
+          point(target, 'pointerup', ...to);
+          target.setPointerCapture = capture;
+          await settled();
+        };
+        const centre = rect => [rect.left + rect.width / 2, rect.top + rect.height / 2];
+
+        stage.setFocusedTiles([cameraKey]);
+        await frame();
+        picker.click();
+        check(isOpen() && choice('layout/side').disabled
+          && menu.textContent.includes(language.t('stage.layoutNeedsTwo')),
+        'With one tile in focus the layouts stay in sight, disabled, saying why');
+        const videos = () => [...stack().querySelectorAll('video')];
+        stage.setFocusedTiles([cameraKey, screenKey, otherKey]);
+        await settled();
+        check(!choice('layout/side').disabled && choice('layout/auto').getAttribute('aria-pressed') === 'true'
+          && choice('corner/top-left').disabled, 'The open options follow the focused tiles');
+        const mounted = videos().map(element => ({ element, stream: element.srcObject }));
+
+        await pick('layout/side');
+        check(tileBox(cameraKey).width > tileBox(screenKey).width * 1.5
+          && Math.abs(tileBox(cameraKey).height - box(stack()).height) < 2
+          && tileBox(otherKey).top >= tileBox(screenKey).bottom && settings.stageFocusLayout === 'side',
+        'The side layout gives the main tile the whole height, with the others stacked beside it');
+        await pick(`main/${otherKey}`);
+        check(focused()[0] === otherKey && tileBox(otherKey).width > tileBox(cameraKey).width * 1.5
+          && choice(`main/${otherKey}`).getAttribute('aria-pressed') === 'true', 'Any tile can become the main one');
+        const width = tileBox(otherKey).width;
+        const grip = centre(box(handle()));
+        await drag(handle(), grip, [grip[0] - 80, grip[1]]);
+        check(Math.abs(tileBox(otherKey).width - (width - 80)) < 4 && settings.stageFocusMainShare < 0.72,
+          `Dragging the divider resizes the main tile: ${width} to ${tileBox(otherKey).width}`);
+        handle().dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+        await settled();
+        check(settings.stageFocusMainShare === 0.85 && handle().getAttribute('aria-valuenow') === '85',
+          'The divider also moves from the keyboard, up to its limit');
+        handle().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        await settled();
+        check(settings.stageFocusMainShare === 0.72, 'A double click puts the divider back');
+
+        await pick('layout/bottom');
+        check(tileBox(otherKey).height > tileBox(cameraKey).height * 1.5 && tileBox(cameraKey).top >= tileBox(otherKey).bottom
+          && Math.abs(tileBox(cameraKey).top - tileBox(screenKey).top) < 1, 'The bottom layout lines the others up below the main tile');
+        await pick('layout/columns');
+        check(new Set(focused().map(key => Math.round(tileBox(key).width))).size === 1
+          && new Set(focused().map(key => Math.round(tileBox(key).top))).size === 1 && !handle(), 'Side by side splits the width evenly');
+        await pick('layout/rows');
+        check(new Set(focused().map(key => Math.round(tileBox(key).height))).size === 1
+          && new Set(focused().map(key => Math.round(tileBox(key).left))).size === 1, 'Stacked splits the height evenly');
+        await drag(stack().querySelector(`[data-tile-key="${otherKey}"]`), centre(tileBox(otherKey)), centre(tileBox(cameraKey)));
+        check(focused()[0] === cameraKey && focused().length === 3, 'Dropping a tile on another swaps the two, without leaving focus');
+        check(mounted.length > 0 && mounted.every(({ element, stream }) => element.isConnected && element.srcObject === stream), 'Rearranging keeps every video mounted');
+
+        // The reason for all this: a camera over the screen, like a stream.
+        stage.setFocusedTiles([cameraKey, screenKey]);
+        await settled();
+        await pick('layout/floating');
+        const inside = () => tileBox(cameraKey).left > box(stack()).left && tileBox(cameraKey).right < box(stack()).right
+          && tileBox(cameraKey).top > box(stack()).top && tileBox(cameraKey).bottom < box(stack()).bottom;
+        check(focused()[0] === screenKey && Math.abs(tileBox(screenKey).width - box(stack()).width) < 2 && inside()
+          && tileBox(cameraKey).right > centre(box(stack()))[0] && tileBox(cameraKey).top > centre(box(stack()))[1] - 40,
+        'The floating layout puts the screen behind and the camera over its bottom right corner');
+        const [x, y] = centre(tileBox(cameraKey));
+        check(document.elementFromPoint(x, y)?.closest('[data-tile-key]')?.dataset.tileKey === cameraKey || menu.contains(document.elementFromPoint(x, y)),
+          'The floating camera is above the screen');
+        await pick('corner/top-right');
+        check(tileBox(cameraKey).top < centre(box(stack()))[1] && settings.stageFocusFloatCorner === 'top-right', 'The camera goes to the corner picked');
+        const area = box(stack());
+        await drag(stack().querySelector(`[data-tile-key="${cameraKey}"]`), centre(tileBox(cameraKey)), [area.left + 60, area.bottom - 60]);
+        check(settings.stageFocusFloatCorner === 'bottom-left' && inside() && focused().join() === [screenKey, cameraKey].join(),
+          'Dropped near another corner, the floating camera settles there');
+        const small = tileBox(cameraKey).width;
+        const tip = centre(box(handle()));
+        await drag(handle(), tip, [tip[0] + 60, tip[1]]);
+        check(tileBox(cameraKey).width > small + 20 && settings.stageFocusFloatShare > 0.25 && inside(), 'Its corner resizes the floating camera');
+
+        const promote = key => stack().querySelector(`[data-tile-key="${key}"] .stage-promote-btn`);
+        rtc.setRemoteScreenWatching(remote.sessionId, remoteSource.shareId, true);
+        stage.renderParticipants();
+        check(promote(screenKey).disabled && promote(screenKey).title === language.t('stage.layoutAlreadyMain') && !promote(cameraKey).disabled,
+          'The main tile\'s menu keeps the option, saying it is already the main one');
+        promote(cameraKey).click();
+        await settled();
+        check(focused().join() === [cameraKey, screenKey].join(), 'A tile becomes the main one from its own menu');
+        stage.setFocusedTiles([cameraKey]);
+        await frame();
+        check(!stack().dataset.focusLayout && !handle(), 'A tile left alone takes the whole stage');
+        stage.setFocusedTiles([cameraKey, screenKey]);
+        await settled();
+        check(stack().dataset.focusLayout === 'floating' && focused()[0] === screenKey, 'A screen joining a camera goes behind it again');
+
+        check(!isOpen(), 'Pressing the stage closes the options');
+        rtc.setRemoteScreenWatching(remote.sessionId, remoteSource.shareId, false);
+        settings.stageFocusLayout = 'auto';
+        settings.stageFocusFloatCorner = 'bottom-right';
+        settings.stageFocusFloatShare = 0.25;
+        settings.save();
+        check(!stack().dataset.focusLayout && !handle(), 'The automatic layout leaves nothing of the others behind');
+        stage.setFocusedTiles([]);
+        await frame();
+      }
+
       const first = start();
       check(!card(local.sessionId, first.id) && focused().length === 0,
         'The early start event must wait for the local source to enter the roster');

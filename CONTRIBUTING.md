@@ -227,6 +227,7 @@ npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
 npm run qa -- connected --two-clients --in-voice --watching
+npm run qa -- connected --two-clients --in-voice --watching --camera
 npm run qa -- connected --in-voice --sfu
 npm run qa -- connected --two-clients --with-files
 ```
@@ -291,6 +292,10 @@ O codec das telas segue a escolha automática do app; `--screen-codec=h264` (ou
 `av1`) escolhe outro nas configurações do **QA Host**, como alguém faria em
 Qualidade e compartilhamento, no encoder de hardware. Use `h264` para o que só
 acontece no H.264 Main, como um celular Android assistindo à tela do computador.
+Acrescente `--camera` para o **QA Host** também ligar a câmera sintética: o
+**QA Espectador** abre com o monitor e a câmera dele em foco, prontos para testar a
+organização do foco (câmera flutuando sobre a tela, destaque, lado a lado). Não
+combina com `--real-media`: a câmera real só liga por ação de quem testa.
 
 `--sfu` (só com `connected`) sobe o servidor no modo de voz SFU: voz e telas
 passam pelo servidor, e não P2P. Use-o para o que só acontece no SFU, como a tela

@@ -2244,7 +2244,8 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     pointer-events: auto;
   }
 
-  :root :is(.channel-item, .home-dm-open, .home-nav-entry, .server-dropdown-item, .ctx-submenu-item, .monky-select-option) {
+  :root :is(.channel-item, .home-dm-open, .home-nav-entry, .server-dropdown-item, .ctx-submenu-item, .monky-select-option,
+    .stage-layout-option, .stage-layout-corner, .stage-layout-tile) {
     min-height: 44px;
   }
 
@@ -2277,6 +2278,22 @@ html[data-compact-transition]::view-transition-new(compact-page) {
 
   :root .tray-media--video {
     min-width: 168px;
+  }
+
+  /* No pointer hovers to find the handle, and a finger needs more room to grab it. */
+  :root .stage-layout-handle::after {
+    opacity: 1;
+  }
+
+  :root .stage-layout-handle[data-layout="floating"]::before {
+    inset: -22px;
+  }
+
+  /* The buttons always show here, so on a small tile the name stays above them. */
+  @container stage-tile (max-width: 480px) {
+    :root .stage-focused-main:has(> .stage-card-controls) > .stage-badges-overlay {
+      bottom: 48px;
+    }
   }
 
   /* A tap leaves :hover behind; the accent border would read as a selected participant. */

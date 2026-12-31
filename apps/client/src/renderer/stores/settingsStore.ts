@@ -32,6 +32,7 @@ import {
   updateBotPreferences,
 } from '@monky/client-core';
 import { autoEntryServerKey, restoreAutoEntryServerKeys, type AutoEntryServerAddress } from '../utils/autoEntry';
+import { clampShare, FLOAT_CORNERS, FLOAT_SHARE, FOCUS_LAYOUTS, MAIN_SHARE, type FloatCorner, type FocusLayout } from '../utils/focusLayout';
 import { normalizeCustomQualityProfile } from '../utils/qualityProfileLimits';
 import { platformSupports } from '../platform/capabilities';
 import { chatSoundModeMap, globalChatSoundMode, resolveChatSoundMode, type ChatSoundMode, type ResolvedChatSoundMode } from '@monky/client-core';
@@ -104,6 +105,10 @@ function savedSettings(store: SettingsStore) {
     screenSharePreviewPauseWhenUnfocused: store.screenSharePreviewPauseWhenUnfocused,
     screenShareAutoPictureInPicture: store.screenShareAutoPictureInPicture,
     screenShareTelemetryPosition: store.screenShareTelemetryPosition,
+    stageFocusLayout: store.stageFocusLayout,
+    stageFocusMainShare: store.stageFocusMainShare,
+    stageFocusFloatShare: store.stageFocusFloatShare,
+    stageFocusFloatCorner: store.stageFocusFloatCorner,
     screenShareTelemetryMode: store.screenShareTelemetryMode,
     screenAudioHandoff: store.screenAudioHandoff,
     customProfile: store.customProfile,
@@ -303,6 +308,11 @@ export class SettingsStore {
   public screenSharePreviewPauseWhenUnfocused: boolean = true;
   public screenShareAutoPictureInPicture: boolean = true;
   public screenShareTelemetryPosition: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' = 'top-right';
+  /** How the focused tiles share the stage, with the main tile's and each floating tile's part of it. */
+  public stageFocusLayout: FocusLayout = 'auto';
+  public stageFocusMainShare = MAIN_SHARE.initial;
+  public stageFocusFloatShare = FLOAT_SHARE.initial;
+  public stageFocusFloatCorner: FloatCorner = 'bottom-right';
   public screenShareTelemetryMode: 'simple' | 'complete' = 'simple';
   /** What happens to the sound of a whole screen that stops while other shares stay on air. */
   public screenAudioHandoff: ScreenAudioHandoff = 'ask';
@@ -542,6 +552,10 @@ export class SettingsStore {
         if (!['top-left', 'top-right', 'bottom-left', 'bottom-right'].includes(this.screenShareTelemetryPosition)) {
           this.screenShareTelemetryPosition = 'top-right';
         }
+        if (!FOCUS_LAYOUTS.includes(this.stageFocusLayout)) this.stageFocusLayout = 'auto';
+        if (!FLOAT_CORNERS.includes(this.stageFocusFloatCorner)) this.stageFocusFloatCorner = 'bottom-right';
+        this.stageFocusMainShare = clampShare(this.stageFocusMainShare, MAIN_SHARE);
+        this.stageFocusFloatShare = clampShare(this.stageFocusFloatShare, FLOAT_SHARE);
         if (!['simple', 'complete'].includes(this.screenShareTelemetryMode)) {
           this.screenShareTelemetryMode = 'simple';
         }

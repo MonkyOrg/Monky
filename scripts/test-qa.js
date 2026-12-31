@@ -48,6 +48,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments([]).screenAudio, false);
   assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--screen-codec=h264']).screenCodec, 'h264');
   assert.equal(parseQaArguments([]).screenCodec, null);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--camera']).camera, true);
+  assert.equal(parseQaArguments([]).camera, false);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -66,6 +68,7 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
     ['--screen-audio'], ['--two-clients', '--in-voice', '--screen-audio'],
     ['--two-clients', '--in-voice', '--screen-codec=h264'], ['--two-clients', '--in-voice', '--watching', '--screen-codec=vp8'],
+    ['--camera'], ['--two-clients', '--in-voice', '--camera'], ['--two-clients', '--in-voice', '--watching', '--camera', '--real-media'],
     ['updates', '--bot=fixture'], ['updates', '--two-clients'], ['updates', '--in-voice'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
@@ -78,6 +81,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', screenAudio: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', screenCodec: 'h264' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch' }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', camera: true }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch', camera: true }).success, true);
   for (const config of [
     { ...valid, server: { ...valid.server, host: '0.0.0.0' } },
     { ...valid, server: { ...valid.server, password: 'short' } },
@@ -97,6 +102,8 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, joinVoice: true, screens: 'watch' },
     { ...valid, role: 'member', joinVoice: true, screens: 'share' },
     { ...valid, screenAudio: true },
+    { ...valid, joinVoice: true, camera: true },
+    { ...valid, smoke: false, realMedia: true, joinVoice: true, screens: 'share', camera: true },
     { ...valid, role: 'member', joinVoice: true, screens: 'watch', screenAudio: true },
     { ...valid, role: 'member', joinVoice: true, screens: 'watch', screenCodec: 'h264' },
     { ...valid, scenario: 'updates' },
@@ -114,13 +121,12 @@ test('the updates scenario runs as a beta just above every tagged release', () =
 test('physical media is opt-in, keeps normal permissions and is forbidden in smoke', async () => {
   const { configureDevelopmentQaMedia } = loadMain({});
   const switches = [];
-  const commandLine = { appendSwitch: name => switches.push(name) };
+  const commandLine = { appendSwitch: (name, value) => switches.push(value ? `${name}=${value}` : name) };
   const configure = config => { switches.length = 0; configureDevelopmentQaMedia(commandLine, config); return [...switches]; };
+  const fakeDevices = ['use-fake-device-for-media-stream', 'disable-features=MediaFoundationD3D11VideoCapture'];
   assert.deepEqual(configure(null), []);
-  assert.deepEqual(configure({ ...baseConfig(), smoke: false }),
-    ['use-fake-device-for-media-stream']);
-  assert.deepEqual(configure(baseConfig()),
-    ['use-fake-device-for-media-stream', 'mute-audio']);
+  assert.deepEqual(configure({ ...baseConfig(), smoke: false }), fakeDevices);
+  assert.deepEqual(configure(baseConfig()), [...fakeDevices, 'mute-audio']);
   assert.deepEqual(configure({ ...baseConfig(), smoke: false, realMedia: true }), []);
   assert.throws(() => configure({ ...baseConfig(), realMedia: true }), /unattended/);
   assert.deepEqual(switches, []);

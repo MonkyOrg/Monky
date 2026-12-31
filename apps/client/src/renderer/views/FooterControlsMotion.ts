@@ -319,6 +319,16 @@ function playHover(glyph: HTMLElement, play: Play, decorate: Decorate): Animatio
       }
       return replaceGlyph();
     }
+    case 'view_quilt': {
+      const layer = decorate('layout', '<rect x="3" y="4" width="18" height="16" rx="2"/>'
+        + '<path data-divider d="M14 4v16"/><path data-split d="M14 12h7"/>');
+      part(layer, '[data-divider]', [
+        { transform: 'translateX(0)' }, { transform: 'translateX(-4px)' },
+        { transform: 'translateX(2px)' }, { transform: 'translateX(0)' },
+      ]);
+      part(layer, '[data-split]', [{ opacity: 1 }, { opacity: 0 }, { opacity: 0 }, { opacity: 1 }]);
+      return crossfadeGlyph(layer);
+    }
     case 'rotate_right':
       // Viewer screen turn (#925): a full spin reads as "rotate", and stays above the 480 ms default.
       return transform(['rotate(0deg)', 'rotate(90deg)', 'rotate(180deg)', 'rotate(270deg)', 'rotate(360deg)'], 760);

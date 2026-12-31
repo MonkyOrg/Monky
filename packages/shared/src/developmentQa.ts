@@ -27,6 +27,8 @@ export const developmentQaConfigSchema = z.object({
   screenAudio: z.boolean().optional(),
   /** The codec the owner's prepared screens go out in, chosen in its settings as a person would; absent keeps the automatic choice. */
   screenCodec: screenCodecSchema.optional(),
+  /** The owner's synthetic camera is on next to its screens, and the member focuses the first screen and the camera. */
+  camera: z.boolean().optional(),
   nickname: z.string().min(2).max(32),
   server: z.object({
     host: z.literal('127.0.0.1'),
@@ -55,6 +57,9 @@ export const developmentQaConfigSchema = z.object({
   }
   if (value.screenCodec && value.screens !== 'share') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'A prepared screen codec requires the owner sharing screens.' });
+  }
+  if (value.camera && (!value.screens || value.realMedia)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'The prepared camera is synthetic and goes with the prepared screens.' });
   }
   if (value.smoke && value.realMedia) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Real capture devices require interactive QA; smoke must remain synthetic.' });
@@ -105,6 +110,8 @@ export const developmentQaReportSchema = z.object({
   /** Screens the client shares or watches in the prepared call. */
   screens: z.number().int().nonnegative().max(8).optional(),
   screenAudio: z.boolean().optional(),
+  /** The owner's prepared camera is on air, or the member has it in focus with a screen. */
+  camera: z.boolean().optional(),
   localConsentCount: z.number().int().nonnegative().optional(),
   localToolStatus: z.enum(['absent', 'installing', 'ready', 'invalid', 'removing', 'failed']).optional(),
   error: z.string().max(2000).optional(),

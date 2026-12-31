@@ -13,6 +13,8 @@ export function configureDevelopmentQaMedia(
     commandLine.appendSwitch('use-fake-device-for-media-stream');
     // The fake picker bypasses Electron's scoped tab admission and cannot resolve
     // WebContents media IDs. Keep synthetic devices, but use the real permissions.
+    // The fake camera crashes Chromium's capture service on some GPUs through this path.
+    commandLine.appendSwitch('disable-features', 'MediaFoundationD3D11VideoCapture');
   }
   if (config.smoke) commandLine.appendSwitch('mute-audio');
 }

@@ -9461,6 +9461,7 @@
 
 /* Focused Mode Layout */
 .stage-focused-layout {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -9489,6 +9490,165 @@
   display: grid;
   grid-template-columns: repeat(var(--stage-focus-columns, 2), minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
+}
+
+/* The layouts the viewer can pick instead (StageFocusLayout). The first tile is the main one. */
+.stage-focused-stack[data-focus-layout] {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.stage-focused-stack[data-focus-layout="columns"] {
+  grid-auto-flow: column;
+}
+
+.stage-focused-stack[data-focus-layout="side"] {
+  grid-template-columns: minmax(0, calc(var(--stage-main-share, 0.72) * 100%)) minmax(0, 1fr);
+  grid-template-rows: repeat(var(--stage-side-count, 1), minmax(0, 1fr));
+}
+
+.stage-focused-stack[data-focus-layout="side"] > .stage-focused-main:first-child {
+  grid-row: 1 / -1;
+}
+
+.stage-focused-stack[data-focus-layout="bottom"] {
+  grid-template-columns: repeat(var(--stage-side-count, 1), minmax(0, 1fr));
+  grid-template-rows: minmax(0, calc(var(--stage-main-share, 0.72) * 100%)) minmax(0, 1fr);
+}
+
+.stage-focused-stack[data-focus-layout="bottom"] > .stage-focused-main:first-child {
+  grid-column: 1 / -1;
+}
+
+/* The other tiles float over the main one, lined up from the chosen corner, clear of its name and buttons. */
+.stage-focused-stack[data-focus-layout="floating"] {
+  --stage-float-gap: 8px;
+  --stage-float-inset: 12px;
+  --stage-float-room: calc((100cqw - 2 * var(--stage-float-inset) - (var(--stage-side-count, 1) - 1) * var(--stage-float-gap)) / var(--stage-side-count, 1));
+  /* Never narrower than the tile's row of buttons. */
+  --stage-float-width: min(max(var(--stage-float-share, 0.25) * 100cqw, 168px), var(--stage-float-room));
+  display: block;
+  container-type: size;
+}
+
+.stage-focused-stack[data-focus-layout="floating"] > .stage-focused-main:first-child {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-focused-stack[data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  --stage-float-offset: calc(var(--stage-float-inset) + var(--stage-side-index, 0) * (var(--stage-float-width) + var(--stage-float-gap)));
+  position: absolute;
+  z-index: 4;
+  width: min(var(--stage-float-width), 60cqh * var(--stage-video-aspect, 1.7778));
+  aspect-ratio: var(--stage-video-aspect, 1.7778);
+}
+
+.stage-focused-stack[data-float-corner$="left"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  left: var(--stage-float-offset);
+}
+
+.stage-focused-stack[data-float-corner$="right"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  right: var(--stage-float-offset);
+}
+
+.stage-focused-stack[data-float-corner^="top"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  top: 56px;
+}
+
+.stage-focused-stack[data-float-corner^="bottom"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  bottom: 56px;
+}
+
+/* No room there for the way out hint; a click still leaves focus. */
+.stage-focused-stack[data-focus-layout="floating"] > .stage-focused-main:not(:first-child) .stage-focus-hint-badge {
+  display: none;
+}
+
+.stage-focused-stack > .stage-focused-main.is-dragging {
+  z-index: 5;
+  cursor: grabbing;
+  opacity: 0.85;
+  border-color: var(--accent-primary);
+}
+
+.stage-focused-stack > .stage-focused-main.is-swap-target {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+/* Between the main tile and the others, or on a floating tile's inner corner. */
+.stage-layout-handle {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+  outline: none;
+}
+
+.stage-layout-handle[data-layout="side"] {
+  cursor: col-resize;
+}
+
+.stage-layout-handle[data-layout="bottom"] {
+  cursor: row-resize;
+}
+
+.stage-layout-handle:is([data-corner="top-left"], [data-corner="bottom-right"])[data-layout="floating"] {
+  cursor: nwse-resize;
+}
+
+.stage-layout-handle:is([data-corner="top-right"], [data-corner="bottom-left"])[data-layout="floating"] {
+  cursor: nesw-resize;
+}
+
+/* The area to grab is larger than what shows. */
+.stage-layout-handle::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.stage-layout-handle[data-layout="bottom"]::before {
+  inset: -4px 0;
+}
+
+.stage-layout-handle[data-layout="floating"]::before {
+  inset: -12px;
+}
+
+.stage-layout-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--accent-primary);
+  translate: -50% -50%;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.stage-layout-handle[data-layout="bottom"]::after {
+  width: 48px;
+  height: 4px;
+}
+
+.stage-layout-handle[data-layout="floating"]::after {
+  width: 12px;
+  height: 12px;
+}
+
+.stage-layout-handle:is(:hover, :focus-visible, .is-dragging)::after,
+.stage-focused-stack[data-focus-layout="floating"]:has(> .stage-focused-main:not(:first-child):hover) ~ .stage-layout-handle::after {
+  opacity: 1;
+}
+
+.stage-focused-stack:has(> .stage-focused-main.is-dragging) ~ .stage-layout-handle {
+  visibility: hidden;
 }
 
 .stage-focused-main {
@@ -10144,6 +10304,31 @@
   flex-shrink: 0;
 }
 
+/* A small focused tile has no width to share: the name takes it all, rising above the buttons while they show. */
+.stage-focused-main {
+  container: stage-tile / inline-size;
+}
+
+@container stage-tile (max-width: 480px) {
+  .stage-focused-main > .stage-badges-overlay {
+    bottom: 8px;
+    left: 8px;
+    transition: bottom 0.15s ease;
+  }
+
+  .stage-focused-main:has(> .stage-card-controls) > .stage-badges-overlay {
+    max-width: calc(100% - 16px);
+  }
+
+  .stage-focused-main:is(:hover, :has(> .stage-card-controls:focus-within)):has(> .stage-card-controls) > .stage-badges-overlay {
+    bottom: 48px;
+  }
+
+  .stage-focused-main > .stage-badges-overlay > :is(.presence-custom, .stage-badge-media) {
+    display: none;
+  }
+}
+
 .stage-screen-audio-badge {
   display: inline-flex;
   align-items: center;
@@ -10630,6 +10815,144 @@
 
 .stage-card-submenu-wrapper {
   display: block;
+}
+
+/* The stage header's layout options (StageLayoutPicker): a popover in the top layer, below its button. */
+.stage-layout-menu {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  width: 320px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.stage-layout-menu:not([hidden]) {
+  display: grid;
+  gap: 14px;
+}
+
+.stage-layout-section {
+  display: grid;
+  gap: 8px;
+}
+
+.stage-layout-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stage-layout-note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.stage-layout-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stage-layout-corners {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stage-layout-tiles {
+  display: grid;
+  gap: 6px;
+}
+
+.stage-layout-menu :is(.stage-layout-option, .stage-layout-corner, .stage-layout-tile) {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.stage-layout-menu .stage-layout-option {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 8px 4px;
+  font-size: 11px;
+}
+
+.stage-layout-menu .stage-layout-corner {
+  display: grid;
+  place-items: center;
+}
+
+.stage-layout-menu .stage-layout-tile {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-layout-menu button:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+}
+
+.stage-layout-menu button[aria-pressed="true"] {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+}
+
+.stage-layout-menu button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.stage-layout-menu button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.stage-layout-thumbnail {
+  width: 48px;
+  height: 28px;
+  fill: color-mix(in srgb, var(--text-muted) 45%, transparent);
+}
+
+.stage-layout-thumbnail .is-main {
+  fill: color-mix(in srgb, var(--accent-primary) 60%, transparent);
+}
+
+.stage-layout-thumbnail .is-floating {
+  fill: var(--text-primary);
+}
+
+/* The floating layout goes to fullscreen as a whole, so its tiles stay over the main one. */
+.stage-focused-stack:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  background: var(--black);
+}
+
+.stage-focused-stack:fullscreen > .stage-focused-main:first-child {
+  border-color: transparent;
+  border-radius: 0;
+  background: var(--black);
+  box-shadow: none;
 }
 
 /* Fullscreen a stage card (#68/#75): the <div> card — not the bare <video> —
