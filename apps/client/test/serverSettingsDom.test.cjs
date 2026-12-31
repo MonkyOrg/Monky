@@ -588,6 +588,14 @@ async function* runRegression(language, sharedModule) {
   check(narrowBody.scrollWidth <= narrowBody.clientWidth + 1 && [...document.querySelectorAll('#tab-panel-members .member-actions-trigger')]
     .every(button => button.getBoundingClientRect().width > 0 && button.getBoundingClientRect().right <= innerWidth),
     'On a phone every member, with its actions button, fits the screen without sideways scrolling');
+  const textSizes = selector => {
+    const elements = [...mainBackdrop().querySelectorAll(selector)];
+    return elements.length > 1 ? [...new Set(elements.map(element => getComputedStyle(element).fontSize))].join() : 'missing';
+  };
+  const optionTitles = textSizes('.input-mode-card-title, .settings-card-item .settings-card-title, .server-password-title, #server-member-limit-label');
+  const optionHints = textSizes('.input-mode-card-description, .settings-card-desc, .settings-group-desc, .server-password-desc, #server-member-limit-desc, .form-group > small');
+  check(optionTitles === '14px' && optionHints === '13px',
+    `On a phone every option shares one title size and one description size (${optionTitles} / ${optionHints})`);
   yield 'viewport-normal';
   tab('members');
   await flush();
@@ -984,17 +992,20 @@ async function* runRegression(language, sharedModule) {
   check(pendingRequest('SERVER_UPDATE_SETTINGS').payload.iconBase64 === null && locked(), 'Server icon removal is immediately persisted');
   acknowledge('SERVER_UPDATE_SETTINGS');
   await flush();
+  check(field('#general-capacity').hidden, 'P2P has no SFU capacity question');
   field('[data-mode="sfu"]').click();
   await flush();
   acknowledge('SERVER_UPDATE_SETTINGS');
   await flush();
   check(field('[data-mode="sfu"]').getAttribute('aria-pressed') === 'true' && field('#checkbox-turn-enabled').disabled, 'SFU cards retain persisted selection and disable incompatible TURN');
+  check(!field('#general-capacity').hidden && field('#general-capacity-panel').hidden, 'SFU offers the capacity question, closed');
   field('[data-mode="p2p"]').click();
   await flush();
   check(locked() && document.querySelector('.dialog-card'), 'SFU departure confirmation is part of the pending operation');
   document.querySelector('.dialog-card [data-action="cancel"]').click();
   await flush();
   check(!locked() && field('[data-mode="sfu"]').getAttribute('aria-pressed') === 'true', 'Declining a prerequisite never changes persisted mode');
+  check(!field('#general-capacity').hidden, 'Declining to leave SFU keeps its capacity question');
   tab('roles');
   check(!field('#role-editor-name'), 'Role settings do not render an inline editor below the list');
   const everyoneRow = field('[data-role-menu="@everyone"]').closest('[data-role-id]');

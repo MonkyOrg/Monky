@@ -48,12 +48,18 @@
     flex-shrink: 0;
   }
 
-  /* The add-server card scrolls its content area, footer included. */
+  /* The add-server card scrolls its content area, footer included. The area's
+     bottom padding moves into the footer so no text shows below it. */
+  :root #add-server-content {
+    padding-bottom: 0;
+  }
+
   :root #add-server-content > form > .modal-footer:last-child {
     position: sticky;
     bottom: 0;
     z-index: 2;
     padding-top: 12px;
+    padding-bottom: 4px;
     background-color: var(--bg-panel);
   }
 

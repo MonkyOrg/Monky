@@ -49,8 +49,8 @@ function renderLimitCard(card: LimitCard): string {
   return html`<div data-settings-section="${card.section}" data-settings-label="${card.title}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
         <div class="settings-switch-row">
           <div>
-            <div id="${label}" style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">${card.title}</div>
-            <div id="${description}" style="font-size: 11px; color: var(--text-muted);">${card.description}</div>
+            <div id="${label}" style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">${card.title}</div>
+            <div id="${description}" style="font-size: var(--font-option-hint); color: var(--text-muted);">${card.description}</div>
           </div>
           ${renderSwitch({ id: card.switchId, labelledBy: label, describedBy: description, checked: card.enabled, disabled: card.disabled })}
         </div>
@@ -59,7 +59,7 @@ function renderLimitCard(card: LimitCard): string {
             <span>${card.inputLabel}</span>
             <input id="${card.inputId}" type="number" min="1" step="1" value="${card.value}" ${card.disabled ? 'disabled' : ''}>
           </label>
-          ${card.hint ? html`<div id="${card.hint.id}" style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${card.hint.text}</div>` : ''}
+          ${card.hint ? html`<div id="${card.hint.id}" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 6px;">${card.hint.text}</div>` : ''}
         </div>
       </div>`.toString();
 }
@@ -122,11 +122,11 @@ export class ServerGeneralTab {
   })}
 
       <div data-settings-section="voice-mode" data-settings-label="${escapeHtml(t('serverSettings.voiceModeLabel'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
-        <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+        <div style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
           <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">hub</span>
           <span>${t('serverSettings.voiceModeLabel')}</span>
         </div>
-        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 12px;">
+        <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-bottom: 12px;">
           ${t('serverSettings.voiceModeDesc')}
         </div>
 
@@ -134,11 +134,11 @@ export class ServerGeneralTab {
         ${html`<input type="hidden" id="input-server-voice-mode" value="${s.voiceMode || 'p2p'}" />`}
 
         ${renderWhatPassesWhereTableHtml()}
-        ${renderCapacityEstimatorHtml('general')}
+        ${renderCapacityEstimatorHtml('general', s.voiceMode === 'sfu' ? 'sfu' : 'p2p')}
       </div>
 
       <div data-settings-section="server-info" data-settings-label="${escapeHtml(t('serverSettings.generalInfo'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
-        <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
+        <div style="font-size: var(--font-option-title); font-weight: 700; color: var(--text-primary); margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">info</span>
           <span>${t('serverSettings.generalInfo')}</span>
         </div>
@@ -151,7 +151,7 @@ export class ServerGeneralTab {
           </div>
           <div id="server-settings-channel-count">${t('serverSettings.channelsCount', { count: s.channels.length })}</div>
           <div id="server-settings-member-count">${t('serverSettings.membersCount', { count: memberCount })}</div>
-          ${html`<div style="grid-column: span 2; font-size: 11px; color: var(--text-muted); word-break: break-all;"><strong>ID:</strong> ${s.id}</div>`}
+          ${html`<div style="grid-column: span 2; font-size: var(--font-option-hint); color: var(--text-muted); word-break: break-all;"><strong>ID:</strong> ${s.id}</div>`}
         </div>
       </div>
       </fieldset>

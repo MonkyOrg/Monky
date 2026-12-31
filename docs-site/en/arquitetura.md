@@ -717,9 +717,9 @@ its extension. Renaming an executable to `.png` does not fool the check.
 
 ## The media plane
 
-Monky supports **two voice and media topologies**: default **P2P Mesh** and **SFU (Selective Forwarding Unit)** powered by `mediasoup`.
+Monky supports **two voice and media topologies**: **P2P Mesh** and **SFU (Selective Forwarding Unit)**, powered by `mediasoup`. The app creates servers in SFU; a server with no stored mode runs in P2P Mesh.
 
-### Topology 1: Full Mesh (Default)
+### Topology 1: Full Mesh
 
 Each participant opens a direct connection to **every** other one.
 

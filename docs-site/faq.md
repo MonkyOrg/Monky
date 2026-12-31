@@ -82,10 +82,11 @@ máquina perder os dados, o histórico do servidor se perde junto.
 
 ### P2P ou SFU: qual escolho?
 
-Comece pelo **P2P Mesh**, o padrão: voz e vídeo vão direto entre as pessoas e
-o servidor quase não usa banda. O **SFU** ajuda em chamadas grandes e
-transmissões pesadas, mas exige mais portas abertas e mais banda de quem
-hospeda. Veja [P2P e SFU](/criar-seu-servidor#modos-de-voz-e-midia-p2p-mesh-vs-sfu).
+Fique com o **SFU**, o padrão ao criar: cada pessoa envia voz e tela uma vez só
+e o servidor repassa, o que aguenta melhor chamadas grandes e transmissões
+pesadas. Em troca, usa a banda de quem hospeda e pede mais uma porta aberta. O
+**P2P Mesh** manda tudo direto entre as pessoas e serve a grupos pequenos ou a
+quem hospeda com pouca internet. Veja [P2P e SFU](/criar-seu-servidor#modos-de-voz-e-midia-p2p-mesh-vs-sfu).
 
 ## Não sabe o que é uma VPN ou uma VPS?
 

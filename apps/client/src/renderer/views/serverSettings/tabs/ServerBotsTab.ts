@@ -52,16 +52,16 @@ export class ServerBotsTab {
       <div id="server-bots-tab" style="display: flex; flex-direction: column; gap: 16px; width: 100%;">
         <div data-settings-section="install-bot" data-settings-label="${escapeHtml(t('bots.installTitle'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
-            <div style="font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+            <div style="font-size: var(--font-option-title); font-weight: 700; display: flex; align-items: center; gap: 6px;">
               <span class="material-symbols-outlined md-16" aria-hidden="true">add_circle</span>
               ${t('bots.installTitle')}
             </div>
             <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--accent-primary) 16%, transparent); color: var(--accent-primary); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.recommended')}</span>
           </div>
-          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">${t('bots.installDescription')}</div>
+          <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-bottom: 8px;">${t('bots.installDescription')}</div>
           <div class="bot-install-controls">
             <div style="flex: 1;">
-              <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">${t('bots.manifestUrlLabel')}</label>
+              <label style="font-size: var(--font-option-hint); color: var(--text-muted); display: block; margin-bottom: 4px;">${t('bots.manifestUrlLabel')}</label>
               <input id="bot-manifest-url" type="url" class="input-field" placeholder="${t('bots.manifestUrlPlaceholder')}" style="width: 100%;">
             </div>
             <button id="btn-install-bot" type="button" class="btn btn-primary" style="white-space: nowrap;">
@@ -76,10 +76,10 @@ export class ServerBotsTab {
           <div class="bot-link-heading">
             <div style="min-width: 0;">
               <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <div style="font-size: 13px; font-weight: 700;">${t('bots.createTitle')}</div>
+                <div style="font-size: var(--font-option-title); font-weight: 700;">${t('bots.createTitle')}</div>
                 <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.advanced')}</span>
               </div>
-              <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${t('bots.createDescription')}</div>
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 6px;">${t('bots.createDescription')}</div>
             </div>
             <button id="btn-toggle-manual-link" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="manual-bot-link-panel" style="white-space: nowrap;">
               <span class="material-symbols-outlined md-16" data-manual-link-icon aria-hidden="true">expand_more</span>
@@ -87,7 +87,7 @@ export class ServerBotsTab {
             </button>
           </div>
           <div id="manual-bot-link-panel" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color);">
-            <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px;">${t('bots.createHint')}</div>
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-bottom: 10px;">${t('bots.createHint')}</div>
             <button id="btn-create-bot" type="button" class="btn btn-secondary" style="white-space: nowrap;">
               <span class="material-symbols-outlined md-16" aria-hidden="true">vpn_key</span>
               ${t('bots.createBtn')}
@@ -108,7 +108,7 @@ export class ServerBotsTab {
         </div>
 
         <div data-settings-section="bots" data-settings-label="${escapeHtml(t('bots.listTitle'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
-          <div style="font-size: 13px; font-weight: 700; margin-bottom: 10px;">${t('bots.listTitle')}</div>
+          <div style="font-size: var(--font-option-title); font-weight: 700; margin-bottom: 10px;">${t('bots.listTitle')}</div>
           <div id="bot-list-container" aria-busy="true" style="display: flex; flex-direction: column; gap: 6px;">
             ${renderLoadingSkeleton('lines', 4)}
           </div>
@@ -368,11 +368,11 @@ export class ServerBotsTab {
           <img src="${avatarUrl}" alt="" data-fallback="avatar" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover;">
           <div style="flex: 1; min-width: 0;">
             <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-              <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">${name}</span>
+              <span style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary);">${name}</span>
               <span class="member-badge-bot">${t('botChat.badge')}</span>
               ${bot.online ? `<span style="width: 8px; height: 8px; border-radius: 50%; background: var(--success);" title="${escapeHtml(t('botSettings.online'))}"></span>` : ''}
             </div>
-            <div style="font-size: 11px; color: var(--text-muted);">${meta}</div>
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">${meta}</div>
             ${compatibilityWarning ? `<div class="bot-compatibility-warning" role="status">${escapeHtml(compatibilityWarning)}</div>` : ''}
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">

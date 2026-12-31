@@ -64,10 +64,10 @@ export class SoundboardTab {
             ${this.folderSource().label}
           </button>
         </div>
-        <div id="soundboard-folder-info" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+        <div id="soundboard-folder-info" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 4px;">
           ${this.folderSummary()}
         </div>
-        <p id="soundboard-download-folder-status" role="status" aria-live="polite" style="font-size: 12px; color: var(--text-muted); margin-top: 8px;" hidden></p>
+        <p id="soundboard-download-folder-status" role="status" aria-live="polite" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 8px;" hidden></p>
         <button type="button" id="btn-confirm-soundboard-folder" class="btn btn-secondary" style="font-size: 12px;"${lockedAttributes('botSoundDownloads', 'botSounds')} hidden>
           ${t('soundboard.confirmFolder')}${lockedBadge('botSoundDownloads')}
         </button>
@@ -79,7 +79,7 @@ export class SoundboardTab {
           <span id="soundboard-vol-val" style="font-family: var(--font-mono); font-size: 12px;">${settingsStore.soundboardVolume}%</span>
         </label>
         <input id="slider-soundboard-vol" aria-labelledby="soundboard-vol-label" class="sb-slider" type="range" min="0" max="100" value="${settingsStore.soundboardVolume}" style="--slider-progress: ${settingsStore.soundboardVolume}%; width: 100%;">
-        <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+        <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">
           ${t('settings.soundboardVolumeDesc')}
         </div>
       </div>
@@ -91,7 +91,7 @@ export class SoundboardTab {
               <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_off</span>
               ${t('settings.soundboardMute')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
               ${t('settings.soundboardMuteDesc')}
             </div>
           </div>
@@ -115,7 +115,7 @@ export class SoundboardTab {
             ${lockedBadge('globalShortcuts')}
           </label>
         </div>
-        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">
+        <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-bottom: 8px;">
           ${tTouch('soundboard.footerHint')}
         </div>
         <!-- Outside the list it filters: re-rendering the list never replaces the field being typed in. -->

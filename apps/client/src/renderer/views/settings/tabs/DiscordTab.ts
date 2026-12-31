@@ -19,7 +19,7 @@ export class DiscordTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">open_in_browser</span>
                 ${t('discordWeb.settingLabel')}
               </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('discordWeb.settingDesc')}
               </div>
             </div>
@@ -33,10 +33,10 @@ export class DiscordTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">energy_savings_leaf</span>
                 ${t('discordWeb.backgroundLabel')}
               </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('discordWeb.backgroundDesc')}
               </div>
-              <ul style="font-size: 11px; color: var(--text-muted); margin: 6px 0 0; padding-left: 18px;">
+              <ul style="font-size: var(--font-option-hint); color: var(--text-muted); margin: 6px 0 0; padding-left: 18px;">
                 <li>${t('discordWeb.backgroundOn')}</li>
                 <li>${t('discordWeb.backgroundOff')}</li>
               </ul>

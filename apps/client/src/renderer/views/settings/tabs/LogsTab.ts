@@ -23,7 +23,7 @@ export class LogsTab {
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">description</span>
           ${t('settings.logsSection')}
         </label>
-        <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 11px;">
+        <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: var(--font-option-hint);">
           ${t('settings.logsDesc')}
         </small>
 
@@ -33,7 +33,7 @@ export class LogsTab {
               <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">toggle_on</span>
               ${t('settings.logsEnabled')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
               ${t('settings.logsEnabledDesc')}
             </div>
           </div>
@@ -56,7 +56,7 @@ export class LogsTab {
             <option value="209715200">200 MB</option>
           </select>
         </div>
-        <div id="logs-current-size" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;"></div>
+        <div id="logs-current-size" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 4px;"></div>
       </div>
 
       <!-- Actions -->
@@ -79,7 +79,7 @@ export class LogsTab {
             ${t('settings.logsClear')}
           </button>
         </div>
-        <div id="logs-action-status" style="font-size: 11px; color: var(--text-muted); margin-top: 6px;"></div>
+        <div id="logs-action-status" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 6px;"></div>
       </div>
     `;
   }

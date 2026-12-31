@@ -48,7 +48,7 @@ export class AboutTab {
             <div style="font-size: 12px; color: var(--text-secondary);">
               ${t('settings.currentVersion')} ${renderVersionCopyButton('settings-app-version')}
             </div>
-            <div id="settings-update-status" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;"></div>
+            <div id="settings-update-status" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;"></div>
           </div>
           <button id="btn-check-updates" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;"${lockedAttributes('autoUpdate', 'appUpdates')}>
             <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">refresh</span>
@@ -67,7 +67,7 @@ export class AboutTab {
               <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">science</span>
               ${t('settings.betaChannel')}${lockedBadge('autoUpdate')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
               ${t('settings.betaChannelDesc')}
             </div>
           </div>
@@ -80,7 +80,7 @@ export class AboutTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">history</span>
                 ${t('settings.previousVersion')}${lockedBadge('autoUpdate')}
               </div>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('settings.previousVersionDesc')}
               </div>
             </div>
@@ -114,7 +114,7 @@ export class AboutTab {
               <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">power_settings_new</span>
               ${t('settings.autoStart')}${lockedBadge('autoStart')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
               ${t('settings.autoStartDesc')}
             </div>
           </div>
@@ -128,7 +128,7 @@ export class AboutTab {
               <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">dock_to_bottom</span>
               ${t('settings.minimizeToTray')}${lockedBadge('tray')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
               ${t('settings.minimizeToTrayDesc')}
             </div>
           </div>
@@ -140,7 +140,7 @@ export class AboutTab {
               <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">dns</span>
               ${t('settings.askShutdownOnLastLeave')}${lockedBadge('hostServer')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
               ${t('settings.askShutdownOnLastLeaveDesc')}
             </div>
           </div>
@@ -152,7 +152,7 @@ export class AboutTab {
               <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">vpn_lock</span>
               ${t('settings.warnHostedServerReach')}${lockedBadge('hostServer')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
               ${t('settings.warnHostedServerReachDesc')}
             </div>
           </div>
@@ -177,7 +177,7 @@ export class AboutTab {
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">forum</span>
           ${t('settings.communitySection')}
         </label>
-        <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 11px;">
+        <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: var(--font-option-hint);">
           ${t('settings.communityDesc')}
         </small>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">

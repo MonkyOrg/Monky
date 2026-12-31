@@ -206,16 +206,16 @@ export class AccountTab {
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
           <div style="flex: 1; margin-right: 12px;">
-            <div id="game-activity-label" style="font-size: 13px; color: var(--text-primary);">${t('settings.gameActivityLabel')}</div>
-            <div id="game-activity-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.gameActivityHint')}</div>
+            <div id="game-activity-label" style="font-size: var(--font-option-title); color: var(--text-primary);">${t('settings.gameActivityLabel')}</div>
+            <div id="game-activity-hint" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.gameActivityHint')}</div>
           </div>
           ${renderSwitch({ id: 'toggle-game-activity', labelledBy: 'game-activity-label', describedBy: 'game-activity-hint', checked: settingsStore.shareGameActivity })}
         </div>
         ${window.api?.platform === 'win32' ? `
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; margin-top: 8px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
           <div style="flex: 1; margin-right: 12px;">
-            <div id="game-share-suggestion-label" style="font-size: 13px; color: var(--text-primary);">${t('settings.gameShareSuggestionLabel')}</div>
-            <div id="game-share-suggestion-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.gameShareSuggestionHint')}</div>
+            <div id="game-share-suggestion-label" style="font-size: var(--font-option-title); color: var(--text-primary);">${t('settings.gameShareSuggestionLabel')}</div>
+            <div id="game-share-suggestion-hint" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.gameShareSuggestionHint')}</div>
           </div>
           ${renderSwitch({ id: 'toggle-game-share-suggestion', labelledBy: 'game-share-suggestion-label', describedBy: 'game-share-suggestion-hint', checked: settingsStore.suggestGameShare })}
         </div>
@@ -229,8 +229,8 @@ export class AccountTab {
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
           <div style="flex: 1; margin-right: 12px;">
-            <div id="auto-connect-servers-label" style="font-size: 13px; color: var(--text-primary);">${t('settings.autoConnectServersLabel')}</div>
-            <div id="auto-connect-servers-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.autoConnectServersHint')}</div>
+            <div id="auto-connect-servers-label" style="font-size: var(--font-option-title); color: var(--text-primary);">${t('settings.autoConnectServersLabel')}</div>
+            <div id="auto-connect-servers-hint" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.autoConnectServersHint')}</div>
           </div>
           ${renderSwitch({ id: 'toggle-auto-connect-servers', labelledBy: 'auto-connect-servers-label', describedBy: 'auto-connect-servers-hint', checked: settingsStore.autoConnectServers })}
         </div>
@@ -244,8 +244,8 @@ export class AccountTab {
         </label>
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
           <div style="flex: 1;">
-            <div style="font-size: 13px; color: var(--text-primary);">${t('settings.dmMaxFileLabel')}</div>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.dmMaxFileHint')}</div>
+            <div style="font-size: var(--font-option-title); color: var(--text-primary);">${t('settings.dmMaxFileLabel')}</div>
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.dmMaxFileHint')}</div>
           </div>
           <select id="select-dm-max-file" style="width: auto; min-width: 110px;">
             ${DM_MAX_FILE_BYTES_OPTIONS.map((bytes) =>
@@ -268,7 +268,7 @@ export class AccountTab {
               `<option value="${lang.code}" ${lang.code === getLanguage() ? 'selected' : ''}>${lang.label}</option>`
           ).join('')}
         </select>
-        <small style="display: block; margin-top: 6px; color: var(--text-muted); font-size: 11px;">
+        <small style="display: block; margin-top: 6px; color: var(--text-muted); font-size: var(--font-option-hint);">
           ${t('settings.languageHint')}
         </small>
       </div>

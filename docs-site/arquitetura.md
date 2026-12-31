@@ -723,9 +723,9 @@ não a extensão. Renomear um executável para `.png` não engana a checagem.
 
 ## O plano de mídia
 
-O Monky suporta **dois modos de voz e mídia**: o modo padrão **P2P Mesh** e o modo **SFU (Selective Forwarding Unit)** baseado em `mediasoup`.
+O Monky suporta **dois modos de voz e mídia**: **P2P Mesh** e **SFU (Selective Forwarding Unit)**, baseado em `mediasoup`. O aplicativo cria servidores em SFU; um servidor sem modo gravado roda em P2P Mesh.
 
-### Topologia 1: P2P Mesh (Padrão)
+### Topologia 1: P2P Mesh
 
 Cada participante abre uma conexão direta com **cada** um dos outros.
 

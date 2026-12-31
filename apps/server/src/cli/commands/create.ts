@@ -191,7 +191,7 @@ export async function createCommand(globalArgs: GlobalArgs, args: string[]): Pro
     voiceMode = parseVoiceMode(rawVoiceMode);
   } else {
     printVoiceModeComparisonTable();
-    voiceMode = parseVoiceMode(await askChoice(t('create.voiceModeChoice'), ['p2p', 'sfu']));
+    voiceMode = parseVoiceMode(await askChoice(t('create.voiceModeChoice'), ['sfu', 'p2p']));
   }
 
   if (voiceMode === 'sfu') {

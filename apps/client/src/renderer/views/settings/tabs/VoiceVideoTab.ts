@@ -109,7 +109,7 @@ export class VoiceVideoTab {
           </div>
           <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" aria-label="${escapeHtml(t('settings.vadLabel'))}" aria-describedby="vad-hint" value="${settingsStore.vadSensitivity}"${settingsStore.speechDetectionEnabled ? ' hidden' : ''}>
         </div>
-        <div id="vad-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.vadHint')}</div>
+        <div id="vad-hint" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('settings.vadHint')}</div>
       </div>
 
       <!-- PTT Configuration Container (#186) -->
@@ -123,7 +123,7 @@ export class VoiceVideoTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard</span>
                 ${t('settings.pttShortcut')}
               </label>
-              <div id="ptt-key-desc" style="font-size: 11px; color: var(--text-muted);">
+              <div id="ptt-key-desc" style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('settings.pttRecordShortcut')}
               </div>
             </div>
@@ -150,7 +150,7 @@ export class VoiceVideoTab {
             </span>
           </div>
           <input id="slider-ptt-delay" class="sb-slider" type="range" min="0" max="2000" step="50" value="${settingsStore.pttReleaseDelay}" style="--slider-progress: ${(Math.min(2000, Math.max(0, settingsStore.pttReleaseDelay)) / 2000) * 100}%; width: 100%;">
-          <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+          <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">
             ${t('settings.pttReleaseDelayDesc')}
           </div>
         </div>
@@ -163,7 +163,7 @@ export class VoiceVideoTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_up</span>
                 ${t('settings.pttSoundCue')}
               </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('settings.pttSoundCueDesc')}
               </div>
             </div>

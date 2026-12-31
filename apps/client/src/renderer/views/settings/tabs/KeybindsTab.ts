@@ -14,7 +14,7 @@ export class KeybindsTab {
         </span>
       </div>
 
-      <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.5;">
+      <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-bottom: 16px; line-height: 1.5;">
         ${t('keybinds.description')}
       </div>
 
@@ -37,10 +37,10 @@ export class KeybindsTab {
               <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">${action.icon}</span>
             </div>
             <div style="flex: 1; min-width: 0;">
-              <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">
+              <div style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">
                 ${t(action.nameKey as TranslationKey)}
               </div>
-              <div style="font-size: 11px; color: var(--text-muted); line-height: 1.3;">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted); line-height: 1.3;">
                 ${t(action.descKey as TranslationKey)}
               </div>
             </div>

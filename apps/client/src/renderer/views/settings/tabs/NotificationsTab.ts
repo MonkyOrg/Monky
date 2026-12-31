@@ -33,7 +33,7 @@ export class NotificationsTab {
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">chat</span>
           ${t('settings.chatNotifications')}
         </label>
-        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+        <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 4px;">
           ${t('settings.chatNotificationsDesc')}
         </div>
         <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-top: 8px; margin-bottom: 10px;">
@@ -43,7 +43,7 @@ export class NotificationsTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">notifications_active</span>
                 ${t('settings.chatSoundEnabled')}
               </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('settings.chatSoundEnabledDesc')}
               </div>
             </div>
@@ -57,7 +57,7 @@ export class NotificationsTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">alternate_email</span>
                 ${t('settings.chatSoundMentionsOnly')}
               </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('settings.chatSoundMentionsDesc')}
               </div>
             </div>
@@ -75,7 +75,7 @@ export class NotificationsTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">notifications_active</span>
                 ${t('settings.voiceAttentionEnabled')}
               </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('settings.voiceAttentionEnabledDesc')}
               </div>
             </div>
@@ -94,7 +94,7 @@ export class NotificationsTab {
                 <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">vibration</span>
                 ${t('settings.haptics')}
               </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
                 ${t('settings.hapticsDesc')}
               </div>
             </div>
@@ -132,7 +132,7 @@ export class NotificationsTab {
           <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">graphic_eq</span>
           ${escapeHtml(t('settings.serverSoundPack'))}
         </label>
-        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px; margin-bottom: 8px;">
+        <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 4px; margin-bottom: 8px;">
           ${escapeHtml(t('settings.serverSoundPackDesc'))}
         </div>
         ${renderChoiceCards<ServerSoundPackMode>({

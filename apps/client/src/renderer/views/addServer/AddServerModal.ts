@@ -8,7 +8,10 @@ import { openModal, type ModalShell } from '../../utils/modalShell';
 import { cancelModalStep, replaceModalStep } from '../../utils/modalSteps';
 import { setSurfaceVisible } from '../../utils/surfaceVisibility';
 import { errorMessage, reportError, useAppValidation } from '../../utils/feedback';
-import { attachCapacityEstimatorEvents, renderCapacityEstimatorHtml, renderVoiceModeCards, renderWhatPassesWhereTableHtml } from '../../utils/voiceModeInfo';
+import {
+  attachCapacityEstimatorEvents, renderCapacityEstimatorHtml, renderVoiceModeCards, renderWhatPassesWhereTableHtml, setCapacityEstimatorMode,
+} from '../../utils/voiceModeInfo';
+import { isDisclosureOpen, renderDisclosureCard, setDisclosureOpen } from '../../utils/disclosure';
 import { selectChoiceCard } from '../../utils/formControls';
 import { clientLog } from '../../core/ClientLogService';
 import { assertServerBrowseAvailable, captureServerBrowseIntent, getServerSessionForAddress, openServerSession, updateSessionAvatar } from '../../core/serverConnection';
@@ -20,6 +23,10 @@ import { joinInviteModal } from '../JoinInviteModal';
 import { onboardingWizard, type WizardExit } from '../OnboardingWizard';
 import { platformSupports } from '../../platform/capabilities';
 import { lockedAttributes, lockedBadge } from '../../utils/desktopOnly';
+
+/** What a new server starts with; everything here can be changed later in the server settings. */
+const DEFAULT_VOICE_MODE: VoiceMode = 'sfu';
+const FIRST_CHANNELS = { textChannel: 'geral', voiceChannel: 'Geral' } as const;
 
 type AddServerScreen = 'choice' | 'join' | 'create';
 
@@ -241,43 +248,33 @@ class AddServerModal {
   private renderCreate(): string {
     return `
       <form id="add-server-create-form" class="add-server-form">
-        <button type="button" class="btn btn-secondary add-server-back" id="add-server-create-back">
-          <span class="material-symbols-outlined md-16" aria-hidden="true">arrow_back</span>
-          ${t('common.back')}
-        </button>
-        <div class="add-server-tutorial-callout">
-          <span class="material-symbols-outlined md-20" aria-hidden="true">school</span>
-          <div>
-            <strong>${t('addServer.tutorialsTitle')}</strong>
-            <p>${t('addServer.tutorialsDesc')}</p>
-          </div>
-          <button type="button" class="btn btn-secondary" id="add-server-open-tutorials">${t('addServer.openTutorials')}</button>
+        <div class="add-server-form-top">
+          <button type="button" class="btn btn-secondary add-server-back" id="add-server-create-back">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">arrow_back</span>
+            ${t('common.back')}
+          </button>
+          <button type="button" class="btn btn-secondary add-server-back" id="add-server-open-tutorials">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">menu_book</span>
+            ${t('hostedServer.reachDocs')}
+          </button>
         </div>
         <div class="form-group">
           <label for="add-server-name">${t('connection.serverNameLabel')}</label>
           <input id="add-server-name" type="text" placeholder="${t('connection.serverNamePlaceholder')}" value="${t('connection.serverNameDefault')}" required minlength="2" maxlength="50">
         </div>
-        <div class="form-row">
+        <div class="form-group">
+          <label for="add-server-access-password">${t('connection.passwordLabel')}</label>
+          <input id="add-server-access-password" type="password" placeholder="${t('addServer.passwordPlaceholder')}">
+        </div>
+        ${renderDisclosureCard({
+          id: 'add-server-advanced-toggle', controls: 'add-server-advanced', icon: 'tune',
+          title: t('addServer.advancedTitle'), description: t('addServer.advancedDesc'),
+        })}
+        <div id="add-server-advanced" class="add-server-advanced" role="group" aria-labelledby="add-server-advanced-toggle" hidden>
           <div class="form-group">
             <label for="add-server-local-port">${t('connection.localPortLabel')}</label>
             <input id="add-server-local-port" type="number" value="${connectionStore.nextFreeLocalPort()}" required min="1024" max="65535">
           </div>
-          <div class="form-group">
-            <label for="add-server-access-password">${t('connection.accessPasswordLabel')}</label>
-            <input id="add-server-access-password" type="password" placeholder="${t('connection.optional')}">
-          </div>
-        </div>
-        <div class="form-row">
-          <div class="form-group">
-            <label for="add-server-text-channel">${t('connection.textChannelLabel')}</label>
-            <input id="add-server-text-channel" type="text" value="geral" required>
-          </div>
-          <div class="form-group">
-            <label for="add-server-voice-channel">${t('connection.voiceChannelLabel')}</label>
-            <input id="add-server-voice-channel" type="text" value="Geral" required>
-          </div>
-        </div>
-        <div class="form-group">
           <div class="channel-privacy-row add-server-switch-row">
             <div class="channel-privacy-info">
               <span class="channel-privacy-title">${t('connection.memberLimitLabel')}</span>
@@ -288,21 +285,20 @@ class AddServerModal {
               <span class="toggle-slider"></span>
             </label>
           </div>
-        </div>
-        <div class="form-group" id="add-server-max-users-group" hidden>
-          <label for="add-server-max-users">${t('connection.memberLimitValueLabel')}</label>
-          <input id="add-server-max-users" type="number" min="1" step="1" value="20">
-        </div>
-        <div class="form-group add-server-voice-mode">
-          <div class="add-server-field-title">
-            <span class="material-symbols-outlined md-18" aria-hidden="true">hub</span>
-            <span>${t('serverSettings.voiceModeLabel')}</span>
+          <div class="form-group" id="add-server-max-users-group" hidden>
+            <label for="add-server-max-users">${t('connection.memberLimitValueLabel')}</label>
+            <input id="add-server-max-users" type="number" min="1" step="1" value="20" disabled>
           </div>
-          <p>${t('serverSettings.voiceModeDesc')}</p>
-          ${renderVoiceModeCards('add-server-voice-mode-cards', 'p2p')}
-          <input type="hidden" id="add-server-voice-mode" value="p2p">
-          ${renderWhatPassesWhereTableHtml()}
-          ${renderCapacityEstimatorHtml('add-server')}
+          <div class="add-server-voice-mode">
+            <div class="channel-privacy-info">
+              <span class="channel-privacy-title">${t('serverSettings.voiceModeLabel')}</span>
+              <span class="channel-privacy-desc">${t('serverSettings.voiceModeDesc')}</span>
+            </div>
+            ${renderVoiceModeCards('add-server-voice-mode-cards', DEFAULT_VOICE_MODE)}
+            <input type="hidden" id="add-server-voice-mode" value="${DEFAULT_VOICE_MODE}">
+            ${renderWhatPassesWhereTableHtml()}
+            ${renderCapacityEstimatorHtml('add-server', DEFAULT_VOICE_MODE)}
+          </div>
         </div>
         <div class="modal-footer">
           <button type="submit" id="add-server-submit-create" class="btn btn-primary">
@@ -378,9 +374,14 @@ class AddServerModal {
     if (!this.modalEl || this.screen !== 'create') return;
     const limitToggle = this.modalEl.querySelector<HTMLInputElement>('#add-server-limit-members');
     const limitGroup = this.modalEl.querySelector<HTMLElement>('#add-server-max-users-group');
+    const limitInput = this.modalEl.querySelector<HTMLInputElement>('#add-server-max-users');
     limitToggle?.addEventListener('change', () => {
       if (limitGroup) setSurfaceVisible(limitGroup, limitToggle.checked);
+      // A value left in the hidden field must not refuse the form.
+      if (limitInput) limitInput.disabled = !limitToggle.checked;
     });
+    const advancedToggle = this.modalEl.querySelector<HTMLButtonElement>('#add-server-advanced-toggle');
+    advancedToggle?.addEventListener('click', () => this.setAdvancedOpen(!isDisclosureOpen(advancedToggle)));
     const modeInput = this.modalEl.querySelector<HTMLInputElement>('#add-server-voice-mode');
     const modeCards = this.modalEl.querySelector<HTMLElement>('#add-server-voice-mode-cards');
     modeCards?.addEventListener('click', (event) => {
@@ -388,14 +389,27 @@ class AddServerModal {
       if (mode !== 'p2p' && mode !== 'sfu') return;
       if (modeInput) modeInput.value = mode;
       selectChoiceCard(modeCards, 'data-mode', mode);
+      if (this.modalEl) setCapacityEstimatorMode(this.modalEl, 'add-server', mode);
     });
     attachCapacityEstimatorEvents(this.modalEl, 'add-server');
     const form = this.modalEl.querySelector<HTMLFormElement>('#add-server-create-form');
-    if (form && this.shell) useAppValidation(form, this.shell.signal);
+    if (form && this.shell) {
+      // Runs before the validation below, which can only point at a field that is on screen.
+      form.addEventListener('submit', () => {
+        if (form.querySelector('#add-server-advanced input:invalid')) this.setAdvancedOpen(true);
+      }, { capture: true, signal: this.shell.signal });
+      useAppValidation(form, this.shell.signal);
+    }
     form?.addEventListener('submit', async (event) => {
       event.preventDefault();
       await this.submitCreate();
     });
+  }
+
+  private setAdvancedOpen(open: boolean): void {
+    const toggle = this.modalEl?.querySelector<HTMLButtonElement>('#add-server-advanced-toggle');
+    const panel = this.modalEl?.querySelector<HTMLElement>('#add-server-advanced');
+    if (toggle && panel) setDisclosureOpen(toggle, panel, open);
   }
 
   private attachLanEvents(): void {
@@ -451,27 +465,26 @@ class AddServerModal {
   private async submitCreate(): Promise<void> {
     if (!this.modalEl || this.connectionPending) return;
     const serverName = this.modalEl.querySelector<HTMLInputElement>('#add-server-name')?.value.trim() ?? '';
-    const port = Number(this.modalEl.querySelector<HTMLInputElement>('#add-server-local-port')?.value ?? 0);
+    const portInput = this.modalEl.querySelector<HTMLInputElement>('#add-server-local-port');
+    const port = Number(portInput?.value ?? 0);
     const password = this.modalEl.querySelector<HTMLInputElement>('#add-server-access-password')?.value || undefined;
-    const textChannel = this.modalEl.querySelector<HTMLInputElement>('#add-server-text-channel')?.value.trim() ?? '';
-    const voiceChannel = this.modalEl.querySelector<HTMLInputElement>('#add-server-voice-channel')?.value.trim() ?? '';
     const wantsLimit = this.modalEl.querySelector<HTMLInputElement>('#add-server-limit-members')?.checked ?? false;
-    const rawLimit = Number(this.modalEl.querySelector<HTMLInputElement>('#add-server-max-users')?.value ?? 0);
-    if (!serverName || !port || !textChannel || !voiceChannel) {
+    const limitInput = this.modalEl.querySelector<HTMLInputElement>('#add-server-max-users');
+    const rawLimit = Number(limitInput?.value ?? 0);
+    if (!serverName || !port) {
       this.showError(t('connection.createServerError'));
       return;
     }
     if (wantsLimit && (!Number.isFinite(rawLimit) || rawLimit < 1)) {
-      this.showError(t('connection.memberLimitInvalid'));
+      this.showAdvancedError(t('connection.memberLimitInvalid'), limitInput);
       return;
     }
     const now = Date.now();
     const existing = connectionStore.createdServers.find((server) =>
-      server.name === serverName && server.port === port && (server.password || '') === (password || '')
-      && server.textChannel === textChannel && server.voiceChannel === voiceChannel);
+      server.name === serverName && server.port === port && (server.password || '') === (password || ''));
     const portOwner = connectionStore.createdServerOnPort(port, existing?.id);
     if (portOwner) {
-      this.showError(t('connection.localPortTaken', { port: String(port), name: portOwner.name }));
+      this.showAdvancedError(t('connection.localPortTaken', { port: String(port), name: portOwner.name }), portInput);
       return;
     }
     const createdServer: CreatedServer = {
@@ -479,16 +492,21 @@ class AddServerModal {
       name: serverName,
       port,
       password,
-      textChannel,
-      voiceChannel,
+      textChannel: existing?.textChannel ?? FIRST_CHANNELS.textChannel,
+      voiceChannel: existing?.voiceChannel ?? FIRST_CHANNELS.voiceChannel,
       createdAt: existing?.createdAt || now,
       lastStarted: now,
       maxUsers: wantsLimit ? rawLimit : LIMITS.MAX_USERS_UNLIMITED,
-      voiceMode: (this.modalEl.querySelector<HTMLInputElement>('#add-server-voice-mode')?.value as VoiceMode | undefined) ?? 'p2p',
+      voiceMode: (this.modalEl.querySelector<HTMLInputElement>('#add-server-voice-mode')?.value as VoiceMode | undefined) ?? DEFAULT_VOICE_MODE,
     };
     this.setConnectionPending(true);
+    const answer = await confirmHostedServerReach();
+    if (answer !== 'create' || !this.modalEl) {
+      this.setConnectionPending(false);
+      if (answer === 'tutorials') this.openHostTutorials();
+      return;
+    }
     try {
-      if (!(await confirmHostedServerReach()) || !this.modalEl) return;
       await ensureHostedServerStarted(createdServer);
       await this.openAndSaveServer('127.0.0.1', port, password);
     } catch (error: unknown) {
@@ -496,6 +514,8 @@ class AddServerModal {
         error: error instanceof Error ? error.message : String(error),
       });
       this.showError(errorMessage(error, t('connection.createServerError')));
+      // The port may be what failed (another program holds it), and it is changed there.
+      this.setAdvancedOpen(true);
     } finally {
       this.setConnectionPending(false);
     }
@@ -600,6 +620,11 @@ class AddServerModal {
     this.modalEl?.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
       if (button.id !== 'add-server-close') button.disabled = pending;
     });
+  }
+
+  private showAdvancedError(message: string, field: HTMLElement | null): void {
+    this.setAdvancedOpen(true);
+    reportError(message, field ? { field, focus: true } : {});
   }
 
   private showError(message: string): void {

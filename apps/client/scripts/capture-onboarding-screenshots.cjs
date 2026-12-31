@@ -197,7 +197,7 @@ if (!process.versions.electron) {
       phase = `${language} add-server create`;
       await click('#add-server-option-create');
       await waitFor('#add-server-create-form');
-      await capture(`add-server-create-${language}.png`, () => cardRect('.add-server-switch-row'));
+      await capture(`add-server-create-${language}.png`, () => cardRect());
 
       phase = `${language} add-server join`;
       await click('#add-server-create-back');
@@ -566,13 +566,13 @@ function terminalSpecs(language, cli, version) {
         elided,
         out(cliText('create.voiceModeChoice'), 'bold'),
         out(`  ${cliText('prompt.navigate')}`, 'dim'),
-        { s: [['cyan', '❯'], ['plain', ' p2p']] },
+        { s: [['cyan', '❯'], ['plain', ' sfu']] },
         out(),
         out(cliText('create.summary'), 'bold'),
         out(`${cliText('label.dataDir')}: /home/ubuntu/data`),
         out(`${cliText('label.name')}: ${serverName}`),
         out(`${cliText('label.port')}: 3000`),
-        out(`${cliText('label.voiceMode')}: p2p`),
+        out(`${cliText('label.voiceMode')}: sfu`),
         out(`${cliText('label.password')}: ${cliText('create.noPassword')}`),
         out(`${cliText('create.memberLimit')}: ${cliText('create.noLimit')}`),
         out(`${cliText('label.owner')}: ${cliText('create.ownerByLink')}`),

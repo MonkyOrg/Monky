@@ -274,10 +274,41 @@ async function setupHomeDiscordSmoke() {
   check(!!document.querySelector('#add-server-name') && !!document.querySelector('#add-server-local-port'), 'create form has server name and port');
   const voiceModes = document.querySelector('#add-server-voice-mode-cards');
   const sfuCard = voiceModes.querySelector('[data-mode="sfu"]');
+  const p2pCard = voiceModes.querySelector('[data-mode="p2p"]');
+  const advanced = document.querySelector('#add-server-advanced');
+  check(!document.querySelector('#add-server-text-channel, #add-server-voice-channel'), 'create form does not ask for channel names');
+  check(advanced.hidden && advanced.contains(voiceModes) && advanced.contains(document.querySelector('#add-server-local-port')),
+    'port and voice mode wait under the advanced options');
+  check(sfuCard.getAttribute('aria-pressed') === 'true' && document.querySelector('#add-server-voice-mode').value === 'sfu',
+    'a new server starts in SFU mode');
+  document.querySelector('#add-server-advanced-toggle').click();
+  check(!advanced.hidden && document.querySelector('#add-server-advanced-toggle').getAttribute('aria-expanded') === 'true',
+    'the advanced options open on demand');
+  const estimator = document.querySelector('#add-server-capacity');
+  const estimatorPanel = document.querySelector('#add-server-capacity-panel');
+  const estimate = document.querySelector('#add-server-capacity-result');
+  const upload = document.querySelector('#add-server-capacity-upload');
+  const answerUpload = mbps => {
+    upload.value = mbps;
+    upload.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  check(!estimator.hidden && estimatorPanel.hidden, 'with SFU, only the capacity question shows at first');
+  document.querySelector('#add-server-capacity-toggle').click();
+  check(!estimatorPanel.hidden && estimate.hidden && upload.value === '',
+    'opening the question shows no estimate before an answer');
+  answerUpload('10');
+  const slowEstimate = estimate.querySelector('.capacity-headline')?.textContent;
+  check(!estimate.hidden && /\d/.test(slowEstimate), 'answering the question shows the estimate');
+  answerUpload('1000');
+  check(estimate.querySelector('.capacity-headline').textContent !== slowEstimate, 'another answer replaces the estimate');
+  p2pCard.click();
+  await until(() => estimator.hidden, 'the capacity question stayed with P2P');
   sfuCard.click();
+  check(!estimator.hidden, 'the capacity question comes back with SFU');
+  p2pCard.click();
   check(voiceModes.getAttribute('role') === 'group' && voiceModes.classList.contains('input-mode-cards')
-    && sfuCard.getAttribute('aria-pressed') === 'true' && voiceModes.querySelector('[data-mode="p2p"]').getAttribute('aria-pressed') === 'false'
-    && document.querySelector('#add-server-voice-mode').value === 'sfu' && !sfuCard.hasAttribute('style'),
+    && p2pCard.getAttribute('aria-pressed') === 'true' && sfuCard.getAttribute('aria-pressed') === 'false'
+    && document.querySelector('#add-server-voice-mode').value === 'p2p' && !p2pCard.hasAttribute('style'),
   'create form picks the voice mode with the shared choice cards, styled by the theme');
   document.querySelector('#add-server-create-back').click();
   await until(() => !!document.querySelector('#add-server-option-join'), 'choice screen did not return');
@@ -479,6 +510,8 @@ async function setupFirstLaunchGuideSmoke() {
     throw new Error(message);
   };
   const sockets = [];
+  const startedHosts = [];
+  const externalLinks = [];
   const unsubscribe = () => () => {};
   window.api = {
     getIdentityStatus: async () => ({ state: 'ready' }),
@@ -497,7 +530,7 @@ async function setupFirstLaunchGuideSmoke() {
     onLanDiscoveryFound: unsubscribe,
     onLanDiscoveryLost: unsubscribe,
     hostServerStatus: async () => ({ servers: [] }),
-    hostServerStart: async () => ({ success: true }),
+    hostServerStart: async options => { startedHosts.push(options); return { success: true }; },
     hostServerStop: async () => ({ success: true }),
     hostServerDeleteData: async () => ({ success: true }),
     onHostServerStatusChanged: unsubscribe,
@@ -506,7 +539,7 @@ async function setupFirstLaunchGuideSmoke() {
     signalRendererReady: () => {},
     maximize: async () => {},
     getAppVersion: async () => '0.0.0-fixture',
-    openExternal: async () => {},
+    openExternal: async url => { externalLinks.push(url); },
   };
   localStorage.clear();
   localStorage.setItem('monky_saved_servers', JSON.stringify([{
@@ -567,6 +600,36 @@ async function setupFirstLaunchGuideSmoke() {
     && !document.querySelector('#add-server-modal').inert, 'Back from hosting tutorials returns to the create-server form');
   check(document.querySelector('#add-server-name') === name && name.value === 'Servidor digitado',
     'the create form keeps what was typed while the tutorials were open');
+
+  const port = document.querySelector('#add-server-local-port');
+  const advanced = document.querySelector('#add-server-advanced');
+  const submit = document.querySelector('#add-server-submit-create');
+  const reachLink = () => document.querySelector('.modal-backdrop:not([data-ui-closing]) [data-action="open-link"]');
+  const freePort = port.value;
+  port.value = '80';
+  submit.click();
+  await until(() => !advanced.hidden && document.activeElement === port, 'an invalid port did not open the advanced options');
+  check(!reachLink() && startedHosts.length === 0, 'an invalid port under the advanced options is shown and stops the creation');
+  port.value = freePort;
+
+  submit.click();
+  await until(() => !!reachLink(), 'the warning about reaching the server did not open');
+  reachLink().click();
+  await until(() => !!document.querySelector('#onboarding-back') && !card.querySelector('[data-ui-closing]')
+    && !document.querySelector('.dialog-card'), 'the warning did not lead to the in-app tutorials');
+  check(externalLinks.length === 0 && startedHosts.length === 0, 'the warning opens the tutorials inside the app, not the website');
+  check([...card.querySelectorAll('button')].every(button => !button.disabled), 'the tutorials opened from the warning can be used');
+  document.querySelector('#onboarding-back').click();
+  await until(() => !document.querySelector('#onboarding-back') && !card.querySelector('[data-ui-closing]'), 'Back did not return from the tutorials');
+  check(name.isConnected && name.value === 'Servidor digitado' && !submit.disabled, 'the form is ready to go on after the tutorials');
+
+  submit.click();
+  await until(() => !!reachLink(), 'the warning did not open again');
+  document.querySelector('.dialog-card [data-action="confirm"]').click();
+  await until(() => startedHosts.length === 1, 'confirming the warning did not create the server');
+  const { serverName, voiceMode, initialTextChannel, initialVoiceChannel } = startedHosts[0];
+  check(serverName === 'Servidor digitado' && voiceMode === 'sfu' && initialTextChannel === 'geral' && initialVoiceChannel === 'Geral',
+    'the server is created in SFU mode with the default channels');
   return checks;
 }
 

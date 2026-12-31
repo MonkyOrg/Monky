@@ -1,27 +1,30 @@
-import { CapacityEstimator, CapacityEstimate, HostSpecs, type VoiceMode } from '@monky/shared';
+import { CapacityEstimator, type HostSpecs, type VoiceMode } from '@monky/shared';
 import { t } from '../i18n';
+import { announce } from './a11y';
+import { isDisclosureOpen, renderDisclosureCard, setDisclosureOpen } from './disclosure';
 import { renderChoiceCards } from './formControls';
-import type { SafeHtml } from './html';
+import { html, type SafeHtml } from './html';
+import { setSurfaceVisible } from './surfaceVisibility';
 
 /** The P2P or SFU choice: the same cards when a server is created and in its settings. */
 export function renderVoiceModeCards(id: string, selected: VoiceMode): SafeHtml {
   return renderChoiceCards({
     id, label: t('serverSettings.voiceModeLabel'), attribute: 'data-mode', selected,
     choices: [
-      { value: 'p2p', icon: 'wifi_tethering', title: t('serverSettings.voiceModeP2pTitle'), description: t('serverSettings.voiceModeP2pDesc') },
       { value: 'sfu', icon: 'hub', title: t('serverSettings.voiceModeSfuTitle'), description: t('serverSettings.voiceModeSfuDesc') },
+      { value: 'p2p', icon: 'wifi_tethering', title: t('serverSettings.voiceModeP2pTitle'), description: t('serverSettings.voiceModeP2pDesc') },
     ],
   });
 }
 
 export function renderWhatPassesWhereTableHtml(): string {
   return `
-    <details style="font-size: 11px; color: var(--text-muted); cursor: pointer; margin-top: 10px;">
+    <details style="font-size: var(--font-option-hint); color: var(--text-muted); cursor: pointer; margin-top: 10px;">
       <summary style="font-weight: 600; color: var(--text-secondary); margin-bottom: 8px;">
         ${t('serverSettings.whatPassesWhereTitle')}
       </summary>
       <div style="overflow-x: auto; background: var(--bg-tertiary); border-radius: var(--radius-sm); border: 1px solid var(--border-color); padding: 6px;">
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px; text-align: left;">
+        <table style="width: 100%; border-collapse: collapse; font-size: var(--font-option-hint); text-align: left;">
           <thead>
             <tr style="border-bottom: 1px solid var(--border-color); color: var(--text-primary);">
               <th style="padding: 6px 8px; font-weight: 600;">${t('voiceMode.tableDataCol')}</th>
@@ -82,112 +85,82 @@ export function renderWhatPassesWhereTableHtml(): string {
   `;
 }
 
-export function renderCapacityEstimatorHtml(prefix = 'general'): string {
-  return `
-    <div id="${prefix}-capacity-container" style="background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px; margin-top: 12px;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px;">
-        <div style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-primary);">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">speed</span>
-          <span>${t('capacity.title')}</span>
-        </div>
-        <div style="display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted);">
-          <label for="${prefix}-select-capacity-upload">${t('capacity.uploadSpeed')}:</label>
-          <select id="${prefix}-select-capacity-upload" style="background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 2px 8px; font-size: 11px; cursor: pointer;">
-            <option value="50">50 Mbps</option>
-            <option value="100" selected>100 Mbps</option>
-            <option value="300">300 Mbps</option>
-            <option value="500">500 Mbps</option>
-            <option value="1000">1 Gbps</option>
-          </select>
-        </div>
-      </div>
+/** Upload speeds offered as answers, in Mbps. */
+const UPLOAD_CHOICES = [10, 50, 100, 300, 500, 1000] as const;
 
-      <div id="${prefix}-capacity-result" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; text-align: center;">
-        <!-- Filled dynamically -->
+/**
+ * "How many people can it hold?": one question about the host's upload, then
+ * the answer in plain words. Only the SFU sends everyone's media through the
+ * host, so the whole block is hidden while the mode is P2P.
+ */
+export function renderCapacityEstimatorHtml(prefix: string, mode: VoiceMode): SafeHtml {
+  const id = `${prefix}-capacity`;
+  return html`<div id="${id}" class="capacity-estimator"${mode === 'sfu' ? null : html` hidden`}>
+    ${renderDisclosureCard({
+      id: `${id}-toggle`, controls: `${id}-panel`, icon: 'groups',
+      title: t('capacity.title'), description: t('capacity.description'),
+    })}
+    <div id="${id}-panel" class="capacity-panel" role="group" aria-labelledby="${id}-toggle" hidden>
+      <div class="channel-privacy-info">
+        <span id="${id}-question" class="channel-privacy-title">${t('capacity.question')}</span>
+        <span id="${id}-hint" class="channel-privacy-desc">${t('capacity.questionHint')}</span>
       </div>
-
-      <div id="${prefix}-capacity-summary" style="font-size: 11px; color: var(--text-muted); line-height: 1.4; padding-top: 4px; border-top: 1px dashed var(--border-color);">
-        <!-- Filled dynamically -->
-      </div>
+      <select id="${id}-upload" class="input-field" aria-labelledby="${id}-question" aria-describedby="${id}-hint">
+        <option value="" disabled hidden selected>${t('capacity.choose')}</option>
+        ${UPLOAD_CHOICES.map(mbps => html`<option value="${mbps}">${mbps >= 1000 ? `${mbps / 1000} Gbps` : `${mbps} Mbps`}</option>`)}
+      </select>
+      <div id="${id}-result" class="capacity-result" hidden></div>
     </div>
-  `;
+  </div>`;
+}
+
+/** Shows the estimator only for the mode it describes. */
+export function setCapacityEstimatorMode(root: ParentNode, prefix: string, mode: VoiceMode): void {
+  const estimator = root.querySelector<HTMLElement>(`#${prefix}-capacity`);
+  if (estimator) setSurfaceVisible(estimator, mode === 'sfu');
 }
 
 /**
  * @param hostSpecs CPU and RAM reported by the server that will run the SFU.
  *   Falls back to `navigator` only when the server did not send them, which
  *   describes the local machine and is therefore right just while hosting
- *   locally — and even then RAM is capped at 8 GB by the Device Memory
+ *   locally, and even then RAM is capped at 8 GB by the Device Memory
  *   spec, so the reading is flagged as approximate (#515).
  */
-export function attachCapacityEstimatorEvents(
-  root: HTMLElement,
-  prefix = 'general',
-  hostSpecs?: HostSpecs | null
-): () => void {
-  const select = root.querySelector(`#${prefix}-select-capacity-upload`) as HTMLSelectElement | null;
-  const resultContainer = root.querySelector(`#${prefix}-capacity-result`) as HTMLElement | null;
-  const summaryContainer = root.querySelector(`#${prefix}-capacity-summary`) as HTMLElement | null;
+export function attachCapacityEstimatorEvents(root: ParentNode, prefix: string, hostSpecs?: HostSpecs | null): () => void {
+  const id = `${prefix}-capacity`;
+  const toggle = root.querySelector<HTMLElement>(`#${id}-toggle`);
+  const panel = root.querySelector<HTMLElement>(`#${id}-panel`);
+  const upload = root.querySelector<HTMLSelectElement>(`#${id}-upload`);
+  const result = root.querySelector<HTMLElement>(`#${id}-result`);
+  if (!toggle || !panel || !upload || !result) return () => {};
 
-  if (!select || !resultContainer || !summaryContainer) {
-    return () => {};
-  }
+  const local: Navigator & { deviceMemory?: number } = navigator;
+  const cores = hostSpecs?.cpuCores ?? (local.hardwareConcurrency || 4);
+  const ramGb = hostSpecs?.ramTotalGb ?? (local.deviceMemory || 8);
+  const events = new AbortController();
 
-  const fromServer = Boolean(hostSpecs);
-  const cores =
-    hostSpecs?.cpuCores ??
-    (typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 4);
-  const ramGb =
-    hostSpecs?.ramTotalGb ??
-    (typeof navigator !== 'undefined' && (navigator as any).deviceMemory ? (navigator as any).deviceMemory : 8);
-
-  const update = () => {
-    const uploadMbps = parseInt(select.value, 10) || 100;
-    const est: CapacityEstimate = CapacityEstimator.estimate(uploadMbps, cores, ramGb);
-
-    resultContainer.innerHTML = `
-      <div style="background: var(--bg-card); padding: 8px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
-        <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 2px;">🎙️ ${t('capacity.voiceUsers')}</div>
-        <div style="font-size: 14px; font-weight: 700; color: var(--text-primary);">~${est.maxAudioParticipants}</div>
-        <div style="font-size: 9px; color: var(--text-muted);">${t('capacity.usersUnit')}</div>
+  toggle.addEventListener('click', () => setDisclosureOpen(toggle, panel, !isDisclosureOpen(toggle)), { signal: events.signal });
+  upload.addEventListener('change', () => {
+    const estimate = CapacityEstimator.estimate(Number(upload.value), cores, ramGb);
+    const headline = t('capacity.recommended', { count: String(estimate.recommendedMaxUsers) });
+    const voice = t('capacity.upTo', { count: String(estimate.maxAudioParticipants) });
+    const screen = t('capacity.upTo', { count: String(estimate.maxScreenShareParticipants) });
+    result.innerHTML = html`<strong class="capacity-headline">${headline}</strong>
+      <div class="capacity-line">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">call</span>
+        <span>${t('capacity.voiceOnly')}</span><strong>${voice}</strong>
       </div>
-
-      <div style="background: var(--bg-card); padding: 8px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
-        <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 2px;">🖥️ ${t('capacity.screenUsers')}</div>
-        <div style="font-size: 14px; font-weight: 700; color: var(--accent-primary);">~${est.maxScreenShareParticipants}</div>
-        <div style="font-size: 9px; color: var(--text-muted);">${t('capacity.viewersUnit')}</div>
+      <div class="capacity-line">
+        <span class="material-symbols-outlined md-18" aria-hidden="true">screen_share</span>
+        <span>${t('capacity.withScreen')}</span><strong>${screen}</strong>
       </div>
+      <span class="channel-privacy-desc">${t(hostSpecs ? 'capacity.sourceServer' : 'capacity.sourceLocal', {
+        cores: String(cores), ram: String(ramGb),
+      })}</span>`.toString();
+    setSurfaceVisible(result, true);
+    announce(`${headline}. ${t('capacity.voiceOnly')}: ${voice}. ${t('capacity.withScreen')}: ${screen}.`);
+  }, { signal: events.signal });
 
-      <div style="background: var(--bg-card); padding: 8px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-color);">
-        <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 2px;">🛡️ ${t('capacity.recommendedMax')}</div>
-        <div style="font-size: 14px; font-weight: 700; color: var(--success);">~${est.recommendedMaxUsers}</div>
-        <div style="font-size: 9px; color: var(--text-muted);">${t('capacity.usersUnit')}</div>
-      </div>
-    `;
-
-    summaryContainer.innerHTML = `
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-        <span style="font-weight: 600; color: var(--text-secondary);">
-          ${t('capacity.specs', { cores: String(cores), ram: String(ramGb) })}
-        </span>
-      </div>
-      <div>${t('capacity.summary', {
-        cores: String(cores),
-        ram: String(ramGb),
-        upload: String(uploadMbps),
-        screen: String(est.maxScreenShareParticipants),
-        voice: String(est.maxAudioParticipants),
-      })}</div>
-      <div style="margin-top: 4px; font-style: italic;">
-        ${fromServer ? t('capacity.sourceServer') : t('capacity.sourceLocalApprox')}
-      </div>
-    `;
-  };
-
-  select.addEventListener('change', update);
-  update();
-
-  return () => {
-    select.removeEventListener('change', update);
-  };
+  return () => events.abort();
 }

@@ -11,7 +11,7 @@
 .camera-effects-hint {
   margin: 6px 0 10px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   line-height: 1.5;
 }
 

@@ -26,7 +26,7 @@ export class BotDeviceStorageList {
   private unsubscribe: (() => void) | null = null;
 
   static html(): string {
-    return `<p style="color: var(--text-muted);">${escapeHtml(t('botStorage.localDescription'))}</p>
+    return `<p class="settings-group-desc">${escapeHtml(t('botStorage.localDescription'))}</p>
       <div data-bot-storage-list aria-live="polite"></div>`;
   }
 

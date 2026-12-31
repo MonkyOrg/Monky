@@ -2119,10 +2119,12 @@
   flex-direction: column;
 }
 
+/* Runs to the card's edges, so the scrollbar sits in the padding and never on the fields. */
 #add-server-content {
   min-height: 0;
   overflow: auto;
-  padding: 4px 2px;
+  margin: 0 -24px;
+  padding: 4px 24px;
 }
 
 .add-server-choice-grid {
@@ -2158,27 +2160,130 @@
   font-size: 32px;
 }
 
+.add-server-option strong {
+  font-size: 14px;
+}
+
+.add-server-lan-item strong {
+  font-size: 13px;
+}
+
 .add-server-option small,
 .add-server-form .form-group > small,
-.add-server-tutorial-callout p,
-.add-server-voice-mode p,
 .add-server-lan-item span {
   color: var(--text-muted);
+  font-size: 12px;
   line-height: 1.4;
 }
 
-.add-server-form .form-group > small {
-  font-size: 12px;
-  margin-top: 6px;
+.add-server-form,
+.add-server-advanced {
+  display: grid;
+  gap: 16px;
 }
 
-.add-server-form {
-  display: grid;
-  gap: 14px;
+/* The grid already spaces the fields. */
+.add-server-form .form-group {
+  margin-bottom: 0;
+}
+
+.add-server-form-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .add-server-back {
   justify-self: flex-start;
+  font-size: 12px;
+}
+
+.disclosure-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.disclosure-card:hover {
+  background: var(--bg-card-hover);
+}
+
+.disclosure-card:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.disclosure-card .channel-privacy-info {
+  flex: 1 1 auto;
+}
+
+.disclosure-card-chevron {
+  transition: transform var(--motion-popover-duration) var(--motion-easing);
+}
+
+.disclosure-card[aria-expanded="true"] .disclosure-card-chevron {
+  transform: rotate(180deg);
+}
+
+.add-server-voice-mode {
+  display: grid;
+  gap: 10px;
+}
+
+.capacity-estimator {
+  margin-top: 12px;
+}
+
+.add-server-voice-mode .capacity-estimator {
+  margin-top: 0;
+}
+
+.capacity-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.capacity-result {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.capacity-headline {
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+.capacity-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.capacity-line > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.capacity-line > strong {
+  margin-left: auto;
+  color: var(--text-primary);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .add-server-inline-row {
@@ -2191,12 +2296,13 @@
   min-width: 0;
 }
 
-.add-server-section-heading,
-.add-server-tutorial-callout {
+.add-server-section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .add-server-switch-row .channel-privacy-info {
@@ -2214,19 +2320,6 @@
 }
 
 .add-server-guide-row .btn {
-  font-size: 12px;
-}
-
-.add-server-tutorial-callout {
-  align-items: flex-start;
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent-primary) 9%, transparent);
-  padding: 12px;
-}
-
-.add-server-tutorial-callout p {
-  margin: 3px 0 0;
   font-size: 12px;
 }
 
@@ -2255,19 +2348,11 @@
 }
 
 .add-server-lan-empty {
-  border: 1px dashed rgba(255,255,255,0.12);
+  border: 1px dashed var(--border-color);
   border-radius: var(--radius-md);
   color: var(--text-muted);
   padding: 10px;
   font-size: 12px;
-}
-
-.add-server-field-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-primary);
-  font-weight: 700;
 }
 
 .server-rail-folder-children[hidden] {
@@ -2805,14 +2890,14 @@
   align-items: center;
   gap: 6px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--font-option-title);
   color: var(--text-primary);
   text-transform: none;
   letter-spacing: normal;
 }
 
 .channel-privacy-desc {
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   font-weight: 400;
   color: var(--text-muted);
   line-height: 1.35;
@@ -2884,7 +2969,7 @@
 
 .channel-type-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--font-option-title);
   color: var(--text-primary);
   /* The row is a <label>, and `.form-group label` uppercases it. Declaring these
      on the children beats inheritance regardless of specificity. */
@@ -2893,7 +2978,7 @@
 }
 
 .channel-type-desc {
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   font-weight: 400;
   color: var(--text-muted);
   line-height: 1.35;
@@ -3734,6 +3819,10 @@
   gap: 12px;
 }
 .input-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   padding: 12px 14px;
   border: 1.5px solid var(--border-color);
   border-radius: var(--radius-md);
@@ -3759,13 +3848,13 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: var(--font-option-title);
   font-weight: 600;
   color: var(--text-primary);
 }
 .input-mode-card-title .material-symbols-outlined { color: var(--text-muted); }
 .input-mode-card[aria-pressed="true"] .material-symbols-outlined { color: var(--accent-primary); }
-.input-mode-card-description { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+.input-mode-card-description { font-size: var(--font-option-hint); color: var(--text-muted); line-height: 1.4; }
 
 .voice-video-device-control,
 .voice-video-device-control > select {
@@ -12397,7 +12486,7 @@ button.member-live-badge:focus-visible {
 
 .audio-device-status {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -12885,7 +12974,7 @@ button.member-live-badge:focus-visible {
 
 .settings-group-desc {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -12927,14 +13016,14 @@ button.member-live-badge:focus-visible {
 
 /* A listed item (an assistant, a server, an entry) keeps its name as written. */
 .settings-card-item .settings-card-title {
-  font-size: 13px;
+  font-size: var(--font-option-title);
   text-transform: none;
   letter-spacing: normal;
   color: var(--text-primary);
 }
 
 .settings-card-desc {
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -13325,7 +13414,7 @@ button.member-live-badge:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* A docs page that explains the dialog further; it opens outside and the dialog stays. */
+/* What explains the dialog further: a docs page or an in-app guide. */
 .dialog-link-row {
   margin: 12px 0 0;
 }
@@ -13740,7 +13829,7 @@ button.member-live-badge:focus-visible {
 .share-method-status {
   margin-top: 8px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   line-height: 1.4;
 }
 

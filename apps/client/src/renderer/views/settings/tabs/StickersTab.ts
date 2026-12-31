@@ -33,13 +33,13 @@ export class StickersTab {
             ${source.label}
           </button>
         </div>
-        <div id="stickers-folder-info" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+        <div id="stickers-folder-info" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 4px;">
           ${this.folderInfo()}
         </div>
       </div>
 
       <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-        <div style="font-size: 11px; color: var(--text-muted);">
+        <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
           ${t('settings.stickersHint')}
         </div>
       </div>

@@ -41,11 +41,11 @@ export class ServerVoiceVideoTab {
     return `
       <div class="settings-switch-row" data-settings-section="soundboard" data-settings-label="${escapeHtml(t('serverSettings.allowSoundboard'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
         <div>
-          <label for="checkbox-allow-soundboard" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
+          <label for="checkbox-allow-soundboard" style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
             <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">music_note</span>
             <span>${t('serverSettings.allowSoundboard')}</span>
           </label>
-          <div style="font-size: 11px; color: var(--text-muted);">
+          <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
             ${t('serverSettings.allowSoundboardDesc')}
           </div>
         </div>
@@ -56,11 +56,11 @@ export class ServerVoiceVideoTab {
       <div data-settings-section="recent-sounds" data-settings-label="${escapeHtml(t('serverSettings.recentSounds'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-top: 10px;">
         <div class="settings-switch-row">
           <div>
-            <label for="checkbox-recent-sounds" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
+            <label for="checkbox-recent-sounds" style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
               <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">history</span>
               <span>${t('serverSettings.recentSounds')}</span>
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">${t('serverSettings.recentSoundsDesc')}</div>
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">${t('serverSettings.recentSoundsDesc')}</div>
           </div>
           ${renderSwitch({ id: 'checkbox-recent-sounds', label: t('serverSettings.recentSounds'), checked: !!s.recentSoundCacheEnabled, disabled: s.allowSoundboard === false })}
         </div>
@@ -71,17 +71,17 @@ export class ServerVoiceVideoTab {
             value="${s.recentSoundCacheLimit ?? LIMITS.RECENT_SOUND_CACHE_DEFAULT_LIMIT}"
             ${s.allowSoundboard === false || !s.recentSoundCacheEnabled ? 'disabled' : ''}>`}
         </label>
-        <div class="settings-control-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${t('serverSettings.recentSoundsClearHint')}</div>
+        <div class="settings-control-hint" style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 6px;">${t('serverSettings.recentSoundsClearHint')}</div>
       </div>` : ''}
 
       ${supportsDmRelay ? `
       <div class="settings-switch-row" data-settings-section="dm-relay" data-settings-label="${escapeHtml(t('serverSettings.dmRelayEnabled'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-top: 10px;">
         <div>
-          <label for="checkbox-dm-relay-enabled" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
+          <label for="checkbox-dm-relay-enabled" style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
             <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">encrypted</span>
             <span>${t('serverSettings.dmRelayEnabled')}</span>
           </label>
-          <div style="font-size: 11px; color: var(--text-muted);">${t('serverSettings.dmRelayEnabledDesc')}</div>
+          <div style="font-size: var(--font-option-hint); color: var(--text-muted);">${t('serverSettings.dmRelayEnabledDesc')}</div>
         </div>
         ${renderSwitch({ id: 'checkbox-dm-relay-enabled', label: t('serverSettings.dmRelayEnabled'), checked: s.dmRelayEnabled !== false })}
       </div>` : ''}
@@ -90,11 +90,11 @@ export class ServerVoiceVideoTab {
       <div data-settings-section="afk-channel" data-settings-label="${escapeHtml(t('serverSettings.afkChannel'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-top: 10px;">
         <div class="settings-switch-row">
           <div>
-            <label for="checkbox-afk-channel" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
+            <label for="checkbox-afk-channel" style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: pointer; margin-bottom: 2px;">
               <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">bedtime</span>
               <span>${t('serverSettings.afkChannel')}</span>
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">${t('serverSettings.afkChannelDesc')}</div>
+            <div style="font-size: var(--font-option-hint); color: var(--text-muted);">${t('serverSettings.afkChannelDesc')}</div>
           </div>
           ${renderSwitch({ id: 'checkbox-afk-channel', label: t('serverSettings.afkChannel'), checked: afkEnabled })}
         </div>
@@ -110,20 +110,20 @@ export class ServerVoiceVideoTab {
               ${AFK_TIMEOUT_OPTIONS_SECONDS.map((seconds) => `<option value="${seconds}" ${seconds === afkTimeout ? 'selected' : ''}>${escapeHtml(afkTimeoutLabel(seconds))}</option>`).join('')}
             </select>
           </label>
-          <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${t('serverSettings.afkTimeoutHint')}</div>
+          <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 6px;">${t('serverSettings.afkTimeoutHint')}</div>
         </div>
       </div>` : ''}
 
       <div id="server-turn-section" class="settings-switch-row" data-settings-section="turn-relay" data-settings-label="${escapeHtml(t('serverSettings.turnEnabled'))}" style="background: var(--bg-card); padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border-color); margin-top: 10px;">
         <div>
-          <label for="checkbox-turn-enabled" style="font-size: 13px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: ${turnBlocked ? 'not-allowed' : 'pointer'}; margin-bottom: 2px;">
+          <label for="checkbox-turn-enabled" style="font-size: var(--font-option-title); font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 6px; cursor: ${turnBlocked ? 'not-allowed' : 'pointer'}; margin-bottom: 2px;">
             <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">swap_horiz</span>
             <span>${t('serverSettings.turnEnabled')}</span>
           </label>
-          <div style="font-size: 11px; color: var(--text-muted);">
+          <div style="font-size: var(--font-option-hint); color: var(--text-muted);">
             ${t('serverSettings.turnEnabledDesc')}
           </div>
-          <div id="server-turn-notice" style="font-size: 11px; color: var(--text-secondary); margin-top: 4px;" ${turnBlocked || turnNotice ? '' : 'hidden'}>${turnBlocked ?? turnNotice ?? ''}</div>
+          <div id="server-turn-notice" style="font-size: var(--font-option-hint); color: var(--text-secondary); margin-top: 4px;" ${turnBlocked || turnNotice ? '' : 'hidden'}>${turnBlocked ?? turnNotice ?? ''}</div>
         </div>
         ${renderSwitch({ id: 'checkbox-turn-enabled', label: t('serverSettings.turnEnabled'), describedBy: 'server-turn-notice',
     checked: !!s.turnEnabled, disabled: !!turnBlocked })}

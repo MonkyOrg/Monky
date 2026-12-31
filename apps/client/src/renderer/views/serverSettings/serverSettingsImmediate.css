@@ -88,14 +88,14 @@
 }
 
 .server-password-title {
-  font-size: 13px;
+  font-size: var(--font-option-title);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .server-password-desc,
 .server-password-hint {
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   color: var(--text-muted);
   margin-top: 2px;
 }

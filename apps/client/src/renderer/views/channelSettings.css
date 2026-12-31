@@ -29,8 +29,8 @@
 .channel-rules-heading h3 { font-size: 14px; margin: 0; overflow-wrap: anywhere; }
 .channel-rules-heading .btn { font-size: 11px; }
 .channel-permission-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 0; border-top: 1px solid var(--border-color); }
-.channel-permission-label { font-size: 13px; font-weight: 600; }
-.channel-permission-row p { font-size: 11px; line-height: 1.5; color: var(--text-secondary); margin: 5px 0 0; }
+.channel-permission-label { font-size: var(--font-option-title); font-weight: 600; }
+.channel-permission-row p { font-size: var(--font-option-hint); line-height: 1.5; color: var(--text-secondary); margin: 5px 0 0; }
 .permission-three-state { display: flex; flex: 0 0 auto; padding: 3px; gap: 2px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-input); }
 .permission-three-state button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; }
 .permission-three-state button:hover { background: var(--bg-card-hover); color: var(--text-primary); }

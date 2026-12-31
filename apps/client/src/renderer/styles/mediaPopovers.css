@@ -118,7 +118,7 @@
 
 .master-volume-hint {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   color: var(--text-muted);
 }
 

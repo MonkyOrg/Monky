@@ -682,9 +682,9 @@ export const ptBR = {
   'addServer.createTitle': 'Criar meu servidor',
   'addServer.createDesc': 'Hospede um servidor local nesta máquina e salve-o no trilho.',
   'addServer.joinDesc': 'Use endereço, porta, senha, convite ou descoberta na rede local.',
-  'addServer.tutorialsTitle': 'Precisa liberar o acesso para amigos?',
-  'addServer.tutorialsDesc': 'Abra os guias de LAN, VPN, redirecionamento de porta ou VPS antes de criar seu servidor.',
-  'addServer.openTutorials': 'Ver tutoriais',
+  'addServer.passwordPlaceholder': 'Em branco, qualquer pessoa com o endereço entra',
+  'addServer.advancedTitle': 'Opções avançadas',
+  'addServer.advancedDesc': 'Porta, limite de membros e modo de voz.',
 
   // ── Conexão, convite e hospedagem ────────────────────────────────────────
   'connection.tagline': 'Comunicação direta, rápida e privada entre amigos',
@@ -759,10 +759,6 @@ export const ptBR = {
   'connection.serverNameDefault': 'Servidor dos Amigos',
   'connection.localPortLabel': 'Porta Local',
   'connection.localPortTaken': 'A porta {port} j\u00E1 \u00E9 usada pelo seu servidor \u201C{name}\u201D. Escolha outra porta para os dois poderem rodar ao mesmo tempo.',
-  'connection.accessPasswordLabel': 'Senha de Acesso',
-  'connection.optional': 'Opcional',
-  'connection.textChannelLabel': 'Canal de Texto',
-  'connection.voiceChannelLabel': 'Canal de Voz',
   'connection.memberLimitLabel': 'Limitar número de membros',
   'connection.memberLimitDesc': 'Se desligado, o servidor aceita quantos membros quiserem entrar.',
   'connection.memberLimitValueLabel': 'Máximo de membros',
@@ -1534,7 +1530,7 @@ export const ptBR = {
   'tutorial.shotInviteAlt': 'Janela Convidar Amigos do Monky com o IP a compartilhar',
   'tutorial.shotLanAlt': 'Ilustração de uma rede local: o roteador da casa ligado ao seu PC, que é o servidor Monky, e aos computadores dos amigos',
   'tutorial.shotRouterMenuAlt': 'Ilustração do painel de um roteador com o menu Redirecionamento de portas destacado',
-  'tutorial.shotRouterRuleAlt': 'Ilustração da regra de redirecionamento: TCP, porta 3000 e o IP do seu PC, mais a regra UDP do modo SFU',
+  'tutorial.shotRouterRuleAlt': 'Ilustração da regra de redirecionamento: TCP, porta 3000 e o IP do seu PC, mais a regra da voz: UDP e TCP, porta 40000',
   'tutorial.shotPublicIpAlt': 'Ilustração de uma busca por "meu IP" mostrando um IP público de exemplo',
   'tutorial.shotVpsProvidersAlt': 'Provedores de VPS e o menor plano, que é suficiente para o Monky',
   'tutorial.shotOracleShapeAlt': 'Console da Oracle Cloud: série Ampere com a forma VM.Standard.A1.Flex Always Free, 2 OCPUs e 12 GB de memória',
@@ -1639,8 +1635,8 @@ export const ptBR = {
   'tutorial.portForward.step2.title': 'Encontrar a opção de Port Forwarding',
   'tutorial.portForward.step2.content': 'Procure no menu do roteador por <strong>"Port Forwarding"</strong>, <strong>"Redirecionamento de Portas"</strong>, <strong>"Virtual Server"</strong> ou <strong>"NAT"</strong>. O nome varia conforme a marca e modelo do roteador.',
   'tutorial.portForward.step3.title': 'Criar a regra de encaminhamento',
-  'tutorial.portForward.step3.content': 'Crie uma nova regra principal com:<br>• <strong>Porta externa:</strong> a porta do Monky (padrão: 3000)<br>• <strong>Porta interna:</strong> a mesma porta<br>• <strong>IP interno:</strong> o IP do seu computador na rede local<br>• <strong>Protocolo:</strong> TCP<br><br>💡 <strong>Se for usar o Modo SFU (mediasoup):</strong> Crie uma segunda regra de encaminhamento para a porta <strong>40000</strong> nos protocolos <strong>UDP e TCP</strong>.<br><br>Para descobrir seu IP local, use no terminal:<code class="tutorial-cmd">ipconfig</code>E procure por "Endereço IPv4".',
-  'tutorial.portForward.step3.tip': 'Para modo P2P, apenas TCP é necessário. Para modo SFU, libere também a porta 40000 em UDP e TCP.',
+  'tutorial.portForward.step3.content': 'Crie duas regras. A primeira é do servidor:<br>• <strong>Porta externa:</strong> a porta do Monky (padrão: 3000)<br>• <strong>Porta interna:</strong> a mesma porta<br>• <strong>IP interno:</strong> o IP do seu computador na rede local<br>• <strong>Protocolo:</strong> TCP<br><br>A segunda é da voz, da câmera e da tela: porta <strong>40000</strong>, para o mesmo IP interno, nos protocolos <strong>UDP e TCP</strong>.<br><br>Para descobrir seu IP local, use no terminal:<code class="tutorial-cmd">ipconfig</code>E procure por "Endereço IPv4".',
+  'tutorial.portForward.step3.tip': 'Sem a porta 40000, seus amigos entram no servidor, mas a voz e a tela não chegam. Ela só não é necessária se você escolher o modo P2P nas opções avançadas.',
   'tutorial.portForward.step4.title': 'Descobrir seu IP público',
   'tutorial.portForward.step4.content': 'Seus amigos precisarão do seu <strong>IP público</strong> (externo). Pesquise "meu IP" no Google para descobri-lo. Esse é o endereço que você compartilha.',
   'tutorial.portForward.step5.title': 'Conectar no Monky',
@@ -1742,6 +1738,19 @@ export const ptBR = {
   'connection.voiceModeDesc': 'P2P Mesh (ponto a ponto) ou SFU (roteamento centralizado no servidor).',
 
   // ── Voice Mode Comparison & Capacity Estimator ─────────────────────────
+  'capacity.title': 'Quantas pessoas o servidor aguenta?',
+  'capacity.description': 'Responda uma pergunta e veja uma estimativa.',
+  'capacity.question': 'Qual é a velocidade de upload da internet onde o servidor fica?',
+  'capacity.questionHint':
+    'Upload é a velocidade de envio. Não sabe a sua? Faça um teste de velocidade na internet e escolha o valor mais próximo.',
+  'capacity.choose': 'Escolha a velocidade',
+  'capacity.recommended': 'Recomendado: até {count} pessoas ao mesmo tempo',
+  'capacity.voiceOnly': 'Chamada só de voz',
+  'capacity.withScreen': 'Chamada com uma tela compartilhada (1080p a 60 FPS)',
+  'capacity.upTo': 'até {count} pessoas',
+  'capacity.sourceServer': 'É uma estimativa, considerando os {cores} núcleos e {ram} GB de memória do servidor.',
+  'capacity.sourceLocal':
+    'É uma estimativa, considerando {cores} núcleos e pelo menos {ram} GB de memória neste computador.',
 
   // ── Bots (#569) ─────────────────────────────────────────────────────
 

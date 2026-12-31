@@ -15,6 +15,7 @@ import { openAvatarViewer } from './avatarViewer';
 import { reportError } from '../utils/feedback';
 import { selectChoiceCard } from '../utils/formControls';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
+import { setCapacityEstimatorMode } from '../utils/voiceModeInfo';
 import { getAvatarUrl } from '../utils/avatar';
 import { afkChannelIdOf } from '../utils/voiceRooms';
 import logoUrl from '../assets/Logo.png';
@@ -469,6 +470,7 @@ export class ServerSettingsModal {
     if (input) input.value = mode;
     const cards = this.modalEl?.querySelector<HTMLElement>('#server-voice-mode-cards');
     if (cards) selectChoiceCard(cards, 'data-mode', mode);
+    if (this.modalEl) setCapacityEstimatorMode(this.modalEl, 'general', mode);
   }
 
   private openIconMenu(button: HTMLButtonElement, context: ServerSettingsContext): void {

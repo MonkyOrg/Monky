@@ -684,9 +684,9 @@ export const en: TranslationMap = {
   'addServer.createTitle': 'Create my server',
   'addServer.createDesc': 'Host a local server on this machine and save it to the rail.',
   'addServer.joinDesc': 'Use address, port, password, invitation or local-network discovery.',
-  'addServer.tutorialsTitle': 'Need to open access for friends?',
-  'addServer.tutorialsDesc': 'Open the LAN, VPN, port-forwarding or VPS guides before creating your server.',
-  'addServer.openTutorials': 'View tutorials',
+  'addServer.passwordPlaceholder': 'Leave blank to let in anyone with the address',
+  'addServer.advancedTitle': 'Advanced options',
+  'addServer.advancedDesc': 'Port, member limit and voice mode.',
 
   // ── Connection, invites and hosting ──────────────────────────────────────
   'connection.tagline': 'Direct, fast and private conversations between friends',
@@ -761,10 +761,6 @@ export const en: TranslationMap = {
   'connection.serverNameDefault': 'Friends Server',
   'connection.localPortLabel': 'Local port',
   'connection.localPortTaken': 'Port {port} is already used by your server \u201C{name}\u201D. Pick another port so both can run at the same time.',
-  'connection.accessPasswordLabel': 'Access password',
-  'connection.optional': 'Optional',
-  'connection.textChannelLabel': 'Text channel',
-  'connection.voiceChannelLabel': 'Voice channel',
   'connection.memberLimitLabel': 'Limit the number of members',
   'connection.memberLimitDesc': 'When off, the server accepts as many members as want to join.',
   'connection.memberLimitValueLabel': 'Maximum members',
@@ -1536,7 +1532,7 @@ export const en: TranslationMap = {
   'tutorial.shotInviteAlt': 'Monky Invite Friends window with the IP to share',
   'tutorial.shotLanAlt': 'Illustration of a local network: the home router connected to your PC, the Monky server, and to your friends\' computers',
   'tutorial.shotRouterMenuAlt': 'Illustration of a router panel with the Port Forwarding menu highlighted',
-  'tutorial.shotRouterRuleAlt': 'Illustration of the forwarding rule: TCP, port 3000 and your PC IP, plus the UDP rule for SFU mode',
+  'tutorial.shotRouterRuleAlt': 'Illustration of the forwarding rule: TCP, port 3000 and your PC IP, plus the voice rule: UDP and TCP, port 40000',
   'tutorial.shotPublicIpAlt': 'Illustration of a "what is my IP" search showing a sample public IP',
   'tutorial.shotVpsProvidersAlt': 'VPS providers and the smallest plan, which is enough for Monky',
   'tutorial.shotOracleShapeAlt': 'Oracle Cloud console: Ampere series with the Always Free VM.Standard.A1.Flex shape, 2 OCPUs and 12 GB of memory',
@@ -1641,8 +1637,8 @@ export const en: TranslationMap = {
   'tutorial.portForward.step2.title': 'Find the Port Forwarding option',
   'tutorial.portForward.step2.content': 'Look in the router menu for <strong>"Port Forwarding"</strong>, <strong>"Virtual Server"</strong> or <strong>"NAT"</strong>. The name varies by router brand and model.',
   'tutorial.portForward.step3.title': 'Create the forwarding rule',
-  'tutorial.portForward.step3.content': 'Create a primary rule with:<br>• <strong>External port:</strong> Monky port (default: 3000)<br>• <strong>Internal port:</strong> same port<br>• <strong>Internal IP:</strong> your computer\'s local IP<br>• <strong>Protocol:</strong> TCP<br><br>💡 <strong>If using SFU Mode (mediasoup):</strong> Create a second forwarding rule for port <strong>40000</strong> on protocols <strong>UDP and TCP</strong>.<br><br>To find your local IP, use in the terminal:<code class="tutorial-cmd">ipconfig</code>And look for "IPv4 Address".',
-  'tutorial.portForward.step3.tip': 'For P2P mode, only TCP is required. For SFU mode, also forward port 40000 over UDP and TCP.',
+  'tutorial.portForward.step3.content': 'Create two rules. The first is for the server:<br>• <strong>External port:</strong> Monky port (default: 3000)<br>• <strong>Internal port:</strong> same port<br>• <strong>Internal IP:</strong> your computer\'s local IP<br>• <strong>Protocol:</strong> TCP<br><br>The second is for voice, camera and screen: port <strong>40000</strong>, to the same internal IP, over <strong>UDP and TCP</strong>.<br><br>To find your local IP, use in the terminal:<code class="tutorial-cmd">ipconfig</code>And look for "IPv4 Address".',
+  'tutorial.portForward.step3.tip': 'Without port 40000, your friends can join the server, but voice and screen will not reach them. You can skip it only if you choose P2P mode in the advanced options.',
   'tutorial.portForward.step4.title': 'Find your public IP',
   'tutorial.portForward.step4.content': 'Your friends will need your <strong>public IP</strong> (external). Search "my IP" on Google to find it. This is the address you share.',
   'tutorial.portForward.step5.title': 'Connect in Monky',
@@ -1744,6 +1740,19 @@ export const en: TranslationMap = {
   'connection.voiceModeDesc': 'P2P Mesh (peer-to-peer) or SFU (centralized server routing).',
 
   // ── Voice Mode Comparison & Capacity Estimator ─────────────────────────
+  'capacity.title': 'How many people can the server hold?',
+  'capacity.description': 'Answer one question to see an estimate.',
+  'capacity.question': 'What is the upload speed of the internet where the server runs?',
+  'capacity.questionHint':
+    'Upload is the sending speed. Not sure? Run an internet speed test and pick the closest value.',
+  'capacity.choose': 'Choose the speed',
+  'capacity.recommended': 'Recommended: up to {count} people at the same time',
+  'capacity.voiceOnly': 'Voice-only call',
+  'capacity.withScreen': 'Call with one shared screen (1080p at 60 FPS)',
+  'capacity.upTo': 'up to {count} people',
+  'capacity.sourceServer': 'This is an estimate, based on the server\'s {cores} cores and {ram} GB of memory.',
+  'capacity.sourceLocal':
+    'This is an estimate, based on {cores} cores and at least {ram} GB of memory on this computer.',
 
   // ── Bots (#569) ─────────────────────────────────────────────────────
 

@@ -241,10 +241,10 @@ export class QualityTab {
         <div id="preset-details" style="margin-top: 8px; padding: 10px 12px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
           ${this.getPresetDetailsHtml(preset)}
         </div>
-        <small style="display: block; margin-top: 6px; color: var(--text-muted); font-size: 11px;">
+        <small style="display: block; margin-top: 6px; color: var(--text-muted); font-size: var(--font-option-hint);">
           ${t('settings.qualityFootnote')}
         </small>
-        <small style="display: block; margin-top: 4px; color: var(--accent-primary); font-size: 11px;">
+        <small style="display: block; margin-top: 4px; color: var(--accent-primary); font-size: var(--font-option-hint);">
           <span class="material-symbols-outlined" style="font-size: 14px; vertical-align: middle;" aria-hidden="true">bolt</span>
           ${t('settings.qualityInstantApply')}
         </small>
@@ -295,7 +295,7 @@ export class QualityTab {
             <option value="simple" ${settingsStore.screenShareTelemetryMode === 'simple' ? 'selected' : ''}>${t('settings.telemetryModeSimple')}</option>
             <option value="complete" ${settingsStore.screenShareTelemetryMode === 'complete' ? 'selected' : ''}>${t('settings.telemetryModeComplete')}</option>
           </select>
-          <small style="display: block; margin-top: 6px; color: var(--text-muted);">${t('settings.telemetryHelp')}</small>
+          <small style="display: block; margin-top: 6px; color: var(--text-muted); font-size: var(--font-option-hint);">${t('settings.telemetryHelp')}</small>
         </div>
       </div>
     `;
@@ -360,12 +360,12 @@ export class QualityTab {
             </div>
             ${this.renderMediaFields('screen', p.screenWidth, p.screenHeight, p.screenFps, p.screenBitrateKbps)}
           </div>
-          <div style="display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 11px;">
+          <div style="display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--font-option-hint);">
             <span class="material-symbols-outlined" style="font-size: 16px;" aria-hidden="true">speed</span>
             ${t('settings.maxBandwidth', { value: totalMbps })}
           </div>
         </div>
-        <p style="margin: 8px 0 0; font-size: 11px; color: var(--text-muted);">
+        <p style="margin: 8px 0 0; font-size: var(--font-option-hint); color: var(--text-muted);">
           ${t('settings.bitrateCeilingNote')}
         </p>
       `;
@@ -385,7 +385,7 @@ export class QualityTab {
         ${row('screen_share', t('settings.screen'), `${p.screenWidth}×${p.screenHeight} &nbsp;│&nbsp; ${p.screenFps} fps &nbsp;│&nbsp; ${p.screenBitrateKbps} kbps`)}
         ${row('speed', t('settings.maxBandwidthLabel'), `~${totalMbps} Mbps`)}
       </div>
-      <p style="margin: 8px 0 0; font-size: 11px; color: var(--text-muted);">
+      <p style="margin: 8px 0 0; font-size: var(--font-option-hint); color: var(--text-muted);">
         ${t('settings.bitrateCeilingNote')}
       </p>
     `;

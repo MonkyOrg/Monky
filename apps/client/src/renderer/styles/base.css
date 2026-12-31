@@ -95,6 +95,10 @@
      small buttons · 13 body · 14 emphasized body · 16 · 18 · 20 · 24 titles; above that, icons only. */
   --font-main: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
+  /* Title and description of an option. One pair for every card, switch and hint, so they still match
+     when the compact layout enlarges them (responsive.css). */
+  --font-option-title: 13px;
+  --font-option-hint: 11px;
 }
 
 * {
