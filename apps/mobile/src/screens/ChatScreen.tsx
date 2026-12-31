@@ -318,6 +318,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
         </Pressable>
       ) : null}
       <FlatList
+        keyboardShouldPersistTaps="handled"
         ref={list}
         inverted
         data={feed}

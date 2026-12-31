@@ -17,6 +17,7 @@ import { MobileCall, allowCallNotification, type CallEndReason } from './call/Mo
 import { keepOwnPresence, ownAvatar, ownPresence } from './ownProfile';
 import { announceChatMessage } from './announcements';
 import { chatSoundModeOf, preferences } from './preferences';
+import { RailArrangement } from './railArrangement';
 import { playCue } from './sounds';
 import { bindVoiceActions } from './voiceActions';
 
@@ -32,6 +33,7 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor', 'game-activity', 'game-activity-detected',
   'server-audit', 'identity-ban-history', 'native-live-forms', 'event-history-cursor', 'voice-attention', 'voice-soft-mute',
   'game-share-request', 'server-sound-pack', 'recent-sounds', 'message-conceal',
+  'bot-storage', 'bot-manifest-url', 'miniapp-platforms', 'miniapp-browser', 'miniapp-browser-broadcast',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {
@@ -172,7 +174,7 @@ export interface MonkyAppEvents {
   'call.changed': void;
   /** The microphone could not be opened: the call goes on, listening only. */
   'call.microphone_failed': void;
-  'call.camera_failed': void;
+  'call.camera_failed': { error: unknown };
   /** The call ended without the person hanging up; `error` says why when it failed. */
   'call.ended': { reason: CallEndReason; error?: string };
   /** Direct messages started or stopped (the identity became ready, or was signed out). */
@@ -199,6 +201,8 @@ export class MonkyApp {
   public readonly bus = new EventBus<MonkyAppEvents>();
   public identity: IdentityState = { kind: 'missing' };
   private savedServers: SavedServer[] = [];
+  /** Order, folders and favorites of the saved servers. */
+  public readonly rail: RailArrangement;
   private readonly sessions = new Map<string, MobileSession>();
   private readonly transports = new ServerTransports(() => true);
   private readonly pins = new ServerKeyPins({
@@ -222,6 +226,7 @@ export class MonkyApp {
     const stored = readJson(SAVED_SERVERS_KEY);
     this.savedServers = Array.isArray(stored) ? stored.filter(isSavedServer) : [];
     for (const server of this.savedServers) this.transports.set(server, server.secure === true);
+    this.rail = new RailArrangement(() => this.savedServers, () => this.bus.emit('servers.changed'));
   }
 
   public setIdentity(identity: IdentityState): void {
@@ -415,7 +420,7 @@ export class MonkyApp {
       this.bus.emit('call.changed');
     });
     call.bus.on('call.microphone_failed', () => this.bus.emit('call.microphone_failed'));
-    call.bus.on('call.camera_failed', () => this.bus.emit('call.camera_failed'));
+    call.bus.on('call.camera_failed', failure => this.bus.emit('call.camera_failed', failure));
     call.bus.on('call.ended', ended => {
       if (this.call === call) this.call = null;
       this.bus.emit('call.changed');
@@ -484,6 +489,7 @@ export class MonkyApp {
 
   private persistServers(): void {
     writeJson(SAVED_SERVERS_KEY, this.savedServers);
+    this.rail.sync();
     this.bus.emit('servers.changed');
   }
 
@@ -496,6 +502,7 @@ export class MonkyApp {
     keyValueStorage.removeItem(AUTO_CONNECT_KEY);
     this.pins.clearUnsaved();
     this.persistServers();
+    this.rail.clear();
   }
 }
 

@@ -16,6 +16,8 @@ export type RootStackParams = {
   Profile: undefined;
   Accessibility: undefined;
   VoiceSettings: undefined;
+  /** What replaces the background of the person's camera. */
+  CameraEffects: undefined;
   /** The desktop's "Notificações e Sons": chat notifications, server sound packs and the person's own sounds. */
   Notifications: undefined;
   /** The phone's soundboard; `key` is the server it was opened from, whose recent sounds and rules apply out of a call. */
@@ -23,7 +25,8 @@ export type RootStackParams = {
   RecentSounds: { key: string };
   Members: { key: string };
   Bots: { key: string };
-  BotSettings: { key: string; botId: string };
+  /** `scope` opens on one part of the bot's settings. */
+  BotSettings: { key: string; botId: string; scope?: 'storage' };
   /** The server's events and live actions, opening on `tab`. */
   Community: { key: string; tab?: 'events' | 'live' };
   Event: { key: string; eventId: string };
@@ -35,17 +38,24 @@ export type RootStackParams = {
   /** Creating (no `id`) or editing a channel or a category; a new channel may start in a category or with a type. */
   ChannelForm: { key: string; kind: 'channel' | 'category'; id?: string; categoryId?: string | null; type?: ChannelType };
   Invite: { key: string };
-  /** Without `tab`, the list of the settings pages. The server's bots are managed from the computer for now. */
-  ServerSettings: { key: string; tab?: Exclude<ServerSettingsTab, 'bots'> };
+  /** Without `tab`, the list of the settings pages. */
+  ServerSettings: { key: string; tab?: ServerSettingsTab };
   /** Without `roleId`, a new role. */
   RoleEdit: { key: string; roleId?: string };
   IdentityBans: { key: string };
   ServerAudit: { key: string };
+  ServerMonitor: { key: string };
   Call: undefined;
   Screen: { publisher: string; shareId: string };
   Friends: undefined;
   Dm: { peer: string };
   Settings: undefined;
+  /** The devices signed in with this identity. */
+  Devices: undefined;
+  /** What miniapps stored on this phone, of every server and bot. */
+  BotData: undefined;
+  /** Without `version`, what the installed version brought. */
+  WhatsNew: { version?: string } | undefined;
 };
 
 export type ScreenProps<Name extends keyof RootStackParams> = NativeStackScreenProps<RootStackParams, Name>;

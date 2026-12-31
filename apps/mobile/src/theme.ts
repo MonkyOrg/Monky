@@ -1,3 +1,5 @@
+import { accentTones, type AccentName } from '@monky/client-core';
+
 /**
  * The look of Monky on the phone: the same tokens as the desktop's
  * `apps/client/src/renderer/styles/base.css`. `test/theme.test.cjs` checks
@@ -55,6 +57,14 @@ export const contrastColors: Partial<Record<ColorToken, string>> = {
 /** Switches to high contrast. Styles are made once, so this runs at startup, before any screen loads. */
 export function applyHighContrast(): void {
   Object.assign(colors, contrastColors);
+}
+
+/** Draws with the chosen accent. Runs at startup, like high contrast. */
+export function applyAccent(name: AccentName): void {
+  const { primary, hover, active } = accentTones(name);
+  Object.assign(colors, {
+    accentPrimary: primary, accentHover: hover, accentActive: active, borderFocus: primary,
+  } satisfies Partial<Record<ColorToken, string>>);
 }
 
 /** `color-mix(in srgb, <color> <percent>, transparent)`, as the desktop derives translucent tones. */

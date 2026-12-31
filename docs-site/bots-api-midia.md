@@ -12,7 +12,7 @@ Assinaturas públicas completas do SDK de bots do Monky, geradas da entrada Type
 
 ## `BotBrowserCreate` {#botbrowsercreate}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L98)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L109)
 
 ```ts
 export type BotBrowserCreate = {
@@ -33,7 +33,7 @@ export type BotDeviceStorageStatus = "granted" | "unavailable" | "denied";
 
 ## `BotScreen` {#botscreen}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L137)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L148)
 
 ```ts
 export type BotScreen = {
@@ -48,6 +48,7 @@ export type BotScreen = {
     instanceId: string;
     kind?: undefined;
     creatorUserId?: string | undefined;
+    platforms?: ("desktop" | "web" | "mobile")[] | undefined;
 } | {
     title: string;
     kind: "browser";
@@ -82,7 +83,7 @@ export type BotScreen = {
 
 ## `BotScreenActionEvent` {#botscreenactionevent}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L144)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L165)
 
 ```ts
 export type BotScreenActionEvent = {
@@ -100,7 +101,7 @@ export type BotScreenActionEvent = {
 
 ## `BotScreenBeforeCloseEvent` {#botscreenbeforecloseevent}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L156)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L177)
 
 ```ts
 export interface BotScreenBeforeCloseEvent {
@@ -110,7 +111,7 @@ export interface BotScreenBeforeCloseEvent {
 
 ## `BotScreenBeforeCloseReason` {#botscreenbeforeclosereason}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L148)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L169)
 
 ```ts
 export type BotScreenBeforeCloseReason = "leave" | "end";
@@ -118,7 +119,7 @@ export type BotScreenBeforeCloseReason = "leave" | "end";
 
 ## `BotScreenBridge` {#botscreenbridge}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L175)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L196)
 
 ```ts
 export interface BotScreenBridge {
@@ -169,7 +170,7 @@ export class BotScreenClient {
 
 ## `BotScreenCloseEvent` {#botscreencloseevent}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L160)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L181)
 
 ```ts
 export interface BotScreenCloseEvent {
@@ -179,7 +180,7 @@ export interface BotScreenCloseEvent {
 
 ## `BotScreenCloseReason` {#botscreenclosereason}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L154)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L175)
 
 ```ts
 export type BotScreenCloseReason = "ended" | BotScreenBeforeCloseReason | "revoked";
@@ -187,7 +188,7 @@ export type BotScreenCloseReason = "ended" | BotScreenBeforeCloseReason | "revok
 
 ## `BotScreenCommandCreate` {#botscreencommandcreate}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L140)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L161)
 
 ```ts
 export type BotScreenCommandCreate = Omit<{
@@ -198,6 +199,7 @@ export type BotScreenCommandCreate = Omit<{
     kind?: undefined;
     id?: string | undefined;
     invocationId?: string | undefined;
+    platforms?: ("desktop" | "web" | "mobile")[] | undefined;
 }, "channelId" | "invocationId"> | Omit<{
     title: string;
     kind: "browser";
@@ -211,7 +213,7 @@ export type BotScreenCommandCreate = Omit<{
 
 ## `BotScreenCreate` {#botscreencreate}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L139)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L160)
 
 ```ts
 export type BotScreenCreate = {
@@ -222,6 +224,7 @@ export type BotScreenCreate = {
     kind?: undefined;
     id?: string | undefined;
     invocationId?: string | undefined;
+    platforms?: ("desktop" | "web" | "mobile")[] | undefined;
 } | {
     title: string;
     kind: "browser";
@@ -245,7 +248,7 @@ export type BotScreenJson = string | number | boolean | BotScreenJson[] | {
 
 ## `BotScreenPatch` {#botscreenpatch}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L142)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L163)
 
 ```ts
 export type BotScreenPatch = {
@@ -254,9 +257,17 @@ export type BotScreenPatch = {
 };
 ```
 
+## `BotScreenPlatform` {#botscreenplatform}
+
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L80)
+
+```ts
+export type BotScreenPlatform = "desktop" | "web" | "mobile";
+```
+
 ## `BotScreenRef` {#botscreenref}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L138)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L159)
 
 ```ts
 export type BotScreenRef = {
@@ -267,7 +278,7 @@ export type BotScreenRef = {
 
 ## `BotScreenRemoved` {#botscreenremoved}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L145)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L166)
 
 ```ts
 export type BotScreenRemoved = {
@@ -351,7 +362,7 @@ export interface BotScreenStorageUsage {
 
 ## `BotScreenViewer` {#botscreenviewer}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L165)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/botScreens.ts#L186)
 
 ```ts
 export interface BotScreenViewer {

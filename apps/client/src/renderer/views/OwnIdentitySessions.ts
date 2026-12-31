@@ -1,6 +1,5 @@
-import { MessageType, type OwnIdentitySession } from '@monky/shared';
+import { OWN_SESSIONS_REFRESH_MS, OwnIdentitySessions, type OwnDevice } from '@monky/client-core';
 import { sessionManager, type ServerSession } from '../core/SessionManager';
-import { BoundRequests, SessionBinding } from '../core/sessionBinding';
 import { connectionStore } from '../stores/connectionStore';
 import { getLanguage, t } from '../i18n';
 import { html, trustedHtml } from '../utils/html';
@@ -11,11 +10,7 @@ import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisib
 import { setButtonLoading } from '../utils/buttonLoading';
 import '../styles/identitySessions.css';
 
-interface ReachedDevice {
-  id: string;
-  current: boolean;
-  connections: Array<{ server: ServerSession; session: OwnIdentitySession }>;
-}
+type ReachedDevice = OwnDevice<ServerSession>;
 
 export function renderOwnIdentitySessions(): string {
   if (!connectionStore.hasIdentity || connectionStore.guest) return '';
@@ -38,10 +33,15 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
   if (!section) return () => {};
   const publicKey = connectionStore.publicKey;
   const controller = new AbortController();
-  const requests = new Map<ServerSession, BoundRequests>();
+  const sessions = new OwnIdentitySessions<ServerSession>({
+    publicKey,
+    servers: () => sessionManager.getAll(),
+    failed: (action, error) => {
+      if (current()) reportError(t(action === 'read' ? 'identity.sessionsFailed' : 'identity.disconnectFailed'), { log: 'CONNECTION', error });
+    },
+  });
   let devices: ReachedDevice[] = [];
   let consulted = 0;
-  let generation = 0;
   let refreshing = false;
   let changing = false;
   let confirmation: { device: ReachedDevice; button: HTMLButtonElement; panel: HTMLElement } | null = null;
@@ -51,9 +51,8 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
   const dispose = () => {
     if (controller.signal.aborted) return;
     controller.abort();
-    generation++;
     clearInterval(interval);
-    requests.forEach(r => r.cancel());
+    sessions.cancel();
     list.querySelectorAll<HTMLElement>('[data-device-confirmation]').forEach(cancelVisibilityMotion);
     confirmation = null;
     list.replaceChildren();
@@ -105,40 +104,17 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
     refreshing = true;
     refreshButton.disabled = true;
     list.setAttribute('aria-busy', 'true');
-    const sequence = ++generation;
-    const reached = sessionManager.getAll().filter(s => s.client.getStatus() === 'CONNECTED'
-      && s.serverStore.currentUser?.publicKey === publicKey);
-    const supported = reached.filter(s => s.serverStore.serverDetails?.protocol?.features.includes('identity-sessions'));
-    const grouped = new Map<string, ReachedDevice>();
-    let completed = 0;
-    await Promise.all(supported.map(async server => {
-      const binding = new SessionBinding(server.client, server.serverStore, () => sessionManager.get(server.key) === server);
-      const pending = requests.get(server) ?? new BoundRequests(server.client);
-      requests.set(server, pending);
-      try {
-        const result = await pending.send(id => server.client.sendRequest<{ sessions: OwnIdentitySession[] }>(MessageType.IDENTITY_SESSIONS_GET, {}, id));
-        if (!current() || sequence !== generation || binding.failure()) return;
-        completed++;
-        for (const session of result.sessions) {
-          const device = grouped.get(session.deviceId) ?? { id: session.deviceId, current: false, connections: [] };
-          device.current ||= session.current;
-          device.connections.push({ server, session });
-          grouped.set(device.id, device);
-        }
-      } catch (error) {
-        if (current() && sequence === generation && !binding.failure()) reportError(t('identity.sessionsFailed'), { log: 'CONNECTION', error });
-      }
-    }));
-    if (current() && sequence === generation && !changing) {
-      devices = [...grouped.values()];
-      consulted = completed;
-      refreshButton.disabled = false;
+    const read = await sessions.read();
+    if (current() && read && !changing) {
+      ({ devices, consulted } = read);
       render();
       section.querySelector('[data-session-coverage]')!.textContent =
-        t('identity.sessionsCoverage', { count: completed, unavailable: reached.length - completed });
+        t('identity.sessionsCoverage', { count: consulted, unavailable: read.unavailable });
+    }
+    if (current()) {
+      refreshButton.disabled = changing;
       list.setAttribute('aria-busy', 'false');
     }
-    if (current()) list.setAttribute('aria-busy', 'false');
     refreshing = false;
   };
   const closeConfirmation = () => {
@@ -166,16 +142,7 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
       pending.panel.querySelector<HTMLButtonElement>('[data-cancel-disconnect]')!.disabled = true;
       list.setAttribute('aria-busy', 'true');
       void (async () => {
-        for (const { server, session } of pending.device.connections) {
-          if (!current()) break;
-          if (sessionManager.get(server.key) !== server || server.client.getStatus() !== 'CONNECTED'
-            || server.serverStore.currentUser?.publicKey !== publicKey) continue;
-          try {
-            await requests.get(server)!.send(id => server.client.sendRequest(MessageType.IDENTITY_SESSION_DISCONNECT, { sessionId: session.sessionId }, id));
-          } catch (error) {
-            if (current()) reportError(t('identity.disconnectFailed'), { log: 'CONNECTION', error });
-          }
-        }
+        await sessions.disconnect(pending.device);
         submitting = false;
         if (!current()) return;
         setButtonLoading(target, false);
@@ -196,7 +163,7 @@ export function mountOwnIdentitySessions(root: HTMLElement): () => void {
     setSurfaceVisible(panel, true);
     panel.querySelector<HTMLButtonElement>('[data-cancel-disconnect]')!.focus({ preventScroll: true });
   }, { signal: controller.signal });
-  interval = setInterval(() => { void refresh(); }, 5000);
+  interval = setInterval(() => { void refresh(); }, OWN_SESSIONS_REFRESH_MS);
   void refresh();
   return dispose;
 }

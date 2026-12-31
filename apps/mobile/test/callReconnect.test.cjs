@@ -23,6 +23,8 @@ const dependencies = {
   '../preferences': { preferences: () => ({ voice: { cameraInBackground: true, quality: 'NORMAL' } }) },
   '../soundboard/playback': {},
   './callAudio': {},
+  '../cameraEffects': { followCameraEffects: () => () => {} },
+  './openCamera': { openCamera: async () => { throw new Error('No camera here'); } },
   './cameraPause': require('../src/app/call/cameraPause.ts'),
   './cameraVisibility': require('../src/app/call/cameraVisibility.ts'),
   './keepAlive': {},

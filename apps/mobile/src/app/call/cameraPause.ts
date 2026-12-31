@@ -4,7 +4,7 @@ export interface CameraPauseHost {
   offScreen(): boolean;
   switchCamera(on: boolean): Promise<void>;
   /** The camera could not be opened again. */
-  failed(): void;
+  failed(error: unknown): void;
 }
 
 /**
@@ -42,7 +42,7 @@ export class CameraPause {
       if (offScreen || (error instanceof Error && error.name === 'AbortError')) return;
       // It left the screen again while the camera was opening: the next return tries once more.
       if (this.host.offScreen()) this.paused = true;
-      else this.host.failed();
+      else this.host.failed(error);
     }
   }
 }

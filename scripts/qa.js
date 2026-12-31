@@ -84,7 +84,7 @@ export const scenarioPreparation = {
   connected: 'Fresh identity, authenticated owner, 100 QA respondents, custom roles held by QA Ana and QA Bruno, a server picture and banner, 60 sample chat messages for scrolling, and identified plus anonymous all-field QA forms with 100 varied responses each; no local consent, and voice only with --in-voice.',
   'empty-forum': 'Empty forum and chat, 20 members including the authenticated owner, 10 roles including built-in roles, and events enabled; no threads, messages or forms are seeded.',
   'server-settings': 'Connected owner and real General settings; no setting is edited for the test.',
-  voice: 'Connected owner, muted synthetic input and real P2P SDK peer. The SDK fixture is not production music.',
+  voice: 'Connected owner, muted synthetic input and real P2P SDK peer. The SDK fixture is not production music. /qa-miniapp opens a small miniapp in the call and can declare its platforms.',
   'voice-receive': 'Listening-only SDK fixture, muted synthetic input and a listening indicator without a block for unrequested publication. /qa-listen toggles reception; no audio is recorded.',
   music: 'Explicit production MonkyBot and real voice; waits for actual local consent and verified tools before ready. Playback itself is not invoked.',
   home: 'Fresh identity and completed introductory wizard only; no saved server or authentication.',

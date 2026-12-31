@@ -10,6 +10,7 @@ import { avatarFromPhoto, changeAvatar, changeNickname, choosePresenceStatus, sa
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
+import { ColorSwatches } from '../components/ColorSwatches';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { reportError, reportSuccess } from '../components/feedback';
 import { runDm } from '../components/friendActions';
@@ -185,14 +186,8 @@ function CustomStatusSheet({ visible, saved, onClose }: { visible: boolean; save
         <Field label={t('customStatus.tagLabel')} placeholder={t('customStatus.tagPlaceholder')} value={draft.tag ?? ''}
           maxLength={LIMITS.MAX_CUSTOM_STATUS_TAG_LENGTH} onChangeText={tag => setDraft({ ...draft, tag })} />
         <Text style={styles.label}>{t('customStatus.colorLabel')}</Text>
-        <View style={styles.colors} accessibilityRole="radiogroup">
-          {COLOR_PRESETS.map(color => (
-            <Pressable key={color} accessibilityRole="radio" accessibilityLabel={color} accessibilityState={{ selected: draft.color === color }}
-              onPress={() => setDraft({ ...draft, color })} style={[styles.color, { backgroundColor: color }, draft.color === color && styles.colorSelected]}>
-              {draft.color === color ? <Icon name="check" size={18} color={colors.bgApp} /> : null}
-            </Pressable>
-          ))}
-        </View>
+        <ColorSwatches label={t('customStatus.colorLabel')} options={COLOR_PRESETS} value={draft.color}
+          onChange={color => setDraft({ ...draft, color })} />
         <Card title={t('customStatus.showEmoji')}>
           <Toggle value={draft.showEmoji} onChange={showEmoji => setDraft({ ...draft, showEmoji })} label={t('customStatus.showEmoji')} />
         </Card>
@@ -229,8 +224,5 @@ const styles = StyleSheet.create({
   },
   emoji: { fontSize: 28 },
   label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase' },
-  colors: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  color: { width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  colorSelected: { borderWidth: 3, borderColor: colors.textPrimary },
 });
 

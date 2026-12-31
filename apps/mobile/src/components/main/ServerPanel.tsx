@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { MessageType, Permission, type ChannelCategory, type ChannelSummary, type ClientMessageArgs } from '@monky/shared';
 import {
-  afkChannelIdOf, canOpenServerAudit, canOpenServerSettings, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings,
+  afkChannelIdOf, canOpenServerAudit, canOpenServerMonitor, canOpenServerSettings, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings,
   chatSoundChoices, deleteChannelPrompt, markChannelsRead, resolveImageUrl, showsRecentSounds, voiceUserLimitOf, type ChatSoundMode,
 } from '@monky/client-core';
 import { serverLink } from '../../app/community';
@@ -210,6 +210,9 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
         <>
           {canOpenServerSettings(server) ? (
             <MenuItem icon="settings" label={t('serverSettings.title')} onPress={() => fromMenu(() => navigation.navigate('ServerSettings', { key: session.key }))} />
+          ) : null}
+          {canOpenServerMonitor(server, status === 'CONNECTED') ? (
+            <MenuItem icon="monitor-heart" label={t('serverMonitor.title')} onPress={() => fromMenu(() => navigation.navigate('ServerMonitor', { key: session.key }))} />
           ) : null}
           {canOpenServerAudit(server, status === 'CONNECTED') ? (
             <MenuItem icon="policy" label={t('serverAudit.title')} onPress={() => fromMenu(() => navigation.navigate('ServerAudit', { key: session.key }))} />

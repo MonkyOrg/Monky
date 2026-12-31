@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text } from 'react-native';
 import { NOISE_SUPPRESSION_MODES, type NoiseSuppressionMode } from '@monky/client-core';
 import { callDeviceState } from '../app/call/callDeviceState';
+import { FLOATING_BLOCKED, useFloatingSupport } from '../app/call/useFloatingScreen';
 import { monky } from '../app/monky';
 import { preferenceEvents, preferences, updatePreferences, updateVoice } from '../app/preferences';
 import { useBus } from '../app/useBus';
@@ -31,11 +32,12 @@ const QUALITY_TEXT: Record<NamedQuality, TranslationKey> = {
 const isPhoneNoiseMode = (mode: NoiseSuppressionMode): mode is PhoneNoiseMode => PHONE_NOISE_MODES.some(own => own === mode);
 
 /** The desktop's Voice tab, on the phone: the microphone and output, how the microphone sends and cleans the voice, and what only the desktop does. */
-export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
+export function VoiceSettingsScreen({ navigation }: ScreenProps<'VoiceSettings'>) {
   useBus(i18nEvents, ['language.changed']);
   useBus(preferenceEvents, ['changed']);
   useBus(monky.bus, ['call.changed']);
   const [picking, setPicking] = useState<'microphone' | 'output' | null>(null);
+  const floatingBlocked = FLOATING_BLOCKED[useFloatingSupport()];
   const voice = preferences().voice;
   const call = monky.call;
   const devices = callDeviceState(call);
@@ -104,7 +106,18 @@ export function VoiceSettingsScreen(_props: ScreenProps<'VoiceSettings'>) {
           }))} />
       </Section>
 
+      <Section icon="screen-share" title={t('floating.section')}>
+        <Card title={t('settings.screenAutoPipLabel')} description={t(floatingBlocked ?? 'floating.automaticDesc')}>
+          <Toggle value={!floatingBlocked && preferences().screenAutoPip} label={t('settings.screenAutoPipLabel')} disabled={!!floatingBlocked}
+            onChange={screenAutoPip => updatePreferences({ screenAutoPip })} />
+        </Card>
+      </Section>
+
       <Section icon="videocam" title={t('settings.camera')}>
+        <Card title={t('cameraEffects.title')} description={t('cameraEffects.settingsDescription')} onPress={() => navigation.navigate('CameraEffects')}
+          leading={<Icon name="auto-awesome" color={colors.accentPrimary} />}>
+          <Icon name="chevron-right" />
+        </Card>
         <Card title={t('voice.cameraInBackground')} description={t(android ? 'voice.cameraInBackgroundDesc' : 'voice.cameraInBackgroundIos')}>
           <Toggle value={android && voice.cameraInBackground} label={t('voice.cameraInBackground')} disabled={!android}
             onChange={cameraInBackground => updateVoice({ cameraInBackground })} />

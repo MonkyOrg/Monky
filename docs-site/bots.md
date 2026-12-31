@@ -103,7 +103,7 @@ configurações do servidor.
 | **Minhas preferências** | Você | Idioma desse bot e preferências pessoais neste dispositivo |
 | **Comportamento** | Administração ou cargo autorizado a configurar bots | Opções compartilhadas que o próprio bot disponibiliza neste servidor |
 | **Permissões** | Quem pode gerenciar bots | Capacidades que o bot pode executar nesse servidor |
-| **Armazenamento** | Quem pode gerenciar bots (no servidor) e você (neste computador) | Espaço que o bot ocupa no servidor e no seu computador, limites e exclusão |
+| **Armazenamento** | Quem pode gerenciar bots (no servidor) e você (neste computador ou celular) | Espaço que o bot ocupa no servidor e no seu aparelho, limites e exclusão |
 
 Quem pode gerenciar bots também vê, no topo das configurações, a **URL do
 Manifest** usada para vincular o bot, com um botão para copiá-la. Bots
@@ -182,6 +182,20 @@ transmissão de tela, no canto inferior direito: passe o mouse sobre o botão
 Volume e mudo valem para todos os miniapps do mesmo bot; o volume fica salvo
 neste computador e o mudo dura até você sair da sala.
 
+### Miniapps no celular {#miniapps-no-celular}
+
+No app para Android e iPhone, os miniapps da sala aparecem na tela da chamada,
+com o mesmo pedido de permissão do computador. **Continuar em segundo plano**
+volta à chamada sem fechar o miniapp, e **Opções do miniapp** reúne o volume, o
+armazenamento, **Sair do miniapp** e **Encerrar miniapp**.
+
+O desenvolvedor pode informar onde o miniapp funciona. Se ele fez o miniapp só
+para computador e navegador, o botão aparece desativado com essa explicação; se
+não informou nada, o miniapp abre com um aviso de que pode não estar adaptado ao
+celular. Um site transmitido por alguém pelo computador pode ser assistido, mas
+não controlado, no celular. Downloads oferecidos pelo miniapp também não
+funcionam ali.
+
 ### Dados guardados pelo bot
 
 Bots com a capacidade **Guardar dados no servidor** mantêm arquivos próprios no
@@ -197,8 +211,9 @@ manualmente. Em **Configurações do bot → Armazenamento → Neste computador*
 mude a decisão (**Perguntar**, **Sempre** ou **Nunca**), o limite (50 MB por
 padrão) ou apague os dados. Em **Configurações → Ferramentas de bots → Dados de
 bots neste computador**, você vê e apaga o que todos os bots guardaram aqui,
-inclusive de servidores e bots que já não usa. O Monky nunca apaga esses dados
-remotamente.
+inclusive de servidores e bots que já não usa. No celular, a mesma lista fica em
+**Configurações → Servidores → Dados de bots neste celular**. O Monky nunca apaga
+esses dados remotamente.
 
 Quando o espaço no seu computador está quase cheio, o card do miniapp mostra
 **Armazenamento quase cheio**; quando enche, **Armazenamento cheio: saves

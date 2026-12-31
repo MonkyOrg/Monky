@@ -41,6 +41,7 @@ function renderScreen(file, name, props) {
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'react-native-webrtc': { RTCView: 'RTCView' },
     '@monky/shared': require('@monky/shared'),
+    '../app/call/useFloatingScreen': { FLOATING_BLOCKED: { ready: null }, useFloatingScreen: () => ({ support: 'ready', videoProps: {} }) },
     '../app/call/volumes': require('../src/app/call/volumes.ts'),
     '../app/monky': { monky: { call } },
     '../app/useBus': { useBus() {} },

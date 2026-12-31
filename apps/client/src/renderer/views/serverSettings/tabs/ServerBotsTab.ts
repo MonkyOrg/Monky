@@ -13,15 +13,16 @@ import { escapeHtml } from '../../../utils/html';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import { getAvatarUrl } from '../../../utils/avatar';
 import { formatBytes } from '../../../utils/attachment';
-import { getLanguage, t } from '../../../i18n';
+import { t } from '../../../i18n';
 import { serverStore } from '../../../stores/serverStore';
 import { showConfirm } from '../../Dialog';
 import { showSuccessToast } from '../../CopyToast';
 import { reportError } from '../../../utils/feedback';
 import { botSettingsModal } from '../../BotSettingsModal';
-import { BotStorageSettings } from '../../BotStorageSettings';
 import { showBotPermissionReview } from '../../BotPermissionReview';
-import { botRequestError } from '@monky/client-core';
+import {
+  botCompatibilityWarning, botDisplayName, botInstallError, botListDetails, botManifestUrlError, botRequestError, serverHasBotStorage,
+} from '@monky/client-core';
 import type { ServerSettingsContext } from '../ServerSettingsContext';
 import { renderLoadingError, renderLoadingSkeleton } from '../../../utils/loadingSkeleton';
 
@@ -33,7 +34,7 @@ import { renderLoadingError, renderLoadingSkeleton } from '../../../utils/loadin
  */
 export class ServerBotsTab {
   private bots: BotInfo[] = [];
-  private pendingToken: string | null = null;
+  private pendingToken: { botId: string; value: string } | null = null;
   private unbind: Array<() => void> = [];
   private root: HTMLElement | null = null;
   private client: NetworkClient | null = null;
@@ -133,7 +134,7 @@ export class ServerBotsTab {
       else if (button.id === 'btn-install-bot') void this.handleInstall();
       else if (button.id === 'btn-toggle-manual-link') this.setManualLinkExpanded(!this.manualLinkExpanded);
       else if (button.id === 'btn-copy-token' && this.pendingToken) {
-        void navigator.clipboard.writeText(this.pendingToken).catch(() => {
+        void navigator.clipboard.writeText(this.pendingToken.value).catch(() => {
           if (this.isAttached()) context.operations.reportError('bot-token', t('bots.copyToken'), t('chat.copyFailed'));
         });
       } else if (button.dataset.botConfigure) void botSettingsModal.open(button.dataset.botConfigure);
@@ -195,18 +196,22 @@ export class ServerBotsTab {
       this.reviewAbort.abort();
       this.reviewAbort = new AbortController();
       this.hadPermission = false;
-      this.pendingToken = null;
       this.bots = [];
       this.renderBotList();
-      // A revoked token disappears at once, without an exit animation.
-      const reveal = this.root.querySelector<HTMLElement>('#bot-token-reveal');
-      if (reveal) {
-        cancelVisibilityMotion(reveal);
-        reveal.hidden = true;
-      }
-      const token = this.root.querySelector('#bot-token-value');
-      if (token) token.textContent = '';
+      this.discardToken();
     }
+  }
+
+  /** A revoked token disappears at once, without an exit animation. */
+  private discardToken(): void {
+    this.pendingToken = null;
+    const reveal = this.root?.querySelector<HTMLElement>('#bot-token-reveal');
+    if (reveal) {
+      cancelVisibilityMotion(reveal);
+      reveal.hidden = true;
+    }
+    const token = this.root?.querySelector('#bot-token-value');
+    if (token) token.textContent = '';
   }
 
   private setManualLinkExpanded(expanded: boolean): void {
@@ -228,17 +233,10 @@ export class ServerBotsTab {
     const urlInput = this.root?.querySelector<HTMLInputElement>('#bot-manifest-url');
     const button = this.root?.querySelector<HTMLButtonElement>('#btn-install-bot');
     if (!client || !context || button?.disabled || context.operations.isPending('bot-install')) return;
-    const url = urlInput?.value.trim();
-    if (!url) {
-      reportError(t('bots.manifestUrlRequired'), { field: urlInput, focus: true });
-      return;
-    }
-
-    try {
-      const parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error();
-    } catch {
-      reportError(t('bots.manifestUrlInvalid'), { field: urlInput, focus: true });
+    const url = urlInput?.value.trim() ?? '';
+    const invalid = botManifestUrlError(url);
+    if (invalid) {
+      reportError(invalid, { field: urlInput, focus: true });
       return;
     }
 
@@ -267,8 +265,7 @@ export class ServerBotsTab {
     } catch (error) {
       if (!this.isAttached(generation, client)) return;
       this.setInstallStatus(null);
-      const raw = error instanceof Error ? error.message : '';
-      reportError(raw.includes('Timeout') ? t('bots.installTimeout') : raw || t('bots.installError'));
+      reportError(botInstallError(error));
     } finally {
       if (button && generation === this.generation) button.disabled = false;
     }
@@ -301,7 +298,7 @@ export class ServerBotsTab {
       if (!result.ok) throw new Error(result.message);
       const response = result.value;
       if (!this.isAttached(generation, client)) return;
-      this.pendingToken = response.token;
+      this.pendingToken = { botId: response.bot.id, value: response.token };
       const reveal = this.root?.querySelector<HTMLElement>('#bot-token-reveal');
       const token = this.root?.querySelector<HTMLElement>('#bot-token-value');
       if (reveal && token) {
@@ -361,24 +358,11 @@ export class ServerBotsTab {
 
     container.innerHTML = this.bots.map((bot) => {
       const pending = bot.profilePending;
-      const name = escapeHtml(pending ? t('bots.pendingIdentity') : bot.name);
+      const name = escapeHtml(botDisplayName(bot));
       const avatarUrl = escapeHtml(getAvatarUrl(pending ? null : bot.avatarUrl));
-      const meta = [
-        pending ? t('bots.pendingIdentity') : t(bot.online ? 'botSettings.online' : 'botSettings.offline'),
-        bot.bound ? t('bots.tofuBound') : null,
-        bot.permissions?.reviewRequired !== false ? t('botPermissions.reviewPending') : null,
-        `${t('bots.createdAt')}: ${new Date(bot.createdAt).toLocaleDateString(getLanguage())}`,
-      ].filter((value): value is string => !!value).map(escapeHtml).join(' • ');
+      const meta = botListDetails(bot).map(escapeHtml).join(' • ');
       const configureTitle = pending ? t('bots.configurePending') : t('bots.configure');
-      const compatibilityWarning = bot.bound && bot.requiredProtocolVersion !== undefined
-        ? bot.lastProtocolVersion == null
-          ? t('bots.compatibilityUnchecked', { protocol: bot.requiredProtocolVersion })
-          : (bot.protocolCompatible ?? (bot.lastProtocolVersion === bot.requiredProtocolVersion)) === false
-            ? t('bots.compatibilityMismatch', {
-              previous: bot.lastProtocolVersion, protocol: bot.requiredProtocolVersion,
-            })
-            : null
-        : null;
+      const compatibilityWarning = botCompatibilityWarning(bot);
       return `
         <div class="bot-list-item" data-bot-id="${escapeHtml(bot.id)}" style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-tertiary);">
           <img src="${avatarUrl}" alt="" data-fallback="avatar" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover;">
@@ -415,7 +399,7 @@ export class ServerBotsTab {
     await context.operations.run(`bot-revoke:${botId}`, t('bots.revoke'), Permission.MANAGE_BOTS, async () => {
       const stored = await this.storedBytes(botId);
       const confirmed = await showConfirm({
-        message: t('bots.revokeConfirm', { name: this.displayName(bot) }),
+        message: t('bots.revokeConfirm', { name: botDisplayName(bot) }),
         note: stored ? t('bots.revokeStorageWarning', { size: formatBytes(stored) }) : undefined,
         confirmLabel: t('bots.revoke'),
         variant: 'danger',
@@ -425,6 +409,7 @@ export class ServerBotsTab {
       if (this.isAttached(generation, client)) {
         this.bots = this.bots.filter((entry) => entry.id !== botId);
         this.renderBotList();
+        if (this.pendingToken?.botId === botId) this.discardToken();
         void this.refreshList();
       }
     });
@@ -433,7 +418,7 @@ export class ServerBotsTab {
   /** What removing the bot would delete from this server; unknown sizes never block the removal. */
   private async storedBytes(botId: string): Promise<number> {
     const context = this.context;
-    if (!context || !this.client || !BotStorageSettings.supported(serverStore)) return 0;
+    if (!context || !this.client || !serverHasBotStorage(serverStore)) return 0;
     try {
       const info = botStorageInfoSchema.parse(await context.request<unknown>([MessageType.BOT_STORAGE_INFO_GET, { botId }], Permission.MANAGE_BOTS));
       return info.botId === botId ? info.server?.usage.usedBytes ?? 0 : 0;
@@ -441,9 +426,5 @@ export class ServerBotsTab {
       console.warn('[Bots] Could not read the bot storage before removal.', error);
       return 0;
     }
-  }
-
-  private displayName(bot: BotInfo): string {
-    return bot.profilePending ? t('bots.pendingIdentity') : bot.name;
   }
 }

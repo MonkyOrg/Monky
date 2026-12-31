@@ -5,13 +5,14 @@ import {
 import {
   EventBus, P2pMeshTransport, ProtocolRequestError, RemoteVadMonitor, SfuCallSession, isMicrophoneSilenced,
   isOwnOtherDevice, isPeerInCall, isVoiceAdmissionFor, microphoneConstraints, withDeafen, withMute,
-  type CallEvent, type CoreLogger, type LocalVoiceSwitches, type VoiceEnv, type VoiceModeration,
+  type CallEvent, type CameraEffectError, type CoreLogger, type LocalVoiceSwitches, type VoiceEnv, type VoiceModeration,
 } from '@monky/client-core';
 import MonkyCall, { type CallAudio } from '../../../modules/monky-call';
 import { t } from '../../i18n';
 import { releaseTrack } from '../../platform/media';
 import type { MobileSession } from '../monky';
 import { announceCallEvent } from '../announcements';
+import { followCameraEffects } from '../cameraEffects';
 import { preferenceEvents, preferences, updateVoice } from '../preferences';
 import { playCue, setReconnectingCue } from '../sounds';
 import { soundboardPlayer } from '../soundboard/playback';
@@ -21,6 +22,7 @@ import { isCameraSeen, leavesCamera } from './cameraVisibility';
 import { phoneQualityProfile, type NamedQuality } from './phoneQuality';
 import { trackGain, volumeOf } from './volumes';
 import { holdCallKeepAlive, releaseCallKeepAlive } from './keepAlive';
+import { openCamera } from './openCamera';
 import { MobileRemoteMedia } from './remoteMedia';
 import { MobileScreenWatches } from './screenWatches';
 import { MobileScreenShare } from './screenShare';
@@ -32,8 +34,8 @@ export interface CallEvents {
   'call.changed': void;
   /** The microphone could not be opened: the call goes on, listening only. */
   'call.microphone_failed': void;
-  /** The camera paused off screen could not be opened again on the way back. */
-  'call.camera_failed': void;
+  /** The camera could not be opened again on the way back from off screen, or its effect stopped working. */
+  'call.camera_failed': { error: unknown };
   'call.ended': { reason: CallEndReason; error?: string };
 }
 
@@ -74,6 +76,10 @@ export class MobileCall {
   /** The camera the call publishes, and which side of the phone it films. */
   public camera: MediaStreamTrack | null = null;
   public facing: 'user' | 'environment' = 'user';
+  /** The camera was asked for and does not film yet. */
+  public cameraOpening = false;
+  /** Stops the open camera from following the person's effects. */
+  private unfollowEffects: (() => void) | null = null;
   /** Bumped by every camera change: a slow start that a newer change overtook is dropped. */
   private cameraRevision = 0;
   /** Lets go of the camera while Monky is off screen, when the person chose so in Settings. */
@@ -81,7 +87,7 @@ export class MobileCall {
     filming: () => !!this.camera,
     offScreen: () => leavesCamera(preferences().voice.cameraInBackground, Platform.OS, AppState.currentState),
     switchCamera: on => this.switchCamera(on),
-    failed: () => { if (!this.ended) this.bus.emit('call.camera_failed'); },
+    failed: error => { if (!this.ended) this.bus.emit('call.camera_failed', { error }); },
   });
   /** The room whose arrival was heard: a join rings once per room, a leave only after it (desktop's callCues). */
   private announcedChannel: string | null = null;
@@ -522,7 +528,8 @@ export class MobileCall {
     };
     const previous = this.camera;
     if (!on) {
-      this.camera = null;
+      this.cameraOpening = false;
+      this.dropCamera();
       this.announceCamera();
       previous?.stop();
       if (!this.suspended) {
@@ -533,20 +540,19 @@ export class MobileCall {
       return;
     }
     if (previous) return;
-    const { cameraWidth, cameraHeight, cameraFps } = phoneQualityProfile(this.quality);
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: false,
-      video: { facingMode: this.facing, width: { ideal: cameraWidth }, height: { ideal: cameraHeight }, frameRate: { ideal: cameraFps } },
-    });
-    const track = stream.getVideoTracks()[0];
-    if (!track) throw new Error(t('call.cameraUnavailable'));
+    this.update(() => { this.cameraOpening = true; });
+    let track: MediaStreamTrack;
     try {
-      ensureCurrent();
-    } catch (error) {
-      releaseTrack(track);
-      throw error;
+      track = await openCamera(this.facing, this.quality, ensureCurrent);
+      this.camera = track;
+      this.unfollowEffects = followCameraEffects(track, error => this.effectsFailed(track, error));
+    } finally {
+      if (revision === this.cameraRevision) this.update(() => { this.cameraOpening = false; });
     }
-    this.camera = track;
+    await this.publishCamera(track, ensureCurrent);
+  }
+
+  private async publishCamera(track: MediaStreamTrack, ensureCurrent: () => void): Promise<void> {
     this.announceCamera();
     if (this.suspended) return;
     try {
@@ -554,7 +560,7 @@ export class MobileCall {
       else await this.p2p.setCamera(track, ensureCurrent);
     } catch (error) {
       if (this.camera === track) {
-        this.camera = null;
+        this.dropCamera();
         this.announceCamera();
         await this.sfu.detachCamera(track);
         await this.p2p.detachCamera(track);
@@ -562,6 +568,19 @@ export class MobileCall {
       }
       throw error;
     }
+  }
+
+  private dropCamera(): void {
+    this.unfollowEffects?.();
+    this.unfollowEffects = null;
+    this.camera = null;
+  }
+
+  /** The camera stops with the effect that hid the room. */
+  private effectsFailed(track: MediaStreamTrack, error: CameraEffectError): void {
+    if (this.camera !== track) return;
+    this.setCamera(false).catch(() => undefined);
+    this.bus.emit('call.camera_failed', { error });
   }
 
   /** The profile picked in Settings applies to the call going on; a shared screen takes it the next time it is shared. */
@@ -648,7 +667,7 @@ export class MobileCall {
     this.cameraRevision++;
     this.cameraPause.forget();
     if (this.camera) releaseTrack(this.camera);
-    this.camera = null;
+    this.dropCamera();
     this.screens.dispose();
     this.share.dispose();
     // The call's clips end with it; nothing it no longer hears stays silenced.
@@ -829,7 +848,7 @@ export class MobileCall {
       preferenceEvents.on('changed', () => {
         this.holdCamera();
         this.update(() => this.applyLocalAudio());
-        this.followQuality().catch(() => { if (!this.ended && !this.camera) this.bus.emit('call.camera_failed'); });
+        this.followQuality().catch((error: unknown) => { if (!this.ended && !this.camera) this.bus.emit('call.camera_failed', { error }); });
       }),
       appStateChanges(() => { void this.cameraPause.sync(); }),
       cameraPauses(() => { if (this.camera) this.tellRoomCamera(); }),

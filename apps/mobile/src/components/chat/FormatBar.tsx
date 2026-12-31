@@ -30,8 +30,13 @@ const TOOLS: Tool[] = [
 ];
 const LEVELS = [1, 2, 3, 4, 5, 6];
 
-/** The desktop's formatting toolbar: it writes Markdown around what is selected, or where the caret is. */
-export function FormatBar({ value, selection, maxLength, onEdit, onHide }: {
+/**
+ * The desktop's formatting toolbar: it writes Markdown around what is selected, or where the caret is. It stays
+ * mounted while hidden: a selection can be what shows it, and inserting a link ends that selection with the
+ * link's sheet still closing. Torn down at that point, Android gives the field its old selection back.
+ */
+export function FormatBar({ visible, value, selection, maxLength, onEdit, onHide }: {
+  visible: boolean;
   value: string;
   selection: TextSelection;
   /** The longest message taken here; 0 is no limit. */
@@ -66,8 +71,8 @@ export function FormatBar({ value, selection, maxLength, onEdit, onHide }: {
   );
 
   return (
-    <View style={styles.bar}>
-      <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} accessibilityRole="toolbar"
+    <View style={visible && styles.bar}>
+      {visible ? <ScrollView horizontal keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false} accessibilityRole="toolbar"
         accessibilityLabel={t('chat.formatting')} contentContainerStyle={styles.tools}>
         {TOOLS.slice(0, 5).map(({ key, icon, label, edit }) => tool(key, icon, t(label), () => apply(edit(value, range))))}
         {tool('heading', 'title', t('chat.formatHeading'), () => setLevels(open => !open), levels)}
@@ -80,8 +85,8 @@ export function FormatBar({ value, selection, maxLength, onEdit, onHide }: {
         {TOOLS.slice(5, 8).map(({ key, icon, label, edit }) => tool(key, icon, t(label), () => apply(edit(value, range))))}
         {tool('link', 'link', t('chat.formatLink'), () => setLink({ label: value.slice(range.start, range.end), address: '', selection: range }))}
         {TOOLS.slice(8).map(({ key, icon, label, edit }) => tool(key, icon, t(label), () => apply(edit(value, range))))}
-      </ScrollView>
-      {onHide ? tool('hide', 'keyboard-arrow-down', t('common.close'), onHide) : null}
+      </ScrollView> : null}
+      {visible && onHide ? tool('hide', 'keyboard-arrow-down', t('common.close'), onHide) : null}
       <Sheet visible={!!link} onClose={() => setLink(null)} title={t('chat.formatLink')}>
         <View style={styles.form}>
           <Field label={t('chat.formatLinkLabel')} value={link?.label ?? ''} onChangeText={label => setLink(current => current && { ...current, label })} />

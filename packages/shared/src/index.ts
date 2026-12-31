@@ -35,6 +35,7 @@ export * from './forum.js';
 export * from './voiceHealth.js';
 export * from './abort.js';
 export * from './githubReleases.js';
+export * from './githubListing.js';
 export * from './releaseNotes.js';
 export * from './releaseCompatibility.js';
 export * from './serverMonitor.js';

@@ -10,7 +10,7 @@ import {
 } from '@monky/client-core';
 import { stageCommunityImage } from '../../app/communityImages';
 import type { MobileSession } from '../../app/monky';
-import { t } from '../../i18n';
+import { getLanguage, t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
 import { EmojiPicker } from '../EmojiPicker';
 import { reportError } from '../feedback';
@@ -268,7 +268,7 @@ export function PollWizard({ session, channelId, edit: initialEdit, visible, onC
           busy={uploading} disabled={pending || images.length >= LIMITS.MAX_LIVE_ACTION_IMAGES} onPress={() => void addImages()} />
 
         <Text style={styles.label}>{t('poll.duration')} · {t('poll.optional')}</Text>
-        {edit ? <Text style={styles.hint}>{edit.closesAt === null ? t('poll.editDurationHintOpen') : t('poll.editDurationHint', { time: new Date(edit.closesAt).toLocaleString() })}</Text> : null}
+        {edit ? <Text style={styles.hint}>{edit.closesAt === null ? t('poll.editDurationHintOpen') : t('poll.editDurationHint', { time: new Date(edit.closesAt).toLocaleString(getLanguage()) })}</Text> : null}
         <View style={styles.durationRow}>
           <TextInput
             style={[styles.optionInput, styles.number]}

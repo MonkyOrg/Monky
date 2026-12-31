@@ -344,6 +344,7 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
   return (
     <KeyboardScreen style={styles.screen}>
       <FlatList
+        keyboardShouldPersistTaps="handled"
         ref={list}
         inverted
         data={messages}
@@ -446,10 +447,6 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                 </View>
               ) : null}
               <ComposeLinkPreview key={editing?.messageId ?? ''} text={shown} />
-              {formatting || caret.start !== caret.end ? (
-                <FormatBar value={shown} selection={caret} maxLength={DM_MAX_MESSAGE_LENGTH} onEdit={(value, next) => { change(value); select(next); }}
-                  onHide={formatting ? () => setFormatting(false) : undefined} />
-              ) : null}
               <View style={styles.row}>
                 {!editing ? (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('chat.attach')} onPress={() => setAttachMenu(true)}
@@ -492,6 +489,9 @@ export function DmScreen({ navigation, route }: ScreenProps<'Dm'>) {
                   {sending ? <ActivityIndicator size="small" color={colors.textPrimary} /> : <Icon name={editing ? 'check' : 'send'} size={20} color={colors.textPrimary} />}
                 </Pressable>
               </View>
+              {/* Under the field, as in the channels: the phone's own selection menu covers what is above it. */}
+              <FormatBar visible={formatting || caret.start !== caret.end} value={shown} selection={caret} maxLength={DM_MAX_MESSAGE_LENGTH}
+                onEdit={(value, next) => { change(value); select(next); }} onHide={formatting ? () => setFormatting(false) : undefined} />
             </>
           ) : <Text style={styles.readOnly}>{view?.blocked ? t('dm.blockedHint') : t('dm.notFriends')}</Text>}
         </View>

@@ -15,6 +15,7 @@ import com.facebook.react.jstasks.HeadlessJsTaskConfig
 import com.facebook.react.jstasks.HeadlessJsTaskContext
 import com.oney.WebRTCModule.WebRTCModuleOptions
 import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -31,6 +32,9 @@ class MonkyCallModule : Module() {
   /** The headless task that keeps JavaScript timers running in the background during a call. */
   private var keepAliveTask: Int? = null
   private var callRoute: CallAudioRoute? = null
+  private val floating = FloatingScreen(
+    { appContext.reactContext as? ReactContext }, { appContext.currentActivity }, { sendEvent("onFloatingMicrophone") },
+  )
   /** What the ongoing notification says, kept to show it again when the camera changes. */
   private var texts: Triple<String, String, String>? = null
   /** The call films: its service also holds the camera. */
@@ -50,7 +54,7 @@ class MonkyCallModule : Module() {
 
     // Where the call sounds changes after the request (Android 12 switches the device asynchronously) and on
     // its own (a headset connected or gone): the app hears it here instead of guessing right after asking.
-    Events("onRouteChange")
+    Events("onRouteChange", "onFloatingMicrophone")
 
     // Android 14 lets a screen be captured only from a foreground service of the mediaProjection type,
     // started once the person agreed: react-native-webrtc runs that service when this is on.
@@ -97,6 +101,16 @@ class MonkyCallModule : Module() {
     Function("audio") { route().snapshot() }
 
     Function("selectDevice") { id: String? -> route().select(id?.toIntOrNull()) }
+
+    Function("floatingSupport") { floating.support(context) }
+
+    AsyncFunction("setFloatingScreen") { screen: FloatingVideo? -> floating.set(screen) }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("floatScreen") { floating.enter() }.runOnQueue(Queues.MAIN)
+
+    OnUserLeavesActivity { floating.userLeaves() }
+
+    OnActivityDestroys { floating.release() }
   }
 
   private fun showNotification(channel: String, title: String, text: String) {

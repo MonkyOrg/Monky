@@ -1,8 +1,8 @@
-import { Permission, type ServerDetails } from '@monky/shared';
+import type { ServerDetails } from '@monky/shared';
 import { appEvents } from '../../core/EventBus';
 import { sessionManager } from '../../core/SessionManager';
 import { isForegroundEvent } from '../../core/sessionRouting';
-import { canOpenServerAudit, canOpenServerSettings, showsRecentSounds } from '@monky/client-core';
+import { canOpenServerAudit, canOpenServerMonitor, canOpenServerSettings, showsRecentSounds } from '@monky/client-core';
 import { serverStore } from '../../stores/serverStore';
 import { html, type SafeHtml } from '../../utils/html';
 import { getAvatarUrl } from '../../utils/avatar';
@@ -68,10 +68,8 @@ export class ServerHeader {
     const session = sessionManager.getActive();
     const store = session?.serverStore ?? serverStore;
     const connected = session?.client.getStatus() === 'CONNECTED';
-    const user = session?.serverStore.currentUser;
     show('btn-server-settings', canOpenServerSettings(store));
-    show('btn-server-monitor', !!(connected && user && !user.isBot
-      && session.serverStore.hasPermission(Permission.VIEW_SERVER_MONITOR)));
+    show('btn-server-monitor', !!session && canOpenServerMonitor(session.serverStore, connected));
     show('btn-server-audit', !!session && canOpenServerAudit(session.serverStore, connected));
     show('btn-recent-sounds', showsRecentSounds(store.serverDetails));
     show('btn-server-notifications', !!store.serverDetails?.id);

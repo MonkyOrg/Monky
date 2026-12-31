@@ -1,9 +1,10 @@
 import { videoService, type CameraPreviewLease, type CameraState } from '../../core/VideoService';
 import { cameraEffectsStore } from '../../stores/cameraEffectsStore';
+import { CAMERA_EFFECT_RANGES, cameraEffectPanels } from '@monky/client-core';
 import {
-  CAMERA_BACKGROUND_ZOOM, CAMERA_EFFECT_MODES, CAMERA_FRAMING_KEYS, CAMERA_PERSON_FOCUS, CameraEffectError, DEFAULT_CAMERA_EFFECT_SETTINGS,
-  backgroundImageRect, backgroundPositionForOffset, isCameraEffectMode, isCameraOperationCancelled, needsBackgroundImage,
-  needsCameraProcessing, needsPersonSegmentation, zoomBackgroundAt, type CameraBackgroundFraming, type CameraEffectMode, type CameraEffectSettings,
+  CAMERA_EFFECT_MODES, CAMERA_FRAMING_KEYS, CAMERA_PERSON_FOCUS, CameraEffectError, DEFAULT_CAMERA_EFFECT_SETTINGS,
+  backgroundImageRect, isCameraEffectMode, isCameraOperationCancelled, moveBackground, needsBackgroundImage,
+  zoomBackgroundAt, type CameraBackgroundFraming, type CameraEffectMode, type CameraEffectSettings,
   type CameraPersonFocus,
 } from '../../utils/cameraEffects';
 import { CameraPreferenceError, cameraDeviceSelectionError, selectCameraDevice } from './CameraDeviceSelection';
@@ -39,13 +40,13 @@ const icons: Record<CameraEffectMode, string> = {
 };
 
 const ranges = [
-  { setting: 'blurRadius', label: 'cameraEffects.blurStrength', help: 'cameraEffects.blurStrengthHelp', min: 4, max: 32, unit: 'cameraEffects.pixels' },
-  { setting: 'keyTolerance', label: 'cameraEffects.keyTolerance', help: 'cameraEffects.keyToleranceHelp', min: 5, max: 60, unit: 'cameraEffects.percentage' },
-  { setting: 'keySoftness', label: 'cameraEffects.keySoftness', help: 'cameraEffects.keySoftnessHelp', min: 1, max: 30, unit: 'cameraEffects.percentage' },
-  { setting: 'spillReduction', label: 'cameraEffects.spillReduction', help: 'cameraEffects.spillReductionHelp', min: 0, max: 100, unit: 'cameraEffects.percentage' },
+  { setting: 'blurRadius', label: 'cameraEffects.blurStrength', help: 'cameraEffects.blurStrengthHelp', unit: 'cameraEffects.pixels' },
+  { setting: 'keyTolerance', label: 'cameraEffects.keyTolerance', help: 'cameraEffects.keyToleranceHelp', unit: 'cameraEffects.percentage' },
+  { setting: 'keySoftness', label: 'cameraEffects.keySoftness', help: 'cameraEffects.keySoftnessHelp', unit: 'cameraEffects.percentage' },
+  { setting: 'spillReduction', label: 'cameraEffects.spillReduction', help: 'cameraEffects.spillReductionHelp', unit: 'cameraEffects.percentage' },
   {
     setting: 'backgroundZoom', label: 'cameraEffects.backgroundZoom', help: 'cameraEffects.backgroundZoomHelp',
-    min: CAMERA_BACKGROUND_ZOOM.min, max: CAMERA_BACKGROUND_ZOOM.max, unit: 'cameraEffects.percentage',
+    unit: 'cameraEffects.percentage',
   },
 ] as const;
 
@@ -70,20 +71,6 @@ function clampPosition(value: number): number {
   return Math.round(Math.max(0, Math.min(100, value)) * 10) / 10;
 }
 
-
-/** Which adjustment panels the chosen effect uses. */
-function visiblePanels(settings: CameraEffectSettings): Record<string, boolean> {
-  return {
-    blur: settings.mode === 'blur',
-    person: needsPersonSegmentation(settings.mode),
-    chroma: settings.mode === 'chroma',
-    color: settings.mode === 'color' || (settings.mode === 'chroma' && settings.backgroundSource === 'color'),
-    image: needsBackgroundImage(settings),
-    // The mirror alone also runs through the processor, so its limits apply too.
-    performance: needsCameraProcessing(settings),
-  };
-}
-
 export class CameraEffectsControl {
   private root: HTMLElement | null = null;
   private unbind: Array<() => void> = [];
@@ -106,7 +93,7 @@ export class CameraEffectsControl {
   private framingTimer: ReturnType<typeof setTimeout> | null = null;
   private framingDrag: {
     pointerId: number; startX: number; startY: number;
-    originX: number; originY: number; frameWidth: number; frameHeight: number; imageWidth: number; imageHeight: number;
+    frameWidth: number; frameHeight: number; imageWidth: number; imageHeight: number; framing: CameraBackgroundFraming;
   } | null = null;
   private readonly colorPickers: Record<'keyColor' | 'backgroundColor', ColorPicker>;
 
@@ -135,8 +122,8 @@ export class CameraEffectsControl {
   public renderHtml(): string {
     const settings = cameraEffectsStore.snapshot.settings;
     // Rendered as they are; only later changes unfold or fold with motion.
-    const visible = visiblePanels(settings);
-    const shown = (panel: string): string => visible[panel] ? '' : 'hidden';
+    const visible = cameraEffectPanels(settings);
+    const shown = (panel: keyof typeof visible): string => visible[panel] ? '' : 'hidden';
     const helpId = (setting: string) => this.id(`camera-effect-${setting}-help`);
     const help = (setting: string, label: TranslationKey, description: TranslationKey) => `
       <button type="button" class="camera-effects-help" data-camera-help="${setting}"
@@ -156,7 +143,7 @@ export class CameraEffectsControl {
           <output id="${id}-value" for="${id}">${t(field.unit, { value: settings[field.setting] })}</output>
         </div>
         <input id="${id}" data-camera-setting="${field.setting}" class="sb-slider" type="range"
-          min="${field.min}" max="${field.max}" step="1" value="${settings[field.setting]}" aria-describedby="${helpId(field.setting)} ${this.id('camera-effects-status')}">
+          min="${CAMERA_EFFECT_RANGES[field.setting].min}" max="${CAMERA_EFFECT_RANGES[field.setting].max}" step="1" value="${settings[field.setting]}" aria-describedby="${helpId(field.setting)} ${this.id('camera-effects-status')}">
       </div>`;
     };
     return `
@@ -531,18 +518,14 @@ export class CameraEffectsControl {
     bind(image, 'load', () => this.renderFraming());
     bind(frame, 'pointerdown', (event) => {
       if (!(event instanceof PointerEvent) || event.button !== 0 || !this.framingEditable()) return;
-      const geometry = this.framingGeometry();
       const box = frame.getBoundingClientRect();
-      if (!geometry || box.width <= 0 || box.height <= 0) return;
+      if (!this.framingGeometry() || box.width <= 0 || box.height <= 0) return;
       event.preventDefault();
       this.cancelFramingCommit();
-      const scaleX = box.width / geometry.frameWidth;
-      const scaleY = box.height / geometry.frameHeight;
       this.framingDrag = {
         pointerId: event.pointerId, startX: event.clientX, startY: event.clientY,
-        originX: geometry.rect.x * scaleX, originY: geometry.rect.y * scaleY,
         frameWidth: box.width, frameHeight: box.height,
-        imageWidth: geometry.rect.width * scaleX, imageHeight: geometry.rect.height * scaleY,
+        imageWidth: image.naturalWidth, imageHeight: image.naturalHeight, framing: this.framingSettings(),
       };
       frame.setPointerCapture(event.pointerId);
       frame.focus({ preventScroll: true });
@@ -551,13 +534,13 @@ export class CameraEffectsControl {
     bind(frame, 'pointermove', (event) => {
       const drag = this.framingDrag;
       if (!(event instanceof PointerEvent) || !drag || event.pointerId !== drag.pointerId) return;
-      const current = this.framingSettings();
-      // An axis the image already fills exactly has nothing to move and keeps its value.
-      const axis = (frameSize: number, imageSize: number, offset: number, value: number) => imageSize - frameSize > 0.5
-        ? clampPosition(backgroundPositionForOffset(frameSize, imageSize, offset)) : value;
+      const moved = moveBackground(
+        drag.frameWidth, drag.frameHeight, drag.imageWidth, drag.imageHeight, drag.framing,
+        event.clientX - drag.startX, event.clientY - drag.startY,
+      );
       this.draftFraming({
-        backgroundPositionX: axis(drag.frameWidth, drag.imageWidth, drag.originX + event.clientX - drag.startX, current.backgroundPositionX),
-        backgroundPositionY: axis(drag.frameHeight, drag.imageHeight, drag.originY + event.clientY - drag.startY, current.backgroundPositionY),
+        backgroundPositionX: clampPosition(moved.backgroundPositionX),
+        backgroundPositionY: clampPosition(moved.backgroundPositionY),
       });
     });
     const end = (event: Event) => {
@@ -830,7 +813,7 @@ export class CameraEffectsControl {
     root.querySelector('[data-camera-mirror]')?.setAttribute('aria-checked', String(settings.mirror));
     const description = this.element<HTMLElement>('camera-effects-description');
     if (description) description.textContent = t(modeDescriptions[settings.mode]);
-    const visible = visiblePanels(settings);
+    const visible: Record<string, boolean> = cameraEffectPanels(settings);
     for (const panel of root.querySelectorAll<HTMLElement>('[data-camera-panel]')) {
       setSurfaceVisible(panel, visible[panel.dataset.cameraPanel ?? ''] === true, 'panel');
     }
@@ -877,7 +860,8 @@ export class CameraEffectsControl {
     const input = this.element<HTMLInputElement>(`camera-effect-${setting}`);
     if (output) output.value = t(field.unit, { value });
     input?.setAttribute('aria-valuetext', t(field.unit, { value }));
-    input?.style.setProperty('--slider-progress', `${(value - field.min) / (field.max - field.min) * 100}%`);
+    const { min, max } = CAMERA_EFFECT_RANGES[setting];
+    input?.style.setProperty('--slider-progress', `${(value - min) / (max - min) * 100}%`);
   }
 
   private refreshStatus(): void {

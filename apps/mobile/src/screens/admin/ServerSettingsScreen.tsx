@@ -13,19 +13,20 @@ import { chatSoundOverride, preferenceEvents, setChatSoundOverride } from '../..
 import { SETTINGS_TIMEOUT_MS, applySettings, pickServerImage, useLeave, useSettingsOperations } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
 import { reportError, reportSuccess } from '../../components/feedback';
+import { UsageBar } from '../../components/UsageBar';
 import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, PillChoices, Section, Toggle, type IconName } from '../../components/ui';
 import { i18nEvents, t, type TranslationKey } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+import { BotsTab } from './BotsTab';
+import { CapacityCard } from './CapacityCard';
 import { MembersTab } from './MembersTab';
 import { RolesTab } from './RolesTab';
 import { PendingNotice, ReadOnlyNotice, SettingInput } from './settingControls';
 import { ServerSoundsSection } from './ServerSoundsSection';
 
-/** The tabs the phone has, in the desktop's order. The server's bots are managed from the computer for now. */
-export type PhoneSettingsTab = Exclude<ServerSettingsTab, 'bots'>;
-
-const TABS: ReadonlyArray<{ id: PhoneSettingsTab; icon: IconName; label: TranslationKey }> = [
+/** The tabs, in the desktop's order. */
+const TABS: ReadonlyArray<{ id: ServerSettingsTab; icon: IconName; label: TranslationKey }> = [
   { id: 'general', icon: 'tune', label: 'serverSettings.tabGeneral' },
   { id: 'security', icon: 'lock', label: 'serverSettings.tabSecurity' },
   { id: 'voice_video', icon: 'music-note', label: 'serverSettings.tabVoiceVideo' },
@@ -33,6 +34,7 @@ const TABS: ReadonlyArray<{ id: PhoneSettingsTab; icon: IconName; label: Transla
   { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications' },
   { id: 'members', icon: 'group', label: 'serverSettings.tabMembers' },
   { id: 'roles', icon: 'admin-panel-settings', label: 'serverSettings.tabRoles' },
+  { id: 'bots', icon: 'smart-toy', label: 'serverSettings.tabBots' },
 ];
 
 const CHAT_SOUND_ICONS = { inherit: 'settings-backup-restore', all: 'notifications-active', mentions: 'alternate-email', none: 'notifications-off' } as const;
@@ -150,6 +152,7 @@ function GeneralTab({ session, operations, canManage }: TabProps) {
             { value: 'sfu', icon: 'hub', label: t('serverSettings.voiceModeSfuTitle'), description: t('serverSettings.voiceModeSfuDesc'),
               disabled: locked || operations.isPending('voiceMode') },
           ]} />
+        <CapacityCard hostSpecs={details.hostSpecs} />
       </Section>
 
       <Section icon="info-outline" title={t('serverSettings.generalInfo')}>
@@ -331,10 +334,7 @@ function VoiceVideoTab({ session, operations, canManage }: TabProps) {
             onChange={turnEnabled => apply('turn', 'serverSettings.turnEnabled', { turnEnabled })} />
         </Card>
         {pendingTurn && progress !== null ? (
-          <View style={styles.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: progress }}>
-            <Text style={styles.hint}>{t('serverSettings.turnInstallTitle')} — {progress}%</Text>
-            <View style={styles.track}><View style={[styles.fill, { width: `${progress}%` }]} /></View>
-          </View>
+          <UsageBar label={t('serverSettings.turnInstallTitle')} percent={progress} />
         ) : null}
       </Section>
     </>
@@ -354,13 +354,7 @@ function StorageTab({ session, operations, canManage }: TabProps) {
   };
   return (
     <Section icon="cloud" title={t('serverSettings.storageSection')} description={t('serverSettings.storageHint')}>
-      <View style={styles.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
-        <View style={styles.usage}>
-          <Text style={styles.hint}>{t('serverSettings.storageUsed', { used: formatBytes(used), total: formatBytes(total) })}</Text>
-          <Text style={[styles.percent, { color: tone }]}>{percent}%</Text>
-        </View>
-        <View style={styles.track}><View style={[styles.fill, { width: `${percent}%`, backgroundColor: tone }]} /></View>
-      </View>
+      <UsageBar label={t('serverSettings.storageUsed', { used: formatBytes(used), total: formatBytes(total) })} percent={percent} tone={tone} />
       <SettingInput label={t('serverSettings.limitPerFile')} keyboardType="number-pad" persisted={String(limits.file)}
         pending={operations.isPending('fileLimit')} disabled={!canManage}
         onCommit={value => apply('fileLimit', 'serverSettings.limitPerFile', { maxAttachmentFileBytes: megabytesToBytes(value) })} />
@@ -458,13 +452,14 @@ export function ServerSettingsScreen({ navigation, route }: ScreenProps<'ServerS
   return (
     <KeyboardScreen style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {!canManage ? <ReadOnlyNotice text={t('serverAdmin.readOnly')} /> : null}
+        {!canManage && tab !== 'bots' ? <ReadOnlyNotice text={t('serverAdmin.readOnly')} /> : null}
         <PendingNotice count={operations.pendingCount} />
         {tab === 'general' ? <GeneralTab {...props} /> : null}
         {tab === 'security' ? <SecurityTab {...props} /> : null}
         {tab === 'voice_video' ? <VoiceVideoTab {...props} /> : null}
         {tab === 'storage' ? <StorageTab {...props} /> : null}
         {tab === 'notifications' ? <NotificationsTab {...props} /> : null}
+        {tab === 'bots' ? <BotsTab {...props} onConfigure={botId => navigation.navigate('BotSettings', { key, botId })} /> : null}
       </ScrollView>
     </KeyboardScreen>
   );
@@ -484,9 +479,4 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary, padding: spacing.md,
     borderRadius: radius.md, backgroundColor: colors.bgInput, borderWidth: 1, borderColor: colors.borderColor,
   },
-  progress: { gap: spacing.xs },
-  usage: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-  percent: { fontFamily: fonts.semibold, fontSize: fontSize.sm },
-  track: { height: 8, borderRadius: radius.full, backgroundColor: colors.bgInput, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: radius.full, backgroundColor: colors.accentPrimary },
 });

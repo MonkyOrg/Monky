@@ -17,6 +17,8 @@ android {
 dependencies {
   implementation 'com.facebook.react:react-android'
   implementation "androidx.core:core-ktx:1.17.0"
+  // The activity's floating window (FloatingScreen).
+  implementation "androidx.activity:activity:1.10.1"
   // The screen capture service of react-native-webrtc, turned on by this module.
   implementation project(':react-native-webrtc')
 }

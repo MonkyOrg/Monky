@@ -1,3 +1,4 @@
+import { DEFAULT_FOLDER_COLOR, type RailFolderNode, type RailNode } from '@monky/client-core';
 import { escapeHtml } from '../utils/html';
 import { sessionManager, sessionKeyFor } from '../core/SessionManager';
 import {
@@ -10,10 +11,7 @@ import { favoritesStore } from '../stores/favoritesStore';
 import {
   connectionStore,
   CreatedServer,
-  DEFAULT_FOLDER_COLOR,
   SavedServer,
-  RailFolderNode,
-  RailNode,
 } from '../stores/connectionStore';
 import { showConfirm, showAlert, showTextForm } from './Dialog';
 import { reportError } from '../utils/feedback';

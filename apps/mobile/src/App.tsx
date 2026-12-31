@@ -16,6 +16,7 @@ import { playCue } from './app/sounds';
 import { profileSync } from './app/profile';
 import { serverSoundPack } from './app/serverSoundPack';
 import { useBus } from './app/useBus';
+import { reportCameraError } from './components/cameraFeedback';
 import { reportError, reportNotice, reportSuccess, Toasts } from './components/feedback';
 import { peerName } from './components/friendActions';
 import { i18nEvents, t } from './i18n';
@@ -24,6 +25,7 @@ import { loadIdentity } from './platform/identity';
 import { AddServerScreen } from './screens/AddServerScreen';
 import { CallScreen } from './screens/CallScreen';
 import { ChatScreen } from './screens/ChatScreen';
+import { DevicesScreen } from './screens/DevicesScreen';
 import { DmScreen } from './screens/DmScreen';
 import { ForumScreen } from './screens/ForumScreen';
 import { FriendsScreen } from './screens/FriendsScreen';
@@ -33,6 +35,7 @@ import { MembersScreen } from './screens/MembersScreen';
 import { NicknameScreen } from './screens/NicknameScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { AccessibilityScreen } from './screens/AccessibilityScreen';
+import { CameraEffectsScreen } from './screens/CameraEffectsScreen';
 import { VoiceSettingsScreen } from './screens/VoiceSettingsScreen';
 import { NotificationsScreen } from './screens/NotificationsScreen';
 import { RecentSoundsScreen } from './screens/RecentSoundsScreen';
@@ -41,7 +44,9 @@ import { ScreenScreen } from './screens/ScreenScreen';
 import { SearchScreen } from './screens/SearchScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
+import { WhatsNewScreen } from './screens/WhatsNewScreen';
 import { ChannelFormScreen } from './screens/admin/ChannelFormScreen';
+import { BotDataScreen } from './screens/bots/BotDataScreen';
 import { BotSettingsScreen } from './screens/bots/BotSettingsScreen';
 import { BotsScreen } from './screens/bots/BotsScreen';
 import { CommunityScreen } from './screens/community/CommunityScreen';
@@ -54,8 +59,10 @@ import { IdentityBansScreen } from './screens/admin/IdentityBansScreen';
 import { InviteScreen } from './screens/admin/InviteScreen';
 import { RoleEditScreen } from './screens/admin/RoleEditScreen';
 import { ServerAuditScreen } from './screens/admin/ServerAuditScreen';
+import { ServerMonitorScreen } from './screens/admin/ServerMonitorScreen';
 import { ServerSettingsScreen } from './screens/admin/ServerSettingsScreen';
 import { CompactHeader } from './components/CompactHeader';
+import { BehindMiniapps, MiniappLayer } from './components/MiniappLayer';
 import { colors } from './theme';
 
 void SplashScreen.preventAutoHideAsync();
@@ -137,7 +144,7 @@ export default function App() {
       reportError(null, reason);
     });
     const microphone = monky.bus.on('call.microphone_failed', () => reportError(null, t('call.microphoneUnavailable')));
-    const camera = monky.bus.on('call.camera_failed', () => reportError(null, t('call.cameraUnavailable')));
+    const camera = monky.bus.on('call.camera_failed', ({ error }) => reportCameraError(error));
     const notices = bindLiveNotices();
     // The chosen server's sounds stay on the phone, ready before a cue needs them.
     const pack = serverSoundPack.start();
@@ -220,6 +227,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
+      <BehindMiniapps>
       <NavigationContainer ref={navigation} theme={theme}>
         <Stack.Navigator
           initialRouteName={!signedIn ? 'Welcome' : monky.nickname ? 'Home' : 'Nickname'}
@@ -240,6 +248,7 @@ export default function App() {
           <Stack.Screen name="Members" component={MembersScreen} options={{ title: t('members.title') }} />
           <Stack.Screen name="Bots" component={BotsScreen} />
           <Stack.Screen name="BotSettings" component={BotSettingsScreen} />
+          <Stack.Screen name="BotData" component={BotDataScreen} options={{ title: t('botStorage.localTitle') }} />
           <Stack.Screen name="Community" component={CommunityScreen} />
           <Stack.Screen name="Event" component={EventScreen} />
           <Stack.Screen name="EventForm" component={EventFormScreen} />
@@ -251,9 +260,12 @@ export default function App() {
           <Stack.Screen name="Friends" component={FriendsScreen} options={{ title: t('dm.title') }} />
           <Stack.Screen name="Dm" component={DmScreen} />
           <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: t('settings.title') }} />
+          <Stack.Screen name="Devices" component={DevicesScreen} options={{ title: t('identity.sessionsTitle') }} />
+          <Stack.Screen name="WhatsNew" component={WhatsNewScreen} options={{ title: t('changelog.title') }} />
           <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile.title') }} />
           <Stack.Screen name="Accessibility" component={AccessibilityScreen} options={{ title: t('settings.tabAccessibility') }} />
           <Stack.Screen name="VoiceSettings" component={VoiceSettingsScreen} options={{ title: t('settings.tabVoiceVideo') }} />
+          <Stack.Screen name="CameraEffects" component={CameraEffectsScreen} options={{ title: t('cameraEffects.title') }} />
           <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: t('settings.tabNotifications') }} />
           <Stack.Screen name="Soundboard" component={SoundboardScreen} options={{ title: t('settings.tabSoundboard') }} />
           <Stack.Screen name="RecentSounds" component={RecentSoundsScreen} options={{ title: t('recentSounds.title') }} />
@@ -263,8 +275,11 @@ export default function App() {
           <Stack.Screen name="RoleEdit" component={RoleEditScreen} />
           <Stack.Screen name="IdentityBans" component={IdentityBansScreen} options={{ title: t('identity.bansTitle') }} />
           <Stack.Screen name="ServerAudit" component={ServerAuditScreen} options={{ title: t('serverAudit.title') }} />
+          <Stack.Screen name="ServerMonitor" component={ServerMonitorScreen} options={{ title: t('serverMonitor.title') }} />
         </Stack.Navigator>
       </NavigationContainer>
+      </BehindMiniapps>
+      <MiniappLayer onOpenBotStorage={(key, botId) => navigation.navigate('BotSettings', { key, botId, scope: 'storage' })} />
       <Toasts />
     </SafeAreaProvider>
   );

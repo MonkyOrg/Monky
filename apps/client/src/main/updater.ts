@@ -2,8 +2,8 @@ import { app, BrowserWindow, net, shell } from 'electron';
 import path from 'path';
 import type { CancellationToken } from 'electron-updater';
 import { UpdateOutcome, ReleaseNotesResult, ReleaseHistoryResult, UPDATER_IPC, fetchReleaseCompatibility, isReleaseVersion,
-  fetchReleaseHistory, fetchVersionReleaseNotes, compareReleaseVersions, OLDEST_CLIENT_RELEASE,
-  type HostedBotUpdateWarning, type HostedUpdateServer, type IpcEventChannel, type IpcEvents, type UpdatePreflightResult,
+  fetchReleaseHistory, fetchVersionReleaseNotes, compareReleaseVersions, parseGithubRelease, OLDEST_CLIENT_RELEASE,
+  type GithubRelease, type HostedBotUpdateWarning, type HostedUpdateServer, type IpcEventChannel, type IpcEvents, type UpdatePreflightResult,
   type PreviousVersion, type PreviousVersionsResult, type SelectVersionResult, type UpdateCheckResult } from '@monky/shared';
 import type { IpcRegistry } from './ipc/registry';
 import { appVersion } from './appVersion';
@@ -15,14 +15,12 @@ import { updateLog } from './updateLog';
 import {
   cleanVer,
   feedUrlForTag,
-  GithubRelease,
   hasInstaller,
   hasNextListingPage,
   isNewer,
   knownHostedDataBounds,
   newestReleases,
   oldestAccepted,
-  parseGithubRelease,
   pickBestRelease,
   pickMacDmg,
   previousReleases,

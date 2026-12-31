@@ -590,6 +590,7 @@ export class OverlayBridgeService {
       participants: participantStates,
       activeSpeakerSessionId: currentSpeakerSessionId,
       config,
+      accent: settingsStore.accent,
     };
 
     window.api.sendOverlaySyncState(syncState).catch(() => {});

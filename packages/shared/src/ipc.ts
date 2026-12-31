@@ -834,6 +834,8 @@ export interface OverlaySyncState {
   participants: OverlayParticipantState[];
   activeSpeakerSessionId: string | null;
   config: OverlayConfig;
+  /** Name of the chosen accent color. */
+  accent: string;
 }
 
 const overlaySessionSchema = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);

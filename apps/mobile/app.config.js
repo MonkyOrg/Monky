@@ -64,6 +64,7 @@ module.exports = {
       ['expo-build-properties', { android: { usesCleartextTraffic: true } }],
       '@config-plugins/react-native-webrtc',
       './plugins/withScreenShareNotification',
+      './plugins/withPictureInPicture',
       'react-native-quick-crypto',
       'expo-secure-store',
       'expo-localization',

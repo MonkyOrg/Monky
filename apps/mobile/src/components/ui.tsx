@@ -8,15 +8,12 @@ import {
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { haptic } from '../app/haptics';
 import { preferenceEvents, preferences } from '../app/preferences';
+import { keyboardOffset } from '../app/keyboardOffset';
 import { useBus } from '../app/useBus';
 import { t } from '../i18n';
 
 export type IconName = ComponentProps<typeof MaterialIcons>['name'];
 
-/**
- * A screen whose bottom rises above the keyboard. Android draws edge to edge, so the
- * window no longer shrinks for the keyboard there either: both platforms pad the screen.
- */
 /** Whether the keyboard is up: the bottom of the screen then sits on it, not on the gesture bar. */
 export function useKeyboardVisible(): boolean {
   const [visible, setVisible] = useState(Keyboard.isVisible());
@@ -28,9 +25,17 @@ export function useKeyboardVisible(): boolean {
   return visible;
 }
 
+/**
+ * A screen whose bottom rises above the keyboard. Android draws edge to edge, so the
+ * window no longer shrinks for the keyboard there either: both platforms pad the screen.
+ * The screen may already be laid out under the header, and the header is counted only once.
+ */
 export function KeyboardScreen({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const header = useHeaderHeight();
+  const [top, setTop] = useState(0);
   return (
-    <KeyboardAvoidingView style={style} behavior="padding" keyboardVerticalOffset={useHeaderHeight()}>
+    <KeyboardAvoidingView style={style} behavior="padding" keyboardVerticalOffset={keyboardOffset(header, top)}
+      onLayout={event => setTop(event.nativeEvent.layout.y)}>
       {children}
     </KeyboardAvoidingView>
   );

@@ -1447,6 +1447,8 @@ async function* runRegression(language, sharedModule) {
   acknowledge('BOT_REVOKE');
   await flush();
   check(!document.querySelector('[data-bot-configure="created-bot"]') && !locked(), 'Acknowledged unlinking updates the list');
+  check(field('#bot-token-reveal').hidden && field('#bot-token-value').textContent === '',
+    'Unlinking a manually linked bot takes its token off the screen');
   const beforeManifest = requests.length;
   field('#btn-install-bot').click();
   await flush();

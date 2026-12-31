@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { memberPresenceText, presenceStatusOf, publishedCustomStatus, resolveImageUrl, type PresenceStatus } from '@monky/client-core';
 import type { MobileCall } from '../../app/call/MobileCall';
 import { headphonesLock, microphoneLock, pushToTalkLock } from '../../app/call/voiceLocks';
+import { reportCameraError } from '../cameraFeedback';
 import { reportError } from '../feedback';
 import { haptic } from '../../app/haptics';
 import { monky, type MobileSession } from '../../app/monky';
@@ -186,7 +187,7 @@ export function UserCard({ session, onOpenCall, onProfile, onSettings }: {
         <CallStripRow call={call} onOpenCall={onOpenCall}>
           {preferences().voice.inputMode === 'push_to_talk' ? <PushToTalkButton call={call} /> : null}
           <FooterButton icon="videocam" label={t('main.toggleCamera')} off={camera}
-            onPress={() => { call.setCamera(!camera).catch(() => undefined); }} />
+            onPress={() => { call.setCamera(!camera).catch(reportCameraError); }} />
           <FooterButton icon="call-end" label={t('main.leaveCall')} danger onPress={() => monky.leaveCall()} />
         </CallStripRow>
       ) : null}

@@ -56,6 +56,30 @@ What changes is where to tap:
 - **Links:** YouTube and page links show a preview below the message, and a Monky
   invitation becomes a card. A link to a channel of a server you already have
   opens the channel right there.
+- **Server bar:** hold a server and drag it to change the order, or drop it on
+  another one to create a folder. Holding without dragging opens the menu, with
+  **Move up**, **Move down** and **Put in a folder**. Hold a folder to change its
+  name and color.
+- **Server monitor:** it is in the server menu, for whoever also sees it on the
+  computer, and only updates while it is open.
+- **Connected devices and accent color:** both are in **Settings**. On the phone,
+  a new color applies the next time the app is opened. On the computer and the web
+  it is in **Settings → Appearance** and changes at once.
+- **Bots and miniapps:** the **Bots** tab of the server settings installs, links,
+  reviews and removes bots. A miniapp opened by a bot shows on the call screen,
+  and tapping **Open miniapp** shows the permission request. See
+  [Miniapps on a phone](/en/bots#miniapps-on-a-phone).
+- **Floating window:** with someone's screen open in full size, tap
+  **Picture-in-Picture** or leave Monky to keep watching over other apps. Closing
+  the window does not end the call. To stop it from opening by itself when you
+  leave, turn off **Automatic PiP** in **Settings → Voice and Video**.
+- **Camera background:** the effects button in the call, or **Settings → Voice and
+  Video**, blurs the background or replaces it with a color or a photo. It all
+  happens on the phone: if the effect fails, the camera turns off instead of
+  showing the real background.
+- **Updates:** when a new version comes out with a file for your phone, a notice
+  shows on the home screen and its button opens the download page. You install it
+  yourself, as described in [Download](/en/download#android).
 
 ## Channels and categories
 

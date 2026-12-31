@@ -392,8 +392,8 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
             assert.equal(state.ready.botPermissions, undefined);
           } else if (state.botKind) {
             assert.equal(state.botKind, 'sdk-fixture');
-            assert.equal(state.ready.commandCount, state.scenario === 'voice-receive' ? 3 : 2);
-            const expected = state.scenario === 'voice' ? ['commands', 'publish_voice', 'local_execution'] :
+            assert.equal(state.ready.commandCount, ['voice', 'voice-receive'].includes(state.scenario) ? 3 : 2);
+            const expected = state.scenario === 'voice' ? ['commands', 'publish_voice', 'local_execution', 'miniapps', 'device_storage'] :
               state.scenario === 'voice-receive' ? ['commands', 'receive_voice', 'local_execution'] : ['commands', 'local_execution'];
             assert.deepEqual(state.ready.botPermissions.requested, expected);
             assert.deepEqual(state.ready.botPermissions.granted, expected);

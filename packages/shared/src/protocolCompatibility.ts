@@ -60,7 +60,7 @@ export const MIN_CLIENT_PROTOCOL = 35;
  */
 export const OLDEST_CLIENT_RELEASE = '35.0.8-beta';
 export const MIN_BOT_PROTOCOL = 24;
-export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host', 'voice-attention', 'voice-soft-mute', 'server-sound-pack', 'game-activity-detected', 'owner-claim', 'channel-typing', 'server-files', 'message-conceal'] as const;
+export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat-delivery', 'message-delete-undo', 'screen-viewers', 'server-community', 'message-search', 'forums', 'native-polls', 'native-live-forms', 'recent-sounds', 'dm-relay', 'role-deny', 'role-grants', 'game-activity', 'game-share-request', 'channel-tree-order', 'poll-voters', 'poll-edit', 'local-youtube-playlist', 'server-audit', 'bot-manifest-url', 'screen-shares-8', 'voice-user-limit', 'afk-channel', 'bot-storage', 'message-forward', 'user-brb', 'custom-status', 'bot-key-proof', 'voice-move-id', 'forum-cursor', 'feature-unavailable', 'server-key-auth', 'event-history-cursor', 'identity-sessions', 'guest-membership', 'identity-bans', 'miniapp-browser', 'identity-ban-history', 'miniapp-browser-broadcast', 'miniapp-browser-host', 'voice-attention', 'voice-soft-mute', 'server-sound-pack', 'game-activity-detected', 'owner-claim', 'channel-typing', 'server-files', 'message-conceal', 'miniapp-platforms'] as const;
 // identity-sessions: online sessions of one's own identity, with per-server disconnect.
 // guest-membership: temporary signed identities never remain members after their last live socket.
 // identity-bans: identity moderation and private notices before any server content is delivered.
@@ -84,6 +84,8 @@ export const PROTOCOL_FEATURES = ['chat-blocks', 'message-length-setting', 'chat
 // message-conceal: CHAT_SEND accepts `conceal`, CHAT_CONCEAL hides or shows a sent message, and messages carry `concealed`.
 // People without it are sent MESSAGE_CONCEALED_NOTICE instead of the content (their own messages stay readable, or editing
 // one would overwrite it), and clients refuse to send a hidden message to a server that would publish it openly.
+// miniapp-platforms: BOT_SCREEN_CREATE and the miniapp snapshots carry `platforms`, where its developer made it to work.
+// Their schemas are strict, so bots omit it for servers without the feature and people without it never receive it.
 export type ProtocolFeature = typeof PROTOCOL_FEATURES[number];
 /**
  * Whether a server that negotiated `features` accepts this game on someone's
@@ -100,7 +102,7 @@ export function serverAcceptsActivity(activity: UserActivity | null, features: r
  */
 export const BOT_PROTOCOL_FEATURES = [
   'message-length-setting', 'server-community', 'local-youtube-playlist', 'bot-storage', 'bot-key-proof', 'feature-unavailable',
-  'miniapp-browser', 'miniapp-browser-broadcast',
+  'miniapp-browser', 'miniapp-browser-broadcast', 'miniapp-platforms',
 ] as const satisfies readonly ProtocolFeature[];
 export const protocolOfferSchema = z.object({
   minimumVersion: z.number().int().positive(),

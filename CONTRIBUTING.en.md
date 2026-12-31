@@ -206,7 +206,7 @@ and the installed application are unchanged. No installed profile is copied.
 | `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message, a server picture and banner, and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
 | `empty-forum` | Empty forum and chat, 20 members including you, 10 roles including built-ins, and events enabled | Empty thread search and scrolling members/roles in private visibility |
 | `server-settings` | Connected owner and the real General settings panel | Editing/applying settings |
-| `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; the labeled fixture is not production music |
+| `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; `/qa-miniapp` offers a miniapp in the call, opened through the real consent; the labeled fixture is not production music |
 | `voice-receive` | Listening-only SDK fixture, muted user and real room indicators | `/qa-listen` toggles reception; unmuting sends synthetic audio without physical capture or recording |
 | `home` | Fresh identity and completed introduction; Home with no saved servers | Home navigation/addition and server entry |
 | `login` | Home with loopback address, nickname and test password filled | Submitting the form and authenticating |
@@ -243,11 +243,14 @@ MonkyBot's compiled `dist\commands\index.js` must export `registerAllCommands`
 and the same `requestedCapabilities` used by its own `BotClient`; QA never invents
 a production declaration. Prepared scenarios use the owner's real manifest
 preview and authorized installation to approve the declared capabilities. The
-fixture requests only commands and local execution, plus voice publishing in
-`voice` or reception in `voice-receive`. In the latter, the bot counts packets
+fixture requests only commands and local execution, plus voice publishing,
+miniapps and device storage in `voice` or reception in `voice-receive`. In the latter, the bot counts packets
 without keeping their contents and shows no publication block because it does
 not request that capability. Administrative mute/deafen still shows the
-corresponding block. `/qa-local-consent` also exercises command preparation
+corresponding block. `/qa-miniapp` has a shared counter, a sound, data kept on the
+device and an attempt to open the camera, which must be refused; its `platforms`
+option picks the declared platforms, to see the notice and the block on desktop,
+web and phone. `/qa-local-consent` also exercises command preparation
 without automatically granting local consent. `bot-install` leaves installation
 and review pending; server permission
 never substitutes for local consent in `tool-consent`/`music`.

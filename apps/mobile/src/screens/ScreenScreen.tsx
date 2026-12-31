@@ -3,11 +3,13 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RTCView } from 'react-native-webrtc';
 import { getScreenShareProfile, getScreenShareQualities, screenShareProfileKey, type ScreenShareQuality } from '@monky/shared';
+import { FLOATING_BLOCKED, useFloatingScreen } from '../app/call/useFloatingScreen';
 import { volumeOf } from '../app/call/volumes';
 import { monky } from '../app/monky';
 import { preferenceEvents, preferences, setPersonVolume } from '../app/preferences';
 import { useBus } from '../app/useBus';
 import { HeaderButton } from '../components/CompactHeader';
+import { reportError } from '../components/feedback';
 import { ScreenViewers } from '../components/ScreenViewers';
 import { Sheet } from '../components/Sheet';
 import { ChoiceCards, IconButton } from '../components/ui';
@@ -18,7 +20,7 @@ import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, spacing } from '../theme';
 import { streamUrl } from './CallScreen';
 
-/** One shared screen, as large as the phone shows it: enlarged with the fingers, with its volume, its quality and who watches. */
+/** One shared screen, as large as the phone shows it: enlarged with the fingers, with its volume, its quality, who watches and the floating window. */
 export function ScreenScreen({ navigation, route }: ScreenProps<'Screen'>) {
   const { publisher, shareId } = route.params;
   useBus(monky.bus, ['call.changed']);
@@ -33,6 +35,16 @@ export function ScreenScreen({ navigation, route }: ScreenProps<'Screen'>) {
   const status = call?.screens.status(publisher, shareId);
   const url = status?.state === 'playing' ? streamUrl(status.stream) : null;
   const watching = !!call?.screens.isWatching(publisher, shareId);
+
+  const floating = useFloatingScreen({
+    url, watching, video: source?.video,
+    microphone: {
+      muted: !!call?.isMuted,
+      label: call?.switches.isMuted ? t('call.unmute') : t('call.mute'),
+      toggle: () => call?.setMuted(!call.switches.isMuted),
+    },
+  });
+  const blocked = FLOATING_BLOCKED[floating.support];
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -63,7 +75,7 @@ export function ScreenScreen({ navigation, route }: ScreenProps<'Screen'>) {
       <View style={styles.stage} accessible accessibilityLabel={t('call.screenOf', { name })}>
         {url ? (
           <ZoomView resetKey={shareId} onTap={() => setBare(value => !value)}>
-            <RTCView streamURL={url} style={styles.video} objectFit="contain" />
+            <RTCView ref={floating.view} {...floating.videoProps} streamURL={url} style={styles.video} objectFit="contain" />
           </ZoomView>
         ) : (
           <View style={styles.waiting}>
@@ -75,7 +87,13 @@ export function ScreenScreen({ navigation, route }: ScreenProps<'Screen'>) {
       {bare ? null : (
         <View style={styles.bar}>
           <ScreenViewers call={call} publisher={publisher} shareId={shareId} />
+          <Text style={styles.reason}>{blocked ? t(blocked) : ''}</Text>
           <View style={styles.actions}>
+            <IconButton icon="picture-in-picture-alt" label={t('stage.pictureInPicture')} disabled={!!blocked || !url}
+              onPress={() => {
+                floating.float().then(opened => { if (!opened) reportError(null, t('stage.pictureInPictureErrorMessage')); },
+                  error => reportError(error, t('stage.pictureInPictureErrorMessage')));
+              }} />
             <IconButton icon="tune" label={t('screen.adjust')} onPress={() => setAdjusting(true)} />
           </View>
         </View>
@@ -103,11 +121,13 @@ export function ScreenScreen({ navigation, route }: ScreenProps<'Screen'>) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
-  stage: { flex: 1 },
+  // Android never brings back a video with no size: the tiny floating window must not squeeze it to nothing.
+  stage: { flex: 1, minHeight: 48 },
   video: { flex: 1 },
   waiting: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   note: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: spacing.sm },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm },
+  reason: { flex: 1, fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
   actions: { flexDirection: 'row', gap: spacing.sm },
   sheet: { gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.lg },
   label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary },

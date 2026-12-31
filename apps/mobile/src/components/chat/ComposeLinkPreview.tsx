@@ -10,7 +10,8 @@ const TYPING_PAUSE_MS = 500;
 
 /** The first link of the text being written: the server an invitation leads to, or the page it points at. */
 export function ComposeLinkPreview({ text }: { text: string }) {
-  const link = /https?:\/\/[^\s<]+/.exec(text)?.[0] ?? null;
+  // The phone's keyboard starts a sentence with a capital: "Https://" is a link too.
+  const link = /https?:\/\/[^\s<]+/i.exec(text)?.[0] ?? null;
   const [settled, setSettled] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   // An address half typed is another address: the page is only read after a pause.

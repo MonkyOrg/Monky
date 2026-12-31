@@ -25,7 +25,9 @@ import {
   resolveAudioOutput, restoreAudioOutputDevices, type AudioOutputCategory, type AudioOutputDevices,
 } from '../utils/audioPreferences';
 import { restoreMediaDeviceLabels } from '../utils/savedMediaDevices';
-import { DEFAULT_ACCESSIBILITY, restoreAccessibility, type AccessibilityPreferences } from '@monky/client-core';
+import {
+  DEFAULT_ACCENT, DEFAULT_ACCESSIBILITY, restoreAccent, restoreAccessibility, type AccentName, type AccessibilityPreferences,
+} from '@monky/client-core';
 import { SOUNDBOARD_DEFAULT_LIMIT, isSoundboardLimitLevel } from '@monky/client-core';
 import {
   MAX_BOT_PREFERENCE_SCOPES, botLocalePreference, botUserPreference, restoreBotLocalePreferences, restoreBotUserPreferences,
@@ -115,6 +117,7 @@ function savedSettings(store: SettingsStore) {
     chatMessageSoundMentionsOnly: store.chatMessageSoundMentionsOnly,
     hapticsEnabled: store.hapticsEnabled,
     accessibility: store.accessibility,
+    accent: store.accent,
     updateBetaChannel: store.updateBetaChannel,
     minimizeToTrayOnClose: store.minimizeToTrayOnClose,
     askShutdownOnLastLeave: store.askShutdownOnLastLeave,
@@ -315,6 +318,8 @@ export class SettingsStore {
   public hapticsEnabled: boolean = true; // controls reply to the touch on phones (utils/haptics)
   /** Interface size, motion, contrast and what screen readers are told (Accessibility tab). */
   public accessibility: AccessibilityPreferences = { ...DEFAULT_ACCESSIBILITY };
+  /** The interface's accent color (Appearance tab). */
+  public accent: AccentName = DEFAULT_ACCENT;
   public updateBetaChannel: boolean = false; // opt into receiving beta (pre-release) updates
   public minimizeToTrayOnClose: boolean = true; // minimize to tray when closing window (#256)
   // Ask whether to shut the local server down when its owner is the last one
@@ -439,6 +444,7 @@ export class SettingsStore {
     this.overlayHideStagePreviews = false;
     this.overlayHideInactiveParticipants = false;
     this.accessibility = { ...DEFAULT_ACCESSIBILITY };
+    this.accent = DEFAULT_ACCENT;
     if (typeof localStorage === 'undefined') return;
     try {
       const raw = this.settingsText();
@@ -491,6 +497,7 @@ export class SettingsStore {
         this.audioOutputDevices = restoreAudioOutputDevices(parsed.audioOutputDevices);
         this.mediaDeviceLabels = restoreMediaDeviceLabels(parsed.mediaDeviceLabels);
         this.accessibility = restoreAccessibility(parsed.accessibility);
+        this.accent = restoreAccent(parsed.accent);
         if (typeof this.soundboardFolderPath !== 'string') {
           this.soundboardFolderPath = '';
         }
@@ -1047,6 +1054,11 @@ export class SettingsStore {
       console.warn('[SettingsStore] Custom quality values adjusted to supported limits.');
       this.customProfile = normalized;
     }
+  }
+
+  public setAccent(accent: AccentName): void {
+    this.accent = accent;
+    this.save();
   }
 
   /** Changes some Accessibility settings and saves them; values out of range fall back to their defaults. */

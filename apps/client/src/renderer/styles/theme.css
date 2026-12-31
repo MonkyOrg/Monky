@@ -2027,7 +2027,7 @@
   height: 96px;
   object-fit: contain;
   margin-bottom: 16px;
-  filter: drop-shadow(0 4px 16px rgba(88, 101, 242, 0.4));
+  filter: drop-shadow(0 4px 16px color-mix(in srgb, var(--accent-primary) 40%, transparent));
 }
 
 .identity-profile-step h1 {
@@ -3996,6 +3996,11 @@
   background-color: var(--accent-hover);
 }
 
+.screenshare-notice-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .screenshare-notice-btn--danger {
   background-color: var(--danger);
 }
@@ -4022,6 +4027,11 @@
 .screenshare-notice--stacked {
   flex-wrap: wrap;
   row-gap: 6px;
+}
+
+/* Why this device cannot open the miniapp has to be read whole. */
+.bot-screen-invitation.screenshare-notice--stacked .screenshare-notice-text {
+  white-space: normal;
 }
 
 .screenshare-notice-actions {
@@ -14780,7 +14790,7 @@ button:hover .role-option-check:not(.checked) {
   height: 120px;
   object-fit: contain;
   margin-bottom: 16px;
-  filter: drop-shadow(0 4px 16px rgba(88, 101, 242, 0.4));
+  filter: drop-shadow(0 4px 16px color-mix(in srgb, var(--accent-primary) 40%, transparent));
 }
 
 .identity-welcome h1 {
@@ -16152,7 +16162,8 @@ button:hover .role-option-check:not(.checked) {
   gap: 6px;
 }
 
-.folder-settings-swatch {
+/* One color of a set to choose from (utils/formControls.ts, renderColorSwatch). */
+.color-swatch {
   width: 22px;
   height: 22px;
   padding: 0;
@@ -16167,28 +16178,33 @@ button:hover .role-option-check:not(.checked) {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
-.folder-settings-swatch--large {
+.color-swatch--medium {
+  width: 28px;
+  height: 28px;
+}
+
+.color-swatch--large {
   width: 50px;
   height: 50px;
 }
 
-.folder-settings-swatch .material-symbols-outlined {
+.color-swatch .material-symbols-outlined {
   visibility: hidden;
 }
 
-.folder-settings-swatch[aria-checked='true'] .material-symbols-outlined {
+.color-swatch[aria-checked='true'] .material-symbols-outlined {
   visibility: visible;
 }
 
-.folder-settings-swatch[aria-checked='true'] {
+.color-swatch[aria-checked='true'] {
   box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 4px var(--swatch-color);
 }
 
-.folder-settings-swatch:hover {
+.color-swatch:hover {
   transform: scale(1.08);
 }
 
-.folder-settings-swatch:focus-visible {
+.color-swatch:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
@@ -16203,11 +16219,11 @@ button:hover .role-option-check:not(.checked) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .folder-settings-swatch {
+  .color-swatch {
     transition: none;
   }
 
-  .folder-settings-swatch:hover {
+  .color-swatch:hover {
     transform: none;
   }
 }

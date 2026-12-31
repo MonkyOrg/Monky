@@ -505,7 +505,7 @@ async function startBot() {
       'Production MonkyBot must export its actual requestedCapabilities alongside registerAllCommands; QA never invents a production declaration.');
   }
   const requestedCapabilities = shared.botCapabilitiesSchema.parse(production ? definition.requestedCapabilities :
-    ['commands', 'local_execution', ...(config.scenario === 'voice' ? ['publish_voice'] :
+    ['commands', 'local_execution', ...(config.scenario === 'voice' ? ['publish_voice', 'miniapps', 'device_storage'] :
       config.scenario === 'voice-receive' ? ['receive_voice'] : [])]);
   const key = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }).toString('hex');
   const bot = new sdk.BotClient({
@@ -556,6 +556,44 @@ async function startBot() {
         localCapabilities: ['youtube-audio'],
         handler: context => context.reply('SDK consent fixture only; no music provider is simulated.'),
       });
+      if (config.scenario === 'voice') {
+        const platforms = { all: ['desktop', 'web', 'mobile'], undeclared: undefined, computer: ['desktop', 'web'], phone: ['mobile'] };
+        bot.command({
+          name: 'qa-miniapp', description: 'Open the SDK fixture miniapp in your voice room.',
+          options: [{
+            name: 'platforms', label: 'Platforms', type: 'string', description: 'What the miniapp declares.',
+            choices: [{ label: 'All', value: 'all' }, { label: 'Not declared', value: 'undeclared' },
+              { label: 'Computer and browser', value: 'computer' }, { label: 'Phone only', value: 'phone' }],
+          }],
+          localizations: { 'pt-BR': {
+            description: 'Abrir o miniapp da fixture SDK na sua sala de voz.',
+            options: { platforms: {
+              label: 'Plataformas', description: 'O que o miniapp declara.', placeholder: 'Todas',
+              choices: { all: { label: 'Todas' }, undeclared: { label: 'Não declarar' },
+                computer: { label: 'Computador e navegador' }, phone: { label: 'Só celular' } },
+            } },
+          } },
+          voiceRequirement: 'joined',
+          handler: async context => {
+            const declared = platforms[context.args.platforms ?? 'all'];
+            await context.createScreen({
+              title: context.locale === 'en' ? 'QA miniapp' : 'Miniapp de QA',
+              html: fs.readFileSync(path.join(__dirname, 'miniapp.html'), 'utf8'),
+              state: { count: 0 }, ...(declared && { platforms: declared }),
+            });
+          },
+        });
+        const counts = new Map();
+        bot.on('screenRemoved', event => counts.delete(event.instanceId));
+        bot.on('screenAction', event => {
+          if (event.action !== 'add') return;
+          const count = (counts.get(event.instanceId) ?? 0) + 1;
+          // Two presses over the same revision: the server refuses the second one, and only accepted presses count.
+          bot.updateScreen(event.serverId, { id: event.screenId, instanceId: event.instanceId }, {
+            state: { count }, expectedRevision: event.revision,
+          }).then(() => counts.set(event.instanceId, count), error => console.error('[QA miniapp]', error.message));
+        });
+      }
       if (config.scenario === 'voice-receive') bot.command({
         name: 'qa-listen', description: 'Toggle the SDK fixture microphone reception.',
         localizations: { 'pt-BR': { description: 'Alternar a escuta da fixture SDK.' } },

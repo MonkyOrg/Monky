@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text } from 'react-native';
 import { MOTION_PREFERENCES, type AccessibilityPreferences } from '@monky/client-core';
 import { preferenceEvents, preferences, updateAccessibility } from '../app/preferences';
-import { appliedContrast } from '../app/startupContrast';
+import { appliedContrast } from '../app/startupColors';
 import { useBus } from '../app/useBus';
 import { Card, ChoiceCards, Icon, Section, Toggle, type IconName } from '../components/ui';
 import { i18nEvents, t, type TranslationKey } from '../i18n';

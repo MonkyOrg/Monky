@@ -204,7 +204,7 @@ instalação continuam inalterados. Nada é copiado do perfil instalado.
 | `connected` (padrão) | Identidade nova, autenticação como primeiro administrador, canais, mensagem de exemplo, foto e banner do servidor e os cargos personalizados `QA Moderador` (QA Ana) e `QA Convidado` (QA Bruno) | A funcionalidade que será exercitada no chat |
 | `empty-forum` | Fórum e chat vazios, 20 membros incluindo você, 10 cargos incluindo os padrões e eventos habilitados | Busca sem threads e rolagem de membros/cargos na visibilidade privada |
 | `server-settings` | O mesmo, com Geral nas configurações reais aberto | Alterar/aplicar configurações |
-| `voice` | Usuário mutado, dispositivos sintéticos e segundo participante SDK por P2P real | Teste de voz; a fixture é identificada e não simula música de produção |
+| `voice` | Usuário mutado, dispositivos sintéticos e segundo participante SDK por P2P real | Teste de voz; `/qa-miniapp` oferece um miniapp na chamada, a ser aberto com o consentimento real; a fixture é identificada e não simula música de produção |
 | `voice-receive` | Fixture SDK com permissão somente para ouvir, usuário mutado e indicadores reais na sala | `/qa-listen` alterna a escuta; desmutar envia áudio sintético, sem captura física nem gravação |
 | `home` | Identidade nova e introdução concluída; Home sem servidores salvos | Navegação/adição na Home e entrada no servidor |
 | `login` | Home com endereço local, apelido e senha de teste preenchidos | Enviar o formulário e autenticar |
@@ -242,9 +242,12 @@ O módulo compilado `dist\commands\index.js` do MonkyBot precisa exportar
 `BotClient`: QA não inventa a declaração de produção. Nos cenários preparados,
 o owner realiza o preview real e aprova as capacidades declaradas via instalação
 autorizada. A fixture solicita apenas comandos e execução local, mais publicação
-de voz em `voice` ou recepção em `voice-receive`. Neste último, o bot conta pacotes
+de voz, miniapps e armazenamento no aparelho em `voice` ou recepção em `voice-receive`. Neste último, o bot conta pacotes
 sem guardar seu conteúdo e não mostra proibição de transmitir, pois não solicita
 essa capacidade. Mute/deafen administrativo ainda exibe o respectivo bloqueio.
+O `/qa-miniapp` tem contador compartilhado, som, dados guardados no aparelho e uma
+tentativa de abrir a câmera, que deve ser recusada; a opção `platforms` escolhe as
+plataformas declaradas, para ver o aviso e o bloqueio no computador, na web e no celular.
 `/qa-local-consent` também permite exercitar a preparação de comandos
 sem conceder consentimento local automaticamente. `bot-install` deixa instalação
 e revisão pendentes; permissão

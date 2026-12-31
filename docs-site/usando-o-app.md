@@ -56,6 +56,29 @@ No app para Android e iPhone, quase tudo deste guia funciona igual. O que muda
 - **Links:** links do YouTube e de páginas mostram a prévia abaixo da mensagem, e
   um convite do Monky vira um cartão. O link de um canal de um servidor que você
   já tem abre o canal ali mesmo.
+- **Barra de servidores:** segure um servidor e arraste para mudar a ordem ou
+  soltá-lo sobre outro e criar uma pasta. Segurar sem arrastar abre o menu, com
+  **Mover para cima**, **Mover para baixo** e **Colocar em uma pasta**. Segure a
+  pasta para mudar o nome e a cor dela.
+- **Monitor do servidor:** fica no menu do servidor, para quem também o vê no
+  computador, e só é atualizado enquanto está aberto.
+- **Dispositivos conectados e cor de destaque:** ficam em **Configurações**. No
+  celular, a nova cor vale a partir da próxima vez que o app for aberto. No
+  computador e na web, ela fica em **Configurações → Aparência** e muda na hora.
+- **Bots e miniapps:** a aba **Bots** das configurações do servidor instala,
+  vincula, revisa e remove bots. Um miniapp aberto por um bot aparece na tela da
+  chamada, e tocar em **Abrir miniapp** mostra o pedido de permissão. Veja
+  [Miniapps no celular](/bots#miniapps-no-celular).
+- **Janela flutuante:** com a tela de alguém aberta em tamanho grande, toque em
+  **Picture-in-Picture** ou saia do Monky para continuar assistindo por cima de
+  outros aplicativos. Fechar a janela não encerra a chamada. Para ela não abrir
+  sozinha ao sair, desligue **PiP automático** em **Configurações → Voz e Vídeo**.
+- **Fundo da câmera:** o botão de efeitos na chamada, ou **Configurações → Voz e
+  Vídeo**, desfoca o fundo ou o troca por uma cor ou foto. Tudo é feito no próprio
+  celular: se o efeito falhar, a câmera desliga em vez de mostrar o fundo real.
+- **Atualizações:** quando sai uma versão nova com arquivo para o seu celular, o
+  aviso aparece no início e o botão abre a página de download. A instalação é
+  feita por você, como em [Download](/download#android).
 
 ## Canais e categorias
 

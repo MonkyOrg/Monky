@@ -1,31 +1,87 @@
-import Constants from 'expo-constants';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { formatBytes, secretPasswordHint, secretPasswordMessage } from '@monky/client-core';
+import {
+  ACCENT_COLORS, ACCENT_NAMES, DEFAULT_ACCENT, formatBytes, secretPasswordHint, secretPasswordMessage, type AccentName,
+} from '@monky/client-core';
+import { appUpdates, installedVersion } from '../app/appUpdates';
 import { exportDirectMessages, wipeDirectMessages } from '../app/directMessages';
 import { monky } from '../app/monky';
 import { ownAvatar, ownProfileEvents } from '../app/ownProfile';
+import { preferenceEvents, preferences, updatePreferences } from '../app/preferences';
 import { shareLogs } from '../app/sendLogs';
+import { appliedAccent } from '../app/startupColors';
 import { useBus } from '../app/useBus';
+import { ColorSwatches } from '../components/ColorSwatches';
 import { reportError, reportSuccess } from '../components/feedback';
+import { openDownloadPage } from '../components/main/UpdateNotice';
 import { SendLogsSheet } from '../components/SendLogsSheet';
 import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
 import { SUPPORTED_LANGUAGES, getLanguage, i18nEvents, setLanguage, t, type TranslationKey } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { deleteIdentity, exportIdentity } from '../platform/identity';
 import { appLogs } from '../platform/log';
-import { colors, fontSize, fonts, spacing, translucent } from '../theme';
+import { colors, fontSize, fonts, spacing } from '../theme';
 
 /** What only the desktop app does, listed so it is found and its reason read, never hidden. */
 const DESKTOP_ONLY: readonly TranslationKey[] = [
   'desktopOnly.feature.hostServer', 'desktopOnly.feature.lanServers', 'desktopOnly.feature.overlay',
-  'desktopOnly.feature.globalShortcuts', 'desktopOnly.feature.soundboardShortcuts', 'desktopOnly.feature.localTools', 'desktopOnly.feature.screenAudio',
+  'desktopOnly.feature.globalShortcuts', 'desktopOnly.feature.soundboardShortcuts', 'desktopOnly.feature.localTools', 'automation.title', 'desktopOnly.feature.screenAudio',
   'desktopOnly.feature.screenEncoder', 'desktopOnly.feature.screenReceiver', 'desktopOnly.feature.tray',
   'desktopOnly.feature.autoStart',
 ];
+
+const accentOf = (color: string): AccentName => ACCENT_NAMES.find(name => ACCENT_COLORS[name] === color) ?? DEFAULT_ACCENT;
+
+/** The color of buttons, switches and highlights, applied when the app opens. */
+function AccentChoice() {
+  useBus(preferenceEvents, ['changed']);
+  const { accent } = preferences();
+  return (
+    <View style={styles.accent}>
+      <Text style={styles.label}>{t('settings.accentColor')}</Text>
+      <ColorSwatches label={t('settings.accentColor')} options={ACCENT_NAMES.map(name => ACCENT_COLORS[name])} value={ACCENT_COLORS[accent]}
+        onChange={color => updatePreferences({ accent: accentOf(color) })} describe={color => t(`accent.${accentOf(color)}`)} />
+      {accent !== appliedAccent ? <Text style={styles.version}>{t('a11y.reopenToApply')}</Text> : null}
+    </View>
+  );
+}
+
+function UpdatesSection({ onWhatsNew }: { onWhatsNew: () => void }) {
+  useBus(appUpdates.events, ['changed']);
+  useBus(preferenceEvents, ['changed']);
+  const { available, checking } = appUpdates;
+  const check = async () => {
+    try {
+      if (!await appUpdates.check()) reportSuccess(t('settings.upToDate'));
+    } catch (error) {
+      console.warn('[Settings] Could not look for a newer version', error);
+      reportError(null, t('settings.updateCheckFailed'));
+    }
+  };
+  return (
+    <Section icon="system-update" title={t('settings.updatesSection')} description={t('settings.updatesHint')}>
+      {available ? (
+        <Card title={t('update.phoneAvailable', { version: available.version })} description={t('update.openDownload')}
+          onPress={() => openDownloadPage(available.url)}>
+          <Icon name="open-in-new" />
+        </Card>
+      ) : null}
+      <Button label={t(checking ? 'settings.checking' : 'settings.checkUpdates')} icon="refresh" variant="secondary" busy={checking} onPress={() => void check()} />
+      <Card title={t('settings.betaChannel')} description={t('settings.betaChannelDesc')}>
+        <Toggle value={preferences().betaUpdates} label={t('settings.betaChannel')} disabled={checking} onChange={beta => {
+          appUpdates.setBeta(beta);
+          void check();
+        }} />
+      </Card>
+      <Card title={t('changelog.title')} description={t('settings.whatsNewHint')} onPress={onWhatsNew}>
+        <Icon name="chevron-right" />
+      </Card>
+    </Section>
+  );
+}
 
 export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
   useBus(i18nEvents, ['language.changed']);
@@ -133,6 +189,10 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
           </Card>
         </Section>
 
+        <Section icon="palette" title={t('settings.appearance')} description={t('settings.appearanceHint')}>
+          <AccentChoice />
+        </Section>
+
         <Section icon="language" title={t('settings.language')} description={t('settings.languageHint')}>
           <ChoiceCards
             value={getLanguage()}
@@ -148,6 +208,9 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
               setAutoConnect(value);
             }} />
           </Card>
+          <Card title={t('botStorage.localTitle')} description={t('botStorage.localDescription')} onPress={() => navigation.navigate('BotData')}>
+            <Icon name="chevron-right" />
+          </Card>
         </Section>
 
         <Section icon="fingerprint" title={t('settings.identity')} description={t('settings.identityHint')}>
@@ -158,6 +221,11 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
               onPress={() => { void Clipboard.setStringAsync(identity.publicKey).then(() => reportSuccess(t('common.copied'))); }}
             >
               <Icon name="content-copy" />
+            </Card>
+          ) : null}
+          {identity ? (
+            <Card title={t('identity.sessionsTitle')} description={t('settings.devicesHint')} onPress={() => navigation.navigate('Devices')}>
+              <Icon name="chevron-right" />
             </Card>
           ) : null}
           {exporting ? (
@@ -214,8 +282,10 @@ export function SettingsScreen({ navigation }: ScreenProps<'Settings'>) {
           ))}
         </Section>
 
+        <UpdatesSection onWhatsNew={() => navigation.navigate('WhatsNew')} />
+
         <Section icon="info-outline" title={t('settings.about')}>
-          <Text style={styles.version}>{t('settings.version', { version: Constants.expoConfig?.version ?? '' })}</Text>
+          <Text style={styles.version}>{t('settings.version', { version: installedVersion })}</Text>
         </Section>
       </ScrollView>
     </KeyboardScreen>
@@ -227,6 +297,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   content: { padding: spacing.lg, gap: spacing.xl },
   export: { gap: spacing.md },
+  accent: { gap: spacing.sm },
+  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary },
   row: { flexDirection: 'row', gap: spacing.sm },
   grow: { flex: 1 },
   version: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },

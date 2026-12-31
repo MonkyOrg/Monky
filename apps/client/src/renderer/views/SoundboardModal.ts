@@ -143,7 +143,7 @@ export class SoundboardModal {
               id="sb-btn-view-grid"
               type="button"
               class="btn btn-icon ${settingsStore.soundboardViewMode === 'grid' ? 'active' : ''}"
-              style="width: 26px; height: 26px; border-radius: var(--radius-sm); border: 1px solid ${settingsStore.soundboardViewMode === 'grid' ? 'var(--accent-primary)' : 'transparent'}; background: ${settingsStore.soundboardViewMode === 'grid' ? 'rgba(88, 101, 242, 0.15)' : 'transparent'}; color: ${settingsStore.soundboardViewMode === 'grid' ? 'var(--accent-primary)' : 'var(--text-muted)'}; padding: 0;"
+              style="width: 26px; height: 26px; border-radius: var(--radius-sm); border: 1px solid ${settingsStore.soundboardViewMode === 'grid' ? 'var(--accent-primary)' : 'transparent'}; background: ${settingsStore.soundboardViewMode === 'grid' ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent'}; color: ${settingsStore.soundboardViewMode === 'grid' ? 'var(--accent-primary)' : 'var(--text-muted)'}; padding: 0;"
               title="${t('soundboard.viewGrid')}"
               aria-label="${t('soundboard.viewGrid')}"
               aria-pressed="${settingsStore.soundboardViewMode === 'grid'}"
@@ -154,7 +154,7 @@ export class SoundboardModal {
               id="sb-btn-view-list"
               type="button"
               class="btn btn-icon ${settingsStore.soundboardViewMode === 'list' ? 'active' : ''}"
-              style="width: 26px; height: 26px; border-radius: var(--radius-sm); border: 1px solid ${settingsStore.soundboardViewMode === 'list' ? 'var(--accent-primary)' : 'transparent'}; background: ${settingsStore.soundboardViewMode === 'list' ? 'rgba(88, 101, 242, 0.15)' : 'transparent'}; color: ${settingsStore.soundboardViewMode === 'list' ? 'var(--accent-primary)' : 'var(--text-muted)'}; padding: 0;"
+              style="width: 26px; height: 26px; border-radius: var(--radius-sm); border: 1px solid ${settingsStore.soundboardViewMode === 'list' ? 'var(--accent-primary)' : 'transparent'}; background: ${settingsStore.soundboardViewMode === 'list' ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent'}; color: ${settingsStore.soundboardViewMode === 'list' ? 'var(--accent-primary)' : 'var(--text-muted)'}; padding: 0;"
               title="${t('soundboard.viewList')}"
               aria-label="${t('soundboard.viewList')}"
               aria-pressed="${settingsStore.soundboardViewMode === 'list'}"
@@ -798,7 +798,7 @@ export class SoundboardModal {
       btnGrid.classList.toggle('active', isGrid);
       btnGrid.setAttribute('aria-pressed', String(isGrid));
       btnGrid.style.borderColor = isGrid ? 'var(--accent-primary)' : 'transparent';
-      btnGrid.style.background = isGrid ? 'rgba(88, 101, 242, 0.15)' : 'transparent';
+      btnGrid.style.background = isGrid ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent';
       btnGrid.style.color = isGrid ? 'var(--accent-primary)' : 'var(--text-muted)';
     }
 
@@ -806,7 +806,7 @@ export class SoundboardModal {
       btnList.classList.toggle('active', !isGrid);
       btnList.setAttribute('aria-pressed', String(!isGrid));
       btnList.style.borderColor = !isGrid ? 'var(--accent-primary)' : 'transparent';
-      btnList.style.background = !isGrid ? 'rgba(88, 101, 242, 0.15)' : 'transparent';
+      btnList.style.background = !isGrid ? 'color-mix(in srgb, var(--accent-primary) 15%, transparent)' : 'transparent';
       btnList.style.color = !isGrid ? 'var(--accent-primary)' : 'var(--text-muted)';
     }
   }

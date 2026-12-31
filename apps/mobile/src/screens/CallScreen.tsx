@@ -6,8 +6,10 @@ import { browserScreenRefusal, resolveImageUrl, type ParticipantViewModel } from
 import type { NativeScreenFailure, NativeScreenSource } from '@monky/shared';
 import type { MobileCall } from '../app/call/MobileCall';
 import { MAIN_UNDER_BASELINE } from '../app/call/screenWatches';
+import { cameraEffectEvents, cameraEffects } from '../app/cameraEffects';
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
+import { reportCameraError } from '../components/cameraFeedback';
 import { reportError } from '../components/feedback';
 import { MemberSheet } from '../components/MemberSheet';
 import { ScreenViewers } from '../components/ScreenViewers';
@@ -36,11 +38,11 @@ function liveVideo(stream: MediaStream | null | undefined): boolean {
 }
 
 /** Someone in the call: their camera or picture. Pressed, it opens their card, with their volume and what can be done. */
-function Tile({ name, avatar, speaking, muted, url, mirror, onPress }: {
-  name: string; avatar: string | null; speaking: boolean; muted: boolean; url: string | null; mirror?: boolean; onPress: () => void;
+function Tile({ name, avatar, speaking, muted, url, mirror, wide, onPress }: {
+  name: string; avatar: string | null; speaking: boolean; muted: boolean; url: string | null; mirror?: boolean; wide: boolean; onPress: () => void;
 }) {
   return (
-    <Pressable style={[styles.tile, speaking && styles.tileSpeaking]} accessibilityRole="button" accessibilityLabel={name}
+    <Pressable style={[styles.tile, wide && styles.tileWide, speaking && styles.tileSpeaking]} accessibilityRole="button" accessibilityLabel={name}
       accessibilityHint={t('call.personOpen')} onPress={onPress}>
       {url ? <RTCView streamURL={url} style={styles.video} objectFit="cover" mirror={mirror} /> : <Avatar name={name} uri={avatar} size={64} />}
       <View style={styles.nameTag}>
@@ -157,6 +159,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   useBus(monky.call?.session.bus, ['participants.updated', 'participants.speaking_changed']);
   useBus(i18nEvents, ['language.changed']);
   useBus(preferenceEvents, ['changed']);
+  useBus(cameraEffectEvents, ['changed']);
   const call = monky.call;
   const [audioOpen, setAudioOpen] = useState(false);
   const [personId, setPersonId] = useState<string | null>(null);
@@ -182,7 +185,6 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
   const shares = people.filter(person => !isMe(person)).flatMap(person => (person.voiceState?.nativeScreenShares ?? []).map(source => ({
     publisher: person.user.sessionId ?? person.user.id, name: participants.displayName(person), source,
   })));
-  const report = (error: unknown) => reportError(error, t('call.cameraUnavailable'));
   const shareUnavailable = shareAvailability === 'ios' ? t('call.screenShareIos')
     : shareAvailability === 'encoder' ? t('call.screenShareEncoder') : undefined;
   const sharing = call.share.sharing;
@@ -211,7 +213,7 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
             <BotScreensNotice session={call.session} channelId={call.channelId} />
           </View>
         )}
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const mine = isMe(item);
           const state = item.voiceState;
           const muted = mine ? call.isMuted : !!(state?.isMuted || state?.serverMuted || state?.permissionMuted);
@@ -223,8 +225,9 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
               onPress={() => setPersonId(item.user.id)}
               speaking={mine ? call.speaking : item.isSpeaking}
               muted={muted}
+              wide={index > 0 && index % 2 === 0 && index === people.length - 1}
               url={mine ? streamUrl(preview) : remote}
-              mirror={mine && call.facing === 'user'}
+              mirror={mine && call.facing === 'user' && !cameraEffects().choices?.settings.mirror}
             />
           );
         }}
@@ -249,10 +252,11 @@ export function CallScreen({ navigation }: ScreenProps<'Call'>) {
           icon={camera ? 'videocam' : 'videocam-off'}
           label={camera ? t('call.cameraOff') : t('call.cameraOn')}
           active={!camera}
-          onPress={() => { call.setCamera(!camera).catch(report); }}
+          onPress={() => { call.setCamera(!camera).catch(reportCameraError); }}
         />
         <Control icon="flip-camera-android" label={t('call.flipCamera')} unavailable={flipCameraLock(call)}
-          onPress={() => { call.flipCamera().catch(report); }} />
+          onPress={() => { call.flipCamera().catch(reportCameraError); }} />
+        <Control icon="auto-awesome" label={t('cameraEffects.title')} onPress={() => navigation.navigate('CameraEffects')} />
         <Control
           icon={sharing ? 'stop-screen-share' : 'screen-share'}
           label={sharing ? t('call.screenShareStop') : t('call.screenShare')}
@@ -288,6 +292,8 @@ const styles = StyleSheet.create({
     flex: 1, aspectRatio: 3 / 4, borderRadius: radius.lg, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.bgCard, borderWidth: 2, borderColor: colors.borderColor,
   },
+  // Alone in the last row: as tall as the pairs above, or it would push the shared screens out of sight.
+  tileWide: { aspectRatio: 3 / 2 },
   tileSpeaking: { borderColor: colors.success },
   video: { ...StyleSheet.absoluteFill },
   screens: { gap: spacing.sm },

@@ -242,9 +242,9 @@ if (!process.versions.electron) {
       await evaluate(`(() => {
         const input = document.querySelector('#folder-settings-name');
         input.value = 'Amigos';
-        document.querySelector('[data-folder-color="#e91e63"]').click();
+        document.querySelector('[data-swatch-color="#e91e63"]').click();
       })()`);
-      await check(await evaluate(`document.querySelector('[data-folder-color="#e91e63"]').getAttribute('aria-checked') === 'true'`), 'the chosen colour is selected');
+      await check(await evaluate(`document.querySelector('[data-swatch-color="#e91e63"]').getAttribute('aria-checked') === 'true'`), 'the chosen colour is selected');
       const done = await center('[data-folder-settings-done]');
       browser.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...done });
       browser.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...done });

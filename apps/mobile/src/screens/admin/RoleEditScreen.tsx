@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EVERYONE_ROLE_ID, MessageType, Permission, type Role, type RoleUpdatePayload } from '@monky/shared';
 import {
   COLOR_PRESETS, canDeleteRole, changeMemberRole, editableRole, isHexColor, isValidRoleName, matchesSearch, memberRoleChangedMessage,
@@ -8,11 +8,12 @@ import {
 import { monky } from '../../app/monky';
 import { confirmAction, useLeave, useSettingsOperations } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
+import { ColorSwatches } from '../../components/ColorSwatches';
 import { reportError, reportSuccess } from '../../components/feedback';
-import { Avatar, Button, Card, Field, Icon, IconButton, KeyboardScreen, SearchField, Section, Toggle } from '../../components/ui';
+import { Avatar, Button, Card, Field, IconButton, KeyboardScreen, SearchField, Section, Toggle } from '../../components/ui';
 import { i18nEvents, t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
-import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+import { colors, fontSize, fonts, spacing } from '../../theme';
 import { PendingNotice, SettingInput } from './settingControls';
 
 /** Members listed at once in the role's lists; the search narrows the rest. */
@@ -118,18 +119,8 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
             )}
             <Text style={styles.label}>{t('roles.roleColor').toUpperCase()}</Text>
             <Text style={styles.hint}>{t('serverAdmin.colorHint')}</Text>
-            <View accessibilityRole="radiogroup" accessibilityLabel={t('roles.roleColor')} style={styles.swatches}>
-              {COLOR_PRESETS.map(preset => {
-                const selected = preset.toLowerCase() === currentColor.toLowerCase();
-                return (
-                  <Pressable key={preset} accessibilityRole="radio" accessibilityLabel={preset} accessibilityState={{ selected, disabled: busy }} disabled={busy}
-                    onPress={() => role ? update(role, () => ({ roleId: role.id, color: preset })) : setColor(preset)}
-                    style={[styles.swatch, { backgroundColor: preset }, selected && styles.swatchSelected]}>
-                    {selected ? <Icon name="check" size={18} color={colors.textPrimary} /> : null}
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ColorSwatches label={t('roles.roleColor')} options={COLOR_PRESETS} value={currentColor} disabled={busy}
+              onChange={preset => role ? update(role, () => ({ roleId: role.id, color: preset })) : setColor(preset)} />
             {role ? (
               <SettingInput label={t('serverAdmin.colorHex')} persisted={currentColor} pending={busy} maxLength={7} autoCapitalize="none" autoCorrect={false}
                 onCommit={value => {
@@ -205,7 +196,4 @@ const styles = StyleSheet.create({
   group: { gap: spacing.sm },
   label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  swatch: { width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
-  swatchSelected: { borderColor: colors.textPrimary },
 });

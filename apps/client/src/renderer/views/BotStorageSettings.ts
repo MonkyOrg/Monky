@@ -1,5 +1,5 @@
 import {
-  BOT_STORAGE_LIMITS, MessageType, botDeviceStorageScopeSchema, botStorageInfoSchema, botStorageLevelEventSchema,
+  BOT_DEVICE_STORAGE_DECISIONS, BOT_STORAGE_LIMITS, MessageType, botStorageInfoSchema, botStorageLevelEventSchema,
   type BotDeviceStorageDecision, type BotDeviceStorageEntry, type BotDeviceStorageScope, type BotStorageInfo, type ClientMessageArgs,
 } from '@monky/shared';
 import { appEvents } from '../core/EventBus';
@@ -8,7 +8,9 @@ import { currentEventOrigin } from '../core/sessionRouting';
 import { t } from '../i18n';
 import type { ServerStore } from '../stores/serverStore';
 import { formatBytes } from '../utils/attachment';
-import { botRequestError } from '@monky/client-core';
+import {
+  BOT_STORAGE_LIMIT_MB, botDeviceStorageScope, botRequestError, botStorageDecisions, botStorageLimitBytes, botStorageNote,
+} from '@monky/client-core';
 import { escapeHtml } from '../utils/html';
 import { renderLoadingIndicator } from '../utils/loadingIndicator';
 import { storageUsageHtml } from '../utils/storageUsage';
@@ -16,14 +18,6 @@ import { showErrorToast, showSuccessToast } from './CopyToast';
 import { showConfirm } from './Dialog';
 
 const MIB = 1024 * 1024;
-const MIN_MB = BOT_STORAGE_LIMITS.minQuotaBytes / MIB;
-const MAX_MB = BOT_STORAGE_LIMITS.maxQuotaBytes / MIB;
-const DECISIONS: readonly BotDeviceStorageDecision[] = ['ask', 'always', 'never'];
-const DECISION_TEXT = {
-  ask: ['botStorage.decisionAsk', 'botStorage.decisionAskHint'],
-  always: ['botStorage.decisionAlways', 'botStorage.decisionAlwaysHint'],
-  never: ['botStorage.decisionNever', 'botStorage.decisionNeverHint'],
-} as const;
 
 export interface BotStorageSettingsContext {
   client: NetworkClient;
@@ -67,10 +61,6 @@ export class BotStorageSettings {
     ];
   }
 
-  static supported(server: ServerStore): boolean {
-    return server.serverDetails?.protocol?.features.includes('bot-storage') === true;
-  }
-
   get botId(): string { return this.context.botId; }
 
   mount(container: HTMLElement): void {
@@ -99,12 +89,7 @@ export class BotStorageSettings {
   }
 
   private scope(): BotDeviceStorageScope | null {
-    const details = this.context.server.serverDetails;
-    const parsed = botDeviceStorageScopeSchema.safeParse({
-      serverUrl: this.context.client.getCurrentServerUrl(), serverId: details?.id, serverName: details?.name,
-      userId: this.context.server.currentUser?.id, botId: this.context.botId, botName: this.context.botName(),
-    });
-    return parsed.success ? parsed.data : null;
+    return botDeviceStorageScope(this.context.server, this.context.client.getCurrentServerUrl(), this.context.botId, this.context.botName());
   }
 
   private async load(): Promise<void> {
@@ -164,7 +149,7 @@ export class BotStorageSettings {
         <label for="bot-storage-${scope}-limit">${escapeHtml(t('botStorage.limit'))}</label>
         <div class="bot-storage-limit-row">
           <input id="bot-storage-${scope}-limit" class="input-field" type="number" inputmode="numeric" step="1"
-            min="${MIN_MB}" max="${MAX_MB}" value="${Math.round(bytes / MIB)}" aria-describedby="bot-storage-${scope}-limit-hint" ${disabled}>
+            min="${BOT_STORAGE_LIMIT_MB.min}" max="${BOT_STORAGE_LIMIT_MB.max}" value="${Math.round(bytes / MIB)}" aria-describedby="bot-storage-${scope}-limit-hint" ${disabled}>
           <button type="submit" class="btn btn-secondary" ${disabled}>${escapeHtml(t('botStorage.saveLimit'))}</button>
         </div>
         <p id="bot-storage-${scope}-limit-hint" class="bot-field-description">${escapeHtml(t('botStorage.limitHint', {
@@ -172,14 +157,14 @@ export class BotStorageSettings {
           object: formatBytes(BOT_STORAGE_LIMITS.objectBytes),
         }))}</p>
       </form>`;
-    const note = (key: Parameters<typeof t>[0]): string => `<p class="bot-settings-description">${escapeHtml(t(key))}</p>`;
+    const note = (text: string | null): string => text ? `<p class="bot-settings-description">${escapeHtml(text)}</p>` : '';
     const entry = this.device;
     // Only people who manage bots receive the server part; everyone else sees just their own computer.
     container.innerHTML = `${server ? `
       <section class="bot-storage-section" data-storage-section="server">
         <h3 class="bot-settings-section-title">${escapeHtml(t('botStorage.serverTitle'))}</h3>
         <p class="bot-settings-description">${escapeHtml(t('botStorage.serverDescription'))}</p>
-        ${!server.requested ? note('botStorage.serverNotRequested') : !server.granted ? note('botStorage.serverNotGranted') : ''}
+        ${note(botStorageNote('server', server))}
         ${storageUsageHtml(server.usage)}
         ${this.context.canManage() ? `${limit('server', server.usage.maxBytes)}
           <button type="button" class="btn btn-danger" data-storage-clear="server" ${this.busy || !server.usage.objectCount ? 'disabled' : ''}>
@@ -188,15 +173,15 @@ export class BotStorageSettings {
       <section class="bot-storage-section" data-storage-section="device">
         <h3 class="bot-settings-section-title">${escapeHtml(t('botStorage.deviceTitle'))}</h3>
         <p class="bot-settings-description">${escapeHtml(t('botStorage.deviceDescription'))}</p>
-        ${!device.requested ? note('botStorage.deviceNotRequested') : !device.granted ? note('botStorage.deviceNotGranted') : ''}
-        ${this.deviceFailed || !entry ? note('botStorage.deviceUnavailable') : `
+        ${note(botStorageNote('device', device))}
+        ${this.deviceFailed || !entry ? note(t('botStorage.deviceUnavailable')) : `
           ${storageUsageHtml(entry.usage)}
           <p class="bot-storage-decision-label" id="bot-storage-decision-label">${escapeHtml(t('botStorage.decision'))}</p>
           <div class="input-mode-cards" role="group" aria-labelledby="bot-storage-decision-label">
-            ${DECISIONS.map((decision) => `<button type="button" class="voice-mode-card input-mode-card"
-              data-storage-decision="${decision}" aria-pressed="${entry.decision === decision}" ${disabled}>
-              <span class="input-mode-card-title">${escapeHtml(t(DECISION_TEXT[decision][0]))}</span>
-              <span class="input-mode-card-description">${escapeHtml(t(DECISION_TEXT[decision][1]))}</span>
+            ${botStorageDecisions().map(({ value, label, description }) => `<button type="button" class="voice-mode-card input-mode-card"
+              data-storage-decision="${value}" aria-pressed="${entry.decision === value}" ${disabled}>
+              <span class="input-mode-card-title">${escapeHtml(label)}</span>
+              <span class="input-mode-card-description">${escapeHtml(description)}</span>
             </button>`).join('')}
           </div>
           ${limit('device', entry.usage.maxBytes)}
@@ -212,7 +197,7 @@ export class BotStorageSettings {
   private onClick = (event: MouseEvent): void => {
     if (!(event.target instanceof Element) || this.busy || !this.context.isCurrent()) return;
     const decision = event.target.closest<HTMLElement>('[data-storage-decision]')?.dataset.storageDecision;
-    const chosen = DECISIONS.find((value) => value === decision);
+    const chosen = BOT_DEVICE_STORAGE_DECISIONS.find((value) => value === decision);
     if (chosen) {
       if (chosen !== this.device?.decision) void this.setDecision(chosen);
       return;
@@ -228,16 +213,16 @@ export class BotStorageSettings {
     event.preventDefault();
     event.stopPropagation();
     const input = event.target.querySelector<HTMLInputElement>('input');
-    const value = Number(input?.value);
     if (!input || this.busy) return;
-    if (!Number.isInteger(value) || value < MIN_MB || value > MAX_MB) {
+    const bytes = botStorageLimitBytes(input.value);
+    if (bytes === null) {
       input.setAttribute('aria-invalid', 'true');
       input.focus();
-      showErrorToast(t('botStorage.limitInvalid', { min: MIN_MB, max: MAX_MB }));
+      showErrorToast(t('botStorage.limitInvalid', BOT_STORAGE_LIMIT_MB));
       return;
     }
     input.removeAttribute('aria-invalid');
-    void this.saveLimit(scope, value * MIB);
+    void this.saveLimit(scope, bytes);
   };
 
   private async run(action: () => Promise<string | null>, failure: 'server' | 'device'): Promise<void> {

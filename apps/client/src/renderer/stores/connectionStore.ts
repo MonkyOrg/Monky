@@ -2,10 +2,14 @@ import type { ConnectionStatus } from '../core/NetworkClient';
 import { appEvents } from '../core/EventBus';
 import { clientLog } from '../core/ClientLogService';
 import { LIMITS, VoiceMode, parseTrustedProxies, serverPublicKeySchema, type ClientLogOwner, type ServerKeyExpectation } from '@monky/shared';
-import { ServerKeyPins } from '@monky/client-core';
+import {
+  ServerKeyPins, collapseRailFolders, dissolveRailFolder, findRailFolder, groupRailServers, hasOpenRailFolder, moveRailNode, moveRailServer,
+  orderByRail, parseRailLayout, railFolderOf, replaceRailServer, syncRailLayout, toggleRailFolder, updateRailFolder,
+  type RailFolderNode, type RailNode,
+} from '@monky/client-core';
 import { favoritesStore } from './favoritesStore';
 import { settingsStore } from './settingsStore';
-import { isLoopbackHost, isSecureServer, sameServerAddress, serverAddressKey, setServerTransport, type ServerAddress } from '../utils/serverAddress';
+import { isLoopbackHost, isSecureServer, sameServerAddress, setServerTransport, type ServerAddress } from '../utils/serverAddress';
 import { accountStorage, setGuestStorage } from '../utils/accountStorage';
 
 export interface SavedServer {
@@ -28,33 +32,10 @@ export interface SavedServer {
   serverKey?: string;
 }
 
-export interface RailServerNode {
-  type: 'server';
-  host: string;
-  port: number;
-}
-
-export interface RailFolderNode {
-  type: 'folder';
-  id: string;
-  /** May be empty: the rail then names the folder after its servers. */
-  name: string;
-  /** `#rrggbb`; absent means the default accent colour. */
-  color?: string;
-  collapsed: boolean;
-  children: RailServerNode[];
-}
-
-export const DEFAULT_FOLDER_COLOR = '#5865f2';
-
 function storedServerKey(value: unknown): string | undefined {
   const parsed = serverPublicKeySchema.safeParse(value);
   return parsed.success ? parsed.data : undefined;
 }
-const FOLDER_COLOR = /^#[0-9a-f]{6}$/i;
-const MAX_FOLDER_NAME_LENGTH = 100;
-
-export type RailNode = RailServerNode | RailFolderNode;
 
 export interface CreatedServer {
   id: string;
@@ -381,18 +362,8 @@ export class ConnectionStore {
 
   public loadRailLayout(): void {
     try {
-      const raw = accountStorage.getItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY);
-      if (!raw) {
-        this.railLayout = [];
-      } else {
-        const parsed = JSON.parse(raw);
-        this.railLayout = Array.isArray(parsed)
-          ? parsed
-            .map((node) => this.parseRailNode(node))
-            .filter((node): node is RailNode => node !== null)
-          : [];
-      }
-    } catch (e) {
+      this.railLayout = parseRailLayout(JSON.parse(accountStorage.getItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY) ?? '[]'));
+    } catch {
       this.railLayout = [];
     }
 
@@ -400,185 +371,59 @@ export class ConnectionStore {
   }
 
   public saveRailLayout(): void {
-    this.dissolveSmallFolders();
     try {
       accountStorage.setItem(ConnectionStore.RAIL_LAYOUT_STORAGE_KEY, JSON.stringify(this.railLayout));
     } catch (e) {}
   }
 
-  public moveRailNode(fromIndex: number, toIndex: number): void {
-    if (fromIndex < 0 || fromIndex >= this.railLayout.length) return;
-    const boundedTarget = Math.max(0, Math.min(toIndex, this.railLayout.length));
-    const [node] = this.railLayout.splice(fromIndex, 1);
-    if (!node) return;
-    const adjustedTarget = fromIndex < boundedTarget ? boundedTarget - 1 : boundedTarget;
-    this.railLayout.splice(adjustedTarget, 0, node);
+  private applyRailLayout(layout: RailNode[]): void {
+    this.railLayout = layout;
     this.saveRailLayout();
     appEvents.emit('connection.saved_servers_changed');
   }
 
-  /**
-   * Dropping one server on another groups them, as in Discord: on a loose
-   * server a new folder takes its place; on a server already in a folder the
-   * dragged one joins that folder right after it. Returns the folder id.
-   */
+  public moveRailNode(fromIndex: number, toIndex: number): void {
+    this.applyRailLayout(moveRailNode(this.railLayout, fromIndex, toIndex));
+  }
+
+  /** Groups two servers in a folder, or adds one to the folder the other is in. Returns the folder id. */
   public groupServers(target: { host: string; port: number }, dragged: { host: string; port: number }): string | null {
-    const targetKey = this.serverKey(target.host, target.port);
-    if (targetKey === this.serverKey(dragged.host, dragged.port)) return null;
-    if (!this.savedServers.some((server) => this.serverKey(server.host, server.port) === targetKey)) return null;
-    const existingFolder = this.getFolderIdForServer(target.host, target.port);
-    if (existingFolder) {
-      const folder = this.findFolder(existingFolder);
-      const index = folder?.children.findIndex((child) => this.serverKey(child.host, child.port) === targetKey) ?? -1;
-      this.moveServerToFolder(dragged.host, dragged.port, existingFolder, index + 1);
-      return existingFolder;
-    }
-    const removal = this.removeServerNode(dragged.host, dragged.port);
-    const draggedNode: RailServerNode = removal?.node ?? { type: 'server', host: dragged.host, port: dragged.port };
-    const targetIndex = this.railLayout.findIndex((node) => node.type === 'server' && this.serverKey(node.host, node.port) === targetKey);
-    if (targetIndex < 0) {
-      this.syncRailLayoutWithSavedServers();
-      appEvents.emit('connection.saved_servers_changed');
-      return null;
-    }
-    const id = `folder_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    this.railLayout.splice(targetIndex, 1, {
-      type: 'folder', id, name: '', collapsed: false,
-      children: [{ type: 'server', host: target.host, port: target.port }, draggedNode],
-    });
-    this.saveRailLayout();
-    appEvents.emit('connection.saved_servers_changed');
-    return id;
+    const grouped = groupRailServers(this.railLayout, target, dragged);
+    if (!grouped) return null;
+    this.applyRailLayout(grouped.layout);
+    return grouped.folderId;
   }
 
   public updateFolder(folderId: string, changes: { name?: string; color?: string | null }): void {
-    const folder = this.findFolder(folderId);
-    if (!folder) return;
-    if (changes.name !== undefined) folder.name = changes.name.trim().slice(0, MAX_FOLDER_NAME_LENGTH);
-    if (changes.color !== undefined) {
-      const color = changes.color?.toLowerCase();
-      if (!color || color === DEFAULT_FOLDER_COLOR) delete folder.color;
-      else if (FOLDER_COLOR.test(color)) folder.color = color;
-    }
-    this.saveRailLayout();
-    appEvents.emit('connection.saved_servers_changed');
+    this.applyRailLayout(updateRailFolder(this.railLayout, folderId, changes));
   }
 
   public collapseAllFolders(): void {
-    let changed = false;
-    for (const node of this.railLayout) {
-      if (node.type === 'folder' && !node.collapsed) {
-        node.collapsed = true;
-        changed = true;
-      }
-    }
-    if (!changed) return;
-    this.saveRailLayout();
-    appEvents.emit('connection.saved_servers_changed');
+    if (hasOpenRailFolder(this.railLayout)) this.applyRailLayout(collapseRailFolders(this.railLayout));
   }
 
   public findFolder(folderId: string): RailFolderNode | undefined {
-    return this.railLayout.find((node): node is RailFolderNode => node.type === 'folder' && node.id === folderId);
-  }
-
-  /** A folder only groups: with fewer than two servers it gives way to them. */
-  private dissolveSmallFolders(): void {
-    for (let index = this.railLayout.length - 1; index >= 0; index--) {
-      const node = this.railLayout[index];
-      if (node.type === 'folder' && node.children.length < 2) this.railLayout.splice(index, 1, ...node.children);
-    }
+    return findRailFolder(this.railLayout, folderId);
   }
 
   public deleteFolder(folderId: string): void {
-    const folderIndex = this.railLayout.findIndex(
-      (node) => node.type === 'folder' && node.id === folderId
-    );
-    if (folderIndex < 0) return;
-    const folder = this.railLayout[folderIndex];
-    if (!folder || folder.type !== 'folder') return;
-    this.railLayout.splice(folderIndex, 1, ...folder.children);
-    this.saveRailLayout();
-    appEvents.emit('connection.saved_servers_changed');
+    this.applyRailLayout(dissolveRailFolder(this.railLayout, folderId));
   }
 
   public moveServerToFolder(host: string, port: number, folderId: string | null, index?: number): void {
-    const server = this.findSavedServer({ host, port });
-    if (!server) return;
-
-    const removal = this.removeServerNode(host, port);
-    const node: RailServerNode = removal?.node ?? { type: 'server', host, port };
-
-    if (folderId === null) {
-      let targetIndex = typeof index === 'number' ? index : this.railLayout.length;
-      if (removal?.source === 'root' && removal.index < targetIndex) {
-        targetIndex -= 1;
-      }
-      const boundedIndex = Math.max(0, Math.min(targetIndex, this.railLayout.length));
-      this.railLayout.splice(boundedIndex, 0, node);
-    } else {
-      const folder = this.railLayout.find(
-        (item): item is RailFolderNode => item.type === 'folder' && item.id === folderId
-      );
-      if (!folder) {
-        this.syncRailLayoutWithSavedServers();
-        appEvents.emit('connection.saved_servers_changed');
-        return;
-      }
-      let targetIndex = typeof index === 'number' ? index : folder.children.length;
-      if (
-        removal?.source === 'folder' &&
-        removal.folderId === folderId &&
-        removal.index < targetIndex
-      ) {
-        targetIndex -= 1;
-      }
-      const boundedIndex = Math.max(0, Math.min(targetIndex, folder.children.length));
-      folder.children.splice(boundedIndex, 0, node);
-    }
-
-    this.saveRailLayout();
-    appEvents.emit('connection.saved_servers_changed');
+    if (this.findSavedServer({ host, port })) this.applyRailLayout(moveRailServer(this.railLayout, { host, port }, folderId, index));
   }
 
   public toggleFolderCollapsed(folderId: string): void {
-    const folder = this.railLayout.find(
-      (node): node is RailFolderNode => node.type === 'folder' && node.id === folderId
-    );
-    if (!folder) return;
-    folder.collapsed = !folder.collapsed;
-    this.saveRailLayout();
-    appEvents.emit('connection.saved_servers_changed');
+    this.applyRailLayout(toggleRailFolder(this.railLayout, folderId));
   }
 
   public getOrderedServers(): SavedServer[] {
-    const byKey = new Map(this.savedServers.map((server) => [this.serverKey(server.host, server.port), server]));
-    const ordered: SavedServer[] = [];
-
-    for (const node of this.railLayout) {
-      if (node.type === 'server') {
-        const server = byKey.get(this.serverKey(node.host, node.port));
-        if (server) ordered.push(server);
-        continue;
-      }
-
-      for (const child of node.children) {
-        const server = byKey.get(this.serverKey(child.host, child.port));
-        if (server) ordered.push(server);
-      }
-    }
-
-    return ordered;
+    return orderByRail(this.railLayout, this.savedServers);
   }
 
   public getFolderIdForServer(host: string, port: number): string | null {
-    const key = this.serverKey(host, port);
-    for (const node of this.railLayout) {
-      if (node.type !== 'folder') continue;
-      if (node.children.some((child) => this.serverKey(child.host, child.port) === key)) {
-        return node.id;
-      }
-    }
-    return null;
+    return railFolderOf(this.railLayout, { host, port })?.id ?? null;
   }
 
   public loadCreatedServers(): void {
@@ -787,85 +632,8 @@ export class ConnectionStore {
     }
   }
 
-  private parseRailNode(node: unknown): RailNode | null {
-    if (!node || typeof node !== 'object') return null;
-    const candidate = node as Partial<RailNode>;
-
-    if (candidate.type === 'server' && typeof candidate.host === 'string' && typeof candidate.port === 'number') {
-      return {
-        type: 'server',
-        host: candidate.host,
-        port: candidate.port,
-      };
-    }
-
-    if (
-      candidate.type === 'folder' &&
-      typeof candidate.id === 'string' &&
-      typeof candidate.name === 'string' &&
-      typeof candidate.collapsed === 'boolean' &&
-      Array.isArray(candidate.children)
-    ) {
-      return {
-        type: 'folder',
-        id: candidate.id,
-        name: candidate.name.slice(0, MAX_FOLDER_NAME_LENGTH),
-        ...(typeof candidate.color === 'string' && FOLDER_COLOR.test(candidate.color) ? { color: candidate.color.toLowerCase() } : {}),
-        collapsed: candidate.collapsed,
-        children: candidate.children
-          .map((child) => this.parseRailNode(child))
-          .filter((child): child is RailServerNode => child !== null && child.type === 'server'),
-      };
-    }
-
-    return null;
-  }
-
   private syncRailLayoutWithSavedServers(persist: boolean = true): void {
-    const savedByKey = new Map(
-      this.savedServers.map((server) => [this.serverKey(server.host, server.port), server])
-    );
-    const seen = new Set<string>();
-    const nextLayout: RailNode[] = [];
-
-    for (const node of this.railLayout) {
-      if (node.type === 'server') {
-        const key = this.serverKey(node.host, node.port);
-        if (!savedByKey.has(key) || seen.has(key)) continue;
-        nextLayout.push({ type: 'server', host: node.host, port: node.port });
-        seen.add(key);
-        continue;
-      }
-
-      const nextChildren: RailServerNode[] = [];
-      for (const child of node.children) {
-        const key = this.serverKey(child.host, child.port);
-        if (!savedByKey.has(key) || seen.has(key)) continue;
-        nextChildren.push({ type: 'server', host: child.host, port: child.port });
-        seen.add(key);
-      }
-
-      if (nextChildren.length < 2) {
-        nextLayout.push(...nextChildren);
-        continue;
-      }
-      nextLayout.push({
-        type: 'folder',
-        id: node.id,
-        name: node.name.trim(),
-        ...(node.color ? { color: node.color } : {}),
-        collapsed: node.collapsed,
-        children: nextChildren,
-      });
-    }
-
-    for (const server of this.savedServers) {
-      const key = this.serverKey(server.host, server.port);
-      if (seen.has(key)) continue;
-      nextLayout.push({ type: 'server', host: server.host, port: server.port });
-    }
-
-    this.railLayout = nextLayout;
+    this.railLayout = syncRailLayout(this.railLayout, this.savedServers);
     if (persist) this.saveRailLayout();
   }
 
@@ -904,54 +672,7 @@ export class ConnectionStore {
   }
 
   private replaceServerReference(oldHost: string, oldPort: number, newHost: string, newPort: number): void {
-    const oldKey = this.serverKey(oldHost, oldPort);
-    for (const node of this.railLayout) {
-      if (node.type === 'server') {
-        if (this.serverKey(node.host, node.port) !== oldKey) continue;
-        node.host = newHost;
-        node.port = newPort;
-        continue;
-      }
-
-      for (const child of node.children) {
-        if (this.serverKey(child.host, child.port) !== oldKey) continue;
-        child.host = newHost;
-        child.port = newPort;
-      }
-    }
-  }
-
-  private removeServerNode(host: string, port: number): {
-    node: RailServerNode;
-    source: 'root' | 'folder';
-    index: number;
-    folderId?: string;
-  } | null {
-    const key = this.serverKey(host, port);
-
-    for (let i = 0; i < this.railLayout.length; i += 1) {
-      const node = this.railLayout[i];
-      if (node.type === 'server' && this.serverKey(node.host, node.port) === key) {
-        const [removed] = this.railLayout.splice(i, 1);
-        if (!removed || removed.type !== 'server') return null;
-        return { node: removed, source: 'root', index: i };
-      }
-
-      if (node.type !== 'folder') continue;
-      const childIndex = node.children.findIndex(
-        (child) => this.serverKey(child.host, child.port) === key
-      );
-      if (childIndex < 0) continue;
-      const [removed] = node.children.splice(childIndex, 1);
-      if (!removed) return null;
-      return { node: removed, source: 'folder', index: childIndex, folderId: node.id };
-    }
-
-    return null;
-  }
-
-  private serverKey(host: string, port: number): string {
-    return serverAddressKey({ host, port });
+    this.railLayout = replaceRailServer(this.railLayout, { host: oldHost, port: oldPort }, { host: newHost, port: newPort });
   }
 }
 

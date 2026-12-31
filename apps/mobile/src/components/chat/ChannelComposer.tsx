@@ -334,10 +334,6 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
         </ScrollView>
       ) : null}
       <ComposeLinkPreview key={edit?.message.id ?? ''} text={shown} />
-      {(formatting || selection.start !== selection.end) && !edit?.pending ? (
-        <FormatBar value={shown} selection={selection} maxLength={messageLengthLimitFor(server.serverDetails)}
-          onEdit={(value, next) => { change(value); select(next); }} onHide={formatting ? () => setFormatting(false) : undefined} />
-      ) : null}
       <View style={styles.row}>
         {!edit ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('chat.attach')} onPress={() => setAttachMenu(true)}
@@ -374,6 +370,10 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
           {edit?.pending ? <ActivityIndicator color={colors.textPrimary} /> : <Icon name={edit ? 'check' : 'send'} size={20} color={colors.textPrimary} />}
         </Pressable>
       </View>
+      {/* Under the field: with text selected, the phone's own cut and copy menu covers what is above it. */}
+      <FormatBar visible={(formatting || selection.start !== selection.end) && !edit?.pending}
+        value={shown} selection={selection} maxLength={messageLengthLimitFor(server.serverDetails)}
+        onEdit={(value, next) => { change(value); select(next); }} onHide={formatting ? () => setFormatting(false) : undefined} />
       <EmojiPicker visible={emoji} title={t('chat.emojiAction')} onClose={() => setEmoji(false)} onPick={value => { insert(value); setEmoji(false); }}
         stickers={edit ? undefined : { onPick: sticker => void sendSticker(sticker), disabledReason: canAttach ? undefined : t('chat.stickerPermissionDenied') }} />
       <Sheet visible={attachMenu} onClose={() => setAttachMenu(false)} title={t('chat.attach')}>

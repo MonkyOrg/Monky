@@ -2,6 +2,7 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    "allowImportingTsExtensions": true,
     "lib": ["ES2022", "DOM"],
     "paths": {
       "@monky/shared": ["../../packages/shared/dist/index.d.ts"],

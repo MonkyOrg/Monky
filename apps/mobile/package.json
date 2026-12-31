@@ -54,6 +54,7 @@
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-webrtc": "^155.0.2",
+    "react-native-webview": "14.0.1",
     "zod": "^3.25.76"
   },
   "devDependencies": {
