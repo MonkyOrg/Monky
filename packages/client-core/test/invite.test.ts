@@ -157,15 +157,20 @@ test('someone else claiming the invited key at a home address is not believed', 
   assert.equal((await findInviteAddress(invited, net.search())).host, '203.0.113.7');
 });
 
-test('a better address has a moment to answer, and the rest is cut', async t => {
+test('a better address has a moment to answer, and the rest is cut', { timeout: 30_000 }, async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const step = async (ms: number): Promise<void> => {
-    for (let index = 0; index < 20; index++) await new Promise(resolve => setImmediate(resolve));
+  const armed = new Set<number | undefined>();
+  const schedule = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (run: () => void, ms?: number) => { armed.add(ms); return schedule(run, ms); });
+  /** The proof is checked off the main thread, so the clock only moves once the search is waiting on it. */
+  const step = async (waiting: number, ms = waiting): Promise<void> => {
+    while (!armed.has(waiting)) await new Promise(resolve => setImmediate(resolve));
+    armed.clear();
     t.mock.timers.tick(ms);
   };
   const near = network({ '192.168.0.10': { as: server }, '203.0.113.7': { as: server, after: INVITE_PROBE_GRACE_MS - 1 } });
   const soon = findInviteAddress(invited, near.search());
-  await step(INVITE_PROBE_GRACE_MS - 1);
+  await step(INVITE_PROBE_GRACE_MS, INVITE_PROBE_GRACE_MS - 1);
   assert.equal((await soon).host, '203.0.113.7');
 
   const late = network({ '192.168.0.10': { as: server }, '203.0.113.7': { as: server, after: INVITE_PROBE_GRACE_MS + 1 } });

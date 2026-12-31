@@ -37,6 +37,7 @@ const commands = [
   // a contract test keeps this list identical to the apps/client test:camera script.
   ['node', 'apps/client/test/cameraEffectsSmoke.cjs'],
   ['node', 'apps/client/test/cameraEffectsSmoke.cjs', '--packaged'],
+  ['node', 'apps/client/test/cameraEffectsSmoke.cjs', '--packaged', '--people-only'],
   ['node', 'apps/client/test/cameraEffectsSmoke.cjs', '--packaged', '--cpu-compositor', '--chroma-only', '--transitions-only'],
   ['node', 'apps/client/test/cameraEffectsSmoke.cjs', '--without-track-generator', '--fps-only', '--transitions-only'],
   ['node', 'apps/client/test/cameraPublicationSmoke.cjs'],
@@ -54,6 +55,7 @@ const commands = [
 // in exactly one shard. Unlisted commands count as 10 s.
 const durations = {
   win32: {
+    'node apps/client/test/cameraEffectsSmoke.cjs --packaged --people-only': 400,
     'node apps/client/test/cameraEffectsSmoke.cjs --packaged': 286,
     'node apps/client/test/cameraEffectsSmoke.cjs': 254,
     'npm run test:bots:ui --workspace=apps/client': 104,
@@ -73,6 +75,7 @@ const durations = {
     'node apps/client/test/footerControlsSmoke.cjs': 15,
   },
   darwin: {
+    'node apps/client/test/cameraEffectsSmoke.cjs --packaged --people-only': 400,
     'node apps/client/test/cameraEffectsSmoke.cjs': 225,
     'node apps/client/test/cameraEffectsSmoke.cjs --packaged': 177,
     'npm run test:bots:ui --workspace=apps/client': 112,

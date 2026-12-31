@@ -7,7 +7,8 @@ public class MonkyCameraModule: Module {
   /** The name the app gives to the track (`CAMERA_EFFECTS` in index.ts). */
   private static let processorName = "monkyCameraEffects"
 
-  private lazy var processor = CameraEffectProcessor(CameraEffects(CameraEffectOptions(), image: nil)) {
+  // The type is written out because the closure reads `processor`: inferring it would be circular.
+  private lazy var processor: CameraEffectProcessor = CameraEffectProcessor(CameraEffects(CameraEffectOptions(), image: nil)) {
     [weak self] failed, code in
     // What failed with older choices no longer matters.
     guard let self = self, failed === self.processor.effects else { return }

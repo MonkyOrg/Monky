@@ -144,9 +144,9 @@ if (!process.versions.electron) {
       if (!local) externalRequests.push(details.url);
       callback({ cancel: !local });
     });
-    // The stall and transition phases (#848) made the packaged run longer than 5 minutes on CI runners.
+    // The stall and transition phases (#848) made the packaged run longer than 5 minutes on CI runners; 'people' alone takes more than 6.
     timeout = setTimeout(() => { console.error('Camera effects smoke timed out'); void finish(1); },
-      process.env.CI === 'true' ? 480000 : 240000);
+      process.env.CI === 'true' ? 720000 : 240000);
     if (packaged) await window.loadFile(fixture);
     else await window.loadURL(fixture);
     await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
@@ -179,9 +179,10 @@ if (!process.versions.electron) {
       ...(gpuOnly ? ['gpu'] : []), ...(warmUpOnly ? ['warm-up'] : []), ...(peopleOnly ? ['people'] : []),
       ...(normalOnly ? ['normal'] : []), ...(stallOnly ? ['stall'] : []),
     ];
+    // 'people' runs as its own command: software WebGL on CI runners takes minutes on it alone.
     const phases = selectedPhases.length ? selectedPhases
       : cpuCompositor ? ['chroma']
-        : ['gpu', 'warm-up', 'people', 'ownership', 'key-colors', 'quality', 'transitions', 'stall', 'missing-model', 'normal', 'recovery'];
+        : ['gpu', 'warm-up', 'ownership', 'key-colors', 'quality', 'transitions', 'stall', 'missing-model', 'normal', 'recovery'];
     let checks = 0;
     for (const phase of phases) {
       blockModel = phase === 'missing-model';

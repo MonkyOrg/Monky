@@ -919,6 +919,7 @@ test('the extracted DOM lane preserves every existing test command and its order
     'npm run test:settings:ui --workspace=apps/client',
     'node apps/client/test/cameraEffectsSmoke.cjs',
     'node apps/client/test/cameraEffectsSmoke.cjs --packaged',
+    'node apps/client/test/cameraEffectsSmoke.cjs --packaged --people-only',
     'node apps/client/test/cameraEffectsSmoke.cjs --packaged --cpu-compositor --chroma-only --transitions-only',
     'node apps/client/test/cameraEffectsSmoke.cjs --without-track-generator --fps-only --transitions-only',
     'node apps/client/test/cameraPublicationSmoke.cjs',
