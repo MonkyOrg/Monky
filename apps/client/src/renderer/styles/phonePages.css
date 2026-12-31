@@ -1460,6 +1460,12 @@
     align-content: center;
     column-gap: 12px;
     row-gap: 0;
+    min-height: 44px;
+  }
+
+  /* Its 44px target spills over the rows instead of stretching them, which would push a one-line text off its center. */
+  :root .settings-modal-card .settings-content-body .settings-switch-row > .toggle-switch:not(#_) {
+    margin-block: -14px;
   }
 
   :root .settings-modal-card .settings-content-body .server-setting-card .toggle-switch:not(#_),

@@ -450,7 +450,8 @@ async function runRegression(language) {
   const timeGroup = banDialog.querySelector('[data-ban-time]');
   await waitFor(() => timeGroup.getBoundingClientRect().height >=
     timeGroup.querySelector('label').getBoundingClientRect().height +
-    timeGroup.querySelector('input').getBoundingClientRect().height + 5,
+    timeGroup.querySelector('input').getBoundingClientRect().height +
+    parseFloat(getComputedStyle(timeGroup.querySelector('.form-group')).rowGap) - 0.5,
     () => 'The temporary duration field did not finish expanding');
   check(timeGroup.getBoundingClientRect().top - durationCards.getBoundingClientRect().bottom >= 16
     && reasonGroup.getBoundingClientRect().top - timeGroup.getBoundingClientRect().bottom >= 16,
@@ -491,7 +492,9 @@ async function runRegression(language) {
     timedBan.querySelector('[data-ban-duration="temporary"]').click();
     const value = timedBan.querySelector('#identity-ban-duration-value');
     const unit = timedBan.querySelector('[data-ban-unit]');
-    await waitFor(() => unit.checkVisibility({ checkVisibilityCSS: true }), () => 'The unit selector is not visible');
+    // On a phone the form rises from below the screen, where a select cannot be touched yet.
+    await waitFor(() => unit.checkVisibility({ checkVisibilityCSS: true }) && unit.getBoundingClientRect().height > 0
+      && unit.getBoundingClientRect().bottom <= innerHeight, () => 'The unit selector is not visible');
     value.value = '2';
     unit.click();
     const option = await waitFor(() => [...(document.getElementById(unit.getAttribute('aria-controls'))?.querySelectorAll('[role="option"]') ?? [])]

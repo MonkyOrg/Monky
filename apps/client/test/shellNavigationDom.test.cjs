@@ -1747,6 +1747,18 @@ async function responsiveShellSmoke(width, height, mobile) {
           && (Math.abs(titleBox.top + titleBox.height / 2 - middle) < 1 || Math.abs(copyMiddle - middle) < 1),
           `server settings ${tab.dataset.tab}: switches have their own 44px slot aligned with the title or its text: ${
             JSON.stringify({ id: control.querySelector('input').id, control: controlBox.toJSON(), title: titleBox.toJSON() })}`);
+        // How many lines a description takes depends on the machine's fonts: one line must align too.
+        if (copy.tagName === 'DIV' && copy.childElementCount === 2) {
+          const description = copy.lastElementChild;
+          const content = [...description.childNodes];
+          description.replaceChildren('x');
+          const center = element => { const box = element.getBoundingClientRect(); return box.top + box.height / 2; };
+          const top = title.getBoundingClientRect().top;
+          const offset = (top + description.getBoundingClientRect().bottom) / 2 - center(control);
+          check(Math.abs(center(title) - center(control)) < 1 || Math.abs(offset) < 1,
+            `server settings ${tab.dataset.tab}: ${control.querySelector('input').id} stays centered beside a one-line description (${offset}px off)`);
+          description.replaceChildren(...content);
+        }
         const track = control.querySelector('.toggle-slider').getBoundingClientRect();
         check(Math.abs(track.width - 36) < 0.01 && Math.abs(track.height - 20) < 0.01,
           'the larger switch touch target preserves the standard visual track size');
