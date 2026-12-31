@@ -4118,7 +4118,7 @@ async function* regression(locale, inviteModule, coreModule) {
     'Opening chat from the channel list shows the stage controls without joining voice');
     check(/["']FILL["'] 1/.test(getComputedStyle(
       mainRoot.querySelector('#stage-btn-chat .material-symbols-outlined')).fontVariationSettings),
-    'The stage uses the same filled voice-chat icon');
+    'While its chat is open the stage uses the same filled voice-chat icon');
     check(voicePanel.querySelector('.channel-title')?.textContent === 'Voice'
       && voicePanel.querySelector('.channel-title-container .material-symbols-outlined')?.textContent.trim() === 'volume_up'
       && calls.some(call => call.type === 'CHAT_LOAD_HISTORY' && call.payload.channelId === 'voice'),
@@ -4126,6 +4126,9 @@ async function* regression(locale, inviteModule, coreModule) {
     mainRoot.querySelector('#stage-btn-chat').click();
     check(main.voiceChatChannelId === null && mainRoot.querySelector('#stage-btn-chat')?.getAttribute('aria-pressed') === 'false',
       'The stage header button toggles the same voice chat panel');
+    check(!/["']FILL["'] 1/.test(getComputedStyle(
+      mainRoot.querySelector('#stage-btn-chat .material-symbols-outlined')).fontVariationSettings),
+    'With the chat closed the header icons share the same outline');
     main.openVoiceChannelChat('voice');
     await flush();
     check(Math.abs(voicePanel.getBoundingClientRect().width - resizedVoicePanelWidth) <= 1,

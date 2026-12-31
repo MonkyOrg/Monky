@@ -2,6 +2,7 @@ import { appEvents } from '../../core/EventBus';
 import { t, type TranslationKey } from '../../i18n';
 import { settingsStore } from '../../stores/settingsStore';
 import { html, trustedHtml, type SafeHtml } from '../../utils/html';
+import { cancelVisibilityMotion, setSurfaceVisible } from '../../utils/surfaceVisibility';
 import {
   animateEnter, cancelSurfaceMotion, hideWithMotion, ownSurface, positionAnchoredSurface,
 } from '../../utils/surfaceMotion';
@@ -30,6 +31,10 @@ const THUMBNAILS: Readonly<Record<FocusLayout, ReadonlyArray<readonly [number, n
   rows: [[0, 0, 48, 13], [0, 15, 48, 13]],
 };
 
+/** The menu's parts, top to bottom. The main tile and the corner show only in the layouts that have them. */
+const PARTS = ['options', 'main', 'corner', 'hint'] as const;
+type Part = typeof PARTS[number];
+
 export interface FocusedTileName { readonly key: string; readonly label: string }
 
 function thumbnail(layout: FocusLayout): SafeHtml {
@@ -45,7 +50,9 @@ export function renderStageLayoutPicker(): SafeHtml {
       aria-expanded="false" aria-controls="stage-layout-menu" aria-label="${t('stage.layout')}" title="${t('stage.layout')}">
       <span class="material-symbols-outlined" aria-hidden="true">view_quilt</span>
     </button>
-    <div id="stage-layout-menu" class="stage-layout-menu" role="dialog" aria-label="${t('stage.layout')}" popover="manual" hidden></div>
+    <div id="stage-layout-menu" class="stage-layout-menu" role="dialog" aria-label="${t('stage.layout')}" popover="manual" hidden>
+      ${PARTS.map(part => html`<div class="stage-layout-section" data-part="${part}" hidden></div>`)}
+    </div>
   </div>`;
 }
 
@@ -56,7 +63,7 @@ export class StageLayoutPicker {
   private readonly menu: HTMLElement;
   private readonly resize: ResizeObserver;
   private disown: (() => void) | null = null;
-  private shown = '';
+  private readonly painted = new Map<HTMLElement, string>();
 
   constructor(
     private readonly root: HTMLElement,
@@ -99,16 +106,38 @@ export class StageLayoutPicker {
 
   /** Follows what is in focus; does nothing while closed. */
   refresh(): void {
-    if (!this.isOpen) return;
-    const markup = this.render().toString();
-    if (markup === this.shown) return;
+    if (this.isOpen) this.paint(true);
+  }
+
+  private paint(animated: boolean): void {
     const focused = this.menu.contains(document.activeElement) && document.activeElement instanceof HTMLElement
       ? document.activeElement.dataset.choice : undefined;
-    this.shown = markup;
-    this.menu.innerHTML = markup;
+    const contents = this.render();
+    for (const name of PARTS) {
+      const part = this.part(name);
+      const content = contents[name];
+      // A part on its way out keeps what it showed.
+      const markup = content?.toString();
+      if (markup !== undefined && this.painted.get(part) !== markup) {
+        this.painted.set(part, markup);
+        part.innerHTML = markup;
+      }
+      if (animated) setSurfaceVisible(part, content !== null);
+      else {
+        cancelVisibilityMotion(part);
+        part.hidden = content === null;
+      }
+    }
     if (focused === undefined) return;
-    const again = this.menu.querySelector<HTMLButtonElement>(`[data-choice="${CSS.escape(focused)}"]:not(:disabled)`);
+    const again = this.menu.querySelector<HTMLButtonElement>(
+      `:scope > :not([hidden], [data-ui-closing]) [data-choice="${CSS.escape(focused)}"]:not(:disabled)`);
     (again ?? this.button).focus({ preventScroll: true });
+  }
+
+  private part(name: Part): HTMLElement {
+    const part = this.menu.querySelector<HTMLElement>(`:scope > [data-part="${name}"]`);
+    if (!part) throw new Error(`The stage layout menu is missing its ${name} part.`);
+    return part;
   }
 
   destroy(): void {
@@ -116,6 +145,7 @@ export class StageLayoutPicker {
     this.resize.disconnect();
     this.disown?.();
     this.disown = null;
+    for (const name of PARTS) cancelVisibilityMotion(this.part(name));
     cancelSurfaceMotion(this.menu);
     if (this.menu.matches(':popover-open')) this.menu.hidePopover();
   }
@@ -132,15 +162,13 @@ export class StageLayoutPicker {
     this.refresh();
   }
 
-  private render(): SafeHtml {
+  private render(): Readonly<Record<Part, SafeHtml | null>> {
     const tiles = this.tiles();
     const keys = tiles.map(tile => tile.key);
     const active = this.layout.active;
     const alone = focusLayoutBlock('auto', keys) !== null;
-    const main = hasMainTile(active) ? keys[0] : null;
-    const floating = active === 'floating';
-    return html`
-      <div class="stage-layout-section">
+    return {
+      options: html`
         <div class="stage-layout-title" id="stage-layout-title">${t('stage.layout')}</div>
         ${alone ? html`<div class="stage-layout-note">${t('stage.layoutNeedsTwo')}</div>` : null}
         <div class="stage-layout-options" role="group" aria-labelledby="stage-layout-title">
@@ -151,42 +179,39 @@ export class StageLayoutPicker {
               ${block ? trustedHtml('disabled') : null}>${thumbnail(layout)}<span>${t(LAYOUT_NAMES[layout])}</span></button>`;
           })}
         </div>
-        ${focusLayoutBlock('floating', keys) === 'miniapp' ? html`<div class="stage-layout-note">${t('stage.layoutNoMiniapp')}</div>` : null}
-      </div>
-      ${alone ? null : html`<div class="stage-layout-section">
+        ${focusLayoutBlock('floating', keys) === 'miniapp' ? html`<div class="stage-layout-note">${t('stage.layoutNoMiniapp')}</div>` : null}`,
+      main: hasMainTile(active) ? html`
         <div class="stage-layout-title" id="stage-layout-main">${t('stage.layoutMain')}</div>
         <div class="stage-layout-tiles" role="group" aria-labelledby="stage-layout-main">
-          ${tiles.map(tile => html`<button type="button" class="stage-layout-tile" data-choice="main/${tile.key}"
-            aria-pressed="${tile.key === main}">${tile.label}</button>`)}
-        </div>
-      </div>`}
-      <div class="stage-layout-section">
+          ${tiles.map((tile, index) => html`<button type="button" class="stage-layout-tile" data-choice="main/${tile.key}"
+            aria-pressed="${index === 0}">${tile.label}</button>`)}
+        </div>` : null,
+      corner: active === 'floating' ? html`
         <div class="stage-layout-title" id="stage-layout-corner">${t('stage.layoutCorner')}</div>
         <div class="stage-layout-corners" role="group" aria-labelledby="stage-layout-corner">
           ${FLOAT_CORNERS.map(corner => {
             const [icon, name] = CORNERS[corner];
             return html`<button type="button" class="stage-layout-corner" data-choice="corner/${corner}" title="${t(name)}"
-              aria-label="${t(name)}" aria-pressed="${settingsStore.stageFocusFloatCorner === corner}" ${floating ? null : trustedHtml('disabled')}>
+              aria-label="${t(name)}" aria-pressed="${settingsStore.stageFocusFloatCorner === corner}">
               <span class="material-symbols-outlined md-18" aria-hidden="true">${icon}</span></button>`;
           })}
         </div>
-        <div class="stage-layout-note">${t(floating ? 'stage.layoutFloatHint' : 'stage.layoutCornerOnlyFloating')}</div>
-      </div>
-      ${alone ? null : html`<div class="stage-layout-note">${t('stage.layoutDragHint')}</div>`}`;
+        <div class="stage-layout-note">${t('stage.layoutFloatHint')}</div>` : null,
+      hint: alone ? null : html`<div class="stage-layout-note">${t('stage.layoutDragHint')}</div>`,
+    };
   }
 
   private open(): void {
     if (!this.root.isConnected) return;
     cancelSurfaceMotion(this.menu);
     this.button.setAttribute('aria-expanded', 'true');
-    this.shown = '';
-    this.refresh();
+    this.paint(false);
     this.menu.hidden = false;
     this.menu.showPopover();
     this.disown = ownSurface(this.menu, this.button);
     this.position();
     animateEnter(this.menu);
-    this.menu.querySelector<HTMLElement>('[aria-pressed="true"]:not(:disabled), button:not(:disabled)')?.focus({ preventScroll: true });
+    this.part('options').querySelector<HTMLElement>('[aria-pressed="true"]:not(:disabled)')?.focus({ preventScroll: true });
   }
 
   private close(): void {

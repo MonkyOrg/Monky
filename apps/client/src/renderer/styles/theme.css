@@ -3084,7 +3084,7 @@
 }
 
 .voice-chat-btn .material-symbols-outlined,
-#stage-btn-chat .material-symbols-outlined {
+.stage-chat-toggle.active .material-symbols-outlined {
   font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
@@ -9218,14 +9218,65 @@
   position: relative;
 }
 
+/* The header reaches the side bars, like the chat's, instead of floating inside the stage's padding. */
+.voice-stage-container > .content-header {
+  flex-shrink: 0;
+  gap: 12px;
+  margin: -16px -16px 0;
+}
+
+.voice-stage-container .channel-title-container {
+  min-width: 0;
+}
+
+.voice-stage-container .channel-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-stage-container .channel-title-container > :not(.channel-title) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Short of room, the connection label gives way first, down to its icon, and the room's name last:
+   the factor is large enough to leave the name not even the fraction of a pixel that would add an ellipsis. */
+.voice-stage-container .channel-title-container > #stage-header-mode-badge-wrapper {
+  flex-shrink: 1000000;
+  min-width: 30px;
+}
+
+#stage-header-mode-badge-wrapper .header-status-badge {
+  overflow: hidden;
+}
+
+#stage-header-mode-badge-wrapper .header-status-badge > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-header-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Header buttons are plain icons; only the pointer or an open panel gives them a background. */
+.stage-header-actions .btn-icon {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.stage-header-actions .btn-icon:is(:hover, .active, [aria-expanded="true"]) {
+  background-color: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
 /* Only the immersive stage of a phone on its side, where a tap no longer leaves focus, shows it. */
 .stage-grid-toggle {
   display: none;
-}
-
-.stage-chat-toggle.active {
-  color: var(--text-primary);
-  background: var(--bg-card-hover);
 }
 
 .stage-preview-controls {
@@ -10834,14 +10885,14 @@
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
 }
 
-.stage-layout-menu:not([hidden]) {
-  display: grid;
-  gap: 14px;
-}
-
 .stage-layout-section {
   display: grid;
   gap: 8px;
+}
+
+/* A margin rather than the menu's gap, so it folds along with a part that comes and goes. */
+.stage-layout-section:not(:first-child) {
+  margin-top: 14px;
 }
 
 .stage-layout-title {

@@ -950,7 +950,6 @@ export const en: TranslationMap = {
   'stage.layoutTopRight': 'Top right',
   'stage.layoutBottomLeft': 'Bottom left',
   'stage.layoutBottomRight': 'Bottom right',
-  'stage.layoutCornerOnlyFloating': 'Only works in the Floating corner layout.',
   'stage.layoutFloatHint': 'You can also drag the tile to another corner and resize it from its tip.',
   'stage.layoutDragHint': 'Drag one tile onto another to swap them. Only your screen changes.',
   'stage.layoutDivider': 'Resize the main tile',

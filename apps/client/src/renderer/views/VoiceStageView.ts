@@ -358,19 +358,6 @@ export class VoiceStageView {
           <div class="channel-title-container">
             <span class="material-symbols-outlined" style="color: var(--success); font-size: 20px;" aria-hidden="true">volume_up</span>
             <span class="channel-title">${escapeHtml(channelName)}</span>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <button id="stage-btn-grid" type="button" class="btn btn-icon stage-grid-toggle"
-              aria-label="${t('stage.showGrid')}" title="${t('stage.showGrid')}">
-              <span class="material-symbols-outlined" aria-hidden="true">grid_view</span>
-            </button>
-            ${renderStageLayoutPicker()}
-            <button id="stage-btn-chat" class="btn btn-icon stage-chat-toggle ${this.chatOpen ? 'active' : ''}"
-              aria-pressed="${this.chatOpen}" aria-label="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}"
-              title="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}">
-              <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
-            </button>
             ${joinedHere ? `
             <!-- Ping / Latency Badge -->
             <div id="stage-ping-badge" class="stage-ping-badge good" tabindex="0" data-tooltip-source="ping-tooltip-content">
@@ -381,6 +368,19 @@ export class VoiceStageView {
 
             <div id="stage-header-mode-badge-wrapper">${modeBadge()}</div>
             ` : ''}
+          </div>
+
+          <div class="stage-header-actions">
+            <button id="stage-btn-grid" type="button" class="btn btn-icon stage-grid-toggle"
+              aria-label="${t('stage.showGrid')}" title="${t('stage.showGrid')}">
+              <span class="material-symbols-outlined" aria-hidden="true">grid_view</span>
+            </button>
+            ${renderStageLayoutPicker()}
+            <button id="stage-btn-chat" class="btn btn-icon stage-chat-toggle ${this.chatOpen ? 'active' : ''}"
+              aria-pressed="${this.chatOpen}" aria-label="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}"
+              title="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}">
+              <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
+            </button>
           </div>
         </div>
 

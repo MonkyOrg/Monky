@@ -574,12 +574,6 @@ html[data-compact-transition]::view-transition-new(compact-page) {
     border-bottom: 1px solid var(--border-color);
   }
 
-  /* Header buttons read like the toolbar beside them: an icon, not a card. */
-  :root .main-layout[data-compact] .content-header .stage-chat-toggle:not(.active, :hover) {
-    background: transparent;
-    border-color: transparent;
-  }
-
   :root .main-layout[data-compact] .dm-header {
     padding-right: 12px;
   }

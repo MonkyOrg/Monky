@@ -948,7 +948,6 @@ export const ptBR = {
   'stage.layoutTopRight': 'Em cima, à direita',
   'stage.layoutBottomLeft': 'Embaixo, à esquerda',
   'stage.layoutBottomRight': 'Embaixo, à direita',
-  'stage.layoutCornerOnlyFloating': 'Só funciona no layout Canto flutuante.',
   'stage.layoutFloatHint': 'Você também pode arrastar a imagem para outro canto e mudar o tamanho dela pela ponta.',
   'stage.layoutDragHint': 'Arraste uma imagem sobre a outra para trocar as duas de lugar. Só a sua tela muda.',
   'stage.layoutDivider': 'Ajustar o tamanho do destaque',
