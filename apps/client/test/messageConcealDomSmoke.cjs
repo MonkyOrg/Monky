@@ -308,6 +308,8 @@ async function installFixture() {
     const loaded = id => [...row(id).querySelectorAll('img')].filter(image => image.className !== 'chat-avatar' && image.src.includes('/attachments/'))
       .every(image => image.complete && image.naturalWidth > 0);
     await until(() => ['secret', 'photo', 'tall', 'album'].every(loaded), 'The covered pictures did not load');
+    // Until the icon font arrives, an icon is the width of its name and stretches the cover.
+    await document.fonts.ready;
     yield 'channel-covered-end';
     for (const [id, open] of [['photo', '.chat-attachment-image'], ['tall', '.chat-attachment-image'], ['album', '.chat-attachment-carousel']]) {
       const cover = toggle(id).getBoundingClientRect();
@@ -558,6 +560,8 @@ async function installFixture() {
       await new Promise(resolve => setTimeout(resolve, 0));
       await until(() => inSight([...strip().children].find(item => item.offsetLeft >= from + strip().clientWidth) ?? strip().lastElementChild) || arrow('next').hidden,
         'The arrow did not bring the files out of sight');
+      // Without animation the row is there at once, and the arrows only follow on the next frame.
+      await settle();
     }
     check(arrow('next').hidden && inSight(strip().lastElementChild) && document.activeElement === arrow('previous'),
       'At the end the next arrow leaves, and the keyboard goes to the other one');

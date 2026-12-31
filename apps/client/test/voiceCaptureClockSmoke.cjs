@@ -275,7 +275,9 @@ async function runVoiceCaptureClockSmoke() {
       await context.resume();
       await chain.context.resume();
       source.start();
+      const startedAt = context.currentTime;
       let count = 0;
+      let leadingSamples = 0;
       let speechEnergy = 0;
       let leadingEnergy = 0;
       let trailingEnergy = 0;
@@ -287,8 +289,12 @@ async function runVoiceCaptureClockSmoke() {
         value.copyTo(samples, { planeIndex: 0, format: 'f32-planar' });
         if (!fallback) check(samples.length === 480, 'Smart capture always emits exactly 10 ms chunks');
         value.close();
+        // The fixture speaks after one second. A busy runner drops output samples, so counting them
+        // would already reach the speech; what was read before the input got there cannot contain it.
+        const beforeSpeech = context.currentTime - startedAt < 1;
+        if (beforeSpeech) leadingSamples += samples.length;
         for (const sample of samples) {
-          if (count < 24000) leadingEnergy += sample * sample;
+          if (beforeSpeech) leadingEnergy += sample * sample;
           if (count > wanted - 24000) trailingEnergy += sample * sample;
           speechEnergy += sample * sample;
           count++;
@@ -297,6 +303,7 @@ async function runVoiceCaptureClockSmoke() {
       console.log(`[voice clock] speech fixture captured: energy ${speechEnergy}, leading ${leadingEnergy}, trailing ${trailingEnergy}`);
       check(!failed, 'The real WASM model processes speech without a fallback or worker failure');
       check(speechEnergy > 0.05, `Quiet speech survives intelligent gating (${speechEnergy})`);
+      check(leadingSamples > 0, 'The fixture is heard before the utterance starts');
       check(leadingEnergy < 1e-8 && trailingEnergy < 1e-8, 'Non-speech fan noise is gated before and after the utterance');
       chain.setGate(false);
       chain.setGate(true);
