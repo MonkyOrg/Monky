@@ -8,6 +8,7 @@ import { extractStickerIds, stripStickerTokens } from './stickers';
  */
 export function replyPreviewText(reply: MessageReply, language: CoreLanguage): string {
   if (reply.deleted) return coreText('chat.messageDeleted');
+  if (reply.concealed) return coreText('chat.concealed');
   const content = getMessageText(reply, language);
   return stripStickerTokens(content, extractStickerIds(content)).trim() || (reply.hasAttachments ? coreText('chat.replyAttachment') : content);
 }

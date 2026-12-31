@@ -1,4 +1,5 @@
 import type { DmPeerView } from '@monky/shared';
+import { friendPlacesText } from '@monky/client-core';
 import { t } from '../../i18n';
 import { dmStore } from '../../stores/dmStore';
 import { connectionStore } from '../../stores/connectionStore';
@@ -10,6 +11,7 @@ import { peerMenuItems, reportDmFailure } from './friendActions';
 import { FriendsView, type FriendRowAction } from './FriendsView';
 import { friendsHomeModel, type FriendsHomeModel } from './FriendsHomeModel';
 import { HomeSidebar } from './HomeSidebar';
+import { redrawPeople } from './redrawPeople';
 
 export class HomeView {
   public onNavigate: (() => void) | null = null;
@@ -19,6 +21,7 @@ export class HomeView {
   /** Peer of the open conversation, `null` while the Friends list is shown. */
   private selectedPeer: string | null = null;
   private sidebarContainer: HTMLElement | null = null;
+  private sidebarMarkup: string | null = null;
   private centerContainer: HTMLElement | null = null;
   private readonly unsubscribers: Array<() => void> = [];
   private listeners: AbortController | null = null;
@@ -34,6 +37,7 @@ export class HomeView {
   public render(sidebarContainer: HTMLElement, centerContainer: HTMLElement): void {
     this.suspend();
     this.sidebarContainer = sidebarContainer;
+    this.sidebarMarkup = null;
     this.centerContainer = centerContainer;
     this.active = true;
     this.listeners = new AbortController();
@@ -96,6 +100,7 @@ export class HomeView {
         nickname: peer.nickname,
         avatarUrl: avatar(peer),
         presence: dmStore.isOnline(peer.publicKey) ? 'online' : 'offline',
+        location: friendPlacesText(dmStore.placesOf(peer.publicKey)) ?? undefined,
       })),
       pending: dmStore.pending().map((peer) => ({
         id: peer.publicKey,
@@ -116,23 +121,29 @@ export class HomeView {
     const conversations = dmStore.conversationList();
     if (this.selectedPeer && !conversations.some((conversation) => conversation.peer === this.selectedPeer)) {
       const peer = dmStore.peer(this.selectedPeer);
-      if (peer) conversations.unshift({ peer: peer.publicKey, lastMessageAt: Date.now(), lastMessagePreview: '', lastMessageAuthor: null, unread: 0, hidden: false, readOnly: false });
+      if (peer) conversations.unshift({ peer: peer.publicKey, lastMessageAt: Date.now(), lastMessagePreview: '', lastMessageAuthor: null, lastMessageConcealed: false, unread: 0, hidden: false, readOnly: false });
     }
     this.sidebar.setConversations(conversations.map((conversation) => {
       const peer = dmStore.peer(conversation.peer);
       const prefix = conversation.lastMessageAuthor && conversation.lastMessageAuthor === me ? t('dm.youPrefix') : '';
+      const preview = conversation.lastMessageConcealed
+        ? t('chat.concealed') : conversation.lastMessagePreview;
       return {
         id: conversation.peer,
         title: peer?.nickname || conversation.peer.slice(0, 8),
         avatarUrl: peer?.avatar ?? undefined,
         unreadCount: conversation.peer === this.selectedPeer ? 0 : conversation.unread,
         online: dmStore.isOnline(conversation.peer),
-        preview: conversation.lastMessagePreview ? `${prefix}${conversation.lastMessagePreview}` : '',
+        preview: preview ? `${prefix}${preview}` : '',
       };
     }));
     const replacingSkeleton = !dmStore.loading && !!this.sidebarContainer.querySelector('#home-dm-list > .loading-skeleton');
-    this.sidebarContainer.innerHTML = this.sidebar.render();
-    const list = this.sidebarContainer.querySelector<HTMLElement>('#home-dm-list');
+    const container = this.sidebarContainer;
+    const markup = this.sidebar.render();
+    if (markup === this.sidebarMarkup) return;
+    this.sidebarMarkup = markup;
+    redrawPeople(container, markup, 'data-dm-id', '#home-dm-list');
+    const list = container.querySelector<HTMLElement>('#home-dm-list');
     if (replacingSkeleton && list) animateEnter(list, 'view');
   }
 
@@ -202,7 +213,7 @@ export class HomeView {
         disabled: unread === 0,
         onClick: () => { void dmStore.markRead(id); },
       },
-      ...(peer ? peerMenuItems(peer) : []),
+      ...(peer ? peerMenuItems(peer, { goToServer: true }) : []),
     ], item);
   }
 
@@ -235,6 +246,6 @@ export class HomeView {
 
   private openPeerMenu(id: string, x: number, y: number, anchor: HTMLElement): void {
     const peer = dmStore.peer(id);
-    if (peer) contextMenu.open(x, y, peerMenuItems(peer), anchor);
+    if (peer) contextMenu.open(x, y, peerMenuItems(peer, { goToServer: true }), anchor);
   }
 }

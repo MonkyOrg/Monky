@@ -1,6 +1,8 @@
 export const COMPACT_VIEWPORT_QUERY = '(max-width: 960px), (max-width: 1440px) and (hover: none) and (pointer: coarse)';
 /** A phone on its side: too short for one page at a time, wide enough for two columns (responsiveDialogs.css). */
 export const PHONE_LANDSCAPE_QUERY = '(max-height: 540px) and (min-aspect-ratio: 3/2)';
+/** A phone held upright, where every dialog is a full page (phonePages.css). */
+export const PHONE_PAGE_QUERY = '(max-width: 600px) and (pointer: coarse)';
 /** A finger is the main pointer: there is no hover and no right click. */
 export const TOUCH_POINTER_QUERY = '(hover: none) and (pointer: coarse)';
 

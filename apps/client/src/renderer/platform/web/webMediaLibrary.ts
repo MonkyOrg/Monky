@@ -1,6 +1,6 @@
 import {
   LIMITS, MAX_STICKERS_LISTED, MAX_STICKER_BYTES, SOUND_AUDIO_MIME_TYPES, STICKER_MIME_TYPES, encodeSoundboardEdit,
-  fileNameExtension, isSoundboardAudioExtension, soundDownloadFileNameSchema, stickerMimeType,
+  fileNameExtension, isSoundboardAudioExtension, isStickerFileName, soundDownloadFileNameSchema, stickerMimeType,
   type SoundboardEditInput, type SoundboardEditorSource, type SoundboardFileFailure, type SoundboardFileInput,
   type SoundboardFileResult, type SoundboardOverwriteInput, type SoundboardRenameInput, type SoundboardSavedFile,
   type SoundboardSoundData, type SoundboardSoundEntry, type StickerData, type StickerEntry, type StickerSaveResult,
@@ -193,8 +193,6 @@ function locate(filePath: unknown): { folder: string; fileName: string } | null 
 }
 
 const isSoundName = (name: string): boolean => soundDownloadFileNameSchema.safeParse(name).success;
-const isStickerName = (name: string): boolean => name.length > 0 && name.length <= 255 && !name.startsWith('.') &&
-  !/[/\\\x00-\x1f\x7f]/.test(name) && stickerMimeType(fileNameExtension(name)) !== undefined;
 
 /** Saves under the name, or "name (1).ext" onwards when it is taken. */
 async function createUnique(folder: MediaFolder, fileName: string, bytes: Uint8Array<ArrayBuffer>): Promise<string | null> {
@@ -225,7 +223,7 @@ async function chooseFolder(kind: MediaKind): Promise<string | null> {
   const files = await pickFiles({ accept: accepted.join(','), multiple: true });
   if (!files.length) return null;
   const folder = storageFolder(kind);
-  const acceptsName = kind === 'soundboard' ? isSoundName : isStickerName;
+  const acceptsName = kind === 'soundboard' ? isSoundName : isStickerFileName;
   for (const file of files) {
     if (!acceptsName(file.name) || file.size > MAX_STORED_FILE_BYTES) {
       console.warn(`[media] Skipped "${file.name}": unsupported name, type or size.`);
@@ -387,7 +385,7 @@ export function createWebMediaLibrary() {
     async listStickers(folderPath: string): Promise<StickerEntry[]> {
       const folder = await openFolder('stickers', folderPath, navigator.userActivation.isActive);
       if (!folder) return [];
-      const entries = (await folder.list(isStickerName)).slice(0, MAX_STICKERS_LISTED);
+      const entries = (await folder.list(isStickerFileName)).slice(0, MAX_STICKERS_LISTED);
       return entries.flatMap(({ name, size }) => {
         const ext = fileNameExtension(name);
         const mimeType = stickerMimeType(ext);
@@ -424,7 +422,7 @@ export function createWebMediaLibrary() {
       if (!folder) return { ok: false, reason: 'no-folder' };
       // Only the base name is trusted, as on the desktop.
       const safeName = fileName.split(/[/\\]/).pop() ?? '';
-      if (!isStickerName(safeName)) return { ok: false, reason: 'bad-extension' };
+      if (!isStickerFileName(safeName)) return { ok: false, reason: 'bad-extension' };
       if (bytes.byteLength === 0 || bytes.byteLength > MAX_STICKER_BYTES) return { ok: false, reason: 'too-large' };
       try {
         const savedName = await createUnique(folder, safeName, new Uint8Array(bytes));

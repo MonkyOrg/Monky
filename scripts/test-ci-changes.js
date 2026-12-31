@@ -27,7 +27,7 @@ test('only files known to be documentation or the website skip the app lanes', (
   for (const file of [
     'README.md', 'README.en.md', 'CONTRIBUTING.md', 'CONTRIBUTING.en.md', 'AGENTS.md', 'docs/crash-recovery.md',
     'docs-site/guia.md', 'docs-site/en/guia.md', 'docs-site/convite/index.md', 'docs-site/bots-api-midia.md',
-    'docs-site/public/screenshots/inicio-pt.png', 'docs-site/public/og/home-en.jpg',
+    'docs-site/public/screenshots/inicio-pt.png', 'docs-site/public/logo-256.webp',
     'docs-site/diagramas/pt/06-camadas.claro.svg', 'docs-site/diagramas/src/pt/06-camadas.mmd',
     // The website: theme, generators, data, media and the tools that record the app for it.
     'docs-site/.vitepress/config.ts', 'docs-site/.vitepress/theme/Layout.vue', 'docs-site/.vitepress/theme/custom.css',
@@ -43,7 +43,7 @@ test('only files known to be documentation or the website skip the app lanes', (
     'docs-site/verificar-releases.md', 'docs-site/en/verificar-releases.md',
     // The SDK installers, tested by the SDK, and app code that the website imports.
     'docs-site/public/install-bot-sdk.sh', 'docs-site/public/install-bot-sdk.ps1', 'scripts/prepare-sdk-installer.js',
-    'scripts/calculate-version.js', 'packages/shared/src/serverInvites.ts', 'apps/client/web/og.jpg',
+    'scripts/calculate-version.js', 'packages/shared/src/serverInvites.ts', 'apps/client/web/previa/grande-pt.jpg',
     // Markdown that builds, packages or tests read, and everything else that is not documentation.
     'apps/light/README.md', 'apps/client/native/screen-share/README.md', 'packages/bot-sdk/README.md',
     'release-notes/README.md', 'release-notes/800-docs.json', 'scripts/ci-changes.cjs', '.github/workflows/ci.yml',

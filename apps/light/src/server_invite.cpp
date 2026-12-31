@@ -24,6 +24,10 @@ constexpr std::array<std::string_view, 12> kWebPaths{
     "/Monky", "/Monky/", "/Monky/index.html", "/Monky/en", "/Monky/en/", "/Monky/en/index.html",
     "/Monky/convite", "/Monky/convite/", "/Monky/convite/index.html",
     "/Monky/en/convite", "/Monky/en/convite/", "/Monky/en/convite/index.html"};
+constexpr std::string_view kSiteOrigin = "https://monkyorg.github.io";
+// The links whose path carries the server name, for the preview card chat apps show.
+constexpr std::string_view kCardOrigin = "https://monkyweb.vercel.app";
+constexpr std::array<std::string_view, 2> kCardPaths{"/convite/", "/invite/"};
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -464,7 +468,8 @@ ServerInvite readInvite(std::uint8_t header, const Bytes& body) {
 
 // The extension after the deflate stream (packages/shared/src/serverInvites.ts):
 // fields | flags | fields length | "M" "K" | version. Each flag bit announces a field,
-// in bit order; unknown bits are skipped, the length tells where the stream ends.
+// in bit order; unknown bits (the server's other addresses among them) are skipped,
+// the length tells where the stream ends.
 std::optional<ServerInvite> readExtendedInvite(const Bytes& bytes) {
   if (!(bytes[0] & 128) || bytes.size() < 1 + 2 + kExtensionTail ||
       !std::equal(kExtensionMarker.begin(), kExtensionMarker.end(), bytes.end() - kExtensionMarker.size())) {
@@ -528,6 +533,18 @@ std::string_view trim(std::string_view value) {
   return value;
 }
 
+bool isWebAddress(std::string_view location, std::string_view folded) {
+  if (folded.rfind(kSiteOrigin, 0) == 0) {
+    const auto path = location.substr(kSiteOrigin.size());
+    return std::find(kWebPaths.begin(), kWebPaths.end(), path) != kWebPaths.end();
+  }
+  if (folded.rfind(kCardOrigin, 0) != 0) return false;
+  const auto path = location.substr(kCardOrigin.size());
+  return std::any_of(kCardPaths.begin(), kCardPaths.end(), [path](std::string_view base) {
+    return path.rfind(base, 0) == 0 && path.find_first_of("/?\\", base.size()) == std::string_view::npos;
+  });
+}
+
 }  // namespace
 
 std::string ServerInvite::serverUrl() const {
@@ -536,7 +553,8 @@ std::string ServerInvite::serverUrl() const {
 
 bool looksLikeServerInvite(std::string_view value) {
   const auto folded = lowercase(trim(value).substr(0, 32));
-  return folded.rfind("monky:", 0) == 0 || folded.rfind("https://monkyorg.github.io/", 0) == 0;
+  return folded.rfind("monky:", 0) == 0 || folded.rfind(std::string(kSiteOrigin) + "/", 0) == 0 ||
+         folded.rfind(std::string(kCardOrigin) + "/", 0) == 0;
 }
 
 ServerInvite parseServerInviteLink(std::string_view link) {
@@ -546,13 +564,8 @@ ServerInvite parseServerInviteLink(std::string_view link) {
   if (hash == std::string_view::npos) invalid("missing token");
   const auto location = link.substr(0, hash);
   const auto folded = lowercase(location);
-  bool accepted = folded == "monky:" || folded == "monky://" || folded == "monky:///";
-  constexpr std::string_view origin = "https://monkyorg.github.io";
-  if (!accepted && folded.rfind(origin, 0) == 0) {
-    const auto path = location.substr(origin.size());
-    accepted = std::find(kWebPaths.begin(), kWebPaths.end(), path) != kWebPaths.end();
-  }
-  if (!accepted) invalid("not a Monky invitation address");
+  const bool native = folded == "monky:" || folded == "monky://" || folded == "monky:///";
+  if (!native && !isWebAddress(location, folded)) invalid("not a Monky invitation address");
   return decodeToken(link.substr(hash + 1));
 }
 

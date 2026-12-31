@@ -4,12 +4,15 @@ import {
   type BotPermissionsSnapshot, type DevelopmentQaConfig, type DevelopmentQaReport,
 } from '@monky/shared';
 import { connectionStore, type CreatedServer } from '../stores/connectionStore';
+import { dmStore } from '../stores/dmStore';
 import { settingsStore } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { sessionManager } from './SessionManager';
 import { joinCallOnSession, openServerSession } from './serverConnection';
 import { captureScreenShareCall } from './screenShareControls';
 import { startScreenShare } from './screenShareStart';
+import { toggleCamera } from './CameraPublication';
+import { stageTileKey } from '../views/stage/stageTiles';
 import { ensureHostedServerStarted } from './hostedServerStart';
 import { addServerModal } from '../views/addServer/AddServerModal';
 import { settingsModal } from '../views/SettingsModal';
@@ -98,6 +101,38 @@ async function watchPreparedScreens(sessionKey: string, channelId: string, signa
   await until(() => shareIds.every(shareId => voiceStore.isWatchingScreen(state.sessionId, shareId)),
     "watching the owner's prepared screens", signal);
   return shareIds.length;
+}
+
+/** The member focuses the owner's first screen and its camera, by clicking each card and then its own to leave the focus. */
+async function focusPreparedCamera(channelId: string, ownSessionId: string, signal: AbortSignal): Promise<void> {
+  const ownerParticipant = () => sessionManager.getActive()?.participants.getInVoiceChannel(channelId)
+    .find(participant => participant.voiceState?.isCameraOn && participant.voiceState.sessionId !== ownSessionId);
+  await until(() => !!ownerParticipant(), "the owner's prepared camera", signal);
+  const sharer = ownerParticipant()?.voiceState;
+  const shareId = sharer?.screenShareIds?.[0];
+  if (!sharer?.sessionId || !shareId) throw new Error("The owner's prepared screen and camera are not on air.");
+  const card = (key: string) => document.querySelector<HTMLElement>(`.voice-stage-container [data-tile-key="${CSS.escape(key)}"]`);
+  const focused = (key: string) => card(key)?.classList.contains('stage-focused-main') === true;
+  const screen = stageTileKey.screen(sharer.sessionId, shareId);
+  const camera = stageTileKey.camera(sharer.sessionId);
+  const own = stageTileKey.voice(ownSessionId);
+  for (const key of [screen, camera, own]) {
+    const wasFocused = focused(key);
+    await until(() => !!card(key), 'a prepared card on the stage', signal);
+    card(key)?.click();
+    await until(() => focused(key) !== wasFocused, 'the focus of a prepared card', signal);
+  }
+}
+
+/** The member's friend request to the owner, the only other person online, until the owner's app accepts it. */
+async function befriendOwner(ownKey: string, signal: AbortSignal): Promise<void> {
+  const ownerKey = () => [...dmStore.onlineIdentities()].find(key => key !== ownKey);
+  await until(() => !!ownerKey(), "the owner's identity", signal);
+  const key = ownerKey();
+  if (!key) throw new Error('The QA owner is no longer online.');
+  const failure = await dmStore.sendFriendRequest(key, 'QA Host');
+  if (failure) throw new Error(`The QA friend request was refused: ${JSON.stringify(failure)}`);
+  await until(() => dmStore.peer(key)?.relation === 'friend', 'friend request accepted by the owner', signal);
 }
 
 export async function prepareDevelopmentQaProfile(config: DevelopmentQaConfig): Promise<void> {
@@ -383,6 +418,9 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       (await import('../views/ServerSettingsModal')).serverSettingsModal.open('general');
       if (!document.querySelector('.server-settings-modal-card')) throw new Error('The real server-settings UI did not open.');
     }
+    // The member only opens after this window is ready, so the owner accepts from then on.
+    if (config.befriend === 'accept') dmStore.bus.on('friend-request', ({ peer }) => { void dmStore.acceptFriend(peer); });
+    if (config.befriend === 'ask') await befriendOwner(identity.publicKey, owner.signal);
     if (config.joinVoice) {
       sessionManager.saveCustomStatus({ emoji: '💻', tag: 'QA STATUS', text: 'QA', color: '#FF0000', showEmoji: true, showTag: true });
       await until(() => session.serverStore.currentUser?.customStatus?.tag === 'QA STATUS',
@@ -415,12 +453,21 @@ export async function startDevelopmentQa(config: DevelopmentQaConfig): Promise<v
       }
       report.screens = await sharePreparedScreens(owner.signal, config.screenAudio === true);
       report.screenAudio = voiceStore.screenAudioShareIds.length > 0;
+      if (config.camera) {
+        await toggleCamera();
+        await until(() => voiceStore.isCameraOn, 'the prepared camera', owner.signal);
+        report.camera = true;
+      }
     }
     if (config.screens === 'watch') {
       report.screens = await watchPreparedScreens(session.key, voice.id, owner.signal);
       // The broadcasts and their controls are on the stage, where the person starts testing.
       document.querySelector<HTMLButtonElement>(`[data-channel-id="${CSS.escape(voice.id)}"][data-channel-type="VOICE"]`)?.click();
       await until(() => !!document.querySelector('.voice-stage-container .stage-call-controls'), 'stage of the prepared call', owner.signal);
+      if (config.camera && auth.currentUser.sessionId) {
+        await focusPreparedCamera(voice.id, auth.currentUser.sessionId, owner.signal);
+        report.camera = true;
+      }
     }
     if (session.client.getStatus() !== 'CONNECTED') throw new Error('The QA session disconnected during preparation.');
     if (config.scenario === 'voice' || config.scenario === 'voice-receive' || config.scenario === 'music') {

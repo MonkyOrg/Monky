@@ -36,11 +36,11 @@ export class VoiceVideoTab {
   public renderHtml(): string {
     return `
       <!-- Device Header with Refresh Button -->
-      <div data-settings-section="input-devices" data-settings-label="${escapeHtml(t('settings.devicesSection'))}" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
+      <div data-settings-section="input-devices" data-settings-label="${escapeHtml(t('settings.devicesSection'))}" class="settings-group-head">
         <span class="settings-group-title">
           <span class="material-symbols-outlined md-16" aria-hidden="true">settings_input_component</span>${t('settings.devicesSection')}
         </span>
-        <button id="btn-refresh-devices" class="btn btn-secondary" style="gap: 4px; font-size: 12px; padding: 6px 12px;" title="${t('settings.refreshDevicesTitle')}">
+        <button id="btn-refresh-devices" class="btn btn-secondary" title="${t('settings.refreshDevicesTitle')}">
           <span class="material-symbols-outlined md-16" aria-hidden="true">refresh</span>
           ${t('settings.refreshDevices')}
         </button>
@@ -48,8 +48,8 @@ export class VoiceVideoTab {
 
       <!-- Audio Inputs -->
       <div class="form-group">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">mic</span>
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">mic</span>
           ${t('settings.microphone')}
         </label>
         <div class="microphone-select-row">
@@ -72,9 +72,9 @@ export class VoiceVideoTab {
       </div>
 
       <!-- Input Mode Selector (#186); push-to-talk needs the desktop (#858) -->
-      <div data-settings-section="input-mode" data-settings-label="${escapeHtml(t('settings.inputMode'))}" class="form-group" style="margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard_voice</span>
+      <div data-settings-section="input-mode" data-settings-label="${escapeHtml(t('settings.inputMode'))}" class="form-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">keyboard_voice</span>
           ${t('settings.inputMode')}
         </label>
         <div class="input-mode-cards" role="group" aria-label="${t('settings.inputMode')}">
@@ -99,8 +99,8 @@ export class VoiceVideoTab {
       })}
       <!-- VAD Sensitivity Container -->
       <div id="container-vad-settings" data-settings-section="sensitivity" data-settings-label="${escapeHtml(t('settings.vadLabel'))}" class="form-group" style="display: ${settingsStore.inputMode === 'voice_activity' ? 'block' : 'none'};">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">tune</span>
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">tune</span>
           <span id="vad-label-text">${t(settingsStore.speechDetectionEnabled ? 'settings.speechDetectionMeterLabel' : 'settings.vadLabel')}</span>
         </label>
         <div class="vad-level-slider">
@@ -109,69 +109,64 @@ export class VoiceVideoTab {
           </div>
           <input id="slider-vad" class="sb-slider" type="range" min="0" max="160" aria-label="${escapeHtml(t('settings.vadLabel'))}" aria-describedby="vad-hint" value="${settingsStore.vadSensitivity}"${settingsStore.speechDetectionEnabled ? ' hidden' : ''}>
         </div>
-        <div id="vad-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('settings.vadHint')}</div>
+        <div class="settings-card-desc" id="vad-hint">${t('settings.vadHint')}</div>
       </div>
 
       <!-- PTT Configuration Container (#186) -->
-      <div id="container-ptt-settings"${lockedAttributes('globalShortcuts', 'pushToTalk')} data-settings-section="push-to-talk" data-settings-label="${escapeHtml(t('settings.inputModePtt'))}" style="display: ${settingsStore.inputMode === 'push_to_talk' ? 'block' : 'none'}; margin-bottom: 14px;">
+      <div id="container-ptt-settings"${lockedAttributes('globalShortcuts', 'pushToTalk')} data-settings-section="push-to-talk" data-settings-label="${escapeHtml(t('settings.inputModePtt'))}" style="display: ${settingsStore.inputMode === 'push_to_talk' ? 'block' : 'none'};">
         ${renderPttIndicator()}
+        <div class="settings-group-list">
         <!-- Shortcut Key Card -->
-        <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 10px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-weight: 600;">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard</span>
-                ${t('settings.pttShortcut')}
-              </label>
-              <div id="ptt-key-desc" style="font-size: 11px; color: var(--text-muted);">
-                ${t('settings.pttRecordShortcut')}
-              </div>
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">keyboard</span>
+              ${t('settings.pttShortcut')}
+            </label>
+            <div class="settings-card-desc" id="ptt-key-desc">
+              ${t('settings.pttRecordShortcut')}
             </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <span id="ptt-key-badge" style="font-family: var(--font-mono); font-size: 12px; font-weight: 700; background: var(--bg-active); padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); color: var(--text-primary); min-width: 48px; text-align: center;">
-                ${settingsStore.pttKey?.display || 'V'}
-              </span>
-              <button id="btn-record-ptt-key" class="btn btn-secondary" style="font-size: 11px; padding: 4px 10px; height: 28px;">
-                ${t('settings.pttRecordShortcut')}
-              </button>
-            </div>
+          </div>
+          <div class="settings-card-control">
+            <span id="ptt-key-badge" class="settings-key-badge has-key">
+              ${settingsStore.pttKey?.display || 'V'}
+            </span>
+            <button id="btn-record-ptt-key" class="btn btn-secondary">
+              ${t('settings.pttRecordShortcut')}
+            </button>
           </div>
         </div>
 
         <!-- Release Delay Slider -->
-        <div class="form-group" style="margin-bottom: 10px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-            <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 0;">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">timer</span>
+        <div class="settings-card settings-card-stack">
+          <div class="settings-card-row">
+            <label class="settings-card-title" for="slider-ptt-delay">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">timer</span>
               ${t('settings.pttReleaseDelay')}
             </label>
-            <span id="ptt-delay-value" style="font-size: 11px; font-weight: 700; color: var(--accent-primary);">
+            <span id="ptt-delay-value" class="settings-card-value">
               ${settingsStore.pttReleaseDelay} ms
             </span>
           </div>
-          <input id="slider-ptt-delay" class="sb-slider" type="range" min="0" max="2000" step="50" value="${settingsStore.pttReleaseDelay}" style="--slider-progress: ${(Math.min(2000, Math.max(0, settingsStore.pttReleaseDelay)) / 2000) * 100}%; width: 100%;">
-          <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
+          <input id="slider-ptt-delay" class="sb-slider" type="range" min="0" max="2000" step="50" value="${settingsStore.pttReleaseDelay}" style="--slider-progress: ${(Math.min(2000, Math.max(0, settingsStore.pttReleaseDelay)) / 2000) * 100}%;">
+          <div class="settings-card-desc">
             ${t('settings.pttReleaseDelayDesc')}
           </div>
         </div>
 
         <!-- Sound Cue Toggle -->
-        <div class="form-group" style="padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-ptt-sound">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">volume_up</span>
-                ${t('settings.pttSoundCue')}
-              </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
-                ${t('settings.pttSoundCueDesc')}
-              </div>
-            </div>
-            <label class="toggle-switch" aria-label="${t('settings.pttSoundCue')}">
-              <input id="checkbox-ptt-sound" type="checkbox" role="switch" ${settingsStore.pttSoundCue ? 'checked' : ''}>
-              <span class="toggle-slider"></span>
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-ptt-sound">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">volume_up</span>
+              ${t('settings.pttSoundCue')}
             </label>
+            <div class="settings-card-desc">
+              ${t('settings.pttSoundCueDesc')}
+            </div>
           </div>
+          ${renderSwitch({ id: 'checkbox-ptt-sound', label: t('settings.pttSoundCue'), checked: settingsStore.pttSoundCue })}
+        </div>
         </div>
       </div>
 
@@ -179,8 +174,8 @@ export class VoiceVideoTab {
 
       <!-- Audio Outputs -->
       <div class="form-group" id="group-speaker" data-settings-section="output-device" data-settings-label="${escapeHtml(t('audioOutputs.general'))}">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">headphones</span>
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">headphones</span>
           ${t('audioOutputs.general')}
         </label>
         <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>
@@ -188,14 +183,14 @@ export class VoiceVideoTab {
           <option value="">${t('settings.loadingOutputs')}</option>
         </select></div>
         <div id="speaker-device-status" class="audio-device-status" role="status"></div>
-        <div style="margin-top: 12px;">${renderMasterVolumeControl('output')}</div>
+        <div class="settings-output-volume">${renderMasterVolumeControl('output')}</div>
       </div>
       ${this.audioOutputControls.renderHtml()}
 
       <!-- Camera Inputs -->
-      <div class="form-group" id="group-camera" data-settings-section="camera" data-settings-label="${escapeHtml(t('settings.camera'))}" style="border-top: 1px solid var(--border-color); padding-top: 14px; margin-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">videocam</span>
+      <div class="settings-group" id="group-camera" data-settings-section="camera" data-settings-label="${escapeHtml(t('settings.camera'))}">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">videocam</span>
           ${t('settings.camera')}
         </label>
         <div data-device-loading>${renderLoadingSkeleton('lines', 1)}</div>

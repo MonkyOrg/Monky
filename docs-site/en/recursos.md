@@ -29,6 +29,10 @@ You do not need to program or install a bot to talk.
   in one click; people in the call can ask to watch the match.
 - **Get their attention:** play a sound on the Monky of someone muted in your
   call, even with their audio off.
+- **Call to the voice channel:** invite someone online outside the call to the
+  channel you are in.
+- **Call time:** a clock next to the channel shows how long the call has been
+  going.
 - **Soundboard:** local library, favorites, search, keybinds and server-controlled
   permissions.
 - **Discord inside Monky:** in the desktop app, open Discord in a tab of Monky

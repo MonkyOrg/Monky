@@ -8,7 +8,8 @@ import { bindBotScreenEvents } from '../src/renderer/core/botScreenEvents';
 import { BotScreenStore, type VoiceBotScreensUpdated } from '../src/renderer/stores/botScreenStore';
 import { isForegroundEvent, routeSessionEvent } from '../src/renderer/core/sessionRouting';
 import { BotScreenFrame, botScreenDocument } from '../src/renderer/views/BotScreenFrame';
-import { installMiniappStorage, miniappStorageResult, readMiniappStorageRequest } from '../src/renderer/views/botScreenStorage';
+import { miniappStorageResult, readMiniappStorageRequest } from '@monky/client-core';
+import { installMiniappStorage } from '../src/renderer/views/botScreenStorage';
 import { voiceStore } from '../src/renderer/stores/voiceStore';
 import { commandVoiceError, commandVoiceContextKey, getBotVoiceContext } from '../src/renderer/utils/botVoice';
 

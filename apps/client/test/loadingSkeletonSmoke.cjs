@@ -512,7 +512,7 @@ async function runLoadingSmoke(language) {
     check(document.querySelector('#btn-copy-invite').disabled, 'old invite metadata cannot finish a new opening');
     inviteRead.resolve(inviteInfo('Current'));
     await opening;
-    check(document.querySelector('#invite-server-name').textContent === 'Current', 'invite hydrates the current server metadata');
+    check(document.querySelector('#invite-loading-tag').hidden && document.querySelector('#invite-addresses').textContent.includes('127.0.0.1'), 'invite hydrates the current server metadata');
     check(!document.querySelector('#btn-copy-invite').disabled, 'ready invite is copyable');
     invite.close();
     inviteRead = deferred();
@@ -527,13 +527,13 @@ async function runLoadingSmoke(language) {
     appEvents.emit('session.changed', {});
     inviteRead.resolve(inviteInfo('Old session'));
     await changing;
-    check(!document.querySelector('#invite-ip-control') && cancelledRequests >= 2, 'leaving the server cancels pending invite work');
+    check(!document.querySelector('#btn-copy-invite') && cancelledRequests >= 2, 'leaving the server cancels pending invite work');
     inviteRead = deferred();
     const malformed = invite.open();
     inviteRead.resolve({ ...inviteInfo('Invalid'), port: 'not-a-number' });
     await malformed;
     check(document.querySelector('#invite-network-error [role="alert"]'), 'invalid metadata is not accepted as a ready invite');
-    check(document.querySelector('#invite-port').textContent === '3456', 'invalid port does not replace the known connection port');
+    check(!document.querySelector('#btn-copy-invite').disabled, 'the known connection still makes an invitation when the port is invalid');
     invite.close();
 
     let httpStarted = false;
@@ -553,7 +553,7 @@ async function runLoadingSmoke(language) {
     check(httpStarted, 'WebSocket failure uses the existing HTTP metadata fallback');
     invite.close();
     await httpOpening;
-    check(!live('#invite-ip-control') && httpAborted, 'close aborts the HTTP fallback instead of leaving a background request');
+    check(!live('#btn-copy-invite') && httpAborted, 'close aborts the HTTP fallback instead of leaving a background request');
   } finally {
     invite.close();
     Object.assign(client, saved);

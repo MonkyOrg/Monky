@@ -16,6 +16,54 @@ import {
   attachCapacityEstimatorEvents,
 } from '../../../utils/voiceModeInfo';
 
+/** Each limit's switch and what shows only while it is on. */
+const LIMIT_GROUPS = [['#toggle-message-limit', '#message-limit-group'], ['#checkbox-limit-members', '#max-users-group']] as const;
+
+/** Shows each limit's number only while its switch is on (#403), after the switches changed by code. */
+export function syncLimitGroups(root: ParentNode): void {
+  for (const [switchId, groupId] of LIMIT_GROUPS) {
+    const group = root.querySelector<HTMLElement>(groupId);
+    if (group) setSurfaceVisible(group, !!root.querySelector<HTMLInputElement>(switchId)?.checked);
+  }
+}
+
+interface LimitCard {
+  section: string;
+  title: string;
+  description: string;
+  switchId: string;
+  enabled: boolean;
+  disabled?: boolean;
+  /** What shows only while the limit is on: the field and its hint. */
+  groupId: string;
+  inputId: string;
+  inputLabel: string;
+  value: number;
+  hint?: { id: string; text: string };
+}
+
+/** A limit the server may have or not: the switch, and its number while it is on. */
+function renderLimitCard(card: LimitCard): string {
+  const label = `${card.section}-label`;
+  const description = `${card.section}-desc`;
+  return html`<div class="server-setting-card" data-settings-section="${card.section}" data-settings-label="${card.title}">
+        <div class="settings-switch-row">
+          <div>
+            <div id="${label}" class="server-setting-title">${card.title}</div>
+            <div id="${description}" class="server-setting-desc">${card.description}</div>
+          </div>
+          ${renderSwitch({ id: card.switchId, labelledBy: label, describedBy: description, checked: card.enabled, disabled: card.disabled })}
+        </div>
+        <div id="${card.groupId}" class="server-setting-value" ${card.enabled ? '' : 'hidden'}>
+          <label class="settings-card-field" for="${card.inputId}">
+            <span>${card.inputLabel}</span>
+            <input id="${card.inputId}" type="number" min="1" step="1" value="${card.value}" ${card.disabled ? 'disabled' : ''}>
+          </label>
+          ${card.hint ? html`<div id="${card.hint.id}" class="server-setting-desc server-setting-hint">${card.hint.text}</div>` : ''}
+        </div>
+      </div>`.toString();
+}
+
 export class ServerGeneralTab {
   public renderHtml(community: ServerCommunitySettings | null = null): string {
     const s = serverStore.serverDetails;
@@ -27,19 +75,22 @@ export class ServerGeneralTab {
     // turning the switch on never shows an empty or invalid box.
     const limitValue = hasLimit ? s.maxUsers : Math.max(memberCount, LIMITS.MAX_USERS_DEFAULT);
 
+    const canLimitMessages = !!s.protocol?.features.includes('message-length-setting');
+    const messageLimit = s.maxMessageLength ?? LIMITS.MAX_MESSAGE_LENGTH;
+
     const iconSrc = s.iconUrl ? getAvatarUrl(s.iconUrl) : logoUrl;
 
     return `
-      <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">
-      <div data-settings-section="server-profile" data-settings-label="${escapeHtml(t('serverSettings.nameLabel'))}" style="padding: 14px; background: var(--bg-card); border-radius: var(--radius-md); margin-bottom: 16px; border: 1px solid var(--border-color);">
-        <div style="display: flex; gap: 16px; align-items: center;">
-        <button type="button" id="server-icon-wrapper" class="settings-avatar-wrapper" style="border-radius: var(--radius-lg); width: 64px; height: 64px; padding: 0; border: 0; flex-shrink: 0;" title="${t('serverSettings.iconTitle')}">
-          ${html`<img id="server-icon-preview" class="settings-avatar-img" style="border-radius: var(--radius-lg); width: 64px; height: 64px; object-fit: cover;" src="${iconSrc}" alt="${t('serverSettings.iconAlt')}">`}
-          <div class="settings-avatar-overlay" style="border-radius: var(--radius-lg);">
+      <div class="server-profile-card${community ? ' has-cover' : ''}" data-settings-section="server-profile" data-settings-label="${escapeHtml(t('serverSettings.nameLabel'))}">
+        ${community?.renderCoverHtml() ?? ''}
+        <div class="server-profile-row">
+        <button type="button" id="server-icon-wrapper" class="settings-avatar-wrapper server-profile-picture" aria-haspopup="menu" aria-expanded="false" title="${t('serverSettings.iconTitle')}">
+          ${html`<img id="server-icon-preview" class="settings-avatar-img" src="${iconSrc}" alt="${t('serverSettings.iconAlt')}">`}
+          <div class="settings-avatar-overlay">
             <span class="material-symbols-outlined md-20" aria-hidden="true">photo_camera</span>
           </div>
         </button>
-        <div style="flex: 1; min-width: 0;">
+        <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}" style="flex: 1; min-width: 0;">
           <div class="form-group" style="margin-bottom: 0;">
             <label for="input-server-name" style="margin-bottom: 4px;">${t('serverSettings.nameLabel')}</label>
             <div class="input-with-emoji-container">
@@ -49,49 +100,33 @@ export class ServerGeneralTab {
               </button>
             </div>
           </div>
+        </fieldset>
         </div>
-        </div>
-        ${community?.renderBannerHtml() ?? ''}
       </div>
-      </fieldset>
 
       ${community?.renderEventsHtml() ?? ''}
 
       <fieldset class="server-settings-fieldset" data-server-permission="${Permission.MANAGE_SERVER}">
-      <div data-settings-section="message-limit" data-settings-label="${escapeHtml(t('serverSettings.messageLimit'))}" class="form-group">
-        <div class="settings-switch-row">
-          <label for="input-message-limit">${t('serverSettings.messageLimit')}</label>
-          ${renderSwitch({ id: 'toggle-message-limit', label: t('serverSettings.messageLimit'),
-    checked: (s.maxMessageLength ?? LIMITS.MAX_MESSAGE_LENGTH) > 0, disabled: !s.protocol?.features.includes('message-length-setting') })}
-        </div>
-        ${html`<input id="input-message-limit" type="number" min="1" step="1" value="${s.maxMessageLength || LIMITS.MAX_MESSAGE_LENGTH}"
-          ${s.protocol?.features.includes('message-length-setting') && s.maxMessageLength !== 0 ? '' : 'disabled'}>`}
-        <small>${t(s.protocol?.features.includes('message-length-setting') ? 'serverSettings.messageLimitHint' : 'chat.featureUpdateRequired')}</small>
-      </div>
-      <div data-settings-section="member-limit" data-settings-label="${escapeHtml(t('serverSettings.memberLimitLabel'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
-        <div class="settings-switch-row">
-          <div>
-            <div id="server-member-limit-label" style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">${t('serverSettings.memberLimitLabel')}</div>
-            <div id="server-member-limit-desc" style="font-size: 11px; color: var(--text-muted);">${t('serverSettings.memberLimitDesc')}</div>
-          </div>
-          ${renderSwitch({ id: 'checkbox-limit-members', labelledBy: 'server-member-limit-label', describedBy: 'server-member-limit-desc', checked: hasLimit })}
-        </div>
+      ${renderLimitCard({
+    section: 'message-limit', title: t('serverSettings.messageLimit'), switchId: 'toggle-message-limit',
+    description: t(canLimitMessages ? 'serverSettings.messageLimitHint' : 'chat.featureUpdateRequired'),
+    enabled: messageLimit > 0, disabled: !canLimitMessages,
+    groupId: 'message-limit-group', inputId: 'input-message-limit', inputLabel: t('serverSettings.messageLimitValueLabel'),
+    value: messageLimit || LIMITS.MAX_MESSAGE_LENGTH,
+  })}
+      ${renderLimitCard({
+    section: 'member-limit', title: t('serverSettings.memberLimitLabel'), switchId: 'checkbox-limit-members',
+    description: t('serverSettings.memberLimitDesc'), enabled: hasLimit,
+    groupId: 'max-users-group', inputId: 'input-max-users', inputLabel: t('serverSettings.memberLimitValueLabel'), value: limitValue,
+    hint: { id: 'server-settings-member-limit-hint', text: t('serverSettings.memberLimitHint', { count: memberCount }) },
+  })}
 
-        <div id="max-users-group" class="form-group" style="margin-top: 12px; margin-bottom: 0;" ${hasLimit ? '' : 'hidden'}>
-          <label for="input-max-users" style="margin-bottom: 4px;">${t('serverSettings.memberLimitValueLabel')}</label>
-          ${html`<input id="input-max-users" type="number" min="1" step="1" value="${limitValue}">`}
-          <div id="server-settings-member-limit-hint" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
-            ${t('serverSettings.memberLimitHint', { count: memberCount })}
-          </div>
-        </div>
-      </div>
-
-      <div data-settings-section="voice-mode" data-settings-label="${escapeHtml(t('serverSettings.voiceModeLabel'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px; margin-bottom: 16px;">
-        <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">hub</span>
+      <div class="server-setting-card" data-settings-section="voice-mode" data-settings-label="${escapeHtml(t('serverSettings.voiceModeLabel'))}">
+        <div class="server-setting-title has-icon">
+          <span class="material-symbols-outlined md-18" aria-hidden="true">hub</span>
           <span>${t('serverSettings.voiceModeLabel')}</span>
         </div>
-        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 12px;">
+        <div class="server-setting-desc server-voice-mode-desc">
           ${t('serverSettings.voiceModeDesc')}
         </div>
 
@@ -99,24 +134,24 @@ export class ServerGeneralTab {
         ${html`<input type="hidden" id="input-server-voice-mode" value="${s.voiceMode || 'p2p'}" />`}
 
         ${renderWhatPassesWhereTableHtml()}
-        ${renderCapacityEstimatorHtml('general')}
+        ${renderCapacityEstimatorHtml('general', s.voiceMode === 'sfu' ? 'sfu' : 'p2p')}
       </div>
 
-      <div data-settings-section="server-info" data-settings-label="${escapeHtml(t('serverSettings.generalInfo'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
-        <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 10px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">info</span>
+      <div class="server-setting-card server-info-card" data-settings-section="server-info" data-settings-label="${escapeHtml(t('serverSettings.generalInfo'))}">
+        <div class="server-setting-title has-icon">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">info</span>
           <span>${t('serverSettings.generalInfo')}</span>
         </div>
-        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; font-size: 12px; color: var(--text-secondary);">
-          <div style="grid-column: span 2;">
-            <span>${t('serverSettings.serverVersion')}: </span>
+        <div class="server-info-facts">
+          <div class="is-wide server-info-version">
+            <span>${t('serverSettings.serverVersion')}<span class="label-colon">: </span></span>
             ${s.serverVersion
               ? renderVersionCopyButton('server-settings-version', s.serverVersion)
               : `<span id="server-settings-version-unavailable">${t('serverSettings.serverVersionUnavailable')}</span>`}
           </div>
           <div id="server-settings-channel-count">${t('serverSettings.channelsCount', { count: s.channels.length })}</div>
           <div id="server-settings-member-count">${t('serverSettings.membersCount', { count: memberCount })}</div>
-          ${html`<div style="grid-column: span 2; font-size: 11px; color: var(--text-muted); word-break: break-all;"><strong>ID:</strong> ${s.id}</div>`}
+          ${html`<div class="is-wide server-info-id"><strong>ID<span class="label-colon">:</span></strong> ${s.id}</div>`}
         </div>
       </div>
       </fieldset>
@@ -124,25 +159,13 @@ export class ServerGeneralTab {
   }
 
   /**
-   * Shows the number box only while the limit is switched on (#403), and hands
-   * back a detach function so the modal does not leak the listener on close.
+   * Shows each number only while its limit is switched on (#403), and hands
+   * back a detach function so the modal does not leak the listeners on close.
    */
   public attach(root: HTMLElement): () => void {
-    const messageToggle = root.querySelector<HTMLInputElement>('#toggle-message-limit');
-    const messageInput = root.querySelector<HTMLInputElement>('#input-message-limit');
-    const syncMessageLimit = () => {
-      if (messageInput && messageToggle) messageInput.disabled = !messageToggle.checked || messageToggle.disabled;
-    };
-    messageToggle?.addEventListener('change', syncMessageLimit);
-    const toggle = root.querySelector('#checkbox-limit-members') as HTMLInputElement | null;
-    const group = root.querySelector('#max-users-group') as HTMLElement | null;
-
-    const sync = () => {
-      if (toggle && group) setSurfaceVisible(group, toggle.checked);
-    };
-    if (toggle && group) {
-      toggle.addEventListener('change', sync);
-      sync();
+    const listeners = new AbortController();
+    for (const [switchId] of LIMIT_GROUPS) {
+      root.querySelector(switchId)?.addEventListener('change', () => syncLimitGroups(root), { signal: listeners.signal });
     }
 
     // Specs come from the machine running the server, which is usually not this
@@ -157,8 +180,7 @@ export class ServerGeneralTab {
     const cleanupVersion = version ? bindVersionCopyButton(version) : undefined;
 
     return () => {
-      messageToggle?.removeEventListener('change', syncMessageLimit);
-      if (toggle && group) toggle.removeEventListener('change', sync);
+      listeners.abort();
       cleanupCapacity();
       cleanupVersion?.();
     };

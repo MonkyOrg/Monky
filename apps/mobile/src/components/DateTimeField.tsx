@@ -4,12 +4,12 @@ import { calendarDate, calendarValue, formatCalendarValue, quarterHourOptions, s
 import { haptic } from '../app/haptics';
 import { getLanguage, t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
-import { Icon } from './ui';
+import { FieldLabel, Icon } from './ui';
 
 function Trigger({ label, value, open, disabled, onPress }: { label: string; value: string; open: boolean; disabled: boolean; onPress: () => void }) {
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <FieldLabel text={label} required />
       <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} accessibilityState={{ expanded: open, disabled }}
         disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.input, pressed && styles.pressed, disabled && styles.disabled]}>
         <Text style={styles.value}>{value}</Text>
@@ -98,7 +98,6 @@ export function TimeField({ label, value, onChange, disabled = false }: {
 
 const styles = StyleSheet.create({
   field: { gap: spacing.xs },
-  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase' },
   input: {
     minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md,
     borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgInput,

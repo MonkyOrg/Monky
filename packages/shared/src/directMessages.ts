@@ -7,6 +7,7 @@
  */
 
 import { MESSAGE_FORWARD_SOURCE_MAX_LENGTH, type MessageForward } from './models.js';
+import type { MessageConceal, MessageConcealRequest } from './messageConceal.js';
 import type { DmRelayItem, DmRelayKind } from './protocol.js';
 import type { IpcEvents, IpcInvoker } from './ipc.js';
 export type { DmRelayItem, DmRelayKind } from './protocol.js';
@@ -34,6 +35,7 @@ export const DM_IPC = {
   editMessage: 'dm:edit',
   resendMessage: 'dm:resend',
   deleteMessage: 'dm:delete',
+  concealMessage: 'dm:conceal',
   react: 'dm:react',
   markRead: 'dm:mark-read',
   typing: 'dm:typing',
@@ -131,6 +133,8 @@ export interface DmMessageView {
   attachments: DmAttachmentView[];
   /** "Forwarded" badge; null when the message was not forwarded or was deleted. */
   forwarded: MessageForward | null;
+  /** Hidden until each side chooses to see it; null when it is shown or was deleted. */
+  concealed: MessageConceal | null;
   /** Only for own messages. */
   delivery: DmDeliveryState | null;
 }
@@ -138,7 +142,9 @@ export interface DmMessageView {
 export interface DmConversationSummary {
   peer: string;
   lastMessageAt: number;
+  /** Empty when the last message is hidden. */
   lastMessagePreview: string;
+  lastMessageConcealed: boolean;
   lastMessageAuthor: string | null;
   unread: number;
   hidden: boolean;
@@ -176,6 +182,8 @@ export interface DmSendMessageInput {
   files?: DmOutgoingFile[];
   /** Marks the message as forwarded; travels inside the encrypted body. */
   forwarded?: MessageForward | null;
+  /** Hides the message until each side chooses to see it. */
+  conceal?: MessageConcealRequest | null;
 }
 
 /**
@@ -305,6 +313,8 @@ export interface DmInvokeChannels {
   'dm:edit': { args: [peer: string, messageId: string, content: string]; returnType: DmResult<DmDispatch> };
   'dm:resend': { args: [peer: string, messageId: string]; returnType: DmResult<DmDispatch> };
   'dm:delete': { args: [peer: string, messageId: string]; returnType: DmResult<DmDispatch> };
+  /** `conceal` null shows the message again. */
+  'dm:conceal': { args: [peer: string, messageId: string, conceal: MessageConcealRequest | null]; returnType: DmResult<DmDispatch> };
   'dm:react': { args: [peer: string, messageId: string, emoji: string, add: boolean]; returnType: DmResult<DmDispatch> };
   'dm:mark-read': { args: [peer: string]; returnType: DmResult<DmDispatch> };
   'dm:typing': { args: [peer: string]; returnType: DmResult<DmDispatch> };
@@ -341,6 +351,7 @@ export interface DmApi {
   editMessage: IpcInvoker<'dm:edit'>;
   resendMessage: IpcInvoker<'dm:resend'>;
   deleteMessage: IpcInvoker<'dm:delete'>;
+  concealMessage: IpcInvoker<'dm:conceal'>;
   react: IpcInvoker<'dm:react'>;
   markRead: IpcInvoker<'dm:mark-read'>;
   typing: IpcInvoker<'dm:typing'>;

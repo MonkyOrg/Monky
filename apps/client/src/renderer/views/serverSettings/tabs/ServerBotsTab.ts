@@ -13,15 +13,16 @@ import { escapeHtml } from '../../../utils/html';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../../../utils/surfaceVisibility';
 import { getAvatarUrl } from '../../../utils/avatar';
 import { formatBytes } from '../../../utils/attachment';
-import { getLanguage, t } from '../../../i18n';
+import { t } from '../../../i18n';
 import { serverStore } from '../../../stores/serverStore';
 import { showConfirm } from '../../Dialog';
 import { showSuccessToast } from '../../CopyToast';
 import { reportError } from '../../../utils/feedback';
 import { botSettingsModal } from '../../BotSettingsModal';
-import { BotStorageSettings } from '../../BotStorageSettings';
 import { showBotPermissionReview } from '../../BotPermissionReview';
-import { botRequestError } from '@monky/client-core';
+import {
+  botCompatibilityWarning, botDisplayName, botInstallError, botListDetails, botManifestUrlError, botRequestError, serverHasBotStorage,
+} from '@monky/client-core';
 import type { ServerSettingsContext } from '../ServerSettingsContext';
 import { renderLoadingError, renderLoadingSkeleton } from '../../../utils/loadingSkeleton';
 
@@ -33,7 +34,7 @@ import { renderLoadingError, renderLoadingSkeleton } from '../../../utils/loadin
  */
 export class ServerBotsTab {
   private bots: BotInfo[] = [];
-  private pendingToken: string | null = null;
+  private pendingToken: { botId: string; value: string } | null = null;
   private unbind: Array<() => void> = [];
   private root: HTMLElement | null = null;
   private client: NetworkClient | null = null;
@@ -48,20 +49,20 @@ export class ServerBotsTab {
 
   public renderHtml(): string {
     return `
-      <div id="server-bots-tab" style="display: flex; flex-direction: column; gap: 16px; width: 100%;">
-        <div data-settings-section="install-bot" data-settings-label="${escapeHtml(t('bots.installTitle'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
-          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
-            <div style="font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 6px;">
+      <div id="server-bots-tab" class="server-bots-tab">
+        <div class="server-setting-card" data-settings-section="install-bot" data-settings-label="${escapeHtml(t('bots.installTitle'))}">
+          <div class="server-setting-heading">
+            <div class="server-setting-title has-icon">
               <span class="material-symbols-outlined md-16" aria-hidden="true">add_circle</span>
               ${t('bots.installTitle')}
             </div>
-            <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--accent-primary) 16%, transparent); color: var(--accent-primary); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.recommended')}</span>
+            <span class="server-setting-badge">${t('bots.recommended')}</span>
           </div>
-          <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">${t('bots.installDescription')}</div>
+          <div class="server-setting-desc bot-install-desc">${t('bots.installDescription')}</div>
           <div class="bot-install-controls">
-            <div style="flex: 1;">
-              <label style="font-size: 11px; color: var(--text-muted); display: block; margin-bottom: 4px;">${t('bots.manifestUrlLabel')}</label>
-              <input id="bot-manifest-url" type="url" class="input-field" placeholder="${t('bots.manifestUrlPlaceholder')}" style="width: 100%;">
+            <div class="bot-install-field">
+              <label for="bot-manifest-url">${t('bots.manifestUrlLabel')}</label>
+              <input id="bot-manifest-url" type="url" class="input-field" placeholder="${t('bots.manifestUrlPlaceholder')}">
             </div>
             <button id="btn-install-bot" type="button" class="btn btn-primary" style="white-space: nowrap;">
               <span class="material-symbols-outlined md-16" aria-hidden="true">add_circle</span>
@@ -71,22 +72,22 @@ export class ServerBotsTab {
           <div id="bot-install-status" role="status" hidden style="margin-top: 8px; font-size: 12px; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-tertiary); color: var(--text-muted);"></div>
         </div>
 
-        <div data-settings-section="manual-link-bot" data-settings-label="${escapeHtml(t('bots.createTitle'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
+        <div class="server-setting-card" data-settings-section="manual-link-bot" data-settings-label="${escapeHtml(t('bots.createTitle'))}">
           <div class="bot-link-heading">
             <div style="min-width: 0;">
-              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                <div style="font-size: 13px; font-weight: 700;">${t('bots.createTitle')}</div>
-                <span style="display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--radius-full); background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;">${t('bots.advanced')}</span>
+              <div class="server-setting-heading">
+                <div class="server-setting-title">${t('bots.createTitle')}</div>
+                <span class="server-setting-badge is-warning">${t('bots.advanced')}</span>
               </div>
-              <div style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">${t('bots.createDescription')}</div>
+              <div class="server-setting-desc">${t('bots.createDescription')}</div>
             </div>
-            <button id="btn-toggle-manual-link" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="manual-bot-link-panel" style="white-space: nowrap;">
+            <button id="btn-toggle-manual-link" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="manual-bot-link-panel">
               <span class="material-symbols-outlined md-16" data-manual-link-icon aria-hidden="true">expand_more</span>
               <span data-manual-link-label>${t('bots.showAdvanced')}</span>
             </button>
           </div>
-          <div id="manual-bot-link-panel" hidden style="margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color);">
-            <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 10px;">${t('bots.createHint')}</div>
+          <div id="manual-bot-link-panel" class="bot-link-panel" hidden>
+            <div class="server-setting-desc bot-link-hint">${t('bots.createHint')}</div>
             <button id="btn-create-bot" type="button" class="btn btn-secondary" style="white-space: nowrap;">
               <span class="material-symbols-outlined md-16" aria-hidden="true">vpn_key</span>
               ${t('bots.createBtn')}
@@ -94,7 +95,7 @@ export class ServerBotsTab {
           </div>
         </div>
 
-        <div id="bot-token-reveal" hidden style="background: var(--bg-card); border: 1px solid var(--warning); border-radius: var(--radius-md); padding: 14px;">
+        <div id="bot-token-reveal" class="server-setting-card bot-token-card" hidden>
           <div style="font-size: 12px; font-weight: 700; color: var(--warning); margin-bottom: 6px;">
             <span class="material-symbols-outlined md-14" style="vertical-align: middle;" aria-hidden="true">warning</span>
             ${t('bots.tokenWarning')}
@@ -106,9 +107,9 @@ export class ServerBotsTab {
           </button>
         </div>
 
-        <div data-settings-section="bots" data-settings-label="${escapeHtml(t('bots.listTitle'))}" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 14px;">
-          <div style="font-size: 13px; font-weight: 700; margin-bottom: 10px;">${t('bots.listTitle')}</div>
-          <div id="bot-list-container" aria-busy="true" style="display: flex; flex-direction: column; gap: 6px;">
+        <div class="server-setting-card" data-settings-section="bots" data-settings-label="${escapeHtml(t('bots.listTitle'))}">
+          <div class="server-setting-title bot-list-title">${t('bots.listTitle')}</div>
+          <div id="bot-list-container" class="bot-list" aria-busy="true">
             ${renderLoadingSkeleton('lines', 4)}
           </div>
         </div>
@@ -133,7 +134,7 @@ export class ServerBotsTab {
       else if (button.id === 'btn-install-bot') void this.handleInstall();
       else if (button.id === 'btn-toggle-manual-link') this.setManualLinkExpanded(!this.manualLinkExpanded);
       else if (button.id === 'btn-copy-token' && this.pendingToken) {
-        void navigator.clipboard.writeText(this.pendingToken).catch(() => {
+        void navigator.clipboard.writeText(this.pendingToken.value).catch(() => {
           if (this.isAttached()) context.operations.reportError('bot-token', t('bots.copyToken'), t('chat.copyFailed'));
         });
       } else if (button.dataset.botConfigure) void botSettingsModal.open(button.dataset.botConfigure);
@@ -195,18 +196,22 @@ export class ServerBotsTab {
       this.reviewAbort.abort();
       this.reviewAbort = new AbortController();
       this.hadPermission = false;
-      this.pendingToken = null;
       this.bots = [];
       this.renderBotList();
-      // A revoked token disappears at once, without an exit animation.
-      const reveal = this.root.querySelector<HTMLElement>('#bot-token-reveal');
-      if (reveal) {
-        cancelVisibilityMotion(reveal);
-        reveal.hidden = true;
-      }
-      const token = this.root.querySelector('#bot-token-value');
-      if (token) token.textContent = '';
+      this.discardToken();
     }
+  }
+
+  /** A revoked token disappears at once, without an exit animation. */
+  private discardToken(): void {
+    this.pendingToken = null;
+    const reveal = this.root?.querySelector<HTMLElement>('#bot-token-reveal');
+    if (reveal) {
+      cancelVisibilityMotion(reveal);
+      reveal.hidden = true;
+    }
+    const token = this.root?.querySelector('#bot-token-value');
+    if (token) token.textContent = '';
   }
 
   private setManualLinkExpanded(expanded: boolean): void {
@@ -228,17 +233,10 @@ export class ServerBotsTab {
     const urlInput = this.root?.querySelector<HTMLInputElement>('#bot-manifest-url');
     const button = this.root?.querySelector<HTMLButtonElement>('#btn-install-bot');
     if (!client || !context || button?.disabled || context.operations.isPending('bot-install')) return;
-    const url = urlInput?.value.trim();
-    if (!url) {
-      reportError(t('bots.manifestUrlRequired'), { field: urlInput, focus: true });
-      return;
-    }
-
-    try {
-      const parsed = new URL(url);
-      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error();
-    } catch {
-      reportError(t('bots.manifestUrlInvalid'), { field: urlInput, focus: true });
+    const url = urlInput?.value.trim() ?? '';
+    const invalid = botManifestUrlError(url);
+    if (invalid) {
+      reportError(invalid, { field: urlInput, focus: true });
       return;
     }
 
@@ -267,8 +265,7 @@ export class ServerBotsTab {
     } catch (error) {
       if (!this.isAttached(generation, client)) return;
       this.setInstallStatus(null);
-      const raw = error instanceof Error ? error.message : '';
-      reportError(raw.includes('Timeout') ? t('bots.installTimeout') : raw || t('bots.installError'));
+      reportError(botInstallError(error));
     } finally {
       if (button && generation === this.generation) button.disabled = false;
     }
@@ -301,7 +298,7 @@ export class ServerBotsTab {
       if (!result.ok) throw new Error(result.message);
       const response = result.value;
       if (!this.isAttached(generation, client)) return;
-      this.pendingToken = response.token;
+      this.pendingToken = { botId: response.bot.id, value: response.token };
       const reveal = this.root?.querySelector<HTMLElement>('#bot-token-reveal');
       const token = this.root?.querySelector<HTMLElement>('#bot-token-value');
       if (reveal && token) {
@@ -355,48 +352,35 @@ export class ServerBotsTab {
     container.setAttribute('aria-busy', 'false');
 
     if (this.bots.length === 0) {
-      container.innerHTML = `<div style="font-size: 12px; color: var(--text-muted);">${t('bots.noBots')}</div>`;
+      container.innerHTML = `<div class="bot-list-empty"><span class="material-symbols-outlined" aria-hidden="true">smart_toy</span>${t('bots.noBots')}</div>`;
       return;
     }
 
     container.innerHTML = this.bots.map((bot) => {
       const pending = bot.profilePending;
-      const name = escapeHtml(pending ? t('bots.pendingIdentity') : bot.name);
+      const name = escapeHtml(botDisplayName(bot));
       const avatarUrl = escapeHtml(getAvatarUrl(pending ? null : bot.avatarUrl));
-      const meta = [
-        pending ? t('bots.pendingIdentity') : t(bot.online ? 'botSettings.online' : 'botSettings.offline'),
-        bot.bound ? t('bots.tofuBound') : null,
-        bot.permissions?.reviewRequired !== false ? t('botPermissions.reviewPending') : null,
-        `${t('bots.createdAt')}: ${new Date(bot.createdAt).toLocaleDateString(getLanguage())}`,
-      ].filter((value): value is string => !!value).map(escapeHtml).join(' • ');
+      const meta = botListDetails(bot).map(escapeHtml).join(' • ');
       const configureTitle = pending ? t('bots.configurePending') : t('bots.configure');
-      const compatibilityWarning = bot.bound && bot.requiredProtocolVersion !== undefined
-        ? bot.lastProtocolVersion == null
-          ? t('bots.compatibilityUnchecked', { protocol: bot.requiredProtocolVersion })
-          : (bot.protocolCompatible ?? (bot.lastProtocolVersion === bot.requiredProtocolVersion)) === false
-            ? t('bots.compatibilityMismatch', {
-              previous: bot.lastProtocolVersion, protocol: bot.requiredProtocolVersion,
-            })
-            : null
-        : null;
+      const compatibilityWarning = botCompatibilityWarning(bot);
       return `
-        <div class="bot-list-item" data-bot-id="${escapeHtml(bot.id)}" style="display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-tertiary);">
-          <img src="${avatarUrl}" alt="" data-fallback="avatar" style="width: 32px; height: 32px; border-radius: 50%; object-fit: cover;">
-          <div style="flex: 1; min-width: 0;">
-            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-              <span style="font-size: 13px; font-weight: 600; color: var(--text-primary);">${name}</span>
+        <div class="bot-list-item" data-bot-id="${escapeHtml(bot.id)}">
+          <img src="${avatarUrl}" alt="" data-fallback="avatar">
+          <div class="bot-list-text">
+            <div class="bot-list-name">
+              <span>${name}</span>
               <span class="member-badge-bot">${t('botChat.badge')}</span>
-              ${bot.online ? `<span style="width: 8px; height: 8px; border-radius: 50%; background: var(--success);" title="${escapeHtml(t('botSettings.online'))}"></span>` : ''}
+              ${bot.online ? `<span class="bot-list-online" title="${escapeHtml(t('botSettings.online'))}"></span>` : ''}
             </div>
-            <div style="font-size: 11px; color: var(--text-muted);">${meta}</div>
+            <div class="bot-list-meta">${meta}</div>
             ${compatibilityWarning ? `<div class="bot-compatibility-warning" role="status">${escapeHtml(compatibilityWarning)}</div>` : ''}
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">
+          <div class="bot-list-actions">
             <button type="button" class="btn btn-secondary" data-bot-configure="${escapeHtml(bot.id)}" title="${escapeHtml(configureTitle)}" ${pending ? 'disabled' : ''}>
               <span class="material-symbols-outlined md-16" aria-hidden="true">settings</span>
               ${t('bots.configure')}
             </button>
-            <button type="button" class="btn-revoke-bot btn btn-secondary" data-bot-revoke="${escapeHtml(bot.id)}" style="font-size: 11px; padding: 4px 10px; color: var(--danger);">
+            <button type="button" class="btn-revoke-bot btn btn-secondary" data-bot-revoke="${escapeHtml(bot.id)}">
               <span class="material-symbols-outlined md-14" aria-hidden="true">delete</span>
               ${t('bots.revoke')}
             </button>
@@ -415,7 +399,7 @@ export class ServerBotsTab {
     await context.operations.run(`bot-revoke:${botId}`, t('bots.revoke'), Permission.MANAGE_BOTS, async () => {
       const stored = await this.storedBytes(botId);
       const confirmed = await showConfirm({
-        message: t('bots.revokeConfirm', { name: this.displayName(bot) }),
+        message: t('bots.revokeConfirm', { name: botDisplayName(bot) }),
         note: stored ? t('bots.revokeStorageWarning', { size: formatBytes(stored) }) : undefined,
         confirmLabel: t('bots.revoke'),
         variant: 'danger',
@@ -425,6 +409,7 @@ export class ServerBotsTab {
       if (this.isAttached(generation, client)) {
         this.bots = this.bots.filter((entry) => entry.id !== botId);
         this.renderBotList();
+        if (this.pendingToken?.botId === botId) this.discardToken();
         void this.refreshList();
       }
     });
@@ -433,7 +418,7 @@ export class ServerBotsTab {
   /** What removing the bot would delete from this server; unknown sizes never block the removal. */
   private async storedBytes(botId: string): Promise<number> {
     const context = this.context;
-    if (!context || !this.client || !BotStorageSettings.supported(serverStore)) return 0;
+    if (!context || !this.client || !serverHasBotStorage(serverStore)) return 0;
     try {
       const info = botStorageInfoSchema.parse(await context.request<unknown>([MessageType.BOT_STORAGE_INFO_GET, { botId }], Permission.MANAGE_BOTS));
       return info.botId === botId ? info.server?.usage.usedBytes ?? 0 : 0;
@@ -441,9 +426,5 @@ export class ServerBotsTab {
       console.warn('[Bots] Could not read the bot storage before removal.', error);
       return 0;
     }
-  }
-
-  private displayName(bot: BotInfo): string {
-    return bot.profilePending ? t('bots.pendingIdentity') : bot.name;
   }
 }

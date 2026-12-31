@@ -1,25 +1,53 @@
 .channels-list-container:has(> #server-community:not([hidden])) { padding-top: 6px; gap: 8px; }
 .community-toolbar { display: flex; flex-direction: column; padding: 0 0 8px; border-bottom: 1px solid var(--border-color); }
 .community-sidebar-link { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; color: var(--text-secondary); background: transparent; border: 0; border-radius: var(--radius-md); text-align: left; cursor: pointer; font-size: 14px; font-weight: 500; transition: background-color .12s ease, color .12s ease; }
+.community-sidebar-link.is-off { color: var(--text-muted); }
 .community-sidebar-link:hover { background: var(--bg-panel); color: var(--text-primary); }
 .community-sidebar-link:focus-visible { outline: 2px solid var(--accent-primary); }
 .community-sidebar-live-dot { width: 7px; height: 7px; flex: 0 0 auto; }
 .server-header.server-header--banner { min-height: 144px; padding-top: 8px; align-items: flex-start; background-size: cover; background-position: center; }
 .server-header--banner .server-dropdown-toggle { color: var(--white); text-shadow: 0 1px 4px #000a; }
 .server-header--banner .server-dropdown-toggle:is(:hover, :focus-visible, .open) { background-color: rgb(0 0 0 / 20%); backdrop-filter: blur(10px); }
+.server-header--banner .server-dropdown-toggle { position: relative; z-index: 1; }
+.server-header-banner-view { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: flex-end; padding: 8px; border: 0; background: transparent; color: var(--white); cursor: pointer; }
+.server-header-banner-view > span { padding: 4px; border-radius: var(--radius-full); background: var(--overlay-control-bg); opacity: 0; transition: opacity var(--motion-popover-duration) ease; }
+.server-header-banner-view:is(:hover, :focus-visible) > span { opacity: 1; }
+.server-header-banner-view:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: -2px; }
+/* The compact header is only as tall as the server menu; there the banner opens from the server's menu in the bar. */
+.main-layout[data-compact] .server-header-banner-view { display: none; }
 .community-banner { position: relative; margin: 0 0 8px; overflow: hidden; background: transparent; }
 .community-banner img, .community-cover { width: 100%; aspect-ratio: 2.5; object-fit: cover; display: block; }
-.community-banner-body { padding: 10px; }
-.community-banner-body h3 { font-size: 14px; margin: 6px 28px 6px 0; overflow-wrap: anywhere; }
+.server-profile-card { margin-bottom: 16px; padding: 14px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-card); }
+.server-profile-row { display: flex; gap: 16px; align-items: center; }
+.settings-avatar-wrapper.server-profile-picture { width: 64px; height: 64px; border: 0; border-radius: var(--radius-lg); }
+.server-profile-picture :is(.settings-avatar-img, .settings-avatar-overlay) { border-radius: inherit; }
+.server-cover { position: relative; height: 132px; margin: -14px -14px 0; overflow: hidden; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg-input); }
+.server-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.server-cover img[hidden], .server-cover:not(.is-empty) .server-cover-empty { display: none; }
+.server-cover-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 100%; padding: 0 48px; color: var(--text-muted); font-size: 12px; text-align: center; }
+.server-cover-edit { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-full); background: var(--overlay-control-bg); color: var(--white); cursor: pointer; transition: background-color var(--motion-popover-duration) ease; }
+.server-cover-edit:is(:hover, [aria-expanded="true"]) { background: var(--accent-primary); }
+.server-cover-edit:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
+/* The picture stands on the edge of the cover, cut out from it by a ring in the card's own color. */
+.has-cover > .server-profile-row { align-items: flex-start; }
+.has-cover .server-profile-picture { position: relative; width: 84px; height: 84px; margin-top: -46px; border: 4px solid var(--bg-card); background: var(--bg-card); }
+.has-cover > .server-profile-row .form-group { padding-top: 12px; }
+@media (pointer: coarse) {
+  .server-cover-edit { width: 44px; height: 44px; }
+}
+.community-banner-body { padding: 12px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-card); }
+.community-banner-body h3 { margin: 6px 0 4px; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .community-banner-location { display: flex; align-items: center; gap: 5px; margin: 4px 0; font-size: 12px; color: var(--text-secondary); }
-.community-banner-interested { display: block; color: var(--text-muted); font-size: 11px; }
-.community-banner-body [data-community=open] { padding: 4px 8px; margin-top: 8px; font-size: 11px; }
-.community-live-label { display: flex; align-items: center; gap: 6px; color: var(--success); font-weight: 600; }
-.community-live-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.community-banner h3 { margin: 4px 0; overflow-wrap: anywhere; }
+.community-banner-interested { display: block; color: var(--text-secondary); font-size: 12px; }
+.community-banner-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.community-banner-body [data-community=open] { padding: 4px 12px; font-size: 12px; }
+.community-live-label { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-right: 28px; color: var(--danger-text); font-size: 11px; font-weight: 600; text-transform: uppercase; }
+.community-live-dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
 .community-banner p { margin: 4px 0; color: var(--text-secondary); font-size: 12px; }
-.community-dismiss { position: absolute; right: 4px; top: 4px; border: 0; border-radius: 50%; background: var(--bg-card); color: var(--text-primary); width: 28px; height: 28px; cursor: pointer; }
-.community-navigation { display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; font-size: 11px; color: var(--text-muted); }
+.community-dismiss { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-secondary); cursor: pointer; }
+.community-navigation { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.community-navigation button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: inherit; cursor: pointer; }
+.community-banner :is(.community-dismiss, .community-navigation button):hover { background: var(--btn-tonal-bg-hover); color: var(--text-primary); }
 .community-modal { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
 [data-community-modal][hidden] { display: none; }
 .community-modal label { display: block; margin: 8px 0; }
@@ -133,7 +161,7 @@
 .event-list-modal .modal-title { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; }
 .community-modal .modal-header [data-community-close] { margin-left: auto; background: none; border: 0; font-size: 24px; padding: 4px; }
 .community-event-footer [data-event-action=copyLink] { display: inline-flex; align-items: center; gap: 6px; }
-.event-list-modal .modal-header { gap: 16px; justify-content: flex-start; }
+.community-create[aria-disabled=true] { opacity: .55; }
 .event-list-modal [data-community-close] { margin-left: auto; }
 .event-list-modal .community-cover { aspect-ratio: 4.6; }
 .event-detail-modal { width: min(680px, calc(100vw - 32px)); }
@@ -178,7 +206,8 @@
 .live-action-create-modal > [data-community-content] > label { margin-top: 0; }
 .live-action-type-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 18px; }
 .live-action-type-card { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 16px; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-card); color: var(--text-primary); text-align: left; cursor: pointer; transition: border-color .15s ease, background-color .15s ease, transform .15s ease; }
-.live-action-type-card:hover { border-color: var(--accent-primary); background: var(--bg-card-hover); transform: translateY(-1px); }
+.live-action-type-card:disabled { opacity: .55; cursor: not-allowed; }
+.live-action-type-card:not(:disabled):hover { border-color: var(--accent-primary); background: var(--bg-card-hover); transform: translateY(-1px); }
 .live-action-type-card:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 .live-action-type-card > .material-symbols-outlined { grid-row: 1 / span 2; color: var(--accent-primary); font-size: 28px; }
 .live-action-type-card strong { font-size: 14px; }
@@ -750,7 +779,7 @@
 .server-tools[hidden] { display: none; }
 .main-center-column > #main-center-stage > .chat-container > .content-header, .forum-header .content-header { padding-right: min(350px, 75%); }
 .main-center-column > #main-center-stage > .chat-container > .content-header .header-status-badge { display: none; }
-.forum-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.forum-view { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .forum-layout { display: grid; grid-template-columns: minmax(0, 1fr) var(--forum-discussion-width); grid-template-rows: auto minmax(0, 1fr); height: 100%; width: 100%; min-width: 0; transition: grid-template-columns var(--motion-panel-duration) var(--motion-easing); }
 .forum-layout:has(.forum-discussion-pane[hidden], .forum-discussion-pane[data-ui-closing]) { grid-template-columns: minmax(0, 1fr) 0px; }
 .forum-header { grid-column: 1; grid-row: 1; min-width: 0; }
@@ -766,13 +795,14 @@
 .forum-discussion-pane .content-header { position: relative; padding-right: 52px; }
 .forum-discussion-pane #chat-forum-back { position: absolute; right: 12px; top: 10px; padding: 4px; background: transparent; border: 0; }
 .forum-discussion-pane .header-status-badge { display: none; }
-.forum-discussion-pane .chat-input-wrapper { display: grid; grid-template-columns: 32px 32px 32px minmax(0, 1fr) auto; gap: 8px; }
+.forum-discussion-pane .chat-input-wrapper { display: grid; grid-template-columns: repeat(4, 32px) minmax(0, 1fr) auto; gap: 8px; }
 .forum-discussion-pane #chat-message-input { grid-column: 1 / -1; grid-row: 1; width: 100%; min-width: 0; }
 .forum-discussion-pane #btn-attach { grid-column: 1; grid-row: 2; }
 .forum-discussion-pane #btn-emoji { grid-column: 2; grid-row: 2; }
 .forum-discussion-pane #btn-format { grid-column: 3; grid-row: 2; }
-.forum-discussion-pane #chat-char-counter { grid-column: 4; grid-row: 2; justify-self: end; }
-.forum-discussion-pane #btn-send-message { grid-column: 5; grid-row: 2; }
+.forum-discussion-pane #btn-conceal { grid-column: 4; grid-row: 2; }
+.forum-discussion-pane #chat-char-counter { grid-column: 5; grid-row: 2; justify-self: end; }
+.forum-discussion-pane #btn-send-message { grid-column: 6; grid-row: 2; }
 .forum-list-content { flex: 1; min-height: 0; overflow: auto; padding: 20px; }
 .forum-create-shell {
   position: relative;

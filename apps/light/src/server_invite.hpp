@@ -8,8 +8,8 @@
 namespace monky::light {
 
 // A server invitation link, as the desktop app and the website create them
-// (packages/shared/src/serverInvites.ts): https://monkyorg.github.io/Monky/convite/#~<token>
-// or monky://#~<token>. The token is a compact binary record; an invitation made for
+// (packages/shared/src/serverInvites.ts): https://monkyweb.vercel.app/convite/<name>#~<token>,
+// https://monkyorg.github.io/Monky/convite/#~<token> or monky://#~<token>. The token is a compact binary record; an invitation made for
 // server-key-auth (#821) also carries the server's identity key.
 struct ServerInvite {
   // Normalized like the desktop's URL parser: a lowercase name, dotted IPv4 or [compressed IPv6].

@@ -67,6 +67,13 @@ export function bindAudioDevicePopovers(root: HTMLElement): () => void {
       deviceRow.innerHTML = '<span class="audio-device-current-text"><strong></strong><span class="audio-device-current-value"></span></span><span class="material-symbols-outlined md-18" aria-hidden="true">chevron_right</span>';
       deviceRow.querySelector('strong')!.textContent = t(kind === 'camera' ? 'settings.camera'
         : kind === 'input' ? 'audioDevices.inputDevice' : 'audioOutputs.general');
+      if (kind === 'camera') {
+        // The camera menu shows the device as a card: its icon stands for the title, which stays for screen readers.
+        deviceRow.classList.add('audio-device-current--card');
+        deviceRow.insertAdjacentHTML('afterbegin', '<span class="material-symbols-outlined md-18" aria-hidden="true">videocam</span>');
+        deviceRow.lastElementChild!.textContent = 'expand_more';
+        deviceRow.querySelector('strong')!.className = 'sr-only';
+      }
       const currentValue = deviceRow.querySelector<HTMLElement>('.audio-device-current-value')!;
       currentValue.textContent = t(kind === 'camera' ? 'settings.loadingCameras'
         : kind === 'input' ? 'settings.loadingMics' : 'settings.loadingOutputs');
@@ -85,7 +92,7 @@ export function bindAudioDevicePopovers(root: HTMLElement): () => void {
       const status = document.createElement('div');
       status.className = 'audio-device-status';
       status.setAttribute('role', 'status');
-      if (kind !== 'noise') panel.append(deviceRow, select);
+      if (kind === 'input' || kind === 'output') panel.append(deviceRow, select);
       if (kind === 'input' || kind === 'output') {
         const volume = document.createElement('div');
         volume.innerHTML = renderMasterVolumeControl(kind, `${id}-`);
@@ -142,12 +149,13 @@ export function bindAudioDevicePopovers(root: HTMLElement): () => void {
         panel.append(level, inputMode);
       }
       panel.append(status);
-      const camera = kind === 'camera' ? new CameraEffectsControl(id) : null;
+      const camera = kind === 'camera' ? new CameraEffectsControl(id, 'quick') : null;
       const noise = kind === 'noise' ? new NoiseSuppressionControl(id, 'cards') : null;
       const control = camera ?? noise;
       if (control) {
         const controls = document.createElement('div');
         controls.innerHTML = control.renderHtml();
+        controls.querySelector('[data-camera-device-slot]')?.append(deviceRow, select, status);
         panel.append(controls);
       }
       const configure = document.createElement('button');
@@ -156,6 +164,9 @@ export function bindAudioDevicePopovers(root: HTMLElement): () => void {
       configure.innerHTML = '<span class="material-symbols-outlined md-18" aria-hidden="true">settings</span><span></span>';
       configure.lastElementChild!.textContent = t(kind === 'camera' ? 'cameraEffects.openSettings'
         : kind === 'noise' ? 'audioNoise.openSettings' : 'audioDevices.voiceSettings');
+      if (kind === 'camera') {
+        configure.insertAdjacentHTML('beforeend', '<span class="material-symbols-outlined md-18" aria-hidden="true">chevron_right</span>');
+      }
       panel.append(configure);
       document.body.append(panel);
       if (kind !== 'noise') document.body.append(options);

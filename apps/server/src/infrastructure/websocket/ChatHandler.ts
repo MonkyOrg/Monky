@@ -1,7 +1,7 @@
 import type { WebSocket } from 'ws';
 import {
-  LIMITS, MessageType, Permission, ProtocolErrorCode, chatHistoryRequestSchema, chatMentionsReadSchema, chatReactionSchema, chatTypingSchema,
-  type BotCommandMessagePayload, type ChatDeletePayload,   type ChatEditPayload, type ChatHistoryPayload,
+  LIMITS, MessageType, Permission, ProtocolErrorCode, chatConcealSchema, chatHistoryRequestSchema, chatMentionsReadSchema, chatReactionSchema, chatTypingSchema,
+  type BotCommandMessagePayload, type ChatConcealPayload, type ChatDeletePayload, type ChatEditPayload, type ChatHistoryPayload,
   type ChatMessage, type ChatReactionPayload, type ChatRequestUploadTokenPayload, type ChatRestorePayload, type ChatSendPayload,
   type ServerMessage,
 } from '@monky/shared';
@@ -86,6 +86,13 @@ export class ChatHandler {
         handle: ({ session, payload, requestId }) => this.restore(session, payload as ChatRestorePayload, requestId),
       }),
       route({
+        types: [MessageType.CHAT_CONCEAL],
+        unavailable: { when: (session) => !session.protocol?.features.includes('message-conceal'), message: 'Atualize para ocultar mensagens.' },
+        schema: { type: chatConcealSchema, message: 'Pedido para ocultar inválido.' },
+        channel: { id: payload => payload.channelId },
+        handle: ({ session, payload, requestId }) => this.conceal(session, payload, requestId),
+      }),
+      route({
         types: [MessageType.CHAT_MENTIONS_READ], schema: { type: chatMentionsReadSchema, message: 'Canal inválido.' },
         handle: ({ session, payload }) => this.host.chat.markMentionsRead(session.user.id, payload.channelId),
       }),
@@ -149,6 +156,10 @@ export class ChatHandler {
       this.host.sendError(session.ws, ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, 'Blocos de mensagem exigem um cliente compatível atualizado.', requestId);
       return;
     }
+    if (payload.conceal !== undefined && (bot || !session.protocol?.features.includes('message-conceal'))) {
+      this.host.sendError(session.ws, ProtocolErrorCode.FEATURE_REQUIRES_UPDATE, 'Mensagens ocultas exigem um cliente compatível atualizado.', requestId);
+      return;
+    }
     if (session.isBot && (!bot || !this.host.isCurrentSession(session))) {
       this.host.sendError(session.ws, ProtocolErrorCode.UNAUTHORIZED, 'Bot indisponível.', requestId);
       return;
@@ -174,6 +185,7 @@ export class ChatHandler {
       canSend,
       // Peers without message-forward never asked for the badge; their field is ignored.
       session.protocol?.features.includes('message-forward') ? payload.forward : undefined,
+      payload.conceal,
     );
     if (!result.success) {
       this.host.sendError(
@@ -284,6 +296,24 @@ export class ChatHandler {
     await this.broadcastMessageUpdated(result.message, requestId);
     if (this.host.auditLog.enabled && result.message.userId !== session.user.id) {
       this.host.auditLog.record(session, 'message.restore', {
+        target: auditRef.member({ id: result.message.userId, nickname: result.message.userNickname, isBot: result.message.isBot }),
+        related: { channel: await this.host.auditLog.channel(result.message.channelId) },
+      });
+    }
+  }
+
+  private async conceal(session: SignedInSession, payload: ChatConcealPayload, requestId?: string): Promise<void> {
+    const canChange = this.host.captureChannelOperation(session);
+    const canModerate = await this.host.permissions.checkPermission(session.user.id, Permission.MANAGE_SERVER);
+    const result = await this.host.chat.concealMessage(session.user.id, payload.channelId, payload.messageId,
+      payload.conceal, canModerate, canChange);
+    if (!result.success) {
+      this.host.sendError(session.ws, result.errorCode, result.errorMessage, requestId);
+      return;
+    }
+    await this.broadcastMessageUpdated(result.message, requestId);
+    if (this.host.auditLog.enabled && result.message.userId !== session.user.id) {
+      this.host.auditLog.record(session, payload.conceal ? 'message.conceal' : 'message.reveal', {
         target: auditRef.member({ id: result.message.userId, nickname: result.message.userNickname, isBot: result.message.isBot }),
         related: { channel: await this.host.auditLog.channel(result.message.channelId) },
       });

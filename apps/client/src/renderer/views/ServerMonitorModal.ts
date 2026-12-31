@@ -1,34 +1,25 @@
 import '../styles/serverMonitor.css';
-import { LOG_LEVELS, SERVER_MONITOR_LIMITS, type LogLevel, type ServerMonitorLogLine } from '@monky/shared';
+import { LOG_LEVELS, type ServerMonitorLogLine } from '@monky/shared';
+import {
+  RemoteServerMonitorSource, ServerMonitorFeed, addMonitorEntries, filterMonitorEntries, formatUptime, monitorEntriesText,
+  serverMonitorFailureText, type MonitorLevelFilter, type MonitorStats, type MonitorUpdate, type ServerMonitorSource,
+} from '@monky/client-core';
 import { escapeHtml } from '../utils/html';
 import { renderLoadingSkeleton } from '../utils/loadingSkeleton';
-import { t, type TranslationKey } from '../i18n';
+import { getLanguage, t } from '../i18n';
 import { openModal, type ModalShell } from '../utils/modalShell';
 import { copyText, reportError } from '../utils/feedback';
-import { RequestTimeoutError } from '../core/NetworkClient';
 import type { ServerSession } from '../core/SessionManager';
 import { isVisibleSession, watchVisibleSession } from '../core/visibleSession';
 import { smoothScrollTo } from '../utils/scroll';
-import {
-  LocalServerMonitorSource, RemoteServerMonitorSource, ServerMonitorError, ServerMonitorFeed,
-  type MonitorStats, type MonitorUpdate, type ServerMonitorFailure, type ServerMonitorSource,
-} from '../core/ServerMonitorFeed';
-
-const FAILURE_KEYS: Record<ServerMonitorFailure, TranslationKey> = {
-  permissionDenied: 'serverMonitor.permissionDenied',
-  disconnected: 'serverMonitor.disconnected',
-  serverChanged: 'serverMonitor.serverChanged',
-  localStopped: 'serverMonitor.localStopped',
-  localUnavailable: 'serverMonitor.localUnavailable',
-  invalidResponse: 'serverMonitor.invalidResponse',
-};
+import { LocalServerMonitorSource } from '../core/LocalServerMonitorSource';
 
 /** Explicit sources prevent remote failures from exposing a different local server. */
 export class ServerMonitorModal {
   private shell: ModalShell | null = null;
   private modalEl: HTMLElement | null = null;
   private entries: ServerMonitorLogLine[] = [];
-  private levelFilter: LogLevel | 'ALL' = 'ALL';
+  private levelFilter: MonitorLevelFilter = 'ALL';
   private searchTerm = '';
   private autoScroll = true;
   private feed: ServerMonitorFeed | null = null;
@@ -64,7 +55,7 @@ export class ServerMonitorModal {
         aria-describedby="monitor-source" tabindex="-1">
         <div class="modal-header">
           <div id="monitor-title" class="modal-title server-monitor-title">
-            <span class="material-symbols-outlined" aria-hidden="true">monitoring</span>
+            <span class="material-symbols-outlined" aria-hidden="true">monitor_heart</span>
             <span>${t('serverMonitor.title')}</span>
           </div>
           <button type="button" id="modal-close" class="modal-close-btn" data-modal-close aria-label="${t('common.close')}">&times;</button>
@@ -119,6 +110,7 @@ export class ServerMonitorModal {
             <span class="material-symbols-outlined md-16" aria-hidden="true">delete_sweep</span>
             ${t('serverMonitor.clearView')}
           </button>
+          <span class="server-monitor-clear-hint">${t('serverMonitor.clearHint')}</span>
         </div>
       </div>
     `,
@@ -135,11 +127,7 @@ export class ServerMonitorModal {
     }, (error) => {
       if (!isCurrent()) return;
       this.stopMonitoring();
-      this.failureMessage = error instanceof ServerMonitorError ? t(FAILURE_KEYS[error.reason])
-        : error instanceof RequestTimeoutError ? t('serverMonitor.timeout')
-        : t('serverMonitor.loadFailed', {
-            error: error instanceof Error ? error.message : t('protocolError.internalError'),
-          });
+      this.failureMessage = serverMonitorFailureText(error);
       this.entries = [];
       this.dropped = 0;
       this.loading = false;
@@ -161,11 +149,7 @@ export class ServerMonitorModal {
     const firstUpdate = this.loading;
     this.loading = false;
     this.renderStats(update.stats);
-    if (update.replaceLogs) this.entries = [];
-    this.entries.push(...update.entries);
-    if (this.entries.length > SERVER_MONITOR_LIMITS.HISTORY_ENTRIES) {
-      this.entries.splice(0, this.entries.length - SERVER_MONITOR_LIMITS.HISTORY_ENTRIES);
-    }
+    this.entries = addMonitorEntries(this.entries, update);
     this.dropped += update.dropped;
     if (firstUpdate || update.replaceLogs || update.entries.length || update.dropped) this.renderLogs();
   }
@@ -203,7 +187,7 @@ export class ServerMonitorModal {
       if (el) el.textContent = value;
     };
 
-    set('uptime', this.formatUptime(stats.uptimeMs));
+    set('uptime', formatUptime(stats.uptimeMs));
     // Online and the membership cap are different things (#403): the cap counts
     // registered members, so pairing it with the online count would be wrong.
     set('online', String(stats.onlineUsers));
@@ -218,29 +202,8 @@ export class ServerMonitorModal {
     set('sfu-port', sfuPort === null ? '—' : t('serverMonitor.sfuPortValue', { port: sfuPort }));
   }
 
-  private formatUptime(ms: number): string {
-    if (ms <= 0) return '—';
-    const totalSeconds = Math.floor(ms / 1000);
-    const days = Math.floor(totalSeconds / 86400);
-    const hours = Math.floor((totalSeconds % 86400) / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    if (days > 0) return `${days}d ${hours}h`;
-    if (hours > 0) return `${hours}h ${minutes}m`;
-    if (minutes > 0) return `${minutes}m ${seconds}s`;
-    return `${seconds}s`;
-  }
-
   private getVisibleEntries(): ServerMonitorLogLine[] {
-    const term = this.searchTerm.toLowerCase();
-    return this.entries.filter((entry) => {
-      if (this.levelFilter !== 'ALL' && entry.level !== this.levelFilter) return false;
-      if (!term) return true;
-      return (
-        entry.message.toLowerCase().includes(term) || entry.category.toLowerCase().includes(term)
-      );
-    });
+    return filterMonitorEntries(this.entries, this.levelFilter, this.searchTerm);
   }
 
   private renderLogs(): void {
@@ -286,7 +249,7 @@ export class ServerMonitorModal {
       .map((entry) => `
           <div class="server-monitor-line">
             <span class="server-monitor-time">${escapeHtml(this.formatTime(entry.timestamp))}</span>
-            <span class="server-monitor-category" data-level="${entry.level}">[${escapeHtml(entry.category)}]</span>
+            <span class="server-monitor-category" data-level="${entry.level}"><span class="server-monitor-bracket">[</span>${escapeHtml(entry.category)}<span class="server-monitor-bracket">]</span></span>
             <span class="server-monitor-message">${escapeHtml(entry.message)}</span>
           </div>
         `)
@@ -300,7 +263,7 @@ export class ServerMonitorModal {
   private formatTime(iso: string): string {
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return iso;
-    return date.toLocaleTimeString();
+    return date.toLocaleTimeString(getLanguage());
   }
 
   private attachEvents(signal: AbortSignal): void {
@@ -321,7 +284,7 @@ export class ServerMonitorModal {
 
     const search = this.modalEl.querySelector<HTMLInputElement>('#monitor-search');
     search?.addEventListener('input', () => {
-      this.searchTerm = search.value.trim();
+      this.searchTerm = search.value;
       this.renderLogs();
     }, options);
 
@@ -332,9 +295,7 @@ export class ServerMonitorModal {
     }, options);
 
     this.modalEl.querySelector('#btn-copy-logs')?.addEventListener('click', () => {
-      const text = this.getVisibleEntries()
-        .map((entry) => `${entry.timestamp} [${entry.category}] ${entry.message}`)
-        .join('\n');
+      const text = monitorEntriesText(this.getVisibleEntries());
       void copyText(text, { copied: t('serverMonitor.copied'), failed: t('serverMonitor.copyFailed') });
     }, options);
 

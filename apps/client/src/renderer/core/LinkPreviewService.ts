@@ -1,16 +1,5 @@
 import { escapeHtml } from '../utils/html';
-import { LruCache, parseServerInviteLink } from '@monky/shared';
-
-export interface LinkPreviewData {
-  url: string;
-  title?: string;
-  description?: string;
-  image?: string;
-  siteName?: string;
-  favicon?: string;
-  embedType?: 'youtube' | 'spotify';
-  embedUrl?: string;
-}
+import { LruCache, parseServerInviteLink, type LinkPreviewData } from '@monky/shared';
 
 export class LinkPreviewService {
   private cache = new LruCache<string, LinkPreviewData | null>(200, 1000 * 60 * 60);

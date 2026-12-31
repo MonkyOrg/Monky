@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LIMITS } from './constants.js';
+import { messageConcealRequestSchema } from './messageConceal.js';
 import type { ChatMessage } from './models.js';
 
 const id = z.string().min(1).max(128);
@@ -28,6 +29,8 @@ export const forumCreatePostSchema = z.object({
   content: z.string().trim(),
   attachmentIds: z.array(id).max(LIMITS.MAX_ATTACHMENTS_PER_MESSAGE)
     .refine(ids => new Set(ids).size === ids.length).optional(),
+  /** Hides the opening message; only sent to servers that negotiated `message-conceal`. */
+  conceal: messageConcealRequestSchema.optional(),
 }).strict().refine(value => !!value.content || !!value.attachmentIds?.length);
 export const forumUpdatePostSchema = z.object({
   channelId: id,
@@ -49,7 +52,10 @@ export interface ForumPost {
   locked: boolean;
   closed: boolean;
   replyCount: number;
+  /** Empty while the opening message is hidden. */
   preview: string;
+  /** The opening message is hidden, so neither its text nor its image is shown in the list. */
+  concealed?: boolean;
   firstMessageId: string | null;
   thumbnailUrl?: string | null;
   reactionCount?: number;

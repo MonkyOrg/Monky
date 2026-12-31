@@ -27,8 +27,10 @@ export class FocusedScreenZoom {
   attach(area: HTMLElement): void {
     // Zoom/pan targets a single pane; with the focus area split in two (#253)
     // there is no unambiguous target, so it stays disabled until one is left.
+    // Floating tiles leave the one behind them as the target.
     const mains = area.querySelectorAll<HTMLElement>('.stage-focused-main');
-    const main = mains.length === 1 ? mains[0] : null;
+    const floating = area.querySelector('.stage-focused-stack[data-focus-layout="floating"]');
+    const main = mains.length === 1 || floating ? mains[0] ?? null : null;
     const video = main?.querySelector<HTMLElement>('video.stage-video-element.screen-share:not(.screen-locked)') ?? null;
     const tileKey = main?.getAttribute('data-tile-key') ?? null;
     if (main && video && this.binding?.main === main && this.binding.video === video) return;

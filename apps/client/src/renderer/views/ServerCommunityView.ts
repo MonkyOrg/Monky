@@ -3,8 +3,10 @@ import { appEvents } from '../core/EventBus';
 import { t } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { accountStorage } from '../utils/accountStorage';
+import { reportError } from '../utils/feedback';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { openCommunityModal, type CommunityModal } from './CommunityModal';
+import { openPictureViewer } from './avatarViewer';
 import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarousel';
 import {
   canCreateLiveAction, communityBannerItems, communityBannerTitle, communityLiveCount, communityUpcomingCount, type CommunityBannerItem,
@@ -31,6 +33,7 @@ export class ServerCommunityView {
   private readonly eventWatchers = new Set<(id: string) => void>();
   private readonly storageKey: string;
   /** Last markup written to the sidebar section; see `show`. */
+  private headerImage: string | null = null;
   private shownHtml: string | null = null;
   private readonly context: CommunityContext;
 
@@ -110,8 +113,9 @@ export class ServerCommunityView {
     const image = snapshot.settings.bannerUrl;
     this.setHeaderImage(snapshot.settings.bannerUrl);
     const liveActionCount = communityLiveCount(snapshot);
-    const canCreate = snapshot.settings.eventsEnabled && canCreateLiveAction(this.feed.server);
-    const showToolbar = snapshot.settings.eventsEnabled || liveActionCount > 0 || canCreate;
+    const { eventsEnabled } = snapshot.settings;
+    const canCreate = eventsEnabled && canCreateLiveAction(this.feed.server);
+    const showToolbar = eventsEnabled || liveActionCount > 0 || canCreate;
     const hasActiveEvent = snapshot.events.some(event => event.status === 'active');
     const eventCount = communityUpcomingCount(snapshot);
     const eventLabel = eventCount === 0 ? t('community.events') : eventCount === 1
@@ -121,20 +125,20 @@ export class ServerCommunityView {
       ${image && !this.header && !item
         ? `<img src="${escapeHtml(assetUrl(this.feed, image))}" alt="${escapeHtml(t('community.banner'))}">`
         : ''}
-      ${item ? `<button class="community-dismiss" type="button" data-community="dismiss" aria-label="${escapeHtml(t('community.closeBanner'))}">×</button>
+      ${item ? `<button class="community-dismiss" type="button" data-community="dismiss" aria-label="${escapeHtml(t('community.closeBanner'))}"><span class="material-symbols-outlined md-20" aria-hidden="true">close</span></button>
         <div class="community-banner-body"><small class="community-live-label"><span class="community-live-dot"></span>${t(item.event ? 'community.active' : 'community.liveActions')}</small>
           <h3>${escapeHtml(title ?? '')}</h3>
           ${item.event ? `<p class="community-banner-location"><span class="material-symbols-outlined md-16" aria-hidden="true">${locationIcon(item.event.location.kind)}</span>${escapeHtml(locationName(this.feed, item.event))}</p>
             <small class="community-banner-interested">${t('community.interestedCount', { count: item.event.interestedCount })}</small>` : ''}
-          <button class="btn btn-secondary" type="button" data-community="open">${t('community.open')}</button></div>` : ''}
+          <div class="community-banner-actions"><button class="btn btn-secondary" type="button" data-community="open">${t('community.open')}</button>
       ${items.length > 1 ? `<nav class="community-navigation">
-        <button class="btn btn-secondary" type="button" data-community="previous" aria-label="${escapeHtml(t('community.previous'))}">‹</button>
+        <button type="button" data-community="previous" aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined md-24" aria-hidden="true">chevron_left</span></button>
         <span>${t('community.bannerPosition', { current: this.index + 1, total: items.length })}</span>
-        <button class="btn btn-secondary" type="button" data-community="next" aria-label="${escapeHtml(t('community.next'))}">›</button>
-      </nav>` : ''}</section>` : ''}
+        <button type="button" data-community="next" aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined md-24" aria-hidden="true">chevron_right</span></button>
+      </nav>` : ''}</div></div>` : ''}</section>` : ''}
       ${showToolbar ? `<div class="community-toolbar">
-        ${snapshot.settings.eventsEnabled ? `<button class="community-sidebar-link" type="button" data-community="events"><span class="material-symbols-outlined md-20" aria-hidden="true">event</span>${hasActiveEvent ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${eventLabel}</button>` : ''}
-        ${liveActionCount || canCreate ? `<button class="community-sidebar-link" type="button" data-community="actions"><span class="material-symbols-outlined md-20" aria-hidden="true">bolt</span>${liveActionCount ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${liveActionCount === 0 ? t('community.liveActions') : t(liveActionCount === 1 ? 'community.oneLiveAction' : 'community.liveActionCount', { count: liveActionCount })}</button>` : ''}
+        <button class="community-sidebar-link${eventsEnabled ? '' : ' is-off'}" type="button" data-community="events"${eventsEnabled ? '' : ` title="${escapeHtml(t('poll.liveActionsDisabled'))}"`}><span class="material-symbols-outlined md-20" aria-hidden="true">event</span>${hasActiveEvent ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${eventLabel}</button>
+        <button class="community-sidebar-link" type="button" data-community="actions"><span class="material-symbols-outlined md-20" aria-hidden="true">bolt</span>${liveActionCount ? '<span class="live-pulse-dot community-sidebar-live-dot" aria-hidden="true"></span>' : ''}${liveActionCount === 0 ? t('community.liveActions') : t(liveActionCount === 1 ? 'community.oneLiveAction' : 'community.liveActionCount', { count: liveActionCount })}</button>
       </div>` : ''}`);
   }
 
@@ -148,8 +152,26 @@ export class ServerCommunityView {
     this.root.innerHTML = html;
   }
 
+  /** The banner is the header's background, so a button behind the server menu is what opens it large. */
   private setHeaderImage(image: string | null): void {
     if (!this.header) return;
+    this.headerImage = image;
+    let view = this.header.querySelector<HTMLButtonElement>(':scope > .server-header-banner-view');
+    if (!image) view?.remove();
+    else {
+      if (!view) {
+        view = document.createElement('button');
+        view.type = 'button';
+        view.className = 'server-header-banner-view';
+        view.innerHTML = '<span class="material-symbols-outlined md-18" aria-hidden="true">open_in_full</span>';
+        view.addEventListener('click', () => {
+          if (this.headerImage) openPictureViewer(assetUrl(this.feed, this.headerImage), t('community.banner'));
+        }, { signal: this.abort.signal });
+        this.header.append(view);
+      }
+      view.title = t('community.bannerViewServer');
+      view.setAttribute('aria-label', view.title);
+    }
     this.header.classList.toggle('server-header--banner', !!image);
     this.header.style.backgroundImage = image
       ? `linear-gradient(#0008, transparent 65%), url(${JSON.stringify(assetUrl(this.feed, image))})` : '';
@@ -173,7 +195,9 @@ export class ServerCommunityView {
         catch (failure) { console.warn('[Community] Could not persist hidden banners.', failure); }
         this.render(true);
         break;
-      case 'events': openEvents(this.context); break;
+      case 'events':
+        this.openEvents();
+        break;
       case 'actions': openActions(this.context); break;
       case 'open':
         if (item?.event) openEvent(this.context, item.event);
@@ -181,6 +205,11 @@ export class ServerCommunityView {
         break;
     }
   };
+
+  public openEvents(): void {
+    if (this.feed.snapshot?.settings.eventsEnabled) openEvents(this.context);
+    else reportError(t('poll.liveActionsDisabled'));
+  }
 
   /** An event a link asked for, fetched by id: it may be in the history, outside the snapshot. */
   private openRequestedEvent(): void {

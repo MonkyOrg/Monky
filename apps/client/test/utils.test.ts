@@ -20,7 +20,7 @@ import { createActiveProxy, silentBus } from '../src/renderer/core/activeProxy';
 import { createChatStore, setActiveChatStore, chatStore } from '../src/renderer/stores/chatStore';
 import { createServerStore as createMentionServerStore } from '../src/renderer/stores/serverStore';
 import { appEvents } from '../src/renderer/core/EventBus';
-import { isLocalHostname, isPublicAddress } from '../src/main/net/addressPolicy';
+import { isLocalHostname, isPublicAddress } from '@monky/shared';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';

@@ -1,31 +1,35 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AFK_TIMEOUT_OPTIONS_SECONDS, LIMITS, MessageType, Permission, type ServerUpdateSettingsPayload } from '@monky/shared';
 import {
-  afkChannelIdOf, afkChannelName, afkTimeoutLabel, canOpenServerSettings, chatSoundChoices, formatBytes, megabytesToBytes,
+  afkChannelIdOf, afkChannelName, afkTimeoutLabel, canOpenServerSettings, formatBytes, megabytesToBytes,
   memberLimitPatch, memberLimitValue, messageLengthPatch, registeredMemberCount, resolveImageUrl, serverSettingsTabVisible,
   serverSettingsValidationError, storageLimitsMb, turnBlockedReason, turnInstallNotice,
   type ServerSettingsOperations, type ServerSettingsTab,
 } from '@monky/client-core';
 import { monky, type MobileSession } from '../../app/monky';
-import { chatSoundOverride, preferenceEvents, setChatSoundOverride } from '../../app/preferences';
 import { SETTINGS_TIMEOUT_MS, applySettings, pickServerImage, useLeave, useSettingsOperations } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
+import { Dropdown } from '../../components/bots/BotFields';
 import { reportError, reportSuccess } from '../../components/feedback';
-import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, PillChoices, Section, Toggle, type IconName } from '../../components/ui';
+import { Menu, MenuItem, useMenuAnchor } from '../../components/Menu';
+import { UsageBar } from '../../components/UsageBar';
+import { Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, LinkRow, Section, ServerIcon, Toggle, type IconName } from '../../components/ui';
 import { i18nEvents, t, type TranslationKey } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
-import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { BotsTab } from './BotsTab';
+import { CapacityCard } from './CapacityCard';
+import { ServerFilesSection } from './ServerFilesSection';
+import { VoiceRoutesCard } from './VoiceRoutesCard';
 import { MembersTab } from './MembersTab';
 import { RolesTab } from './RolesTab';
-import { PendingNotice, ReadOnlyNotice, SettingInput } from './settingControls';
+import { PendingNotice, ReadOnlyNotice, SettingFactRow, SettingInput, SettingNumberRow, SettingStackRow } from './settingControls';
 import { ServerSoundsSection } from './ServerSoundsSection';
 
-/** The tabs the phone has, in the desktop's order. The server's bots are managed from the computer for now. */
-export type PhoneSettingsTab = Exclude<ServerSettingsTab, 'bots'>;
-
-const TABS: ReadonlyArray<{ id: PhoneSettingsTab; icon: IconName; label: TranslationKey }> = [
+/** The tabs, in the desktop's order. */
+const TABS: ReadonlyArray<{ id: ServerSettingsTab; icon: IconName; label: TranslationKey }> = [
   { id: 'general', icon: 'tune', label: 'serverSettings.tabGeneral' },
   { id: 'security', icon: 'lock', label: 'serverSettings.tabSecurity' },
   { id: 'voice_video', icon: 'music-note', label: 'serverSettings.tabVoiceVideo' },
@@ -33,9 +37,9 @@ const TABS: ReadonlyArray<{ id: PhoneSettingsTab; icon: IconName; label: Transla
   { id: 'notifications', icon: 'notifications', label: 'serverSettings.tabNotifications' },
   { id: 'members', icon: 'group', label: 'serverSettings.tabMembers' },
   { id: 'roles', icon: 'admin-panel-settings', label: 'serverSettings.tabRoles' },
+  { id: 'bots', icon: 'smart-toy', label: 'serverSettings.tabBots' },
 ];
 
-const CHAT_SOUND_ICONS = { inherit: 'settings-backup-restore', all: 'notifications-active', mentions: 'alternate-email', none: 'notifications-off' } as const;
 /** The server icon and banner as the desktop's crop saves them. */
 const ICON_SIZE = { width: 512, height: 512 };
 const BANNER_SIZE = { width: 1000, height: 400 };
@@ -49,6 +53,8 @@ interface TabProps {
 
 function GeneralTab({ session, operations, canManage }: TabProps) {
   const { server } = session.stores;
+  const iconMenu = useMenuAnchor();
+  const bannerMenu = useMenuAnchor();
   const [, redraw] = useState(0);
   useEffect(() => session.community.subscribe(() => redraw(version => version + 1)), [session]);
   const details = server.serverDetails;
@@ -78,33 +84,49 @@ function GeneralTab({ session, operations, canManage }: TabProps) {
 
   return (
     <>
-      <Section icon="dns" title={t('serverSettings.nameLabel')}>
-        <Card title={t('serverSettings.iconAlt')}>
-          <Avatar name={details.name} uri={icon} size={56} />
-        </Card>
-        <View style={styles.row}>
-          <Button label={t('settings.avatarChange')} icon="photo-camera" variant="secondary" style={styles.grow}
-            disabled={locked} busy={operations.isPending('icon')} onPress={() => changeImage('icon', false)} />
-          {details.iconUrl ? (
-            <Button label={t('settings.avatarRemove')} icon="delete" variant="danger" style={styles.grow}
-              disabled={locked || operations.isPending('icon')} onPress={() => changeImage('icon', true)} />
-          ) : null}
+      <View style={styles.profile}>
+        <View style={styles.cover}>
+          {banner ? <Image source={{ uri: banner }} style={styles.banner} accessibilityIgnoresInvertColors accessibilityLabel={t('community.banner')} /> : (
+            <>
+              <Icon name="panorama" size={24} color={colors.textMuted} />
+              <Text style={styles.coverText}>{t('community.bannerEmpty')}</Text>
+            </>
+          )}
+          <View ref={bannerMenu.ref} collapsable={false} style={styles.coverEdit}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('community.bannerEdit')} disabled={locked || !community || operations.isPending('banner')}
+              accessibilityState={{ disabled: locked || !community, busy: operations.isPending('banner') }} onPress={bannerMenu.open}
+              style={({ pressed }) => [styles.coverButton, pressed && styles.pressed, (locked || !community) && styles.disabled]}>
+              <Icon name="edit" size={18} color={colors.textPrimary} />
+            </Pressable>
+          </View>
         </View>
-        <SettingInput label={t('serverSettings.nameLabel')} persisted={details.name} pending={operations.isPending('name')}
-          disabled={locked} maxLength={50} onCommit={value => apply('name', 'serverSettings.nameLabel', { name: value.trim() })} />
-        <Text style={styles.label}>{t('community.banner').toUpperCase()}</Text>
-        {banner ? <Image source={{ uri: banner }} style={styles.banner} accessibilityIgnoresInvertColors accessibilityLabel={t('community.banner')} /> : null}
-        <View style={styles.row}>
-          <Button label={t('community.chooseImage')} icon="image" variant="secondary" style={styles.grow}
-            disabled={locked || !community} busy={operations.isPending('banner')} onPress={() => changeImage('banner', false)} />
-          {banner ? (
-            <Button label={t('community.removeImage')} icon="delete" variant="danger" style={styles.grow}
-              disabled={locked || operations.isPending('banner')} onPress={() => changeImage('banner', true)} />
-          ) : null}
+        <View style={styles.identity}>
+          <View ref={iconMenu.ref} collapsable={false} style={styles.picture}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('serverSettings.iconTitle')} disabled={locked || operations.isPending('icon')}
+              accessibilityState={{ disabled: locked, busy: operations.isPending('icon') }} onPress={iconMenu.open}
+              style={({ pressed }) => pressed && styles.pressed}>
+              <ServerIcon uri={icon} size={76} round={radius.lg} />
+            </Pressable>
+          </View>
+          <View style={styles.name}>
+            <SettingInput label={t('serverSettings.nameLabel')} persisted={details.name} pending={operations.isPending('name')}
+              disabled={locked} maxLength={50} onCommit={value => apply('name', 'serverSettings.nameLabel', { name: value.trim() })} />
+          </View>
         </View>
-      </Section>
+      </View>
+      <Menu anchor={bannerMenu.anchor} onClose={bannerMenu.close} align="end">
+        <MenuItem icon="photo-camera" label={t(banner ? 'community.bannerChange' : 'community.bannerChoose')}
+          onPress={() => { bannerMenu.close(); changeImage('banner', false); }} />
+        <MenuItem icon="delete" danger label={t('community.bannerRemove')} disabledReason={banner ? undefined : t('community.bannerEmpty')}
+          onPress={() => { bannerMenu.close(); changeImage('banner', true); }} />
+      </Menu>
+      <Menu anchor={iconMenu.anchor} onClose={iconMenu.close}>
+        <MenuItem icon="photo-camera" label={t('settings.avatarChange')} onPress={() => { iconMenu.close(); changeImage('icon', false); }} />
+        <MenuItem icon="delete" danger label={t('settings.avatarRemove')} disabledReason={details.iconUrl ? undefined : t('serverSettings.iconEmpty')}
+          onPress={() => { iconMenu.close(); changeImage('icon', true); }} />
+      </Menu>
 
-      <Section icon="event" title={t('community.events')}>
+      <Section>
         <Card title={t('community.enabled')} description={t('community.enabledHint')}>
           <Toggle value={community?.settings.eventsEnabled ?? false} label={t('community.enabled')}
             disabled={locked || !community || operations.isPending('community-events')}
@@ -116,32 +138,32 @@ function GeneralTab({ session, operations, canManage }: TabProps) {
         </Card>
       </Section>
 
-      <Section icon="chat" title={t('serverSettings.messageLimit')}>
+      <Section>
         <Card title={t('serverSettings.messageLimit')} description={t(messageLimitSupported ? 'serverSettings.messageLimitHint' : 'chat.featureUpdateRequired')}>
           <Toggle value={messageLimitOn} label={t('serverSettings.messageLimit')} disabled={locked || !messageLimitSupported || operations.isPending('messageLength')}
             onChange={value => apply('messageLength', 'serverSettings.messageLimit',
               messageLengthPatch(value, String(details.maxMessageLength || LIMITS.MAX_MESSAGE_LENGTH)))} />
         </Card>
         {messageLimitOn ? (
-          <SettingInput label={t('serverSettings.messageLimit')} keyboardType="number-pad" persisted={String(details.maxMessageLength || LIMITS.MAX_MESSAGE_LENGTH)}
+          <SettingNumberRow title={t('serverSettings.messageLimitValueLabel')} persisted={String(details.maxMessageLength || LIMITS.MAX_MESSAGE_LENGTH)}
             pending={operations.isPending('messageLength')} disabled={locked || !messageLimitSupported}
             onCommit={value => apply('messageLength', 'serverSettings.messageLimit', messageLengthPatch(true, value))} />
         ) : null}
       </Section>
 
-      <Section icon="group" title={t('serverSettings.memberLimitLabel')}>
+      <Section>
         <Card title={t('serverSettings.memberLimitLabel')} description={t('serverSettings.memberLimitDesc')}>
           <Toggle value={memberLimitOn} label={t('serverSettings.memberLimitLabel')} disabled={locked || operations.isPending('maxUsers')}
             onChange={value => apply('maxUsers', 'serverSettings.memberLimitLabel', memberLimitPatch(value, String(memberLimitValue(server))))} />
         </Card>
         {memberLimitOn ? (
-          <SettingInput label={t('serverSettings.memberLimitValueLabel')} keyboardType="number-pad" persisted={String(memberLimitValue(server))}
-            hint={t('serverSettings.memberLimitHint', { count: members })} pending={operations.isPending('maxUsers')} disabled={locked}
+          <SettingNumberRow title={t('serverSettings.memberLimitValueLabel')} persisted={String(memberLimitValue(server))}
+            description={t('serverSettings.memberLimitHint', { count: members })} pending={operations.isPending('maxUsers')} disabled={locked}
             onCommit={value => apply('maxUsers', 'serverSettings.memberLimitLabel', memberLimitPatch(true, value))} />
         ) : null}
       </Section>
 
-      <Section icon="hub" title={t('serverSettings.voiceModeLabel')} description={t('serverSettings.voiceModeDesc')}>
+      <Section title={t('serverSettings.voiceModeLabel')} description={t('serverSettings.voiceModeDesc')}>
         <ChoiceCards value={details.voiceMode === 'sfu' ? 'sfu' : 'p2p'}
           onChange={voiceMode => apply('voiceMode', 'serverSettings.voiceModeLabel', { voiceMode })}
           options={[
@@ -150,9 +172,13 @@ function GeneralTab({ session, operations, canManage }: TabProps) {
             { value: 'sfu', icon: 'hub', label: t('serverSettings.voiceModeSfuTitle'), description: t('serverSettings.voiceModeSfuDesc'),
               disabled: locked || operations.isPending('voiceMode') },
           ]} />
+        <VoiceRoutesCard />
+      </Section>
+      <Section>
+        <CapacityCard hostSpecs={details.hostSpecs} />
       </Section>
 
-      <Section icon="info-outline" title={t('serverSettings.generalInfo')}>
+      <Section title={t('serverSettings.generalInfo')}>
         <Card title={t('serverSettings.serverVersion')} description={details.serverVersion ?? t('serverSettings.serverVersionUnavailable')}
           onPress={details.serverVersion ? () => {
             const version = details.serverVersion ?? '';
@@ -160,9 +186,9 @@ function GeneralTab({ session, operations, canManage }: TabProps) {
           } : undefined}>
           {details.serverVersion ? <Icon name="content-copy" /> : null}
         </Card>
-        <Text style={styles.info}>{t('serverSettings.channelsCount', { count: details.channels.length })}</Text>
-        <Text style={styles.info}>{t('serverSettings.membersCount', { count: members })}</Text>
-        <Text style={styles.info} selectable>ID: {details.id}</Text>
+        <Card title={t('serverSettings.channelsCount', { count: details.channels.length })} />
+        <Card title={t('serverSettings.membersCount', { count: members })} />
+        <SettingFactRow title="ID" value={details.id} />
       </Section>
     </>
   );
@@ -204,46 +230,48 @@ function SecurityTab({ session, operations, canManage }: TabProps) {
     close();
   };
   return (
-    <Section icon={hasPassword ? 'lock' : 'lock-open'} title={t('serverSettings.passwordSection')}>
+    <Section title={t('serverSettings.passwordSection')}>
       <Card title={t(hasPassword ? 'serverSettings.statusProtected' : 'serverSettings.statusOpen')}
         description={t(hasPassword ? 'serverSettings.statusProtectedDesc' : 'serverSettings.statusOpenDesc')}>
-        <Icon name={hasPassword ? 'lock' : 'lock-open'} color={hasPassword ? colors.success : colors.textMuted} />
+        <Icon name={hasPassword ? 'lock' : 'lock-open'} color={hasPassword ? colors.warning : colors.success} />
       </Card>
-      {hasPassword ? (
-        <>
-          <Text style={styles.password} selectable={revealed && !!known}>{revealed && known ? known : MASK}</Text>
-          {!known ? <Text style={styles.hint}>{t('serverSettings.passwordUnknown')}</Text> : null}
-          <View style={styles.row}>
-            <Button label={t(revealed ? 'serverSettings.passwordHide' : 'serverSettings.passwordShow')} icon={revealed ? 'visibility-off' : 'visibility'}
-              variant="secondary" style={styles.grow} disabled={!known} onPress={() => setRevealed(!revealed)} />
-            <Button label={t('serverSettings.passwordCopy')} icon="content-copy" variant="secondary" style={styles.grow} disabled={!known}
-              onPress={() => {
-                if (!known) return;
-                void Clipboard.setStringAsync(known).then(() => reportSuccess(t('serverSettings.passwordCopied')),
-                  (error: unknown) => reportError(error, t('serverSettings.passwordCopyFailed')));
-              }} />
-          </View>
-          <View style={styles.row}>
-            <Button label={t('serverSettings.passwordChange')} icon="edit" variant="secondary" style={styles.grow}
-              disabled={locked || pending} onPress={() => setEditing(!editing)} />
-            <Button label={t('common.remove')} icon="delete" variant="danger" style={styles.grow}
-              disabled={locked || pending} onPress={() => void remove()} />
-          </View>
-        </>
-      ) : (
-        <Button label={t('serverSettings.passwordSet')} icon="key" disabled={locked || pending} onPress={() => setEditing(!editing)} />
-      )}
-      {editing ? (
-        <View style={styles.form}>
-          <Field label={t('serverSettings.passwordNew')} value={next} onChangeText={setNext} secureTextEntry autoCapitalize="none" autoFocus />
-          <Field label={t('serverSettings.passwordConfirm')} value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none"
-            onSubmitEditing={() => void save()} />
-          <View style={styles.row}>
-            <Button label={t('common.cancel')} variant="secondary" style={styles.grow} onPress={close} />
-            <Button label={t('serverSettings.passwordSave')} style={styles.grow} busy={pending} onPress={() => void save()} />
-          </View>
-        </View>
-      ) : null}
+      <SettingStackRow>
+        {hasPassword ? (
+          <>
+            <Text style={styles.password} selectable={revealed && !!known}>{revealed && known ? known : MASK}</Text>
+            {!known ? <Text style={styles.hint}>{t('serverSettings.passwordUnknown')}</Text> : null}
+            <View style={styles.row}>
+              <Button label={t(revealed ? 'serverSettings.passwordHide' : 'serverSettings.passwordShow')} icon={revealed ? 'visibility-off' : 'visibility'}
+                variant="secondary" style={styles.grow} disabled={!known} onPress={() => setRevealed(!revealed)} />
+              <Button label={t('serverSettings.passwordCopy')} icon="content-copy" variant="secondary" style={styles.grow} disabled={!known}
+                onPress={() => {
+                  if (!known) return;
+                  void Clipboard.setStringAsync(known).then(() => reportSuccess(t('serverSettings.passwordCopied')),
+                    (error: unknown) => reportError(error, t('serverSettings.passwordCopyFailed')));
+                }} />
+            </View>
+            <View style={styles.row}>
+              <Button label={t('serverSettings.passwordChange')} icon="edit" variant="secondary" style={styles.grow}
+                disabled={locked || pending} onPress={() => setEditing(!editing)} />
+              <Button label={t('common.remove')} icon="delete" variant="danger" style={styles.grow}
+                disabled={locked || pending} onPress={() => void remove()} />
+            </View>
+          </>
+        ) : (
+          <Button label={t('serverSettings.passwordSet')} icon="key" disabled={locked || pending} onPress={() => setEditing(!editing)} />
+        )}
+        {editing ? (
+          <>
+            <Field label={t('serverSettings.passwordNew')} value={next} onChangeText={setNext} secureTextEntry autoCapitalize="none" autoFocus />
+            <Field label={t('serverSettings.passwordConfirm')} value={confirm} onChangeText={setConfirm} secureTextEntry autoCapitalize="none"
+              onSubmitEditing={() => void save()} />
+            <View style={styles.row}>
+              <Button label={t('common.cancel')} variant="secondary" style={styles.grow} onPress={close} />
+              <Button label={t('serverSettings.passwordSave')} style={styles.grow} busy={pending} onPress={() => void save()} />
+            </View>
+          </>
+        ) : null}
+      </SettingStackRow>
     </Section>
   );
 }
@@ -274,7 +302,7 @@ function VoiceVideoTab({ session, operations, canManage }: TabProps) {
   const notice = blocked ?? turnInstallNotice(details);
   return (
     <>
-      <Section icon="music-note" title={t('serverSettings.allowSoundboard')}>
+      <Section>
         <Card title={t('serverSettings.allowSoundboard')} description={t('serverSettings.allowSoundboardDesc')}>
           <Toggle value={soundboard} label={t('serverSettings.allowSoundboard')} disabled={locked || operations.isPending('soundboard')}
             onChange={allowSoundboard => apply('soundboard', 'serverSettings.allowSoundboard', { allowSoundboard })} />
@@ -286,7 +314,7 @@ function VoiceVideoTab({ session, operations, canManage }: TabProps) {
                 disabled={locked || !soundboard || operations.isPending('recentSounds')}
                 onChange={recentSoundCacheEnabled => apply('recentSounds', 'serverSettings.recentSounds', { recentSoundCacheEnabled })} />
             </Card>
-            <SettingInput label={t('serverSettings.recentSoundsLimit')} keyboardType="number-pad" hint={t('serverSettings.recentSoundsClearHint')}
+            <SettingNumberRow title={t('serverSettings.recentSoundsLimit')} description={t('serverSettings.recentSoundsClearHint')}
               persisted={String(details.recentSoundCacheLimit ?? LIMITS.RECENT_SOUND_CACHE_DEFAULT_LIMIT)} pending={operations.isPending('recentSoundsLimit')}
               disabled={locked || !soundboard || !details.recentSoundCacheEnabled}
               onCommit={value => apply('recentSoundsLimit', 'serverSettings.recentSoundsLimit', { recentSoundCacheLimit: Number(value) })} />
@@ -295,7 +323,7 @@ function VoiceVideoTab({ session, operations, canManage }: TabProps) {
       </Section>
 
       {features.includes('dm-relay') ? (
-        <Section icon="enhanced-encryption" title={t('serverSettings.dmRelayEnabled')}>
+        <Section>
           <Card title={t('serverSettings.dmRelayEnabled')} description={t('serverSettings.dmRelayEnabledDesc')}>
             <Toggle value={details.dmRelayEnabled !== false} label={t('serverSettings.dmRelayEnabled')} disabled={locked || operations.isPending('dmRelay')}
               onChange={dmRelayEnabled => apply('dmRelay', 'serverSettings.dmRelayEnabled', { dmRelayEnabled })} />
@@ -304,37 +332,37 @@ function VoiceVideoTab({ session, operations, canManage }: TabProps) {
       ) : null}
 
       {features.includes('afk-channel') ? (
-        <Section icon="bedtime" title={t('serverSettings.afkChannel')}>
+        <Section>
           <Card title={t('serverSettings.afkChannel')} description={t('serverSettings.afkChannelDesc')}>
             <Toggle value={afkOn} label={t('serverSettings.afkChannel')} disabled={locked || operations.isPending('afkChannel')}
               onChange={enabled => apply('afkChannel', 'serverSettings.afkChannel', enabled
                 ? { afkChannelEnabled: true, afkChannelName: afkChannelName(server) } : { afkChannelEnabled: false })} />
           </Card>
           {afkOn ? (
-            <>
+            <SettingStackRow>
               <SettingInput label={t('serverSettings.afkChannelName')} persisted={afkChannelName(server)} pending={operations.isPending('afkChannelName')}
                 disabled={locked} maxLength={LIMITS.MAX_CHANNEL_NAME_LENGTH}
                 onCommit={value => apply('afkChannelName', 'serverSettings.afkChannelName', { afkChannelName: value.trim() })} />
-              <Text style={styles.label}>{t('serverSettings.afkTimeout').toUpperCase()}</Text>
-              <PillChoices label={t('serverSettings.afkTimeout')} value={String(afkTimeout)} disabled={locked || operations.isPending('afkTimeout')}
-                onChange={value => apply('afkTimeout', 'serverSettings.afkTimeout', { afkTimeoutSeconds: Number(value) })}
-                options={AFK_TIMEOUT_OPTIONS_SECONDS.map(seconds => ({ value: String(seconds), label: afkTimeoutLabel(seconds) }))} />
-              <Text style={styles.hint}>{t('serverSettings.afkTimeoutHint')}</Text>
-            </>
+              <View style={styles.field}>
+                <Text style={styles.label}>{t('serverSettings.afkTimeout')}</Text>
+                <Dropdown label={t('serverSettings.afkTimeout')} placeholder={t('serverSettings.afkTimeout')} value={String(afkTimeout)} required invalid={false}
+                  disabled={locked || operations.isPending('afkTimeout')}
+                  onValue={value => { if (value) apply('afkTimeout', 'serverSettings.afkTimeout', { afkTimeoutSeconds: Number(value) }); }}
+                  choices={AFK_TIMEOUT_OPTIONS_SECONDS.map(seconds => ({ value: String(seconds), label: afkTimeoutLabel(seconds) }))} />
+                <Text style={styles.fieldHint}>{t('serverSettings.afkTimeoutHint')}</Text>
+              </View>
+            </SettingStackRow>
           ) : null}
         </Section>
       ) : null}
 
-      <Section icon="swap-horiz" title={t('serverSettings.turnEnabled')}>
+      <Section>
         <Card title={t('serverSettings.turnEnabled')} description={[t('serverSettings.turnEnabledDesc'), notice ? t(notice) : ''].filter(Boolean).join('\n\n')}>
           <Toggle value={!!details.turnEnabled} label={t('serverSettings.turnEnabled')} disabled={locked || pendingTurn || (!!blocked && !details.turnEnabled)}
             onChange={turnEnabled => apply('turn', 'serverSettings.turnEnabled', { turnEnabled })} />
         </Card>
         {pendingTurn && progress !== null ? (
-          <View style={styles.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: progress }}>
-            <Text style={styles.hint}>{t('serverSettings.turnInstallTitle')} — {progress}%</Text>
-            <View style={styles.track}><View style={[styles.fill, { width: `${progress}%` }]} /></View>
-          </View>
+          <SettingStackRow><UsageBar label={t('serverSettings.turnInstallTitle')} percent={progress} /></SettingStackRow>
         ) : null}
       </Section>
     </>
@@ -353,26 +381,24 @@ function StorageTab({ session, operations, canManage }: TabProps) {
     void applySettings(session, operations, key, t(label), patch);
   };
   return (
-    <Section icon="cloud" title={t('serverSettings.storageSection')} description={t('serverSettings.storageHint')}>
-      <View style={styles.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
-        <View style={styles.usage}>
-          <Text style={styles.hint}>{t('serverSettings.storageUsed', { used: formatBytes(used), total: formatBytes(total) })}</Text>
-          <Text style={[styles.percent, { color: tone }]}>{percent}%</Text>
-        </View>
-        <View style={styles.track}><View style={[styles.fill, { width: `${percent}%`, backgroundColor: tone }]} /></View>
-      </View>
-      <SettingInput label={t('serverSettings.limitPerFile')} keyboardType="number-pad" persisted={String(limits.file)}
-        pending={operations.isPending('fileLimit')} disabled={!canManage}
-        onCommit={value => apply('fileLimit', 'serverSettings.limitPerFile', { maxAttachmentFileBytes: megabytesToBytes(value) })} />
-      <SettingInput label={t('serverSettings.limitTotal')} keyboardType="number-pad" persisted={String(limits.total)}
-        pending={operations.isPending('storageLimit')} disabled={!canManage}
-        onCommit={value => apply('storageLimit', 'serverSettings.limitTotal', { maxAttachmentStorageBytes: megabytesToBytes(value) })} />
-    </Section>
+    <>
+      <Section title={t('serverSettings.storageSection')} description={t('serverSettings.storageHint')}>
+        <SettingStackRow>
+          <UsageBar label={t('serverSettings.storageUsed', { used: formatBytes(used), total: formatBytes(total) })} percent={percent} tone={tone} />
+        </SettingStackRow>
+        <SettingNumberRow title={t('serverSettings.limitPerFile')} persisted={String(limits.file)}
+          pending={operations.isPending('fileLimit')} disabled={!canManage}
+          onCommit={value => apply('fileLimit', 'serverSettings.limitPerFile', { maxAttachmentFileBytes: megabytesToBytes(value) })} />
+        <SettingNumberRow title={t('serverSettings.limitTotal')} persisted={String(limits.total)}
+          pending={operations.isPending('storageLimit')} disabled={!canManage}
+          onCommit={value => apply('storageLimit', 'serverSettings.limitTotal', { maxAttachmentStorageBytes: megabytesToBytes(value) })} />
+      </Section>
+      <ServerFilesSection session={session} />
+    </>
   );
 }
 
 function NotificationsTab({ session, operations, canManage }: TabProps) {
-  useBus(preferenceEvents, ['changed']);
   const details = session.stores.server.serverDetails;
   if (!details) return null;
   const undoSupported = details.protocol?.features.includes('message-delete-undo') === true;
@@ -382,7 +408,7 @@ function NotificationsTab({ session, operations, canManage }: TabProps) {
   };
   return (
     <>
-      <Section icon="chat" title={t('serverSettings.chatRulesSection')} description={t('serverSettings.chatRulesSectionDesc')}>
+      <Section title={t('serverSettings.chatRulesSection')} description={t('serverSettings.chatRulesSectionDesc')}>
         <Card title={t('serverSettings.allowEveryoneMention')} description={t('serverSettings.allowEveryoneMentionDesc')}>
           <Toggle value={details.allowEveryoneMention !== false} label={t('serverSettings.allowEveryoneMention')} disabled={locked || operations.isPending('everyone')}
             onChange={allowEveryoneMention => apply('everyone', 'serverSettings.allowEveryoneMention', { allowEveryoneMention })} />
@@ -391,15 +417,11 @@ function NotificationsTab({ session, operations, canManage }: TabProps) {
           <Toggle value={details.allowMessageEdit !== false} label={t('serverSettings.allowMessageEdit')} disabled={locked || operations.isPending('messageEdit')}
             onChange={allowMessageEdit => apply('messageEdit', 'serverSettings.allowMessageEdit', { allowMessageEdit })} />
         </Card>
-        <SettingInput label={t('serverSettings.deleteUndo')} keyboardType="number-pad"
-          hint={t(undoSupported ? 'serverSettings.deleteUndoHint' : 'chat.featureUpdateRequired')}
+        <SettingNumberRow title={t('serverSettings.deleteUndo')}
+          description={t(undoSupported ? 'serverSettings.deleteUndoHint' : 'chat.featureUpdateRequired')}
           persisted={String(details.messageDeleteUndoSeconds ?? LIMITS.MESSAGE_DELETE_UNDO_SECONDS)} pending={operations.isPending('deleteUndo')}
           disabled={locked || !undoSupported}
           onCommit={value => apply('deleteUndo', 'serverSettings.deleteUndo', { messageDeleteUndoSeconds: Number(value) })} />
-      </Section>
-      <Section icon="notifications" title={t('serverRail.notifications')}>
-        <ChoiceCards value={chatSoundOverride('server', details.id)} onChange={mode => setChatSoundOverride('server', details.id, mode)}
-          options={chatSoundChoices('server').map(choice => ({ value: choice.mode, label: choice.label, icon: CHAT_SOUND_ICONS[choice.mode] }))} />
       </Section>
       <ServerSoundsSection session={session} operations={operations} canManage={canManage} />
     </>
@@ -434,15 +456,10 @@ export function ServerSettingsScreen({ navigation, route }: ScreenProps<'ServerS
 
   if (!tab) {
     return (
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <Section icon="settings" title={server.serverDetails?.name ?? t('serverSettings.title')}>
+      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, styles.index]}>
+        <Section>
           {TABS.filter(item => serverSettingsTabVisible(server, item.id)).map(item => (
-            <Card key={item.id} title={t(item.label)} onPress={() => navigation.push('ServerSettings', { key, tab: item.id })}>
-              <View style={styles.row}>
-                <Icon name={item.icon} />
-                <Icon name="chevron-right" />
-              </View>
-            </Card>
+            <LinkRow key={item.id} icon={item.icon} title={t(item.label)} onPress={() => navigation.push('ServerSettings', { key, tab: item.id })} />
           ))}
         </Section>
       </ScrollView>
@@ -458,13 +475,14 @@ export function ServerSettingsScreen({ navigation, route }: ScreenProps<'ServerS
   return (
     <KeyboardScreen style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {!canManage ? <ReadOnlyNotice text={t('serverAdmin.readOnly')} /> : null}
+        {!canManage && tab !== 'bots' ? <ReadOnlyNotice text={t('serverAdmin.readOnly')} /> : null}
         <PendingNotice count={operations.pendingCount} />
         {tab === 'general' ? <GeneralTab {...props} /> : null}
         {tab === 'security' ? <SecurityTab {...props} /> : null}
         {tab === 'voice_video' ? <VoiceVideoTab {...props} /> : null}
         {tab === 'storage' ? <StorageTab {...props} /> : null}
         {tab === 'notifications' ? <NotificationsTab {...props} /> : null}
+        {tab === 'bots' ? <BotsTab {...props} onConfigure={botId => navigation.navigate('BotSettings', { key, botId })} /> : null}
       </ScrollView>
     </KeyboardScreen>
   );
@@ -473,20 +491,28 @@ export function ServerSettingsScreen({ navigation, route }: ScreenProps<'ServerS
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   content: { padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xl * 2 },
+  index: { paddingTop: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1 },
-  form: { gap: spacing.md },
+  field: { gap: spacing.xs },
   label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary },
-  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  info: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
-  banner: { width: '100%', aspectRatio: 5 / 2, borderRadius: radius.md, backgroundColor: colors.bgCard },
+  fieldHint: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
+  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, lineHeight: 17, color: colors.textSecondary },
+  profile: { borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgPanel },
+  cover: { aspectRatio: 5 / 2, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, backgroundColor: colors.bgInput },
+  coverText: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+  banner: { ...StyleSheet.absoluteFill },
+  coverEdit: { position: 'absolute', top: spacing.sm, right: spacing.sm },
+  coverButton: {
+    width: 44, height: 44, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: translucent(colors.bgApp, 70),
+  },
+  identity: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg, paddingHorizontal: spacing.row, paddingBottom: spacing.row },
+  picture: { marginTop: -40, borderWidth: 4, borderColor: colors.bgPanel, borderRadius: radius.xl, backgroundColor: colors.bgPanel },
+  name: { flex: 1, paddingTop: spacing.md },
+  pressed: { opacity: 0.8 },
+  disabled: { opacity: 0.5 },
   password: {
     fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary, padding: spacing.md,
     borderRadius: radius.md, backgroundColor: colors.bgInput, borderWidth: 1, borderColor: colors.borderColor,
   },
-  progress: { gap: spacing.xs },
-  usage: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
-  percent: { fontFamily: fonts.semibold, fontSize: fontSize.sm },
-  track: { height: 8, borderRadius: radius.full, backgroundColor: colors.bgInput, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: radius.full, backgroundColor: colors.accentPrimary },
 });

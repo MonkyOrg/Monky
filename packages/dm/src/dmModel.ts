@@ -6,6 +6,7 @@ import type {
   DmResult,
   DmSelfProfile,
   DmSettings,
+  MessageConceal,
   MessageForward,
 } from '@monky/shared';
 import type { DmKeyCertificate } from './dmCrypto';
@@ -82,6 +83,8 @@ export interface ConversationMeta {
   lastMessageAt: number;
   lastMessagePreview: string;
   lastMessageAuthor: string | null;
+  /** Absent in states written before messages could be hidden. */
+  lastMessageConcealed?: boolean;
   unread: number;
   lastReadAt: number;
   peerReadAt: number;
@@ -143,6 +146,10 @@ export interface StoredMessage {
   delivery: DmDeliveryState | null;
   /** Absent in stores written before forwarding existed. */
   forwarded?: MessageForward | null;
+  /** Hidden until each side chooses to see it. `content` and `attachments` always hold the real message. */
+  concealed?: MessageConceal | null;
+  /** Last-writer-wins clock of `concealed`. Absent in a message that was never hidden. */
+  concealAt?: number;
 }
 
 /** A conversation as versions before #823 kept it: one file with every message. Read only to migrate it. */
@@ -217,6 +224,9 @@ export interface WireMessage {
   reactions: StoredReactions;
   attachments: AttachmentMeta[];
   forwarded?: MessageForward;
+  /** With `concealAt`, only in a message that was hidden at some point. */
+  concealed?: MessageConceal | null;
+  concealAt?: number;
 }
 
 export interface SyncEntry {
@@ -277,7 +287,9 @@ export function messageFingerprint(message: StoredMessage): string {
   // Only when it tells something `editedAt` does not, so the usual message keeps the fingerprint older versions compute.
   const clock = !message.deleted && message.contentAt !== undefined && message.contentAt !== message.editedAt
     ? `~${message.contentAt}` : '';
-  return `${message.id}|${message.deleted ? 1 : 0}|${message.editedAt ?? 0}${clock}|${reactions};`;
+  const conceal = !message.deleted && message.concealAt !== undefined
+    ? `|${message.concealAt}:${concealKey(message.concealed ?? null)}` : '';
+  return `${message.id}|${message.deleted ? 1 : 0}|${message.editedAt ?? 0}${clock}|${reactions}${conceal};`;
 }
 
 /** The clock the text of a message is compared by (see `StoredMessage.contentAt`). */
@@ -299,4 +311,14 @@ export function contentWins(at: number, content: string, message: StoredMessage)
  */
 export function editedAtWins(at: number | null, message: StoredMessage): boolean {
   return at !== null && (message.editedAt === null || at > message.editedAt);
+}
+
+function concealKey(concealed: MessageConceal | null): string {
+  return concealed ? `1:${concealed.reason ?? ''}:${concealed.text ?? ''}` : '0';
+}
+
+/** Whether a cover stamped `at` replaces the current one. Equal stamps keep the message hidden on every device. */
+export function concealWins(at: number, concealed: MessageConceal | null, message: StoredMessage): boolean {
+  const current = message.concealAt ?? -1;
+  return at > current || (at === current && concealKey(concealed) > concealKey(message.concealed ?? null));
 }

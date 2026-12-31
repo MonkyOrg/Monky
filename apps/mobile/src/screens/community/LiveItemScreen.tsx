@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   MessageType, Permission, botSelectorPublicSchema, nativeLiveFormSchema, survivingNativePollSelection, validateBotFormValues,
   validateNativeLiveFormValues, type BotFormValues, type BotSelectorPublic, type LiveAction, type NativeLiveForm, type NativePoll,
@@ -19,7 +20,7 @@ import { PrivateBadge } from '../../components/community/EventCard';
 import { reportError, reportSuccess } from '../../components/feedback';
 import { ImageCarousel } from '../../components/ImageCarousel';
 import { MediaViewer } from '../../components/MediaViewer';
-import { Button } from '../../components/ui';
+import { Button, KeyboardScreen } from '../../components/ui';
 import { getLanguage, t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
 import { colors, fontSize, fonts, spacing } from '../../theme';
@@ -27,13 +28,32 @@ import { confirmCloseLiveItem } from './CommunityScreen';
 
 const formatTime = (value: number) => new Intl.DateTimeFormat(getLanguage(), { dateStyle: 'short', timeStyle: 'short' }).format(value);
 
-function Header({ title, description, priv }: { title: string; description?: string; priv: boolean }) {
+/** The item's page: it scrolls, and what sends the answers stays in reach below, above the keyboard. */
+function ItemPage({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
+  return (
+    <KeyboardScreen style={styles.screen}>
+      <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, footer ? null : { paddingBottom: spacing.lg + bottom }]}>
+        {children}
+      </ScrollView>
+      {footer ? <View style={[styles.footer, { paddingBottom: spacing.md + bottom }]}>{footer}</View> : null}
+    </KeyboardScreen>
+  );
+}
+
+/** What an item shows around its questions: its pictures and text before them, what its owner can do after. */
+interface ItemFrame {
+  top: ReactNode;
+  bottom: ReactNode;
+}
+
+/** What comes before the item; its title is the one of the page. */
+function Header({ description, priv }: { description?: string; priv: boolean }) {
+  if (!description && !priv) return null;
   return (
     <View style={styles.header}>
-      <View style={styles.titleRow}>
-        <Text style={styles.title} accessibilityRole="header">{title}</Text>
-        {priv ? <PrivateBadge /> : null}
-      </View>
+      {priv ? <View style={styles.badgeRow}><PrivateBadge /></View> : null}
       {description ? <Text style={styles.description}>{description}</Text> : null}
     </View>
   );
@@ -85,7 +105,8 @@ function PollItem({ session, poll: current }: { session: MobileSession; poll: Na
   const profile = nativePollVoterProfile(server.knownMembers);
   return (
     <>
-      <PollCard poll={poll} canVote={server.hasPermission(Permission.SEND_MESSAGES, poll.channelId)} pending={pending}
+      <Images session={session} urls={poll.imageUrls} title={poll.question} />
+      <PollCard page poll={poll} canVote={server.hasPermission(Permission.SEND_MESSAGES, poll.channelId)} pending={pending}
         baseUrl={session.client.getHttpBaseUrl()} formatTime={formatTime} profile={profile}
         onVote={vote} onViewVoters={optionId => setVoters({ optionId })} />
       <PollVotersSheet client={session.client} poll={voters ? poll : null} optionId={voters?.optionId} profile={profile}
@@ -95,7 +116,7 @@ function PollItem({ session, poll: current }: { session: MobileSession; poll: Na
 }
 
 /** Answers a native form, or changes the answers already sent. */
-function FormItem({ session, form, onDone }: { session: MobileSession; form: NativeLiveForm; onDone: () => void }) {
+function FormItem({ session, form, top, bottom, onDone }: ItemFrame & { session: MobileSession; form: NativeLiveForm; onDone: () => void }) {
   const [values, setValues] = useState<BotFormValues>(() => form.myResponse?.values ?? initialBotInputValues(form.form.fields));
   const [edited, setEdited] = useState(false);
   const [invalid, setInvalid] = useState<string | undefined>(undefined);
@@ -129,16 +150,17 @@ function FormItem({ session, form, onDone }: { session: MobileSession; form: Nat
     }
   };
   return (
-    <>
-      <BotFields session={session} fields={form.form.fields} values={values} disabled={pending} invalidField={invalid}
+    <ItemPage footer={<Button label={form.form.submitLabel ?? t('liveForm.submit')} icon="send" busy={pending} onPress={() => void submit()} />}>
+      {top}
+      <BotFields page session={session} fields={form.form.fields} values={values} disabled={pending} invalidField={invalid}
         onChange={next => { setValues(next); setEdited(true); setInvalid(undefined); }} />
-      <Button label={form.form.submitLabel ?? t('liveForm.submit')} icon="send" busy={pending} onPress={() => void submit()} />
-    </>
+      {bottom}
+    </ItemPage>
   );
 }
 
 /** A bot's live action: its public choice, or the form it asks to be answered. */
-function ActionItem({ session, action, onDone }: { session: MobileSession; action: LiveAction; onDone: () => void }) {
+function ActionItem({ session, action, top, bottom, onDone }: ItemFrame & { session: MobileSession; action: LiveAction; onDone: () => void }) {
   const [selector, setSelector] = useState<BotSelectorPublic | null>(null);
   const [selectorError, setSelectorError] = useState(false);
   const [responding, setResponding] = useState(false);
@@ -201,22 +223,28 @@ function ActionItem({ session, action, onDone }: { session: MobileSession; actio
   };
 
   if (selectorId) {
-    if (selectorError) return <Text style={styles.description}>{t('community.changed')}</Text>;
-    if (!selector) return <ActivityIndicator color={colors.accentPrimary} />;
     return (
-      <View style={styles.selector}>
-        <Text style={styles.selectorTitle}>{selector.title}</Text>
-        <SelectorControls session={session} channelId={action.channelId} selector={selector} pending={responding} onRespond={respond} />
-      </View>
+      <ItemPage>
+        {top}
+        {selectorError ? <Text style={styles.description}>{t('community.changed')}</Text>
+          : !selector ? <ActivityIndicator color={colors.accentPrimary} /> : (
+            <View style={styles.selector}>
+              <Text style={styles.selectorTitle}>{selector.title}</Text>
+              <SelectorControls session={session} channelId={action.channelId} selector={selector} pending={responding} onRespond={respond} />
+            </View>
+          )}
+        {bottom}
+      </ItemPage>
     );
   }
-  if (!form) return null;
+  if (!form) return <ItemPage>{top}{bottom}</ItemPage>;
   return (
-    <>
-      <BotFields session={session} fields={form.fields} values={values} disabled={pending} invalidField={invalid}
+    <ItemPage footer={<Button label={form.submitLabel ?? t('common.confirm')} icon="send" busy={pending} onPress={() => void submit()} />}>
+      {top}
+      <BotFields page session={session} fields={form.fields} values={values} disabled={pending} invalidField={invalid}
         imageChannelId={action.channelId} onChange={next => { setValues(next); setInvalid(undefined); }} />
-      <Button label={form.submitLabel ?? t('common.confirm')} icon="send" busy={pending} onPress={() => void submit()} />
-    </>
+      {bottom}
+    </ItemPage>
   );
 }
 
@@ -236,7 +264,7 @@ export function LiveItemScreen({ navigation, route }: ScreenProps<'LiveItem'>) {
   const item = action ?? poll ?? form;
   const title = action?.title ?? poll?.question ?? form?.form.title ?? '';
   useLayoutEffect(() => {
-    navigation.setOptions({ title: t(kind === 'poll' ? 'poll.liveAction' : kind === 'form' ? 'liveForm.kind' : 'community.liveActions') });
+    navigation.setOptions({ title: kind === 'poll' ? t('poll.liveAction') : title || t(kind === 'form' ? 'liveForm.kind' : 'community.liveActions') });
   });
   useEffect(() => {
     if (!session || (snapshot && !item)) leave();
@@ -246,41 +274,43 @@ export function LiveItemScreen({ navigation, route }: ScreenProps<'LiveItem'>) {
   const manageable = canManageLiveItem(session.stores.server, item);
   const live = action ? { kind: 'action' as const, item: action } : poll ? { kind: 'poll' as const, item: poll }
     : form ? { kind: 'form' as const, item: form } : null;
-  return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  const top = (
+    <>
       {action ? <Images session={session} urls={action.imageUrls} title={title} presentation={action.imagePresentation} /> : null}
-      {poll ? <Images session={session} urls={poll.imageUrls} title={title} /> : null}
       {poll ? null : (
-        <Header title={title} priv={item.audience.visibility === 'private'}
+        <Header priv={item.audience.visibility === 'private'}
           description={action ? (action.content.kind === 'form' ? action.content.form.description ?? action.description : action.description)
             : form?.form.description} />
       )}
-      {/* A new revision changes the questions: they start again from the new version. */}
-      {action ? <ActionItem key={action.revision} session={session} action={action} onDone={leave} /> : null}
-      {poll ? <PollItem session={session} poll={poll} /> : null}
-      {form ? <FormItem key={form.revision} session={session} form={form} onDone={leave} /> : null}
-      {manageable && live ? (
-        <View style={styles.manage}>
-          {form ? (
-            <Button label={t('liveForm.viewResults', { count: form.responseCount })} icon="bar-chart" variant="secondary"
-              onPress={() => navigation.navigate('FormResults', { key, formId: form.id })} />
-          ) : null}
-          <Button label={t('community.closeLiveAction')} icon="stop-circle" variant="danger"
-            onPress={() => confirmCloseLiveItem(session, live)} />
-        </View>
-      ) : null}
-    </ScrollView>
+    </>
   );
+  const bottom = manageable && live ? (
+    <View style={styles.manage}>
+      {form ? (
+        <Button label={t('liveForm.viewResults', { count: form.responseCount })} icon="bar-chart" variant="secondary"
+          onPress={() => navigation.navigate('FormResults', { key, formId: form.id })} />
+      ) : null}
+      <Button label={t('community.closeLiveAction')} icon="stop-circle" variant="danger"
+        onPress={() => confirmCloseLiveItem(session, live)} />
+    </View>
+  ) : null;
+  // A new revision changes the questions: they start again from the new version.
+  if (action) return <ActionItem key={action.revision} session={session} action={action} top={top} bottom={bottom} onDone={leave} />;
+  if (form) return <FormItem key={form.revision} session={session} form={form} top={top} bottom={bottom} onDone={leave} />;
+  return <ItemPage>{poll ? <PollItem session={session} poll={poll} /> : null}{bottom}</ItemPage>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   loading: { marginTop: spacing.xl },
+  scroll: { flex: 1 },
   content: { padding: spacing.lg, gap: spacing.lg },
+  footer: {
+    paddingTop: spacing.md, paddingHorizontal: spacing.lg, backgroundColor: colors.bgPanel, borderTopWidth: 1, borderTopColor: colors.borderColor,
+  },
   header: { gap: spacing.xs },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
-  title: { fontFamily: fonts.bold, fontSize: fontSize.title, color: colors.textPrimary },
-  description: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
+  badgeRow: { flexDirection: 'row' },
+  description: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary },
   selector: { gap: spacing.xs },
   selectorTitle: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
   manage: { gap: spacing.sm, marginTop: spacing.md },

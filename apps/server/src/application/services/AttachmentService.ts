@@ -27,13 +27,10 @@ export interface FinalizeUploadResult {
   errorMessage?: string;
 }
 
-// Pending uploads (never attached to a message) are pruned after this long.
-const PENDING_TTL_MS = 60 * 60 * 1000; // 1 hour
-
 /**
  * Owns the chat-attachment lifecycle (#11): issuing single-use upload tokens,
- * finalizing streamed uploads (classify → enforce limits → FIFO-evict → persist),
- * linking uploads to their message, reporting storage usage, removing the files
+ * finalizing streamed uploads (classify → enforce limits → persist), making room
+ * once their message is sent (FIFO), reporting storage usage, removing the files
  * of deleted messages and channels, removing files whose message stays (the
  * cleanup of a full storage or a server manager), and reconciling orphaned
  * files. The binary never lives in the DB — only metadata does.
@@ -111,6 +108,11 @@ export class AttachmentService {
 
   // --- Upload finalize + eviction -----------------------------------------
 
+  /**
+   * Stores a file picked for a message that may never be sent, so it never
+   * costs anyone the files already in the chat: those only make room for a
+   * message that was really sent (`makeRoomFor`).
+   */
   public async finalizeUpload(input: FinalizeUploadInput): Promise<FinalizeUploadResult> {
     const { maxFileBytes, maxTotalBytes } = await this.resolveLimits();
 
@@ -137,12 +139,7 @@ export class AttachmentService {
 
     const classification = this.storage.classifyFile(input.tempPath, input.originalName);
 
-    // Make room FIFO before storing the new file.
-    if (!(await this.evictToFit(input.sizeBytes, maxTotalBytes))) {
-      this.storage.discardTemp(input.tempPath);
-      return { success: false, errorCode: ProtocolErrorCode.STORAGE_FULL,
-        errorMessage: 'Armazenamento reservado para mensagens que ainda podem ser restauradas. Tente novamente após o prazo.' };
-    }
+    await this.prunePending(input.sizeBytes, maxTotalBytes, input.userId);
 
     let filename: string;
     try {
@@ -175,18 +172,41 @@ export class AttachmentService {
   }
 
   /**
-   * Evicts oldest attachments (tombstoning the row, then deleting its disk file)
-   * until the incoming file fits under the low-watermark, reducing per-upload
-   * churn. The hard limit is always satisfied; the watermark is best-effort.
+   * Uploads waiting for a message get as much disk as the storage itself, apart
+   * from it. Past that, or past their lifetime, they go: those of whoever is
+   * uploading first, so one person cannot push out what others are about to send.
    */
-  private async evictToFit(incomingBytes: number, maxTotalBytes: number): Promise<boolean> {
-    let used = await this.attachmentRepo.sumActiveBytes();
-    if (used + incomingBytes <= maxTotalBytes) return true;
+  private async prunePending(incomingBytes: number, maxTotalBytes: number, userId: string): Promise<void> {
+    await this.removePending(await this.attachmentRepo.listPendingBefore(Date.now() - LIMITS.ATTACHMENT_PENDING_TTL_MS));
+    const excess = await this.attachmentRepo.sumPendingBytes() + incomingBytes - maxTotalBytes;
+    if (excess > 0) await this.removePending(await this.attachmentRepo.listPendingToFree(excess, userId));
+  }
 
-    const target = Math.max(0, Math.floor(maxTotalBytes * LIMITS.ATTACHMENT_EVICTION_LOW_WATERMARK) - incomingBytes);
+  /**
+   * Whether a message with these uploads can fit the storage: everything else
+   * may be cleaned up for it, except the files of messages that can still be restored.
+   */
+  public async canStore(attachmentIds: string[]): Promise<boolean> {
+    const { maxTotalBytes } = await this.resolveLimits();
+    const incomingBytes = (await this.attachmentRepo.findByIds(attachmentIds)).reduce((total, att) => total + att.sizeBytes, 0);
+    return await this.attachmentRepo.sumRestorableBytes() + incomingBytes <= maxTotalBytes;
+  }
+
+  /**
+   * Evicts the oldest attachments (tombstoning the row, then deleting its disk
+   * file) when the files of the message just sent took the storage past its
+   * limit, down to the low-watermark so that not every message has to clean up.
+   * The files of that message are never the ones removed.
+   */
+  public async makeRoomFor(messageId: string): Promise<void> {
+    const { maxTotalBytes } = await this.resolveLimits();
+    let used = await this.attachmentRepo.sumActiveBytes();
+    if (used <= maxTotalBytes) return;
+
+    const target = Math.floor(maxTotalBytes * LIMITS.ATTACHMENT_EVICTION_LOW_WATERMARK);
 
     while (used > target) {
-      const batch = await this.attachmentRepo.listOldestActive(100);
+      const batch = await this.attachmentRepo.listOldestActive(100, messageId);
       if (batch.length === 0) break;
       const chosen: AttachmentRecord[] = [];
       for (const att of batch) {
@@ -199,7 +219,6 @@ export class AttachmentService {
         Logger.info('ATTACHMENT', `Evicted attachment ${att.id} (${att.sizeBytes} bytes) to reclaim space`);
       }
     }
-    return used + incomingBytes <= maxTotalBytes;
   }
 
   /**
@@ -240,36 +259,7 @@ export class AttachmentService {
     return removed;
   }
 
-  // --- Linking + reads -----------------------------------------------------
-
-  /**
-   * Links previously-uploaded attachments to a freshly created message, keeping the
-   * client's order and dropping any that are not owned/pending/valid.
-   */
-  public async linkToMessage(
-    attachmentIds: string[],
-    messageId: string,
-    userId: string,
-    channelId: string
-  ): Promise<AttachmentMeta[]> {
-    if (!attachmentIds || attachmentIds.length === 0) return [];
-    const capped = attachmentIds.slice(0, LIMITS.MAX_ATTACHMENTS_PER_MESSAGE);
-    const records = await this.attachmentRepo.findByIds(capped);
-    const byId = new Map(records.map((r) => [r.id, r]));
-
-    const valid: AttachmentRecord[] = [];
-    for (const id of capped) {
-      const r = byId.get(id);
-      if (!r) continue;
-      if (r.userId !== userId || r.channelId !== channelId) continue;
-      if (r.messageId != null || r.evicted) continue;
-      valid.push(r);
-    }
-    if (valid.length === 0) return [];
-
-    await this.attachmentRepo.linkToMessage(valid.map((r) => r.id), messageId);
-    return valid.map((r) => this.toMeta({ ...r, messageId }));
-  }
+  // --- Reads ----------------------------------------------------------------
 
   /**
    * Pending uploads of `userId` for `channelId`, in the requested order, or
@@ -357,6 +347,13 @@ export class AttachmentService {
     }
   }
 
+  /** Like `remove`, for uploads still waiting for their message: one sent meanwhile stays. */
+  private async removePending(records: AttachmentRecord[]): Promise<void> {
+    for (const record of records) {
+      if (await this.attachmentRepo.deletePending(record.id)) this.storage.delete(record.filename);
+    }
+  }
+
   // --- Reconciliation ------------------------------------------------------
 
   /**
@@ -367,8 +364,8 @@ export class AttachmentService {
    */
   public async reconcile(): Promise<void> {
     try {
-      const stale = await this.attachmentRepo.listPendingBefore(Date.now() - PENDING_TTL_MS);
-      await this.remove(stale);
+      const stale = await this.attachmentRepo.listPendingBefore(Date.now() - LIMITS.ATTACHMENT_PENDING_TTL_MS);
+      await this.removePending(stale);
       const unreachable = await this.attachmentRepo.listUnreachable(Date.now());
       await this.remove(unreachable);
 

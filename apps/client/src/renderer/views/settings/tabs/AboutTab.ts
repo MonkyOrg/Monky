@@ -1,4 +1,5 @@
 import { BUG_REPORT_URL, type PreviousVersion, type PreviousVersionsResult } from '@monky/shared';
+import { PROJECT_LINKS } from '@monky/client-core';
 import { settingsStore } from '../../../stores/settingsStore';
 import { updateService } from '../../../core/UpdateService';
 import { changelogModal } from '../../ChangelogModal';
@@ -14,10 +15,6 @@ import { isDesktopOnly, lockedAttributes, lockedBadge } from '../../../utils/des
 import licenseText from '../../../../../../../LICENSE?raw';
 import '../updates.css';
 
-const SOURCE_URL = 'https://github.com/MonkyOrg/Monky';
-const IDEAS_URL = 'https://github.com/MonkyOrg/Monky/discussions/categories/ideas';
-const NEW_IDEA_URL = 'https://github.com/MonkyOrg/Monky/discussions/new?category=ideas';
-const DONATE_URL = 'https://buymeacoffee.com/monkyorg';
 
 /** Why a previous version is listed disabled. */
 const UNAVAILABLE_REASONS = {
@@ -38,54 +35,54 @@ export class AboutTab {
     const autoStartLocked = isDesktopOnly('autoStart');
     return `
       <!-- Updates -->
-      <div class="form-group" style="margin-bottom: 16px;">
-        <label data-settings-section="updates" data-settings-label="${escapeHtml(t('settings.updatesSection'))}" style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">system_update</span>
+      <div class="settings-group">
+        <label class="settings-group-title" data-settings-section="updates" data-settings-label="${escapeHtml(t('settings.updatesSection'))}">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">system_update</span>
           ${t('settings.updatesSection')}
         </label>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-          <div style="flex: 1;">
-            <div style="font-size: 12px; color: var(--text-secondary);">
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <div class="settings-version-line">
               ${t('settings.currentVersion')} ${renderVersionCopyButton('settings-app-version')}
             </div>
-            <div id="settings-update-status" style="font-size: 11px; color: var(--text-muted); margin-top: 2px;"></div>
+            <div class="settings-card-desc" id="settings-update-status"></div>
           </div>
-          <button id="btn-check-updates" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;"${lockedAttributes('autoUpdate', 'appUpdates')}>
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">refresh</span>
-            ${t('settings.checkUpdates')}${lockedBadge('autoUpdate')}
-          </button>
+          <div class="settings-card-control">
+            <button id="btn-check-updates" class="btn btn-secondary"${lockedAttributes('autoUpdate', 'appUpdates')}>
+              <span class="material-symbols-outlined md-16" aria-hidden="true">refresh</span>
+              ${t('settings.checkUpdates')}${lockedBadge('autoUpdate')}
+            </button>
+            <button id="btn-view-changelog" class="btn btn-secondary">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">new_releases</span>
+              ${t('settings.viewChangelog')}
+            </button>
+          </div>
         </div>
-        <div style="margin-top: 8px;">
-          <button id="btn-view-changelog" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px; color: var(--accent-primary);" aria-hidden="true">new_releases</span>
-            ${t('settings.viewChangelog')}
-          </button>
-        </div>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('autoUpdate', 'appUpdates')}>
-          <div>
-            <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-update-beta">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">science</span>
+        <div class="settings-card"${lockedAttributes('autoUpdate', 'appUpdates')}>
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-update-beta">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">science</span>
               ${t('settings.betaChannel')}${lockedBadge('autoUpdate')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div class="settings-card-desc">
               ${t('settings.betaChannelDesc')}
             </div>
           </div>
           ${renderSwitch({ id: 'checkbox-update-beta', label: t('settings.betaChannel'), checked: settingsStore.updateBetaChannel })}
         </div>
-        <div${lockedAttributes('autoUpdate', 'appUpdates')}>
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);">
-            <div>
-              <div class="form-group-label" style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-weight: 600;">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">history</span>
+        <div class="settings-card settings-card-stack"${lockedAttributes('autoUpdate', 'appUpdates')}>
+          <div class="settings-card-row">
+            <div class="settings-card-info">
+              <div class="settings-card-title">
+                <span class="material-symbols-outlined md-16" aria-hidden="true">history</span>
                 ${t('settings.previousVersion')}${lockedBadge('autoUpdate')}
               </div>
-              <div style="font-size: 11px; color: var(--text-muted);">
+              <div class="settings-card-desc">
                 ${t('settings.previousVersionDesc')}
               </div>
             </div>
-            <button type="button" id="btn-previous-version" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; flex-shrink: 0;" aria-expanded="false" aria-controls="previous-version-panel">
-              <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">settings_backup_restore</span>
+            <button type="button" id="btn-previous-version" class="btn btn-secondary" aria-expanded="false" aria-controls="previous-version-panel">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">settings_backup_restore</span>
               ${t('settings.previousVersionChoose')}
             </button>
           </div>
@@ -108,93 +105,95 @@ export class AboutTab {
             </div>
           </div>
         </div>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('autoStart', 'autoStart')}>
-          <div>
-            <label data-settings-section="auto-start" data-settings-label="${escapeHtml(t('settings.autoStart'))}" style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-auto-start">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">power_settings_new</span>
+        <div class="settings-card"${lockedAttributes('autoStart', 'autoStart')}>
+          <div class="settings-card-info">
+            <label class="settings-card-title" data-settings-section="auto-start" data-settings-label="${escapeHtml(t('settings.autoStart'))}" for="checkbox-auto-start">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">power_settings_new</span>
               ${t('settings.autoStart')}${lockedBadge('autoStart')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div class="settings-card-desc">
               ${t('settings.autoStartDesc')}
             </div>
           </div>
           <span id="auto-start-loading" class="skeleton loading-skeleton-switch" role="status" aria-label="${escapeHtml(t('common.loading'))}" ${autoStartLocked ? 'hidden' : ''}></span>
           ${renderSwitch({ id: 'checkbox-auto-start', label: t('settings.autoStart'), checked: false, disabled: !autoStartLocked, wrapperId: 'auto-start-control', hidden: !autoStartLocked })}
         </div>
-        <p id="auto-start-load-error" class="audio-device-status" role="status" hidden></p>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('tray', 'tray')}>
-          <div>
-            <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-minimize-to-tray">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">dock_to_bottom</span>
+        <div class="settings-card"${lockedAttributes('tray', 'tray')}>
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-minimize-to-tray">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">dock_to_bottom</span>
               ${t('settings.minimizeToTray')}${lockedBadge('tray')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div class="settings-card-desc">
               ${t('settings.minimizeToTrayDesc')}
             </div>
           </div>
           ${renderSwitch({ id: 'checkbox-minimize-to-tray', label: t('settings.minimizeToTray'), checked: settingsStore.minimizeToTrayOnClose })}
         </div>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('hostServer', 'hostServer')}>
-          <div>
-            <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-ask-shutdown">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">dns</span>
+        <div class="settings-card"${lockedAttributes('hostServer', 'hostServer')}>
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-ask-shutdown">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">dns</span>
               ${t('settings.askShutdownOnLastLeave')}${lockedBadge('hostServer')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div class="settings-card-desc">
               ${t('settings.askShutdownOnLastLeaveDesc')}
             </div>
           </div>
           ${renderSwitch({ id: 'checkbox-ask-shutdown', label: t('settings.askShutdownOnLastLeave'), checked: settingsStore.askShutdownOnLastLeave })}
         </div>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--border-color);"${lockedAttributes('hostServer', 'hostServer')}>
-          <div>
-            <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-warn-hosted-reach">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">vpn_lock</span>
+        <div class="settings-card"${lockedAttributes('hostServer', 'hostServer')}>
+          <div class="settings-card-info">
+            <label class="settings-card-title" for="checkbox-warn-hosted-reach">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">vpn_lock</span>
               ${t('settings.warnHostedServerReach')}${lockedBadge('hostServer')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div class="settings-card-desc">
               ${t('settings.warnHostedServerReachDesc')}
             </div>
           </div>
           ${renderSwitch({ id: 'checkbox-warn-hosted-reach', label: t('settings.warnHostedServerReach'), checked: settingsStore.warnHostedServerReach })}
         </div>
+        <p id="auto-start-load-error" class="audio-device-status" role="status" hidden></p>
       </div>
 
-      <div data-settings-section="license" data-settings-label="${escapeHtml(t('settings.licenseSection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <label>${t('settings.licenseSection')}</label>
-        <p style="font-size: 12px; color: var(--text-secondary);">Copyright (c) 2026 Monky Contributors</p>
-        <p style="font-size: 12px; color: var(--text-secondary);">${t('settings.licenseDescription')}</p>
-        <details>
-          <summary style="cursor: pointer; font-size: 12px; color: var(--text-secondary);">GNU GPL-3.0-or-later</summary>
-          <pre tabindex="0" aria-label="${escapeHtml(t('settings.licenseSection'))}" style="max-height: 220px; overflow: auto; white-space: pre-wrap; font-size: 11px;">${escapeHtml(licenseText)}</pre>
+      <div data-settings-section="license" data-settings-label="${escapeHtml(t('settings.licenseSection'))}" class="settings-group">
+        <div class="settings-group-title">${t('settings.licenseSection')}</div>
+        <p class="settings-group-desc">Copyright (c) 2026 Monky Contributors</p>
+        <p class="settings-group-desc">${t('settings.licenseDescription')}</p>
+        <details class="settings-license">
+          <summary>GNU GPL-3.0-or-later</summary>
+          <pre tabindex="0" aria-label="${escapeHtml(t('settings.licenseSection'))}">${escapeHtml(licenseText)}</pre>
         </details>
-        <button id="btn-source-code" class="btn btn-secondary" style="font-size: 12px; margin-top: 8px;">${t('settings.sourceCode')}</button>
+        <div class="settings-group-actions">
+          <button id="btn-source-code" class="btn btn-secondary">${t('settings.sourceCode')}</button>
+        </div>
       </div>
 
       <!-- Community -->
-      <div data-settings-section="community" data-settings-label="${escapeHtml(t('settings.communitySection'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">forum</span>
+      <div data-settings-section="community" data-settings-label="${escapeHtml(t('settings.communitySection'))}" class="settings-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">forum</span>
           ${t('settings.communitySection')}
         </label>
-        <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 11px;">
+        <small class="settings-group-desc">
           ${t('settings.communityDesc')}
         </small>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button id="btn-support-project" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--warning); border-color: color-mix(in srgb, var(--warning) 40%, transparent); background: color-mix(in srgb, var(--warning) 8%, transparent);">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px; color: var(--warning);" aria-hidden="true">coffee</span>
+        <div class="settings-group-actions">
+          <button id="btn-support-project" class="btn btn-secondary settings-btn-support">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">coffee</span>
             ${t('settings.supportProject')}
           </button>
-          <button id="btn-suggest-idea" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">lightbulb</span>
+          <button id="btn-suggest-idea" class="btn btn-secondary">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">lightbulb</span>
             ${t('settings.suggestIdea')}
           </button>
-          <button id="btn-vote-ideas" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">how_to_vote</span>
+          <button id="btn-vote-ideas" class="btn btn-secondary">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">how_to_vote</span>
             ${t('settings.voteIdeas')}
           </button>
-          <button id="btn-report-bug" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">bug_report</span>
+          <button id="btn-report-bug" class="btn btn-secondary">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">bug_report</span>
             ${t('settings.reportBug')}
           </button>
         </div>
@@ -202,23 +201,26 @@ export class AboutTab {
     `;
   }
 
-  public async loadAppVersion(container: HTMLElement): Promise<void> {
+  /** Shows the installed version; resolves with it, or with null when it could not be read. */
+  public async loadAppVersion(container: HTMLElement): Promise<string | null> {
     const verEl = container.querySelector<HTMLButtonElement>('#settings-app-version');
-    if (!verEl) return;
+    if (!verEl) return null;
     try {
       if (!window.api?.getAppVersion) throw new Error('App version bridge unavailable');
       const version = await window.api.getAppVersion();
       if (!version.trim()) throw new Error('Empty app version');
       if (container.isConnected) setVersionCopyButton(verEl, `v${version}`);
+      return version;
     } catch (error) {
       console.warn('[AboutTab] Could not load app version', error);
-      if (!container.isConnected) return;
+      if (!container.isConnected) return null;
       verEl.classList.remove('skeleton', 'loading-skeleton-value');
       verEl.setAttribute('aria-busy', 'false');
       verEl.disabled = true;
       verEl.textContent = t('versionCopy.unavailable');
       verEl.title = t('versionCopy.loadFailed');
       verEl.setAttribute('aria-label', verEl.title);
+      return null;
     }
   }
 
@@ -240,7 +242,7 @@ export class AboutTab {
     const btnReport = container.querySelector<HTMLButtonElement>('#btn-report-bug');
     const sourceButton = container.querySelector<HTMLButtonElement>('#btn-source-code');
     if (sourceButton) {
-      const openSource = () => { void openExternalUrl(SOURCE_URL, t('settings.sourceCodeOpenFailed')); };
+      const openSource = () => { void openExternalUrl(PROJECT_LINKS.source, t('settings.sourceCodeOpenFailed')); };
       sourceButton.addEventListener('click', openSource);
       this.unbindSourceLink = () => sourceButton.removeEventListener('click', openSource);
     }
@@ -344,9 +346,9 @@ export class AboutTab {
 
     const openLink = (url: string) => { void openExternalUrl(url, t('settings.linkOpenFailed', { url })); };
 
-    btnSupport?.addEventListener('click', () => openLink(DONATE_URL));
-    btnSuggest?.addEventListener('click', () => openLink(NEW_IDEA_URL));
-    btnVote?.addEventListener('click', () => openLink(IDEAS_URL));
+    btnSupport?.addEventListener('click', () => openLink(PROJECT_LINKS.donate));
+    btnSuggest?.addEventListener('click', () => openLink(PROJECT_LINKS.newIdea));
+    btnVote?.addEventListener('click', () => openLink(PROJECT_LINKS.ideas));
     btnReport?.addEventListener('click', () => openLink(BUG_REPORT_URL));
   }
 

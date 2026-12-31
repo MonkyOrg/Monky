@@ -77,13 +77,13 @@ export class ServerRolesTab {
             </div>
             <div style="display: flex; flex-direction: column; gap: 8px;">
               <label for="role-editor-color" style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${t('roles.roleColor')}</label>
-              <div style="font-size: 11px; color: var(--text-muted);">${t('roles.colorPaletteHint')}</div>
+              <div style="font-size: var(--font-option-hint); color: var(--text-muted);">${t('roles.colorPaletteHint')}</div>
               ${this.colorPicker.renderHtml(COLOR_PRESETS[0])}
             </div>
             <div class="settings-switch-row" style="padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary);">
               <div style="min-width: 0;">
                 <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${t('roles.autoAssign')}</div>
-                <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${t('roles.autoAssignEditorHint')}</div>
+                <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${t('roles.autoAssignEditorHint')}</div>
               </div>
               ${renderSwitch({ id: 'role-editor-is-default', label: t('roles.autoAssign'), checked: false })}
             </div>
@@ -160,7 +160,7 @@ export class ServerRolesTab {
       <div class="settings-switch-row" style="padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary);">
         <div style="min-width: 0;">
           <div style="font-size: 12px; font-weight: 600; color: var(--text-primary);">${item.label}</div>
-          <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">${item.description}</div>
+          <div style="font-size: var(--font-option-hint); color: var(--text-muted); margin-top: 2px;">${item.description}</div>
         </div>
         ${renderSwitch({ className: 'role-permission-switch', label: item.label, checked: false, attributes: html`data-permission="${item.key}"` })}
       </div>

@@ -160,8 +160,8 @@ async function runSmoke(window, setPhase) {
   await click('.chat-message-row[data-message-id="mine"] .chat-author-avatar', 'right');
   const ownMenu = (await fixture('menuItems()')).map(item => item.label);
   check(JSON.stringify(ownMenu) === JSON.stringify([
-    'Emoji', 'Responder', 'Copiar mensagem', 'Encaminhar', 'Selecionar mensagens', 'Editar mensagem', 'Apagar mensagem',
-  ]), `Right-clicking an own message also offers edit and delete: ${JSON.stringify(ownMenu)}`);
+    'Emoji', 'Responder', 'Copiar mensagem', 'Encaminhar', 'Selecionar mensagens', 'Editar mensagem', 'Ocultar mensagem', 'Apagar mensagem',
+  ]), `Right-clicking an own message also offers edit, hide and delete: ${JSON.stringify(ownMenu)}`);
   await fixture('closeMenus()');
   checks += await fixture('testMessageCopy()');
 

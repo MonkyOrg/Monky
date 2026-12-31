@@ -110,6 +110,8 @@ export interface MessageRecord {
   deleteUndoUntil?: number | null;
   /** Set when the message was forwarded (message-forward); resolved by the server at send time. */
   forwarded?: import('@monky/shared').MessageForward;
+  /** Set while the message is hidden (message-conceal). */
+  concealed?: import('@monky/shared').MessageConceal;
 }
 
 export interface NativePollRecord {

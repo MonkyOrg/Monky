@@ -181,7 +181,8 @@ category and role changes. They do not appear as loose sidebar channels.
 Search by title and sort by activity, newest or oldest. Rows show previews,
 thumbnails, replies and reactions. Authors can rename their posts;
 **Manage channels** permits pinning and locking replies through the post's
-context menu. **New post** expands the composer inline. Discussions open to
+context menu. A [hidden](/en/usando-o-app#hidden-messages) post keeps its title in
+the list, with no preview or thumbnail. **New post** expands the composer inline. Discussions open to
 the right while the list remains on the left; **X** closes only the discussion,
 preserving search and the post draft.
 
@@ -249,7 +250,9 @@ a selected role removes access immediately. The creator and members with
 access.
 
 The banner is under **General**, alongside the server name and photo.
-**Manage server** permits uploading a banner cropped to 1000 × 400.
+**Manage server** permits uploading a banner cropped to 1000 × 400. The
+pencil button over the banner opens a menu to view, change or remove the image.
+The server picture opens a menu with the same options.
 It occupies the top of the sidebar behind the server name. Cropping supports
 zoom, dragging, rotation, and reset. **Events** and **Live Actions** shortcuts
 show status and counts, while banners and carousels appear only in details.
@@ -528,8 +531,8 @@ and the new value:
   polls. Ordinary polls only appear when someone changes another person's poll.
 - **Bots**: links, installation, removal, access granted or removed, changed
   settings and commands used.
-- **Moderation**: other people's messages deleted or restored, and forum posts
-  pinned, locked, renamed or deleted by a moderator.
+- **Moderation**: other people's messages deleted, restored, hidden or
+  shown again, and forum posts pinned, locked, renamed or deleted by a moderator.
 
 Type filters and the search by person, channel, role or bot can be combined.
 New entries appear at the top while the window is open, and **Load more** fetches

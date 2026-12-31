@@ -1,8 +1,8 @@
 import {
   MessageType, ProtocolErrorCode, adminSoftMuteResultSchema, voiceSoftMutedSchema,
-  type AdminSoftMuteUserPayload, type GameShareRequestSentPayload, type SoftMuteAction, type VoiceAttentionSentPayload,
+  type AdminSoftMuteUserPayload, type GameShareRequestSentPayload, type SoftMuteAction, type VoiceAttentionSentPayload, type VoiceInviteSentPayload,
 } from '@monky/shared';
-import { ProtocolRequestError, acceptsAttentionCall, isAboutCurrentCall } from '@monky/client-core';
+import { ProtocolRequestError, acceptsAttentionCall, acceptsVoiceInvite, isAboutCurrentCall, voiceInviteFailure } from '@monky/client-core';
 import { reportError, reportNotice, reportSuccess } from '../components/feedback';
 import { t } from '../i18n';
 import { preferences } from './preferences';
@@ -28,6 +28,22 @@ export async function callAttention(app: MonkyApp, target: Target): Promise<void
   } catch (error) {
     if (isRateLimited(error)) reportNotice({ message: t('attention.wait'), icon: 'hourglass-empty' });
     else reportError(null, t('attention.unavailable'));
+  }
+}
+
+/** "Chamar para o canal de voz": the server hosting the call decides which channel that is. */
+export async function inviteToVoice(app: MonkyApp, target: Target): Promise<void> {
+  const call = app.call;
+  const channel = call?.session.stores.server.getChannel(call.channelId);
+  if (!call || call.isEnded || !channel) return reportError(null, t('voiceInvite.unavailable'));
+  try {
+    const sent = await call.session.client.sendRequest<VoiceInviteSentPayload>(MessageType.VOICE_INVITE_SEND, { targetUserId: target.id });
+    if (sent.outcome === 'disabled') reportNotice({ message: t('voiceInvite.disabled', { name: target.nickname }), icon: 'notifications-off' });
+    else reportSuccess(t('voiceInvite.sent', { name: target.nickname, channel: channel.name }));
+  } catch (error) {
+    if (voiceInviteFailure(error instanceof ProtocolRequestError ? error.code : undefined) === 'wait') {
+      reportNotice({ message: t('voiceInvite.wait'), icon: 'hourglass-empty' });
+    } else reportError(null, t('voiceInvite.unavailable'));
   }
 }
 
@@ -61,6 +77,7 @@ export async function softMute(session: MobileSession, target: Target, action: S
   }
 }
 
+/** What a call for attention and an invitation to a voice channel both carry. */
 function attentionPayload(value: unknown): { nickname: string; channelId: string } | null {
   if (typeof value !== 'object' || value === null) return null;
   const nickname = 'nickname' in value ? value.nickname : undefined;
@@ -95,6 +112,15 @@ export function bindVoiceActions(session: MobileSession, app: MonkyApp): () => v
         voiceSessionKey: app.call && !app.call.isEnded ? app.call.session.key : null, currentVoiceChannelId: app.call?.channelId ?? null,
       })) return;
       app.bus.emit('voice.attention_received', { nickname: payload.nickname });
+    }),
+    session.events.on(`message.${MessageType.VOICE_INVITE_RECEIVED}`, (value: unknown) => {
+      const payload = attentionPayload(value);
+      if (!payload || !acceptsVoiceInvite({
+        enabled: preferences().voiceAttention,
+        channelVisible: session.stores.server.getChannel(payload.channelId)?.type === 'VOICE',
+        alreadyThere: aboutCall(payload.channelId),
+      })) return;
+      app.bus.emit('voice.invite_received', { nickname: payload.nickname, key: session.key, channelId: payload.channelId });
     }),
     session.events.on(`message.${MessageType.VOICE_SOFT_MUTED}`, (value: unknown) => {
       const parsed = voiceSoftMutedSchema.safeParse(value);

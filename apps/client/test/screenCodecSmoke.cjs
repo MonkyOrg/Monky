@@ -1042,6 +1042,53 @@ async function runScreenCodecSmoke(MessageType, admissionOnly, codecsOnly, profi
       check(voice.isMuted && settings.isMuted && !voice.serverMuted && !voice.serverDeafened
         && !publications.at(-1).enabled, 'Leaving a restricted server never clears the user manual mute');
 
+      const retainedCamera = source();
+      const retainedTrack = retainedCamera.stream.getVideoTracks()[0];
+      Object.assign(videoService, {
+        cameraStream: retainedCamera.stream, cameraStatus: 'ready', cameraRequested: true,
+        announcedCameraStream: retainedCamera.stream,
+      });
+      globalRtc.localCameraTrack = retainedTrack;
+      voice.setCameraOn(true);
+      const unbindRetainedCamera = bindCameraPublication();
+      const originalSfuInitialize = globalRtc.initSfuForCurrentChannel;
+      // Admission must restore the camera announcement whichever media transport follows it.
+      globalRtc.initSfuForCurrentChannel = async () => {};
+      try {
+        for (const mode of ['p2p', 'sfu']) {
+          b.serverStore.serverDetails.voiceMode = mode;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const before = messages.length;
+            const rejoining = joinCallOnSession(b.key, 'room');
+            await until(() => pending.length === 1, 'Camera re-admission must wait for the server');
+            check(!messages.slice(before).some(message => message.payload.isCameraOn === true),
+              'A retained camera is not announced before authoritative admission');
+            pending.shift().resolve(reply(b, 'room'));
+            await rejoining;
+            const announced = messages.slice(before).filter(message =>
+              message.type === MessageType.VOICE_STATE_UPDATE && message.payload.isCameraOn === true);
+            check(announced.length === 1 && announced[0].key === b.key
+              && voice.isCameraOn && retainedTrack.readyState === 'live' && globalRtc.localCameraTrack === retainedTrack,
+            `${mode} re-admission tells the call server the retained camera is on, even if the local state never changed`);
+          }
+        }
+        b.serverStore.serverDetails.voiceMode = 'p2p';
+        const beforeOff = messages.length;
+        const rejoiningWithoutCamera = joinCallOnSession(b.key, 'room');
+        await until(() => pending.length === 1, 'Camera-off race must wait for admission');
+        videoService.stopCamera();
+        pending.shift().resolve(reply(b, 'room'));
+        await rejoiningWithoutCamera;
+        check(!voice.isCameraOn && retainedTrack.readyState === 'ended'
+          && !messages.slice(beforeOff).some(message => message.payload.isCameraOn === true),
+        'A camera turned off during admission is not announced back on afterwards');
+      } finally {
+        b.serverStore.serverDetails.voiceMode = 'p2p';
+        globalRtc.initSfuForCurrentChannel = originalSfuInitialize;
+        videoService.stopCamera();
+        unbindRetainedCamera();
+      }
+
       const retiredScreens = [];
       globalRtc.removeNativeScreenSource = async shareId => { retiredScreens.push(shareId); };
       const screen = nativeShare();

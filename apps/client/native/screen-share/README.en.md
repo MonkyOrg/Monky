@@ -727,6 +727,15 @@ For these games, Normal may require windowed/borderless mode; compatibility
 is not guaranteed. The picker's searchable guide summarizes OBS-documented
 limitations, not a complete list of games certified for Monky.
 
+One other startup failure also gets a second attempt: OBS loading without
+registering the GPU's encoder (`The selected hardware codec is not registered
+for this GPU`). OBS tests an AMD GPU in a helper process (`obs-amf-test`) that
+gives up after 2.5 s; on a busy PC the test fails once and passes the next time.
+A new host repeats it once per endpoint, on the same source and method, without a
+notice, after the previous host proved retirement and only if no video was sent.
+The first failure stays in the log; if the second attempt fails too, the error is
+explicit. Other encoder errors are not retried.
+
 A capture failure (including the one that starts this fallback) carries its
 reason into the persistent log as `nativeDiagnostics`, read from the host's
 retained stderr when the failure is logged
@@ -738,7 +747,7 @@ traced failure (`failureCode`, `failureStage`, `failureReason`,
 `failureElapsedMs`) and, for an unrequested exit, `exitCode`/`exitSignal`.
 Up to twelve recent distinct OBS events (Game Capture injection and hook
 steps, relayed graphics-hook failures, D3D11 shared textures, WGC calls,
-NVENC calls) become `capture-obs-event` entries with a `count` and, when
+NVENC calls, the AMF test) become `capture-obs-event` entries with a `count` and, when
 present, `win32`, `status`, `hresult` and `operation`. Main rebuilds every
 field from the same allowlists and ranges before writing it; message text,
 source and window names, executables and paths are never logged. A reason is

@@ -1,5 +1,5 @@
 import { ATTENTION_CUE_MS } from '@monky/client-core';
-import { reportNotice, type NoticeAction } from '../components/feedback';
+import { reportError, reportNotice, type NoticeAction } from '../components/feedback';
 import { t } from '../i18n';
 import { haptic } from './haptics';
 import { monky } from './monky';
@@ -26,14 +26,40 @@ function attentionPrompt(): { message: string; action?: NoticeAction } {
   return { message: t('attention.inCall') };
 }
 
+/** Long enough to pick the phone up after hearing the chime. */
+const INVITE_VISIBLE_MS = 30_000;
+
+/** Joins the room someone called this phone to; it may have closed, or the server dropped, while the notice was up. */
+async function acceptInvite(key: string, channelId: string, openCall: () => void): Promise<void> {
+  const session = monky.session(key);
+  if (session?.client.getStatus() !== 'CONNECTED' || !session.stores.server.getChannel(channelId)) {
+    return reportError(null, t('voiceInvite.gone'));
+  }
+  try {
+    await monky.joinVoice(key, channelId);
+    const call = monky.call;
+    if (call?.session === session && call.channelId === channelId && !call.isEnded) openCall();
+  } catch (error) {
+    reportError(error, t('call.joinFailed'));
+  }
+}
+
 /**
  * What the app tells the person on its own, as the desktop's notices: an event
- * they care about started, someone in the call called their attention, a
- * moderator turned their microphone or audio off. Each rings as the desktop does.
+ * they care about started, someone called their attention or
+ * called them to a voice channel, a moderator turned their microphone or
+ * audio off. Each rings as the desktop does.
  */
-export function bindLiveNotices(): () => void {
+export function bindLiveNotices(openCall: () => void): () => void {
   /** When the chime last started, so calls from several people at once ring once. */
   let lastCue = Number.NEGATIVE_INFINITY;
+  const chime = (): void => {
+    const now = Date.now();
+    if (now - lastCue < ATTENTION_CUE_MS) return;
+    lastCue = now;
+    playCue('attention');
+    haptic('heavy');
+  };
   const unbind = [
     monky.bus.on('community.event_started', notice => {
       if (!notice) return;
@@ -42,13 +68,24 @@ export function bindLiveNotices(): () => void {
     }),
     monky.bus.on('voice.attention_received', event => {
       if (!event) return;
-      const now = Date.now();
-      if (now - lastCue >= ATTENTION_CUE_MS) {
-        lastCue = now;
-        playCue('attention');
-        haptic('heavy');
-      }
+      chime();
       reportNotice({ title: t('attention.title', { name: event.nickname }), icon: 'notifications-active', ...attentionPrompt() });
+    }),
+    monky.bus.on('voice.invite_received', event => {
+      const server = event && monky.session(event.key)?.stores.server;
+      const channel = event && server?.getChannel(event.channelId);
+      if (!event || !server || !channel) return;
+      chime();
+      reportNotice({
+        title: t('voiceInvite.title', { name: event.nickname }),
+        message: t('voiceInvite.message', { channel: channel.name, server: server.serverDetails?.name ?? '' }),
+        icon: 'notifications-active',
+        visibleMs: INVITE_VISIBLE_MS,
+        actions: [
+          { label: t('voiceInvite.join'), run: () => void acceptInvite(event.key, channel.id, openCall) },
+          { label: t('voiceInvite.dismiss'), run: () => undefined },
+        ],
+      });
     }),
     monky.bus.on('voice.soft_muted', event => {
       const call = monky.call;

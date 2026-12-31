@@ -1,6 +1,6 @@
 import {
   MessageType, botSelectorPublicSchema, nativeLiveFormSchema, validateBotFormValues, validateNativeLiveFormValues,
-  type LiveAction, type NativeLiveForm,
+  type BotFormValues, type LiveAction, type NativeLiveForm,
 } from '@monky/shared';
 import { audioPreviewService } from '../../core/AudioPreviewService';
 import { getLanguage, t } from '../../i18n';
@@ -17,6 +17,31 @@ import { privateBadge } from './communityMarkup';
 
 /** Each question of a form; see `preserveViewState`. */
 const QUESTION_ITEMS = ['data-field-name'];
+
+/** Offers "Clear" only while the question has an answer. */
+function updateClearButton(target: EventTarget | null, values: BotFormValues): void {
+  const question = target instanceof Element ? target.closest<HTMLElement>('.native-form-question') : null;
+  const name = question?.dataset.fieldName;
+  const clear = question?.querySelector<HTMLButtonElement>('.bot-field-clear');
+  if (!name || !clear) return;
+  const value = values[name];
+  clear.hidden = value === undefined || value === null
+    || (typeof value === 'string' && value.trim().length === 0)
+    || (Array.isArray(value) && value.length === 0);
+}
+
+/** The form's own header: its title and the button that leaves it. */
+function formHeader(title: string, isPrivate: boolean, cancel: 'data-native-form-cancel' | 'data-live-cancel', pending: boolean): string {
+  const close = escapeHtml(t('common.close'));
+  return `<header class="native-form-action-header">
+      <h2 tabindex="-1">${escapeHtml(title)}
+        ${isPrivate ? privateBadge() : ''}</h2>
+      <button type="button" class="native-form-action-close" ${cancel}
+        aria-label="${close}" title="${close}" ${pending ? 'disabled' : ''}>
+        <span class="material-symbols-outlined md-20" aria-hidden="true">close</span>
+      </button>
+      </header>`;
+}
 
 /** Answers a native form, or changes the answers already sent. */
 export function openNativeFormResponse(ctx: CommunityContext, initial: NativeLiveForm): void {
@@ -44,16 +69,6 @@ export function openNativeFormResponse(ctx: CommunityContext, initial: NativeLiv
     question.querySelector('[data-native-form-field-error]')?.remove();
     modal.clearError();
   };
-  const updateClearButton = (target: EventTarget | null) => {
-    const question = target instanceof Element ? target.closest<HTMLElement>('.native-form-question') : null;
-    const name = question?.dataset.fieldName;
-    const clear = question?.querySelector<HTMLButtonElement>('.bot-field-clear');
-    if (!name || !clear) return;
-    const value = values[name];
-    clear.hidden = value === undefined || value === null
-      || (typeof value === 'string' && value.trim().length === 0)
-      || (Array.isArray(value) && value.length === 0);
-  };
   const showFieldError = (fieldName: string, reason: Parameters<typeof botInputError>[2]) => {
     const question = modal.content.querySelector<HTMLElement>(
       `[data-field-name="${CSS.escape(fieldName)}"]`,
@@ -76,14 +91,7 @@ export function openNativeFormResponse(ctx: CommunityContext, initial: NativeLiv
     )?.focus({ preventScroll: true });
   };
   const draw = () => {
-    modal.content.innerHTML = `<header class="native-form-action-header">
-      <h2 tabindex="-1">${escapeHtml(form.form.title)}
-        ${form.audience.visibility === 'private' ? privateBadge() : ''}</h2>
-      <button type="button" class="native-form-action-close" data-native-form-cancel
-        aria-label="${escapeHtml(t('common.close'))}" title="${escapeHtml(t('common.close'))}" ${pending ? 'disabled' : ''}>
-        <span class="material-symbols-outlined md-20" aria-hidden="true">close</span>
-      </button>
-      </header>
+    modal.content.innerHTML = `${formHeader(form.form.title, form.audience.visibility === 'private', 'data-native-form-cancel', pending)}
       <section class="live-action-step">
         ${form.form.description ? `<p class="event-wizard-hint">${escapeHtml(form.form.description)}</p>` : ''}
         ${renderBotFields(form.form.fields, values, fieldContext())}
@@ -91,7 +99,7 @@ export function openNativeFormResponse(ctx: CommunityContext, initial: NativeLiv
       <footer class="modal-footer event-wizard-footer live-action-footer">
         <span class="event-footer-spacer"></span>
         <button type="button" class="btn btn-secondary" data-native-form-cancel ${pending ? 'disabled' : ''}>${t('common.cancel')}</button>
-        <button type="button" class="btn btn-primary" data-native-form-submit ${pending ? 'disabled' : ''}>${escapeHtml(form.form.submitLabel ?? t('liveForm.submit'))}</button>
+        <button type="button" class="btn btn-primary" data-native-form-submit ${pending ? 'disabled' : ''}><span class="material-symbols-outlined" aria-hidden="true">send</span>${escapeHtml(form.form.submitLabel ?? t('liveForm.submit'))}</button>
       </footer>`;
   };
   // Rebuilding the questions (sending, a failure, answers from another device) keeps the reader's place.
@@ -104,7 +112,7 @@ export function openNativeFormResponse(ctx: CommunityContext, initial: NativeLiv
     clearFieldError(event.target);
     const next = readBotFieldChange(event.target, form.form.fields, values);
     if (next) { values = next; edited = true; }
-    updateClearButton(event.target);
+    updateClearButton(event.target, values);
   };
   modal.content.addEventListener('input', read, { signal: modal.signal });
   modal.content.addEventListener('change', read, { signal: modal.signal });
@@ -171,8 +179,9 @@ export function openNativeFormResponse(ctx: CommunityContext, initial: NativeLiv
 export async function openBotLiveAction(ctx: CommunityContext, action: LiveAction): Promise<void> {
   const { feed } = ctx;
   const modal = ctx.modal(action.title);
-  modal.card.classList.add(action.content.kind === 'form' ? 'event-wizard' : 'event-detail-modal',
-    action.content.kind === 'form' ? 'live-action-wizard' : 'live-action-detail-modal');
+  modal.card.classList.add(...action.content.kind === 'form'
+    ? ['event-wizard', 'live-action-wizard', 'native-live-form-action-modal']
+    : ['event-detail-modal', 'live-action-detail-modal']);
   followFeed(feed, modal, () => {
     const current = feed.snapshot?.liveActions.find((entry) => entry.id === action.id);
     if (!current || current.revision !== action.revision) modal.close(true);
@@ -202,34 +211,35 @@ export async function openBotLiveAction(ctx: CommunityContext, action: LiveActio
   let values = initialBotInputValues(form.fields);
   let pending = false;
   const fieldContext = () => ({
-    prefix: `live-${action.id}`, disabled: pending, persistentSelection: true,
+    prefix: `live-${action.id}`, disabled: pending, nativeForm: true, persistentSelection: true,
     members: [...feed.server.knownMembers.values()],
     imageUpload: { client: feed.client, channelId: action.channelId },
   });
   modal.signal.addEventListener('abort', audioPreviewService.bind(modal.content), { once: true });
   const draw = () => {
-    modal.content.innerHTML = `${renderImageCarousel(
-      action.imageUrls, feed.client.getHttpBaseUrl(), action.title, action.imagePresentation,
-    )}
+    const description = form.description ?? action.description;
+    modal.content.innerHTML = `${formHeader(action.title, action.audience.visibility === 'private', 'data-live-cancel', pending)}
       <section class="live-action-step">
-        <h2 tabindex="-1">${escapeHtml(action.title)}
-          ${action.audience.visibility === 'private' ? privateBadge() : ''}</h2>
-        <p class="event-wizard-hint">${escapeHtml(form.description ?? action.description)}</p>
+        ${renderImageCarousel(action.imageUrls, feed.client.getHttpBaseUrl(), action.title, action.imagePresentation)}
+        ${description ? `<p class="event-wizard-hint">${escapeHtml(description)}</p>` : ''}
         ${renderBotFields(form.fields, values, fieldContext())}
       </section>
       <footer class="modal-footer event-wizard-footer live-action-footer">
         <span class="event-footer-spacer"></span>
         <button type="button" class="btn btn-secondary" data-live-cancel ${pending ? 'disabled' : ''}>${t('common.cancel')}</button>
-        <button type="button" class="btn btn-primary" data-live-submit ${pending ? 'disabled' : ''}>${escapeHtml(form.submitLabel ?? t('common.confirm'))}</button>
+        <button type="button" class="btn btn-primary" data-live-submit ${pending ? 'disabled' : ''}><span class="material-symbols-outlined" aria-hidden="true">send</span>${escapeHtml(form.submitLabel ?? t('common.confirm'))}</button>
       </footer>`;
   };
   // Sending and a failed send rebuild the form; the scroll position stays where it was.
   const render = () => preserveViewState(modal.content, draw, {
     scroller: '.live-action-step',
     itemKeys: QUESTION_ITEMS,
-    fallback: () => modal.content.querySelector<HTMLElement>('.live-action-step > h2'),
+    fallback: () => modal.content.querySelector<HTMLElement>('.native-form-action-header h2'),
   });
-  const read = (event: Event) => { values = readBotFieldChange(event.target, form.fields, values) ?? values; };
+  const read = (event: Event) => {
+    values = readBotFieldChange(event.target, form.fields, values) ?? values;
+    updateClearButton(event.target, values);
+  };
   modal.content.addEventListener('input', read, { signal: modal.signal });
   modal.content.addEventListener('change', read, { signal: modal.signal });
   modal.content.addEventListener('click', (event) => {

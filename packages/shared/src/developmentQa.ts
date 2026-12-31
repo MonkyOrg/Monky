@@ -21,12 +21,16 @@ export const developmentQaConfigSchema = z.object({
   realMedia: z.boolean().optional(),
   /** Joins the first voice channel, microphone muted, before reporting ready. */
   joinVoice: z.boolean().optional(),
+  /** The two people become friends: the member asks and the owner accepts, through the real requests. */
+  befriend: z.enum(['ask', 'accept']).optional(),
   /** In the prepared call, the owner shares two screens and the member watches them. */
   screens: z.enum(['share', 'watch']).optional(),
   /** Opts the owner's prepared monitor into sharing computer audio. */
   screenAudio: z.boolean().optional(),
   /** The codec the owner's prepared screens go out in, chosen in its settings as a person would; absent keeps the automatic choice. */
   screenCodec: screenCodecSchema.optional(),
+  /** The owner's synthetic camera is on next to its screens, and the member focuses the first screen and the camera. */
+  camera: z.boolean().optional(),
   nickname: z.string().min(2).max(32),
   server: z.object({
     host: z.literal('127.0.0.1'),
@@ -47,6 +51,9 @@ export const developmentQaConfigSchema = z.object({
   if (value.joinVoice && value.scenario !== 'connected') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Joining voice is prepared only in the connected scenario; voice scenarios already join.' });
   }
+  if (value.befriend && (value.scenario !== 'connected' || (value.befriend === 'ask') !== (value.role === 'member'))) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'The prepared friendship is asked by the member and accepted by the owner, in the connected scenario.' });
+  }
   if (value.screens && (!value.joinVoice || (value.screens === 'watch') !== (value.role === 'member'))) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Prepared screens are shared by the owner and watched by the member, both in the prepared call.' });
   }
@@ -55,6 +62,9 @@ export const developmentQaConfigSchema = z.object({
   }
   if (value.screenCodec && value.screens !== 'share') {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'A prepared screen codec requires the owner sharing screens.' });
+  }
+  if (value.camera && (!value.screens || value.realMedia)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: 'The prepared camera is synthetic and goes with the prepared screens.' });
   }
   if (value.smoke && value.realMedia) {
     context.addIssue({ code: z.ZodIssueCode.custom, message: 'Real capture devices require interactive QA; smoke must remain synthetic.' });
@@ -105,6 +115,8 @@ export const developmentQaReportSchema = z.object({
   /** Screens the client shares or watches in the prepared call. */
   screens: z.number().int().nonnegative().max(8).optional(),
   screenAudio: z.boolean().optional(),
+  /** The owner's prepared camera is on air, or the member has it in focus with a screen. */
+  camera: z.boolean().optional(),
   localConsentCount: z.number().int().nonnegative().optional(),
   localToolStatus: z.enum(['absent', 'installing', 'ready', 'invalid', 'removing', 'failed']).optional(),
   error: z.string().max(2000).optional(),

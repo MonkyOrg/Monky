@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Animated, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions,
 } from 'react-native';
+import { FullWindowOverlay } from 'react-native-screens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '../app/motion';
 import { t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
-import { Icon, type IconName } from './ui';
+import { Icon, OnPanel, type IconName } from './ui';
 
 const OPEN_MS = 220;
 const CLOSE_MS = 180;
@@ -16,55 +17,69 @@ const CLOSE_MS = 180;
  * (or only fades, with reduced motion), closes on the back gesture or a tap outside, and stays above the
  * keyboard. Content swaps inside one sheet instead of stacking a second one.
  */
-export function Sheet({ visible, onClose, title, children, fill = false }: {
+export function Sheet({ visible, onClose, title, children, fill = false, above = false, onClosed }: {
   visible: boolean;
   onClose: () => void;
   title?: string;
   children: ReactNode;
   /** Takes most of the screen even before its content grows, as pickers and forms do. */
   fill?: boolean;
+  /** A short question that may come over an open sheet: iOS shows one modal at a time, so there it floats in its own window. */
+  above?: boolean;
+  /** After it slid away: where a sheet opened from this one waits, as iOS shows one modal at a time. */
+  onClosed?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(visible);
   const progress = useRef(new Animated.Value(0)).current;
+  const closed = useRef(onClosed);
+  closed.current = onClosed;
 
   useEffect(() => {
     if (visible) setMounted(true);
     const animation = Animated.timing(progress, {
       toValue: visible ? 1 : 0, duration: visible ? OPEN_MS : CLOSE_MS, useNativeDriver: true,
     });
-    animation.start(({ finished }) => { if (finished && !visible) setMounted(false); });
+    animation.start(({ finished }) => {
+      if (!finished || visible) return;
+      setMounted(false);
+      closed.current?.();
+    });
     return () => animation.stop();
   }, [visible, progress]);
 
   if (!mounted) return null;
   const translateY = reduced ? 0 : progress.interpolate({ inputRange: [0, 1], outputRange: [height * 0.4, 0] });
+  const panel = (
+    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} />
+      </Animated.View>
+      <Animated.View
+        accessibilityViewIsModal
+        style={[styles.sheet, { maxHeight: height * 0.88, paddingBottom: Math.max(insets.bottom, spacing.md) },
+          fill && { height: height * 0.75 }, { opacity: reduced ? progress : 1, transform: [{ translateY }] }]}
+      >
+        <View style={styles.handle} />
+        {title ? (
+          <View style={styles.header}>
+            <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>{title}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose} hitSlop={8}
+              style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
+              <Icon name="close" size={20} />
+            </Pressable>
+          </View>
+        ) : null}
+        <OnPanel.Provider value>{children}</OnPanel.Provider>
+      </Animated.View>
+    </KeyboardAvoidingView>
+  );
+  if (above && Platform.OS === 'ios') return <FullWindowOverlay>{panel}</FullWindowOverlay>;
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: progress }]}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} />
-        </Animated.View>
-        <Animated.View
-          accessibilityViewIsModal
-          style={[styles.sheet, { maxHeight: height * 0.88, paddingBottom: Math.max(insets.bottom, spacing.md) },
-            fill && { height: height * 0.75 }, { opacity: reduced ? progress : 1, transform: [{ translateY }] }]}
-        >
-          <View style={styles.handle} />
-          {title ? (
-            <View style={styles.header}>
-              <Text style={styles.title} accessibilityRole="header" numberOfLines={2}>{title}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={t('common.close')} onPress={onClose} hitSlop={8}
-                style={({ pressed }) => [styles.close, pressed && styles.closePressed]}>
-                <Icon name="close" size={20} />
-              </Pressable>
-            </View>
-          ) : null}
-          {children}
-        </Animated.View>
-      </KeyboardAvoidingView>
+      {panel}
     </Modal>
   );
 }
@@ -89,11 +104,12 @@ export function SheetAction({ icon, label, onPress, danger = false, disabledReas
       accessibilityState={{ disabled, selected }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.action, pressed && styles.actionPressed, disabled && styles.actionDisabled]}
+      style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
     >
-      <Icon name={icon} size={20} color={danger ? colors.dangerText : colors.textSecondary} />
+      {/* Only the icon and the name fade: the reason that explains the lock stays readable. */}
+      <View style={disabled && styles.actionDisabled}><Icon name={icon} size={24} color={danger ? colors.dangerText : colors.textSecondary} /></View>
       <View style={styles.actionText}>
-        <Text style={[styles.actionLabel, { color: tone }]}>{label}</Text>
+        <Text style={[styles.actionLabel, { color: tone }, disabled && styles.actionDisabled]}>{label}</Text>
         {disabledReason ? <Text style={styles.actionReason}>{disabledReason}</Text> : null}
       </View>
       {selected ? <Icon name="check-circle" size={20} color={colors.accentPrimary} /> : null}
@@ -113,10 +129,10 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontFamily: fonts.semibold, fontSize: fontSize.heading, color: colors.textPrimary },
   close: { width: 36, height: 36, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   closePressed: { backgroundColor: colors.bgCardHover },
-  action: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
+  action: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, minHeight: 52, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   actionPressed: { backgroundColor: colors.bgCardHover },
   actionDisabled: { opacity: 0.55 },
   actionText: { flex: 1, gap: 2 },
   actionLabel: { fontFamily: fonts.medium, fontSize: fontSize.lg },
-  actionReason: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+  actionReason: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
 });

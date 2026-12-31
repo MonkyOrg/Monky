@@ -1,10 +1,12 @@
 import { t } from '../i18n';
+import { bindFileDrop } from '../utils/fileDrop';
 import { escapeHtml } from '../utils/html';
 import { pasteMonkyClipboard } from '../utils/messageClipboard';
 import { bindEditorContextMenu } from './EditorContextMenu';
 import { bindChatComposerMotion } from './FooterControlsMotion';
 import { bindFormattingToolbar, renderFormattingToolbar } from './FormattingToolbar';
 import type { MarkdownInput } from './MarkdownInput';
+import { renderConcealComposer } from './MessageConceal';
 
 export interface ChatComposerMarkup {
   /** Server channels add polls, stickers and message blocks to the composer direct messages also use. */
@@ -61,6 +63,8 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
           ${renderFormattingToolbar()}
           <div id="chat-reply-composer" class="chat-reply-composer" hidden></div>
           ${channel ? `<div id="chat-composer-blocks" aria-label="${t('chat.composerBlocks')}" hidden></div>` : ''}
+          ${renderConcealComposer()}
+          <div id="chat-attachment-tray" class="chat-attachment-tray" style="display: none;"></div>
           <div class="chat-input-wrapper">
             <div class="chat-create-wrap">
             <button id="btn-attach" type="button" class="chat-attach-btn" title="${attachLabel}"
@@ -77,6 +81,9 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
               <button type="button" role="menuitem" data-chat-create="format" class="chat-create-format">
                 <span class="material-symbols-outlined md-20" aria-hidden="true">format_size</span><span>${t('chat.formatting')}</span>
               </button>
+              <button type="button" role="menuitem" data-chat-create="conceal" class="chat-create-conceal">
+                <span class="material-symbols-outlined md-20" aria-hidden="true">visibility_off</span><span>${t('chat.concealToggle')}</span>
+              </button>
             </div>` : ''}</div>
             <input id="chat-file-input" type="file" multiple style="display: none;">
             <button id="btn-emoji" type="button" class="chat-attach-btn" title="${t(channel ? 'chat.emojiPickerTitle' : 'chat.emojiAction')}"
@@ -85,6 +92,9 @@ export function renderChatComposer({ kind, placeholder, maxLength }: ChatCompose
             </button>
             <button id="btn-format" type="button" class="chat-attach-btn" title="${t('chat.formatting')}" aria-label="${t('chat.formatting')}" aria-expanded="false" aria-controls="chat-format-toolbar">
               <span class="material-symbols-outlined md-22" aria-hidden="true">format_size</span>
+            </button>
+            <button id="btn-conceal" type="button" class="chat-attach-btn" title="${t('chat.concealToggle')}" aria-label="${t('chat.concealToggle')}" aria-pressed="false" aria-controls="chat-conceal-panel">
+              <span class="material-symbols-outlined md-22" aria-hidden="true">visibility_off</span>
             </button>
             <monky-markdown-input id="chat-message-input" class="chat-input-field" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(placeholder)}"
               compact-placeholder="${escapeHtml(t('chat.compactInputPlaceholder'))}" ${maxLength > 0 ? `maxlength="${maxLength}"` : ''}></monky-markdown-input>
@@ -175,7 +185,7 @@ export function bindChatComposer(root: HTMLElement, behavior: ChatComposerBehavi
   const focusFromShell = (event: MouseEvent) => {
     const target = event.target instanceof Element ? event.target : null;
     if (event.defaultPrevented || isEditableTarget(target)) return;
-    if (target?.closest('button, select, summary, .mention-dropup, #chat-attachment-tray, #chat-command-composer')) return;
+    if (target?.closest('button, select, summary, .mention-dropup, #chat-attachment-tray, #chat-command-composer, #chat-conceal-panel')) return;
     requestAnimationFrame(() => behavior.focus());
   };
   const picker = root.querySelector<HTMLInputElement>('#chat-file-input');
@@ -183,53 +193,21 @@ export function bindChatComposer(root: HTMLElement, behavior: ChatComposerBehavi
     if (picker?.files?.length && behavior.isActive()) behavior.acceptFiles(picker.files);
     if (picker) picker.value = '';
   };
-  // Entering a child element leaves its parent, so the drop area follows how deep the drag is.
-  const conversation = root.querySelector<HTMLElement>('.chat-container');
-  let dragDepth = 0;
-  const carriesFiles = (event: DragEvent) => !!event.dataTransfer && [...event.dataTransfer.types].includes('Files');
-  const onDragEnter = (event: DragEvent) => {
-    if (!behavior.isActive() || !carriesFiles(event)) return;
-    event.preventDefault();
-    dragDepth++;
-    if (behavior.canAcceptFiles()) conversation?.classList.add('chat-drag-over');
-  };
-  const onDragOver = (event: DragEvent) => {
-    if (!behavior.isActive() || !carriesFiles(event) || !event.dataTransfer) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = behavior.canAcceptFiles() ? 'copy' : 'none';
-  };
-  const onDragLeave = (event: DragEvent) => {
-    if (!carriesFiles(event)) return;
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0) conversation?.classList.remove('chat-drag-over');
-  };
-  const onDrop = (event: DragEvent) => {
-    dragDepth = 0;
-    conversation?.classList.remove('chat-drag-over');
-    const files = event.dataTransfer?.files;
-    if (!behavior.isActive() || !files?.length) return;
-    // Taken or not, a file dropped on the conversation must never make the page open it.
-    event.preventDefault();
-    if (behavior.canAcceptFiles()) behavior.acceptFiles(files);
-  };
+  unbind.push(bindFileDrop(root, {
+    isActive: () => behavior.isActive(),
+    canAccept: () => behavior.canAcceptFiles(),
+    accept: (files) => { behavior.acceptFiles(files); },
+    highlight: root.querySelector<HTMLElement>('.chat-container'),
+  }));
   input.addEventListener('paste', onInputPaste, true);
   document.addEventListener('paste', onGlobalPaste);
   for (const shell of shells) shell?.addEventListener('mousedown', focusFromShell);
   picker?.addEventListener('change', onPicked);
-  root.addEventListener('dragenter', onDragEnter);
-  root.addEventListener('dragover', onDragOver);
-  root.addEventListener('dragleave', onDragLeave);
-  root.addEventListener('drop', onDrop);
   return () => {
     unbind.forEach((off) => off());
     input.removeEventListener('paste', onInputPaste, true);
     document.removeEventListener('paste', onGlobalPaste);
     for (const shell of shells) shell?.removeEventListener('mousedown', focusFromShell);
     picker?.removeEventListener('change', onPicked);
-    root.removeEventListener('dragenter', onDragEnter);
-    root.removeEventListener('dragover', onDragOver);
-    root.removeEventListener('dragleave', onDragLeave);
-    root.removeEventListener('drop', onDrop);
-    conversation?.classList.remove('chat-drag-over');
   };
 }

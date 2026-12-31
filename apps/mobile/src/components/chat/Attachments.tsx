@@ -1,23 +1,37 @@
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { AttachmentMeta } from '@monky/shared';
-import { attachmentRemovalKey, formatBytes, resolveAttachmentUrl } from '@monky/client-core';
+import { attachmentRemovalKey, formatBytes, isAudioFile, resolveAttachmentUrl } from '@monky/client-core';
+import { preferenceEvents, preferences, updatePreferences } from '../../app/preferences';
+import { useBus } from '../../app/useBus';
 import { t } from '../../i18n';
 import { shareRemoteFile } from '../../platform/remoteFiles';
-import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
 import { reportError } from '../feedback';
 import type { MediaItem } from '../MediaViewer';
-import { Icon } from '../ui';
+import { Slider } from '../Slider';
+import { Icon, IconButton } from '../ui';
+import { FileCard, fileCardStyles, fileIcon } from './FileCard';
 
 const clock = (seconds: number) => {
   const whole = Math.max(0, Math.floor(seconds));
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 };
 
+/** The proportions a photo or video shows with. Without the size the server measured, a 4:3 box. */
+export function mediaAspectRatio({ width, height }: AttachmentMeta): number {
+  return width && height ? Math.max(0.5, Math.min(2.4, width / height)) : 4 / 3;
+}
+
 function AudioAttachment({ url, name }: { url: string; name: string }) {
   const player = useAudioPlayer(url);
   const status = useAudioPlayerStatus(player);
+  useBus(preferenceEvents, ['changed']);
+  const volume = preferences().audioVolume;
+  /** Where the finger holds the line; the sound only jumps when it is let go. */
+  const [seeking, setSeeking] = useState<number | null>(null);
+  useEffect(() => { player.volume = volume / 100; }, [player, volume]);
   const toggle = () => {
     if (status.playing) player.pause();
     else {
@@ -25,26 +39,32 @@ function AudioAttachment({ url, name }: { url: string; name: string }) {
       player.play();
     }
   };
-  const share = status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0;
+  const at = seeking ?? status.currentTime;
+  const elapsed = `${clock(at)} / ${clock(status.duration)}`;
   return (
-    <View style={styles.file}>
+    <View style={[fileCardStyles.card, styles.audio]}>
       <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? t('common.pause') : t('common.play')}
         onPress={toggle} style={styles.play} hitSlop={6}>
         <Icon name={status.playing ? 'pause' : 'play-arrow'} size={22} color={colors.textPrimary} />
       </Pressable>
       <View style={styles.audioBody}>
-        <Text style={styles.fileName} numberOfLines={1}>{name}</Text>
-        <View style={styles.track} accessibilityRole="progressbar" accessibilityLabel={t('chat.audioSeek')}
-          accessibilityValue={{ min: 0, max: Math.round(status.duration), now: Math.round(status.currentTime) }}>
-          <View style={[styles.trackFill, { width: `${share * 100}%` }]} />
+        <Text style={fileCardStyles.name} numberOfLines={1}>{name}</Text>
+        <View style={styles.audioLine}>
+          <Slider value={at} max={Math.max(status.duration, 1)} disabled={status.duration <= 0} label={t('chat.audioSeek')} text={elapsed}
+            onChange={setSeeking} onDone={seconds => { void player.seekTo(seconds).finally(() => setSeeking(null)); }} />
+          <Text style={fileCardStyles.detail}>{elapsed}</Text>
         </View>
-        <Text style={styles.fileSize}>{clock(status.currentTime)} / {clock(status.duration)}</Text>
+        <View style={styles.audioLine}>
+          <IconButton icon={volume === 0 ? 'volume-off' : 'volume-up'} active={volume === 0} label={t(volume === 0 ? 'userMenu.restoreVolume' : 'volume.silence')}
+            onPress={() => updatePreferences({ audioVolume: volume === 0 ? 100 : 0 })} />
+          <Slider value={volume} max={100} step={5} label={t('chat.audioVolume')} text={`${volume}%`} onChange={audioVolume => updatePreferences({ audioVolume })} />
+        </View>
       </View>
     </View>
   );
 }
 
-function FileAttachment({ attachment, url }: { attachment: AttachmentMeta; url: string }) {
+function FileAttachment({ attachment, url, onLongPress }: { attachment: AttachmentMeta; url: string; onLongPress?: () => void }) {
   const [busy, setBusy] = useState(false);
   const open = async () => {
     setBusy(true);
@@ -57,25 +77,20 @@ function FileAttachment({ attachment, url }: { attachment: AttachmentMeta; url: 
     }
   };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${attachment.originalName}, ${formatBytes(attachment.sizeBytes)}. ${t('common.download')}`}
-      accessibilityState={{ busy }} disabled={busy} onPress={() => void open()}
-      style={({ pressed }) => [styles.file, pressed && styles.filePressed]}>
-      <Icon name="insert-drive-file" size={22} color={colors.accentPrimary} />
-      <View style={styles.fileText}>
-        <Text style={styles.fileName} numberOfLines={1}>{attachment.originalName}</Text>
-        <Text style={styles.fileSize}>{formatBytes(attachment.sizeBytes)}</Text>
-      </View>
-      {busy ? <ActivityIndicator color={colors.textSecondary} /> : <Icon name="file-download" size={20} />}
-    </Pressable>
+    <FileCard icon={fileIcon(attachment.kind, attachment.mimeType, attachment.originalName)} name={attachment.originalName}
+      detail={formatBytes(attachment.sizeBytes)} action="file-download" busy={busy} onPress={() => void open()} onLongPress={onLongPress}
+      label={`${attachment.originalName}, ${formatBytes(attachment.sizeBytes)}. ${t('common.download')}`} />
   );
 }
 
 /** The photos, videos and files below a message; a tap on a photo or video opens it in full screen. */
-export function Attachments({ attachments, baseUrl, caption, onOpenMedia }: {
+export function Attachments({ attachments, baseUrl, caption, onOpenMedia, onLongPress }: {
   attachments: readonly AttachmentMeta[];
   baseUrl: string;
   caption: string;
   onOpenMedia: (items: MediaItem[], index: number) => void;
+  /** Holding a file opens its message's actions, as holding the text does. */
+  onLongPress?: () => void;
 }) {
   const media: MediaItem[] = attachments.flatMap(attachment => {
     const url = resolveAttachmentUrl(attachment.url, baseUrl);
@@ -91,11 +106,11 @@ export function Attachments({ attachments, baseUrl, caption, onOpenMedia }: {
           // The file was removed while its message stays: which file, and who removed it.
           const reason = t(attachmentRemovalKey(attachment));
           return (
-            <View key={attachment.id} style={[styles.file, styles.removed]} accessible accessibilityLabel={`${attachment.originalName}: ${reason}`}>
-              <Icon name={attachment.removedBy === 'admin' ? 'delete' : 'hide-source'} size={22} color={colors.textMuted} />
-              <View style={styles.fileText}>
-                <Text style={[styles.fileName, styles.removedName]} numberOfLines={1}>{attachment.originalName}</Text>
-                <Text style={styles.fileSize}>{reason}</Text>
+            <View key={attachment.id} style={[fileCardStyles.card, styles.removed]} accessible accessibilityLabel={`${attachment.originalName}: ${reason}`}>
+              <Icon name={attachment.removedBy === 'admin' ? 'delete' : 'hide-source'} size={24} color={colors.textMuted} />
+              <View style={fileCardStyles.text}>
+                <Text style={[fileCardStyles.name, styles.removedName]} numberOfLines={1}>{attachment.originalName}</Text>
+                <Text style={fileCardStyles.detail}>{reason}</Text>
               </View>
             </View>
           );
@@ -104,23 +119,22 @@ export function Attachments({ attachments, baseUrl, caption, onOpenMedia }: {
         if (attachment.kind === 'image' || attachment.kind === 'video') {
           // Without the size the server measured, the whole picture shows in a 4:3 box instead of a cropped part.
           const known = !!attachment.width && !!attachment.height;
-          const ratio = known && attachment.width && attachment.height ? attachment.width / attachment.height : 4 / 3;
           return (
             <Pressable key={attachment.id} accessibilityRole="imagebutton" accessibilityLabel={`${attachment.originalName}. ${t('chat.openMediaViewer')}`}
-              onPress={() => onOpenMedia(media, mediaIndex)} style={[styles.media, { aspectRatio: Math.max(0.5, Math.min(2.4, ratio)) }]}>
+              onPress={() => onOpenMedia(media, mediaIndex)} onLongPress={onLongPress} style={[styles.media, { aspectRatio: mediaAspectRatio(attachment) }]}>
               {attachment.kind === 'image'
                 ? <Image source={{ uri: url }} style={styles.mediaImage} resizeMode={known ? 'cover' : 'contain'} />
                 : (
                   <View style={styles.video}>
-                    <Icon name="play-circle-filled" size={56} color={colors.textPrimary} />
-                    <Text style={styles.fileName} numberOfLines={1}>{attachment.originalName}</Text>
+                    <Icon name="play-circle" filled size={56} color={colors.textPrimary} />
+                    <Text style={fileCardStyles.name} numberOfLines={1}>{attachment.originalName}</Text>
                   </View>
                 )}
             </Pressable>
           );
         }
-        if (attachment.mimeType.startsWith('audio/')) return <AudioAttachment key={attachment.id} url={url} name={attachment.originalName} />;
-        return <FileAttachment key={attachment.id} attachment={attachment} url={url} />;
+        if (isAudioFile(attachment.mimeType, attachment.originalName)) return <AudioAttachment key={attachment.id} url={url} name={attachment.originalName} />;
+        return <FileAttachment key={attachment.id} attachment={attachment} url={url} onLongPress={onLongPress} />;
       })}
     </View>
   );
@@ -149,20 +163,12 @@ const styles = StyleSheet.create({
   media: { width: '100%', maxWidth: 320, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.bgCard },
   mediaImage: { width: '100%', height: '100%' },
   video: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, backgroundColor: colors.bgPanel },
-  file: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.md,
-    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor, maxWidth: 320,
-  },
-  filePressed: { backgroundColor: colors.bgCardHover },
-  fileText: { flex: 1, gap: 2 },
-  fileName: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },
-  fileSize: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
+  audio: { width: '100%', maxWidth: 320 },
   removed: { borderStyle: 'dashed' },
   removedName: { color: colors.textSecondary, textDecorationLine: 'line-through' },
   play: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: colors.accentPrimary, alignItems: 'center', justifyContent: 'center' },
   audioBody: { flex: 1, gap: 4 },
-  track: { height: 4, borderRadius: radius.full, backgroundColor: colors.bgActive, overflow: 'hidden' },
-  trackFill: { height: 4, backgroundColor: colors.accentPrimary },
+  audioLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingRight: spacing.xs },
   stickers: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
   sticker: { width: 128, height: 128, borderRadius: radius.md },
   stickerEvicted: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgCard },

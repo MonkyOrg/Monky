@@ -1,7 +1,7 @@
 import {
   MessageType, botSettingsListResponseSchema, botSettingsSnapshotSchema, localizeBotSettingsForm,
   normalizeBotLocale, resolveBotLocale, resolveBotSettingsValues, type BotLocale,
-  botPermissionsSnapshotSchema, isBotStorageCapability, unreviewedBotPermissions, type BotCapability,
+  botPermissionsSnapshotSchema, unreviewedBotPermissions, type BotCapability,
   type BotForm, type BotFormValues, type BotSettingsDefinition, type BotSettingsSnapshot, type BotSettingsSummary,
   type ClientMessageArgs,
 } from '@monky/shared';
@@ -21,7 +21,8 @@ import { getAvatarUrl } from '../utils/avatar';
 import { botPreferenceScope } from '@monky/client-core';
 import { botPreferenceScopeFor } from '../utils/botSettingsContext';
 import {
-  botRequestError, botSettingsDraft, botSettingsSave, canConfigureBot, canManageBot, convertBotInputValues, resetBotSettingsDraft,
+  botRequestError, botSettingsDraft, botSettingsSave, canConfigureBot, canManageBot, convertBotInputValues,
+  hasBotStorageSettings, resetBotSettingsDraft,
 } from '@monky/client-core';
 import { applyBotFieldAction, readBotFieldChange, renderBotFields, type BotFieldContext } from './botFields';
 import { showAlert } from './Dialog';
@@ -285,8 +286,7 @@ export class BotSettingsModal {
     if (!this.snapshot) return false;
     if (scope === 'permissions') return this.canManage();
     if (scope === 'storage') {
-      return !!this.session && BotStorageSettings.supported(this.session.server) &&
-        !!this.snapshot.bot.permissions?.requested?.some(isBotStorageCapability);
+      return !!this.session && hasBotStorageSettings(this.snapshot.bot.permissions, this.session.server);
     }
     return scope === 'user'
       ? true

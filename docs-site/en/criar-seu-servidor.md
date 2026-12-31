@@ -1,5 +1,5 @@
 ---
-description: "Host a Monky server from the app itself: port, password, starting channels and P2P or SFU voice mode."
+description: "Host a Monky server from the app itself: name, password, advanced options and SFU or P2P voice mode."
 ---
 
 # Create Your Server
@@ -16,11 +16,15 @@ creating it from the app in detail.
 <ServerGuide />
 
 In Home, click the **+** button on the server rail and choose **Create my
-server**. Fill in the server name, local port, optional password, the starting
-text and voice channels and, if you want, a member limit. Monky uses the global
-nickname saved under **My Profile**.
+server**. Give it a name and, if you want, a password. The server starts with one
+text channel and one voice channel, which you can rename or add to later. Monky
+uses the global nickname saved under **My Profile**.
 
-<AppScreenshot src="/screenshots/criar-servidor-en.png" alt="Create my server form with the starting channels, member limit, the choice between P2P Mesh and SFU and the capacity estimator." caption="The app hosts on your computer. Internet availability also depends on networking and firewall rules." />
+**Advanced options** holds the local port, the member limit and the
+[voice mode](#voice-media-modes-p2p-mesh-vs-sfu). The suggested values suit most
+servers.
+
+<AppScreenshot src="/screenshots/criar-servidor-en.png" alt="Create my server form with the advanced options open: the choice between SFU and P2P Mesh and the estimate of how many people the server can hold." caption="The app hosts on your computer. Internet availability also depends on networking and firewall rules." />
 
 Click **Create and Start Server**. The server starts on your machine, listens on every network interface on the chosen port, and opens for browsing. Joining a voice channel is a separate action.
 
@@ -53,24 +57,28 @@ the server rail.
 
 ## Invite friends
 
-Inside the server, click the **server name** › **Invite Friends**. The app shows the name, public IP and port, and copies the invite.
+Inside the server, click the **server name** › **Invite Friends**. Click **Copy invitation** and send the link to your friends.
 
-| Situation | IP your friends should use |
+The same link works for everyone. It carries the server addresses that may work, and the recipient's Monky finds the one that does. The screen shows who can get in:
+
+| Who gets in | What it takes |
 |---|---|
-| Same local network | Your local IP, or the app's automatic discovery |
-| Different internet connection | Your public IP + forwarded router port |
-| Without touching the router | VPN IP, such as Radmin VPN, Hamachi, ZeroTier or Tailscale |
+| People in the same house as the server | Nothing: the same Wi-Fi or cable is enough |
+| People somewhere else, over the internet | The server port [open on the router](#open-access-over-the-internet) |
+| People on your VPN (Radmin VPN, Hamachi, ZeroTier or Tailscale) | The VPN open and on the same network, without touching the router |
+
+Whoever receives the invitation can see these addresses. To choose which ones go in the link, or to add a domain, open **Advanced options**.
 
 ## Voice & Media Modes (P2P Mesh vs SFU)
 
 When creating or managing a server, you choose the media topology:
-- **P2P Mesh (Default):** Audio and video try a direct path between participants. Without a relay, the server does not forward this media; when TURN is needed, the relay consumes bandwidth to carry it.
-- **Centralized SFU (mediasoup):** Each broadcaster sends media tracks once to the server, which forwards them to viewers. Saves CPU and upstream bandwidth when sharing 1080p60 screens. The app and CLI include a built-in **Capacity Estimator** to plan host requirements.
+- **Centralized SFU (mediasoup), the default when creating:** Each broadcaster sends media tracks once to the server, which forwards them to viewers. Saves CPU and upstream bandwidth when sharing 1080p60 screens, but uses the host's bandwidth. With SFU selected, open **How many people can the server hold?** and pick your upload speed to see an estimate. The CLI shows this estimate too.
+- **P2P Mesh:** Audio and video try a direct path between participants. Without a relay, the server does not forward this media; when TURN is needed, the relay consumes bandwidth to carry it.
 
 ## Open access over the internet
 
 - **Primary TCP Port:** Allow port `3000` (or your chosen port) in your firewall and configure router port forwarding.
-- **Ports for SFU (mediasoup):** If using SFU mode, also forward/allow port `40000` — on UDP and on TCP (if you already opened the `40000-49151` range, nothing needs to change). On a VPS, see [Opening the SFU mode ports](/en/hospedar-em-vps#opening-the-sfu-mode-ports).
+- **Ports for SFU (mediasoup):** In SFU mode, the default, also forward/allow port `40000` — on UDP and on TCP; without it, friends can join but get no voice or screen (if you already opened the `40000-49151` range, nothing needs to change). On a VPS, see [Opening the SFU mode ports](/en/hospedar-em-vps#opening-the-sfu-mode-ports).
 - **Without touching the router:** Use a virtual network/VPN such as Radmin VPN, Hamachi, ZeroTier, or Tailscale.
 - **Secure connection (wss://) without a domain:** With a public IP and an open port, right-click the server's icon and open **Automatic secure connection**. The server gets and renews a Let's Encrypt certificate for your IP by itself; port `80` (TCP) must also be open and forwarded to this computer. It does not work over a VPN, CGNAT or a local network only. See [`monky tls`](/en/cli#monky-tls).
 - **Behind a reverse proxy or tunnel:** Right-click the server's icon and open **Reverse proxy** to list your proxies' addresses. Without it, everyone shares the same login attempt limit. See [Behind a reverse proxy](/en/hospedar-em-vps#behind-a-reverse-proxy).

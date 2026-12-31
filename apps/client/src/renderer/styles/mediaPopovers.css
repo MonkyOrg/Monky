@@ -6,6 +6,8 @@
 .media-settings-popover--camera {
   width: 420px;
   padding: 12px;
+  scroll-padding-bottom: 48px;
+  scrollbar-gutter: auto;
 }
 
 .media-settings-popover--noise {
@@ -21,6 +23,45 @@
 
 .media-settings-popover--camera .audio-device-settings {
   bottom: -12px;
+  gap: 10px;
+  width: calc(100% + 24px);
+  margin: 14px -12px -12px;
+  padding: 12px 16px;
+  border-radius: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.media-settings-popover--camera .audio-device-settings > span:nth-child(2) {
+  flex: 1;
+}
+
+.media-settings-popover--camera .audio-device-settings .material-symbols-outlined {
+  color: var(--text-secondary);
+}
+
+.audio-device-popover .audio-device-current--card {
+  gap: 10px;
+  margin-top: 8px;
+  padding: 9px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.audio-device-popover .audio-device-current--card:is(:hover, [aria-expanded="true"]) {
+  background: var(--bg-card-hover);
+}
+
+.audio-device-current--card .audio-device-current-value {
+  display: block;
+  margin-top: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .media-settings-popover .audio-device-settings:hover,
@@ -45,18 +86,6 @@
 
 .media-settings-popover--noise .audio-device-status {
   padding: 0 10px;
-}
-
-.media-settings-popover--camera .camera-effects-cards {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.media-settings-popover--camera .camera-effects-cards.camera-effects-pair {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.media-settings-popover .camera-effects-notices {
-  flex-wrap: wrap;
 }
 
 .master-volume-control > label {
@@ -89,7 +118,7 @@
 
 .master-volume-hint {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   color: var(--text-muted);
 }
 

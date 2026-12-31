@@ -39,7 +39,8 @@ export class BotScreenService {
     const entry: ActiveBotScreen = {
       screen: input.kind === 'browser' ? { ...metadata, kind: 'browser', html: '', state: null,
         hostSessionId: hostSessionId!, broadcastSource: null }
-        : { ...metadata, html: input.html, state: structuredClone(input.state) },
+        : { ...metadata, html: input.html, state: structuredClone(input.state),
+          ...(input.platforms ? { platforms: [...input.platforms] } : {}) },
       creatorUserId, sourceInvocationId: input.invocationId,
     };
     this.active.set(entry.screen.id, entry);

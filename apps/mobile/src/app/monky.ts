@@ -1,10 +1,10 @@
 import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
 import {
-  MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer, type SoftMuteAction, type UserSummary,
+  MessageType, createProtocolOffer, type IceServerConfig, type ProtocolFeature, type ProtocolOffer, type ServerInvite, type SoftMuteAction, type UserSummary,
 } from '@monky/shared';
 import {
-  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, adoptOwnPresence, signInPresence, ServerKeyPins, ServerStore, ServerTransports, bindBotCommandState, bindServerSessionState, coreText,
+  ChatStore, CommunityFeed, EventBus, ParticipantManager, ProtocolClient, adoptOwnPresence, signInPresence, ServerKeyPins, ServerStore, ServerTransports, bindBotCommandState, bindServerSessionState, coreText, findInviteAddress, inviteTargets,
   sameServerAddress, serverAddressKey, withDeafen, withMute,
   type ChatEvents, type LocalVoiceSwitches, type CoreLogger, type ParticipantEvents, type PinnedServer, type ProtocolClientEvents, type ProtocolClientHost,
   type CommunityStartNotice, type ServerAddress, type ServerStoreEvents, type SessionStores, type VoiceTransportEvents,
@@ -17,6 +17,7 @@ import { MobileCall, allowCallNotification, type CallEndReason } from './call/Mo
 import { keepOwnPresence, ownAvatar, ownPresence } from './ownProfile';
 import { announceChatMessage } from './announcements';
 import { chatSoundModeOf, preferences } from './preferences';
+import { RailArrangement } from './railArrangement';
 import { playCue } from './sounds';
 import { bindVoiceActions } from './voiceActions';
 
@@ -31,7 +32,8 @@ export const MOBILE_PROTOCOL_FEATURES: readonly ProtocolFeature[] = [
   'identity-bans', 'dm-relay', 'screen-shares-8', 'chat-blocks', 'message-delete-undo', 'message-search', 'message-forward',
   'native-polls', 'poll-voters', 'poll-edit', 'server-community', 'forums', 'forum-cursor', 'game-activity', 'game-activity-detected',
   'server-audit', 'identity-ban-history', 'native-live-forms', 'event-history-cursor', 'voice-attention', 'voice-soft-mute',
-  'game-share-request', 'server-sound-pack', 'recent-sounds',
+  'game-share-request', 'server-sound-pack', 'recent-sounds', 'message-conceal', 'voice-invite', 'voice-call-time', 'server-files',
+  'bot-storage', 'bot-manifest-url', 'miniapp-platforms', 'miniapp-browser', 'miniapp-browser-broadcast',
 ];
 
 export function mobileProtocolOffer(): ProtocolOffer {
@@ -172,6 +174,7 @@ export interface MonkyAppEvents {
   'call.changed': void;
   /** The microphone could not be opened: the call goes on, listening only. */
   'call.microphone_failed': void;
+  'call.camera_failed': { error: unknown };
   /** The call ended without the person hanging up; `error` says why when it failed. */
   'call.ended': { reason: CallEndReason; error?: string };
   /** Direct messages started or stopped (the identity became ready, or was signed out). */
@@ -186,6 +189,8 @@ export interface MonkyAppEvents {
   'server.sound_pack_updated': { key: string };
   /** Someone in this phone's call called its attention, and the setting lets it ring. */
   'voice.attention_received': { nickname: string };
+  /** Someone called this phone to the voice channel they are in, and the setting lets it ring. */
+  'voice.invite_received': { nickname: string; key: string; channelId: string };
   /** A moderator muted or deafened this phone in its call; turning it back on is up to the person. */
   'voice.soft_muted': { nickname: string; action: SoftMuteAction };
 }
@@ -198,6 +203,8 @@ export class MonkyApp {
   public readonly bus = new EventBus<MonkyAppEvents>();
   public identity: IdentityState = { kind: 'missing' };
   private savedServers: SavedServer[] = [];
+  /** Order, folders and favorites of the saved servers. */
+  public readonly rail: RailArrangement;
   private readonly sessions = new Map<string, MobileSession>();
   private readonly transports = new ServerTransports(() => true);
   private readonly pins = new ServerKeyPins({
@@ -221,6 +228,7 @@ export class MonkyApp {
     const stored = readJson(SAVED_SERVERS_KEY);
     this.savedServers = Array.isArray(stored) ? stored.filter(isSavedServer) : [];
     for (const server of this.savedServers) this.transports.set(server, server.secure === true);
+    this.rail = new RailArrangement(() => this.savedServers, () => this.bus.emit('servers.changed'));
   }
 
   public setIdentity(identity: IdentityState): void {
@@ -350,6 +358,17 @@ export class MonkyApp {
     };
   }
 
+  /** The address of an invitation that works from this phone: the one of a session already open, or the first that proves to be the invited server. */
+  public async inviteAddress(invite: ServerInvite, signal: AbortSignal): Promise<ServerAddress> {
+    const isKnown = (target: ServerAddress, serverKey: string): boolean => this.findServer(target)?.serverKey === serverKey;
+    const { serverKey } = invite;
+    const connected = serverKey ? inviteTargets(invite).find(target =>
+      this.sessionFor(target)?.client.getStatus() === 'CONNECTED' && isKnown(target, serverKey)) : undefined;
+    return connected ?? findInviteAddress(invite, {
+      httpBase: target => this.transports.toHttpBase(target), canReach: () => true, isKnown, signal,
+    });
+  }
+
   /**
    * Signs in to a server and keeps the session. `invitedKey` is the server key an
    * invitation named: the only way a key other than the pinned one is accepted (#821).
@@ -386,6 +405,11 @@ export class MonkyApp {
     }
   }
 
+  /** The key this app expects of the server at an address (#821). */
+  public pinnedKey(address: ServerAddress): string | undefined {
+    return this.pins.expectation(address).pinned;
+  }
+
   /** Signs in again with what was saved for that server: its nickname and password. */
   public reconnect(address: ServerAddress): Promise<MobileSession> {
     const saved = this.findServer(address);
@@ -409,6 +433,7 @@ export class MonkyApp {
       this.bus.emit('call.changed');
     });
     call.bus.on('call.microphone_failed', () => this.bus.emit('call.microphone_failed'));
+    call.bus.on('call.camera_failed', failure => this.bus.emit('call.camera_failed', failure));
     call.bus.on('call.ended', ended => {
       if (this.call === call) this.call = null;
       this.bus.emit('call.changed');
@@ -477,6 +502,7 @@ export class MonkyApp {
 
   private persistServers(): void {
     writeJson(SAVED_SERVERS_KEY, this.savedServers);
+    this.rail.sync();
     this.bus.emit('servers.changed');
   }
 
@@ -489,6 +515,7 @@ export class MonkyApp {
     keyValueStorage.removeItem(AUTO_CONNECT_KEY);
     this.pins.clearUnsaved();
     this.persistServers();
+    this.rail.clear();
   }
 }
 

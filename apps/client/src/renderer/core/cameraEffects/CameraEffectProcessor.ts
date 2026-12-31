@@ -1,7 +1,7 @@
 import type { QualityProfile } from '@monky/shared';
 import type { CameraEffectsSnapshot } from '../../stores/cameraEffectsStore';
 import {
-  CAMERA_EFFECT_LIMITS, CameraEffectError, CameraFrameAdmission, cameraEffectFrameRate, cameraOperationCancelled,
+  CameraEffectError, CameraFrameAdmission, cameraEffectFrameRate, cameraOperationCancelled,
   fitCameraEffectSize, isCameraOperationCancelled, type CameraBackgroundFraming,
 } from '../../utils/cameraEffects';
 import type { CameraEffectOutputLimits, CameraEffectRequest, CameraEffectResponse } from './cameraEffectProtocol';
@@ -83,7 +83,6 @@ export class CameraEffectProcessor {
   private frameTimeout: ReturnType<typeof setTimeout> | undefined;
   private readonly admission = new CameraFrameAdmission();
   private lastVideoTime = -1;
-  private limitQuality = false;
   private targetFps: number;
 
   public constructor(
@@ -91,7 +90,7 @@ export class CameraEffectProcessor {
     private profile: QualityProfile,
     private readonly onFailure: (error: CameraEffectError) => void,
   ) {
-    this.targetFps = cameraEffectFrameRate(profile.cameraFps, this.limitQuality);
+    this.targetFps = cameraEffectFrameRate(profile.cameraFps);
   }
 
   public get isStarted(): boolean {
@@ -181,8 +180,6 @@ export class CameraEffectProcessor {
     if (this.stopped) return Promise.reject(cameraOperationCancelled());
     if (!this.worker || !this.output) return Promise.reject(new CameraEffectError('processing'));
     this.suspend();
-    this.limitQuality = snapshot.settings.limitQuality;
-    this.targetFps = cameraEffectFrameRate(this.profile.cameraFps, this.limitQuality);
     const revision = this.revision;
     const operation = new Promise<MediaStream>((resolve, reject) => {
       this.pending = { revision, resolve, reject };
@@ -201,7 +198,7 @@ export class CameraEffectProcessor {
   }
 
   public setProfile(profile: QualityProfile): void {
-    this.targetFps = cameraEffectFrameRate(profile.cameraFps, this.limitQuality);
+    this.targetFps = cameraEffectFrameRate(profile.cameraFps);
     this.profile = profile;
     this.admission.reset();
     if (this.pipeline && !this.stopped) {
@@ -376,8 +373,8 @@ export class CameraEffectProcessor {
   private outputLimits(): CameraEffectOutputLimits {
     return {
       fps: this.targetFps,
-      width: this.limitQuality ? Math.min(this.profile.cameraWidth, CAMERA_EFFECT_LIMITS.maxWidth) : this.profile.cameraWidth,
-      height: this.limitQuality ? Math.min(this.profile.cameraHeight, CAMERA_EFFECT_LIMITS.maxHeight) : this.profile.cameraHeight,
+      width: this.profile.cameraWidth,
+      height: this.profile.cameraHeight,
     };
   }
 

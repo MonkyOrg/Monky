@@ -156,6 +156,10 @@ class ModelElement {
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
   removeAttribute(name) { this.attributes.delete(name); }
+  toggleAttribute(name, force = !this.hasAttribute(name)) {
+    if (force) this.setAttribute(name, ''); else this.removeAttribute(name);
+    return force;
+  }
   appendChild(child) {
     child.remove();
     this.children.push(child);

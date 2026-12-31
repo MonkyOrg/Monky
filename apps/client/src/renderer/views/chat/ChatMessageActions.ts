@@ -1,9 +1,9 @@
 import { MessageType, Permission, getMessageText } from '@monky/shared';
 import type { ChatMessage, ChatMessageUpdatedPayload, NativePoll } from '@monky/shared';
 import {
-  SERVER_FILES_FAILURE_KEYS, ServerFilesError, ServerFilesSource, canDeleteMessage, canUndoDeletion, deleteChannelMessages, extractStickerIds,
+  SERVER_FILES_FAILURE_KEYS, ServerFilesError, ServerFilesSource, canDeleteMessage, canUndoDeletion, concealChannelMessage, concealedMessageText, deleteChannelMessages, extractStickerIds,
   isAbortError, removableAttachments, restoreDeletedMessage, fetchNativePoll, forwardItemOf, forwardSourceLabel,
-  isForwardableMessage, isNativePollClosed, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, stripStickerTokens, submitNativePollVote,
+  isForwardableMessage, isNativePollClosed, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, splitStickers, stripStickerTokens, submitNativePollVote,
 } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { getLanguage, t, tCount } from '../../i18n';
@@ -19,6 +19,7 @@ import type { ContextMenuEntry } from '../ContextMenu';
 import { showErrorToast, showInfoToast, showSuccessToast } from '../CopyToast';
 import { showConfirm, showConfirmWithChoice } from '../Dialog';
 import { forwardDestinations, openForwardModal } from '../ForwardMessagesModal';
+import { askConcealReason, concealMenuItems } from '../MessageConceal';
 import { MessageCopy, messageClipboardContent } from '../MessageCopy';
 import { MessageSelection, type MessageSelectionAction } from '../MessageSelection';
 import { openNativePollVoters } from '../nativePoll';
@@ -93,6 +94,10 @@ export class ChatMessageActions {
         onClick: () => this.ctx.composer.startEditingMessage(message.id),
       });
     }
+    if (rules.conceal) items.push(...concealMenuItems(message.concealed, rules.concealBlocker, {
+      ask: () => void this.changeConceal(message.id, true),
+      reveal: () => void this.changeConceal(message.id, false),
+    }));
     if (rules.delete) {
       items.push({
         label: t('chat.deleteMessage'),
@@ -184,10 +189,10 @@ export class ChatMessageActions {
     const channelId = this.ctx.channelId;
     const message = channelId ? chatStore.getMessages(channelId).find((entry) => entry.id === messageId) : undefined;
     if (!message || message.deletedAt || message.isSystem) return null;
+    // Copying a covered message must not hand over what the reader has not opened.
+    if (message.concealed && !this.ctx.feed.isRevealed(messageId)) return { text: concealedMessageText(message.concealed) };
     const messageText = getMessageText(message, getLanguage());
-    const stickerIds = extractStickerIds(messageText).filter((id) =>
-      message.attachments?.some((attachment) => attachment.id === id && attachment.kind === 'image'));
-    const content = stripStickerTokens(messageText, stickerIds);
+    const { text: content } = splitStickers(messageText, message.attachments);
     return messageClipboardContent(this.ctx.container, messageId, content,
       message.attachments?.map((entry) => entry.originalName) ?? []);
   }
@@ -334,6 +339,24 @@ export class ChatMessageActions {
       if (server.hasPermission(Permission.READ_MESSAGES, message.channelId)) store.updateMessage(result.message);
     } catch {
       if (this.ctx.isCurrentSession()) reportError(t('chat.deleteFailed'));
+    }
+  }
+
+  /** Hides a message already sent (or changes why), or shows it to everyone again. */
+  private async changeConceal(messageId: string, hide: boolean): Promise<void> {
+    const { client, server, store } = this.ctx;
+    const channelId = this.ctx.channelId;
+    if (!this.ctx.composer.isCurrent() || !channelId) return;
+    const message = store.getMessages(channelId).find((m) => m.id === messageId);
+    if (!message) return;
+    const connectionId = client.getConnectionId();
+    const conceal = hide ? await askConcealReason(message.concealed ?? null) : null;
+    if ((hide && !conceal) || !this.ctx.composer.isCurrent() || this.ctx.channelId !== channelId ||
+        client.getConnectionId() !== connectionId || client.getStatus() !== 'CONNECTED') return;
+    try {
+      await concealChannelMessage({ client, server, chat: store }, message, conceal);
+    } catch {
+      if (this.ctx.isCurrentSession()) reportError(t('chat.concealFailed'));
     }
   }
 

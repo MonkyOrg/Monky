@@ -179,8 +179,16 @@ export const shots = [
       await page.click('#add-server-option-create');
       await delay(500);
       await page.fill('#add-server-name', text.server);
-      await page.fill('#add-server-text-channel', text.text);
-      await page.fill('#add-server-voice-channel', text.voice);
+      await page.click('#add-server-advanced-toggle');
+      await delay(500);
+      await page.click('#add-server-capacity-toggle');
+      await delay(500);
+      await page.eval(`(() => {
+        const upload = document.querySelector('#add-server-capacity-upload');
+        upload.value = '100';
+        upload.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await delay(500);
       // The guide is about the voice mode choice; the card scrolls, so bring that part into view.
       await page.eval(`(() => {
         const form = document.querySelector('#add-server-create-form');

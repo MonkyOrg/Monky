@@ -249,6 +249,7 @@ async function setupFooterSmoke() {
     <button id="btn-attach" class="chat-attach-btn"><span class="material-symbols-outlined">attach_file</span></button>
     <button id="btn-emoji" class="chat-attach-btn"><span class="material-symbols-outlined">mood</span></button>
     <button id="btn-format" class="chat-attach-btn"><span class="material-symbols-outlined">format_size</span></button>
+    <button id="btn-conceal" class="chat-attach-btn"><span class="material-symbols-outlined">visibility_off</span></button>
     <textarea class="chat-input-field"></textarea>
     <button id="btn-send-message" class="btn"><span class="material-symbols-outlined">send</span></button>
     </div></div>
@@ -301,7 +302,8 @@ async function setupFooterSmoke() {
   const footerButtons = () => [...root.querySelectorAll('.user-quick-actions button, .user-media-bar button')];
   const motionCount = () => footerButtons()
     .reduce((count, button) => count + animations(button).length, 0);
-  const composerButtons = () => [...composer.querySelectorAll('#btn-attach, #btn-emoji, #btn-format, .chat-format-toolbar > button')];
+  // The toolbar's own hide button only shows on compact layouts, in place of #btn-conceal.
+  const composerButtons = () => [...composer.querySelectorAll('#btn-attach, #btn-emoji, #btn-format, #btn-conceal, .chat-format-toolbar > button:not(.chat-format-conceal)')];
   const composerMotionCount = () => composerButtons().reduce((count, button) => count + animations(button).length, 0);
   const controlAnimations = () => [...footerButtons(), ...composerButtons()].flatMap(animations);
   let pointerBounds;
@@ -545,7 +547,7 @@ async function setupFooterSmoke() {
         enter(button);
         const hover = animations(button)[0];
         const replacesGlyph = ['mood', 'code'].includes(glyph(button).textContent.trim());
-        const duration = ['mood', 'code', 'attach_file', 'format_size'].includes(glyph(button).textContent.trim()) ? 760 : 480;
+        const duration = ['mood', 'code', 'attach_file', 'format_size', 'visibility_off'].includes(glyph(button).textContent.trim()) ? 760 : 480;
         check(hover?.effect.getTiming().duration === duration, `${button.id || button.dataset.format} has a finite glyph-specific hover`);
         hover.pause();
         hover.currentTime = 80;

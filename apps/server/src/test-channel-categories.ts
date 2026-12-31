@@ -244,6 +244,7 @@ test('HTTP upload tokens cannot outlive inherited access, including an in-flight
   const rejected = await fetch(url, { method: 'POST', body: 'later' });
   assert.equal(rejected.status, 401);
   assert.equal(await f.attachmentRepo.sumActiveBytes(), 0);
+  assert.equal(await f.attachmentRepo.sumPendingBytes(), 0);
 });
 test('the tree order migration keeps the old layout: loose channels first, then categories', async () => {
   const folder = path.resolve('.qa', `tree-order-migration-${randomUUID()}`);

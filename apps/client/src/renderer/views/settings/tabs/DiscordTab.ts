@@ -3,46 +3,40 @@ import { t } from '../../../i18n';
 import { escapeHtml } from '../../../utils/html';
 import { renderSwitch } from '../../../utils/formControls';
 
-const CARD_STYLE = 'padding: 10px 12px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md);';
-
 /** The official Discord inside Monky: its rail button and whether it runs while put away. */
 export class DiscordTab {
   private unbind: AbortController | null = null;
 
   public renderHtml(): string {
     return `
-      <div class="form-group" style="margin-bottom: 0;">
-        <div class="form-group" style="${CARD_STYLE} margin-bottom: 10px;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label data-settings-section="discord-web" data-settings-label="${escapeHtml(t('discordWeb.settingLabel'))}" style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-discord-web">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">open_in_browser</span>
-                ${t('discordWeb.settingLabel')}
-              </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
-                ${t('discordWeb.settingDesc')}
-              </div>
+      <div class="settings-group">
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" data-settings-section="discord-web" data-settings-label="${escapeHtml(t('discordWeb.settingLabel'))}" for="checkbox-discord-web">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">open_in_browser</span>
+              ${t('discordWeb.settingLabel')}
+            </label>
+            <div class="settings-card-desc">
+              ${t('discordWeb.settingDesc')}
             </div>
-            ${renderSwitch({ id: 'checkbox-discord-web', label: t('discordWeb.settingLabel'), checked: settingsStore.discordWebEnabled })}
           </div>
+          ${renderSwitch({ id: 'checkbox-discord-web', label: t('discordWeb.settingLabel'), checked: settingsStore.discordWebEnabled })}
         </div>
-        <div class="form-group" style="${CARD_STYLE} margin-bottom: 0;">
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
-            <div>
-              <label data-settings-section="discord-web-background" data-settings-label="${escapeHtml(t('discordWeb.backgroundLabel'))}" style="display: flex; align-items: center; gap: 6px; margin-bottom: 2px; cursor: pointer; font-weight: 600;" for="checkbox-discord-web-background">
-                <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">energy_savings_leaf</span>
-                ${t('discordWeb.backgroundLabel')}
-              </label>
-              <div style="font-size: 11px; color: var(--text-muted);">
-                ${t('discordWeb.backgroundDesc')}
-              </div>
-              <ul style="font-size: 11px; color: var(--text-muted); margin: 6px 0 0; padding-left: 18px;">
-                <li>${t('discordWeb.backgroundOn')}</li>
-                <li>${t('discordWeb.backgroundOff')}</li>
-              </ul>
+        <div class="settings-card">
+          <div class="settings-card-info">
+            <label class="settings-card-title" data-settings-section="discord-web-background" data-settings-label="${escapeHtml(t('discordWeb.backgroundLabel'))}" for="checkbox-discord-web-background">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">energy_savings_leaf</span>
+              ${t('discordWeb.backgroundLabel')}
+            </label>
+            <div class="settings-card-desc">
+              ${t('discordWeb.backgroundDesc')}
             </div>
-            ${renderSwitch({ id: 'checkbox-discord-web-background', label: t('discordWeb.backgroundLabel'), checked: settingsStore.discordWebBackground })}
+            <ul class="settings-card-desc settings-card-points">
+              <li>${t('discordWeb.backgroundOn')}</li>
+              <li>${t('discordWeb.backgroundOff')}</li>
+            </ul>
           </div>
+          ${renderSwitch({ id: 'checkbox-discord-web-background', label: t('discordWeb.backgroundLabel'), checked: settingsStore.discordWebBackground })}
         </div>
       </div>
     `;

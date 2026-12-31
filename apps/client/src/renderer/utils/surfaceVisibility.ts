@@ -6,12 +6,12 @@ const expansions = new Map<HTMLElement, () => void>();
 let watchingPreference = false;
 
 /**
- * A panel the user just opened inside a modal must not unfold below the fold.
+ * A panel the user just opened inside a modal, or a device menu, must not unfold below the fold.
  * Only user-driven openings move the view: a panel appearing because data
  * arrived (a list loading, a status changing) never scrolls on its own.
  */
 function revealTarget(element: HTMLElement): HTMLElement | null {
-  const modal = element.closest<HTMLElement>('.modal-backdrop');
+  const modal = element.closest<HTMLElement>('.modal-backdrop, .audio-device-popover');
   if (!modal || !navigator.userActivation?.isActive) return null;
   return modal;
 }

@@ -5,9 +5,9 @@ import {
   type LogEntry, type ServerMonitorGetPayload, type ServerMonitorSnapshotPayload, type ServerStats,
 } from '@monky/shared';
 import {
-  LocalServerMonitorSource, RemoteServerMonitorSource, ServerMonitorError, ServerMonitorFeed,
-  type LocalMonitorApi, type MonitorUpdate, type ServerMonitorSource,
-} from '../src/renderer/core/ServerMonitorFeed';
+  RemoteServerMonitorSource, ServerMonitorError, ServerMonitorFeed, type MonitorUpdate, type ServerMonitorSource,
+} from '@monky/client-core';
+import { LocalServerMonitorSource, type LocalMonitorApi } from '../src/renderer/core/LocalServerMonitorSource';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -96,6 +96,36 @@ test('monitor polling is serialized and closing suppresses both late data and fu
   assert.equal(updates.length, 1);
   assert.equal(disposals, 1);
   assert.deepEqual(errors, []);
+});
+
+test('a paused monitor asks for nothing and goes on where it was', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let reads = 0;
+  let updates = 0;
+  let pending = deferred<MonitorUpdate>();
+  const feed = new ServerMonitorFeed({
+    assertCurrent: () => {},
+    read: () => { reads++; pending = deferred<MonitorUpdate>(); return pending.promise; },
+    dispose: () => {},
+  }, () => { updates++; }, (error) => assert.fail(String(error)));
+  const opening = feed.start();
+  feed.pause();
+  feed.resume();
+  assert.equal(reads, 1, 'coming back during a request does not start a second one');
+  feed.pause();
+  pending.resolve(update());
+  await opening;
+  t.mock.timers.tick(30_000);
+  assert.deepEqual([reads, updates], [1, 1]);
+  feed.resume();
+  assert.equal(reads, 2);
+  pending.resolve(update());
+  await flush();
+  t.mock.timers.tick(SERVER_MONITOR_LIMITS.POLL_INTERVAL_MS);
+  assert.equal(reads, 3);
+  feed.stop();
+  feed.resume();
+  assert.equal(reads, 3);
 });
 
 test('remote requests are typed, server-bound, cursor-bounded and never use local hosting', async () => {

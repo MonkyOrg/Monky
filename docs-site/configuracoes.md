@@ -456,9 +456,12 @@ câmera da chamada já está ligada, ambas usam a mesma captura; ocultar ou fech
 a prévia não desliga a câmera da chamada.
 Trocar o dispositivo também atualiza a chamada, mesmo com a prévia fechada.
 
-Nos controles rápidos, a seta ao lado da câmera abre a escolha do dispositivo,
-a prévia e os ajustes de efeitos. O painel também dá acesso direto à seção
-correspondente nas configurações.
+Nos controles rápidos, a seta ao lado da câmera abre um menu curto com a
+prévia, a escolha do dispositivo, os botões **Espelhar** e **Mostrar prévia**,
+o fundo e quem fica em foco. O que se usa pouco (posição e zoom da imagem,
+suavidade e reflexos do chroma key) fica em **Ajustes finos**. **Todas as
+configurações da câmera** abre a seção completa. Ao escolher um fundo de imagem
+sem ter uma imagem, a prévia para e volta sozinha quando você escolher uma.
 
 | Modo | Resultado |
 | --- | --- |
@@ -483,11 +486,8 @@ foco do teclado para consultar a ajuda sem alterar a configuração.
 Imagens PNG, JPEG e WebP de até **8 MiB** são aceitas, com limites adicionais de
 dimensões para evitar consumo excessivo. A imagem é normalizada e fica salva
 localmente junto das preferências, não no backup geral de configurações.
-Com **Limitar a 720p / 30 FPS** desligado por padrão, os efeitos seguem tanto
-a **resolução quanto o FPS** do perfil de qualidade selecionado. Ative o switch
-para reduzir o processamento, limitando ambos a até **1280 × 720 e 30 FPS**.
-O limite não aumenta uma resolução ou taxa de quadros inferior, nem amplia
-uma captura menor. A câmera e o processamento também podem reduzir a taxa
+Os efeitos seguem tanto a **resolução quanto o FPS** do perfil de qualidade
+selecionado, sem ampliar uma captura menor. A câmera e o processamento também podem reduzir a taxa
 efetiva. Com os efeitos desativados, a qualidade normal da câmera é preservada.
 
 O modelo e o processamento acompanham o aplicativo e funcionam sem uma API
@@ -507,9 +507,19 @@ da pessoa se espalhem pelo fundo junto ao contorno. O recorte é automático:
 os antigos controles **Recorte da pessoa** e **Suavidade do recorte** não são
 aplicados ao RVM, evitando endurecer as transparências de cabelo e bordas.
 Seus valores legados permanecem salvos, sem alterar os demais ajustes.
-O modelo e o grafo somam cerca de 4,4 MB, além do runtime TensorFlow.js.
+Os três modelos somam cerca de 14,5 MB, além do runtime TensorFlow.js.
+Com uma luz forte no quadro, como luminária ou janela, o recorte compensa as partes
+que a câmera escureceu; o vídeo enviado não fica mais claro por isso.
 As licenças e fontes estão disponíveis nas configurações. Isso não elimina as limitações
 de iluminação e enquadramento, nem garante recorte idêntico ao de outros apps.
+
+Dois modelos menores completam o recorte: um encontra os rostos e o outro traça o
+contorno de cada pessoa a partir do rosto. Com eles, fones de ouvido, mãos e dedos
+continuam visíveis em vez de sumir no fundo, mesmo com mais gente e com todos se
+mexendo. Em **Quem fica em foco**, **Todas as pessoas** mantém todo mundo, e
+**Pessoa em destaque** mantém só quem aparece maior e mais ao centro: quem está
+atrás, passa ou encosta nela recebe o mesmo efeito do fundo. Se o rosto da outra
+pessoa não aparece, por exemplo virado ou coberto, as duas podem continuar em foco.
 
 ### Overlay da chamada
 
@@ -902,7 +912,9 @@ Os seus **Sons Personalizados** sempre têm prioridade, e a lista mostra
 **Receber chamadas de atenção** vem ligado. Com ele, quem está no mesmo canal
 de voz pode [chamar a sua atenção](/usando-o-app#chamar-a-atencao): o Monky toca
 um som por alguns segundos, mesmo com o microfone ou o áudio desligados, e mostra
-quem chamou. Desligado, nada toca neste dispositivo, e quem tentar chamar recebe
+quem chamou. Ele vale também para os convites de quem
+[chama você para um canal de voz](/usando-o-app#chamar-para-o-canal-de-voz).
+Desligado, nada toca neste dispositivo, e quem tentar chamar recebe
 o aviso de que você desativou as chamadas. A escolha vale por dispositivo.
 
 ### Notificações por servidor e mensagens não lidas

@@ -88,14 +88,14 @@
 }
 
 .server-password-title {
-  font-size: 13px;
+  font-size: var(--font-option-title);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .server-password-desc,
 .server-password-hint {
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   color: var(--text-muted);
   margin-top: 2px;
 }
@@ -264,3 +264,115 @@
     flex-direction: column;
   }
 }
+
+/* A setting of the server: its title, what it does and its control. phonePages.css gives it the app's shape. */
+.server-setting-card {
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+.server-setting-card.is-compact {
+  margin-bottom: 0;
+  padding: 12px 14px;
+}
+
+.server-setting-card.is-compact ~ .server-setting-card.is-compact { margin-top: 10px; }
+.server-info-card,
+.server-bots-tab > .server-setting-card { margin-bottom: 0; }
+.bot-token-card { border-color: var(--warning); }
+
+.server-setting-title {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--font-option-title);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.server-setting-title.has-icon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.server-setting-title > .material-symbols-outlined { color: var(--accent-primary); }
+label.server-setting-title.has-icon { cursor: pointer; }
+label.server-setting-title.is-blocked { cursor: not-allowed; }
+
+.server-setting-desc {
+  margin: 0;
+  font-size: var(--font-option-hint);
+  color: var(--text-muted);
+}
+
+.server-setting-hint { margin-top: 6px; }
+.server-voice-mode-desc { margin-bottom: 12px; }
+.server-turn-notice { margin-top: 4px; font-size: var(--font-option-hint); color: var(--text-secondary); }
+
+.server-info-card > .server-setting-title { margin-bottom: 10px; }
+.server-info-facts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.server-info-facts > .is-wide { grid-column: span 2; }
+.server-info-id { font-size: 11px; color: var(--text-muted); word-break: break-all; }
+
+.server-bots-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+}
+
+.server-setting-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.server-setting-heading > .server-setting-title { margin-bottom: 0; }
+.server-setting-heading ~ .server-setting-desc { margin-top: 6px; }
+.bot-install-desc { margin-bottom: 8px; }
+.bot-link-hint { margin-bottom: 10px; }
+.bot-list-title { margin-bottom: 10px; }
+.bot-install-field { flex: 1; }
+.bot-install-field > label { display: block; margin-bottom: 4px; font-size: 11px; color: var(--text-muted); }
+.bot-install-field > input { width: 100%; }
+.bot-link-panel { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-color); }
+
+.server-setting-badge {
+  --badge-color: var(--accent-primary);
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--badge-color) 16%, transparent);
+  color: var(--badge-color);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.server-setting-badge.is-warning { --badge-color: var(--warning); }
+
+.bot-list { display: flex; flex-direction: column; gap: 6px; }
+.bot-list-empty { font-size: 12px; color: var(--text-muted); }
+.bot-list-empty > .material-symbols-outlined { display: none; }
+.bot-list-item { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: var(--radius-sm); background: var(--bg-tertiary); }
+.bot-list-item > img { width: 32px; height: 32px; border-radius: var(--radius-full); object-fit: cover; }
+.bot-list-text { flex: 1; min-width: 0; }
+.bot-list-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.bot-list-online { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--success); }
+.bot-list-meta { font-size: 11px; color: var(--text-muted); }
+.bot-list-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.bot-list-actions .btn-revoke-bot { padding: 4px 10px; font-size: 11px; color: var(--danger); }
+#btn-toggle-manual-link { white-space: nowrap; }

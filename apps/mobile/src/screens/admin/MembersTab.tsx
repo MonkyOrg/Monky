@@ -46,19 +46,19 @@ export function MembersTab({ session, onBans, onMessage, onEditProfile }: {
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={(
           <View style={styles.header}>
-            <Section icon="gavel" title={t('identity.bansButton')}>
-              <Card title={t('identity.bansTitle')} description={bansBlocked ?? undefined} onPress={bansBlocked ? undefined : onBans}>
-                {bansBlocked ? <Icon name="lock" color={colors.textMuted} /> : <Icon name="chevron-right" />}
+            <Section>
+              <Card title={t('identity.bansTitle')} description={bansBlocked ?? t('identity.bansDescription')} onPress={bansBlocked ? undefined : onBans}>
+                {bansBlocked ? <Icon name="lock" color={colors.textMuted} /> : <Icon name="chevron-right" color={colors.textMuted} />}
               </Card>
             </Section>
-            <Section icon="group" title={t('roles.membersList')} description={t('serverAdmin.membersHint')}>
+            <Section title={t('roles.membersList')} description={t('serverAdmin.membersHint')}>
               <SearchField label={t('roles.searchMembersPlaceholder')} value={query} onChangeText={setQuery} />
               {query ? <Text style={styles.count} accessibilityLiveRegion="polite">{t('roles.membersShown', { shown: shown.length, total: all.length })}</Text> : null}
             </Section>
           </View>
         )}
         ListEmptyComponent={<EmptyState icon="search-off" text={t('roles.noMatchingMembers')} />}
-        renderItem={({ item: member }) => {
+        renderItem={({ item: member, index }) => {
           const roles = server.getUserRoles(member.id).filter(role => !role.isDefault && !server.isAdminRole(role));
           const isAdmin = !!adminRole && server.getUserRoleIds(member.id).includes(adminRole.id);
           const badges = [
@@ -70,8 +70,10 @@ export function MembersTab({ session, onBans, onMessage, onEditProfile }: {
           return (
             <Pressable accessibilityRole="button" accessibilityLabel={[member.nickname, ...badges].join(', ')}
               accessibilityHint={t('serverAdmin.memberActionsHint')}
-              onPress={() => setSelected(member.id)} style={({ pressed }) => [styles.member, pressed && styles.pressed]}>
-              <Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} />
+              onPress={() => setSelected(member.id)} style={({ pressed }) => [
+                styles.member, index === 0 ? styles.first : styles.divided, index === shown.length - 1 && styles.last, pressed && styles.pressed,
+              ]}>
+              <Avatar uri={resolveImageUrl(member.avatarUrl, base)} />
               <View style={styles.text}>
                 <View style={styles.nameRow}>
                   <Text style={styles.name} numberOfLines={1}>{member.nickname}</Text>
@@ -93,8 +95,13 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xl * 2 },
   header: { gap: spacing.xl, paddingBottom: spacing.sm },
   count: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
-  // The member list's row (MembersScreen): the same picture, name and tags.
-  member: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.md },
+  // One block, as a section's rows are; drawn row by row because the list may be long.
+  member: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.row, backgroundColor: colors.bgPanel,
+  },
+  first: { borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl },
+  last: { borderBottomLeftRadius: radius.xl, borderBottomRightRadius: radius.xl },
+  divided: { borderTopWidth: 1, borderTopColor: colors.borderColor },
   pressed: { backgroundColor: colors.bgCardHover },
   text: { flex: 1, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.xs },

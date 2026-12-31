@@ -45,13 +45,21 @@ void decodesKnownInvitations() {
   require(parseServerInviteLink("  https://monkyorg.github.io/Monky/en/convite/#~Aw.event.event-1  ").eventId ==
               std::optional<std::string>("event-1"),
           "A web invitation with an event did not decode");
+  for (const auto* link : {"https://monkyweb.vercel.app/convite/Sala-do-Z%C3%A9#~Aw",
+                           "https://monkyweb.vercel.app/invite/Friends#~Aw", "HTTPS://MonkyWeb.vercel.app/convite/#~Aw"}) {
+    const auto named = parseServerInviteLink(link);
+    require(named.host == "localhost" && !named.name && monky::light::looksLikeServerInvite(link), link);
+  }
   require(monky::light::looksLikeServerInvite("MONKY://#~Aw") &&
               monky::light::looksLikeServerInvite("https://monkyorg.github.io/Monky/convite/#~Aw") &&
               !monky::light::looksLikeServerInvite("ws://203.0.113.7:3000"),
           "Invitations and addresses are told apart");
   for (const auto* link : {"monky://#Aw", "monky://#~Aw.event.", "monky://#~Aw.other.x", "monky://#~A",
                            "monky://#~Ax", "monky://#~A*", "monky://host#~Aw", "https://example.com/Monky/#~Aw",
-                           "https://monkyorg.github.io/Monky/other/#~Aw", "monky://#~Bw", "monky://#~"}) {
+                           "https://monkyorg.github.io/Monky/other/#~Aw", "https://monkyweb.vercel.app/#~Aw",
+                           "https://monkyweb.vercel.app/other/Sala#~Aw", "https://monkyweb.vercel.app/convite/a/b#~Aw",
+                           "https://monkyweb.vercel.app/convite/Sala?a=b#~Aw", "https://monkyweb.vercel.app.test/convite/a#~Aw",
+                           "http://monkyweb.vercel.app/convite/Sala#~Aw", "monky://#~Bw", "monky://#~"}) {
     require(rejected(link), link);
   }
 }

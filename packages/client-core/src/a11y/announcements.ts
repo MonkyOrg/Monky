@@ -1,4 +1,5 @@
-import type { ChatMessage } from '@monky/shared';
+import type { ChatMessage, MessageConceal } from '@monky/shared';
+import { concealedMessageText } from '../chat/conceal';
 import { coreText } from '../i18n/text';
 
 /** Long messages are cut: a screen reader would otherwise read a whole wall of text over the conversation. */
@@ -19,17 +20,17 @@ export function spokenMessageText(content: string, attachments: number): string 
  * when it calls the person from another room, and not at all otherwise.
  */
 export function chatMessageAnnouncement(
-  message: Pick<ChatMessage, 'userNickname' | 'content' | 'attachments' | 'deletedAt'>,
+  message: Pick<ChatMessage, 'userNickname' | 'content' | 'attachments' | 'deletedAt' | 'concealed'>,
   context: { viewing: boolean; isMention: boolean; channelName: string },
 ): string | null {
   if (message.deletedAt) return null;
-  if (context.viewing) return directMessageAnnouncement(message.userNickname, message.content, message.attachments?.length ?? 0);
+  if (context.viewing) return directMessageAnnouncement(message.userNickname, message.content, message.attachments?.length ?? 0, message.concealed);
   return context.isMention ? coreText('a11y.mentionFrom', { author: message.userNickname, channel: context.channelName }) : null;
 }
 
 /** A message arriving in the conversation on screen. */
-export function directMessageAnnouncement(author: string, content: string, attachments: number): string {
-  return coreText('a11y.messageFrom', { author, text: spokenMessageText(content, attachments) });
+export function directMessageAnnouncement(author: string, content: string, attachments: number, concealed?: MessageConceal | null): string {
+  return coreText('a11y.messageFrom', { author, text: concealed ? concealedMessageText(concealed) : spokenMessageText(content, attachments) });
 }
 
 export type CallEvent = 'joined' | 'left' | 'started-sharing' | 'stopped-sharing';

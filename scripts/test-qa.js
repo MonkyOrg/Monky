@@ -38,16 +38,22 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(parseQaArguments(['connected', '--two-clients']).twoClients, true);
   assert.equal(parseQaArguments(['connected', '--in-voice']).inVoice, true);
   assert.equal(parseQaArguments([]).inVoice, false);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--voice-invite']).voiceInvite, true);
+  assert.equal(parseQaArguments([]).voiceInvite, false);
   assert.equal(parseQaArguments(['connected', '--sfu']).sfu, true);
   assert.equal(parseQaArguments([]).sfu, false);
   assert.equal(parseQaArguments(['connected', '--with-files']).withFiles, true);
   assert.equal(parseQaArguments([]).withFiles, false);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--invite']).invite, true);
+  assert.equal(parseQaArguments([]).invite, false);
   assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching']).watching, true);
   assert.equal(parseQaArguments([]).watching, false);
   assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--screen-audio']).screenAudio, true);
   assert.equal(parseQaArguments([]).screenAudio, false);
   assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--screen-codec=h264']).screenCodec, 'h264');
   assert.equal(parseQaArguments([]).screenCodec, null);
+  assert.equal(parseQaArguments(['connected', '--two-clients', '--in-voice', '--watching', '--camera']).camera, true);
+  assert.equal(parseQaArguments([]).camera, false);
   assert.equal(parseQaArguments(['voice']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['voice-receive']).bot, 'sdk-fixture');
   assert.equal(parseQaArguments(['tool-consent', '--bot=fixture']).bot, 'sdk-fixture');
@@ -62,10 +68,13 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     ['voice-receive', `--bot-root=${repoRoot}`],
     ['--smoke', '--real-media'], ['--real-media', '--smoke'],
     ['voice', '--two-clients'], ['home', '--two-clients'], ['voice', '--in-voice'], ['home', '--in-voice'],
+    ['--voice-invite'], ['--two-clients', '--in-voice', '--voice-invite'],
     ['voice', '--sfu'], ['home', '--sfu'], ['empty-forum', '--with-files'], ['home', '--with-files'],
+    ['--invite'], ['home', '--invite'], ['--two-clients', '--in-voice', '--invite'],
     ['--watching'], ['--two-clients', '--watching'], ['--in-voice', '--watching'],
     ['--screen-audio'], ['--two-clients', '--in-voice', '--screen-audio'],
     ['--two-clients', '--in-voice', '--screen-codec=h264'], ['--two-clients', '--in-voice', '--watching', '--screen-codec=vp8'],
+    ['--camera'], ['--two-clients', '--in-voice', '--camera'], ['--two-clients', '--in-voice', '--watching', '--camera', '--real-media'],
     ['updates', '--bot=fixture'], ['updates', '--two-clients'], ['updates', '--in-voice'],
   ]) assert.throws(() => parseQaArguments(args), Error, args.join(' '));
   const valid = baseConfig();
@@ -78,6 +87,10 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', screenAudio: true }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', screenCodec: 'h264' }).success, true);
   assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch' }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, screens: 'share', camera: true }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', joinVoice: true, screens: 'watch', camera: true }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, joinVoice: true, befriend: 'accept' }).success, true);
+  assert.equal(shared.developmentQaConfigSchema.safeParse({ ...valid, role: 'member', befriend: 'ask' }).success, true);
   for (const config of [
     { ...valid, server: { ...valid.server, host: '0.0.0.0' } },
     { ...valid, server: { ...valid.server, password: 'short' } },
@@ -93,10 +106,15 @@ test('QA scenarios validate explicit production, fixture and unprepared paths', 
     { ...valid, role: 'administrator' },
     { ...valid, role: 'member', scenario: 'server-settings' },
     { ...valid, scenario: 'server-settings', joinVoice: true },
+    { ...valid, befriend: 'ask' },
+    { ...valid, role: 'member', befriend: 'accept' },
+    { ...valid, scenario: 'server-settings', befriend: 'accept' },
     { ...valid, screens: 'share' },
     { ...valid, joinVoice: true, screens: 'watch' },
     { ...valid, role: 'member', joinVoice: true, screens: 'share' },
     { ...valid, screenAudio: true },
+    { ...valid, joinVoice: true, camera: true },
+    { ...valid, smoke: false, realMedia: true, joinVoice: true, screens: 'share', camera: true },
     { ...valid, role: 'member', joinVoice: true, screens: 'watch', screenAudio: true },
     { ...valid, role: 'member', joinVoice: true, screens: 'watch', screenCodec: 'h264' },
     { ...valid, scenario: 'updates' },
@@ -114,13 +132,12 @@ test('the updates scenario runs as a beta just above every tagged release', () =
 test('physical media is opt-in, keeps normal permissions and is forbidden in smoke', async () => {
   const { configureDevelopmentQaMedia } = loadMain({});
   const switches = [];
-  const commandLine = { appendSwitch: name => switches.push(name) };
+  const commandLine = { appendSwitch: (name, value) => switches.push(value ? `${name}=${value}` : name) };
   const configure = config => { switches.length = 0; configureDevelopmentQaMedia(commandLine, config); return [...switches]; };
+  const fakeDevices = ['use-fake-device-for-media-stream', 'disable-features=MediaFoundationD3D11VideoCapture'];
   assert.deepEqual(configure(null), []);
-  assert.deepEqual(configure({ ...baseConfig(), smoke: false }),
-    ['use-fake-device-for-media-stream']);
-  assert.deepEqual(configure(baseConfig()),
-    ['use-fake-device-for-media-stream', 'mute-audio']);
+  assert.deepEqual(configure({ ...baseConfig(), smoke: false }), fakeDevices);
+  assert.deepEqual(configure(baseConfig()), [...fakeDevices, 'mute-audio']);
   assert.deepEqual(configure({ ...baseConfig(), smoke: false, realMedia: true }), []);
   assert.throws(() => configure({ ...baseConfig(), realMedia: true }), /unattended/);
   assert.deepEqual(switches, []);
@@ -392,8 +409,8 @@ test('real prepared Electron scenarios authenticate, seed, install or deliberate
             assert.equal(state.ready.botPermissions, undefined);
           } else if (state.botKind) {
             assert.equal(state.botKind, 'sdk-fixture');
-            assert.equal(state.ready.commandCount, state.scenario === 'voice-receive' ? 3 : 2);
-            const expected = state.scenario === 'voice' ? ['commands', 'publish_voice', 'local_execution'] :
+            assert.equal(state.ready.commandCount, ['voice', 'voice-receive'].includes(state.scenario) ? 3 : 2);
+            const expected = state.scenario === 'voice' ? ['commands', 'publish_voice', 'local_execution', 'miniapps', 'device_storage'] :
               state.scenario === 'voice-receive' ? ['commands', 'receive_voice', 'local_execution'] : ['commands', 'local_execution'];
             assert.deepEqual(state.ready.botPermissions.requested, expected);
             assert.deepEqual(state.ready.botPermissions.granted, expected);
@@ -441,6 +458,10 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
           assert.equal(state.stats.onlineUsers, 2);
           assert.equal(state.stats.members, 102);
           assert.equal(state.stats.messages, 62, '60 history messages, the owner seed and the member greeting');
+          for (const picture of [state.pictures.icon, state.pictures.banner]) {
+            const response = await fetch(new URL(picture, state.serverUrl.replace(/^ws/, 'http')));
+            assert.equal(response.headers.get('content-type'), 'image/png', 'the server picture and banner are ready to view');
+          }
           const [owner, member] = state.clients;
           assert.equal(owner.root, state.root);
           assert.notEqual(member.runId, owner.runId);
@@ -478,6 +499,18 @@ test('two-client QA prepares distinct real owner/member profiles and the same in
   }
 });
 
+test('voice-invite QA leaves the host in the call and the member out of it, already friends', { timeout: 60_000 }, async () => {
+  await runQa(parseQaArguments(['connected', '--two-clients', '--voice-invite', '--smoke']), {
+    onReady(state) {
+      const [owner, member] = state.clients;
+      assert.ok(owner.ready.voiceChannelId && owner.ready.muted);
+      // The member only reports ready once the owner accepted the friend request.
+      assert.equal(member.ready.phase, 'ready');
+      assert.equal(member.ready.voiceChannelId, undefined);
+    },
+  });
+});
+
 test('failure after actual readiness cleans every real child and its private run directory', { timeout: 60_000 }, async () => {
   let observed;
   await assert.rejects(runQa(parseQaArguments(['connected', '--two-clients', '--bot=fixture', '--smoke']), {
@@ -511,6 +544,20 @@ test('SFU QA runs voice through the server and invites another participant into 
       assert.equal(invite.ok, true);
       assert.deepEqual([invite.invite.host, `ws://127.0.0.1:${invite.invite.port}`], ['127.0.0.1', state.serverUrl]);
       assert.ok(invite.invite.password);
+    },
+  });
+  assert.ok(result.pids.every(pid => !alive(pid)));
+  await assert.rejects(fs.access(result.root), /ENOENT/);
+});
+
+test('invitation QA leaves the invited person outside a server that answers beyond loopback', { timeout: 60_000 }, async () => {
+  const result = await runQa(parseQaArguments(['connected', '--two-clients', '--invite', '--smoke']), {
+    async onReady(state) {
+      assert.equal(state.ready.connected, true);
+      assert.equal(state.clients[1].ready.connected, false);
+      assert.equal(state.stats.onlineUsers, 1);
+      const address = Object.values(os.networkInterfaces()).flat().find(entry => entry.family === 'IPv4' && !entry.internal)?.address;
+      if (address) assert.equal((await fetch(`http://${address}:${new URL(state.serverUrl).port}/health`)).ok, true);
     },
   });
   assert.ok(result.pids.every(pid => !alive(pid)));

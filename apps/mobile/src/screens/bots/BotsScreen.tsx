@@ -45,7 +45,7 @@ export function BotsScreen({ navigation, route }: ScreenProps<'Bots'>) {
             onPress={() => navigation.navigate('BotSettings', { key, botId: bot.botId })}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
             <View>
-              <Avatar name={bot.name} uri={resolveImageUrl(bot.avatarUrl, baseUrl)} />
+              <Avatar uri={resolveImageUrl(bot.avatarUrl, baseUrl)} />
               <View style={styles.dot}><StatusDot tone={bot.online ? 'online' : 'offline'} /></View>
             </View>
             <View style={styles.text}>

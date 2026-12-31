@@ -1,12 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, ImageBackground, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { MessageType, Permission, type ChannelCategory, type ChannelSummary, type ClientMessageArgs } from '@monky/shared';
 import {
-  afkChannelIdOf, canOpenServerAudit, canOpenServerSettings, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings,
-  chatSoundChoices, deleteChannelPrompt, markChannelsRead, resolveImageUrl, showsRecentSounds, voiceUserLimitOf, type ChatSoundMode,
+  activityIconSrc, afkChannelIdOf, canOpenServerAudit, canOpenServerMonitor, canOpenServerSettings, categoryOrderRequest, categorySiblings, channelOrderRequests, channelSiblings,
+  chatSoundChoices, deleteChannelPrompt, markChannelsRead, participantConnectionIndicators, resolveImageUrl, showsRecentSounds, voiceUserLimitOf, type ChatSoundMode, type ParticipantViewModel,
 } from '@monky/client-core';
-import { serverLink } from '../../app/community';
+import { serverLink, useCommunity } from '../../app/community';
 import type { MobileSession } from '../../app/monky';
 import { monky } from '../../app/monky';
 import { chatSoundOverride, preferenceEvents, setChatSoundOverride } from '../../app/preferences';
@@ -18,9 +18,34 @@ import { colors, fontSize, fonts, radius, spacing, translucent } from '../../the
 import { CommunityStrip } from '../community/CommunityStrip';
 import { sessionStatus } from './sessionStatus';
 import { reportError, reportSuccess } from '../feedback';
+import { CallClock } from '../CallClock';
+import { AudioMuteIcons, StateIcon } from '../AudioState';
+import { memberPresence, PresenceTag } from '../MemberPresence';
 import { MemberSheet } from '../MemberSheet';
 import { Menu, MenuDivider, MenuItem, measureAnchor, type AnchorRect, type ViewHandle } from '../Menu';
-import { Avatar, Button, Icon, type IconName } from '../ui';
+import { Avatar, Button, Icon, ServerIcon, type IconName } from '../ui';
+
+/** What the web shows beside someone in a room: their link to the call, mute, screen, camera and game. */
+function VoiceState({ participant, sfu, own, afkChannelId }: {
+  participant: ParticipantViewModel; sfu: boolean; own: boolean; afkChannelId: string | null;
+}) {
+  const { voiceState: voice, user } = participant;
+  const link = participantConnectionIndicators(participant, sfu, own);
+  const playing = user.activity ? t('main.playingGame', { game: user.activity.name }) : '';
+  const art = user.activity ? activityIconSrc(user.activity.iconBase64) : null;
+  return (
+    <>
+      {link.isPeerFailed ? <StateIcon name="link-off" label={t(sfu ? 'main.sfuConnectionFailed' : 'main.peerConnectionFailed')} color={colors.danger} /> : null}
+      {link.isConnecting ? <StateIcon name="sync" label={t(sfu ? 'main.sfuConnecting' : 'main.peerConnecting')} color={colors.textMuted} /> : null}
+      {link.isRelayed ? <StateIcon name="swap-horiz" label={t('main.peerRelayed')} color={colors.accentPrimary} /> : null}
+      {voice ? <AudioMuteIcons state={voice} afkChannelId={afkChannelId} /> : null}
+      {voice?.isScreenSharing ? <Text style={styles.live} accessibilityLabel={t('main.sharingScreen')}>{t('main.liveBadge')}</Text> : null}
+      {voice?.isCameraOn ? <StateIcon name="videocam" label={t('main.cameraOn')} color={colors.accentPrimary} /> : null}
+      {!playing ? null : art ? <Image source={{ uri: art }} style={styles.activityArt} accessibilityLabel={playing} />
+        : <StateIcon name="sports-esports" size={18} label={playing} color={colors.accentPrimary} />}
+    </>
+  );
+}
 
 interface ChannelSection { key: string; category: ChannelCategory | null; data: ChannelSummary[] }
 
@@ -82,7 +107,12 @@ function UserLimit({ count, limit }: { count: number; limit: number }) {
  * live actions, the categories (folded with a tap) and their channels, each with its ⋮ menu, and who
  * is in each voice room.
  */
-export function ServerPanel({ session, navigation }: { session: MobileSession; navigation: ScreenProps<'Home'>['navigation'] }) {
+export function ServerPanel({ session, navigation, bottomInset }: {
+  session: MobileSession;
+  navigation: ScreenProps<'Home'>['navigation'];
+  /** What the floating card covers at the end of the list. */
+  bottomInset: number;
+}) {
   const [menu, setMenu] = useState<{ target: MenuTarget; anchor: AnchorRect | null } | null>(null);
   const [memberCard, setMemberCard] = useState<string | null>(null);
   const [reconnecting, setReconnecting] = useState(false);
@@ -95,6 +125,7 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
   useBus(monky.bus, ['sessions.changed', 'call.changed']);
   useBus(session.bus, ['server.updated', 'server.roles_updated', 'participants.updated', 'participants.speaking_changed',
     'chat.unread_updated', 'chat.mentions_updated', 'user.updated', 'channel.selected']);
+  const community = useCommunity(session);
   useBus(session.events, ['network.status']);
   useBus(i18nEvents, ['language.changed']);
 
@@ -106,6 +137,7 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
   const managesChannels = server.hasPermission(Permission.MANAGE_CHANNELS);
   const icon = details?.iconUrl ? resolveImageUrl(details.iconUrl, session.client.getHttpBaseUrl()) : null;
   const name = details?.name ?? '';
+  const bannerUrl = resolveImageUrl(community?.settings.bannerUrl, session.client.getHttpBaseUrl());
 
   const openMenu = (target: MenuTarget, from: ViewHandle | null | undefined) => measureAnchor(from, anchor => setMenu({ target, anchor }));
   const closeMenu = () => setMenu(current => current && { ...current, anchor: null });
@@ -211,6 +243,9 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
           {canOpenServerSettings(server) ? (
             <MenuItem icon="settings" label={t('serverSettings.title')} onPress={() => fromMenu(() => navigation.navigate('ServerSettings', { key: session.key }))} />
           ) : null}
+          {canOpenServerMonitor(server, status === 'CONNECTED') ? (
+            <MenuItem icon="monitor-heart" label={t('serverMonitor.title')} onPress={() => fromMenu(() => navigation.navigate('ServerMonitor', { key: session.key }))} />
+          ) : null}
           {canOpenServerAudit(server, status === 'CONNECTED') ? (
             <MenuItem icon="policy" label={t('serverAudit.title')} onPress={() => fromMenu(() => navigation.navigate('ServerAudit', { key: session.key }))} />
           ) : null}
@@ -221,7 +256,7 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
           <MenuItem icon="person-add" label={t('invite.title')} onPress={() => fromMenu(() => navigation.navigate('Invite', { key: session.key }))} />
           <MenuItem icon="group" label={t('server.members')} onPress={() => fromMenu(() => navigation.navigate('Members', { key: session.key }))} />
           <MenuDivider />
-          <MenuItem icon="event" label={t('community.eventsAndLiveActions')}
+          <MenuItem icon="event" label={t('community.events')}
             onPress={() => fromMenu(() => navigation.navigate('Community', { key: session.key }))} />
           <MenuItem icon="smart-toy" label={t('server.bots')} onPress={() => fromMenu(() => navigation.navigate('Bots', { key: session.key }))} />
           <MenuItem icon="library-music" label={t('main.openSoundboard')} onPress={() => fromMenu(() => navigation.navigate('Soundboard', { key: session.key }))} />
@@ -324,16 +359,20 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
     );
   };
 
+  const toggleTone = bannerUrl ? styles.onBanner : null;
+
   return (
     <View style={styles.panel}>
-      <View style={styles.header}>
+      <ImageBackground source={bannerUrl ? { uri: bannerUrl } : undefined} resizeMode="cover" style={styles.header}>
+        {bannerUrl ? <View pointerEvents="none" style={styles.bannerShade} /> : null}
         <Pressable ref={header} accessibilityRole="button" accessibilityLabel={`${name}, ${t('server.menu')}`}
           onPress={() => openMenu({ kind: 'server' }, header.current)} style={({ pressed }) => [styles.serverToggle, pressed && styles.pressed]}>
-          {icon ? <Image source={{ uri: icon }} style={styles.serverIcon} /> : <Avatar name={name || '?'} size={24} />}
-          <Text style={styles.serverName} numberOfLines={1}>{name}</Text>
-          <Icon name={menu?.anchor && menu.target.kind === 'server' ? 'expand-less' : 'expand-more'} size={22} color={colors.textMuted} />
+          <ServerIcon uri={icon} size={22} />
+          <Text style={[styles.serverName, toggleTone]} numberOfLines={1}>{name}</Text>
+          <Icon name={menu?.anchor && menu.target.kind === 'server' ? 'expand-less' : 'expand-more'} size={22}
+            color={bannerUrl ? colors.white : colors.textMuted} />
         </Pressable>
-      </View>
+      </ImageBackground>
       {status !== 'CONNECTED' ? (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>{status === 'RECONNECTING' ? t('server.reconnecting') : sessionStatus(session).label}</Text>
@@ -348,7 +387,7 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
             ? section.data.filter(channel => channel.id === inCallHere) : section.data,
         }))}
         keyExtractor={channel => channel.id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: bottomInset + spacing.sm }]}
         stickySectionHeadersEnabled={false}
         ListEmptyComponent={<Text style={styles.empty}>{t('server.noChannels')}</Text>}
         ListHeaderComponent={<CommunityStrip session={session} onOpenList={tab => navigation.navigate('Community', { key: session.key, tab })}
@@ -391,7 +430,7 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
           const unread = chat.hasUnread(channel.id);
           const mention = chat.hasMention(channel.id);
           const inVoice = channel.type === 'VOICE' ? participants.getInVoiceChannel(channel.id) : [];
-          const active = channel.id === inCallHere || channel.id === server.activeTextChannelId;
+          const active = channel.id === server.activeTextChannelId;
           const menuKey = `channel:${channel.id}`;
           const limit = voiceUserLimitOf(details, channel);
           return (
@@ -408,24 +447,27 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
               >
                 {joining === channel.id ? <ActivityIndicator size="small" color={colors.textMuted} style={styles.channelSpinner} /> : (
                   <Icon name={CHANNEL_ICONS[channel.type]} size={20}
-                    color={channel.id === inCallHere ? colors.success : unread || mention || active ? colors.textPrimary : colors.textMuted} />
+                    color={channel.id === inCallHere ? colors.success : unread || mention ? colors.textPrimary : colors.textMuted} />
                 )}
                 <Text style={[styles.channelName, (unread || mention || active) && styles.channelUnread]} numberOfLines={1}>{channel.name}</Text>
                 {mention ? <View style={styles.mention}><Text style={styles.mentionText}>@</Text></View> : unread ? <View style={styles.unreadDot} /> : null}
-                {channel.type === 'VOICE' ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel={t('server.voiceChat', { channel: channel.name })}
-                    onPress={() => navigation.navigate('Chat', { key: session.key, channelId: channel.id })}
-                    style={({ pressed }) => [styles.rowButton, pressed && styles.pressed]}>
-                    <Icon name="chat-bubble" size={18} color={colors.textMuted} />
-                  </Pressable>
-                ) : null}
+                {inVoice.length ? <CallClock session={session} channelId={channel.id} /> : null}
                 {limit ? <UserLimit count={inVoice.length} limit={limit} /> : null}
-                <Pressable ref={view => { if (view) menuButtons.current.set(menuKey, view); }}
-                  accessibilityRole="button" accessibilityLabel={`${t('server.channelOptions')}: ${channel.name}`}
-                  onPress={() => openMenu({ kind: 'channel', channel }, menuButtons.current.get(menuKey))}
-                  style={({ pressed }) => [styles.rowButton, pressed && styles.pressed]}>
-                  <Icon name="more-vert" size={20} color={colors.textMuted} />
-                </Pressable>
+                <View style={styles.rowButtons}>
+                  {channel.type === 'VOICE' ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('server.voiceChat', { channel: channel.name })}
+                      onPress={() => navigation.navigate('Chat', { key: session.key, channelId: channel.id })}
+                      style={({ pressed }) => [styles.rowButton, pressed && styles.pressed]}>
+                      <Icon name="chat-bubble" filled size={18} color={colors.textMuted} />
+                    </Pressable>
+                  ) : null}
+                  <Pressable ref={view => { if (view) menuButtons.current.set(menuKey, view); }}
+                    accessibilityRole="button" accessibilityLabel={`${t('server.channelOptions')}: ${channel.name}`}
+                    onPress={() => openMenu({ kind: 'channel', channel }, menuButtons.current.get(menuKey))}
+                    style={({ pressed }) => [styles.rowButton, pressed && styles.pressed]}>
+                    <Icon name="more-vert" size={18} color={colors.textMuted} />
+                  </Pressable>
+                </View>
               </Pressable>
               {inVoice.map(participant => (
                 <Pressable key={participant.user.sessionId ?? participant.user.id} accessibilityRole="button"
@@ -433,14 +475,14 @@ export function ServerPanel({ session, navigation }: { session: MobileSession; n
                   onPress={() => setMemberCard(participant.user.id)}
                   style={({ pressed }) => [styles.voiceMember, pressed && styles.pressed]}>
                   <View style={[styles.voiceAvatar, participant.isSpeaking && styles.voiceAvatarSpeaking]}>
-                    <Avatar name={participant.user.nickname} uri={resolveImageUrl(participant.user.avatarUrl, session.client.getHttpBaseUrl())} size={22} />
+                    <Avatar uri={resolveImageUrl(participant.user.avatarUrl, session.client.getHttpBaseUrl())} size={22} />
                   </View>
                   <Text style={[styles.voiceName, participant.isSpeaking && styles.voiceSpeaking]} numberOfLines={1}>
                     {participants.displayName(participant)}
                   </Text>
-                  {participant.voiceState?.isScreenSharing ? <Text style={styles.live}>LIVE</Text> : null}
-                  {participant.voiceState?.isMuted || participant.voiceState?.serverMuted ? <Icon name="mic-off" size={16} color={colors.textMuted} /> : null}
-                  {participant.voiceState?.isDeafened || participant.voiceState?.serverDeafened ? <Icon name="headset-off" size={16} color={colors.textMuted} /> : null}
+                  <PresenceTag member={participant.user} presence={memberPresence(session, participant.user)} />
+                  <VoiceState participant={participant} sfu={details?.voiceMode === 'sfu'} afkChannelId={afkChannelIdOf(details)}
+                    own={server.isMySession(participant.user.sessionId)} />
                 </Pressable>
               ))}
             </View>
@@ -467,7 +509,12 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: colors.borderColor,
   },
   serverToggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.sm, borderRadius: radius.md },
-  serverIcon: { width: 24, height: 24, borderRadius: 12 },
+  /** The web's `linear-gradient(#0008, transparent 65%)`, which keeps the name readable on any picture. */
+  bannerShade: {
+    ...StyleSheet.absoluteFill,
+    experimental_backgroundImage: `linear-gradient(${translucent(colors.black, 53)}, ${translucent(colors.black, 0)} 65%)`,
+  },
+  onBanner: { color: colors.white, textShadowColor: translucent(colors.black, 67), textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   serverName: { flex: 1, fontFamily: fonts.bold, fontSize: fontSize.title, color: colors.textPrimary },
   pressed: { backgroundColor: colors.bgCardHover },
   banner: {
@@ -475,7 +522,7 @@ const styles = StyleSheet.create({
     backgroundColor: translucent(colors.warning, 15), borderBottomWidth: 1, borderBottomColor: colors.warning,
   },
   bannerText: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textPrimary },
-  list: { paddingTop: spacing.xs, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm, flexGrow: 1 },
+  list: { paddingTop: spacing.xs, paddingHorizontal: spacing.sm, flexGrow: 1 },
   empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', marginTop: spacing.xl },
   looseGap: { height: spacing.xs },
   category: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
@@ -486,9 +533,11 @@ const styles = StyleSheet.create({
   channel: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingLeft: 10, borderRadius: radius.lg },
   channelSpinner: { width: 20, height: 20 },
   channelActive: { backgroundColor: colors.bgCard },
-  channelName: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.title, color: colors.textSecondary },
+  channelName: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
   channelUnread: { color: colors.textPrimary },
-  rowButton: { width: 44, height: 44, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
+  rowButtons: { flexDirection: 'row' },
+  /** The row's whole height, but narrow: side by side, the two stay together. */
+  rowButton: { width: 32, height: 44, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: colors.textPrimary },
   mention: { minWidth: 20, height: 20, borderRadius: radius.full, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
   mentionText: { fontFamily: fonts.bold, fontSize: fontSize.xs, color: colors.textPrimary },
@@ -502,13 +551,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.textSecondary, paddingHorizontal: 5, lineHeight: 16,
     backgroundColor: colors.bgCardHover,
   },
-  voiceMember: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 34, paddingLeft: 36, paddingRight: spacing.sm, borderRadius: radius.md },
+  voiceMember: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 34, paddingLeft: 32, paddingRight: spacing.sm, borderRadius: radius.md },
   voiceAvatar: { borderRadius: radius.full, borderWidth: 2, borderColor: 'transparent' },
   voiceAvatarSpeaking: { borderColor: colors.success },
-  voiceName: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
+  activityArt: { width: 18, height: 18, borderRadius: radius.sm },
+  voiceName: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textSecondary },
   voiceSpeaking: { color: colors.success },
   live: {
     fontFamily: fonts.bold, fontSize: fontSize.tiny, color: colors.textPrimary, backgroundColor: colors.danger,
-    paddingHorizontal: 5, borderRadius: radius.sm, overflow: 'hidden', letterSpacing: 0.5,
+    paddingHorizontal: 5, paddingVertical: 1, borderRadius: radius.sm, overflow: 'hidden',
   },
 });

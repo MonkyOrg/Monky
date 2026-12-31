@@ -1,18 +1,20 @@
 import { LIMITS, MessageType, Permission, ProtocolErrorCode, type AttachmentMeta, type ForumCursor, type ForumListResult,
-  type ForumPost, type ForumPostSaved } from '@monky/shared';
+  type ForumPost, type ForumPostSaved, type MessageConcealRequest } from '@monky/shared';
 import { ProtocolRequestError, type NetworkClient } from '../core/NetworkClient';
 import { accessSignature, type ServerStore } from '../stores/serverStore';
 import { t, getLanguage } from '../i18n';
+import { bindFileDrop, renderDropOverlay } from '../utils/fileDrop';
 import { escapeHtml, html } from '../utils/html';
 import { openCommunityModal } from './CommunityModal';
+import { ConcealComposer, renderConcealComposer } from './MessageConceal';
 import { attachInputEmojiPicker } from '../utils/inputEmojiPicker';
-import { forumListResult, forumPostRules, forumPostSavedOf, type UploadHandle } from '@monky/client-core';
+import { concealBlocker, forumListResult, forumPostRules, forumPostSavedOf, type ChatStore, type UnsentFiles, type UploadHandle } from '@monky/client-core';
 import { uploadAttachment } from '../core/AttachmentUploader';
 import { contextMenu, type ContextMenuEntry } from './ContextMenu';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../utils/surfaceVisibility';
 import { showConfirm } from './Dialog';
 import { fileIconName, formatBytes, resolveAttachmentUrl } from '../utils/attachment';
-import { imageCarouselNavigationButton, moveImageCarousel } from './ImageCarousel';
+import { imageCarouselNavigationButton, moveImageCarousel, renderCarouselFrame } from './ImageCarousel';
 import { showErrorToast } from './CopyToast';
 import { useAppValidation } from '../utils/feedback';
 import { openFileInputPicker } from '../utils/buttonLoading';
@@ -23,7 +25,27 @@ interface ForumAttachmentSelection {
   id: string;
   file: File;
   kind: 'media' | 'file';
-  previewUrl?: string;
+}
+
+/** The post being written, which outlives the form: closing it or leaving the forum does not lose it. */
+class ForumPostDraft implements UnsentFiles {
+  /** Asking to publish the same post twice makes only one. */
+  id = crypto.randomUUID();
+  title = '';
+  content = '';
+  conceal: MessageConcealRequest | undefined;
+  readonly files: ForumAttachmentSelection[] = [];
+  /** Closes the form on screen, once what it shows is no longer kept. */
+  onClear: (() => void) | null = null;
+
+  clear(): void {
+    this.id = crypto.randomUUID();
+    this.title = '';
+    this.content = '';
+    this.conceal = undefined;
+    this.files.length = 0;
+    this.onClear?.();
+  }
 }
 
 /** A count or limit the server reported, or 0 when it is not a whole, non-negative number. */
@@ -106,13 +128,18 @@ export class ForumView {
   /** Search and order of the posts on screen. */
   private shownList = '';
   private composerClose: ((immediate?: boolean) => void) | null = null;
+  /** Adds dropped or pasted files to the open composer; null while it can't take any. */
+  private composerFiles: ((files: FileList) => void) | null = null;
+  private readonly draft: ForumPostDraft;
   /** Access and forum settings the listed posts were loaded under. */
   private access: string;
 
   constructor(private readonly root: HTMLElement, private readonly client: NetworkClient, private readonly server: ServerStore,
-    readonly channelId: string, private readonly openPost: (id: string) => void, headerHost?: HTMLElement) {
+    readonly channelId: string, private readonly openPost: (id: string) => void, headerHost?: HTMLElement,
+    chat?: ChatStore) {
+    this.draft = chat?.unsentFilesOf(channelId, ForumPostDraft) ?? new ForumPostDraft();
     this.access = this.accessKey();
-    root.innerHTML = `<section class="forum-view"><header class="content-header">
+    root.innerHTML = `<section class="forum-view">${renderDropOverlay()}<header class="content-header">
       <h2><span class="material-symbols-outlined md-20" aria-hidden="true">forum</span>${escapeHtml(server.getChannel(channelId)?.name ?? t('forum.title'))}</h2></header>
       <div class="forum-list-content"><div class="forum-create-shell"><div class="forum-create-bar">
         <span class="material-symbols-outlined md-20 forum-create-search-icon" aria-hidden="true">search</span>
@@ -160,6 +187,18 @@ export class ForumView {
       const value = event.target.value;
       if (value === 'latest' || value === 'newest' || value === 'oldest') { this.sort = value; void this.load('replace', true); }
     }, { signal: this.lifetime.signal });
+    this.lifetime.signal.addEventListener('abort', bindFileDrop(root, {
+      isActive: () => !this.disposed,
+      canAccept: () => this.server.hasPermission(Permission.SEND_MESSAGES, this.channelId)
+        && this.server.hasPermission(Permission.ATTACH_FILES, this.channelId)
+        && (!this.composerClose || this.composerFiles !== null),
+      accept: files => {
+        // Files dropped on the list start a new post with them.
+        if (!this.composerClose) this.edit();
+        this.composerFiles?.(files);
+      },
+      highlight: root.querySelector<HTMLElement>('.forum-view'),
+    }), { once: true });
     const scroller = root.querySelector<HTMLElement>('.forum-list-content');
     const sentinel = root.querySelector<HTMLElement>('[data-forum-sentinel]');
     if (scroller && sentinel) {
@@ -475,13 +514,13 @@ export class ForumView {
       const replies = wholeNumber(post.replyCount);
       const reactions = wholeNumber(post.reactionCount);
       const author = this.server.knownMembers.get(post.authorId)?.nickname;
-      const thumbnail = resolveAttachmentUrl(post.thumbnailUrl, this.client.getHttpBaseUrl());
+      const thumbnail = post.concealed ? null : resolveAttachmentUrl(post.thumbnailUrl, this.client.getHttpBaseUrl());
       return html`<article class="forum-post-row" data-forum-id="${post.channelId}">
         <button type="button" class="forum-post-open" data-forum-open>
           <span class="forum-post-summary">
           ${author ? html`<small class="forum-post-author">${author}</small>` : ''}
           <h3>${post.pinned ? html`<span class="material-symbols-outlined md-16" aria-label="${t('forum.pinned')}" aria-hidden="true">keep</span>` : ''}${post.title}</h3>
-          <p>${post.preview}</p><small class="forum-post-stats">
+          <p>${post.concealed ? html`<span class="material-symbols-outlined md-14 forum-post-concealed" aria-hidden="true">visibility_off</span>${t('chat.concealed')}` : post.preview}</p><small class="forum-post-stats">
             <span title="${t('forum.replies', { count: replies })}"><span class="material-symbols-outlined md-16" aria-hidden="true">chat_bubble</span>${replies}</span>
             <span title="${t('forum.reactions', { count: reactions })}"><span class="material-symbols-outlined md-16" aria-hidden="true">add_reaction</span>${reactions}</span>
             ${serverTimeHtml(post.updatedAt, date => date.toLocaleString(getLanguage()))}
@@ -664,19 +703,30 @@ export class ForumView {
     if (this.composerClose) { this.root.querySelector<HTMLElement>('[name=title]')?.focus(); return; }
     const modal = this.openComposer();
     this.modals.add(modal.close);
-    modal.signal.addEventListener('abort', () => this.modals.delete(modal.close), { once: true });
-    const id = crypto.randomUUID();
+    const { draft } = this;
+    draft.onClear = modal.close;
+    modal.signal.addEventListener('abort', () => {
+      this.modals.delete(modal.close);
+      if (draft.onClear === modal.close) draft.onClear = null;
+    }, { once: true });
     const uploads = new Set<UploadHandle>();
     const uploaded = new Map<File, AttachmentMeta>();
-    const selected: ForumAttachmentSelection[] = [];
+    const selected = draft.files;
+    if (!this.server.hasPermission(Permission.ATTACH_FILES, this.channelId)) selected.length = 0;
+    const previews = new Map<string, string>();
+    const previewUrl = ({ id, file }: ForumAttachmentSelection) => {
+      const url = previews.get(id) ?? URL.createObjectURL(file);
+      previews.set(id, url);
+      return url;
+    };
     modal.signal.addEventListener('abort', () => {
       for (const upload of uploads) upload.cancel();
-      for (const attachment of selected) if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+      for (const url of previews.values()) URL.revokeObjectURL(url);
     }, { once: true });
     // The server's limit only reaches the attribute as a whole number, as in ChatComposer.
     const messageLimit = wholeNumber(this.server.serverDetails?.maxMessageLength);
     modal.content.innerHTML = `<form>
-      <div class="forum-composer-title"><input class="input-field" aria-label="${t('forum.postTitle')}" placeholder="${t('forum.postTitle')}" name="title" required maxlength="100" value="${escapeHtml(this.query)}">
+      <div class="forum-composer-title"><input class="input-field" aria-label="${t('forum.postTitle')}" placeholder="${t('forum.postTitle')}" name="title" required maxlength="100" value="${escapeHtml(draft.title || this.query)}">
         <button type="button" class="btn btn-secondary" data-post-close aria-label="${t('common.close')}"><span class="material-symbols-outlined md-20" aria-hidden="true">close</span></button></div>
       <textarea class="input-field" aria-label="${t('forum.message')}" placeholder="${t('forum.message')}" name="content" required rows="3" ${messageLimit > 0 ? `maxlength="${messageLimit}"` : ''}></textarea>
       ${this.server.hasPermission(Permission.ATTACH_FILES, this.channelId) ? `
@@ -685,6 +735,7 @@ export class ForumView {
         <section class="forum-attachment-preview" data-forum-media-preview hidden></section>
         <section class="forum-file-preview" data-forum-file-preview hidden></section>
         <p class="forum-upload-progress" data-upload-progress role="status"></p>` : ''}
+      ${renderConcealComposer('forum-conceal')}
       <footer class="forum-composer-footer">
         <button type="button" class="btn btn-secondary" data-post-emoji aria-label="${t('chat.emojiPickerTitle')}"><span class="material-symbols-outlined md-20" aria-hidden="true">mood</span></button>
         ${this.server.hasPermission(Permission.ATTACH_FILES, this.channelId) ? `
@@ -694,6 +745,9 @@ export class ForumView {
           <button type="button" class="btn btn-secondary forum-attachment-action" data-post-file>
             <span class="material-symbols-outlined md-20" aria-hidden="true">attach_file</span><span>${t('forum.addFiles')}</span>
           </button>` : ''}
+        <button type="button" class="btn btn-secondary forum-attachment-action" data-conceal-switch aria-label="${t('chat.concealToggle')}" aria-pressed="false" aria-controls="forum-conceal-panel">
+          <span class="material-symbols-outlined md-20" aria-hidden="true">visibility_off</span><span>${t('chat.concealAction')}</span>
+        </button>
         <button type="submit" class="btn btn-primary">${t('forum.publish')}</button></footer></form>`;
     const title = modal.content.querySelector<HTMLInputElement>('input[name=title]')!;
     const content = modal.content.querySelector<HTMLTextAreaElement>('textarea');
@@ -702,6 +756,18 @@ export class ForumView {
     const mediaPreview = modal.content.querySelector<HTMLElement>('[data-forum-media-preview]');
     const filePreview = modal.content.querySelector<HTMLElement>('[data-forum-file-preview]');
     let mediaIndex = 0;
+    if (content) content.value = draft.content;
+    title.addEventListener('input', () => { draft.title = title.value; }, { signal: modal.signal });
+    content?.addEventListener('input', () => { draft.content = content.value; }, { signal: modal.signal });
+    const conceal = new ConcealComposer(modal.content, {
+      get: () => draft.conceal,
+      set: next => { draft.conceal = next; },
+      focusInput: () => content?.focus(),
+      prefix: 'forum-conceal',
+    });
+    const syncConceal = () => conceal.sync({ readOnly: false, editing: false, blocker: concealBlocker(this.server) });
+    syncConceal();
+    modal.signal.addEventListener('abort', () => conceal.destroy(), { once: true });
     const showSelectionError = (message: string) => {
       showErrorToast(message);
     };
@@ -716,26 +782,24 @@ export class ForumView {
         mediaPreview.innerHTML = media.length === 0 ? '' : `
           <header><div><strong>${t('forum.mediaTitle')}</strong><p>${t('forum.mediaHint')}</p></div>
             <span>${media.length}/${LIMITS.MAX_LIVE_ACTION_IMAGES}</span></header>
-          <div class="image-carousel image-carousel--editor forum-media-carousel" data-image-carousel data-carousel-index="${mediaIndex}">
-            <div class="image-carousel-track"${mediaIndex ? ` style="transform:translateX(${-100 * mediaIndex}%)"` : ''}>
-              ${media.map(attachment => `<div class="image-carousel-slide forum-media-slide">
-                ${attachment.file.type.startsWith('video/')
-                  ? `<video src="${escapeHtml(attachment.previewUrl ?? '')}" controls playsinline preload="metadata"></video>`
-                  : `<img src="${escapeHtml(attachment.previewUrl ?? '')}" alt="${escapeHtml(attachment.file.name)}">`}
-                <button type="button" class="forum-attachment-remove" data-remove-attachment="${attachment.id}"
-                  aria-label="${t('forum.removeAttachment')}"><span class="material-symbols-outlined md-18" aria-hidden="true">delete</span></button>
-                <span class="forum-media-name">${escapeHtml(attachment.file.name)}</span>
-              </div>`).join('')}
-            </div>
-            ${media.length > 1 ? `
-              <button type="button" class="image-carousel-arrow image-carousel-arrow--previous" data-carousel-move="-1"
-                aria-label="${t('community.previous')}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
-              <button type="button" class="image-carousel-arrow image-carousel-arrow--next" data-carousel-move="1"
-                aria-label="${t('community.next')}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
-              <div class="image-carousel-dots">${media.map((_, index) => `<button type="button"
-                class="image-carousel-dot${index === mediaIndex ? ' is-active' : ''}" data-carousel-index="${index}"
-                aria-label="${t('community.imagePosition', { current: index + 1, total: media.length })}"></button>`).join('')}</div>` : ''}
-          </div>`;
+          ${renderCarouselFrame({
+    count: media.length,
+    index: mediaIndex,
+    label: t('forum.mediaTitle'),
+    className: 'image-carousel--editor forum-media-carousel',
+    slide: (index, inert) => {
+      const { id: attachmentId, file } = media[index];
+      const url = escapeHtml(previewUrl(media[index]));
+      return `<div class="image-carousel-slide forum-media-slide" ${inert}>
+        ${file.type.startsWith('video/')
+    ? `<video src="${url}" controls playsinline preload="metadata"></video>`
+    : `<img src="${url}" alt="${escapeHtml(file.name)}">`}
+        <button type="button" class="forum-attachment-remove" data-remove-attachment="${attachmentId}"
+          aria-label="${t('forum.removeAttachment')}"><span class="material-symbols-outlined md-18" aria-hidden="true">delete</span></button>
+        <span class="forum-media-name">${escapeHtml(file.name)}</span>
+      </div>`;
+    },
+  })}`;
       }
       const files = selected.filter(attachment => attachment.kind === 'file');
       if (filePreview) {
@@ -752,46 +816,61 @@ export class ForumView {
       }
       updateRequired();
     };
-    const addFiles = (files: FileList | null, kind: ForumAttachmentSelection['kind']) => {
-      const additions = [...files ?? []];
+    const isMedia = (file: File) => file.type.startsWith('image/') || file.type.startsWith('video/');
+    // A batch goes in whole or not at all, so what was left out is never a surprise.
+    const addFiles = (additions: Array<Pick<ForumAttachmentSelection, 'file' | 'kind'>>) => {
       if (!additions.length) return;
       if (selected.length + additions.length > LIMITS.MAX_ATTACHMENTS_PER_MESSAGE) {
         showSelectionError(t('forum.attachmentLimit', { count: LIMITS.MAX_ATTACHMENTS_PER_MESSAGE }));
         return;
       }
+      const media = additions.filter(addition => addition.kind === 'media');
       const mediaCount = selected.filter(attachment => attachment.kind === 'media').length;
-      if (kind === 'media' && mediaCount + additions.length > LIMITS.MAX_LIVE_ACTION_IMAGES) {
+      if (media.length && mediaCount + media.length > LIMITS.MAX_LIVE_ACTION_IMAGES) {
         showSelectionError(t('forum.mediaLimit', { count: LIMITS.MAX_LIVE_ACTION_IMAGES }));
         return;
       }
-      const invalid = kind === 'media'
-        ? additions.find(file => !file.type.startsWith('image/') && !file.type.startsWith('video/'))
-        : undefined;
-      if (invalid) {
+      if (media.some(addition => !isMedia(addition.file))) {
         showSelectionError(t('forum.mediaOnly'));
         return;
       }
-      for (const file of additions) {
+      for (const { file, kind } of additions) {
         selected.push({
           id: crypto.randomUUID(),
           file,
           kind,
-          previewUrl: kind === 'media' ? URL.createObjectURL(file) : undefined,
         });
       }
+      // The first photo or video that just arrived is the one on show.
+      if (media.length) mediaIndex = mediaCount;
       renderSelections();
     };
+    const addPicked = (files: FileList | null, kind: ForumAttachmentSelection['kind']) =>
+      addFiles([...files ?? []].map(file => ({ file, kind })));
+    // Dropped and pasted files find their own place: photos and videos in the carousel, the rest as files.
+    const addLoose = (files: FileList) =>
+      addFiles([...files].map(file => ({ file, kind: isMedia(file) ? 'media' : 'file' })));
+    if (mediaPreview) {
+      this.composerFiles = addLoose;
+      modal.signal.addEventListener('abort', () => { this.composerFiles = null; }, { once: true });
+      modal.content.addEventListener('paste', event => {
+        const files = event.clipboardData?.files;
+        if (!files?.length || !this.composerFiles) return;
+        event.preventDefault();
+        this.composerFiles(files);
+      }, { signal: modal.signal });
+    }
     modal.content.querySelector('[data-post-close]')?.addEventListener('click', () => modal.close(), { signal: modal.signal });
     const mediaButton = modal.content.querySelector<HTMLElement>('[data-post-media]');
     const fileButton = modal.content.querySelector<HTMLElement>('[data-post-file]');
     mediaButton?.addEventListener('click', () => openFileInputPicker(mediaInput, mediaButton), { signal: modal.signal });
     fileButton?.addEventListener('click', () => openFileInputPicker(fileInput, fileButton), { signal: modal.signal });
     mediaInput?.addEventListener('change', () => {
-      addFiles(mediaInput.files, 'media');
+      addPicked(mediaInput.files, 'media');
       mediaInput.value = '';
     }, { signal: modal.signal });
     fileInput?.addEventListener('change', () => {
-      addFiles(fileInput.files, 'file');
+      addPicked(fileInput.files, 'file');
       fileInput.value = '';
     }, { signal: modal.signal });
     modal.content.addEventListener('click', event => {
@@ -808,7 +887,9 @@ export class ForumView {
       const index = selected.findIndex(attachment => attachment.id === remove.dataset.removeAttachment);
       if (index < 0) return;
       const [attachment] = selected.splice(index, 1);
-      if (attachment.previewUrl) URL.revokeObjectURL(attachment.previewUrl);
+      const url = previews.get(attachment.id);
+      if (url) URL.revokeObjectURL(url);
+      previews.delete(attachment.id);
       renderSelections();
     }, { signal: modal.signal });
     const detach = attachInputEmojiPicker(content ?? title, modal.content.querySelector<HTMLElement>('[data-post-emoji]')!);
@@ -821,6 +902,8 @@ export class ForumView {
         const submit = modal.content.querySelector<HTMLButtonElement>('button[type=submit]')!;
         const controls = [...modal.content.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement>('input,button,textarea')];
         for (const control of controls) control.disabled = true;
+        const acceptFiles = this.composerFiles;
+        this.composerFiles = null;
         try {
           const selectedFiles = selected.map(attachment => attachment.file);
           const attachmentIds: string[] = [];
@@ -839,7 +922,11 @@ export class ForumView {
           }
           if (modal.signal.aborted) return;
           const result = await this.client.sendRequest<ForumPostSaved>(MessageType.FORUM_CREATE_POST,
-            { id, channelId: this.channelId, title: title.value, content: content?.value ?? '', attachmentIds });
+            { id: draft.id, channelId: this.channelId, title: title.value, content: content?.value ?? '', attachmentIds,
+              ...(draft.conceal ? { conceal: draft.conceal } : {}) });
+          // This form stays, disabled, until the list has the post; one opened again meanwhile closes.
+          if (draft.onClear === modal.close) draft.onClear = null;
+          draft.clear();
           if (this.disposed) return;
           this.query = '';
           const search = this.root.querySelector<HTMLInputElement>('[data-forum-search]');
@@ -848,9 +935,14 @@ export class ForumView {
           if (this.disposed) return;
           modal.close();
           this.openPost(result.post.channelId);
-        } finally { if (submit.isConnected) for (const control of controls) control.disabled = false; }
+        } finally {
+          if (submit.isConnected) for (const control of controls) control.disabled = false;
+          if (!modal.signal.aborted) this.composerFiles = acceptFiles;
+          syncConceal();
+        }
       });
     }, { signal: modal.signal });
+    if (selected.length) renderSelections();
     setSurfaceVisible(modal.content, true);
     (focusMessage ? content : title)?.focus();
   }

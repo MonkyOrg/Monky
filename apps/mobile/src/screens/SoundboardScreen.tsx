@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { matchesSearch, showsRecentSounds, sortFavoritesFirst } from '@monky/client-core';
 import { monky } from '../app/monky';
 import { preferenceEvents, preferences, updatePreferences } from '../app/preferences';
@@ -11,13 +11,16 @@ import { currentRestriction, isSending, isOwnPlayback, playSound, soundboardEven
 import { useBus } from '../app/useBus';
 import { reportError, reportSuccess } from '../components/feedback';
 import { Sheet, SheetAction } from '../components/Sheet';
+import { SettingsHint } from '../components/SettingsPage';
+import { Slider } from '../components/Slider';
 import { SoundboardLimiterPanel } from '../components/SoundboardLimiterPanel';
-import { Button, Card, EmptyState, Field, Icon, IconButton, PillChoices, SearchField, Section, Stepper, Toggle } from '../components/ui';
+import { Button, Card, EmptyState, Field, Group, GroupRow, Icon, IconButton, PillChoices, SearchField, Section, Toggle, groupedRow } from '../components/ui';
 import { getLanguage, i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
+import { confirmDialog } from '../components/Dialog';
 
-function Notice({ tone, icon, text }: { tone: 'danger' | 'warning'; icon: 'block' | 'info-outline'; text: string }) {
+function Notice({ tone, icon, text }: { tone: 'danger' | 'warning'; icon: 'block' | 'info'; text: string }) {
   const color = tone === 'danger' ? colors.danger : colors.warning;
   return (
     <View style={[styles.notice, { borderColor: color, backgroundColor: translucent(color, 12) }]} accessibilityRole="text">
@@ -26,6 +29,23 @@ function Notice({ tone, icon, text }: { tone: 'danger' | 'warning'; icon: 'block
     </View>
   );
 }
+
+/** How loud everyone's sounds play here: name and percentage over the slider, as on the web version. */
+const SoundboardVolume = groupedRow(function SoundboardVolume({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  return (
+    <GroupRow style={styles.volume}>
+      <View style={styles.volumeHeader}>
+        <Text style={styles.volumeLabel}>{t('settings.soundboardVolume')}</Text>
+        <Text style={styles.volumeValue}>{value}%</Text>
+      </View>
+      <View style={styles.volumeSlider}>
+        <Slider value={value} max={100} step={5} label={t('settings.soundboardVolume')} text={`${value}%`}
+          onChange={onChange} />
+      </View>
+      <Text style={styles.hint}>{t('settings.soundboardVolumeDesc')}</Text>
+    </GroupRow>
+  );
+});
 
 /**
  * The soundboard on the phone, as on the desktop and the web version: the person's sounds (kept
@@ -79,20 +99,14 @@ export function SoundboardScreen({ navigation, route }: ScreenProps<'Soundboard'
   const play = (sound: PhoneSound) => {
     playSound(sound, serverKey).catch((error: unknown) => reportError(error, t('soundboard.playFailed', { name: sound.name })));
   };
-  const remove = (sound: PhoneSound) => {
+  const remove = async (sound: PhoneSound) => {
     setMenu(null);
-    Alert.alert(t('soundboard.delete'), t('soundboard.deletePhoneConfirm', { name: sound.name }), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('soundboard.delete'), style: 'destructive', onPress: () => {
-          try {
-            deleteSound(sound);
-          } catch {
-            reportError(null, t('soundboard.fileError.io_failed'));
-          }
-        },
-      },
-    ]);
+    if (!await confirmDialog({ title: t('soundboard.delete'), message: t('soundboard.deletePhoneConfirm', { name: sound.name }), confirm: t('soundboard.delete'), destructive: true })) return;
+    try {
+      deleteSound(sound);
+    } catch {
+      reportError(null, t('soundboard.fileError.io_failed'));
+    }
   };
   const saveName = () => {
     if (!renaming) return;
@@ -107,21 +121,15 @@ export function SoundboardScreen({ navigation, route }: ScreenProps<'Soundboard'
   return (
     <View style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Section icon="library-music" title={t('settings.soundboardSection')} description={t('soundboard.formatsBadge')}>
-          <View style={styles.row}>
-            <Button label={t('media.addSounds')} icon="upload-file" busy={adding} onPress={() => { void add(); }} style={styles.grow} />
-          </View>
-          <Text style={styles.hint}>
+        <Section title={t('settings.soundboardSection')} description={t('soundboard.formatsBadge')}>
+          <Button label={t('media.addSounds')} icon="upload-file" variant="secondary" busy={adding} onPress={() => { void add(); }} />
+          <SettingsHint>
             {t('soundboard.phoneStorage')} · {t(sounds.length === 1 ? 'soundboard.soundCount.one' : 'soundboard.soundCount.other', { count: sounds.length })}
-          </Text>
+          </SettingsHint>
         </Section>
 
-        <Section icon="volume-up" title={t('soundboard.quickSettings')}>
-          <Card title={t('settings.soundboardVolume')} description={t('settings.soundboardVolumeDesc')}>
-            <Stepper value={prefs.soundboardVolume} min={0} max={100} step={10} text={`${prefs.soundboardVolume}%`} label={t('settings.soundboardVolume')}
-              lessLabel={t('soundboard.volumeDown')} moreLabel={t('soundboard.volumeUp')}
-              onChange={soundboardVolume => updatePreferences({ soundboardVolume })} />
-          </Card>
+        <Section title={t('soundboard.quickSettings')}>
+          <SoundboardVolume value={prefs.soundboardVolume} onChange={soundboardVolume => updatePreferences({ soundboardVolume })} />
           <Card title={t('settings.soundboardMute')} description={t('settings.soundboardMuteDesc')}>
             <Toggle value={prefs.soundboardMuted} label={t('settings.soundboardMute')} onChange={soundboardMuted => updatePreferences({ soundboardMuted })} />
           </Card>
@@ -129,50 +137,52 @@ export function SoundboardScreen({ navigation, route }: ScreenProps<'Soundboard'
         </Section>
 
         {restriction ? <Notice tone="danger" icon="block" text={t(restriction)} /> : null}
-        {!call ? <Notice tone="warning" icon="info-outline" text={t('soundboard.localPreviewOnly')} /> : null}
+        {!call ? <Notice tone="warning" icon="info" text={t('soundboard.localPreviewOnly')} /> : null}
 
-        <Section icon="graphic-eq" title={t('soundboard.nowPlaying')}>
+        <Section title={t('soundboard.nowPlaying')}>
           {playing.length ? playing.map(clip => (
             <Card key={clip.userId} title={clip.soundName} description={clip.userName}>
               <IconButton icon="stop" label={`${t('soundboard.stopPlayback')}: ${clip.soundName}`} onPress={() => stopPlayback(clip.userId)}
                 active={isOwnPlayback(clip.userId)} />
             </Card>
-          )) : <Text style={styles.hint}>{t('soundboard.nothingPlaying')}</Text>}
+          )) : <SettingsHint>{t('soundboard.nothingPlaying')}</SettingsHint>}
         </Section>
 
         {recent ? (
           <Card title={t('recentSounds.title')} description={t('soundboard.recentHint')} onPress={() => navigation.navigate('RecentSounds', { key: recent })}>
-            <Icon name="chevron-right" />
+            <Icon name="chevron-right" color={colors.textMuted} />
           </Card>
         ) : null}
 
         <View style={styles.list}>
-          <Text style={styles.hint}>{t('soundboard.footerHintTouch')}</Text>
+          <SettingsHint>{t('soundboard.footerHintTouch')}</SettingsHint>
           <SearchField label={t('soundboard.searchPlaceholder')} value={query} onChangeText={setQuery} />
           <PillChoices label={t('favorites.filterLabel')} value={favoritesOnly ? 'favorites' : 'all'}
             onChange={value => setFavoritesOnly(value === 'favorites')}
             options={[{ value: 'all', label: t('favorites.all') }, { value: 'favorites', label: t('favorites.only') }]} />
-          {shown.map(sound => {
+          {shown.length ? <Group>{shown.map(sound => {
             const sendingNow = isSending(sound);
             const favorite = isFavorite(sound);
             return (
-              <Pressable key={sound.fileName} accessibilityRole="button"
-                accessibilityLabel={sendingNow ? `${sound.name}, ${t('soundboard.sending')}` : sound.name}
-                accessibilityHint={t('soundboard.footerHintTouch')} accessibilityState={{ busy: sendingNow }}
-                onPress={() => play(sound)} onLongPress={() => setMenu(sound)}
-                style={({ pressed }) => [styles.sound, pressed && styles.soundPressed, sendingNow && styles.soundSending]}>
-                <Icon name={sendingNow ? 'hourglass-top' : 'play-circle-outline'} size={24} color={colors.accentPrimary} />
-                <View style={styles.soundText}>
-                  <Text style={styles.soundName} numberOfLines={2}>{sound.name}</Text>
-                  <Text style={styles.hint}>{sendingNow ? t('soundboard.sending') : `${sound.ext.slice(1).toUpperCase()} · ${Math.max(1, Math.round(sound.sizeBytes / 1024))} KB`}</Text>
-                </View>
-                <IconButton icon={favorite ? 'star' : 'star-border'} active={favorite}
-                  label={favorite ? t('favorites.remove', { name: sound.name }) : t('favorites.add', { name: sound.name })}
-                  onPress={() => toggleFavorite(sound)} />
-                <IconButton icon="more-vert" label={t('soundboard.moreActions', { name: sound.name })} onPress={() => setMenu(sound)} />
-              </Pressable>
+              <GroupRow key={sound.fileName} style={styles.soundRow}>
+                <Pressable accessibilityRole="button"
+                  accessibilityLabel={sendingNow ? `${sound.name}, ${t('soundboard.sending')}` : sound.name}
+                  accessibilityHint={t('soundboard.footerHintTouch')} accessibilityState={{ busy: sendingNow }}
+                  onPress={() => play(sound)} onLongPress={() => setMenu(sound)}
+                  style={({ pressed }) => [styles.sound, pressed && styles.soundPressed, sendingNow && styles.soundSending]}>
+                  <Icon name={sendingNow ? 'hourglass-top' : 'play-circle'} size={24} color={colors.accentPrimary} />
+                  <View style={styles.soundText}>
+                    <Text style={styles.soundName} numberOfLines={2}>{sound.name}</Text>
+                    <Text style={styles.hint}>{sendingNow ? t('soundboard.sending') : `${sound.ext.slice(1).toUpperCase()} · ${Math.max(1, Math.round(sound.sizeBytes / 1024))} KB`}</Text>
+                  </View>
+                  <IconButton icon={favorite ? 'star' : 'star-border'} active={favorite}
+                    label={favorite ? t('favorites.remove', { name: sound.name }) : t('favorites.add', { name: sound.name })}
+                    onPress={() => toggleFavorite(sound)} />
+                  <IconButton icon="more-vert" label={t('soundboard.moreActions', { name: sound.name })} onPress={() => setMenu(sound)} />
+                </Pressable>
+              </GroupRow>
             );
-          })}
+          })}</Group> : null}
           {!sounds.length ? <EmptyState icon="library-music" title={t('soundboard.emptyTitle')} text={t('soundboard.emptyDesc')} />
             : !shown.length ? (
               <EmptyState icon="search-off"
@@ -213,19 +223,22 @@ export function SoundboardScreen({ navigation, route }: ScreenProps<'Soundboard'
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
-  content: { gap: spacing.xl, padding: spacing.lg, paddingBottom: spacing.xl * 2 },
+  content: { gap: spacing.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl * 2 },
   row: { flexDirection: 'row', gap: spacing.sm },
   list: { gap: spacing.sm },
   grow: { flex: 1 },
-  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, lineHeight: 17, color: colors.textSecondary },
   notice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1 },
   noticeText: { flex: 1, fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textPrimary },
-  sound: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md,
-    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
-  },
+  volume: { gap: 0 },
+  volumeHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
+  volumeLabel: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
+  volumeValue: { fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textSecondary },
+  volumeSlider: { flexDirection: 'row', paddingHorizontal: spacing.sm },
+  soundRow: { gap: 0, paddingHorizontal: 0, paddingVertical: 0 },
+  sound: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm, paddingLeft: spacing.row, paddingRight: spacing.sm },
   soundPressed: { backgroundColor: colors.bgCardHover },
-  soundSending: { borderColor: colors.accentPrimary },
+  soundSending: { backgroundColor: translucent(colors.accentPrimary, 12) },
   soundText: { flex: 1, gap: 2 },
   soundName: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
   rename: { gap: spacing.md, paddingHorizontal: spacing.lg },

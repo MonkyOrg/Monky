@@ -80,6 +80,61 @@ export function selectChoiceCard(group: ParentNode, attribute: `data-${string}`,
   });
 }
 
+export interface ColorSwatchOptions {
+  color: string;
+  /** The color's name, announced and shown on hover. */
+  label: string;
+  large?: boolean;
+}
+
+/**
+ * One color of a set to choose from. The set goes in an element with
+ * `role="radiogroup"`: `bindColorSwatches` makes it work and `selectColorSwatch` marks the chosen one.
+ */
+export function renderColorSwatch({ color, label, large = false }: ColorSwatchOptions): SafeHtml {
+  return html`<button type="button" role="radio" class="color-swatch${large ? ' color-swatch--large' : ''}" data-swatch-color="${color}"
+    style="--swatch-color: ${color}" aria-label="${label}" data-tooltip="${label}" aria-checked="false" tabindex="-1">
+    <span class="material-symbols-outlined md-18" aria-hidden="true">check</span>
+  </button>`;
+}
+
+const swatchesOf = (group: ParentNode): HTMLButtonElement[] => [...group.querySelectorAll<HTMLButtonElement>('[data-swatch-color]')];
+
+/** Marks `color` as the chosen one; false when it is not in the set, whose first color then takes the focus. */
+export function selectColorSwatch(group: ParentNode, color: string): boolean {
+  const swatches = swatchesOf(group);
+  const chosen = swatches.find(swatch => swatch.dataset.swatchColor === color);
+  for (const swatch of swatches) {
+    swatch.setAttribute('aria-checked', String(swatch === chosen));
+    swatch.tabIndex = swatch === (chosen ?? swatches[0]) ? 0 : -1;
+  }
+  return chosen !== undefined;
+}
+
+/** Picks a color by clicking it or by moving through the set with the arrow keys, like any radio group. */
+export function bindColorSwatches(group: HTMLElement, onPick: (color: string) => void, signal: AbortSignal): void {
+  const pick = (swatch: HTMLButtonElement): void => {
+    const color = swatch.dataset.swatchColor;
+    if (!color) return;
+    selectColorSwatch(group, color);
+    onPick(color);
+  };
+  group.addEventListener('click', (event) => {
+    const swatch = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-swatch-color]') : null;
+    if (swatch) pick(swatch);
+  }, { signal });
+  group.addEventListener('keydown', (event) => {
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    const swatches = swatchesOf(group);
+    const current = swatches.findIndex(swatch => swatch === event.target);
+    if (!step || current < 0) return;
+    event.preventDefault();
+    const next = swatches[(current + step + swatches.length) % swatches.length];
+    next.focus();
+    pick(next);
+  }, { signal });
+}
+
 export interface SearchFieldOptions {
   id: string;
   /** Names the field and shows inside it while it is empty. */

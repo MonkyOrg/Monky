@@ -749,6 +749,15 @@ Para esses jogos, Normal pode exigir modo janela/sem bordas; não há garantia
 de compatibilidade. O guia pesquisável no seletor resume limitações publicadas
 pelo OBS, não uma lista completa de jogos homologados no Monky.
 
+Outra falha de inicialização também ganha uma segunda tentativa: o OBS carregar
+sem registrar o encoder da placa (`The selected hardware codec is not registered
+for this GPU`). Ele testa a placa AMD num processo auxiliar (`obs-amf-test`) que
+desiste após 2,5 s; num PC ocupado o teste falha uma vez e passa na seguinte. Um
+host novo repete o teste uma única vez por endpoint, na mesma fonte e método,
+sem aviso, depois de o anterior confirmar seu encerramento e só se nenhum
+vídeo saiu. A primeira falha fica no log; se a segunda também falhar, o erro é
+explícito. Outros erros do encoder não são repetidos.
+
 Uma falha de captura (inclusive a que inicia esse fallback) leva o motivo ao
 log persistente em `nativeDiagnostics`, lido do stderr retido do host no
 momento em que a falha é registrada (`runtime/captureFailureEvidence.cjs`).
@@ -759,8 +768,8 @@ a tag `obsModule` da linha do OBS, os últimos `stage`, `boundary`, `phase` e
 (`failureCode`, `failureStage`, `failureReason`, `failureElapsedMs`) e, numa
 saída não solicitada, `exitCode`/`exitSignal`. Até doze eventos recentes e
 distintos do OBS (passos de injeção e hook da Captura de Jogo, falhas do
-graphics-hook repassadas, texturas compartilhadas D3D11, chamadas WGC e NVENC)
-viram entradas `capture-obs-event`, com `count` e, quando existem, `win32`,
+graphics-hook repassadas, texturas compartilhadas D3D11, chamadas WGC e NVENC,
+teste AMF) viram entradas `capture-obs-event`, com `count` e, quando existem, `win32`,
 `status`, `hresult` e `operation`. O Main reconstrói cada campo com as mesmas
 listas permitidas e faixas antes de gravar; texto de mensagem, nomes de fonte e
 de janela, executáveis e caminhos nunca entram no log. O motivo só é tão preciso

@@ -151,7 +151,7 @@ const pt = {
           { image: 'home', title: 'Clique no +', text: 'Ele fica na barra da esquerda, na tela inicial do Monky.' },
           { image: 'add-server-choice', title: 'Escolha Criar meu servidor', text: 'O servidor vai rodar neste computador.' },
           { image: 'add-server-create', title: 'Dê um nome e inicie', text: 'O resto já vem preenchido. Clique em Criar e Iniciar Servidor.' },
-          { image: 'invite-lan', title: 'Copie o convite', text: 'Clique no nome do servidor › Convidar Amigos, escolha a rede local e mande o link.' },
+          { image: 'invite-lan', title: 'Copie o convite', text: 'Clique no nome do servidor › Convidar amigos, copie o convite e mande o link.' },
         ],
       },
       {
@@ -161,7 +161,7 @@ const pt = {
           { image: 'app-radmin-join', title: 'Seus amigos entram na rede', text: 'Eles instalam o Radmin e usam o mesmo nome e a mesma senha.' },
           { image: 'home', title: 'No Monky, clique no +', text: 'Escolha Criar meu servidor.' },
           { image: 'add-server-create', title: 'Dê um nome e inicie', text: 'Clique em Criar e Iniciar Servidor.' },
-          { image: 'invite-radmin', title: 'Copie o convite da VPN', text: 'Em Convidar Amigos, escolha o endereço do Radmin VPN e mande o link.' },
+          { image: 'invite-radmin', title: 'Copie o convite da VPN', text: 'Em Convidar amigos, copie o convite: ele já leva o endereço do Radmin VPN.' },
         ],
       },
       {
@@ -170,7 +170,7 @@ const pt = {
           { image: 'home', title: 'Clique no +', text: 'Escolha Criar meu servidor.' },
           { image: 'add-server-create', title: 'Dê um nome e inicie', text: 'Guarde o número da porta. O padrão é 3000.' },
           { image: 'illustration-router-rule', title: 'Libere a porta no roteador', text: 'Crie uma regra TCP da porta 3000 para o IP do seu computador.' },
-          { image: 'invite-public', title: 'Copie o convite público', text: 'Em Convidar Amigos, escolha o IP público e mande o link.' },
+          { image: 'invite-public', title: 'Copie o convite público', text: 'Em Convidar amigos, copie o convite: ele já leva o seu IP público.' },
         ],
       },
       {
@@ -372,7 +372,7 @@ const en: HomeText = {
           { image: 'home', title: 'Click +', text: 'It’s in the bar on the left of Monky’s home screen.' },
           { image: 'add-server-choice', title: 'Choose Create my server', text: 'The server will run on this computer.' },
           { image: 'add-server-create', title: 'Name it and start', text: 'Everything else is filled in. Click Create and Start Server.' },
-          { image: 'invite-lan', title: 'Copy the invitation', text: 'Click the server name › Invite Friends, pick the local network and send the link.' },
+          { image: 'invite-lan', title: 'Copy the invitation', text: 'Click the server name › Invite friends, copy the invite and send the link.' },
         ],
       },
       {
@@ -382,7 +382,7 @@ const en: HomeText = {
           { image: 'app-radmin-join', title: 'Your friends join the network', text: 'They install Radmin and use the same name and password.' },
           { image: 'home', title: 'In Monky, click +', text: 'Choose Create my server.' },
           { image: 'add-server-create', title: 'Name it and start', text: 'Click Create and Start Server.' },
-          { image: 'invite-radmin', title: 'Copy the VPN invitation', text: 'In Invite Friends, pick the Radmin VPN address and send the link.' },
+          { image: 'invite-radmin', title: 'Copy the VPN invitation', text: 'In Invite friends, copy the invite: it already carries the Radmin VPN address.' },
         ],
       },
       {
@@ -391,7 +391,7 @@ const en: HomeText = {
           { image: 'home', title: 'Click +', text: 'Choose Create my server.' },
           { image: 'add-server-create', title: 'Name it and start', text: 'Note the port number. The default is 3000.' },
           { image: 'illustration-router-rule', title: 'Open the port on your router', text: 'Create a TCP rule from port 3000 to your computer’s IP.' },
-          { image: 'invite-public', title: 'Copy the public invitation', text: 'In Invite Friends, pick the public IP and send the link.' },
+          { image: 'invite-public', title: 'Copy the public invitation', text: 'In Invite friends, copy the invite: it already carries your public IP.' },
         ],
       },
       {

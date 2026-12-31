@@ -29,7 +29,7 @@ const labels = computed(() => english.value ? {
   channel: 'This link opens a channel after joining. Channel access rules still apply.',
   password: 'This invitation includes a password. Anyone with the link can use it. Only share it with people you trust.',
   noPassword: 'This invitation does not include a password. Enter one in Monky if the server requires it.',
-  privacy: 'The invitation is decoded locally from the part after #, which is not sent to this website. Encoding is not encryption. HTTPS protects this page; it does not configure TLS or open ports on the Monky server.',
+  privacy: 'The invitation is decoded locally from the part after #, which is not sent to any website; only the server name may appear at the start of the link, for the preview in chat apps. Encoding is not encryption. HTTPS protects this page; it does not configure TLS or open ports on the Monky server.',
 } : {
   loading: 'Lendo convite…',
   invalid: 'Este convite é inválido ou está incompleto. Peça um novo link gerado pelo Monky.',
@@ -48,7 +48,7 @@ const labels = computed(() => english.value ? {
   channel: 'Este link abre um canal após entrar. As permissões do canal continuam valendo.',
   password: 'Este convite inclui uma senha. Qualquer pessoa com o link poderá usá-la. Compartilhe apenas com quem você confia.',
   noPassword: 'Este convite não inclui senha. Informe-a no Monky se o servidor exigir.',
-  privacy: 'O convite é decodificado localmente a partir do trecho após #, que não é enviado a este site. Codificação não é criptografia. O HTTPS protege esta página; não configura TLS nem abre portas no servidor Monky.',
+  privacy: 'O convite é decodificado localmente a partir do trecho após #, que não é enviado a nenhum site; só o nome do servidor pode aparecer no começo do link, para a prévia nos apps de conversa. Codificação não é criptografia. O HTTPS protege esta página; não configura TLS nem abre portas no servidor Monky.',
 });
 const appLink = computed(() => invite.value ? createServerInviteAppLink(invite.value) : '');
 // The web version only reaches servers over TLS: other invitations would fail there.

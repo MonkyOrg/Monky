@@ -75,6 +75,12 @@ export function isBotScreenJson(value: unknown, maxBytes: number = BOT_SCREEN_LI
   return encoder.encode(JSON.stringify(value)).byteLength <= maxBytes;
 }
 
+/** Where a miniapp document can be opened: the desktop app, the browser version or the phone app. */
+export const BOT_SCREEN_PLATFORMS = ['desktop', 'web', 'mobile'] as const;
+export type BotScreenPlatform = typeof BOT_SCREEN_PLATFORMS[number];
+export const botScreenPlatformsSchema = z.array(z.enum(BOT_SCREEN_PLATFORMS)).min(1)
+  .refine((platforms) => new Set(platforms).size === platforms.length, 'Each platform may be listed only once.');
+
 const id = z.string().min(1).max(128);
 const revision = z.number().int().nonnegative().safe();
 export const botScreenStateSchema = z.custom<BotScreenJson>((value) => isBotScreenJson(value));
@@ -90,6 +96,11 @@ const documentCreateSchema = screenCreateBase.extend({
   html: z.string().min(1).max(BOT_SCREEN_LIMITS.htmlBytes)
     .refine((html) => new TextEncoder().encode(html).byteLength <= BOT_SCREEN_LIMITS.htmlBytes),
   state: botScreenStateSchema,
+  /**
+   * Where the developer made this miniapp to work. Leave it out when you did not check: every platform still
+   * opens it, and phones warn that it may not be adapted. A platform left out of the list shows it disabled.
+   */
+  platforms: botScreenPlatformsSchema.optional(),
 }).strict();
 /** Only pixels are shared: neither an initial URL nor writable browsing state belongs on the wire. */
 export const botBrowserCreateSchema = screenCreateBase.extend({
@@ -135,6 +146,16 @@ export const botScreenRemovedSchema = z.discriminatedUnion('reason', [
   botScreenRefSchema.extend({ channelId: id, reason: z.literal('view_revoked') }).strict(),
 ]);
 export type BotScreen = z.infer<typeof botScreenSchema>;
+/** `undeclared`: the developer did not say (or an older bot or server did not carry it), so it opens as before. */
+export type BotScreenPlatformSupport = 'supported' | 'undeclared' | 'unsupported';
+
+/** Whether a miniapp was made for `platform`. A shared browser is only video for whoever watches, so it fits all. */
+export function botScreenPlatformSupport(screen: BotScreen, platform: BotScreenPlatform): BotScreenPlatformSupport {
+  if (screen.kind === 'browser') return 'supported';
+  if (!screen.platforms) return 'undeclared';
+  return screen.platforms.includes(platform) ? 'supported' : 'unsupported';
+}
+
 export type BotScreenRef = z.infer<typeof botScreenRefSchema>;
 export type BotScreenCreate = z.infer<typeof botScreenCreateSchema>;
 export type BotScreenCommandCreate = Omit<z.infer<typeof documentCreateSchema>, 'channelId' | 'invocationId'>

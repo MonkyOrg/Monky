@@ -150,7 +150,9 @@ export class VoiceSessionHandler {
    */
   private moves = new Map<string, { from: string; to: string; id: string; leave?: NodeJS.Timeout }>();
 
-  constructor(private readonly host: VoiceSessionHost) {}
+  constructor(private readonly host: VoiceSessionHost) {
+    host.signaling.setCallAwaited(channelId => this.isReturnAwaited(channelId));
+  }
 
   /** One voice request from a signed-in connection. */
   public async handle(session: ClientSession, type: MessageType, payload: unknown, requestId?: string): Promise<void> {
@@ -1169,6 +1171,13 @@ export class VoiceSessionHandler {
       if (move.userId === userId) rooms.add(move.channelId);
     }
     return rooms;
+  }
+
+  /** Whether someone who dropped, or was sent out by a voice mode switch, may still come back to this room. */
+  private isReturnAwaited(channelId: string): boolean {
+    const now = Date.now();
+    return [...this.voiceReturnGrants.values()].some(grant => grant.channelId === channelId)
+      || [...this.voiceReconnectGrants.values()].some(grant => grant.channelId === channelId && grant.expiresAt > now);
   }
 
   public grantVoiceReturn(userId: string, sessionId: string): void {

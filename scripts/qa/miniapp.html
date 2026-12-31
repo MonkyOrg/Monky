@@ -1,0 +1,67 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { margin: 0; padding: 16px; font: 16px system-ui, sans-serif; color: #eee; background: #20232a; }
+  main { display: grid; gap: 12px; max-width: 420px; margin: auto; text-align: center; }
+  button { min-height: 48px; border: 0; border-radius: 8px; font: inherit; color: #fff; background: #4a63d8; }
+  output { display: block; min-height: 24px; overflow-wrap: anywhere; }
+  #count { font-size: 48px; }
+</style>
+<main>
+  <strong id="who"></strong>
+  <output id="count"></output>
+  <button id="add"></button>
+  <button id="tone"></button>
+  <button id="save"></button>
+  <output id="saved"></output>
+  <button id="camera"></button>
+  <output id="cameraResult"></output>
+</main>
+<script>
+  const screen = window.monkyScreen;
+  const byId = id => document.getElementById(id);
+  const text = {
+    'pt-BR': { add: 'Somar para todos', tone: 'Tocar um som', save: 'Guardar neste aparelho', camera: 'Tentar abrir a câmera',
+      saved: 'Guardado', none: 'Nada guardado', storage: 'Armazenamento', open: 'A câmera abriu: isto é um defeito', refused: 'Câmera recusada, como esperado' },
+    en: { add: 'Add for everyone', tone: 'Play a sound', save: 'Keep on this device', camera: 'Try to open the camera',
+      saved: 'Kept', none: 'Nothing kept', storage: 'Storage', open: 'The camera opened: this is a defect', refused: 'Camera refused, as expected' },
+  };
+  const words = () => text[screen.viewer.locale] ?? text.en;
+  let count = 0;
+  async function showSaved() {
+    if (screen.storage?.status !== 'granted') {
+      byId('saved').textContent = `${words().storage}: ${screen.storage?.status ?? 'unavailable'}`;
+      return;
+    }
+    const value = await screen.storage.get('count');
+    byId('saved').textContent = value === null ? words().none : `${words().saved}: ${value}`;
+  }
+  screen.onState(state => {
+    count = state.count;
+    byId('who').textContent = screen.viewer.nickname;
+    byId('count').textContent = count;
+    for (const id of ['add', 'tone', 'save', 'camera']) byId(id).textContent = words()[id];
+    void showSaved();
+  });
+  screen.storage?.onStatus(() => void showSaved());
+  byId('add').onclick = () => screen.sendAction('add', null);
+  byId('save').onclick = () => screen.storage?.set('count', String(count))
+    .then(showSaved, error => { byId('saved').textContent = error.message; });
+  byId('tone').onclick = () => {
+    const audio = new AudioContext();
+    const tone = audio.createOscillator();
+    const volume = audio.createGain();
+    volume.gain.value = 0.2;
+    tone.connect(volume).connect(audio.destination);
+    tone.onended = () => void audio.close();
+    tone.start();
+    tone.stop(audio.currentTime + 1);
+  };
+  byId('camera').onclick = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      for (const track of stream.getTracks()) track.stop();
+      byId('cameraResult').textContent = words().open;
+    } catch { byId('cameraResult').textContent = words().refused; }
+  };
+</script>

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EVERYONE_ROLE_ID, MessageType, Permission, type Role, type RoleUpdatePayload } from '@monky/shared';
 import {
   COLOR_PRESETS, canDeleteRole, changeMemberRole, editableRole, isHexColor, isValidRoleName, matchesSearch, memberRoleChangedMessage,
@@ -8,11 +8,12 @@ import {
 import { monky } from '../../app/monky';
 import { confirmAction, useLeave, useSettingsOperations } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
+import { ColorSwatches } from '../../components/ColorSwatches';
 import { reportError, reportSuccess } from '../../components/feedback';
-import { Avatar, Button, Card, Field, Icon, IconButton, KeyboardScreen, SearchField, Section, Toggle } from '../../components/ui';
+import { Avatar, Button, Card, Field, IconButton, KeyboardScreen, SearchField, Section, Toggle } from '../../components/ui';
 import { i18nEvents, t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
-import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+import { colors, fontSize, fonts, spacing } from '../../theme';
 import { PendingNotice, SettingInput } from './settingControls';
 
 /** Members listed at once in the role's lists; the search narrows the rest. */
@@ -109,27 +110,17 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
         <Text style={styles.hint}>{t(everyone ? 'roles.everyoneHint' : 'serverSettings.roleImmediateHint')}</Text>
         <PendingNotice count={operations.pendingCount} />
         {!everyone ? (
-          <Section icon="tune" title={t('roles.generalTab')}>
+          <Section title={t('roles.generalTab')}>
             {role ? (
               <SettingInput label={t('roles.roleName')} persisted={role.name} pending={busy} maxLength={32}
                 placeholder={t('roles.roleNamePlaceholder')} onCommit={value => update(role, () => ({ roleId: role.id, name: value.trim() }))} />
             ) : (
               <Field label={t('roles.roleName')} value={name} onChangeText={setName} maxLength={32} placeholder={t('roles.roleNamePlaceholder')} autoFocus />
             )}
-            <Text style={styles.label}>{t('roles.roleColor').toUpperCase()}</Text>
+            <Text style={styles.label}>{t('roles.roleColor')}</Text>
             <Text style={styles.hint}>{t('serverAdmin.colorHint')}</Text>
-            <View accessibilityRole="radiogroup" accessibilityLabel={t('roles.roleColor')} style={styles.swatches}>
-              {COLOR_PRESETS.map(preset => {
-                const selected = preset.toLowerCase() === currentColor.toLowerCase();
-                return (
-                  <Pressable key={preset} accessibilityRole="radio" accessibilityLabel={preset} accessibilityState={{ selected, disabled: busy }} disabled={busy}
-                    onPress={() => role ? update(role, () => ({ roleId: role.id, color: preset })) : setColor(preset)}
-                    style={[styles.swatch, { backgroundColor: preset }, selected && styles.swatchSelected]}>
-                    {selected ? <Icon name="check" size={18} color={colors.textPrimary} /> : null}
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ColorSwatches label={t('roles.roleColor')} options={COLOR_PRESETS} value={currentColor} disabled={busy}
+              onChange={preset => role ? update(role, () => ({ roleId: role.id, color: preset })) : setColor(preset)} />
             {role ? (
               <SettingInput label={t('serverAdmin.colorHex')} persisted={currentColor} pending={busy} maxLength={7} autoCapitalize="none" autoCorrect={false}
                 onCommit={value => {
@@ -147,7 +138,7 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
           </Section>
         ) : null}
 
-        <Section icon="lock" title={t('roles.permissionsTab')} description={everyone || server.roleModel === 'legacy' ? undefined : t('roles.permissionSwitchesHint')}>
+        <Section title={t('roles.permissionsTab')} description={everyone || server.roleModel === 'legacy' ? undefined : t('roles.permissionSwitchesHint')}>
           {items.map(item => (
             <Card key={item.bit} title={t(item.label)} description={t(item.description)}>
               <Toggle value={(currentPermissions & item.bit) !== 0} label={t(item.label)} disabled={busy}
@@ -164,9 +155,9 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
         </Section>
 
         {role && !everyone ? (
-          <Section icon="group" title={t('roles.membersTab')} description={t('roles.membersEditorHint')}>
+          <Section title={t('roles.membersTab')} description={t('roles.membersEditorHint')}>
             {holders.length ? holders.slice(0, MEMBERS_SHOWN).map(member => (
-              <Card key={member.id} title={member.nickname} leading={<Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
+              <Card key={member.id} title={member.nickname} leading={<Avatar uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
                 <IconButton icon="person-remove" label={t('roles.removeMemberLabel', { name: member.nickname })}
                   busy={operations.isPending(`assignment:${member.id}:${role.id}`)} onPress={() => assign(member.id, false)} />
               </Card>
@@ -177,7 +168,7 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
                 <Text style={styles.hint}>{t('roles.addMembersHint')}</Text>
                 <SearchField label={t('roles.searchMembersPlaceholder')} value={query} onChangeText={setQuery} />
                 {candidates.length ? candidates.slice(0, MEMBERS_SHOWN).map(member => (
-                  <Card key={member.id} title={member.nickname} leading={<Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
+                  <Card key={member.id} title={member.nickname} leading={<Avatar uri={resolveImageUrl(member.avatarUrl, base)} size={28} />}>
                     <IconButton icon="person-add" label={t('roles.addMemberLabel', { name: member.nickname })}
                       busy={operations.isPending(`assignment:${member.id}:${role.id}`)} onPress={() => assign(member.id, true)} />
                   </Card>
@@ -189,7 +180,7 @@ export function RoleEditScreen({ navigation, route }: ScreenProps<'RoleEdit'>) {
 
         {!role ? <Button label={t('roles.createRole')} icon="add" busy={creating} onPress={create} /> : null}
         {role && !everyone ? (
-          <Section icon="delete" title={t('roles.deleteRole')} description={t('roles.deleteHint')}>
+          <Section title={t('roles.deleteRole')} description={t('roles.deleteHint')}>
             <Button label={t('roles.deleteRole')} icon="delete" variant="danger"
               disabled={operations.pendingCount > 0 || !canDeleteRole(server, role)} onPress={() => void remove(role)} />
           </Section>
@@ -205,7 +196,4 @@ const styles = StyleSheet.create({
   group: { gap: spacing.sm },
   label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  swatch: { width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: 'transparent' },
-  swatchSelected: { borderColor: colors.textPrimary },
 });

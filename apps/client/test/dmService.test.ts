@@ -6,6 +6,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { test, type TestContext } from 'node:test';
 import {
+  DM_CONCEALED_NOTICE,
   DM_MAX_ATTACHMENTS,
   DM_PROFILE_AVATAR_MAX_LENGTH,
   LIMITS,
@@ -2241,4 +2242,75 @@ test('a message a friend does not come back for in 30 days shows as not delivere
   // Only a friend's message can be sent again.
   relay([reopened, bob], reopened, reopened.service.removeFriend(bobKey));
   assert.throws(() => reopened.service.resendMessage(bobKey, id), (error: unknown) => error instanceof DmError && error.code === 'not-friend');
+});
+
+const onlyMessage = (device: Device, other: Identity) => device.service.getConversation(other.publicKey).messages[0];
+
+test('a hidden message keeps its content away from previews and from apps that cannot hide it', () => {
+  const alice = createDevice('Alice', createIdentity());
+  const bob = createDevice('Bob', createIdentity());
+  const devices = [alice, bob];
+  befriend(devices, alice, bob);
+
+  bob.online = false;
+  relay(devices, alice, alice.service.sendMessage({ peer: bob.identity.publicKey, content: 'o assassino', conceal: { reason: 'spoiler' } }));
+  const [item] = alice.service.outgoing([bob.identity.publicKey], true).peers![bob.identity.publicKey];
+  const { body } = new DmKeyring(bob.identity.publicKey, bob.identity.privateKey).open<{ content: string; hidden: { content: string } }>(
+    item.data, alice.identity.publicKey, new DmKeyring(alice.identity.publicKey, alice.identity.privateKey).certificate());
+  assert.equal(body.content, DM_CONCEALED_NOTICE, 'an app without the feature reads only this');
+  assert.equal(body.hidden.content, 'o assassino');
+
+  bob.online = true;
+  relay(devices, alice, alice.service.outgoing([bob.identity.publicKey], true));
+  assert.deepEqual(onlyMessage(bob, alice.identity).concealed, { reason: 'spoiler' });
+  assert.equal(onlyMessage(bob, alice.identity).content, 'o assassino');
+  for (const device of devices) {
+    const [summary] = device.service.snapshot().conversations;
+    assert.equal(summary.lastMessageConcealed, true);
+    assert.equal(summary.lastMessagePreview, '');
+  }
+
+  relay(devices, alice, alice.service.editMessage(bob.identity.publicKey, onlyMessage(bob, alice.identity).id, 'o mordomo'));
+  assert.equal(onlyMessage(bob, alice.identity).content, 'o mordomo');
+  assert.deepEqual(onlyMessage(bob, alice.identity).concealed, { reason: 'spoiler' }, 'editing does not show it');
+});
+
+test('only the author hides or shows a message, and an old choice arriving late does not win', () => {
+  const alice = createDevice('Alice', createIdentity());
+  const bob = createDevice('Bob', createIdentity());
+  const devices = [alice, bob];
+  befriend(devices, alice, bob);
+  relay(devices, alice, alice.service.sendMessage({ peer: bob.identity.publicKey, content: 'oi' }));
+  const { id } = onlyMessage(bob, alice.identity);
+  assert.throws(() => bob.service.concealMessage(alice.identity.publicKey, id, {}), DmError);
+
+  const hide = alice.service.concealMessage(bob.identity.publicKey, id, { text: 'final do jogo' });
+  const show = alice.service.concealMessage(bob.identity.publicKey, id, null);
+  relay(devices, alice, show);
+  relay(devices, alice, hide);
+  assert.equal(onlyMessage(bob, alice.identity).concealed, null);
+  assert.equal(bob.service.snapshot().conversations[0].lastMessagePreview, 'oi');
+
+  relay(devices, alice, alice.service.concealMessage(bob.identity.publicKey, id, { text: 'final do jogo' }));
+  assert.deepEqual(onlyMessage(bob, alice.identity).concealed, { text: 'final do jogo' });
+  relay(devices, alice, alice.service.deleteMessage(bob.identity.publicKey, id));
+  assert.equal(onlyMessage(bob, alice.identity).concealed, null);
+});
+
+test('a second device learns that a message is hidden, whether it is online or catches up later', () => {
+  const identity = createIdentity();
+  const desktop = createDevice('Alice', identity);
+  const phone = createDevice('Alice', identity);
+  const bob = createDevice('Bob', createIdentity());
+  const devices = [desktop, phone, bob];
+  befriend(devices, desktop, bob);
+  relay(devices, desktop, desktop.service.sendMessage({ peer: bob.identity.publicKey, content: 'presente', conceal: { reason: 'surprise' } }));
+  assert.deepEqual(onlyMessage(phone, bob.identity).concealed, { reason: 'surprise' });
+  assert.equal(onlyMessage(phone, bob.identity).content, 'presente');
+
+  phone.online = false;
+  relay(devices, desktop, desktop.service.concealMessage(bob.identity.publicKey, onlyMessage(desktop, bob.identity).id, null));
+  phone.online = true;
+  relay(devices, phone, phone.service.hello(false));
+  assert.equal(onlyMessage(phone, bob.identity).concealed, null);
 });

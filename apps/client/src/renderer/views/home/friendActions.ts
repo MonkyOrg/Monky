@@ -1,11 +1,13 @@
 import type { DmFailure, DmPeerView } from '@monky/shared';
 import { dmFailureMessage } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
+import { showServerSession } from '../../core/serverConnection';
 import { t } from '../../i18n';
 import { dmStore } from '../../stores/dmStore';
 import type { ContextMenuEntry } from '../ContextMenu';
 import { showErrorToast, showInfoToast } from '../CopyToast';
 import { showConfirm } from '../Dialog';
+import { reportError } from '../../utils/feedback';
 
 type PeerSummary = Pick<DmPeerView, 'publicKey' | 'nickname' | 'relation' | 'blocked'>;
 
@@ -47,11 +49,22 @@ export async function confirmBlock(peer: Pick<PeerSummary, 'publicKey' | 'nickna
   if (confirmed) await reportDmFailure(dmStore.block(peer.publicKey, peer.nickname), peer.publicKey, peer.nickname);
 }
 
+/** Opens the server the friend is on, the one where they are in a voice room first. */
+function goToFriendItem(id: string): ContextMenuEntry[] {
+  const place = dmStore.isOnline(id) ? dmStore.placesOf(id)[0] : undefined;
+  if (!place) return [];
+  return [{
+    label: t('friends.goToServer', { server: place.serverName }), icon: 'login',
+    onClick: () => { if (!showServerSession(place.sessionKey)) reportError(t('connection.connectError')); },
+  }];
+}
+
 /**
  * Friendship actions offered for a person, the same on Home rows and in the
- * member menu inside servers, so both places behave identically.
+ * member menu inside servers, so both places behave identically. Only Home offers
+ * to open the server the friend is on: inside one, the reader is already there.
  */
-export function peerMenuItems(peer: PeerSummary): ContextMenuEntry[] {
+export function peerMenuItems(peer: PeerSummary, { goToServer = false } = {}): ContextMenuEntry[] {
   const id = peer.publicKey;
   if (peer.blocked) {
     return [{ label: t('home.unblockUser'), icon: 'lock_open', onClick: () => void reportDmFailure(dmStore.unblock(id), id) }];
@@ -60,6 +73,7 @@ export function peerMenuItems(peer: PeerSummary): ContextMenuEntry[] {
   switch (peer.relation) {
     case 'friend':
       items.push({ label: t('dm.sendMessage'), icon: 'chat', onClick: () => openDirectMessage(id) });
+      if (goToServer) items.push(...goToFriendItem(id));
       break;
     case 'incoming':
       items.push(

@@ -35,7 +35,7 @@ export function bindDmNotifications(): () => void {
     dmStore.bus.on('changed', syncBadge),
     dmStore.bus.on('incoming', ({ peer, message }) => {
       if (!reading(peer)) incoming.add(peer);
-      else announceDirectMessage(nickname(peer), message.content, message.attachments.length);
+      else announceDirectMessage(nickname(peer), message.content, message.attachments.length, message.concealed);
     }),
     dmStore.bus.on('friend-request', ({ peer, nickname: name }) => {
       soundEffects.play('chat_message');

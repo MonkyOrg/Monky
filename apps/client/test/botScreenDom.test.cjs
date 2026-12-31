@@ -980,6 +980,12 @@ if (!process.versions.electron) {
     await run(aliceWindow, 'window.screenFixture.browseOtherServer()');
     assert.equal(await run(aliceWindow, '!!document.querySelector(".chat-copy-toast:not([data-ui-closing])")'), true, 'The notice is about the call: browsing elsewhere keeps it');
     await waitFor(async () => await run(aliceWindow, '!document.querySelector(".chat-copy-toast:not([data-ui-closing])")'), 'the notice expires on its own');
+    const phoneOnly = { ...noticeScreen, instanceId: 'phone-only', createdAt: noticeScreen.createdAt + 1, platforms: ['mobile'] };
+    await run(aliceWindow, `window.screenFixture.receive(${JSON.stringify(phoneOnly)})`);
+    await waitFor(async () => await run(aliceWindow, 'document.querySelector("[data-watch-bot-screen=toast-check]")?.disabled === true'), 'a miniapp made only for phones cannot be opened here');
+    assert.match(await run(aliceWindow, 'document.querySelector("[data-watch-bot-screen=toast-check]").closest(".bot-screen-invitation").textContent'),
+      /O desenvolvedor fez este miniapp só para celular\./, 'The invitation stays visible and says why it cannot be opened');
+    await run(aliceWindow, `window.screenFixture.remove(${JSON.stringify({ id: phoneOnly.id, instanceId: phoneOnly.instanceId, channelId: 'voice', reason: 'closed' })})`);
     for (const mode of ['invitation-only', 'local-leave', 'bot-closed']) {
       const screen = { ...noticeScreen, instanceId: mode, createdAt: noticeScreen.createdAt + 1 };
       await run(aliceWindow, `window.screenFixture.receive(${JSON.stringify(screen)})`);

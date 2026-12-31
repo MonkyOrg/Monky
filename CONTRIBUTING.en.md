@@ -203,10 +203,10 @@ and the installed application are unchanged. No installed profile is copied.
 
 | Scenario | Preconfigured | Deliberately left to test |
 |---|---|---|
-| `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
+| `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message, a server picture and banner, and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
 | `empty-forum` | Empty forum and chat, 20 members including you, 10 roles including built-ins, and events enabled | Empty thread search and scrolling members/roles in private visibility |
 | `server-settings` | Connected owner and the real General settings panel | Editing/applying settings |
-| `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; the labeled fixture is not production music |
+| `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; `/qa-miniapp` offers a miniapp in the call, opened through the real consent; the labeled fixture is not production music |
 | `voice-receive` | Listening-only SDK fixture, muted user and real room indicators | `/qa-listen` toggles reception; unmuting sends synthetic audio without physical capture or recording |
 | `home` | Fresh identity and completed introduction; Home with no saved servers | Home navigation/addition and server entry |
 | `login` | Home with loopback address, nickname and test password filled | Submitting the form and authenticating |
@@ -229,8 +229,11 @@ npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projects\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
 npm run qa -- connected --two-clients --in-voice --watching
+npm run qa -- connected --two-clients --in-voice --watching --camera
+npm run qa -- connected --two-clients --voice-invite
 npm run qa -- connected --in-voice --sfu
 npm run qa -- connected --two-clients --with-files
+npm run qa -- connected --two-clients --invite
 ```
 
 `--bot=fixture` is an explicitly labeled SDK fixture, never a MonkyBot substitute.
@@ -243,11 +246,14 @@ MonkyBot's compiled `dist\commands\index.js` must export `registerAllCommands`
 and the same `requestedCapabilities` used by its own `BotClient`; QA never invents
 a production declaration. Prepared scenarios use the owner's real manifest
 preview and authorized installation to approve the declared capabilities. The
-fixture requests only commands and local execution, plus voice publishing in
-`voice` or reception in `voice-receive`. In the latter, the bot counts packets
+fixture requests only commands and local execution, plus voice publishing,
+miniapps and device storage in `voice` or reception in `voice-receive`. In the latter, the bot counts packets
 without keeping their contents and shows no publication block because it does
 not request that capability. Administrative mute/deafen still shows the
-corresponding block. `/qa-local-consent` also exercises command preparation
+corresponding block. `/qa-miniapp` has a shared counter, a sound, data kept on the
+device and an attempt to open the camera, which must be refused; its `platforms`
+option picks the declared platforms, to see the notice and the block on desktop,
+web and phone. `/qa-local-consent` also exercises command preparation
 without automatically granting local consent. `bot-install` leaves installation
 and review pending; server permission
 never substitutes for local consent in `tool-consent`/`music`.
@@ -277,6 +283,12 @@ Participants receive a sample status with an emoji and a `QA STATUS` tag.
 The member's window focuses its own card and leaves the owner in the thumbnail
 strip, ready to check the name and avatar, with the status in the thumbnail's hover tooltip.
 
+`--voice-invite` (with `--two-clients`, without `--in-voice`) leaves **QA Host**
+in the first voice room, microphone muted, and **QA Espectador** online out of
+it, already friends. Use it for what needs one person in the call and another
+out of it: calling someone to the voice channel, seeing where a friend is, and
+the call time.
+
 `--watching` (with `--two-clients --in-voice`) has **QA Host** share two screens
 without sound, its monitor and its own window, and **QA Espectador** watch both
 from the stage before **QA_READY**. Use it for what only exists while watching
@@ -289,6 +301,11 @@ The screens' codec follows the app's automatic choice; `--screen-codec=h264` (or
 `av1`) picks another one in **QA Host**'s settings, as someone would in Quality
 and sharing, on the hardware encoder. Use `h264` for what only happens with
 H.264 Main, such as an Android phone watching the desktop's screen.
+Append `--camera` to have **QA Host** turn its synthetic camera on too: **QA
+Espectador** opens with the monitor and that camera in focus, ready to test how the
+focus is arranged (camera floating over the screen, highlight, side by side). It
+cannot be combined with `--real-media`: a real camera only starts when the tester
+turns it on.
 
 `--sfu` (only with `connected`) starts the server in SFU voice mode: voice and
 screens go through the server instead of P2P. Use it for what only happens on
@@ -305,10 +322,16 @@ run at 20 MB/s, like a real link, so their progress can be followed. Storage is 
 settings file list marks the next files to be removed; uploading a file of about
 40 MB makes the automatic cleanup remove them.
 
+`--invite` (with `connected --two-clients`) prepares an invitation test from start to
+finish: **QA Host** is in the server and **QA Espectador** waits at Home, still
+outside it. The server then answers at every address of the computer, the local
+network included, because the invitation carries the real addresses. Copy the
+invitation in **QA Host** and paste it in **+** › **Join with an invitation** in **QA Espectador**.
+
 Wait for **QA_READY**, not merely a visible window. The launcher checks that the
 window is visible in interactive mode and hidden with `--smoke`. Server health, authentication,
 persisted chat, command registration and the voice peer are checked as applicable.
-Services use loopback without LAN announcements; all state stays under
+Services use loopback (except with `--invite`) without LAN announcements; all state stays under
 `.qa\runs\<short-id>` and is deleted on shutdown. Each client uses the `client`
 subdirectory of its own run. Closing the window (both with `--two-clients`) or
 pressing `Ctrl+C` stops owned processes. Startup failures perform the same cleanup.

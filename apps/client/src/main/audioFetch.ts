@@ -3,8 +3,7 @@ import type { IncomingHttpHeaders } from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
 import type { Readable } from 'node:stream';
-import { LIMITS, type SoundDownloadFailureReason } from '@monky/shared';
-import { isLocalHost, isPublicAddress } from './net/addressPolicy';
+import { isLocalHost, isPublicAddress, LIMITS, type SoundDownloadFailureReason } from '@monky/shared';
 import { isSoundAudio, isSoundFileName, isSoundMime, soundFileNameForMime, soundMimeType } from './soundAudioValidation';
 
 export class SoundDownloadError extends Error {

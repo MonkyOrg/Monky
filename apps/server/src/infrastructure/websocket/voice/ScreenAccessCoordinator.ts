@@ -141,7 +141,12 @@ export class ScreenAccessCoordinator {
     // A client's native roster only accepts as many screens per person as it negotiated.
     const shareLimit = session.protocol?.features.includes('screen-shares-8')
       ? SCREEN_SHARE_LIMITS.maximum : SCREEN_SHARE_LIMITS.legacy;
-    const state = (value: VoiceParticipantState) => this.host.signaling.projectVoiceState(value, session.user?.id, shareLimit);
+    const showsCallTime = session.protocol?.features.includes('voice-call-time') === true;
+    const state = (value: VoiceParticipantState): VoiceParticipantState => {
+      const projected = this.host.signaling.projectVoiceState(value, session.user?.id, shareLimit);
+      const callElapsedMs = showsCallTime ? this.host.signaling.callElapsedMs(value.channelId) : undefined;
+      return callElapsedMs === undefined ? projected : { ...projected, callElapsedMs };
+    };
     const roster = (values: VoiceRosterParticipant[]) => values.map(value => ({ ...value, voiceState: state(value.voiceState) }));
     const remember = (id: string) => {
       session.retiredProducerIds?.delete(id);
@@ -154,6 +159,7 @@ export class ScreenAccessCoordinator {
           voiceStates: Object.fromEntries(Object.entries(payload.server.voiceStates ?? {}).map(([id, value]) => [id, state(value)])),
         } } };
       }
+      case MessageType.VOICE_RECONNECTED:
       case MessageType.VOICE_USER_JOINED: {
         const payload: VoiceUserJoinedPayload = message.payload;
         return { ...message, payload: { ...payload, voiceState: state(payload.voiceState),

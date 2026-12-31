@@ -8,6 +8,7 @@ import {
   type FriendsHomeSnapshot,
   type PendingFriendEntry,
 } from './FriendsHomeModel';
+import { redrawPeople } from './redrawPeople';
 
 type FriendsTab = 'online' | 'all' | 'pending' | 'blocked';
 
@@ -21,6 +22,8 @@ export class FriendsView {
   private activeTab: FriendsTab = 'online';
   private unsubscribe: (() => void) | null = null;
   private listeners: AbortController | null = null;
+  /** What is on screen: friends move between servers often, and most updates change nothing here. */
+  private drawn: { tab: FriendsTab; markup: string } | null = null;
 
   constructor(private readonly model: FriendsHomeModel, private readonly actions?: FriendsViewActions) {}
 
@@ -44,6 +47,7 @@ export class FriendsView {
     this.unsubscribe = null;
     this.listeners?.abort();
     this.listeners = null;
+    this.drawn = null;
   }
 
   /** Opens a tab programmatically, e.g. Pending after a friend request toast. */
@@ -78,7 +82,7 @@ export class FriendsView {
     const snapshot = this.model.getSnapshot();
     if (this.activeTab === 'blocked' && snapshot.blocked.length === 0) this.activeTab = 'online';
     const incoming = snapshot.pending.filter((entry) => entry.direction === 'incoming').length;
-    container.innerHTML = `
+    const markup = `
       <section class="friends-home" aria-labelledby="friends-home-title">
         <header class="friends-home-header">
           <div class="friends-home-heading">
@@ -97,6 +101,11 @@ export class FriendsView {
         </div>
       </section>
     `;
+    if (markup === this.drawn?.markup) return;
+    // Another tab is another list, which starts at its top.
+    const sameTab = this.drawn?.tab === this.activeTab;
+    this.drawn = { tab: this.activeTab, markup };
+    redrawPeople(container, markup, 'data-friend-id', sameTab ? '.friends-home-panel' : null);
   }
 
   private renderTab(tab: FriendsTab, label: string, count: number, highlight = false): string {
@@ -147,7 +156,7 @@ export class FriendsView {
             ${this.renderAvatar(friend.avatarUrl, friend.presence)}
             <div class="friends-row-main">
               <strong>${escapeHtml(friend.nickname)}</strong>
-              <span>${friend.presence === 'online' ? t('main.statusOnline') : t('main.statusOffline')}</span>
+              <span>${escapeHtml(friend.presence === 'online' ? friend.location ?? t('main.statusOnline') : t('main.statusOffline'))}</span>
             </div>
             <div class="friends-row-actions">
               ${this.actionButton('message', 'chat', t('dm.sendMessage'))}

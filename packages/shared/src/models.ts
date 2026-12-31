@@ -229,9 +229,13 @@ export interface MessageReply {
   content: string;
   deleted: boolean;
   hasAttachments: boolean;
+  /** The original is hidden (message-conceal): `content` is empty. */
+  concealed?: true;
 }
 
 export interface ChatMessage {
+  /** The message is hidden until the reader chooses to see it (message-conceal). */
+  concealed?: import('./messageConceal.js').MessageConceal;
   /**
    * Marks a message forwarded from elsewhere (message-forward). In a channel the
    * server fills it from the original; the original author is never shown.
@@ -335,6 +339,11 @@ export interface VoiceParticipantState extends VoiceRestrictions {
   };
   /** SFU transport health, measured by the server rather than signaling presence. */
   connectionHealth?: VoiceConnectionHealth;
+  /**
+   * How long the call in this channel had been going when this state was sent, only added by the server on its way
+   * out (voice-call-time). A duration, not a start time, so the two clocks do not have to agree.
+   */
+  callElapsedMs?: number;
   /**
    * IDs of the screen shares this participant is currently broadcasting (#253),
    * so receivers can key tiles and streams per share instead of per user.

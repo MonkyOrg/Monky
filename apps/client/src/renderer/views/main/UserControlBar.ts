@@ -11,6 +11,7 @@ import { voiceStore } from '../../stores/voiceStore';
 import { getAvatarUrl } from '../../utils/avatar';
 import { setButtonLoading, withButtonLoading } from '../../utils/buttonLoading';
 import { reportError } from '../../utils/feedback';
+import { renderCallClock, updateCallClocks } from '../../utils/callClock';
 import { captureHostedServerLeaveState, promptShutdownAfterLeave } from '../../utils/hostedServer';
 import { html, trustedHtml, type SafeHtml } from '../../utils/html';
 import { customStatusDotStyle, customStatusLabel } from '../../utils/presenceTag';
@@ -268,7 +269,7 @@ export class UserControlBar {
     const reconnecting = voiceStore.isReconnecting;
     const connecting = voiceStore.isConnecting;
     const connectionClass = reconnecting ? 'reconnecting' : connecting ? 'connecting' : '';
-    const serverName = sessionManager.isHome() ? '' : session?.serverStore.serverDetails?.name ?? '';
+    const serverName = session?.serverStore.serverDetails?.name ?? '';
     const { quality, icon } = voiceConnectionIndicator(null, reconnecting, connecting);
     const statusText = reconnecting ? t('main.reconnecting') : connecting ? t('main.connecting') : t('main.voiceConnected');
     const noiseMode = settingsStore.noiseSuppressionMode;
@@ -280,7 +281,10 @@ export class UserControlBar {
         <button type="button" class="voice-conn-info" aria-label="${t('responsive.returnToCall')}: ${vc.name}">
           <span class="material-symbols-outlined md-16 voice-conn-signal ${quality}" aria-hidden="true">${icon}</span>
           <span class="voice-conn-text">
-            <span class="voice-conn-status" role="status">${statusText}</span>
+            <span class="voice-conn-status-line">
+              <span class="voice-conn-status" role="status">${statusText}</span>
+              ${renderCallClock(voiceStore.voiceSessionKey, vc.id)}
+            </span>
             <span class="voice-conn-channel" id="sidebar-voice-channel">${vc.name}</span>
             ${serverName ? html`<span class="voice-conn-server">${serverName}</span>` : ''}
           </span>
@@ -302,6 +306,7 @@ export class UserControlBar {
       </div>
     `);
 
+    updateCallClocks(slot);
     slot.querySelector('.voice-conn-info')?.addEventListener('click', () => this.host.openVoiceStage());
     const btnRnnoise = slot.querySelector<HTMLButtonElement>('#sidebar-btn-rnnoise');
     btnRnnoise?.addEventListener('click', async () => {

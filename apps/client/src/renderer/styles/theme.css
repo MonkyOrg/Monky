@@ -5,6 +5,7 @@
 @import './audioStateIcon.css';
 @import './responsive.css';
 @import './responsiveDialogs.css';
+@import './phonePages.css';
 
 .bot-screen-header, .bot-screen-controls {
   display: flex;
@@ -1599,6 +1600,12 @@
   min-width: 0;
 }
 
+.friends-row-main > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .friends-row-main strong {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1819,6 +1826,10 @@
 }
 
 .dm-header-presence {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -1923,6 +1934,7 @@
 .dm-attachments {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
   margin-top: 6px;
 }
@@ -2012,6 +2024,21 @@
   gap: 2px;
 }
 
+.context-menu-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Why a disabled row cannot be used: read in full, so it wraps instead of ending in an ellipsis. */
+.context-menu-row-note {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--text-secondary);
+  white-space: normal;
+}
+
 .context-menu-section-label {
   padding: 0 10px;
   font-size: 11px;
@@ -2026,7 +2053,7 @@
   height: 96px;
   object-fit: contain;
   margin-bottom: 16px;
-  filter: drop-shadow(0 4px 16px rgba(88, 101, 242, 0.4));
+  filter: drop-shadow(0 4px 16px color-mix(in srgb, var(--accent-primary) 40%, transparent));
 }
 
 .identity-profile-step h1 {
@@ -2118,10 +2145,12 @@
   flex-direction: column;
 }
 
+/* Runs to the card's edges, so the scrollbar sits in the padding and never on the fields. */
 #add-server-content {
   min-height: 0;
   overflow: auto;
-  padding: 4px 2px;
+  margin: 0 -24px;
+  padding: 4px 24px;
 }
 
 .add-server-choice-grid {
@@ -2157,27 +2186,130 @@
   font-size: 32px;
 }
 
+.add-server-option strong {
+  font-size: 14px;
+}
+
+.add-server-lan-item strong {
+  font-size: 13px;
+}
+
 .add-server-option small,
 .add-server-form .form-group > small,
-.add-server-tutorial-callout p,
-.add-server-voice-mode p,
 .add-server-lan-item span {
   color: var(--text-muted);
+  font-size: 12px;
   line-height: 1.4;
 }
 
-.add-server-form .form-group > small {
-  font-size: 12px;
-  margin-top: 6px;
+.add-server-form,
+.add-server-advanced {
+  display: grid;
+  gap: 16px;
 }
 
-.add-server-form {
-  display: grid;
-  gap: 14px;
+/* The grid already spaces the fields. */
+.add-server-form .form-group {
+  margin-bottom: 0;
+}
+
+.add-server-form-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .add-server-back {
   justify-self: flex-start;
+  font-size: 12px;
+}
+
+.disclosure-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.disclosure-card:hover {
+  background: var(--bg-card-hover);
+}
+
+.disclosure-card:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.disclosure-card .channel-privacy-info {
+  flex: 1 1 auto;
+}
+
+.disclosure-card-chevron {
+  transition: transform var(--motion-popover-duration) var(--motion-easing);
+}
+
+.disclosure-card[aria-expanded="true"] .disclosure-card-chevron {
+  transform: rotate(180deg);
+}
+
+.add-server-voice-mode {
+  display: grid;
+  gap: 10px;
+}
+
+.capacity-estimator {
+  margin-top: 12px;
+}
+
+.add-server-voice-mode .capacity-estimator {
+  margin-top: 0;
+}
+
+.capacity-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.capacity-result {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.capacity-headline {
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+.capacity-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.capacity-line > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.capacity-line > strong {
+  margin-left: auto;
+  color: var(--text-primary);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .add-server-inline-row {
@@ -2190,12 +2322,13 @@
   min-width: 0;
 }
 
-.add-server-section-heading,
-.add-server-tutorial-callout {
+.add-server-section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
 .add-server-switch-row .channel-privacy-info {
@@ -2213,19 +2346,6 @@
 }
 
 .add-server-guide-row .btn {
-  font-size: 12px;
-}
-
-.add-server-tutorial-callout {
-  align-items: flex-start;
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 35%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent-primary) 9%, transparent);
-  padding: 12px;
-}
-
-.add-server-tutorial-callout p {
-  margin: 3px 0 0;
   font-size: 12px;
 }
 
@@ -2254,19 +2374,11 @@
 }
 
 .add-server-lan-empty {
-  border: 1px dashed rgba(255,255,255,0.12);
+  border: 1px dashed var(--border-color);
   border-radius: var(--radius-md);
   color: var(--text-muted);
   padding: 10px;
   font-size: 12px;
-}
-
-.add-server-field-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-primary);
-  font-weight: 700;
 }
 
 .server-rail-folder-children[hidden] {
@@ -2364,6 +2476,10 @@
   cursor: pointer;
   text-align: left;
   width: 100%;
+}
+
+.server-dropdown-phone {
+  display: none;
 }
 
 .server-dropdown-item:hover {
@@ -2644,9 +2760,10 @@
   height: 9px;
 }
 
-/* The end of a voice room row: its "00 | 06" user limit and its buttons share
-   one grid cell, sized by the larger, so the name never shifts. At rest the
-   limit shows; on hover or keyboard focus it gives way to the buttons. */
+/* The end of a voice room row: how long its call has been going, its "00 | 06"
+   user limit and its buttons share one grid cell, sized by the larger, so the
+   name never shifts. At rest the call shows; on hover or keyboard focus it
+   gives way to the buttons. */
 .voice-channel-trailing {
   display: inline-grid;
   flex-shrink: 0;
@@ -2656,6 +2773,26 @@
 
 .voice-channel-trailing > * {
   grid-area: 1 / 1;
+}
+
+.voice-channel-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+
+.call-clock {
+  flex-shrink: 0;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--success);
+}
+
+.call-clock[hidden] {
+  display: none;
 }
 
 /* Who is inside, then the limit. Above the limit the count turns red. */
@@ -2669,12 +2806,10 @@
   line-height: 16px;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  pointer-events: none;
-  transition: opacity 0.12s;
 }
 
-.channel-item:hover .voice-user-limit,
-.channel-item:focus-within .voice-user-limit {
+.channel-item:hover .voice-channel-info,
+.channel-item:focus-within .voice-channel-info {
   opacity: 0;
 }
 
@@ -2804,14 +2939,14 @@
   align-items: center;
   gap: 6px;
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--font-option-title);
   color: var(--text-primary);
   text-transform: none;
   letter-spacing: normal;
 }
 
 .channel-privacy-desc {
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   font-weight: 400;
   color: var(--text-muted);
   line-height: 1.35;
@@ -2883,7 +3018,7 @@
 
 .channel-type-title {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--font-option-title);
   color: var(--text-primary);
   /* The row is a <label>, and `.form-group label` uppercases it. Declaring these
      on the children beats inheritance regardless of specificity. */
@@ -2892,7 +3027,7 @@
 }
 
 .channel-type-desc {
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   font-weight: 400;
   color: var(--text-muted);
   line-height: 1.35;
@@ -3083,7 +3218,7 @@
 }
 
 .voice-chat-btn .material-symbols-outlined,
-#stage-btn-chat .material-symbols-outlined {
+.stage-chat-toggle.active .material-symbols-outlined {
   font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
 
@@ -3733,6 +3868,10 @@
   gap: 12px;
 }
 .input-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
   padding: 12px 14px;
   border: 1.5px solid var(--border-color);
   border-radius: var(--radius-md);
@@ -3758,13 +3897,13 @@
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: var(--font-option-title);
   font-weight: 600;
   color: var(--text-primary);
 }
 .input-mode-card-title .material-symbols-outlined { color: var(--text-muted); }
 .input-mode-card[aria-pressed="true"] .material-symbols-outlined { color: var(--accent-primary); }
-.input-mode-card-description { font-size: 11px; color: var(--text-muted); line-height: 1.4; }
+.input-mode-card-description { font-size: var(--font-option-hint); color: var(--text-muted); line-height: 1.4; }
 
 .voice-video-device-control,
 .voice-video-device-control > select {
@@ -3995,6 +4134,11 @@
   background-color: var(--accent-hover);
 }
 
+.screenshare-notice-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .screenshare-notice-btn--danger {
   background-color: var(--danger);
 }
@@ -4023,6 +4167,11 @@
   row-gap: 6px;
 }
 
+/* Why this device cannot open the miniapp has to be read whole. */
+.bot-screen-invitation.screenshare-notice--stacked .screenshare-notice-text {
+  white-space: normal;
+}
+
 .screenshare-notice-actions {
   display: flex;
   flex-basis: 100%;
@@ -4041,6 +4190,13 @@
   flex-direction: column;
   min-width: 0;
   line-height: 1.2;
+}
+
+.voice-conn-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .voice-conn-status {
@@ -7027,7 +7183,7 @@
 
 .chat-composer-surface:has(#chat-composer-blocks:not([hidden]), #chat-reply-composer:not([hidden]), .md-editor-code-widget) .chat-input-wrapper {
   display: grid;
-  grid-template-columns: 30px 30px 30px minmax(0, 1fr) auto auto;
+  grid-template-columns: repeat(4, 30px) minmax(0, 1fr) auto auto;
 }
 .chat-composer-surface:has(#chat-composer-blocks:not([hidden]), #chat-reply-composer:not([hidden]), .md-editor-code-widget) .chat-input-field {
   grid-column: 1 / -1;
@@ -7035,8 +7191,8 @@
   width: 100%;
   margin-bottom: 6px;
 }
-.chat-composer-surface .chat-char-count { grid-column: 5; }
-.chat-composer-surface .chat-send-btn { grid-column: 6; }
+.chat-composer-surface .chat-char-count { grid-column: 6; }
+.chat-composer-surface .chat-send-btn { grid-column: 7; }
 .chat-composer-surface[hidden] { display: none; }
 .chat-composer-surface .chat-attach-btn { min-width: 0; }
 .chat-input-container--editing .chat-composer-surface {
@@ -7179,9 +7335,9 @@
   background: var(--bg-card-hover);
   outline: none;
 }
-.chat-create-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
-/* The compact composer moves formatting into this menu (responsive.css). */
-.chat-create-menu .chat-create-format { display: none; }
+.chat-create-menu button:is(:disabled, [aria-disabled="true"]) { opacity: 0.45; cursor: not-allowed; }
+/* The compact composer moves formatting and hiding into this menu (responsive.css). */
+.chat-create-menu :is(.chat-create-format, .chat-create-conceal) { display: none; }
 
 .native-poll-wizard > [data-community-content] {
   display: grid;
@@ -7943,50 +8099,221 @@
   color: var(--text-primary);
 }
 
-/* Staged-uploads tray above the input box */
+/* Files waiting to be sent, in one row inside the text box: photos on show, players and cards */
 .chat-attachment-tray {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
+}
+
+.tray-strip {
+  position: relative;
+  display: flex;
+  flex: 1;
   gap: 8px;
-  margin-bottom: 10px;
+  min-width: 0;
+  padding: 10px 10px 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-padding-inline: 10px;
+  scrollbar-width: none;
+}
+
+.chat-attachment-tray .image-carousel-arrow[hidden] {
+  display: none;
 }
 
 .tray-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-md);
-  padding: 6px 8px;
-  width: 220px;
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  height: 120px;
   max-width: 100%;
-}
-
-.tray-item.is-error {
-  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
-}
-
-.tray-thumb {
-  width: 34px;
-  height: 34px;
   border-radius: var(--radius-md);
-  object-fit: cover;
-  flex-shrink: 0;
+  background: var(--bg-tertiary);
+  overflow: hidden;
 }
 
-.tray-thumb-icon {
-  width: 34px;
-  height: 34px;
+.tray-item.is-error::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 60%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.tray-media {
+  display: flex;
+  justify-content: center;
+  min-width: 64px;
+  max-width: min(260px, 100%);
+}
+
+/* Room for the time, the volume and the button that opens it large. */
+.tray-media--video {
+  min-width: 124px;
+}
+
+.tray-media-preview {
+  display: block;
+  width: auto;
+  max-width: 260px;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tray-media-open {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.tray-media-open:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+/* The chat's players, without a frame of their own: the tray's item holds them. */
+.tray-item .tray-player {
+  --chat-volume-width: 56px;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.tray-player.chat-video-player {
+  display: flex;
+  justify-content: center;
+}
+
+/* While it plays, the button leaves the picture free until the pointer or the keyboard gets there. */
+.tray-media .tray-player.chat-video-player .chat-video-big-play {
+  width: 40px;
+  height: 40px;
+  pointer-events: auto;
+}
+
+.tray-player.chat-video-player:hover .chat-video-big-play,
+.tray-player.chat-video-player .chat-video-big-play:focus-visible {
+  opacity: 1;
+}
+
+/* Progress runs along the bottom edge, with the time above it. */
+.tray-player.chat-video-player .chat-video-controls {
+  position: static;
+  opacity: 1;
+  transform: none;
+}
+
+.tray-player.chat-video-player .chat-video-progress-shell {
+  position: absolute;
+  inset: auto 0 0;
+}
+
+.tray-player.chat-video-player .chat-video-progress-shell > .chat-media-track {
+  top: auto;
+  bottom: 0;
+  border-radius: 0;
+  transform: none;
+  transition: height 0.15s ease;
+}
+
+.tray-player.chat-video-player .chat-video-progress-shell > .chat-media-track::after {
+  content: none;
+}
+
+.tray-player.chat-video-player .chat-video-progress-shell:is(:hover, :focus-within) > .chat-media-track {
+  height: 6px;
+}
+
+.tray-player.chat-video-player :is(.chat-video-time, .chat-video-volume-wrapper),
+.tray-media-expand {
+  position: absolute;
+  bottom: 10px;
+  height: 22px;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-app) 72%, transparent);
+  color: var(--white);
+}
+
+.tray-player.chat-video-player .chat-video-time {
+  left: 6px;
+  padding: 0 6px;
+  line-height: 22px;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+/* The volume slides open to the left of its button, over the time, so it never leaves the thumbnail. */
+.tray-player.chat-video-player .chat-video-volume-wrapper {
+  right: 34px;
+  overflow: hidden;
+}
+
+.tray-player.chat-video-player .chat-video-volume-wrapper .chat-video-control-btn {
+  width: 22px;
+  height: 100%;
+}
+
+.tray-player.chat-video-player:has(.chat-video-volume-wrapper:is(:hover, .dragging), .chat-video-volume-wrapper :focus-visible) .chat-video-time {
+  opacity: 0;
+}
+
+.tray-media-expand {
+  right: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.tray-media-expand:hover {
+  background: var(--bg-app);
+}
+
+.tray-file {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 150px;
+  padding: 10px;
+}
+
+.tray-file--audio {
+  justify-content: space-between;
+  width: 220px;
+}
+
+.tray-file--audio .tray-info {
+  padding-right: 26px;
+}
+
+.tray-file--audio .chat-audio-controls {
+  padding: 0;
+}
+
+.tray-thumb-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
   color: var(--text-secondary);
   flex-shrink: 0;
 }
 
 .tray-info {
-  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -8004,8 +8331,45 @@
 
 .tray-sub {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
+}
+
+/* Sent to the server is what is expected: only screen readers hear about it. */
+.tray-done {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+/* A photo or video speaks for itself: only its progress, or what went wrong, goes over it. */
+.tray-media .tray-info {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  max-width: calc(100% - 36px);
+  box-sizing: border-box;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg-app) 80%, transparent);
+  pointer-events: none;
+}
+
+.tray-media .tray-info:not(:has(.tray-progress, .tray-error)) {
+  clip-path: inset(50%);
+}
+
+.tray-media :is(.tray-name, .tray-size) {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+.tray-media .tray-sub {
+  flex-wrap: nowrap;
+}
+
+.tray-media .tray-progress {
+  flex: 0 1 60px;
 }
 
 .tray-size {
@@ -8032,7 +8396,6 @@
 .tray-status {
   font-size: 10px;
   color: var(--text-muted);
-  flex-shrink: 0;
 }
 
 .tray-status.tray-done {
@@ -8044,20 +8407,25 @@
 }
 
 .tray-remove {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
+  position: absolute;
+  top: 4px;
+  right: 4px;
   display: flex;
   align-items: center;
-  padding: 2px;
-  border-radius: var(--radius-sm);
-  flex-shrink: 0;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--bg-app) 80%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
 }
 
-.tray-remove:hover {
-  color: var(--danger);
-  background: var(--bg-input);
+.tray-remove:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--danger) 72%, var(--bg-app));
+  color: var(--white);
 }
 
 /* Drag & drop affordance */
@@ -8078,7 +8446,7 @@
   border-radius: var(--radius-md);
 }
 
-.chat-container.chat-drag-over .chat-drop-overlay {
+.chat-drag-over > .chat-drop-overlay {
   display: flex;
 }
 
@@ -8121,6 +8489,7 @@
 .chat-attachments {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
   margin-top: 6px;
 }
@@ -8403,12 +8772,7 @@
   bottom: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: var(--radius-xl);
-  background: rgba(0, 0, 0, 0.62);
-  backdrop-filter: blur(10px);
+  gap: 6px;
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 0.18s ease, transform 0.18s ease;
@@ -8419,10 +8783,6 @@
   inset: auto;
   gap: 3px;
   padding: 0 12px 11px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
   opacity: 1;
   transform: none;
 }
@@ -8472,12 +8832,27 @@
   flex-shrink: 0;
   cursor: pointer;
   color: var(--white);
-  background: rgba(0, 0, 0, 0.55);
+  background: transparent;
   transition: background-color 0.15s ease;
 }
 
-.chat-video-control-btn:hover {
-  background: rgba(0, 0, 0, 0.85);
+.chat-video-player:not(.chat-media-preview) .chat-video-time {
+  flex: none;
+  box-sizing: border-box;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--white);
+  line-height: 34px;
+}
+
+.chat-video-player:not(.chat-media-preview) .chat-audio-controls .chat-video-time {
+  background: var(--overlay-control-bg);
+}
+
+.chat-video-player:not(.chat-media-preview) .chat-video-progress-shell > .chat-media-track {
+  height: 4px;
+  box-shadow: 0 0 0 1px var(--overlay-control-bg);
 }
 
 .chat-video-progress-shell {
@@ -8565,34 +8940,102 @@
   height: 12px;
 }
 
-.chat-video-volume {
-  writing-mode: vertical-lr;
-  direction: rtl;
-  appearance: slider-vertical;
-  width: 22px;
-  height: 96px;
+/* Every chat player has the same volume: a slider that opens to the left of the speaker. */
+.chat-video-volume-wrapper {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  margin-left: auto;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--overlay-control-bg);
+  transition: background-color 0.15s ease;
+}
+
+.chat-video-volume-wrapper:hover {
+  background: var(--overlay-control-bg-hover);
+}
+
+.chat-audio-controls .chat-video-volume-wrapper {
+  background: var(--bg-input);
+}
+
+.chat-audio-controls .chat-video-volume-wrapper:hover {
+  background: var(--bg-card-hover);
+}
+
+.chat-video-volume-wrapper .chat-video-control-btn,
+.chat-video-volume-wrapper .chat-video-control-btn:hover {
+  background: transparent;
+}
+
+.chat-video-volume-wrapper .chat-video-control-btn:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Over the picture, a video's buttons share one bar, like the buttons over a shared screen. */
+.chat-video-controls:not(.chat-audio-controls) > .chat-video-controls-row {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card-hover);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--black) 50%, transparent);
+}
+
+.chat-video-controls:not(.chat-audio-controls) > .chat-video-controls-row > .chat-video-volume-wrapper {
+  background: transparent;
+}
+
+/* A tap leaves :hover behind, and the accent would read as a button left on. */
+@media (hover: hover) {
+  .chat-video-controls:not(.chat-audio-controls) > .chat-video-controls-row .chat-video-control-btn:hover {
+    background: var(--accent-primary);
+  }
 }
 
 .chat-video-volume-popup {
-  min-width: 40px;
-  --slider-progress: 80%;
+  position: relative;
+  width: 0;
+  height: 20px;
+  overflow: hidden;
+  opacity: 0;
+  transition: width 0.15s ease, margin-left 0.15s ease, opacity 0.15s ease;
+}
+
+.chat-video-volume-wrapper:is(:hover, .dragging, :has(:focus-visible)) .chat-video-volume-popup {
+  width: var(--chat-volume-width, 72px);
+  margin-left: 8px;
+  opacity: 1;
+}
+
+.chat-video-volume {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 20px;
 }
 
 .chat-video-volume-popup > .chat-media-track {
+  /* Half of the round handle: at either end it stays whole. */
   position: absolute;
-  left: 50%;
-  top: 12px;
-  bottom: 16px;
-  width: 3px;
+  left: 4px;
+  right: 4px;
+  top: 50%;
+  height: 3px;
   border-radius: var(--radius-full);
-  transform: translateX(-50%);
-  background: linear-gradient(
-    to top,
-    var(--accent-primary) 0%,
-    var(--accent-primary) var(--slider-progress, 80%),
-    rgba(255, 255, 255, 0.22) var(--slider-progress, 80%),
-    rgba(255, 255, 255, 0.22) 100%
-  );
+  transform: translateY(-50%);
+}
+
+.chat-video-volume-popup > .chat-media-track::after {
+  content: '';
+  position: absolute;
+  left: var(--slider-progress);
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  transform: translate(-50%, -50%);
 }
 
 .chat-video-player:fullscreen,
@@ -8843,7 +9286,7 @@
   right: 22px;
 }
 
-.lightbox-btn:hover,
+.lightbox-btn:hover:not(:disabled),
 .lightbox-nav:hover:not(:disabled) {
   background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
   border-color: rgba(255, 255, 255, 0.22);
@@ -8854,6 +9297,7 @@
   transform: translateY(-50%) scale(1.02);
 }
 
+.lightbox-btn:disabled,
 .lightbox-nav:disabled {
   opacity: 0.35;
   cursor: default;
@@ -8919,14 +9363,65 @@
   position: relative;
 }
 
+/* The header reaches the side bars, like the chat's, instead of floating inside the stage's padding. */
+.voice-stage-container > .content-header {
+  flex-shrink: 0;
+  gap: 12px;
+  margin: -16px -16px 0;
+}
+
+.voice-stage-container .channel-title-container {
+  min-width: 0;
+}
+
+.voice-stage-container .channel-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-stage-container .channel-title-container > :not(.channel-title) {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Short of room, the connection label gives way first, down to its icon, and the room's name last:
+   the factor is large enough to leave the name not even the fraction of a pixel that would add an ellipsis. */
+.voice-stage-container .channel-title-container > #stage-header-mode-badge-wrapper {
+  flex-shrink: 1000000;
+  min-width: 30px;
+}
+
+#stage-header-mode-badge-wrapper .header-status-badge {
+  overflow: hidden;
+}
+
+#stage-header-mode-badge-wrapper .header-status-badge > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-header-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Header buttons are plain icons; only the pointer or an open panel gives them a background. */
+.stage-header-actions .btn-icon {
+  border-color: transparent;
+  background-color: transparent;
+}
+
+.stage-header-actions .btn-icon:is(:hover, .active, [aria-expanded="true"]) {
+  background-color: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
 /* Only the immersive stage of a phone on its side, where a tap no longer leaves focus, shows it. */
 .stage-grid-toggle {
   display: none;
-}
-
-.stage-chat-toggle.active {
-  color: var(--text-primary);
-  background: var(--bg-card-hover);
 }
 
 .stage-preview-controls {
@@ -9162,6 +9657,7 @@
 
 /* Focused Mode Layout */
 .stage-focused-layout {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -9190,6 +9686,167 @@
   display: grid;
   grid-template-columns: repeat(var(--stage-focus-columns, 2), minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
+}
+
+/* The layouts the viewer can pick instead (StageFocusLayout). The first tile is the main one. */
+.stage-focused-stack[data-focus-layout] {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.stage-focused-stack[data-focus-layout="columns"] {
+  grid-auto-flow: column;
+}
+
+.stage-focused-stack[data-focus-layout="side"] {
+  grid-template-columns: minmax(0, calc(var(--stage-main-share, 0.72) * 100%)) minmax(0, 1fr);
+  grid-template-rows: repeat(var(--stage-side-count, 1), minmax(0, 1fr));
+}
+
+.stage-focused-stack[data-focus-layout="side"] > .stage-focused-main:first-child {
+  grid-row: 1 / -1;
+}
+
+.stage-focused-stack[data-focus-layout="bottom"] {
+  grid-template-columns: repeat(var(--stage-side-count, 1), minmax(0, 1fr));
+  grid-template-rows: minmax(0, calc(var(--stage-main-share, 0.72) * 100%)) minmax(0, 1fr);
+}
+
+.stage-focused-stack[data-focus-layout="bottom"] > .stage-focused-main:first-child {
+  grid-column: 1 / -1;
+}
+
+/* The other tiles float over the main one, lined up from the chosen corner, clear of its name and buttons. */
+.stage-focused-stack[data-focus-layout="floating"] {
+  --stage-float-gap: 8px;
+  --stage-float-inset: 12px;
+  /* On a short stage, a fixed distance would push the bottom corners above the top ones. */
+  --stage-float-edge: min(56px, 15cqh);
+  --stage-float-room: calc((100cqw - 2 * var(--stage-float-inset) - (var(--stage-side-count, 1) - 1) * var(--stage-float-gap)) / var(--stage-side-count, 1));
+  /* Never narrower than the tile's row of buttons. */
+  --stage-float-width: min(max(var(--stage-float-share, 0.25) * 100cqw, 168px), var(--stage-float-room));
+  display: block;
+  container-type: size;
+}
+
+.stage-focused-stack[data-focus-layout="floating"] > .stage-focused-main:first-child {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-focused-stack[data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  --stage-float-offset: calc(var(--stage-float-inset) + var(--stage-side-index, 0) * (var(--stage-float-width) + var(--stage-float-gap)));
+  position: absolute;
+  z-index: 4;
+  width: min(var(--stage-float-width), 60cqh * var(--stage-video-aspect, 1.7778));
+  aspect-ratio: var(--stage-video-aspect, 1.7778);
+}
+
+.stage-focused-stack[data-float-corner$="left"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  left: var(--stage-float-offset);
+}
+
+.stage-focused-stack[data-float-corner$="right"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  right: var(--stage-float-offset);
+}
+
+.stage-focused-stack[data-float-corner^="top"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  top: var(--stage-float-edge);
+}
+
+.stage-focused-stack[data-float-corner^="bottom"][data-focus-layout="floating"] > .stage-focused-main:not(:first-child) {
+  bottom: var(--stage-float-edge);
+}
+
+/* No room there for the way out hint; a click still leaves focus. */
+.stage-focused-stack[data-focus-layout="floating"] > .stage-focused-main:not(:first-child) .stage-focus-hint-badge {
+  display: none;
+}
+
+.stage-focused-stack > .stage-focused-main.is-dragging {
+  z-index: 5;
+  cursor: grabbing;
+  opacity: 0.85;
+  border-color: var(--accent-primary);
+}
+
+.stage-focused-stack > .stage-focused-main.is-swap-target {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: -2px;
+}
+
+/* Between the main tile and the others, or on a floating tile's inner corner. */
+.stage-layout-handle {
+  position: absolute;
+  z-index: 6;
+  touch-action: none;
+  outline: none;
+}
+
+.stage-layout-handle[data-layout="side"] {
+  cursor: col-resize;
+}
+
+.stage-layout-handle[data-layout="bottom"] {
+  cursor: row-resize;
+}
+
+.stage-layout-handle:is([data-corner="top-left"], [data-corner="bottom-right"])[data-layout="floating"] {
+  cursor: nwse-resize;
+}
+
+.stage-layout-handle:is([data-corner="top-right"], [data-corner="bottom-left"])[data-layout="floating"] {
+  cursor: nesw-resize;
+}
+
+/* The area to grab is larger than what shows. */
+.stage-layout-handle::before {
+  content: '';
+  position: absolute;
+  inset: 0 -4px;
+}
+
+.stage-layout-handle[data-layout="bottom"]::before {
+  inset: -4px 0;
+}
+
+.stage-layout-handle[data-layout="floating"]::before {
+  inset: -12px;
+}
+
+.stage-layout-handle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--accent-primary);
+  translate: -50% -50%;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.stage-layout-handle[data-layout="bottom"]::after {
+  width: 48px;
+  height: 4px;
+}
+
+.stage-layout-handle[data-layout="floating"]::after {
+  width: 12px;
+  height: 12px;
+}
+
+.stage-layout-handle:is(:hover, :focus-visible, .is-dragging)::after,
+.stage-focused-stack[data-focus-layout="floating"]:has(> .stage-focused-main:not(:first-child):hover) ~ .stage-layout-handle::after {
+  opacity: 1;
+}
+
+.stage-focused-stack:has(> .stage-focused-main.is-dragging) ~ .stage-layout-handle {
+  visibility: hidden;
 }
 
 .stage-focused-main {
@@ -9845,6 +10502,31 @@
   flex-shrink: 0;
 }
 
+/* A small focused tile has no width to share: the name takes it all, rising above the buttons while they show. */
+.stage-focused-main {
+  container: stage-tile / inline-size;
+}
+
+@container stage-tile (max-width: 480px) {
+  .stage-focused-main > .stage-badges-overlay {
+    bottom: 8px;
+    left: 8px;
+    transition: bottom 0.15s ease;
+  }
+
+  .stage-focused-main:has(> .stage-card-controls) > .stage-badges-overlay {
+    max-width: calc(100% - 16px);
+  }
+
+  .stage-focused-main:is(:hover, :has(> .stage-card-controls:focus-within)):has(> .stage-card-controls) > .stage-badges-overlay {
+    bottom: 48px;
+  }
+
+  .stage-focused-main > .stage-badges-overlay > :is(.presence-custom, .stage-badge-media) {
+    display: none;
+  }
+}
+
 .stage-screen-audio-badge {
   display: inline-flex;
   align-items: center;
@@ -9960,6 +10642,15 @@
   padding: 0;
 }
 
+/* One bar holds the buttons, so they stand out over any picture; a card without buttons shows no bar. */
+.stage-card-controls:has(button) {
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-card-hover);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--black) 50%, transparent);
+}
+
 /* Hidden over the video until the pointer is on the card; keyboard focus, an open menu
    and a volume drag keep them in sight. Touch screens show them always (responsive.css). */
 .stage-card:hover .stage-card-controls,
@@ -9987,16 +10678,10 @@
   height: 32px;
   border: none;
   border-radius: var(--radius-sm);
-  background-color: var(--overlay-control-bg);
-  box-shadow: inset 0 0 0 1px var(--overlay-control-ring);
+  background-color: transparent;
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
-  backdrop-filter: blur(4px);
-}
-
-.stage-volume-btn:hover {
-  background-color: var(--overlay-control-bg-hover);
 }
 
 /* A row's list of choices (the received quality, the own camera) opens inside the card's options,
@@ -10096,60 +10781,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.chat-audio-player .chat-video-volume-popup {
-  display: flex;
-  position: relative;
-  inset: auto;
-  min-width: 0;
-  width: 72px;
-  height: 20px;
-  padding: 0;
-  overflow: hidden;
-  transform: none;
-  border-radius: 0;
-  background: transparent;
-  backdrop-filter: none;
-}
-
-.chat-audio-player .chat-video-volume {
-  position: absolute;
-  inset: 0;
-  width: 72px;
-  height: 20px;
-  writing-mode: horizontal-tb;
-  direction: ltr;
-  appearance: none;
-}
-
-.chat-audio-player .chat-video-volume-popup > .chat-media-track {
-  left: 2px;
-  right: 2px;
-  top: 50%;
-  bottom: auto;
-  width: auto;
-  height: 3px;
-  transform: translateY(-50%);
-  background: linear-gradient(
-    to right,
-    var(--accent-primary) 0%,
-    var(--accent-primary) var(--slider-progress, 80%),
-    rgba(255, 255, 255, 0.22) var(--slider-progress, 80%),
-    rgba(255, 255, 255, 0.22) 100%
-  );
-}
-
-.chat-audio-player .chat-video-volume-popup > .chat-media-track::after {
-  content: '';
-  position: absolute;
-  left: var(--slider-progress);
-  top: 50%;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-primary);
-  transform: translate(-50%, -50%);
 }
 
 /* A tile's volume (StageVolumeControl) also opens from the keyboard. */
@@ -10253,12 +10884,10 @@
   height: 32px;
   border: none;
   border-radius: var(--radius-sm);
-  background-color: var(--overlay-control-bg);
-  box-shadow: inset 0 0 0 1px var(--overlay-control-ring);
+  background-color: transparent;
   color: var(--white);
   cursor: pointer;
   transition: background-color 0.15s ease;
-  backdrop-filter: blur(4px);
 }
 
 .stage-card:hover .stage-fullscreen-btn,
@@ -10267,12 +10896,15 @@
   opacity: 1;
 }
 
-.stage-fullscreen-btn:hover,
-.stage-stopwatch-btn:hover,
-.stage-camera-flip-btn:hover,
-.stage-card-menu-button:hover,
 .stage-card-menu-button[aria-expanded="true"] {
-  background-color: var(--overlay-control-bg-hover);
+  background-color: var(--accent-primary);
+}
+
+/* A tap leaves :hover behind, and the accent would read as a button left on. */
+@media (hover: hover) {
+  :is(.stage-volume-btn, .stage-fullscreen-btn, .stage-stopwatch-btn, .stage-camera-flip-btn, .stage-card-menu-button):hover {
+    background-color: var(--accent-primary);
+  }
 }
 
 .stage-card-menu-button > .material-symbols-outlined {
@@ -10381,6 +11013,144 @@
 
 .stage-card-submenu-wrapper {
   display: block;
+}
+
+/* The stage header's layout options (StageLayoutPicker): a popover in the top layer, below its button. */
+.stage-layout-menu {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  margin: 0;
+  width: 320px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+}
+
+.stage-layout-section {
+  display: grid;
+  gap: 8px;
+}
+
+/* A margin rather than the menu's gap, so it folds along with a part that comes and goes. */
+.stage-layout-section:not(:first-child) {
+  margin-top: 14px;
+}
+
+.stage-layout-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stage-layout-note {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.stage-layout-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stage-layout-corners {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stage-layout-tiles {
+  display: grid;
+  gap: 6px;
+}
+
+.stage-layout-menu :is(.stage-layout-option, .stage-layout-corner, .stage-layout-tile) {
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.stage-layout-menu .stage-layout-option {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 8px 4px;
+  font-size: 11px;
+}
+
+.stage-layout-menu .stage-layout-corner {
+  display: grid;
+  place-items: center;
+}
+
+.stage-layout-menu .stage-layout-tile {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-layout-menu button:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+}
+
+.stage-layout-menu button[aria-pressed="true"] {
+  border-color: var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+}
+
+.stage-layout-menu button:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.stage-layout-menu button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.stage-layout-thumbnail {
+  width: 48px;
+  height: 28px;
+  fill: color-mix(in srgb, var(--text-muted) 45%, transparent);
+}
+
+.stage-layout-thumbnail .is-main {
+  fill: color-mix(in srgb, var(--accent-primary) 60%, transparent);
+}
+
+.stage-layout-thumbnail .is-floating {
+  fill: var(--text-primary);
+}
+
+/* The floating layout goes to fullscreen as a whole, so its tiles stay over the main one. */
+.stage-focused-stack:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  background: var(--black);
+}
+
+.stage-focused-stack:fullscreen > .stage-focused-main:first-child {
+  border-color: transparent;
+  border-radius: 0;
+  background: var(--black);
+  box-shadow: none;
 }
 
 /* Fullscreen a stage card (#68/#75): the <div> card — not the bare <video> —
@@ -11774,7 +12544,7 @@ button.member-live-badge:focus-visible {
 
 .audio-device-status {
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -12230,6 +13000,65 @@ button.member-live-badge:focus-visible {
   transition: opacity var(--motion-step-duration) var(--motion-easing);
 }
 
+/* "Invite friends" (views/InviteModal.ts) */
+.invite-modal :is(.invite-intro, .settings-group-desc, .invite-audience-problem) { margin: 0; }
+.invite-intro { font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+.invite-wide-btn { width: 100%; justify-content: center; }
+.invite-modal .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.invite-section-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.invite-audience-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.invite-audience-item { display: flex; gap: 12px; }
+.invite-audience-item > .material-symbols-outlined { flex-shrink: 0; color: var(--accent-primary); }
+.invite-audience-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.invite-audience-hint { font-size: 12px; line-height: 1.45; color: var(--text-muted); }
+.invite-audience-problem { font-size: 13px; color: var(--text-secondary); }
+.invite-help-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.invite-advanced { padding-top: 12px; border-top: 1px solid var(--border-color); }
+.invite-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.invite-advanced-toggle:hover { color: var(--text-primary); }
+.invite-advanced-toggle > [data-disclosure-icon] { margin-left: auto; }
+.invite-modal :is(.invite-advanced-toggle, .invite-help-link):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+.invite-advanced-body { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.invite-addresses { display: flex; flex-direction: column; gap: 8px; }
+.invite-addresses .input-mode-cards { grid-template-columns: 1fr; gap: 8px; }
+.invite-address, .invite-addresses .input-mode-card-description { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.invite-add-field { margin: 0; }
+.invite-add-row { display: flex; gap: 8px; }
+.invite-add-row > input { flex: 1; min-width: 0; }
+
 /* Groups and cards of a settings tab (settingsLayout.ts): the same look every tab had inline. */
 .settings-group {
   display: flex;
@@ -12262,7 +13091,7 @@ button.member-live-badge:focus-visible {
 
 .settings-group-desc {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -12304,14 +13133,14 @@ button.member-live-badge:focus-visible {
 
 /* A listed item (an assistant, a server, an entry) keeps its name as written. */
 .settings-card-item .settings-card-title {
-  font-size: 13px;
+  font-size: var(--font-option-title);
   text-transform: none;
   letter-spacing: normal;
   color: var(--text-primary);
 }
 
 .settings-card-desc {
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -12435,6 +13264,236 @@ button.member-live-badge:focus-visible {
   margin: 0;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+.settings-group > .form-group {
+  margin-bottom: 0;
+}
+
+.settings-intro {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* The first line of a stacked card: its name and, at the right, the value or the button. */
+.settings-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-card-row + * {
+  margin-top: 8px;
+}
+
+label.settings-card-title {
+  cursor: pointer;
+}
+
+.settings-card-title-fill {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-card-value {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+.settings-card-points {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.settings-card select.settings-card-select {
+  flex-shrink: 0;
+  width: auto;
+  min-width: 110px;
+}
+
+.settings-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.settings-key-badge {
+  min-width: 48px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-active);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.settings-key-badge.has-key {
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+
+.settings-key-clear {
+  width: 28px;
+  height: 28px;
+  color: var(--danger-text);
+}
+
+.settings-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+}
+
+.settings-profile-fields {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-profile-fields > .form-group {
+  margin-bottom: 0;
+}
+
+/* A field with the buttons that act on it, such as a folder and the one that picks it. */
+.settings-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-folder-row > input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.settings-folder-row > .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.settings-folder-confirm {
+  align-self: flex-start;
+}
+
+.settings-output-volume {
+  margin-top: 12px;
+}
+
+#container-ptt-settings {
+  margin-bottom: 16px;
+}
+
+.settings-version-line {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.settings-license > summary {
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.settings-license > pre {
+  max-height: 220px;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+.settings-group /* A locked block is already dimmed as a whole. */
+.settings-content-body .btn:disabled:not([data-desktop-only], [data-desktop-only] *) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.settings-btn-danger {
+  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  color: var(--danger-text);
+}
+
+.settings-group .settings-btn-support {
+  border-color: color-mix(in srgb, var(--warning) 40%, transparent);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning);
+}
+
+.settings-group-title > .settings-help-icon {
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.audio-device-status[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.sb-shortcuts-list {
+  max-height: 260px;
+  padding-right: 2px;
+  overflow-y: auto;
+}
+
+.sb-shortcuts-list > * {
+  flex-shrink: 0;
+}
+
+.screen-codec-field {
+  margin: 12px 0 0;
+}
+
+.quality-details {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.quality-details strong {
+  color: var(--text-secondary);
+}
+
+.quality-detail-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.quality-detail-row > .material-symbols-outlined,
+.quality-custom-title > .material-symbols-outlined {
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+
+.quality-detail-name {
+  min-width: 70px;
+  color: var(--text-secondary);
+}
+
+.quality-detail-value {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.quality-bandwidth {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* A card whose control cannot be used right now (it depends on another one being on). */
@@ -12702,7 +13761,7 @@ button.member-live-badge:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* A docs page that explains the dialog further; it opens outside and the dialog stays. */
+/* What explains the dialog further: a docs page or an in-app guide. */
 .dialog-link-row {
   margin: 12px 0 0;
 }
@@ -13117,7 +14176,7 @@ button.member-live-badge:focus-visible {
 .share-method-status {
   margin-top: 8px;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-option-hint);
   line-height: 1.4;
 }
 
@@ -13852,6 +14911,102 @@ button:hover .role-option-check:not(.checked) {
   border-color: var(--accent-primary);
 }
 
+.sb-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-secondary);
+}
+
+.sb-toolbar-folder {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#sb-btn-change-folder {
+  height: 28px;
+  padding: 4px 10px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+#sb-folder-path-label {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sb-toolbar-volume {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#sb-btn-mute {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+.sb-toolbar-level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sb-toolbar-level > #sb-slider-volume {
+  width: 80px;
+}
+
+#sb-volume-label {
+  min-width: 32px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.sb-search-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 20px 6px;
+  background: var(--bg-card);
+}
+
+.sb-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+#sb-search-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 32px 0 34px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+#sb-sounds-container {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 20px 16px;
+  overflow-y: auto;
+}
+
 /* Soundboard limiter */
 .soundboard-modal-card {
   gap: 0;
@@ -13968,6 +15123,14 @@ button:hover .role-option-check:not(.checked) {
 
 .sb-limiter-heading label {
   margin: 0;
+}
+
+.settings-card .sb-limiter-heading > label:first-child {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
 }
 
 .sb-limiter-description {
@@ -14514,7 +15677,7 @@ button:hover .role-option-check:not(.checked) {
   transition: opacity 0.2s ease;
 }
 
-.settings-avatar-wrapper:hover .settings-avatar-overlay {
+.settings-avatar-wrapper:is(:hover, :focus-visible, [aria-expanded="true"]) .settings-avatar-overlay {
   opacity: 1;
 }
 
@@ -14541,7 +15704,7 @@ button:hover .role-option-check:not(.checked) {
   height: 120px;
   object-fit: contain;
   margin-bottom: 16px;
-  filter: drop-shadow(0 4px 16px rgba(88, 101, 242, 0.4));
+  filter: drop-shadow(0 4px 16px color-mix(in srgb, var(--accent-primary) 40%, transparent));
 }
 
 .identity-welcome h1 {
@@ -14586,6 +15749,28 @@ button:hover .role-option-check:not(.checked) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+}
+
+/* A value that belongs to the option above it, inside the same card: its name on the left, the field on the right. */
+.settings-card-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.settings-card-field > :is(input, select) {
+  flex: none;
+  box-sizing: border-box;
+  width: 200px;
+  max-width: 60%;
+}
+
+.settings-card-field > input[type="number"] {
+  width: 110px;
 }
 .settings-switch-row > :first-child { min-width: 0; }
 .toggle-switch {
@@ -15485,49 +16670,53 @@ button:hover .role-option-check:not(.checked) {
 .native-poll {
   width: min(520px, 100%);
   margin-top: 8px;
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--border-color);
-  border-left: 3px solid var(--accent-primary);
   border-radius: var(--radius-md);
   background: var(--bg-card);
   font-family: var(--font-main);
 }
 .native-poll > .image-carousel {
-  width: calc(100% + 28px);
-  margin: -14px -14px 14px;
+  width: calc(100% + 24px);
+  margin: -12px -12px 12px;
   border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
-.native-poll-hint { margin: -5px 0 10px; color: var(--text-secondary); font-size: 10px; }
+.native-poll-hint { margin: 0 0 8px; color: var(--text-secondary); font-size: 12px; }
 .native-poll-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .native-poll-header > .material-symbols-outlined { color: var(--accent-primary); }
 .native-poll-header h3 {
   min-width: 0;
   margin: 0;
   color: var(--text-primary);
-  font-size: 14px;
-  line-height: 1.35;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
-.native-poll-live {
-  margin-left: auto;
-  padding: 3px 7px;
+.native-poll-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.native-poll-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
-  color: var(--accent-primary);
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
+  background: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
 }
+.native-poll-badge > .material-symbols-outlined { font-size: 14px; }
 /* One shared grid keeps every bar the same width beside the widest avatar-and-count column. */
 .native-poll-options {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 7px 8px;
+  gap: 8px;
 }
 .native-poll-answer { display: contents; }
 .native-poll-option {
@@ -15535,11 +16724,11 @@ button:hover .role-option-check:not(.checked) {
   isolation: isolate;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   min-width: 0;
-  min-height: 38px;
+  min-height: 44px;
   overflow: hidden;
-  padding: 0 11px;
+  padding: 6px 12px;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   background: var(--bg-input);
@@ -15547,18 +16736,15 @@ button:hover .role-option-check:not(.checked) {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--motion-popover-duration) var(--motion-easing),
-    box-shadow var(--motion-popover-duration) var(--motion-easing);
+  transition: border-color var(--motion-popover-duration) var(--motion-easing);
 }
 .native-poll-option:not(:disabled):hover,
 .native-poll-option:not(:disabled):focus-visible {
   border-color: var(--accent-primary);
   outline: none;
 }
-.native-poll-option--selected {
-  border-color: var(--accent-primary);
-  box-shadow: inset 0 0 0 1px var(--accent-primary);
-}
+.native-poll-option--selected { border-color: var(--accent-primary); }
+.native-poll-option-check { flex: 0 0 auto; color: var(--accent-primary); }
 .native-poll-option:disabled { cursor: default; }
 .native-poll-option[aria-disabled="true"] { cursor: progress; }
 /* Scaled rather than resized, so growing and shrinking animate without layout. */
@@ -15566,18 +16752,20 @@ button:hover .role-option-check:not(.checked) {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: color-mix(in srgb, var(--accent-primary) 18%, transparent);
+  background: var(--bg-active);
   transform-origin: left center;
   pointer-events: none;
+}
+.native-poll-option--selected .native-poll-option-fill {
+  background: color-mix(in srgb, var(--accent-primary) 30%, transparent);
 }
 .native-poll-option-label {
   flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  font-size: 12px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .native-poll-option-emoji { flex: 0 0 auto; font-size: 16px; line-height: 1; }
 .native-poll-tally {
@@ -15592,7 +16780,7 @@ button:hover .role-option-check:not(.checked) {
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
 }
 .native-poll-tally-count { min-width: 1ch; text-align: right; font-variant-numeric: tabular-nums; }
@@ -15627,33 +16815,29 @@ button:hover .role-option-check:not(.checked) {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 10px;
-  color: var(--text-secondary);
-  font-size: 10px;
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
 }
-.native-poll-footer strong { color: var(--text-primary); }
+.native-poll-state { color: var(--success); font-weight: 700; }
+.native-poll-state--closed { color: var(--text-muted); }
 .native-poll-footer-end { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 10px; }
 .native-poll-view-votes {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 8px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-full);
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--accent-primary);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
-  transition: color var(--motion-popover-duration) var(--motion-easing),
-    border-color var(--motion-popover-duration) var(--motion-easing);
 }
-.native-poll-view-votes:not(:disabled):hover,
-.native-poll-view-votes:focus-visible {
-  border-color: var(--accent-primary);
-  color: var(--text-primary);
-  outline: none;
-}
+.native-poll-view-votes:not(:disabled):hover { text-decoration: underline; }
+.native-poll-view-votes:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 1px; }
 .native-poll-view-votes:disabled { opacity: 0.55; cursor: default; }
 .community-modal.native-poll-voters-modal { width: min(460px, calc(100vw - 32px)); }
 .native-poll-voters-question { margin: 0 0 14px; color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
@@ -15891,7 +17075,8 @@ button:hover .role-option-check:not(.checked) {
   gap: 6px;
 }
 
-.folder-settings-swatch {
+/* One color of a set to choose from (utils/formControls.ts, renderColorSwatch). */
+.color-swatch {
   width: 22px;
   height: 22px;
   padding: 0;
@@ -15906,28 +17091,28 @@ button:hover .role-option-check:not(.checked) {
   transition: transform 0.12s ease, box-shadow 0.12s ease;
 }
 
-.folder-settings-swatch--large {
+.color-swatch--large {
   width: 50px;
   height: 50px;
 }
 
-.folder-settings-swatch .material-symbols-outlined {
+.color-swatch .material-symbols-outlined {
   visibility: hidden;
 }
 
-.folder-settings-swatch[aria-checked='true'] .material-symbols-outlined {
+.color-swatch[aria-checked='true'] .material-symbols-outlined {
   visibility: visible;
 }
 
-.folder-settings-swatch[aria-checked='true'] {
+.color-swatch[aria-checked='true'] {
   box-shadow: 0 0 0 2px var(--bg-card), 0 0 0 4px var(--swatch-color);
 }
 
-.folder-settings-swatch:hover {
+.color-swatch:hover {
   transform: scale(1.08);
 }
 
-.folder-settings-swatch:focus-visible {
+.color-swatch:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
@@ -15942,11 +17127,11 @@ button:hover .role-option-check:not(.checked) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .folder-settings-swatch {
+  .color-swatch {
     transition: none;
   }
 
-  .folder-settings-swatch:hover {
+  .color-swatch:hover {
     transform: none;
   }
 }
@@ -15989,3 +17174,199 @@ button:hover .role-option-check:not(.checked) {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Hidden messages: the cover in the feed, the composer panel and the reason picker (MessageConceal.ts).
+   The cover is one button with two layers in the same cell: the shape of the content (blurred pictures,
+   bars for words and cards) and, over it, the seal that says why it is hidden. It takes the room of the
+   larger one, so a picture keeps its own size. */
+.chat-conceal-cover {
+  position: relative;
+  display: grid;
+  width: fit-content;
+  max-width: min(400px, 100%);
+  min-height: 44px;
+  margin: 4px 0 2px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  color: var(--white);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-conceal-cover--album { width: 100%; }
+.chat-conceal-cover:focus-visible, .chat-conceal-collapse:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+.chat-conceal-shape, .chat-conceal-seal { grid-area: 1 / 1; min-width: 0; }
+.chat-conceal-shape { display: flex; flex-direction: column; justify-content: center; overflow: hidden; font-size: 14px; pointer-events: none; }
+.chat-conceal-line { display: flex; flex-wrap: wrap; gap: 8px 1ch; padding: 4px 14px; }
+.chat-conceal-line:first-child { padding-top: 14px; }
+.chat-conceal-line:last-child { padding-bottom: 14px; }
+.chat-conceal-line + .chat-conceal-pictures { margin-top: 10px; }
+.chat-conceal-bar { display: block; height: 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text-muted) 55%, transparent); filter: blur(2px); }
+.chat-conceal-pictures { display: flex; flex-wrap: wrap; gap: 8px; }
+.chat-conceal-media { display: grid; min-width: 0; max-width: 320px; overflow: hidden; border-radius: var(--radius-md); }
+/* A picture smaller than the seal grows to the seal instead of leaving a strip beside it. */
+.chat-conceal-pictures:only-child > .chat-conceal-media:only-child { flex-grow: 1; }
+.chat-conceal-media > * { display: block; width: 100%; max-height: 260px; object-fit: cover; filter: blur(28px); transform: scale(1.35); }
+.chat-conceal-media--video { max-width: 400px; }
+.chat-conceal-media--video > * { max-height: 300px; }
+.chat-conceal-media--sticker > * { width: 128px; height: 128px; object-fit: contain; filter: blur(20px); }
+.chat-conceal-cover--album .chat-conceal-media { width: 100%; max-width: none; aspect-ratio: 4 / 3; }
+.chat-conceal-cover--album .chat-conceal-media > * { height: 100%; min-height: 0; max-height: none; }
+.chat-conceal-card { display: grid; align-content: center; gap: 8px; width: 280px; max-width: 100%; height: 56px; padding: 0 14px; }
+.chat-conceal-card > :last-child { width: 40%; }
+.chat-conceal-seal {
+  position: relative;
+  place-self: center;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(320px, calc(100% - 16px));
+  margin: 8px;
+  padding: 7px 12px 7px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--black) 72%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--white) 18%, transparent);
+  transition: background-color 120ms ease-out;
+}
+.chat-conceal-cover--media .chat-conceal-seal { max-width: min(208px, calc(100% - 16px)); }
+.chat-conceal-cover:hover .chat-conceal-seal { background: color-mix(in srgb, var(--black) 88%, transparent); }
+.chat-conceal-icon { display: grid; flex-shrink: 0; }
+.chat-conceal-icon > * { grid-area: 1 / 1; }
+.chat-conceal-icon > :nth-child(2) { opacity: 0; }
+.chat-conceal-cover-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chat-conceal-cover-title { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.chat-conceal-cover-hint { font-size: 11px; opacity: 0.85; }
+/* The scene of each reason, played while the cover is pointed at or focused: theater curtains for a
+   spoiler, confetti for a surprise, warning tape for sensitive content (sober on purpose), question
+   marks for the author's own words, and an eye that peeks and blinks when nobody said why. Only
+   transform and opacity move, so the blurred picture below is not drawn again. */
+.chat-conceal-scene { position: absolute; inset: 0; overflow: hidden; container-type: size; pointer-events: none; }
+.chat-conceal-scene > i { position: absolute; }
+.chat-conceal-cover--spoiler > .chat-conceal-seal, .chat-conceal-cover--sensitive > .chat-conceal-seal { z-index: 1; }
+
+.chat-conceal-cover--spoiler i {
+  top: 0;
+  width: max(14px, 17%);
+  height: 100%;
+  background: repeating-linear-gradient(90deg,
+    var(--danger) 0 5px, color-mix(in srgb, var(--danger) 72%, var(--black)) 9px, color-mix(in srgb, var(--danger) 50%, var(--black)) 12px);
+  scale: 0 1;
+  transition: scale calc(var(--motion-view-duration) * 2) var(--motion-easing);
+}
+.chat-conceal-cover--spoiler i:nth-child(1) { --sway: -3deg; left: 0; transform-origin: 0 0; border-bottom-right-radius: var(--radius-xl); }
+.chat-conceal-cover--spoiler i:nth-child(2) { --sway: 3deg; right: 0; transform-origin: 100% 0; border-bottom-left-radius: var(--radius-xl); }
+.chat-conceal-cover--spoiler i:nth-child(3) {
+  left: 0;
+  width: 100%;
+  height: 12px;
+  background: radial-gradient(circle at 50% 0, var(--danger) 0 9px, color-mix(in srgb, var(--danger) 50%, var(--black)) 10px 11px, transparent 12px) 50% 0 / 20px 12px repeat-x;
+  scale: 1 0;
+  transform-origin: 0 0;
+}
+.chat-conceal-cover--spoiler:is(:hover, :focus-visible) i { scale: 1 1; }
+.chat-conceal-cover--spoiler:is(:hover, :focus-visible) i:nth-child(1) { animation: chatConcealSway 1.4s ease-in-out infinite alternate; }
+.chat-conceal-cover--spoiler:is(:hover, :focus-visible) i:nth-child(2) { animation: chatConcealSway 1.4s ease-in-out infinite alternate; }
+.chat-conceal-cover--spoiler:is(:hover, :focus-visible) .chat-conceal-icon { animation: chatConcealRock 700ms ease-in-out; }
+
+.chat-conceal-cover--surprise i { top: 50%; left: 50%; width: 7px; height: 11px; margin: -5px -3px; background: var(--warning); opacity: 0; }
+.chat-conceal-cover--surprise i:nth-child(4n + 1) { background: var(--accent-primary); }
+.chat-conceal-cover--surprise i:nth-child(4n + 2) { background: var(--success); }
+.chat-conceal-cover--surprise i:nth-child(4n + 3) { width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--danger); }
+.chat-conceal-cover--surprise:is(:hover, :focus-visible) i { animation: chatConcealConfetti 1.1s cubic-bezier(0.15, 0.7, 0.4, 1); }
+.chat-conceal-cover--surprise:is(:hover, :focus-visible) .chat-conceal-icon { animation: chatConcealPop 700ms ease-out; }
+
+.chat-conceal-cover--sensitive i {
+  left: -20px;
+  right: -20px;
+  height: 8px;
+  background: linear-gradient(135deg, var(--warning) 25%, var(--black) 25% 50%, var(--warning) 50% 75%, var(--black) 75%) 0 0 / 20px 20px;
+  transition: transform var(--motion-view-duration) var(--motion-easing);
+}
+.chat-conceal-cover--sensitive i:nth-child(1) { top: 0; transform: translateY(-100%); }
+.chat-conceal-cover--sensitive i:nth-child(2) { bottom: 0; transform: translateY(100%); }
+.chat-conceal-cover--sensitive:is(:hover, :focus-visible) i { transform: none; animation: chatConcealTape 1.2s linear infinite; }
+.chat-conceal-cover--sensitive:is(:hover, :focus-visible) i:nth-child(2) { animation-direction: reverse; }
+.chat-conceal-cover--sensitive:is(:hover, :focus-visible) .chat-conceal-icon { animation: chatConcealPulse 1.2s ease-in-out infinite; }
+
+.chat-conceal-cover--other i { top: 100%; opacity: 0; font-size: 20px; font-style: normal; font-weight: 700; line-height: 1; color: var(--white); text-shadow: 0 1px 3px var(--black); }
+.chat-conceal-cover--other i::before { content: "?"; }
+.chat-conceal-cover--other i:nth-child(even) { font-size: 14px; }
+.chat-conceal-cover--other:is(:hover, :focus-visible) i { animation: chatConcealWonder 1.5s ease-out backwards; }
+
+.chat-conceal-cover:is(.chat-conceal-cover--none, .chat-conceal-cover--other):is(:hover, :focus-visible) .chat-conceal-icon > :nth-child(1) { opacity: 0; }
+.chat-conceal-cover:is(.chat-conceal-cover--none, .chat-conceal-cover--other):is(:hover, :focus-visible) .chat-conceal-icon > :nth-child(2) { opacity: 1; animation: chatConcealPeek 1.6s ease-in-out; }
+
+@keyframes chatConcealSway { to { transform: skewX(var(--sway)); } }
+@keyframes chatConcealRock { 25% { transform: rotate(-16deg); } 60% { transform: rotate(12deg); } }
+@keyframes chatConcealPop { 20% { transform: scale(0.8) rotate(-10deg); } 45% { transform: scale(1.35) rotate(12deg); } 70% { transform: scale(0.95) rotate(-6deg); } }
+@keyframes chatConcealPulse { 50% { transform: scale(1.16); } }
+@keyframes chatConcealTape { to { translate: 20px 0; } }
+@keyframes chatConcealConfetti {
+  0% { opacity: 1; transform: scale(0.3); }
+  70% { opacity: 1; transform: translate(calc(var(--x) * 48cqw), calc(var(--y) * 46cqh)) rotate(var(--turn)); }
+  100% { opacity: 0; transform: translate(calc(var(--x) * 50cqw), calc(var(--y) * 46cqh + 18px)) rotate(calc(var(--turn) * 1.3)); }
+}
+@keyframes chatConcealWonder {
+  0% { opacity: 0; transform: rotate(-12deg); }
+  25% { opacity: 0.95; }
+  60% { opacity: 0.95; transform: translateY(-65cqh) rotate(12deg); }
+  100% { opacity: 0; transform: translateY(-105cqh) rotate(-8deg); }
+}
+@keyframes chatConcealPeek { 0%, 48%, 64% { transform: scaleY(0.1); } 12%, 40%, 56%, 72%, 100% { transform: none; } }
+
+/* What was just opened comes into focus instead of popping in. */
+.chat-message-row--unveiling :is(.chat-attachment-image, .chat-attachment-video, .chat-sticker, .chat-message-text) {
+  animation: chatConcealUnveil var(--motion-view-duration) var(--motion-easing);
+}
+@keyframes chatConcealUnveil { from { filter: blur(20px); } }
+.chat-conceal-collapse {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.chat-conceal-collapse:hover { color: var(--text-primary); }
+.chat-conceal-collapse-reason { min-width: 0; overflow-wrap: anywhere; }
+.chat-conceal-collapse-reason::before { content: "· "; }
+
+.forum-attachment-action[aria-pressed="true"] { color: var(--accent-primary); background: var(--bg-active); }
+.forum-post-concealed { margin-right: 4px; vertical-align: text-bottom; }
+.message-search-result-concealed { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
+
+.chat-conceal-panel { padding: 10px 12px; border-bottom: 1px solid var(--border-color); }
+.chat-conceal-heading { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.chat-conceal-heading > .material-symbols-outlined { flex-shrink: 0; color: var(--accent-primary); }
+.chat-conceal-heading strong { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.chat-conceal-hint { flex: 1; min-width: 0; font-size: 11px; color: var(--text-muted); }
+.chat-conceal-panel .input-mode-cards, .chat-conceal-modal .input-mode-cards { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-conceal-panel .input-mode-card { padding: 5px 10px; }
+.chat-conceal-modal .input-mode-card { padding: 8px 12px; }
+.chat-conceal-panel .input-mode-card-title, .chat-conceal-modal .input-mode-card-title { gap: 6px; margin-bottom: 0; font-size: 12px; }
+.chat-conceal-text { margin: 10px 0 0; }
+.chat-conceal-modal-hint { margin: 0 0 14px; font-size: 13px; line-height: 1.45; color: var(--text-secondary); }
+
+.context-menu-hint { display: block; margin-top: 2px; font-size: 11px; line-height: 1.35; white-space: normal; color: var(--text-muted); }
+
+/* Where each kind of data goes in each voice mode (utils/voiceModeInfo.ts). */
+.voice-routes { margin-top: 10px; font-size: 11px; color: var(--text-muted); }
+.voice-routes > summary { font-weight: 600; color: var(--text-secondary); cursor: pointer; }
+.voice-routes-table { margin-top: 8px; padding: 6px; overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-tertiary); }
+.voice-routes table { width: 100%; border-collapse: collapse; text-align: left; }
+.voice-routes :is(th, td) { padding: 6px 8px; font-weight: 400; }
+.voice-routes thead th { font-weight: 600; color: var(--text-primary); }
+.voice-routes tbody th { font-weight: 500; color: var(--text-secondary); }
+.voice-routes tbody tr { border-top: 1px solid var(--border-color); }
+.voice-routes .is-different { font-weight: 500; color: var(--accent-primary); }

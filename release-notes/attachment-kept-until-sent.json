@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Com o armazenamento do servidor cheio, escolher um arquivo para anexar já apagava os mais antigos, mesmo sem enviar a mensagem. Agora o servidor só libera espaço quando a mensagem é enviada.",
+  "en": "With the server storage full, picking a file to attach already deleted the oldest ones, even if the message was never sent. The server now only frees up space when the message is sent."
+}

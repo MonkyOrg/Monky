@@ -187,7 +187,7 @@ test('local files are attached only with the files grant and only as absolute re
     received = files;
     return { ok: true, data: { message: {
       id: command.args.clientMessageId, channelId: 'chat', userId: 'me', nickname: 'Me', content: '', createdAt: 1, editedAt: null,
-      deleted: false, isBot: false, forwarded: false, replyTo: null, reactions: [], attachments: [], pollId: null,
+      deleted: false, hidden: false, isBot: false, forwarded: false, replyTo: null, reactions: [], attachments: [], pollId: null,
     } } };
   };
   const { service, store, credential } = await fixture(t, execute, ['send_messages']);

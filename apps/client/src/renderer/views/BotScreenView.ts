@@ -1,5 +1,5 @@
 import {
-  BOT_SCREEN_PERMISSION_POLICY_VERSION, MessageType, Permission, ProtocolErrorCode, botDeviceStorageScopeSchema, botScreenSchema, botScreenRemovedSchema,
+  BOT_SCREEN_PERMISSION_POLICY_VERSION, MessageType, Permission, ProtocolErrorCode, botScreenSchema, botScreenRemovedSchema,
   botStorageInfoSchema, botStorageLevelEventSchema,
   type BotDeviceStorageDecision, type BotDeviceStorageGrant, type BotDeviceStorageScope, type BotScreen, type BotScreenAction,
   type BotScreenBeforeCloseReason, type BotScreenCloseReason, type BotScreenRemoved, type BotStorageUsage,
@@ -12,9 +12,10 @@ import { getLanguage, t, type TranslationKey } from '../i18n';
 import { settingsStore, type SaveTiming } from '../stores/settingsStore';
 import { voiceStore } from '../stores/voiceStore';
 import { formatBytes } from '../utils/attachment';
-import { botRequestError } from '@monky/client-core';
+import { botDeviceStorageScope, botRequestError, botScreenPlatformReason } from '@monky/client-core';
 import { getBotVoiceContext, type BotVoiceContext } from '../utils/botVoice';
 import { reportError } from '../utils/feedback';
+import { MINIAPP_PLATFORM } from '../utils/miniappPlatform';
 import { toggleFullscreen } from '../utils/fullscreen';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
 import { BotScreenFrame } from './BotScreenFrame';
@@ -191,6 +192,7 @@ export class BotScreenView {
       await this.openBrowser(this.screen);
       return;
     }
+    if (botScreenPlatformReason(this.screen, MINIAPP_PLATFORM)) return;
     const controller = new AbortController();
     this.pendingConsent = controller;
     const screen = this.screen;
@@ -322,7 +324,7 @@ export class BotScreenView {
 
   /** Only bots the administrator allowed may ask; anything unexpected opens the miniapp without storage. */
   private async prepareStorage(signal: AbortSignal): Promise<StorageOffer | null> {
-    const { session, user } = this.context;
+    const { session } = this.context;
     this.serverStorage = null;
     if (!session.serverStore.serverDetails?.protocol?.features.includes('bot-storage')) return null;
     try {
@@ -333,15 +335,13 @@ export class BotScreenView {
       // The server part, and with it its warning on this card, reaches only people who manage bots.
       this.serverStorage = info.server?.granted ? info.server.usage : null;
       if (!info.device.granted) return null;
-      const details = session.serverStore.serverDetails;
-      const scope = botDeviceStorageScopeSchema.safeParse({
-        serverUrl: session.client.getCurrentServerUrl(), serverId: details?.id, serverName: details?.name,
-        userId: user.id, botId: this.screen.botId,
-        botName: session.serverStore.knownMembers.get(this.screen.botId)?.nickname || this.screen.title,
-      });
-      if (!scope.success) return null;
-      const entry = await window.api.botStorage.get(scope.data);
-      return signal.aborted ? null : { scope: scope.data, decision: entry.decision, maxBytes: entry.usage.maxBytes };
+      const scope = botDeviceStorageScope(
+        session.serverStore, session.client.getCurrentServerUrl(), this.screen.botId,
+        session.serverStore.knownMembers.get(this.screen.botId)?.nickname || this.screen.title,
+      );
+      if (!scope) return null;
+      const entry = await window.api.botStorage.get(scope);
+      return signal.aborted ? null : { scope, decision: entry.decision, maxBytes: entry.usage.maxBytes };
     } catch (error: unknown) {
       console.warn('[Bot screens] Opening the miniapp without storage on this computer.', error);
       return null;
@@ -524,7 +524,9 @@ export class BotScreenView {
     const notice = this.confirming ? t('botScreen.confirmingClose', { title: this.screen.title })
       : t(this.screen.kind === 'browser' ? 'browser.privacy' : 'botScreen.publicNotice');
     if (this.notice.textContent !== notice) this.notice.textContent = notice;
-    const hint = t(this.hint);
+    const unavailable = botScreenPlatformReason(this.screen, MINIAPP_PLATFORM);
+    this.openButton.disabled = unavailable !== null;
+    const hint = unavailable ?? t(this.hint);
     if (this.placeholderHint.textContent !== hint) this.placeholderHint.textContent = hint;
   }
 

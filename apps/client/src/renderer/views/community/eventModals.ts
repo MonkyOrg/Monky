@@ -20,7 +20,7 @@ import { openServerEventWizard } from '../ServerEventWizard';
 import {
   canCreateEvent, canManageEvent, eventImagePaths, eventLocationName, eventManagementActions, fetchCommunityEvent,
 } from '@monky/client-core';
-import { assetUrl, followFeed, keepPlace, type CommunityContext } from './communityContext';
+import { assetUrl, communityCreateButton, followFeed, keepPlace, type CommunityContext } from './communityContext';
 import { locationIcon } from './communityMarkup';
 
 /** Shortest wait between two checks of an event the snapshot does not carry. */
@@ -198,14 +198,10 @@ export function openEvents(ctx: CommunityContext): void {
   const { feed } = ctx;
   const modal = ctx.modal(t('community.events'));
   modal.card.classList.add('event-list-modal');
-  if (canCreateEvent(feed.server)) {
-    const create = document.createElement('button');
-    create.className = 'btn btn-primary';
-    create.dataset.createEvent = '';
-    create.textContent = t('community.newEvent');
-    create.addEventListener('click', () => ctx.track(openServerEventWizard(feed)), { signal: modal.signal });
-    modal.card.querySelector('.modal-header .modal-title')?.after(create);
-  }
+  const create = communityCreateButton(modal, t('community.newEvent'),
+    () => canCreateEvent(feed.server) ? null : t('community.createEventPermission'),
+    () => ctx.track(openServerEventWizard(feed)));
+  create.dataset.createEvent = '';
   let history = false;
   let shown: string | null = null;
   let sentinel: Element | null = null;

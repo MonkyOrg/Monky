@@ -3,9 +3,12 @@ import {
   DM_MAX_ATTACHMENTS,
   DM_MAX_FILE_BYTES_LIMIT,
   DM_MAX_MESSAGE_LENGTH,
+  DM_CONCEALED_NOTICE,
   DM_PROFILE_AVATAR_MAX_LENGTH,
+  readMessageConceal,
   sanitizeDmForward,
   type DmSelfProfile,
+  type MessageConceal,
   type MessageForward,
 } from '@monky/shared';
 import { isIdentityPublicKey, normalizeIdentityKey } from './dmCrypto';
@@ -135,6 +138,34 @@ export function toWireMessage(message: StoredMessage): WireMessage {
     reactions: message.reactions,
     attachments: message.attachments.map(({ fileId, name, size, mime, sha256 }) => ({ fileId, name, size, mime, sha256 })),
     ...(message.forwarded ? { forwarded: message.forwarded } : {}),
+    ...(message.concealAt !== undefined ? { concealed: message.concealed ?? null, concealAt: message.concealAt } : {}),
+  };
+}
+
+/** The cover of a direct message: only its author hides it, so nothing else a marker may say is kept. */
+export function readDmConceal(value: unknown): MessageConceal | null {
+  const conceal = readMessageConceal(value);
+  if (!conceal) return null;
+  return { ...(conceal.reason ? { reason: conceal.reason } : {}), ...(conceal.text ? { text: conceal.text } : {}) };
+}
+
+/**
+ * The body of the `msg` envelope, as the message is now. No server stands
+ * between the two sides to cover a hidden message for an older app, so the
+ * content of one travels in `hidden`: those apps ignore it and keep the notice.
+ * The optional fields only go when set, so a plain message stays as they expect.
+ */
+export function messageBody(message: StoredMessage): Record<string, unknown> {
+  const attachments = message.attachments.map(({ fileId, name, size, mime, sha256 }) => ({ fileId, name, size, mime, sha256 }));
+  return {
+    ...(message.concealed
+      ? { content: DM_CONCEALED_NOTICE, attachments: [], hidden: { content: message.content, attachments, conceal: message.concealed } }
+      : { content: message.content, attachments }),
+    replyTo: message.replyTo,
+    ...(message.forwarded ? { forwarded: message.forwarded } : {}),
+    // Edited, hidden or shown again while it waited: older operations still on their way stay behind these clocks.
+    ...(message.contentAt !== undefined ? { contentAt: message.contentAt } : {}),
+    ...(message.concealAt !== undefined ? { concealAt: message.concealAt } : {}),
   };
 }
 
@@ -159,6 +190,9 @@ export interface ParsedMessage {
   reactions: StoredReactions;
   attachments: AttachmentMeta[];
   forwarded: MessageForward | null;
+  concealed: MessageConceal | null;
+  /** Null when the message was never hidden, or comes from a device that does not know it was. */
+  concealAt: number | null;
 }
 
 /**
@@ -176,6 +210,7 @@ export function parseWireMessage(raw: unknown, scope: MessageScope): ParsedMessa
   const time = (value: unknown): number | null =>
     typeof value === 'number' && Number.isFinite(value) ? Math.min(value, scope.limit) : null;
   const editedAt = time(raw.editedAt);
+  const concealed = readDmConceal(raw.concealed);
   return {
     id: raw.id,
     author,
@@ -190,6 +225,8 @@ export function parseWireMessage(raw: unknown, scope: MessageScope): ParsedMessa
       .map((entry) => sanitizeAttachmentMeta(entry))
       .filter((entry): entry is AttachmentMeta => !!entry),
     forwarded: sanitizeDmForward(raw.forwarded),
+    concealed,
+    concealAt: time(raw.concealAt) ?? (concealed ? 0 : null),
   };
 }
 
@@ -229,5 +266,6 @@ export function storedMessage(parsed: ParsedMessage, deleted: boolean, attachmen
     attachments: deleted ? [] : attachments,
     delivery: parsed.author === me ? 'delivered' : null,
     forwarded: deleted ? null : parsed.forwarded,
+    ...(deleted || parsed.concealAt === null ? {} : { concealed: parsed.concealed, concealAt: parsed.concealAt }),
   };
 }

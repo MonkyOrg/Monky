@@ -9,25 +9,61 @@
     "selection": "WebGL2 inference and GPU tensor export in a dedicated module worker. CPU kernels handle small scalar/shape operations, not a silent fallback for the matting network. No runtime CDN, telemetry, remote inference or full-frame readback."
   },
   "model": {
-    "name": "Robust Video Matting (RVM), MobileNetv3, TFJS int8 weights",
+    "name": "Robust Video Matting (RVM), MobileNetv3, TFJS graph with float16 weights",
     "file": "rvm-mobilenetv3.bin",
     "manifest": "rvm-model.json",
     "revision": "72ed518756950796f10eea6eb6b301df97cef277",
     "source": "https://github.com/PeterL1n/RobustVideoMatting/tree/72ed518756950796f10eea6eb6b301df97cef277",
     "upstreamWeightsPath": "model/group1-shard1of1.bin",
     "upstreamManifestPath": "model/model.json",
+    "weightsSource": "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx",
+    "weightsSourceSha256": "88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828",
+    "conversion": "scripts/convert-matting-model.py",
+    "conversionReason": "The upstream TFJS graph ships int8 weights, whose rounding fades overexposed hands and faces. The graph is unchanged; its weights are restored from the official fp32 release.",
     "license": "GPL-3.0",
     "licenseFile": "RVM-LICENSE",
     "licenseEvidence": "https://github.com/PeterL1n/RobustVideoMatting/blob/master/LICENSE",
     "authors": "Shanchuan Lin, Linjie Yang, Imran Saleemi, Soumyadip Sengupta; developed at ByteDance",
     "documentation": "https://github.com/PeterL1n/RobustVideoMatting/blob/master/documentation/inference.md",
-    "input": "Full-resolution RGB [1,H,W,3], normalized to 0..1. Four recurrent states persist across frames. Internal downsample_ratio = min(1,480/max(W,H)); full-resolution foreground RGB and alpha are retained.",
-    "bytes": 3739355,
-    "sha256": "64cf47fe743d510c2e1c5114af76c994d67e342a94bbc51a6ef9eaffbf4c8f90",
-    "manifestBytes": 626575,
-    "manifestSha256": "de775ec299d64361c26b643c72800da6f7b949fc0f16b56545d8145b92d2decf"
+    "input": "Full-resolution RGB [1,H,W,3], normalized to 0..1. Four recurrent states persist across frames. Internal downsample_ratio = min(1,640/max(W,H)). Dark frames get lighter shadows before inference, undone in the returned foreground; full-resolution foreground RGB and alpha are retained.",
+    "bytes": 7477273,
+    "sha256": "8a52dffe0648cbfbde0ef48c0cdb93c5805c1f5a4a97d494bddfaac7b7e34f1a",
+    "manifestBytes": 595440,
+    "manifestSha256": "94be0b5c28814685e05a1d70b7bcda44b87cb147ff5f217da10e6e4c956076d4"
   },
-  "packaging": "Vite ?url imports emit the exact pinned manifest and weights into dist. An explicit weight URL converter maps the upstream shard name to the bundled hashed asset. Both licenses and this source notice are packaged and downloadable from camera settings. No model download occurs during a call.",
-  "behavior": "RVM supplies foreground RGB and fractional alpha directly. Legacy personThreshold/edgeSoftness values remain stored for compatibility but are not applied to the matte. Blur normalizes background-only samples without zoom. WebGL2 is required for AI effects; errors stop video instead of exposing raw frames. Physical chroma retains its Canvas2D fallback.",
-  "limits": "Final resolution and frame rate follow the selected camera profile within actual capture/processing capability. The default-off limiter caps effects at 1280x720 and 30 FPS without upscaling. At most one frame is processed at a time. Matting is approximate, not a privacy guarantee; use physical chroma or stop the camera when background concealment is critical."
+  "personModels": [
+    {
+      "name": "MediaPipe MagicTouch interactive segmenter, converted to a TFJS graph model",
+      "file": "person-touch.bin",
+      "manifest": "person-touch-model.json",
+      "source": "https://storage.googleapis.com/mediapipe-models/interactive_segmenter/magic_touch/float32/1/magic_touch.tflite",
+      "conversion": "scripts/convert-camera-model.py",
+      "license": "Apache-2.0",
+      "licenseFile": "LICENSE",
+      "authors": "Valentin Bazarevsky, Ben Hahn; Google",
+      "input": "RGB in 0..1 plus a map with a disc on each touched face [1,H,W,4]; longest side 512. Outputs the outline of the touched people [1,H,W,1].",
+      "bytes": 6170282,
+      "sha256": "3c123aa95c27f6dd21ddc86a0df98f857b59d01163a824bf44aef66b14ddd6ad",
+      "manifestBytes": 60896,
+      "manifestSha256": "8c3d1ef4a14100e293a76d16e571e964801861498ef32b9433a89dae1d3b2e63"
+    },
+    {
+      "name": "MediaPipe BlazeFace short-range face detector, converted to a TFJS graph model",
+      "file": "face-detector.bin",
+      "manifest": "face-detector-model.json",
+      "source": "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+      "conversion": "scripts/convert-camera-model.py",
+      "license": "Apache-2.0",
+      "licenseFile": "LICENSE",
+      "authors": "Valentin Bazarevsky; Google",
+      "input": "RGB in -1..1 [1,128,128,3], letterboxed. Outputs face scores and boxes; it does not identify who the person is.",
+      "bytes": 203188,
+      "sha256": "ac434793f2a861308dbd0e93294eab3bfe1a16e1f3e21b2fc50a4f62fbeeb54e",
+      "manifestBytes": 41418,
+      "manifestSha256": "405c615f8e5aeee546b54fb92a92c1473fe31635a5b6d011b365750d2b41591b"
+    }
+  ],
+  "packaging": "Vite ?url imports emit the exact pinned manifests and weights of the three models into dist. An explicit weight URL converter maps the manifest's shard name to the bundled hashed asset. Both licenses and this source notice are packaged and downloadable from camera settings. No model download occurs during a call.",
+  "behavior": "RVM supplies foreground RGB and fractional alpha directly. The person models only restore what it faded, such as headsets, hands and fingers, and tell people apart when a single one stays in focus. Legacy personThreshold/edgeSoftness values remain stored for compatibility but are not applied to the matte. Blur normalizes background-only samples without zoom. WebGL2 is required for AI effects; errors stop video instead of exposing raw frames. Physical chroma retains its Canvas2D fallback.",
+  "limits": "Final resolution and frame rate follow the selected camera profile within actual capture/processing capability. Smaller captures are never upscaled. At most one frame is processed at a time. Matting is approximate, not a privacy guarantee; use physical chroma or stop the camera when background concealment is critical."
 }

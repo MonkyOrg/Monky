@@ -97,19 +97,28 @@ export class SampleQueue {
   }
 }
 
+/** How far, in microseconds, voice timestamps may stray from the capture clock: above its jitter, below what lips show. */
+const TIMELINE_TOLERANCE = 40_000;
+
 /**
- * Timestamps output chunks by the samples already written, so they stay
- * monotonic across engine latency and microphone replacement.
+ * Timestamps output chunks by the samples already written, so they are evenly spaced
+ * and always increase, and realigns them when they stray from the capture clock.
+ * Lost samples would otherwise leave the voice stamped in the past for the rest of the
+ * call, and whoever watches delays the camera to match it.
  */
 export class SampleTimeline {
-  private origin: number | null = null;
-  private written = 0;
+  private next: number | null = null;
 
-  /** Returns the timestamp in microseconds of a chunk of `frames` samples. */
-  public stamp(inputTimestamp: number, frames: number): number {
-    this.origin ??= inputTimestamp;
-    const timestamp = this.origin + Math.round(this.written * 1e6 / VOICE_SAMPLE_RATE);
-    this.written += frames;
-    return timestamp;
+  /**
+   * Returns the timestamp in microseconds of a chunk of `frames` samples.
+   * `capturedAt` is when the chunk's first sample was captured.
+   */
+  public stamp(capturedAt: number, frames: number): number {
+    let timestamp = this.next ?? capturedAt;
+    if (capturedAt - timestamp > TIMELINE_TOLERANCE) timestamp = capturedAt;
+    const duration = frames * 1e6 / VOICE_SAMPLE_RATE;
+    // Ahead of the capture, time cannot go back: it runs at half speed until the capture catches up.
+    this.next = timestamp + (timestamp - capturedAt > TIMELINE_TOLERANCE ? duration / 2 : duration);
+    return Math.round(timestamp);
   }
 }

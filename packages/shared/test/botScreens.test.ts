@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   BOT_SCREEN_LIMITS, isBotScreenJson, botScreenCreateSchema, botScreenActionSchema, botScreenUpdateSchema,
-  botScreenRefSchema, botScreenRemovedSchema, botScreenSchema,
+  botScreenRefSchema, botScreenRemovedSchema, botScreenSchema, botScreenPlatformSupport,
 } from '../src/botScreens.js';
 import { PROTOCOL_VERSION } from '../src/constants.js';
 import { miniappBrowserAddress, miniappBrowserUrl, miniappBrowserOpenSchema, miniappBrowserOwnerCommandSchema } from '../src/miniappBrowser.js';
@@ -48,7 +48,7 @@ test('DM relay, role models, the channel tree order and poll voters negotiate as
   assert.deepEqual(createProtocolOffer('client'), {
     minimumVersion: 35, features: [...PROTOCOL_FEATURES],
   });
-  assert.deepEqual(createProtocolOffer('bot'), { minimumVersion: 24, features: ['message-length-setting', 'server-community', 'local-youtube-playlist', 'bot-storage', 'bot-key-proof', 'feature-unavailable', 'miniapp-browser', 'miniapp-browser-broadcast'] });
+  assert.deepEqual(createProtocolOffer('bot'), { minimumVersion: 24, features: ['message-length-setting', 'server-community', 'local-youtube-playlist', 'bot-storage', 'bot-key-proof', 'feature-unavailable', 'miniapp-browser', 'miniapp-browser-broadcast', 'miniapp-platforms'] });
   assert.deepEqual(negotiateProtocol(PROTOCOL_VERSION, undefined, 'client'), { version: PROTOCOL_VERSION, ...createProtocolOffer('client') });
   for (const version of [35, 36, 37, 38, 39, 40]) {
     assert.deepEqual(negotiateProtocol(version, undefined, 'client'), { version: PROTOCOL_VERSION, minimumVersion: 35, features: [] });
@@ -68,6 +68,24 @@ test('DM relay, role models, the channel tree order and poll voters negotiate as
   for (const offer of [null, { minimumVersion: 29, features: 'chat-blocks' }, { minimumVersion: 30, features: [] }]) {
     assert.equal(negotiateProtocol(29, offer, 'client'), null);
   }
+});
+
+test('declared platforms are optional, listed once each and only decide where a document opens', () => {
+  const document = { id: 'game', channelId: 'voice', title: 'Game', html: '<p>Game</p>', state: null };
+  for (const platforms of [undefined, ['mobile'], ['desktop', 'web', 'mobile']]) {
+    assert.equal(botScreenCreateSchema.safeParse({ ...document, platforms }).success, true);
+  }
+  for (const platforms of [[], ['mobile', 'mobile'], ['tv'], 'mobile', null]) {
+    assert.equal(botScreenCreateSchema.safeParse({ ...document, platforms }).success, false);
+  }
+  const snapshot = { ...document, instanceId: 'instance', botId: 'bot', revision: 0, createdAt: 1 };
+  const declared = botScreenSchema.parse({ ...snapshot, platforms: ['desktop', 'web'] });
+  assert.equal(botScreenPlatformSupport(declared, 'desktop'), 'supported');
+  assert.equal(botScreenPlatformSupport(declared, 'mobile'), 'unsupported');
+  assert.equal(botScreenPlatformSupport(botScreenSchema.parse(snapshot), 'mobile'), 'undeclared');
+  const browser = { ...snapshot, kind: 'browser', html: '', hostSessionId: 'host', broadcastSource: null };
+  assert.equal(botScreenPlatformSupport(botScreenSchema.parse(browser), 'mobile'), 'supported');
+  assert.equal(botScreenSchema.safeParse({ ...browser, platforms: ['desktop'] }).success, false);
 });
 
 test('local playlists negotiate per peer so pinned 36/37 clients and bots keep connecting without them', () => {

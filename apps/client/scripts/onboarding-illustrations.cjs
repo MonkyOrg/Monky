@@ -164,8 +164,8 @@ function routerRule(pt) {
     </div>
     ${rulesTable(pt, `
       <tr><td>Monky</td><td>TCP</td><td>3000</td><td>192.168.0.105</td><td>3000</td></tr>
-      <tr class="ill-hl"><td>Monky SFU</td><td>UDP</td><td>40000-49151</td><td>192.168.0.105</td><td>40000-49151</td></tr>`)}
-    <div style="margin-top:12px;">${label(pt ? 'A regra UDP só é necessária no modo SFU' : 'The UDP rule is only needed in SFU mode')}</div>`;
+      <tr class="ill-hl"><td>${pt ? 'Monky voz' : 'Monky voice'}</td><td>UDP + TCP</td><td>40000</td><td>192.168.0.105</td><td>40000</td></tr>`)}
+    <div style="margin-top:12px;">${label(pt ? 'A regra 40000 leva a voz, a câmera e a tela' : 'Rule 40000 carries voice, camera and screen')}</div>`;
   return routerPanel(pt, main, false)
     + note(pt ? 'Ilustração com endereços de exemplo: use o IP do seu PC e a porta do seu servidor.'
       : 'Illustration with sample addresses: use your PC IP and your server port.');

@@ -97,6 +97,8 @@ if (!process.versions.electron) {
       await evaluate(`window.openChooser(${JSON.stringify(purpose)})`);
       await check(await waitFor(`!!document.querySelector('.screen-share-chooser[role="menu"]:not([data-ui-closing])')`),
         `${purpose} opens the share menu`);
+      // Its resting place is what counts, not where the entrance animation has it.
+      await evaluate(`Promise.all(document.querySelector('.screen-share-chooser').getAnimations().map(animation => animation.finished.catch(() => {})))`);
     };
     const result = (index) => evaluate(`JSON.stringify(window.chooserFixture.results[${index}])`);
     const closed = `!document.querySelector('.screen-share-chooser:not([data-ui-closing])')`;

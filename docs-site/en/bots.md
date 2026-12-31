@@ -103,7 +103,7 @@ Right-click the bot in the member list or on its message, then open
 | **My preferences** | You | This bot's language and personal preferences on this device |
 | **Behavior** | Administrators or a role allowed to configure bots | Shared options provided by the bot itself on this server |
 | **Permissions** | People allowed to manage bots | Capabilities the bot may perform on this server |
-| **Storage** | People allowed to manage bots (on the server) and you (on this computer) | Space the bot takes on the server and on your computer, limits and deletion |
+| **Storage** | People allowed to manage bots (on the server) and you (on this computer or phone) | Space the bot takes on the server and on your device, limits and deletion |
 
 People who manage bots also see, at the top of the settings, the **Manifest
 URL** used to link the bot, with a button to copy it. Bots linked with a
@@ -181,6 +181,19 @@ to adjust from 0 to 200%, and click it to mute. Volume and mute apply to every
 miniapp of the same bot; the volume is saved on this computer and the mute
 lasts until you leave the room.
 
+### Miniapps on a phone {#miniapps-on-a-phone}
+
+In the Android and iPhone app, the room's miniapps show on the call screen, with
+the same permission request as on the computer. **Keep it in the background** goes
+back to the call without closing the miniapp, and **Miniapp options** gathers the
+volume, the storage, **Leave miniapp** and **End miniapp**.
+
+The developer can say where the miniapp works. If it was made only for computer
+and browser, the button shows disabled with that explanation; if nothing was
+said, the miniapp opens with a notice that it may not be adapted to phones. A
+website someone broadcasts from a computer can be watched, but not controlled, on
+a phone. Downloads offered by the miniapp do not work there either.
+
 ### Data kept by the bot
 
 Bots with the **Store data on the server** capability keep their own files on
@@ -196,7 +209,8 @@ manually. In **Bot settings → Storage → On this computer**, change the decis
 (**Ask**, **Always** or **Never**), the limit (50 MB by default) or delete the
 data. In **Settings → Bot tools → Bot data on this computer**, you see and
 delete what every bot kept here, including from servers and bots you no
-longer use. Monky never deletes this data remotely.
+longer use. On a phone, the same list is in **Settings → Servers → Bot data on
+this phone**. Monky never deletes this data remotely.
 
 When the space on your computer is almost full, the miniapp card shows
 **Storage almost full**; once full, **Storage full: autosaves paused**. People

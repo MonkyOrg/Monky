@@ -5,11 +5,11 @@ import { openExternalUrl, reportError } from '../utils/feedback';
 
 type DialogVariant = 'info' | 'warning' | 'danger' | 'success';
 
-/** A page that explains the dialog further, opened in the browser while the dialog stays. */
-interface DialogLink {
-  label: string;
-  url: string;
-}
+/**
+ * What explains the dialog further: a page opened in the browser while the
+ * dialog stays, or a place in the app, which dismisses the dialog on the way.
+ */
+type DialogLink = { label: string; url: string } | { label: string; onOpen: () => void };
 
 interface AlertOptions {
   title?: string;
@@ -115,7 +115,7 @@ function buildDialog(params: {
       ${params.note ? `<p class="dialog-note">${escapeHtml(params.note)}</p>` : ''}
       ${params.link ? `<p class="dialog-link-row"><button type="button" class="btn btn-secondary dialog-link" data-action="open-link">
         <span class="material-symbols-outlined md-16" aria-hidden="true">menu_book</span>${escapeHtml(params.link.label)}
-        <span class="material-symbols-outlined md-14" aria-hidden="true">open_in_new</span>
+        ${'url' in params.link ? '<span class="material-symbols-outlined md-14" aria-hidden="true">open_in_new</span>' : ''}
       </button></p>` : ''}
       ${params.choices ? `<div class="dialog-choices">
         <p class="dialog-choices-legend" id="${inputId}-choices">${escapeHtml(params.choices.legend)}</p>
@@ -237,7 +237,12 @@ function buildDialog(params: {
   const link = params.link;
   if (link) {
     card.querySelector('[data-action="open-link"]')?.addEventListener('click', () => {
-      void openExternalUrl(link.url, t('settings.linkOpenFailed', { url: link.url }));
+      if ('url' in link) {
+        void openExternalUrl(link.url, t('settings.linkOpenFailed', { url: link.url }));
+        return;
+      }
+      link.onOpen();
+      settle(false);
     }, { signal: shell.signal });
   }
   inputs.forEach(field => field.addEventListener('input', () => validateInput('changes'), { signal: shell.signal }));

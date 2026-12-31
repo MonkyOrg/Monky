@@ -1,9 +1,10 @@
-import type { AuthSuccessPayload, VoiceUserJoinedPayload } from '@monky/shared';
+import type { AuthSuccessPayload, ServerInvite, VoiceUserJoinedPayload } from '@monky/shared';
 import { MessageType, ProtocolErrorCode } from '@monky/shared';
-import { isVoiceAdmissionFor } from '@monky/client-core';
+import { findInviteAddress, inviteTargets, isVoiceAdmissionFor, type InviteTarget } from '@monky/client-core';
 import { ProtocolRequestError, RequestTimeoutError, type NetworkClient } from './NetworkClient';
 import { sessionManager, sessionKeyFor, type ServerSession } from './SessionManager';
 import { webRtcManager } from './WebRtcManager';
+import { connectionStore } from '../stores/connectionStore';
 import { voiceStore } from '../stores/voiceStore';
 import { clientLog } from './ClientLogService';
 import { audioProcessor } from './AudioProcessor';
@@ -13,6 +14,7 @@ import { t } from '../i18n';
 import { videoService } from './VideoService';
 import { currentEventOrigin } from './sessionRouting';
 import { stopLocalScreenShares } from './screenShareControls';
+import { needsSecureConnection, toHttpBase } from '../utils/serverAddress';
 import { afkChannelIdOf } from '../utils/voiceRooms';
 import { showInfoToast } from '../views/CopyToast';
 import { announceCallJoined, announceCallLeft } from './callCues';
@@ -45,6 +47,23 @@ export function isVoiceAdmissionPending(sessionKey: string, channelId: string): 
 
 export function getServerSessionForAddress(host: string, port: number): ServerSession | undefined {
   return sessionManager.get(sessionKeyFor(host, port));
+}
+
+/**
+ * Which address of an invitation this app uses. One already in use for that
+ * server wins without asking; otherwise the one that proves to be the server.
+ */
+export async function chooseInviteAddress(invite: ServerInvite, signal: AbortSignal): Promise<InviteTarget> {
+  const isKnown = (target: InviteTarget, serverKey: string): boolean => connectionStore.serverKeyExpectation(target).pinned === serverKey;
+  const { serverKey } = invite;
+  const connected = serverKey && !invite.ownerClaim ? inviteTargets(invite).find(target =>
+    getServerSessionForAddress(target.host, target.port)?.client.getStatus() === 'CONNECTED' && isKnown(target, serverKey)) : undefined;
+  return connected ?? findInviteAddress(invite, {
+    httpBase: toHttpBase,
+    canReach: target => target.secure || !needsSecureConnection(target.host),
+    isKnown,
+    signal,
+  });
 }
 
 export function assertServerBrowseAvailable(host: string, port: number): void {
@@ -417,6 +436,8 @@ export async function joinCallOnSession(
       }
     }
     webRtcManager.resumeAfterVoiceReconnect();
+    // A retained camera needs a fresh announcement even when its local state never changed.
+    if (voiceStore.isCameraOn) session.client.send(MessageType.VOICE_STATE_UPDATE, { isCameraOn: true });
     await webRtcManager.setLocalAudioTrack(audioTrack);
     assertCurrent();
     if (webRtcManager.isSfuMode()) {

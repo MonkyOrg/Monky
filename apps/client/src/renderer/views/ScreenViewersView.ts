@@ -1,3 +1,4 @@
+import { listScreenViewers, screenViewersSummary } from '@monky/client-core';
 import { participantManager } from '../core/ParticipantManager';
 import { webRtcManager } from '../core/WebRtcManager';
 import { serverStore } from '../stores/serverStore';
@@ -85,17 +86,14 @@ export class ScreenViewersView {
 
   private paint(ids: string[] | null, unavailable = false): void {
     const localId = serverStore.currentUser?.sessionId;
-    const viewers = [...new Set(ids ?? [])].map(id => {
+    const listed = ids && listScreenViewers(ids, localId, id => {
       const participant = participantManager.get(id);
-      return { id, name: participant ? participantManager.displayName(participant) : t('stage.viewerUnknown'),
-        avatar: getAvatarUrl(participant?.user.avatarUrl) };
-    }).sort((a, b) => Number(b.id === localId) - Number(a.id === localId) || a.name.localeCompare(b.name));
-    const self = viewers.some(viewer => viewer.id === localId);
-    const summary = ids === null ? t(unavailable ? 'stage.viewersUnavailable' : 'stage.viewersLoading')
-      : self ? viewers.length === 1 ? t('stage.viewersOnlyYou')
-        : t(viewers.length === 2 ? 'stage.viewersYouAndOne' : 'stage.viewersYouAndMore', { count: viewers.length - 1 })
-        : viewers.length === 0 ? t('stage.viewersEmpty')
-          : t(viewers.length === 1 ? 'stage.viewersOne' : 'stage.viewersMany', { count: viewers.length });
+      return participant && participantManager.displayName(participant);
+    });
+    const viewers = (listed ?? []).map(viewer => ({
+      ...viewer, avatar: getAvatarUrl(participantManager.get(viewer.id)?.user.avatarUrl),
+    }));
+    const summary = screenViewersSummary(listed, unavailable);
     const compactSummary = viewers.length > 0 ? t('stage.viewersWatching') : summary;
     const signature = JSON.stringify([viewers, summary, compactSummary]);
     if (signature === this.signature) return;
@@ -109,7 +107,7 @@ export class ScreenViewersView {
     this.popup.setAttribute('aria-label', summary);
     this.popup.innerHTML = `<strong>${escapeHtml(summary)}</strong>
       <ul>${viewers.map(viewer => `<li>${avatar(viewer)}
-        <span>${escapeHtml(viewer.name)}${viewer.id === localId ? ` (${escapeHtml(t('common.you'))})` : ''}</span></li>`).join('')}</ul>`;
+        <span>${escapeHtml(viewer.name)}${viewer.isSelf ? ` (${escapeHtml(t('common.you'))})` : ''}</span></li>`).join('')}</ul>`;
     this.position();
   }
 

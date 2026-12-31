@@ -10,6 +10,7 @@ import type {
   DmSendMessageInput,
   DmSettings,
   DmSnapshot,
+  MessageConcealRequest,
 } from '@monky/shared';
 import type { DmFileStore } from './backend';
 import { DmKeyring, isIdentityPublicKey, normalizeIdentityKey, type DmEnvelopeHeader } from './dmCrypto';
@@ -202,6 +203,10 @@ export class DmService {
     return this.conversations.editMessage(peerKey, messageId, content);
   }
 
+  concealMessage(peerKey: string, messageId: string, conceal: MessageConcealRequest | null): DmDispatch {
+    return this.conversations.concealMessage(peerKey, messageId, conceal);
+  }
+
   /** Sends a message that was not delivered again (see {@link DmOutbox.expire}). */
   resendMessage(peerKey: string, messageId: string): DmDispatch {
     return this.conversations.resendMessage(peerKey, messageId);
@@ -385,6 +390,7 @@ export class DmService {
         return {};
       case 'msg':
       case 'edit':
+      case 'conceal':
       case 'delete':
       case 'react':
       case 'read': {

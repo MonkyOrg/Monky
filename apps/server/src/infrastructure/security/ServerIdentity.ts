@@ -1,5 +1,5 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { serverAuthChallenge, serverPublicKeySchema } from '@monky/shared';
+import { serverAuthChallenge, serverIdentityProbe, serverPublicKeySchema, type ServerIdentityProof } from '@monky/shared';
 import type { IServerIdentityRepository } from '../../domain/repositories';
 
 /**
@@ -26,6 +26,15 @@ export class ServerIdentity {
 
   /** This server's signature of a challenge it issued, proving it holds the key it presents. */
   signChallenge(nonce: string): string {
-    return sign(null, Buffer.from(serverAuthChallenge(nonce, this.publicKey), 'utf8'), this.privateKey).toString('hex');
+    return this.sign(serverAuthChallenge(nonce, this.publicKey));
+  }
+
+  /** Proves to an app that this server answers at the address it reached, before it signs in. */
+  proveIdentity(nonce: string): ServerIdentityProof {
+    return { serverKey: this.publicKey, signature: this.sign(serverIdentityProbe(nonce, this.publicKey)) };
+  }
+
+  private sign(message: string): string {
+    return sign(null, Buffer.from(message, 'utf8'), this.privateKey).toString('hex');
   }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import http from 'node:http';
 import dns from 'node:dns';
-import { isLocalHost, isPublicAddress } from '../src/main/net/addressPolicy';
+import { isLocalHost, isPublicAddress } from '@monky/shared';
 import { fetchLinkPreview } from '../src/main/linkPreview';
 
 test('one address policy refuses local, private, special and transition addresses for previews and sounds', () => {

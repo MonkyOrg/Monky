@@ -86,6 +86,8 @@ export const serverAuditPtBR = {
   'serverAudit.action.bot.command': '{actor} usou {command} do bot {target} em {channel}',
   'serverAudit.action.message.delete': '{actor} apagou uma mensagem de {target} em {channel}',
   'serverAudit.action.message.restore': '{actor} restaurou uma mensagem de {target} em {channel}',
+  'serverAudit.action.message.conceal': '{actor} ocultou uma mensagem de {target} em {channel}',
+  'serverAudit.action.message.reveal': '{actor} voltou a mostrar uma mensagem de {target} em {channel}',
   'serverAudit.action.forum.update': '{actor} moderou a publicação {target} em {channel}',
   'serverAudit.action.forum.delete': '{actor} excluiu a publicação {target} em {channel}',
 
@@ -256,6 +258,8 @@ export const serverAuditEn: Record<keyof typeof serverAuditPtBR, string> = {
   'serverAudit.action.bot.command': '{actor} used {command} from the bot {target} in {channel}',
   'serverAudit.action.message.delete': '{actor} deleted a message by {target} in {channel}',
   'serverAudit.action.message.restore': '{actor} restored a message by {target} in {channel}',
+  'serverAudit.action.message.conceal': '{actor} hid a message by {target} in {channel}',
+  'serverAudit.action.message.reveal': '{actor} showed a message by {target} in {channel} again',
   'serverAudit.action.forum.update': '{actor} moderated the post {target} in {channel}',
   'serverAudit.action.forum.delete': '{actor} deleted the post {target} in {channel}',
 

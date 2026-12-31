@@ -1,6 +1,7 @@
 import { escapeHtml } from '../utils/html';
 import { resolveImageUrl } from '../utils/avatar';
 import { t } from '../i18n';
+import { PHONE_PAGE_QUERY } from '../utils/viewport';
 import {
   resolveBotCarouselPresentation,
   type BotCarouselPresentation,
@@ -11,33 +12,54 @@ function source(url: string, baseUrl: string): string {
   return resolveImageUrl(url, baseUrl) ?? '';
 }
 
+interface CarouselFrameOptions {
+  count: number;
+  /** Markup of one `.image-carousel-slide`; `inert` goes in its tag, so Tab skips the slides out of sight. */
+  slide(index: number, inert: '' | 'inert'): string;
+  label?: string;
+  className?: string;
+  /** Extra controls over the slides, such as an editor's toolbar. */
+  controls?: string;
+  index?: number;
+}
+
+/** The frame every carousel shares: sliding track, arrows and dots. `moveImageCarousel` drives it. */
+export function renderCarouselFrame({
+  count, slide, label = t('community.images'), className = '', controls = '', index = 0,
+}: CarouselFrameOptions): string {
+  if (count === 0) return '';
+  const selected = Math.min(count - 1, Math.max(0, index));
+  const slides = Array.from({ length: count }, (_, position) => slide(position, position === selected ? '' : 'inert')).join('');
+  return `<section class="image-carousel${className ? ` ${className}` : ''}" data-image-carousel data-carousel-index="${selected}"
+    aria-label="${escapeHtml(label)}">
+    <div class="image-carousel-track"${selected > 0 ? ` style="transform:translateX(${-100 * selected}%)"` : ''}>${slides}</div>
+    ${controls}
+    ${count > 1 ? `<button type="button" class="image-carousel-arrow image-carousel-arrow--previous"
+      data-carousel-move="-1" aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
+      <button type="button" class="image-carousel-arrow image-carousel-arrow--next"
+      data-carousel-move="1" aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
+      <div class="image-carousel-dots" role="group" aria-label="${escapeHtml(label)}">${Array.from({ length: count }, (_, position) =>
+        `<button type="button" class="image-carousel-dot${position === selected ? ' is-active' : ''}" data-carousel-index="${position}"
+          aria-label="${escapeHtml(t('community.imagePosition', { current: position + 1, total: count }))}"
+          aria-current="${position === selected ? 'true' : 'false'}"></button>`).join('')}</div>` : ''}
+  </section>`;
+}
+
 function renderCarousel(
   urls: string[],
   baseUrl: string,
   label: string,
   className = '',
-  editorControls = '',
-  initialIndex = 0,
+  controls = '',
+  index = 0,
   presentation?: BotCarouselPresentation,
 ): string {
-  if (urls.length === 0) return '';
-  const selectedIndex = Math.min(urls.length - 1, Math.max(0, initialIndex));
-  const images = urls.map((url, index) => `<img class="image-carousel-slide" src="${escapeHtml(source(url, baseUrl))}"
-    alt="${escapeHtml(t('community.imagePosition', { current: index + 1, total: urls.length }))}" loading="lazy">`).join('');
-  const presentationClass = presentation ? imageCarouselPresentationClass(presentation) : '';
-  return `<section class="image-carousel${className ? ` ${className}` : ''}${presentationClass ? ` ${presentationClass}` : ''}" data-image-carousel data-carousel-index="${selectedIndex}"
-    aria-label="${escapeHtml(label)}">
-    <div class="image-carousel-track"${selectedIndex > 0 ? ` style="transform:translateX(${-100 * selectedIndex}%)"` : ''}>${images}</div>
-    ${editorControls}
-    ${urls.length > 1 ? `<button type="button" class="image-carousel-arrow image-carousel-arrow--previous"
-      data-carousel-move="-1" aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
-      <button type="button" class="image-carousel-arrow image-carousel-arrow--next"
-      data-carousel-move="1" aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
-      <div class="image-carousel-dots" role="group" aria-label="${escapeHtml(label)}">${urls.map((_, index) =>
-        `<button type="button" class="image-carousel-dot${index === selectedIndex ? ' is-active' : ''}" data-carousel-index="${index}"
-          aria-label="${escapeHtml(t('community.imagePosition', { current: index + 1, total: urls.length }))}"
-          aria-current="${index === selectedIndex ? 'true' : 'false'}"></button>`).join('')}</div>` : ''}
-  </section>`;
+  return renderCarouselFrame({
+    count: urls.length, label, controls, index,
+    className: [className, presentation ? imageCarouselPresentationClass(presentation) : ''].filter(Boolean).join(' '),
+    slide: (position, inert) => `<img class="image-carousel-slide" src="${escapeHtml(source(urls[position], baseUrl))}"
+      alt="${escapeHtml(t('community.imagePosition', { current: position + 1, total: urls.length }))}" loading="lazy" ${inert}>`,
+  });
 }
 
 export function imageCarouselPresentationClass(presentation?: BotCarouselPresentation): string {
@@ -56,10 +78,11 @@ export function renderImageCarousel(
 
 export function renderImageDropzone(disabled = false, presentation?: BotCarouselPresentation): string {
   const presentationClass = imageCarouselPresentationClass(presentation);
+  const phone = window.matchMedia(PHONE_PAGE_QUERY).matches;
   return `<button type="button" class="image-carousel-dropzone ${presentationClass}" data-carousel-dropzone data-carousel-edit="add"
     ${disabled ? 'disabled' : ''}>
     <span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span>
-    <strong>${escapeHtml(t('community.imageDropTitle'))}</strong>
+    <strong>${escapeHtml(t(phone ? 'poll.addImage' : 'community.imageDropTitle'))}</strong>
     <span>${escapeHtml(t('community.imageDropHint'))}</span>
   </button>`;
 }
@@ -176,6 +199,7 @@ export function moveImageCarousel(button: HTMLButtonElement): boolean {
   carousel.dataset.carouselIndex = String(index);
   const track = carousel.querySelector<HTMLElement>('.image-carousel-track');
   if (track) track.style.transform = `translateX(${-100 * index}%)`;
+  slides.forEach((slide, position) => { slide.inert = position !== index; });
   [...carousel.querySelectorAll<HTMLElement>('.image-carousel-dot')].forEach((dot, dotIndex) => {
     dot.classList.toggle('is-active', dotIndex === index);
     dot.setAttribute('aria-current', dotIndex === index ? 'true' : 'false');

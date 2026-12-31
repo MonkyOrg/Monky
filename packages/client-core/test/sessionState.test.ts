@@ -5,7 +5,7 @@ import {
   type AuthSuccessPayload, type ChannelSummary, type ChatMessage, type UserSummary, type VoiceParticipantState,
 } from '@monky/shared';
 import {
-  ChatStore, ChannelTypingSender, ChannelTypingStore, channelTypingText, EventBus, ParticipantManager, ServerStore, bindServerSessionState,
+  ChatStore, ChannelTypingSender, ChannelTypingStore, channelTypingText, EventBus, ParticipantManager, ServerStore, bindServerSessionState, listScreenViewers,
   type ParticipantEvents, type ProtocolClientEvents, type ServerStoreEvents, type ChatEvents,
 } from '../src';
 
@@ -114,6 +114,22 @@ test('typing is deduplicated by person, renewed per device and bounded by its li
   assert.match(channelTypingText(['Ana', 'Bia', 'Cris', 'Dani']), /2/);
 });
 
+test('files not sent yet stay with their channel until it is lost or the server is left', () => {
+  class Files { public cleared = 0; public clear() { this.cleared++; } }
+  class Post extends Files { public title = ''; }
+  const { stores: { chat }, unbind } = session();
+  const files = chat.unsentFilesOf('general', Files);
+  assert.equal(chat.unsentFilesOf('general', Files), files, 'coming back finds the same files');
+  const post = chat.unsentFilesOf('forum', Post);
+  assert.notEqual(post, files);
+  chat.revokeChannel('general');
+  assert.deepEqual([files.cleared, post.cleared], [1, 0], 'only the lost channel lets its files go');
+  chat.clear();
+  assert.deepEqual([files.cleared, post.cleared], [2, 1]);
+  assert.equal(chat.unsentFilesOf('general', Files), files, 'a view still on screen keeps using what it has');
+  unbind();
+});
+
 test('typing follows channel access, messages, devices and session lifecycle', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const s = session();
@@ -165,4 +181,32 @@ test('who is in each voice room follows the server', () => {
   assert.equal(s.stores.participants.getInVoiceChannel('room').length, 1);
   s.events.emit(`message.${MessageType.VOICE_USER_LEFT}`, { sessionId: 'desk', userId: 'friend', channelId: 'room' });
   assert.equal(s.stores.participants.getInVoiceChannel('room').length, 0);
+});
+
+test('who watches a screen: this person first, the others by name, nobody twice', () => {
+  const names: Record<string, string> = { me: 'Zeca', a: 'Bruno', b: 'Ana' };
+  assert.deepEqual(listScreenViewers(['a', 'me', 'b', 'a'], 'me', id => names[id]).map(viewer => viewer.name), ['Zeca', 'Ana', 'Bruno']);
+});
+
+test('the call time counts from when the call began, on this clock, and ends with the call', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const s = session();
+  const state = (callElapsedMs?: number): VoiceParticipantState => ({
+    sessionId: 'desk', userId: 'friend', channelId: 'room', isMuted: false, isDeafened: false, isSpeaking: false,
+    isCameraOn: false, isScreenSharing: false, isSharingScreenAudio: false, serverMuted: false, serverDeafened: false,
+    ...(callElapsedMs === undefined ? {} : { callElapsedMs }),
+  });
+  const { participants } = s.stores;
+  participants.updateVoiceState(state(60_000));
+  assert.equal(participants.callStartedAt('room'), 940_000);
+  t.mock.timers.tick(30_000);
+  participants.updateVoiceState(state());
+  assert.equal(participants.callStartedAt('room'), 940_000, 'muting does not restart the count');
+  participants.updateVoiceState(state(90_200));
+  assert.equal(participants.callStartedAt('room'), 940_000, 'network delay does not make the count jump');
+  participants.removeVoiceState('desk');
+  assert.equal(participants.callStartedAt('room'), undefined);
+  participants.updateVoiceState(state(0));
+  assert.equal(participants.callStartedAt('room'), 1_030_000, 'the next call starts from zero');
+  s.unbind();
 });

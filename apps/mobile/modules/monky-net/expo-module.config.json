@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["MonkyNetModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.monkynet.MonkyNetModule"]
+  }
+}

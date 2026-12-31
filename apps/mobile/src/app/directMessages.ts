@@ -9,6 +9,7 @@ import type { DmApi, DmEvent, DmResult } from '@monky/shared';
 import { MobileDmFileStore } from '../platform/dmFiles';
 import { loadIdentity } from '../platform/identity';
 import { mobileLog } from '../platform/log';
+import { wipeBotStorage } from './miniapps/storage';
 import { monky } from './monky';
 
 installDmCrypto(nobleDmCrypto);
@@ -96,6 +97,9 @@ export async function startDirectMessages(): Promise<void> {
   if (store) return;
   const started: MobileDmStore = new DmStore<MobileDraftFile>({
     relay: { sessions: () => monky.allSessions(), session: key => monky.session(key), log: mobileLog },
+    places: () => monky.allSessions().map(session => ({
+      key: session.key, client: session.client, serverStore: session.serverStore, participants: session.stores.participants,
+    })),
     hasFocus: () => AppState.currentState === 'active',
     log: mobileLog,
   });
@@ -110,16 +114,18 @@ export async function startDirectMessages(): Promise<void> {
 }
 
 /** Friends and history that came inside an imported identity file. */
-export async function importDirectMessages(data: unknown): Promise<void> {
-  if (data === undefined || data === null) return;
+export async function importDirectMessages(data: unknown): Promise<boolean> {
+  if (data === undefined || data === null) return false;
   const service = await currentService();
-  if (!service) return;
+  if (!service) return false;
   try {
     service.importData(data);
     service.flush();
     await store?.reload();
+    return true;
   } catch (error) {
     mobileLog.warn('DM', 'Could not import friends from the identity file', { error: error instanceof Error ? error.message : String(error) });
+    return false;
   }
 }
 
@@ -128,7 +134,7 @@ export async function exportDirectMessages(includeHistory: boolean): Promise<unk
   return (await currentService())?.exportData(includeHistory);
 }
 
-/** Signing out: the DMs stop and every friend list and history kept on this phone is erased. */
+/** Signing out: the DMs stop, and every friend list and history and whatever bots kept on this phone is erased. */
 export async function wipeDirectMessages(): Promise<void> {
   const service = await opening;
   opening = null;
@@ -138,5 +144,6 @@ export async function wipeDirectMessages(): Promise<void> {
   store?.dispose();
   store = null;
   MobileDmFileStore.wipeAll();
+  await wipeBotStorage();
   monky.bus.emit('dm.changed');
 }

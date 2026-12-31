@@ -34,6 +34,7 @@ import { t } from '../i18n';
 import { ServerCommunityView } from './ServerCommunityView';
 import { MessageSearch } from './MessageSearch';
 import { ForumView } from './ForumView';
+import { updateCallClocks } from '../utils/callClock';
 import { ChannelSidebar } from './main/ChannelSidebar';
 import { MemberList } from './main/MemberList';
 import { ServerHeader } from './main/ServerHeader';
@@ -106,7 +107,11 @@ export class MainView {
     this.container = container;
     if (homeView) homeView.onNavigate = () => this.responsive.showContent();
     // The parts call back through these methods, so a navigation always takes the same path.
-    this.header = new ServerHeader(container);
+    this.header = new ServerHeader({
+      root: container,
+      openMembers: () => this.responsive.showMembers(),
+      openEvents: () => this.communityView?.openEvents(),
+    });
     this.channels = new ChannelSidebar({
       root: container,
       contentView: () => this.activeContentView,
@@ -212,7 +217,7 @@ export class MainView {
         <aside id="voice-channel-chat-panel" class="voice-channel-chat-panel" aria-label="${t('chat.voiceChannelBadge')}" data-region hidden></aside>
         <aside class="members-sidebar" aria-labelledby="members-count-label" data-region>
           <div class="members-header">
-            <span id="members-count-label">${t('main.membersCount', { count: 0 })}</span>
+            <span id="members-count-label">${t('server.members')}<span id="members-count"> — 0</span></span>
           </div>
           <div id="members-list-items" class="members-list" role="list" aria-labelledby="members-count-label"></div>
           ${this.sidebarEdgeTab('members')}
@@ -449,6 +454,9 @@ export class MainView {
     this.unbindEvents.push(this.footer.bind());
     this.attachChannelListMenu();
     this.unbindEvents.push(this.header.bind(), this.channels.bind(), this.notices.bind(), this.bindSidebarToggles());
+
+    const callClocks = window.setInterval(() => updateCallClocks(this.container), 1000);
+    this.unbindEvents.push(() => window.clearInterval(callClocks));
 
     let lastLocalMuted = voiceStore.isMuted;
     let lastLocalDeafened = voiceStore.isDeafened;
@@ -927,7 +935,7 @@ export class MainView {
         this.forumView?.destroy();
         root.innerHTML = '<div class="forum-layout"><div class="forum-header"></div><div class="forum-list-pane"></div><aside class="forum-discussion-pane" hidden></aside></div>';
         this.forumView = new ForumView(root.querySelector<HTMLElement>('.forum-list-pane')!, session.client, session.serverStore,
-          forumId, id => this.activateTextChannel(id), root.querySelector<HTMLElement>('.forum-header')!);
+          forumId, id => this.activateTextChannel(id), root.querySelector<HTMLElement>('.forum-header')!, session.chatStore);
         this.chatView = new ChatView(root.querySelector<HTMLElement>('.forum-discussion-pane')!);
         this.chatView.onOpenForum = id => this.activateTextChannel(id);
         this.chatInForum = true;

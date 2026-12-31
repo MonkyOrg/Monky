@@ -369,6 +369,23 @@ test('miniapp context creation targets the live voice room, never the command te
   assert.deepEqual(f.errors, []);
 });
 
+test('declared miniapp platforms reach only servers that know them', async (t) => {
+  for (const features of [['miniapp-platforms'], []]) await t.test(features.length ? 'current server' : 'older server', async (subtest) => {
+    const f = await makeVoiceContextFixture(subtest, features);
+    const created = f.bot.createScreen('voice-context-server', {
+      id: 'game', channelId: 'voice', title: 'Game', html: '<p>Game</p>', state: {}, platforms: ['desktop', 'mobile'],
+    });
+    const request = await f.server.next(MessageType.BOT_SCREEN_CREATE);
+    assert.deepEqual(request.payload.platforms, features.length ? ['desktop', 'mobile'] : undefined);
+    assert.equal('platforms' in request.payload, features.length > 0);
+    f.server.send(MessageType.BOT_SCREEN_SNAPSHOT, {
+      ...request.payload, instanceId: 'game-instance', botId: 'bot-one', revision: 0, createdAt: 1,
+    }, request.requestId);
+    await created;
+    f.release();
+  });
+});
+
 test('browser API publishes no personal data, negotiates support and cleans an aborted ACK', async (t) => {
   for (const mode of ['normal completion', 'aborted during ACK', 'cleanup failure']) await t.test(mode, async subtest => {
     const cancel = mode !== 'normal completion', cleanupFailure = mode === 'cleanup failure';

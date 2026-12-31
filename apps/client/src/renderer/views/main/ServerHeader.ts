@@ -2,21 +2,31 @@ import { Permission, type ServerDetails } from '@monky/shared';
 import { appEvents } from '../../core/EventBus';
 import { sessionManager } from '../../core/SessionManager';
 import { isForegroundEvent } from '../../core/sessionRouting';
-import { canOpenServerAudit, canOpenServerSettings, showsRecentSounds } from '@monky/client-core';
+import { canOpenServerAudit, canOpenServerMonitor, canOpenServerSettings, showsRecentSounds } from '@monky/client-core';
 import { serverStore } from '../../stores/serverStore';
 import { html, type SafeHtml } from '../../utils/html';
 import { getAvatarUrl } from '../../utils/avatar';
 import { withButtonLoading } from '../../utils/buttonLoading';
 import { nextIndex } from '../../utils/rovingFocus';
 import { hideWithMotion, positionAnchoredSurface, showWithMotion } from '../../utils/surfaceMotion';
+import { PHONE_PAGE_QUERY } from '../../utils/viewport';
 import { inviteModal } from '../InviteModal';
 import { recentSoundsModal } from '../RecentSoundsModal';
 import { ContextMenu } from '../ContextMenu';
-import { serverNotificationChoices } from '../serverNotifications';
+import { categoryModal } from '../CategoryModal';
+import { createChannelModal } from '../CreateChannelModal';
+import { soundboardModal } from '../SoundboardModal';
+import { NOTIFICATION_ICONS, serverNotificationChoices } from '../serverNotifications';
 import { showErrorToast } from '../CopyToast';
 import { showAlert } from '../Dialog';
 import logoUrl from '../../assets/Logo.png';
 import { t } from '../../i18n';
+
+export interface ServerHeaderHost {
+  root: HTMLElement;
+  openMembers(): void;
+  openEvents(): void;
+}
 
 /**
  * The server's name and icon at the top of the channel list, with the menu of
@@ -27,7 +37,11 @@ export class ServerHeader {
   /** The person's own notifications for the server, a submenu beside the server menu. */
   private readonly notifications = new ContextMenu();
 
-  constructor(private readonly root: HTMLElement) {}
+  private readonly root: HTMLElement;
+
+  constructor(private readonly host: ServerHeaderHost) {
+    this.root = host.root;
+  }
 
   public markup(server: ServerDetails): SafeHtml {
     const item = (id: string, icon: string, label: string, title = label) => html`
@@ -44,7 +58,7 @@ export class ServerHeader {
         </button>
         <div id="server-dropdown-menu" class="server-dropdown-menu" role="menu" aria-labelledby="server-dropdown-toggle" hidden>
           ${item('btn-server-settings', 'settings', t('serverSettings.title'), t('main.serverSettingsTitle'))}
-          ${item('btn-server-monitor', 'monitoring', t('serverMonitor.title'))}
+          ${item('btn-server-monitor', 'monitor_heart', t('serverMonitor.title'))}
           ${item('btn-server-audit', 'policy', t('serverAudit.title'))}
           ${item('btn-recent-sounds', 'history', t('recentSounds.title'))}
           <button id="btn-server-notifications" class="server-dropdown-item" aria-haspopup="menu" aria-expanded="false" hidden>
@@ -53,6 +67,15 @@ export class ServerHeader {
             <span class="material-symbols-outlined md-18 context-menu-trailing" aria-hidden="true">chevron_right</span>
           </button>
           ${item('btn-invite-friends', 'person_add', t('invite.title'), t('main.inviteTitle'))}
+          <div class="server-dropdown-phone" role="none">
+            ${item('btn-phone-members', 'group', t('server.members'))}
+            <div class="server-dropdown-divider" role="separator"></div>
+            ${item('btn-phone-events', 'event', t('community.events'))}
+            ${item('btn-phone-bots', 'smart_toy', t('server.bots'))}
+            ${item('btn-phone-soundboard', 'library_music', t('main.openSoundboard'))}
+            ${item('btn-phone-channel', 'add', t('channelModal.title'))}
+            ${item('btn-phone-category', 'create_new_folder', t('categories.create'))}
+          </div>
         </div>
       </div>`;
   }
@@ -68,14 +91,18 @@ export class ServerHeader {
     const session = sessionManager.getActive();
     const store = session?.serverStore ?? serverStore;
     const connected = session?.client.getStatus() === 'CONNECTED';
-    const user = session?.serverStore.currentUser;
     show('btn-server-settings', canOpenServerSettings(store));
-    show('btn-server-monitor', !!(connected && user && !user.isBot
-      && session.serverStore.hasPermission(Permission.VIEW_SERVER_MONITOR)));
+    show('btn-server-monitor', !!session && canOpenServerMonitor(session.serverStore, connected));
     show('btn-server-audit', !!session && canOpenServerAudit(session.serverStore, connected));
     show('btn-recent-sounds', showsRecentSounds(store.serverDetails));
     show('btn-server-notifications', !!store.serverDetails?.id);
     show('btn-invite-friends', true);
+    // On a phone the whole server is in this menu, as in the app; elsewhere these have their own places on screen.
+    for (const id of ['btn-phone-members', 'btn-phone-events', 'btn-phone-soundboard']) show(id, true);
+    show('btn-phone-bots', store.hasPermission(Permission.MANAGE_BOTS));
+    const managesChannels = store.hasPermission(Permission.MANAGE_CHANNELS);
+    show('btn-phone-channel', managesChannels);
+    show('btn-phone-category', managesChannels);
   }
 
   /** A rename or a new icon of the server on screen (#400). */
@@ -110,9 +137,19 @@ export class ServerHeader {
       const items = serverNotificationChoices(serverId).map(choice => ({
         ...choice, onClick: () => { this.close(); choice.onClick(); },
       }));
+      if (window.matchMedia(PHONE_PAGE_QUERY).matches) {
+        // No room beside the menu on a phone: the choices take its place, as in the app.
+        const cover = menu.getBoundingClientRect();
+        this.notifications.open(cover.left, cover.top, [
+          { label: t('serverRail.notifications'), icon: 'arrow_back', onClick: () => trigger.focus({ preventScroll: true }) },
+          ...items.map(item => ({ ...item, icon: NOTIFICATION_ICONS[item.mode] })),
+        ], trigger, { cover });
+        return;
+      }
       this.notifications.open(menu.getBoundingClientRect().right + 2, trigger.getBoundingClientRect().top - 6, items, trigger);
     };
-    trigger.addEventListener('pointerenter', open, { signal });
+    // A finger has no hover: opening under it would send the same tap to the choices.
+    trigger.addEventListener('pointerenter', (event) => { if (event.pointerType !== 'touch') open(); }, { signal });
     trigger.addEventListener('click', open, { signal });
     trigger.addEventListener('keydown', (event) => {
       if (event.key !== 'ArrowRight') return;
@@ -170,6 +207,13 @@ export class ServerHeader {
       });
     });
     action('btn-recent-sounds', button => withButtonLoading(button, () => recentSoundsModal.open()));
+    action('btn-phone-members', () => this.host.openMembers());
+    action('btn-phone-events', () => this.host.openEvents());
+    action('btn-phone-bots', button => withButtonLoading(button, async () =>
+      (await import('../ServerSettingsModal')).serverSettingsModal.open('bots')));
+    action('btn-phone-soundboard', () => soundboardModal.open());
+    action('btn-phone-channel', () => createChannelModal.open('TEXT', null));
+    action('btn-phone-category', () => categoryModal.open());
     this.bindNotifications(signal);
     this.refresh();
 
@@ -177,7 +221,9 @@ export class ServerHeader {
       const current = menu();
       if (!current || current.hidden || !toggle) return;
       current.style.width = `${toggle.getBoundingClientRect().width}px`;
-      positionAnchoredSurface(current, toggle);
+      // On a phone the whole server is in this menu, and it may take the height it needs.
+      const phone = window.matchMedia(PHONE_PAGE_QUERY).matches;
+      positionAnchoredSurface(current, toggle, phone ? { maxHeight: window.innerHeight } : {});
     };
     const size = new ResizeObserver(position);
     signal.addEventListener('abort', () => size.disconnect(), { once: true });

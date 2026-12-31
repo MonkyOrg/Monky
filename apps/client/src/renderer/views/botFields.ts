@@ -1,6 +1,6 @@
 import { LIMITS, type BotFormValues, type UserSummary } from '@monky/shared';
 import { escapeHtml } from '../utils/html';
-import { type BotInputField } from '@monky/client-core';
+import { botInputLimits, type BotInputField } from '@monky/client-core';
 import { t } from '../i18n';
 import { choicesHaveAudio, renderAudioPreviewVolume, renderSelectionChoiceList } from '../utils/selectionChoices';
 import type { NetworkClient } from '../core/NetworkClient';
@@ -23,22 +23,6 @@ function listRows(field: BotInputField, value: BotFormValues[string] | undefined
   if (Array.isArray(value) && value.length > 0) return value;
   const count = field.type === 'string-list' ? field.minItems ?? 1 : 1;
   return Array.from({ length: count }, () => '');
-}
-
-function constraints(field: BotInputField): string {
-  const hints: string[] = [];
-  if (field.type === 'integer') {
-    if (field.min !== undefined) hints.push(t('botChat.minimum', { value: field.min }));
-    if (field.max !== undefined) hints.push(t('botChat.maximum', { value: field.max }));
-  } else if (field.type === 'text') {
-    if (field.minLength !== undefined) hints.push(t('botChat.minLength', { value: field.minLength }));
-    if (field.maxLength !== undefined) hints.push(t('botChat.maxLength', { value: field.maxLength }));
-  } else if (field.type === 'string-list') {
-    if (field.minItems !== undefined) hints.push(t('botChat.minItems', { value: field.minItems }));
-    if (field.maxItems !== undefined) hints.push(t('botChat.maxItems', { value: field.maxItems }));
-    if (field.maxLength !== undefined) hints.push(t('botChat.maxLength', { value: field.maxLength }));
-  }
-  return hints.map(escapeHtml).join(' · ');
 }
 
 export function renderBotField(field: BotInputField, values: BotFormValues, context: BotFieldContext): string {
@@ -173,7 +157,7 @@ ${escapeHtml(text)}</textarea>`
           ${common} value="${escapeHtml(text)}" ${field.type === 'text' ? `maxlength="${field.maxLength ?? LIMITS.MAX_MESSAGE_LENGTH}"` : ''}
           placeholder="${escapeHtml(prompt)}">`;
   }
-  const hint = constraints(field);
+  const hint = escapeHtml(botInputLimits(field));
   const hasValue = value !== undefined && value !== null
     && (typeof value !== 'string' || value.trim().length > 0)
     && (!Array.isArray(value) || value.length > 0);

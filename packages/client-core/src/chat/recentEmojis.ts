@@ -2,6 +2,8 @@ import { EMOJI_CATALOG } from './emojiCatalog';
 
 export const RECENT_EMOJIS_KEY = 'monky.recent-emojis';
 export const MAX_RECENT_EMOJIS = 32;
+/** Offered first when nothing was picked yet. */
+const STARTER_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const knownEmojis = new Set(EMOJI_CATALOG.flatMap((group) => group.emojis.map(([char]) => char)));
 
 /** Where each app keeps the list: the desktop per account, the phone in its preferences. */
@@ -34,6 +36,11 @@ export class RecentEmojis {
       console.warn('[RecentEmojis] Could not read recent emojis', error);
     }
     return [...this.recent];
+  }
+
+  /** The reactions one tap away: the latest picked, completed with the usual ones. */
+  public quick(count = 6): string[] {
+    return [...new Set([...this.get(), ...STARTER_REACTIONS])].slice(0, count);
   }
 
   public select(emoji: string): void {

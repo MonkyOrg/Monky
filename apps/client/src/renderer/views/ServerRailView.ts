@@ -1,3 +1,4 @@
+import { DEFAULT_FOLDER_COLOR, type RailFolderNode, type RailNode } from '@monky/client-core';
 import { escapeHtml } from '../utils/html';
 import { sessionManager, sessionKeyFor } from '../core/SessionManager';
 import {
@@ -10,10 +11,7 @@ import { favoritesStore } from '../stores/favoritesStore';
 import {
   connectionStore,
   CreatedServer,
-  DEFAULT_FOLDER_COLOR,
   SavedServer,
-  RailFolderNode,
-  RailNode,
 } from '../stores/connectionStore';
 import { showConfirm, showAlert, showTextForm } from './Dialog';
 import { reportError } from '../utils/feedback';
@@ -29,6 +27,7 @@ import { firstInitial } from '../utils/initial';
 import { followPointerReorder, onPrimaryPress } from '../utils/pointerReorder';
 import { t } from '../i18n';
 import { contextMenu, type ContextMenuEntry } from './ContextMenu';
+import { openPictureViewer } from './avatarViewer';
 import { appEvents } from '../core/EventBus';
 import { addServerModal } from './addServer/AddServerModal';
 import { folderSettingsModal } from './FolderSettingsModal';
@@ -732,15 +731,31 @@ export class ServerRailView {
     const owned = findOwnedServer(server.host, server.port);
     const favorite = favoritesStore.isServerFavorite(server);
     const autoEntry = settingsStore.isServerAutoEntryEnabled(server);
+    const { iconUrl } = this.iconOf(server);
+    const live = getServerSessionForAddress(server.host, server.port);
+    const bannerUrl = live && resolveImageUrl(live.community.snapshot?.settings.bannerUrl, live.client.getHttpBaseUrl());
     const entries: ContextMenuEntry[] = [
       {
         label: t('connection.join'),
         icon: 'login',
         onClick: () => { void this.connectToSavedServer(server); },
       },
+      {
+        label: t('serverSettings.iconView'),
+        icon: 'image',
+        disabled: !iconUrl,
+        hint: iconUrl ? undefined : t('serverSettings.iconEmpty'),
+        onClick: () => { if (iconUrl) openPictureViewer(iconUrl, server.name || server.host); },
+      },
+      {
+        label: t('community.bannerViewServer'),
+        icon: 'panorama',
+        disabled: !bannerUrl,
+        hint: bannerUrl ? undefined : t(live ? 'community.bannerEmpty' : 'community.bannerNeedsEntry'),
+        onClick: () => { if (bannerUrl) openPictureViewer(bannerUrl, t('community.banner')); },
+      },
     ];
 
-    const live = getServerSessionForAddress(server.host, server.port);
     entries.push({
       label: t('serverRail.markServerRead'),
       icon: 'mark_chat_read',
@@ -780,7 +795,7 @@ export class ServerRailView {
           },
         {
           label: t('serverMonitor.title'),
-          icon: 'monitoring',
+          icon: 'monitor_heart',
           disabled: !running,
           onClick: () => { void import('./ServerMonitorModal').then(({ serverMonitorModal }) => serverMonitorModal.openLocal(owned.port)); },
         },

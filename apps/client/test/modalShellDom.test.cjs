@@ -193,12 +193,13 @@ async function runRegression(language) {
     'The child opens as a step over the parent content instead of stacking a second modal');
   check(!parent.card.hidden && !parent.card.hasAttribute('data-ui-closing') && parentAction.inert
     && parentAction.hasAttribute('data-modal-step-covered'), 'The parent card stays on screen; only the content the step covers is put away');
-  await Promise.allSettled(parent.element.getAnimations({ subtree: true }).map(animation => animation.finished));
+  await Promise.allSettled([parent.element, child.element]
+    .flatMap(surface => surface.getAnimations({ subtree: true })).map(animation => animation.finished));
   await new Promise(resolve => requestAnimationFrame(resolve));
   const stepBox = child.element.getBoundingClientRect();
   const parentBox = parent.card.getBoundingClientRect();
   check(stepBox.left >= parentBox.left && stepBox.right <= parentBox.right && stepBox.top >= parentBox.top && stepBox.bottom <= parentBox.bottom,
-    'The step is drawn inside the parent card');
+    `The step is drawn inside the parent card (${JSON.stringify({ step: stepBox, parent: parentBox })})`);
   check(document.activeElement === child.card.querySelector('#child-action') && child.card.getAttribute('aria-modal') === 'true'
     && parent.card.getAttribute('aria-hidden') === 'true', 'Focus enters the step, announced as the one open dialog');
   let parentClicks = 0;

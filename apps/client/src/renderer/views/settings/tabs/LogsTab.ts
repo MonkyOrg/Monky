@@ -18,22 +18,22 @@ export class LogsTab {
   public renderHtml(): string {
     return `
       <!-- Logging Toggle -->
-      <div data-settings-section="logging" data-settings-label="${escapeHtml(t('settings.logsSection'))}" class="form-group" style="margin-bottom: 16px;">
-        <label style="display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">description</span>
+      <div data-settings-section="logging" data-settings-label="${escapeHtml(t('settings.logsSection'))}" class="settings-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">description</span>
           ${t('settings.logsSection')}
         </label>
-        <small style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 11px;">
+        <small class="settings-group-desc">
           ${t('settings.logsDesc')}
         </small>
 
         <div class="settings-card">
           <div class="settings-card-info">
-            <label class="settings-card-title" style="cursor: pointer;" for="checkbox-logs-enabled">
-              <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">toggle_on</span>
+            <label class="settings-card-title" for="checkbox-logs-enabled">
+              <span class="material-symbols-outlined md-16" aria-hidden="true">toggle_on</span>
               ${t('settings.logsEnabled')}
             </label>
-            <div style="font-size: 11px; color: var(--text-muted);">
+            <div class="settings-card-desc">
               ${t('settings.logsEnabledDesc')}
             </div>
           </div>
@@ -42,44 +42,42 @@ export class LogsTab {
       </div>
 
       <!-- Size Limit -->
-      <div data-settings-section="log-size" data-settings-label="${escapeHtml(t('settings.logsSizeLimit'))}" class="form-group" style="margin-bottom: 16px; border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <label for="select-logs-max-size" style="display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-weight: 600;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">storage</span>
+      <div data-settings-section="log-size" data-settings-label="${escapeHtml(t('settings.logsSizeLimit'))}" class="settings-group">
+        <label for="select-logs-max-size" class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">storage</span>
           ${t('settings.logsSizeLimit')}
         </label>
-        <div style="display: flex; align-items: center; gap: 12px;">
-          <select id="select-logs-max-size" style="flex: 1; padding: 6px 10px; border-radius: var(--radius-md); border: 1px solid var(--border-color); background: var(--bg-tertiary); color: var(--text-primary); font-size: 13px;">
-            <option value="10485760">10 MB</option>
-            <option value="26214400">25 MB</option>
-            <option value="52428800">50 MB</option>
-            <option value="104857600">100 MB</option>
-            <option value="209715200">200 MB</option>
-          </select>
-        </div>
-        <div id="logs-current-size" style="font-size: 11px; color: var(--text-muted); margin-top: 4px;"></div>
+        <select id="select-logs-max-size">
+          <option value="10485760">10 MB</option>
+          <option value="26214400">25 MB</option>
+          <option value="52428800">50 MB</option>
+          <option value="104857600">100 MB</option>
+          <option value="209715200">200 MB</option>
+        </select>
+        <div class="settings-card-desc" id="logs-current-size"></div>
       </div>
 
       <!-- Actions -->
-      <div data-settings-section="log-actions" data-settings-label="${escapeHtml(t('settings.logsActions'))}" class="form-group" style="border-top: 1px solid var(--border-color); padding-top: 14px;">
-        <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">build</span>
+      <div data-settings-section="log-actions" data-settings-label="${escapeHtml(t('settings.logsActions'))}" class="settings-group">
+        <label class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">build</span>
           ${t('settings.logsActions')}
         </label>
-        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <button id="btn-export-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">download</span>
+        <div class="settings-group-actions">
+          <button id="btn-export-logs" class="btn btn-secondary">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">download</span>
             ${t('settings.logsExport')}
           </button>
-          <button id="btn-send-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px;">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">send</span>
+          <button id="btn-send-logs" class="btn btn-secondary">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">send</span>
             ${t('settings.logsSendToChannel')}
           </button>
-          <button id="btn-clear-logs" class="btn btn-secondary" style="font-size: 12px; padding: 6px 12px; color: var(--danger-text); border-color: color-mix(in srgb, var(--danger) 40%, transparent);">
-            <span class="material-symbols-outlined md-16" style="margin-right: 4px;" aria-hidden="true">delete</span>
+          <button id="btn-clear-logs" class="btn btn-secondary settings-btn-danger">
+            <span class="material-symbols-outlined md-16" aria-hidden="true">delete_sweep</span>
             ${t('settings.logsClear')}
           </button>
         </div>
-        <div id="logs-action-status" style="font-size: 11px; color: var(--text-muted); margin-top: 6px;"></div>
+        <div class="settings-card-desc" id="logs-action-status"></div>
       </div>
     `;
   }

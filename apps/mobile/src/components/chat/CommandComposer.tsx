@@ -158,7 +158,7 @@ export function CommandComposer({ session, channelId, bottomInset }: { session: 
   return (
     <View style={[styles.composer, { paddingBottom: bottomInset }]}>
       <View style={styles.header}>
-        <Avatar name={command.botName} uri={resolveImageUrl(command.botAvatarUrl, client.getHttpBaseUrl())} size={28} />
+        <Avatar uri={resolveImageUrl(command.botAvatarUrl, client.getHttpBaseUrl())} size={28} />
         <View style={styles.headerText}>
           <Text style={styles.name} numberOfLines={1}>/{displayName}</Text>
           <Text style={styles.bot} numberOfLines={1}>{t('botChat.commandFrom', { bot: command.botName })}</Text>

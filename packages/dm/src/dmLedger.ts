@@ -18,7 +18,7 @@ const STATE_FILE = 'state.mkdm';
 const PAGE_SIZE = 80;
 
 function previewOf(message: StoredMessage): string {
-  if (message.deleted) return '';
+  if (message.deleted || message.concealed) return '';
   const text = message.content.replace(/\s+/g, ' ').trim();
   if (text) return text.slice(0, 120);
   if (message.attachments.length > 0) return message.attachments.map((file) => file.name).join(', ').slice(0, 120);
@@ -189,6 +189,7 @@ export class DmLedger {
     meta.messageCount = count;
     meta.lastMessageAt = Math.max(meta.lastMessageAt, last?.createdAt ?? 0);
     meta.lastMessagePreview = last ? previewOf(last) : '';
+    meta.lastMessageConcealed = !!last?.concealed;
     meta.lastMessageAuthor = last?.author ?? null;
     meta.unread = unread;
   }
@@ -222,6 +223,7 @@ export class DmLedger {
         peer,
         lastMessageAt: meta.lastMessageAt,
         lastMessagePreview: meta.lastMessagePreview,
+        lastMessageConcealed: meta.lastMessageConcealed ?? false,
         lastMessageAuthor: meta.lastMessageAuthor,
         unread: meta.unread,
         hidden: meta.hidden,
@@ -271,6 +273,7 @@ export class DmLedger {
           })),
       delivery: message.author === this.me ? delivery ?? 'delivered' : null,
       forwarded: message.deleted ? null : message.forwarded ?? null,
+      concealed: message.deleted ? null : message.concealed ?? null,
     };
   }
 
