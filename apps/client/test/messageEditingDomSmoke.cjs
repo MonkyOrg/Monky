@@ -800,15 +800,6 @@ async function runLiveMarkdownSmoke(window) {
     await insert('www.google.com');
     await click('.chat-link-popover [data-action="confirm"]');
     check((await fixture('state()')).value === '[Monky](https://www.google.com/)', 'The link form accepts www addresses without a scheme and defaults to HTTPS');
-    check(await evaluate(`(async () => {
-      const {normalizeEditorLinkAddress:normalize}=await import('/views/LinkPopover.ts');
-      return normalize('example.com/docs?q=1#part')==='https://example.com/docs?q=1#part'
-        && normalize('example.com/?next=https://other.example/')==='https://example.com/?next=https://other.example/'
-        && normalize('example.com:8443/a b')==='https://example.com:8443/a%20b'
-        && normalize('http://example.com/')==='http://example.com/'
-        && ['javascript:alert(1)','data:text/html,test','file:///tmp/test','ftp://example.com','custom.example://path',
-          'not-address','//example.com','www.','user@example.com'].every(value=>normalize(value)===null);
-    })()`), 'Address normalization preserves HTTP, ports, paths and fragments without accepting unsafe schemes or invalid hostnames');
     await draft('', 0, 0);
     await click('[data-format="link"]');
     check(await evaluate(`(() => {

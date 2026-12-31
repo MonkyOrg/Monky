@@ -34,6 +34,11 @@ test('a list, title or quote marks whole lines, trades an earlier mark and comes
 
 test('a link completes a bare site, refuses other schemes and escapes what would break the Markdown', () => {
   assert.equal(normalizeLinkAddress('www.exemplo.com/a'), 'https://www.exemplo.com/a');
-  for (const bad of ['javascript:alert(1)', 'ftp://a.com', 'texto solto', 'localhost', '']) assert.equal(normalizeLinkAddress(bad), null);
+  assert.equal(normalizeLinkAddress('example.com/docs?q=1#part'), 'https://example.com/docs?q=1#part');
+  assert.equal(normalizeLinkAddress('example.com/?next=https://other.example/'), 'https://example.com/?next=https://other.example/');
+  assert.equal(normalizeLinkAddress('example.com:8443/a b'), 'https://example.com:8443/a%20b');
+  assert.equal(normalizeLinkAddress('http://example.com/'), 'http://example.com/');
+  for (const bad of ['javascript:alert(1)', 'data:text/html,test', 'file:///tmp/test', 'ftp://a.com', 'custom.example://path',
+    'texto solto', 'not-address', 'localhost', '//example.com', 'www.', 'user@example.com', '']) assert.equal(normalizeLinkAddress(bad), null, bad);
   assert.equal(linkEdit({ start: 0, end: 0 }, 'a]b', 'https://a.com/(x)').text, '[a\\]b](https://a.com/%28x%29)');
 });
