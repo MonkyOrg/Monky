@@ -11,7 +11,7 @@ namespace monky::light::media {
 
 // WebRTC can request StartRecording again when a transceiver changes. Gate the
 // native ADM itself, not just track.enabled, so mute cannot reopen the device.
-// All calls, including SetPolicy, are serialized on the WebRTC worker.
+// All calls, including SetPolicy, are serialized on the WebRTC network thread.
 class PolicyAudioDevice : public webrtc::AudioDeviceModule {
 public:
   explicit PolicyAudioDevice(

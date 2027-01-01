@@ -207,7 +207,7 @@ void CheckCapabilities() {
               device->SetRecordingDevice(webrtc::AudioDeviceModule::kDefaultDevice) == 0 &&
               device->SetRecordingDevice(
                   webrtc::AudioDeviceModule::kDefaultCommunicationDevice) == 0,
-          "M140 Windows default-device selectors must map to the synthetic device");
+          "Windows default-device selectors must map to the synthetic device");
   bool available = true;
   Require(device->StereoRecordingIsAvailable(&available) == 0 && !available &&
               device->StereoPlayoutIsAvailable(&available) == 0 && !available,
@@ -239,7 +239,7 @@ void CheckNativeInitialization() {
   webrtc::adm_helpers::Init(device.get());
   Require(device->Initialized() && device->SpeakerIsInitialized() &&
               device->MicrophoneIsInitialized(),
-          "The real M140 initialization helper must reach both synthetic endpoints");
+          "The real WebRTC initialization helper must reach both synthetic endpoints");
   Require(!device->Recording() && !device->Playing() && !device->Snapshot().worker_running,
           "Factory initialization alone must not start synthetic audio");
   bool available = true;

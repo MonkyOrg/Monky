@@ -9,6 +9,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 
 namespace {
 using namespace monky::light::media;
@@ -93,8 +94,10 @@ JoinConfig Configuration(std::string user, std::string session,
 
 int main() {
   try {
-    webrtc::LogMessage::LogToDebug(webrtc::LS_ERROR);
-    webrtc::LogMessage::SetLogToStderr(true);
+    webrtc::LoggingConfig logging;
+    logging.set_debug_severity(webrtc::LS_ERROR);
+    logging.set_log_to_stderr(true);
+    webrtc::InitializeLogging(std::move(logging));
     auto device_a = FixtureAudioDevice::Create();
     auto device_b = FixtureAudioDevice::Create();
     Bridge bridge;

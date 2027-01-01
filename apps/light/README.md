@@ -453,12 +453,6 @@ npm run test:light:scripts
 O CI prepara execuções nativas em Windows, macOS Intel e macOS Apple Silicon.
 As versões das ferramentas vêm de `buildTools` em `dependencies.json`; o cache
 contém os arquivos de download, que continuam sujeitos à validação por hash.
-O código fixado de `FieldTrials` também usa esse cache: falhas de transporte
-têm até três tentativas, e somente conteúdo com o SHA-256 esperado é aceito.
-O download usa uma revisão imutável do espelho WebRTC no GitHub, com o mesmo
-blob Git e os mesmos bytes qualificados da origem Google registrada no manifesto.
-Os testes de scripts exercitam o download real do CMake contra um servidor local,
-incluindo falhas HTTP, cache corrompido e rejeição de conteúdo diferente.
 
 ## Identidade e isolamento de perfil
 
@@ -714,17 +708,23 @@ ficam para marcos posteriores, com recursos opcionais carregados sob demanda.
 
 ## Distribuição
 
-`dependencies.json` fixa a combinação WebRTC M140/libmediasoupclient usada para
-qualificação local, incluindo hashes dos SDKs de cada arquitetura. Essa versão
-mais antiga não está automaticamente aprovada para distribuição pública.
-O pacote omite o objeto da API `FieldTrials`; a construção inclui a implementação
-original da mesma revisão, com hashes verificados, sem alterar a biblioteca.
+`dependencies.json` fixa a combinação WebRTC M159/libmediasoupclient usada para
+qualificação local, incluindo hashes dos SDKs de cada arquitetura. O SDK corresponde
+ao início do ramo M159: correções publicadas depois nesse ramo só chegam com um SDK
+mais novo. Antes de cada distribuição pública, confira as correções de segurança do
+WebRTC e atualize o SDK.
 
-Há também uma correção restrita em `libmediasoupclient`: seções SDP sem codecs
-podem omitir `rtcpFb` e `ext`. Consultas const a essas chaves ausentes causavam
-comportamento indefinido na biblioteca. CMake verifica os hashes antes/depois
-e compila uma cópia corrigida que trata essas duas listas opcionais como vazias,
-sem modificar o checkout baixado. `sdk_check.cpp` cobre o caso.
+O `libmediasoupclient` 3.5.0 foi feito para o WebRTC M140. O CMake compila uma cópia
+corrigida, conferindo os hashes de cada arquivo antes e depois, sem modificar o
+checkout baixado:
+
+- Seções SDP sem codecs podem omitir `rtcpFb` e `ext`. Consultas const a essas chaves
+  ausentes causavam comportamento indefinido; agora contam como listas vazias.
+  `sdk_check.cpp` cobre o caso.
+- O WebRTC removeu o aviso de candidatos ICE retirados, que a biblioteca só anotava no
+  log, e a thread de trabalho separada. O áudio do Light roda na thread de rede.
+- A fábrica de conexões interna da biblioteca, que o Light nunca usa, deixa de pedir
+  `FieldTrials`, cuja implementação o SDK omite.
 
 O destino é um artefato separado na mesma release do Monky, usando a versão
 calculada pelo pipeline existente. Identificação da aplicação, perfil,
