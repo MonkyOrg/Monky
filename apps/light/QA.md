@@ -174,3 +174,5 @@ valendo, então o terminal serve para conferir o que cada clique fez.
 | 6.54 | `Remover tecla` | O painel mostra `nenhuma` e a bandeja indica onde escolher | | |
 | 6.55 | Ligar `Iniciar com o sistema` no painel; repetir com `MONKY_LIGHT_PROFILE` | Liga e desliga junto com a bandeja; com perfil de teste, o switch fica desativado e explica o motivo | | |
 | 6.56 | Usar o painel só com Tab, setas, Espaço e Esc, e com leitor de tela e alto contraste | Tudo é alcançável, o foco é visível, os switches anunciam ligado ou desligado e Esc fecha | | |
+| 6.57 | No Windows, clicar e arrastar no console clássico durante uma chamada, e esperar 60 s | Nada é selecionado e o Light continua conectado; ao sair, o terminal volta a selecionar como antes | | |
+| 6.58 | No Windows, abrir as janelas de conexão, chat e configurações com escala de 100% e de 150% | Visual atual do sistema, texto nítido, nada cortado, e a dica `Mensagem` aparece no campo vazio do chat | | |

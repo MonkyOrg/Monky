@@ -252,6 +252,9 @@ if(MONKY_LIGHT_WITH_RTC)
   target_link_libraries(monky_light_ui PUBLIC monky_light_json)
   add_executable(monky-light src/main.cpp)
   target_link_libraries(monky-light PRIVATE monky_light_application monky_light_ui monky_light_standalone)
+  if(WIN32)
+    target_sources(monky-light PRIVATE resources/monky-light.manifest)
+  endif()
   if(APPLE)
     set_target_properties(monky-light PROPERTIES
       MACOSX_BUNDLE TRUE

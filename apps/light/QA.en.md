@@ -173,3 +173,5 @@ available, so the terminal shows what each click did.
 | 6.54 | `Remove key` | The panel shows `none` and the tray says where to choose one | | |
 | 6.55 | Turn `Start with the system` on in the panel; repeat with `MONKY_LIGHT_PROFILE` | It follows the tray both ways; with a test profile the switch is disabled and says why | | |
 | 6.56 | Use the panel with only Tab, arrows, Space, and Esc, and with a screen reader and high contrast | Everything is reachable, focus is visible, switches announce on or off, and Esc closes | | |
+| 6.57 | On Windows, click and drag in the classic console during a call, and wait 60 s | Nothing is selected and the Light stays connected; on exit, the terminal selects as before | | |
+| 6.58 | On Windows, open the connection, chat, and settings windows at 100% and 150% scale | Current system look, sharp text, nothing cut off, and the `Message` hint shows in the empty chat field | | |

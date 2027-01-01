@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { buildDirectory, nativeExecutable } = require('./native_test_paths.cjs');
@@ -59,6 +60,14 @@ test('native P2P engines exchange decoded synthetic PCM and stop devices under m
 test('native tray state follows the session and turns menu rows into core commands', () => {
   run('monky-light-tray-test', []);
 });
+
+test('the Windows program declares the current controls and its DPI support',
+  { skip: process.platform !== 'win32' }, () => {
+    const program = readFileSync(nativeExecutable('monky-light')).toString('latin1');
+    // The manifest tool may reorder attributes and add namespace prefixes.
+    assert.match(program, /Microsoft\.Windows\.Common-Controls/u);
+    assert.match(program, /dpiAware[^>]*>true</u);
+  });
 
 test('macOS transport fixtures share the production bundle network policy, not its identity',
   { skip: process.platform !== 'darwin' }, () => {

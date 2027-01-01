@@ -496,7 +496,9 @@ em vez de encerrar o processo.
 destruição cancela leituras bloqueadas antes de liberar os callbacks. No Windows,
 fechar a janela do console segura o processo enquanto o núcleo sai da chamada e
 faz logout; quem encerra o processo é o próprio `main`, com o código de saída
-dele.
+dele. Enquanto usa o console, o Light desliga a seleção por clique (QuickEdit),
+que travaria o núcleo até a seleção acabar, e a devolve ao sair. Selecionar por
+*Editar › Marcar*, no menu da janela, continua possível e ainda trava.
 
 `ProtocolSession` confirma a admissão antes de criar mídia, reconcilia a lista
 de participantes e correlaciona respostas por conexão, geração, ID e tipo.

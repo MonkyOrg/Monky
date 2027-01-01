@@ -493,7 +493,10 @@ call instead of ending the process.
 `ConsoleControl` delivers input lines and shutdown signals; its destruction
 cancels blocked reads before releasing callbacks. On Windows, closing the
 console window holds the process while the core leaves the call and logs out;
-main itself then ends the process, with its own exit code.
+main itself then ends the process, with its own exit code. While it uses the
+console, the Light turns selection by click (QuickEdit) off, since it would block
+the core until the selection ends, and gives it back on exit. Selecting through
+*Edit › Mark*, in the window menu, still works and still blocks.
 
 `ProtocolSession` confirms admission before creating media, reconciles the
 participant roster, and correlates replies by connection, generation, ID, and
