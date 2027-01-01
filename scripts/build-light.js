@@ -5,14 +5,14 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const USAGE = 'Usage: npm run build:light -- [--arch x64|arm64] [--target <cmake-target>]';
+const USAGE = 'Usage: npm run build:light -- [--arch x64|arm64] [--target <cmake-target>] [--version 1.2.3]';
 
 function parseArguments(args) {
   const options = new Map();
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index];
     const value = args[index + 1];
-    if (!['--arch', '--target'].includes(flag) || !value || value.startsWith('--') || options.has(flag)) {
+    if (!['--arch', '--target', '--version'].includes(flag) || !value || value.startsWith('--') || options.has(flag)) {
       throw new Error(USAGE);
     }
     options.set(flag, value);
@@ -38,6 +38,10 @@ export function nativeBuildPlan({
   }
   const target = options.get('--target');
   if (target && !/^[A-Za-z0-9_-]+$/.test(target)) throw new Error('Invalid CMake target name.');
+  // Always passed: a version kept in the CMake cache would mark later builds too.
+  const version = options.get('--version') ?? '0.0.0';
+  const numbers = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.]+)?$/.exec(version)?.slice(1);
+  if (!numbers || numbers.some(number => Number(number) > 65535)) throw new Error('Invalid Monky Light version.');
   if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error('Build parallelism must be a positive integer.');
 
   const sourceDirectory = path.join(root, 'apps', 'light');
@@ -45,6 +49,7 @@ export function nativeBuildPlan({
   const configure = [
     '-S', sourceDirectory, '-B', buildDirectory,
     `-DMONKY_LIGHT_TARGET_ARCH:STRING=${arch}`,
+    `-DMONKY_LIGHT_VERSION:STRING=${version}`,
     `-DMONKY_NODE_EXECUTABLE:FILEPATH=${nodeExecutable}`,
   ];
   if (platform === 'win32') {

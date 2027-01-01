@@ -71,6 +71,8 @@ struct ConsoleControl::Impl final {
   std::string pending;
 #ifdef _WIN32
   HANDLE event = nullptr;
+  // Open only while QuickEdit is off on behalf of this control.
+  HANDLE selectableConsole = nullptr;
   std::thread signals;
   bool registered = false;
 #else
@@ -147,6 +149,7 @@ struct ConsoleControl::Impl final {
       throw std::runtime_error("Unable to register native console shutdown handling");
     }
     registered = true;
+    pauseQuickEdit();
 #else
     if (controlPipe >= 0) throw std::logic_error("Another console control already owns process signals");
     if (pipe(descriptors.data()) != 0) throw std::runtime_error("Unable to create the console shutdown pipe");
@@ -176,6 +179,40 @@ struct ConsoleControl::Impl final {
     hangupInstalled = true;
 #endif
   }
+
+#ifdef _WIN32
+  // With QuickEdit on, one click in the window starts a selection, and the
+  // console then blocks every write until it ends. The core writes its events
+  // on its own loop, so it would stop answering the server and lose the
+  // connection (#658). Selecting from the window's menu still works, and still
+  // blocks, but nobody does that by accident.
+  void pauseQuickEdit() {
+    if (!standardOutputIsConsole()) return;
+    // The console itself: standard input may be redirected.
+    const auto console = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                     nullptr, OPEN_EXISTING, 0, nullptr);
+    if (console == INVALID_HANDLE_VALUE) return;
+    DWORD mode = 0;
+    if (GetConsoleMode(console, &mode) && (mode & ENABLE_QUICK_EDIT_MODE) != 0 &&
+        SetConsoleMode(console, (mode & ~static_cast<DWORD>(ENABLE_QUICK_EDIT_MODE)) | ENABLE_EXTENDED_FLAGS)) {
+      selectableConsole = console;
+    } else {
+      CloseHandle(console);
+    }
+  }
+
+  // The window belongs to the shell that started the program. A console being
+  // closed has nobody to give it back to.
+  void resumeQuickEdit(bool closing) noexcept {
+    if (!selectableConsole) return;
+    DWORD mode = 0;
+    if (!closing && GetConsoleMode(selectableConsole, &mode)) {
+      SetConsoleMode(selectableConsole, mode | ENABLE_QUICK_EDIT_MODE | ENABLE_EXTENDED_FLAGS);
+    }
+    CloseHandle(selectableConsole);
+    selectableConsole = nullptr;
+  }
+#endif
 
   void readInput() {
     std::array<char, 4096> bytes{};
@@ -258,6 +295,7 @@ struct ConsoleControl::Impl final {
     // process instead of main. Kept, it finds no event and defers to the default
     // handler; the event it may still be signalling closes with the process.
     const bool held = registered && closeHeld;
+    resumeQuickEdit(held);
     if (registered && !held) SetConsoleCtrlHandler(onConsoleSignal, FALSE);
     if (registered) controlEvent = nullptr;
     if (event && !held) CloseHandle(event);
