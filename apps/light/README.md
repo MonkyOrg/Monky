@@ -89,6 +89,8 @@ Digite um objeto JSON por linha no terminal, usando o ID recebido:
 {"command":"set-input-mode","mode":"push_to_talk"}
 {"command":"ptt","active":true}
 {"command":"set-volume","sessionId":"ID-DA-SESSAO","volume":150}
+{"command":"chat-history","channelId":"ID-DO-CANAL-DE-TEXTO"}
+{"command":"chat-send","channelId":"ID-DO-CANAL-DE-TEXTO","content":"oi"}
 {"command":"stats","id":"minha-consulta"}
 {"command":"leave"}
 {"command":"reconnect"}
@@ -178,6 +180,40 @@ não há processamento extra, e 100% não custa nada. Voltar a 100 apaga a entra
 O perfil guarda até 256 sessões com volume alterado; acima disso, `set-volume`
 é recusado até que alguma volte a 100.
 
+### Chat de texto
+
+O chat é **lido sob demanda**. Enquanto nada o abre, as mensagens que o
+servidor transmite a todos são descartadas no transporte, antes de serem
+interpretadas, como já acontece com o soundboard: um servidor movimentado não
+custa nada a um Light que ninguém está lendo.
+
+- `chat-history` (`channelId`, opcional `before` em ms e `limit` até 100,
+  padrão 50) responde com `chat-history` e as mensagens, da mais antiga para a
+  mais recente. Para paginar, passe em `before` o `createdAt` da mais antiga.
+- `chat-send` (`channelId`, `content`) responde com `chat-sent` quando o
+  servidor guardou a mensagem. Cada envio leva um `clientMessageId` (recurso
+  `chat-delivery`), então o servidor nunca grava a mesma mensagem duas vezes.
+  Uma recusa, como falta de permissão ou texto longo demais, volta como
+  `command-error` com o `code` do servidor, sem derrubar a sessão.
+- Os dois comandos ligam a leitura. A partir daí chegam `chat-message` (nova,
+  inclusive as suas) e `chat-message-updated` (editada ou apagada) de todos os
+  canais de texto que você pode ler. `chat-watch` com `enabled:false` volta a
+  descartar tudo.
+- As mensagens chegam reduzidas ao que uma interface de texto mostra: `id`,
+  `channelId`, `userId`, `author`, `content`, `createdAt` e, quando existirem,
+  `editedAt`, `deletedAt` (com `content` vazio), os nomes dos anexos, a
+  resposta citada, `forwarded` e as marcas de sistema e de bot. Reações,
+  enquetes, blocos e o conteúdo dos anexos ficam de fora.
+- O chat não depende da chamada: entrar, sair ou trocar de sala não cancela um
+  histórico ou envio pendente. Só a queda da conexão os encerra.
+
+Na bandeja, `Chat de texto…` abre uma janela nativa com a escolha do canal, a
+conversa, `Carregar mensagens antigas` e o campo da mensagem (Enter envia, Esc
+fecha). Ela só existe enquanto está aberta: fechar descarta as mensagens da
+memória e manda `chat-watch false`. A janela guarda até 500 mensagens do canal
+aberto, e uma mensagem nova é acrescentada ao fim do texto, sem redesenhar a
+conversa. As recusas do servidor aparecem na própria janela, não como balão.
+
 ## Abrir como aplicativo
 
 Sem nenhum argumento (duplo clique, Finder ou atalho), o Light abre só com a
@@ -253,6 +289,7 @@ renderizando entre as ativações. Ele traz:
 - `Na chamada`, com cada participante, quem está falando e o volume, em
   predefinições de 0 a 200%;
 - `Dispositivos de áudio`, com entrada, saída e `Padrão do sistema`;
+- `Chat de texto…`, que abre a janela de chat;
 - `Reconectar agora`, `Trocar de servidor…` e `Iniciar com o sistema` (os dois
   só quando aberto como aplicativo) e `Sair do Monky Light`.
 
