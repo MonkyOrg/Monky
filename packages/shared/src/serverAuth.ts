@@ -53,6 +53,22 @@ export function serverAuthChallenge(nonce: string, serverKey: string): string {
 }
 
 /**
+ * Bytes the server signs when an app asks who answers at an address, before
+ * sending it anything (`GET /identity`). Here the app picks the nonce, so the
+ * prefix differs from serverAuthChallenge(): an answer is never a sign-in proof.
+ */
+export function serverIdentityProbe(nonce: string, serverKey: string): string {
+  return `monky-server-probe:v1:${serverPublicKeySchema.parse(serverKey)}:${nonceSchema.parse(nonce)}`;
+}
+
+/** The nonce an app sends to `GET /identity`. */
+export const serverIdentityNonceSchema = nonceSchema;
+
+/** The answer of `GET /identity`: the key of the server at that address and its signature of serverIdentityProbe(). */
+export const serverIdentityProofSchema = z.object({ serverKey: serverPublicKeySchema, signature: signatureSchema });
+export type ServerIdentityProof = z.infer<typeof serverIdentityProofSchema>;
+
+/**
  * Bytes a person signs to sign in to the server whose key is `serverKey`. The
  * prefix differs from every other Monky signature, and the key binds it to
  * that one server.

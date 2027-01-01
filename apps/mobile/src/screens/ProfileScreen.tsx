@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { DM_MAX_FILE_BYTES_OPTIONS, LIMITS, getNicknameIssue, normalizeNickname, type CustomStatus } from '@monky/shared';
 import {
   COLOR_PRESETS, DEFAULT_CUSTOM_STATUS_COLOR, formatBytes, presenceStatusOf, publishableCustomStatus, type PresenceStatus,
@@ -10,20 +10,22 @@ import { avatarFromPhoto, changeAvatar, changeNickname, choosePresenceStatus, sa
 import { monky } from '../app/monky';
 import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
+import { ColorSwatches } from '../components/ColorSwatches';
 import { EmojiPicker } from '../components/EmojiPicker';
 import { reportError, reportSuccess } from '../components/feedback';
 import { runDm } from '../components/friendActions';
-import { Sheet } from '../components/Sheet';
-import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, PillChoices, Section, Toggle, type IconName } from '../components/ui';
+import { SettingsHint } from '../components/SettingsPage';
+import { Sheet, SheetAction } from '../components/Sheet';
+import { Avatar, Button, Card, ChoiceCards, Field, Group, GroupRow, Icon, KeyboardScreen, Section, Toggle } from '../components/ui';
 import { i18nEvents, t, type TranslationKey } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
 
-const PRESENCE_OPTIONS: ReadonlyArray<{ status: PresenceStatus; icon: IconName; label: TranslationKey; description: TranslationKey }> = [
-  { status: 'online', icon: 'circle', label: 'main.statusOnline', description: 'settings.presenceOnlineDesc' },
-  { status: 'brb', icon: 'schedule', label: 'main.statusBrb', description: 'settings.presenceBrbDesc' },
-  { status: 'custom', icon: 'mood', label: 'customStatus.title', description: 'customStatus.cardHint' },
-  { status: 'invisible', icon: 'visibility-off', label: 'main.statusInvisible', description: 'settings.appearOfflineHint' },
+const PRESENCE_OPTIONS: ReadonlyArray<{ status: PresenceStatus; label: TranslationKey; description: TranslationKey }> = [
+  { status: 'online', label: 'main.statusOnline', description: 'settings.presenceOnlineDesc' },
+  { status: 'brb', label: 'main.statusBrb', description: 'settings.presenceBrbDesc' },
+  { status: 'invisible', label: 'main.statusInvisible', description: 'settings.appearOfflineHint' },
+  { status: 'custom', label: 'customStatus.title', description: 'customStatus.cardHint' },
 ];
 
 const NICKNAME_ISSUES = {
@@ -41,11 +43,15 @@ export function ProfileScreen(_props: ScreenProps<'Profile'>) {
   const [nickname, setNickname] = useState(monky.nickname);
   const [busy, setBusy] = useState(false);
   const [editingStatus, setEditingStatus] = useState(false);
+  const [changingAvatar, setChangingAvatar] = useState(false);
+  const [choosingLimit, setChoosingLimit] = useState(false);
   const avatar = ownAvatar();
   const presence = ownPresence();
   const status = presenceStatusOf(presence);
+  const maxFileBytes = dms?.snapshot.settings.maxFileBytes;
 
   const pickAvatar = async () => {
+    setChangingAvatar(false);
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
       reportError(null, t('media.photosDenied'));
@@ -65,6 +71,7 @@ export function ProfileScreen(_props: ScreenProps<'Profile'>) {
   };
 
   const removeAvatar = async () => {
+    setChangingAvatar(false);
     setBusy(true);
     try {
       await changeAvatar(null);
@@ -93,49 +100,65 @@ export function ProfileScreen(_props: ScreenProps<'Profile'>) {
   return (
     <KeyboardScreen style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.intro}>{t('settings.accountIntro')}</Text>
-        <View style={styles.avatarRow}>
-          <Avatar name={monky.nickname || '?'} uri={avatar} size={96} />
-          <View style={styles.avatarButtons}>
-            <Button label={t('settings.avatarChange')} icon="photo-camera" busy={busy} onPress={() => void pickAvatar()} />
-            <Button label={t('settings.avatarRemove')} icon="delete-outline" variant="secondary" disabled={!avatar || busy} onPress={() => void removeAvatar()} />
-          </View>
+        <View style={styles.identity}>
+          <SettingsHint>{t('settings.accountIntro')}</SettingsHint>
+          <GroupRow style={styles.identityRow}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('settings.avatarChange')} accessibilityState={{ busy }} disabled={busy}
+              onPress={() => setChangingAvatar(true)} style={({ pressed }) => pressed && styles.pressed}>
+              <Avatar uri={avatar} size={48} />
+              <View style={styles.avatarBadge}>
+                {busy ? <ActivityIndicator size={12} color={colors.textPrimary} /> : <Icon name="photo-camera" size={12} color={colors.textPrimary} />}
+              </View>
+            </Pressable>
+            <View style={styles.grow}>
+              <Field label={t('connection.nicknameLabel')} value={nickname} onChangeText={setNickname} maxLength={LIMITS.MAX_NICKNAME_LENGTH}
+                invalid={getNicknameIssue(nickname) !== null} autoCapitalize="none" returnKeyType="done" onSubmitEditing={() => void saveNickname()} />
+            </View>
+            <Button label={t('common.save')} variant="secondary" disabled={normalizeNickname(nickname) === monky.nickname}
+              onPress={() => void saveNickname()} style={styles.save} />
+          </GroupRow>
         </View>
 
-        <Section icon="badge" title={t('identity.nickname')}>
-          <Field label={t('connection.nicknameLabel')} value={nickname} onChangeText={setNickname} maxLength={LIMITS.MAX_NICKNAME_LENGTH}
-            hint={t('identity.profileNicknameHint', { min: LIMITS.MIN_NICKNAME_LENGTH, max: LIMITS.MAX_NICKNAME_LENGTH })}
-            invalid={getNicknameIssue(nickname) !== null} autoCapitalize="none" />
-          <Button label={t('common.save')} icon="check" variant="secondary" disabled={normalizeNickname(nickname) === monky.nickname}
-            onPress={() => void saveNickname()} />
-        </Section>
-
-        <Section icon="circle" title={t('settings.appearOfflineSection')}>
+        <Section title={t('settings.appearOfflineSection')}>
           <ChoiceCards value={status} onChange={choose} options={PRESENCE_OPTIONS.map(option => ({
             value: option.status,
-            icon: option.icon,
             label: t(option.label),
             description: option.status === 'custom' && presence.customStatus
               ? [presence.customStatus.emoji, presence.customStatus.text, presence.customStatus.tag].filter(Boolean).join(' ')
               : t(option.description),
+            action: option.status === 'custom' ? {
+              icon: 'edit', label: t(presence.customStatus ? 'customStatus.edit' : 'customStatus.set'), onPress: () => setEditingStatus(true),
+            } : undefined,
           }))} />
-          <Button label={presence.customStatus ? t('customStatus.edit') : t('customStatus.set')} icon="edit" variant="secondary"
-            onPress={() => setEditingStatus(true)} />
         </Section>
 
-        <Section icon="mail" title={t('settings.dmSection')}>
-          <Card title={t('settings.dmMaxFileLabel')} description={dms ? t('settings.dmMaxFileHint') : t('profile.dmUnavailable')} />
-          <PillChoices label={t('settings.dmMaxFileLabel')} value={String(dms?.snapshot.settings.maxFileBytes ?? '')}
-            onChange={value => { if (dms) void runDm(dms.updateMaxFileBytes(Number(value)), monky.nickname); }}
-            options={DM_MAX_FILE_BYTES_OPTIONS.map(bytes => ({ value: String(bytes), label: formatBytes(bytes) }))} />
-        </Section>
-
-        <Section icon="sports-esports" title={t('settings.gameActivitySection')}>
+        <Section title={t('settings.gameActivitySection')}>
           <Card title={t('settings.gameActivityLabel')} description={t('profile.desktopOnly')}>
             <Toggle value={false} onChange={() => undefined} label={t('settings.gameActivityLabel')} disabled />
           </Card>
         </Section>
+
+        <Section title={t('settings.dmSection')}>
+          <Card title={t('settings.dmMaxFileLabel')} description={dms ? t('settings.dmMaxFileHint') : t('profile.dmUnavailable')}
+            onPress={dms ? () => setChoosingLimit(true) : undefined}>
+            {maxFileBytes ? <Text style={styles.value}>{formatBytes(maxFileBytes)}</Text> : null}
+            <Icon name={dms ? 'expand-more' : 'lock'} color={colors.textMuted} />
+          </Card>
+        </Section>
       </ScrollView>
+      <Sheet visible={changingAvatar} onClose={() => setChangingAvatar(false)} title={t('settings.avatarDialogTitle')}>
+        <SheetAction icon="photo-camera" label={t('settings.avatarChange')} onPress={() => void pickAvatar()} />
+        <SheetAction icon="delete-outline" label={t('settings.avatarRemove')} disabledReason={avatar ? undefined : t('profile.noAvatar')}
+          onPress={() => void removeAvatar()} />
+      </Sheet>
+      <Sheet visible={choosingLimit} onClose={() => setChoosingLimit(false)} title={t('settings.dmMaxFileLabel')}>
+        {DM_MAX_FILE_BYTES_OPTIONS.map(bytes => (
+          <SheetAction key={bytes} icon="description" label={formatBytes(bytes)} selected={bytes === maxFileBytes} onPress={() => {
+            setChoosingLimit(false);
+            if (dms) void runDm(dms.updateMaxFileBytes(bytes), monky.nickname);
+          }} />
+        ))}
+      </Sheet>
       <CustomStatusSheet visible={editingStatus} saved={presence.customStatus} onClose={() => setEditingStatus(false)} />
     </KeyboardScreen>
   );
@@ -185,20 +208,16 @@ function CustomStatusSheet({ visible, saved, onClose }: { visible: boolean; save
         <Field label={t('customStatus.tagLabel')} placeholder={t('customStatus.tagPlaceholder')} value={draft.tag ?? ''}
           maxLength={LIMITS.MAX_CUSTOM_STATUS_TAG_LENGTH} onChangeText={tag => setDraft({ ...draft, tag })} />
         <Text style={styles.label}>{t('customStatus.colorLabel')}</Text>
-        <View style={styles.colors} accessibilityRole="radiogroup">
-          {COLOR_PRESETS.map(color => (
-            <Pressable key={color} accessibilityRole="radio" accessibilityLabel={color} accessibilityState={{ selected: draft.color === color }}
-              onPress={() => setDraft({ ...draft, color })} style={[styles.color, { backgroundColor: color }, draft.color === color && styles.colorSelected]}>
-              {draft.color === color ? <Icon name="check" size={18} color={colors.bgApp} /> : null}
-            </Pressable>
-          ))}
-        </View>
-        <Card title={t('customStatus.showEmoji')}>
-          <Toggle value={draft.showEmoji} onChange={showEmoji => setDraft({ ...draft, showEmoji })} label={t('customStatus.showEmoji')} />
-        </Card>
-        <Card title={t('customStatus.showTag')}>
-          <Toggle value={draft.showTag} onChange={showTag => setDraft({ ...draft, showTag })} label={t('customStatus.showTag')} />
-        </Card>
+        <ColorSwatches label={t('customStatus.colorLabel')} options={COLOR_PRESETS} value={draft.color}
+          onChange={color => setDraft({ ...draft, color })} />
+        <Group>
+          <Card title={t('customStatus.showEmoji')}>
+            <Toggle value={draft.showEmoji} onChange={showEmoji => setDraft({ ...draft, showEmoji })} label={t('customStatus.showEmoji')} />
+          </Card>
+          <Card title={t('customStatus.showTag')}>
+            <Toggle value={draft.showTag} onChange={showTag => setDraft({ ...draft, showTag })} label={t('customStatus.showTag')} />
+          </Card>
+        </Group>
         <Button label={t('common.save')} icon="check" disabled={!publishable} onPress={save} />
         {saved ? <Button label={t('customStatus.remove')} icon="delete-outline" variant="danger" onPress={() => { saveOwnCustomStatus(null); onClose(); }} /> : null}
       </ScrollView>
@@ -210,10 +229,17 @@ function CustomStatusSheet({ visible, saved, onClose }: { visible: boolean; save
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
-  content: { gap: spacing.xl, padding: spacing.lg, paddingBottom: spacing.xl * 2 },
-  intro: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
-  avatarRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg },
-  avatarButtons: { flex: 1, gap: spacing.sm },
+  content: { gap: spacing.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl * 2 },
+  identity: { gap: spacing.sm },
+  identityRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  avatarBadge: {
+    position: 'absolute', right: -4, bottom: -4, width: 22, height: 22, borderRadius: radius.full, borderWidth: 2, borderColor: colors.bgPanel,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgActive,
+  },
+  pressed: { opacity: 0.7 },
+  grow: { flex: 1 },
+  save: { alignSelf: 'flex-end' },
+  value: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
   form: { gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
   preview: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgCard,
@@ -228,9 +254,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bgInput,
   },
   emoji: { fontSize: 28 },
-  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase' },
-  colors: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  color: { width: 40, height: 40, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  colorSelected: { borderWidth: 3, borderColor: colors.textPrimary },
+  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary },
 });
 

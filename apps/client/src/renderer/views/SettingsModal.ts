@@ -1,10 +1,14 @@
-import { sessionManager } from '../core/SessionManager';
+import type { SettingsPageId } from '@monky/client-core';
+import { currentPresenceStatus, sessionManager } from '../core/SessionManager';
 import { gamePresence } from '../core/GamePresenceController';
 import { serverStore } from '../stores/serverStore';
 import { applyProfileEverywhere, recordProfileChange } from '../core/profileSync';
 import { connectionStore } from '../stores/connectionStore';
-import { t } from '../i18n';
-import { html, trustedHtml } from '../utils/html';
+import { getLanguage, SUPPORTED_LANGUAGES, t } from '../i18n';
+import { getAvatarUrl } from '../utils/avatar';
+import { settingsStore } from '../stores/settingsStore';
+import { customStatusDotStyle } from '../utils/presenceTag';
+import { html, trustedHtml, type SafeHtml } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
 import { reportError } from '../utils/feedback';
 import { AccountTab } from './settings/tabs/AccountTab';
@@ -22,12 +26,15 @@ import { AboutTab } from './settings/tabs/AboutTab';
 import { DiscordTab } from './settings/tabs/DiscordTab';
 import { SettingsSectionNavigation } from './settings/SettingsSectionNavigation';
 import { renderSettingsTabButtons, renderSettingsTabLabel, selectSettingsTab, type SettingsTabEntry } from './settings/settingsLayout';
+import {
+  firstPageOf, isSettingsPage, renderCompactSettingsIndex, selectSettingsPage, setSettingsPageValue,
+  settingsPageLabel, settingsPageTarget, type SettingsPageTab,
+} from './settings/compactSettingsIndex';
 import { showLogoutDialog } from './LogoutDialog';
 import { isDesktopOnly, isShown, lockedPanel, type DesktopFeature } from '../utils/desktopOnly';
 import type { PlatformCapabilities } from '../platform/api';
 
-type SettingsTabId = 'account' | 'voice_video' | 'soundboard' | 'stickers' | 'keybinds' | 'notifications'
-  | 'accessibility' | 'quality' | 'local_tools' | 'automation' | 'discord' | 'logs' | 'about';
+type SettingsTabId = SettingsPageTab;
 
 /** A tab of the app's settings, declared once: its entry in the sidebar, its panel and its life. */
 interface SettingsTab extends SettingsTabEntry {
@@ -49,6 +56,8 @@ export class SettingsModal {
   private shell: ModalShell | null = null;
   private modalEl: HTMLElement | null = null;
   private activeTab: SettingsTabId = 'account';
+  /** On a phone screen, the page of the index shown now: a tab, or a part of one. */
+  private page: SettingsPageId = 'profile';
   private sectionNavigation: SettingsSectionNavigation | null = null;
 
   private accountTab = new AccountTab();
@@ -80,7 +89,7 @@ export class SettingsModal {
           void recordProfileChange({ avatar: true });
         },
         onReloadModal: () => {
-          void this.open();
+          void this.reload();
         },
         showError: (msg: string) => { reportError(msg); },
         onPresenceChanged: (status) => {
@@ -89,6 +98,7 @@ export class SettingsModal {
         onGameActivityChanged: () => {
           void gamePresence.refresh();
         },
+        onDevicesCounted: count => setSettingsPageValue(root, 'devices', count === null ? '' : String(count)),
       }),
       cleanup: () => this.accountTab.cleanup(),
     },
@@ -157,7 +167,7 @@ export class SettingsModal {
       cleanup: () => this.automationTab.cleanup(),
     },
     {
-      id: 'discord', icon: 'sports_esports', label: 'discordWeb.settingsTab', requires: { capability: 'discordWeb', feature: 'discordWeb' },
+      id: 'discord', icon: 'sports_esports', label: 'settings.tabDiscord', requires: { capability: 'discordWeb', feature: 'discordWeb' },
       render: () => this.discordTab.renderHtml(),
       attach: (root) => this.discordTab.attachEvents(root),
       cleanup: () => this.discordTab.cleanup(),
@@ -203,9 +213,19 @@ export class SettingsModal {
     tab?: 'voice_video' | 'local_tools' | 'about',
     section?: 'camera' | 'noise-suppression' | 'local-tools-storage' | 'local-tools-tools' | 'local-tools-permissions' | 'local-tools-tasks',
   ): Promise<void> {
+    if (tab) this.page = firstPageOf(tab);
+    await this.show(!!tab, section);
+  }
+
+  /** Opens again as it was, for changes that redraw everything: the language, a restored identity. */
+  private async reload(): Promise<void> {
+    await this.show(this.sectionNavigation?.compactDetail ?? false);
+  }
+
+  private async show(detail: boolean, section?: string): Promise<void> {
     this.close();
-    if (tab) this.activeTab = tab;
-    if (!this.tabs.some(entry => entry.id === this.activeTab)) this.activeTab = 'account';
+    if (!this.tabs.some(entry => entry.id === settingsPageTarget(this.page).tab)) this.page = 'profile';
+    this.activeTab = settingsPageTarget(this.page).tab;
     const active = this.tab(this.activeTab);
 
     const shell = openModal({
@@ -213,6 +233,7 @@ export class SettingsModal {
       card: html`
       <div class="modal-card settings-modal-card" aria-labelledby="settings-current-tab-title">
         <div class="settings-sidebar">
+          ${this.renderCompactIndex()}
           ${renderSettingsTabButtons(this.tabs, this.activeTab)}
           <button type="button" id="settings-logout-btn" class="settings-logout-btn">
             <span class="material-symbols-outlined md-18" aria-hidden="true">logout</span>
@@ -250,13 +271,16 @@ export class SettingsModal {
 
     const localToolsReady = this.attachEvents(shell.element);
     this.sectionNavigation = new SettingsSectionNavigation(shell.element, {
-      initialDetail: !!tab,
+      initialDetail: detail,
       onPageVisibilityChanged: visible => {
         const current = this.tab(this.activeTab);
         if (visible) current.show?.(shell.element);
         else current.hide?.();
+        this.syncTitle(shell.element);
       },
     });
+    selectSettingsPage(shell.element, this.page);
+    this.syncTitle(shell.element);
     this.sectionNavigation.setTab(this.activeTab);
     if (section && this.activeTab !== 'local_tools') this.sectionNavigation.revealSection(section);
     if (this.sectionNavigation.pageVisible) {
@@ -268,7 +292,9 @@ export class SettingsModal {
       this.voiceVideoTab.refreshDevices(modal).then(() => {
         if (this.modalEl === modal && this.activeTab === 'voice_video' && this.sectionNavigation?.pageVisible) this.voiceVideoTab.startVadMeter(modal);
       }),
-      this.aboutTab.loadAppVersion(modal),
+      this.aboutTab.loadAppVersion(modal).then(version => {
+        if (version) setSettingsPageValue(modal, 'about', `v${version}`);
+      }),
       localToolsReady.then(() => {
         if (section && this.modalEl === modal && this.activeTab === 'local_tools') this.sectionNavigation?.revealSection(section);
       }),
@@ -285,12 +311,19 @@ export class SettingsModal {
     root.querySelectorAll<HTMLButtonElement>('.settings-tab-btn[data-tab]').forEach((button) => {
       button.addEventListener('click', () => {
         const target = this.tabs.find(entry => entry.id === button.dataset.tab);
-        if (target) this.switchTab(target.id);
+        if (target && target.id !== this.activeTab) this.openPage(firstPageOf(target.id));
       }, { signal });
     });
-    root.querySelector('#settings-logout-btn')?.addEventListener('click', () => {
-      void showLogoutDialog();
-    }, { signal });
+    root.querySelectorAll('#settings-logout-btn, [data-settings-logout]').forEach(button => {
+      button.addEventListener('click', () => { void showLogoutDialog(); }, { signal });
+    });
+    setSettingsPageValue(root, 'language', SUPPORTED_LANGUAGES.find(({ code }) => code === getLanguage())?.label ?? '');
+    root.querySelectorAll<HTMLButtonElement>('.settings-index-row[data-settings-page]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const page = row.dataset.settingsPage;
+        if (isSettingsPage(page) && row.getAttribute('aria-disabled') !== 'true') this.openPage(page);
+      }, { signal });
+    });
     let ready: Promise<void> = Promise.resolve();
     for (const entry of this.tabs) {
       const attached = entry.attach(root);
@@ -299,9 +332,48 @@ export class SettingsModal {
     return ready;
   }
 
-  private switchTab(id: SettingsTabId): void {
+  /** The grouped index of a phone screen; the sidebar's buttons take its place on wider ones. */
+  private renderCompactIndex(): SafeHtml {
+    const presence = currentPresenceStatus();
+    const customStatus = presence === 'custom' ? settingsStore.customStatus : null;
+    const entryOf = (page: SettingsPageId) => this.tabs.find(entry => entry.id === settingsPageTarget(page).tab);
+    return renderCompactSettingsIndex({
+      profile: {
+        name: connectionStore.savedNickname || serverStore.currentUser?.nickname || '',
+        avatarUrl: getAvatarUrl(connectionStore.savedAvatarBase64 || serverStore.currentUser?.avatarUrl),
+        status: html`<span class="status-indicator ${presence}"${
+          customStatus ? html` style="${customStatusDotStyle(customStatus)}"` : null} aria-hidden="true"></span>`,
+      },
+      active: this.page,
+      available: page => entryOf(page) !== undefined,
+      desktopOnly: page => entryOf(page)?.desktopOnly === true,
+      blocked: page => page === 'devices' && (!connectionStore.hasIdentity || connectionStore.guest)
+        ? t('settings.devicesNeedIdentity') : null,
+    });
+  }
+
+  private openPage(page: SettingsPageId): void {
     const root = this.modalEl;
-    if (!root || id === this.activeTab) return;
+    if (!root) return;
+    const { tab } = settingsPageTarget(page);
+    const samePage = this.page === page;
+    this.page = page;
+    selectSettingsPage(root, page);
+    if (tab !== this.activeTab) this.switchTab(root, tab);
+    // Another page of the same tab: the navigation only announces a row that was already the chosen one.
+    else if (!samePage && this.sectionNavigation?.pageVisible) this.tab(tab).show?.(root);
+    this.syncTitle(root);
+  }
+
+  /** A phone page is named after its row in the index; beside the sidebar, the title is the tab's. */
+  private syncTitle(root: HTMLElement): void {
+    const title = root.querySelector('#settings-current-tab-title');
+    if (!title) return;
+    if (this.sectionNavigation?.paged) title.textContent = settingsPageLabel(this.page);
+    else title.innerHTML = renderSettingsTabLabel(this.tab(this.activeTab)).toString();
+  }
+
+  private switchTab(root: HTMLElement, id: SettingsTabId): void {
     const previous = this.tab(this.activeTab);
     const next = this.tab(id);
     this.activeTab = id;
@@ -309,8 +381,6 @@ export class SettingsModal {
     root.querySelectorAll<HTMLElement>('.settings-tab-panel').forEach((panel) => {
       panel.hidden = panel.id !== `tab-panel-${id}`;
     });
-    const header = root.querySelector('#settings-current-tab-title');
-    if (header) header.innerHTML = renderSettingsTabLabel(next).toString();
     this.sectionNavigation?.setTab(id);
     previous.hide?.();
     if (this.sectionNavigation?.pageVisible) next.show?.(root);

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const {
-  classifyCaptureFailure, sanitizeCaptureEvidence, attachCaptureEvidence,
+  classifyCaptureFailure, sanitizeCaptureEvidence, attachCaptureEvidence, isEncoderRegistrationFailure,
 } = require('../runtime/captureFailureEvidence.cjs');
 
 // Private text a real log can carry: a window/source name and an executable path. None of it may leave.
@@ -159,6 +159,35 @@ test('evidence is read from the stderr retained when it is logged, then kept onc
   assert.equal(error.captureEvidence.reason, 'game-inject-helper-failed');
   for (const skipped of [new DOMException('Stopped.', 'AbortError'), new AggregateError([error], 'both'), Object.freeze(new Error('x'))])
     assert.equal(Object.hasOwn(attachCaptureEvidence(skipped, () => ''), 'captureEvidence'), false);
+});
+
+test('an encoder OBS left out while loading names what its AMF test answered', () => {
+  const failure = { code: 'ERR_SCREEN_CAPTURE_ENCODER_UNSUPPORTED',
+    message: 'The selected hardware codec is not registered for this GPU' };
+  for (const [line, reason] of [
+    ['amf_load: Seems the AMF test subprocess crashed. Better this than crashing OBS, though.', 'amf-test-crashed'],
+    ['amf_load: Failed to launch the AMF test process I guess', 'amf-test-launch-failed'],
+    ['amf_load: No AMF library', 'amf-library-missing'],
+    ['amf_load: AMF library failed to load', 'amf-library-failed'],
+    ['amf_load: Neither AVC, HEVC, nor AV1 are supported by any devices', 'amf-no-codec'],
+    [`amf_load: ${executable}`, 'amf-load-failed'],
+  ]) {
+    const evidence = classifyCaptureFailure(failure, [...prepared, line].join('\n'));
+    assert.equal(evidence.reason, 'encoder-not-registered');
+    assert.deepEqual(evidence.obsEvents, [{ reason, count: 1 }]);
+    assertPrivate(evidence);
+    assert.deepEqual(sanitizeCaptureEvidence(evidence), evidence);
+  }
+});
+
+test('only the host text of an unregistered encoder is a failure worth another host', () => {
+  const host = fs.readFileSync(path.join(__dirname, '..', 'src', 'capture', 'host.cpp'), 'utf8');
+  const text = 'The selected hardware codec is not registered for this GPU', code = 'ERR_SCREEN_CAPTURE_ENCODER_UNSUPPORTED';
+  assert.ok(host.includes(`"${text}"`), 'The host changed the text this classification depends on.');
+  assert.equal(isEncoderRegistrationFailure(Object.assign(new Error(text), { code })), true);
+  assert.equal(isEncoderRegistrationFailure(Object.assign(new Error('Hardware AV1 is unavailable'), { code })), false);
+  assert.equal(isEncoderRegistrationFailure(new Error(text)), false);
+  assert.equal(isEncoderRegistrationFailure(null), false);
 });
 
 test('every source-initialization text of the capture host has a reason', () => {

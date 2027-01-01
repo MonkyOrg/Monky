@@ -36,6 +36,8 @@ export const LIMITS = {
   // "Chamar a atenção" (voice-attention): how long the same person waits before
   // calling the same person again, so the cue cannot be turned into a siren.
   VOICE_ATTENTION_COOLDOWN_MS: 10_000,
+  // "Chamar para o canal de voz" (voice-invite): the same wait for an invitation, longer because it asks for an answer.
+  VOICE_INVITE_COOLDOWN_MS: 30_000,
   MAX_AVATAR_SIZE: 5 * 1024 * 1024, // 5 MB
   MAX_USERS_DEFAULT: 20,
   // Sentinel stored in `max_users` when the owner chose not to cap membership
@@ -176,6 +178,9 @@ export const LIMITS = {
   // FIFO eviction low-watermark: when the total budget is exceeded, prune oldest
   // attachments until usage drops to this fraction of the max (avoids per-upload churn).
   ATTACHMENT_EVICTION_LOW_WATERMARK: 0.9,
+  // How long an upload waits for its message before the server drops it. A client
+  // that keeps a draft longer uploads the file again.
+  ATTACHMENT_PENDING_TTL_MS: 24 * 60 * 60 * 1000,
   // Short-lived token that authorizes an HTTP POST /attachments upload.
   UPLOAD_TOKEN_TTL_MS: 60000,
 } as const;

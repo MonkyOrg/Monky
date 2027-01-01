@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deflateSync, inflateSync } from 'fflate';
 import {
-  createServerInviteAppLink, createServerInviteLink, decodeServerInviteToken,
-  MAX_SERVER_INVITE_LENGTH, parseServerInviteLink, SERVER_INVITE_WEB_URL, serverInviteSchema,
+  createServerInviteAppLink, createServerInviteLink, createServerInviteSiteLink, decodeServerInviteToken,
+  MAX_SERVER_INVITE_LENGTH, parseServerInviteLink, SERVER_INVITE_WEB_URL, serverInviteNameFromPath, serverInviteSchema,
   type ServerInvite,
 } from '../src/serverInvites';
 
@@ -37,10 +37,13 @@ test('compact web and native invitations preserve every supplied field', () => {
     for (const port of [1, 443, 3000, 65535]) {
       const input = { v: 1 as const, host, port, name: ' Sala de teste 🐵 ', password: ' espaço & = + 🐵 ' };
       const expected = serverInviteSchema.parse(input);
-      const web = createServerInviteLink(input);
+      const web = createServerInviteSiteLink(input);
+      const named = createServerInviteLink(input);
       const native = createServerInviteAppLink(input);
       assert.equal(new URL(web).search, '', 'invitation data never goes in the HTTP query');
-      assert.equal(new URL(web).pathname, '/Monky/convite/', 'the dedicated page carries the invitation preview card');
+      assert.equal(new URL(web).pathname, '/Monky/convite/');
+      assert.equal(new URL(named).hash, new URL(web).hash, 'the name in the address changes nothing in the invitation');
+      assert.deepEqual(parseServerInviteLink(named), { ok: true, invite: expected });
       assert.equal(new URL(native).hostname, '', 'the token is not a hostname that an OS might normalize');
       assert.equal(new URL(native).hash, new URL(web).hash);
       assert.ok(native.startsWith('monky://#~'));
@@ -48,7 +51,7 @@ test('compact web and native invitations preserve every supplied field', () => {
       assert.deepEqual(parseServerInviteLink(native), { ok: true, invite: expected });
       assert.deepEqual(parseServerInviteLink(native.replace('monky://', 'monky:///')), { ok: true, invite: expected },
         'Windows URI canonicalization may insert a slash but must preserve the fragment');
-      const english = createServerInviteLink(input, 'en');
+      const english = createServerInviteSiteLink(input, 'en');
       assert.equal(new URL(english).pathname, '/Monky/en/convite/');
       assert.equal(new URL(english).hash, new URL(web).hash, 'the language never changes the invitation data');
       assert.deepEqual(parseServerInviteLink(english), { ok: true, invite: expected });
@@ -58,6 +61,42 @@ test('compact web and native invitations preserve every supplied field', () => {
       }
       assert.equal(web.includes(input.password), false);
     }
+  }
+});
+
+test('the server name goes in the address for the preview card, and nothing else does', () => {
+  const server: ServerInvite = { v: 1, host: 'voice.example.org', port: 443, password: 'normal-password' };
+  const named = (name: string, language?: 'en') => new URL(createServerInviteLink({ ...server, name }, language));
+  assert.ok(named('Sala do Zé').href.startsWith('https://monkyweb.vercel.app/convite/Sala-do-Z%C3%A9#~'));
+  assert.ok(named('Friends', 'en').href.startsWith('https://monkyweb.vercel.app/invite/Friends#~'));
+  for (const name of [
+    'Sala', 'Sala do Zé', 'Jogos & Cia 🐵', 'a-b - c', 'AC/DC', '100% real', '%2D', '<img src=x> "aspas"',
+    'O_Clube_(do_João)', '~*nós*~', "it's!", '?a=b#c', 'C:\\\\sala', '日本語', 'v1.2', '...', '👨‍👩‍👧', '漢'.repeat(100), '🐵'.repeat(50),
+  ]) {
+    const url = named(name);
+    assert.equal(serverInviteNameFromPath(url.pathname), name);
+    assert.match(url.pathname, /^\/convite\/[A-Za-z0-9%.-]+$/, 'chat apps neither cut nor format the address');
+    assert.equal(url.search, '');
+    assert.deepEqual(parseServerInviteLink(url.href), { ok: true, invite: { ...server, name } });
+  }
+  assert.equal(serverInviteNameFromPath(named(' Sala\n  de\u202e teste\u0000 ').pathname), 'Sala de teste',
+    'line breaks and characters that reorder the text never reach the card');
+  // Without a name to show, the link goes straight to the invitation page.
+  for (const name of [undefined, '   ', '.', '..', '\u202e']) {
+    const invite: ServerInvite = { ...server, ...(name === undefined ? {} : { name }) };
+    assert.equal(createServerInviteLink(invite), createServerInviteSiteLink(invite));
+  }
+});
+
+test('a path without a readable name has no name, and still opens the invitation', () => {
+  for (const path of ['/', '/convite', '/convite/', '/convite/-', '/convite/%', '/convite/Z%C3', '/convite/%FF', '/convite/a/b', '/other/Sala']) {
+    assert.equal(serverInviteNameFromPath(path), null, path);
+  }
+  assert.equal(serverInviteNameFromPath(`/convite/${'a'.repeat(5000)}`)?.length, 100);
+  assert.equal(serverInviteNameFromPath('/convite/Sala%0A%E2%80%AEde%20teste'), 'Sala de teste');
+  for (const path of ['/convite/', '/invite/', '/convite/Z%C3', '/convite/Outro-nome']) {
+    assert.deepEqual(parseServerInviteLink(`https://monkyweb.vercel.app${path}#~Aw`),
+      { ok: true, invite: { v: 1, host: 'localhost', port: 3000 } });
   }
 });
 
@@ -104,7 +143,7 @@ test('common invitations are materially shorter without dropping connection data
     { v: 1, host: '[2001:db8::2]', port: 3000, name: 'Servidor de amigos', password: 'ABCDE01234'.repeat(4) },
   ];
   for (const invite of examples) {
-    const compact = createServerInviteLink(invite);
+    const compact = createServerInviteSiteLink(invite);
     const bytes = Buffer.from(new URL(compact).hash.slice(2), 'base64url');
     const body = bytes[0] & 128 ? inflateSync(bytes.subarray(1)) : bytes.subarray(1);
     assert.equal(bytes.length, 1 + Math.min(body.length, deflateSync(body, { level: 9 }).length));
@@ -178,6 +217,9 @@ test('unrelated pages, query parameters, credentials and the unshipped old forma
     web.replace('/Monky/convite/', '/Monky/download.html'), web.replace('/Monky/convite/', '/Monky/convite.html'),
     web.replace('/Monky/convite/', '/Monky/convite/extra/'), web.replace('/Monky/convite/', '/Monky/en/download.html'),
     web.replace('#', '?tracking=yes#'), web.replace('https://', 'https://fixture-user@'),
+    ...['/', '/other/Sala', '/convite', '/convite/a/b', '/en/convite/Sala', '/convite/Sala?tracking=yes']
+      .map(path => `https://monkyweb.vercel.app${path}#~Aw`),
+    'http://monkyweb.vercel.app/convite/Sala#~Aw', 'https://monkyweb.vercel.app.example.org/convite/Sala#~Aw',
     'monky://other/#~Aw', 'monky://invite:3000/#~Aw', 'monky://extra/path#~Aw',
     oldWebLink(invite), `${SERVER_INVITE_WEB_URL}#${Buffer.from(JSON.stringify(invite)).toString('base64url')}`,
   ]) assert.equal(parseServerInviteLink(value).ok, false);

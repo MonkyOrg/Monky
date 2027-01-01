@@ -28,7 +28,7 @@ a permanent member.
 In Home, click the **+** button on the server rail and choose **Join a server**.
 The modal offers four routes.
 
-<AppScreenshot src="/screenshots/inicio-en.png" alt="Monky Home with the server rail, direct messages and Friends page." caption="Use the + button on the rail to join a server. The address and port must point to the process hosting the server." />
+<AppScreenshot src="/screenshots/inicio-en.png" alt="Add server window open over Home, with an invitation field, local network search, address, port and password." caption="Use the + button on the rail to join a server. The address and port must point to the process hosting the server." />
 
 ## Invitation link
 
@@ -39,39 +39,46 @@ or download Monky. Your browser may ask for confirmation. For development or
 portable runs, paste the link into the app; local testing does not register a
 global protocol handler on your system.
 
-The link uses the invitation page, in the form
-`https://monkyorg.github.io/Monky/convite/#~...` (or `/Monky/en/convite/` when
-the app is in English); direct app opening uses
+The link carries the server name, in the form
+`https://monkyweb.vercel.app/invite/Server-name#~...` (or `/convite/` when the
+app is in Portuguese), and opens the invitation page; direct app opening uses
 `monky://#~...`. The part after `#~` contains the complete connection data in
 binary form, with lossless compression when it reduces the size. There is no
 shortener, registered code or central service needed to resolve the invitation:
 the app reads the link itself, even without loading the website. Links created
-before the invitation page, in the form `https://monkyorg.github.io/Monky/#~...`,
-keep working. Earlier versions of the app do not recognize the new format when
+earlier, which start with `https://monkyorg.github.io/Monky/`, keep working. Earlier versions of the app do not recognize the new format when
 the link is pasted; there, open the invitation in the browser or update Monky.
 
-When you share the link on WhatsApp, Discord or Telegram, the preview shows a
-Monky invitation card. It is the same for every server: those apps never
-receive the part after `#`, so they do not know which server it is. In Monky's
-own chat, in channels and direct messages, the app reads the link and shows a
+When you share the link on WhatsApp, Discord or Telegram, the preview shows the
+server name and an invitation message. Only the name is visible: those apps never
+receive the part after `#`, which holds the address and the password. The name is
+the one the server had when the link was copied. In Monky's own chat, in channels and direct messages, the app reads the link and shows a
 card with the server name and address and a **Join** button. The button and the
 link itself open the same confirmation below, without going through the
 browser.
 
-Review the name, address and port, then click **Join**. Monky automatically
+Review the name and address, then click **Join**. Monky automatically
 uses your current identity name, without asking you to enter it again.
 A nickname field only appears when the identity or its name has not been set.
 Received links never connect on their own or close your other sessions or
 current call. An already connected server reuses its session without replacing
 saved credentials.
 
-To generate a link, open **Invite Friends** on the server and copy the invitation.
-It **omits the password by default**. The **Include password in invite** switch
-uses the password the client already knows, without asking you to type it again.
-When the password is unavailable, the link still works without it: recipients
-enter it if the server requires one.
+To generate a link, open **Invite Friends** on the server and click **Copy invitation**.
+When the server has a password and your app knows it, the invitation **already
+carries it**. To send the link without it, turn off **Put the password in the
+invitation**. If the app does not have the password, the link works the same way
+and recipients type it.
 With the password included, recipients do not need a separate address, port
 or password: just the invitation and confirmation in the app.
+
+An invitation can carry several addresses of the same server: the home network
+one, the VPN one and the internet one. When you click **Join**, Monky tries them
+all and uses one that proves to be that server, before sending the password. Only
+that address is saved; if it stops working later (for example, you joined at home
+and are now out), open the invitation again. Whoever receives the link can see the
+addresses in it, and **Advanced options** lets you choose which ones to send.
+Earlier versions of Monky open the same link but use only its main address.
 
 To take someone straight to a channel, right-click the channel and choose
 **Copy channel link**. This link never carries the password. For someone who

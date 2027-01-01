@@ -64,11 +64,12 @@ keep stdin and stdout available. The bundle declares its microphone usage purpos
 password, supply `MONKY_LIGHT_PASSWORD` in the process environment, not on the
 command line. It is not saved in the profile.
 
-`--server` also accepts a Monky invitation link (`https://monkyorg.github.io/Monky/convite/#~…`
+`--server` also accepts a Monky invitation link (`https://monkyweb.vercel.app/invite/<name>#~…`
 or `monky://#~…`), read as the desktop app reads it: Light joins the invitation's
 address, uses the invitation's password when `MONKY_LIGHT_PASSWORD` is not set
 and, if the invitation carries the server's identity key, expects that key.
 That is how Light joins again a server whose key changed (see below).
+When the invitation carries several server addresses, Light uses only the main one.
 A channel link enters only the server: Light ignores the link's channel, and
 the call is still chosen with `--channel`, the `join` command or the tray.
 

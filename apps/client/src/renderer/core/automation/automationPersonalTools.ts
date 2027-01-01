@@ -53,6 +53,7 @@ export async function runPersonalTool(command: PersonalCommand, files: readonly 
           peer: conversation.peer, nickname: peer?.nickname || conversation.peer.slice(0, 8), relation: peer?.relation ?? 'none',
           online: dmStore.isOnline(conversation.peer), unread: conversation.unread,
           lastMessageAt: conversation.lastMessageAt, lastMessagePreview: conversation.lastMessagePreview,
+          lastMessageHidden: !!conversation.lastMessageConcealed,
         };
       }) };
     case 'read_dm_messages': {
@@ -62,7 +63,7 @@ export async function runPersonalTool(command: PersonalCommand, files: readonly 
       const me = dmStore.snapshot.me?.publicKey;
       return { hasMore: page.value.hasMore, messages: page.value.messages.map(message => ({
         id: message.id, author: message.author, fromMe: message.author === me, content: message.content,
-        createdAt: message.createdAt, editedAt: message.editedAt, deleted: message.deleted, replyTo: message.replyTo,
+        createdAt: message.createdAt, editedAt: message.editedAt, deleted: message.deleted, hidden: !!message.concealed, replyTo: message.replyTo,
         forwarded: !!message.forwarded,
         reactions: message.reactions.map(reaction => ({ emoji: reaction.emoji, count: reaction.users.length })),
         attachments: message.attachments.map(file => ({

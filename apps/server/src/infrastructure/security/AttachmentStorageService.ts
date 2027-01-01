@@ -5,12 +5,18 @@ import { Logger } from '../logger/Logger';
 
 export type AttachmentKindDetected = 'image' | 'video' | 'file';
 
+/** Audio the chat plays in place: how each format is named, stored and served. */
+const AUDIO_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg',
+  flac: 'audio/flac', m4a: 'audio/mp4', aac: 'audio/aac',
+};
+
 export interface AttachmentClassification {
   kind: AttachmentKindDetected;
   mimeType: string;
   extension: string;
-  // image/video are validated by magic bytes and may be previewed inline; every
-  // other file is served as a forced download (Content-Disposition: attachment).
+  // image/video/audio are recognized by magic bytes and may be previewed inline;
+  // every other file is served as a forced download (Content-Disposition: attachment).
   previewable: boolean;
 }
 
@@ -117,6 +123,8 @@ export class AttachmentStorageService {
         return { kind: 'file', mimeType: 'audio/wav', extension: 'wav', previewable: true };
       }
     }
+    const audio = this.classifyAudio(b, this.safeExtension(originalName));
+    if (audio) return { kind: 'file', mimeType: AUDIO_MIME_BY_EXTENSION[audio], extension: audio, previewable: true };
     // MP4 / MOV / M4V: 'ftyp' box at offset 4
     if (b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) {
       return { kind: 'video', mimeType: 'video/mp4', extension: 'mp4', previewable: true };
@@ -128,6 +136,22 @@ export class AttachmentStorageService {
     // Anything else: an arbitrary file, always served as a forced download.
     const ext = this.safeExtension(originalName) || 'bin';
     return { kind: 'file', mimeType: 'application/octet-stream', extension: ext, previewable: false };
+  }
+
+  /**
+   * The audio format in the first bytes, by its extension, or null. The name only
+   * settles what the bytes leave open: an MP4 or Ogg holding just sound, and the
+   * two-byte marks of an MP3 or AAC without tags, too short to trust alone.
+   */
+  private classifyAudio(b: Buffer, named: string): string | null {
+    const head = b.toString('latin1');
+    if (head.startsWith('ID3') && b.length >= 4 && b[3] < 0x10) return 'mp3';
+    if (head.startsWith('fLaC')) return 'flac';
+    if (head.startsWith('OggS')) return named === 'ogv' ? null : named === 'oga' || named === 'opus' ? named : 'ogg';
+    if (head.slice(4, 8) === 'ftyp') return named === 'm4a' || /^M4[AB] /.test(head.slice(8, 12)) ? 'm4a' : null;
+    if (b.length < 2 || b[0] !== 0xff) return null;
+    if (named === 'mp3' && (b[1] & 0xe6) === 0xe2) return 'mp3';
+    return named === 'aac' && (b[1] & 0xf6) === 0xf0 ? 'aac' : null;
   }
 
   /** Extracts a short, safe extension from a user-provided filename. */
@@ -199,7 +223,7 @@ export class AttachmentStorageService {
       case 'avi':
         return 'video/x-msvideo';
       default:
-        return 'application/octet-stream';
+        return AUDIO_MIME_BY_EXTENSION[ext] ?? 'application/octet-stream';
     }
   }
 

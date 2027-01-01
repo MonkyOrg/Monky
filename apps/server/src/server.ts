@@ -473,7 +473,7 @@ export class MonkyServer {
     // answered (HttpRouter). The head keeps its own deadline, set explicitly
     // because Node derives it from requestTimeout and would turn it off as well (S-WS-11).
     const httpServer = http.createServer({ requestTimeout: 0, headersTimeout: 60_000 }, createHttpRequestListener([
-      ...publicRoutes({ avatars: avatarStorage, serverSounds, preview: describePreview, inviteInfo: describeInvite }),
+      ...publicRoutes({ avatars: avatarStorage, serverSounds, preview: describePreview, inviteInfo: describeInvite, identity: serverIdentity }),
       ...acmeRoutes(acmeChallenges),
       ...attachmentRoutes({
         attachments: attachmentService,

@@ -35,6 +35,13 @@ Clique em um amigo para abrir a conversa. O botão **⋮** e o clique com o
 botão direito oferecem **Enviar mensagem**, **Desfazer amizade** e
 **Bloquear**.
 
+Abaixo do nome de um amigo online aparece onde ele está: o canal de voz e o
+servidor, ou só o servidor quando ele não está em uma chamada. O Monky mostra
+apenas o que você já veria entrando lá: servidores em que vocês dois estão
+conectados e canais que os seus cargos permitem ver. Se ele estiver em um canal
+que você não vê, aparece só o servidor. O botão direito também oferece **Ir para**
+o servidor em que ele está.
+
 ## Conversar
 
 A conversa abre no centro da Home, e a lista **Mensagens diretas** à esquerda
@@ -49,8 +56,10 @@ de **Opções de formatação**, o botão direito com **Recortar**, **Copiar**,
 contador de caracteres. Uma DM aceita até **4.000 caracteres**; colar um texto
 maior mostra esse limite em vez de não fazer nada. O botão direito numa mensagem
 oferece **Emoji**, **Responder** e **Copiar mensagem** (com formatação, em
-Markdown ou sem formatação) e, nas suas, **Editar mensagem** e **Apagar
-mensagem**. Os detalhes estão em [Chat](/usando-o-app#chat); enquetes e
+Markdown ou sem formatação) e, nas suas, **Editar mensagem**,
+**Ocultar mensagem** e **Apagar mensagem**. Também dá para
+[enviar uma mensagem já oculta](/usando-o-app#mensagens-ocultas), que o amigo só
+vê se clicar. Os detalhes estão em [Chat](/usando-o-app#chat); enquetes e
 figurinhas continuam exclusivas dos servidores.
 
 O que você começou a escrever numa conversa fica nela, como nos canais: o

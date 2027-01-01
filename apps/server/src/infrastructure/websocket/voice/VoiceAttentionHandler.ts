@@ -5,6 +5,7 @@ import {
 } from '@monky/shared';
 import type { ClientSession, SignedInSession } from '../ClientSession';
 import { route, type Route } from '../routing/MessageRouter';
+import { PairCooldown } from './PairCooldown';
 
 const FEATURE = 'voice-attention';
 
@@ -25,13 +26,11 @@ export interface VoiceAttentionHost {
  * Nothing is stored beyond the cooldown between the same two people.
  */
 export class VoiceAttentionHandler {
-  /** `${callerId}:${targetId}` -> earliest time the caller may call the same person again. */
-  private readonly cooldownUntil = new Map<string, number>();
+  private readonly cooldown: PairCooldown;
 
-  constructor(
-    private readonly host: VoiceAttentionHost,
-    private readonly now: () => number = () => Date.now(),
-  ) {}
+  constructor(private readonly host: VoiceAttentionHost, now: () => number = () => Date.now()) {
+    this.cooldown = new PairCooldown(LIMITS.VOICE_ATTENTION_COOLDOWN_MS, now);
+  }
 
   routes(): Route[] {
     const unavailable = {
@@ -69,15 +68,11 @@ export class VoiceAttentionHandler {
       return;
     }
 
-    const pair = `${caller.user.id}:${targetUserId}`;
-    const now = this.now();
-    this.forgetExpiredCooldowns(now);
-    if ((this.cooldownUntil.get(pair) ?? 0) > now) {
+    if (!this.cooldown.take(caller.user.id, targetUserId)) {
       this.host.sendError(caller.ws, ProtocolErrorCode.RATE_LIMITED,
         'Você acabou de chamar a atenção desta pessoa. Aguarde um pouco.', requestId);
       return;
     }
-    this.cooldownUntil.set(pair, now + LIMITS.VOICE_ATTENTION_COOLDOWN_MS);
 
     this.reply(caller, 'delivered', requestId);
     const received: VoiceAttentionReceivedPayload = { fromUserId: caller.user.id, nickname: caller.user.nickname, channelId };
@@ -95,11 +90,5 @@ export class VoiceAttentionHandler {
       type: MessageType.VOICE_ATTENTION_SENT, requestId,
       payload: { outcome } satisfies VoiceAttentionSentPayload,
     });
-  }
-
-  private forgetExpiredCooldowns(now: number): void {
-    for (const [pair, until] of this.cooldownUntil) {
-      if (until <= now) this.cooldownUntil.delete(pair);
-    }
   }
 }

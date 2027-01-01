@@ -65,10 +65,18 @@ export function renderNativePoll(
           style="transform:scaleX(${share.toFixed(4)})"></span>
         ${option.emoji ? `<span class="native-poll-option-emoji" aria-hidden="true">${escapeHtml(option.emoji)}</span>` : ''}
         <span class="native-poll-option-label">${escapeHtml(option.label)}</span>
+        ${selected ? '<span class="material-symbols-outlined md-18 native-poll-option-check" aria-hidden="true">check_circle</span>' : ''}
       </button>
       ${tally}
     </div>`;
   }).join('');
+  const badge = (icon: string, label: string, className = '') =>
+    `<span class="native-poll-badge${className}"><span class="material-symbols-outlined" aria-hidden="true">${icon}</span>${label}</span>`;
+  const badges = [
+    poll.audience.visibility === 'private' ? badge('lock', t('audience.privateBadge')) : '',
+    poll.anonymousVotes ? badge('visibility_off', t('poll.anonymousBadge'), ' native-poll-anonymous') : '',
+    poll.liveAction ? badge('campaign', t('poll.liveAction'), ' native-poll-live') : '',
+  ].join('');
   const limit = poll.maxVoters === null ? '' : ` · ${t('poll.voterLimit', { count: poll.maxVoters })}`;
   const deadline = poll.closesAt === null ? '' : ` · ${t('poll.closesAt', { time: formatTime(poll.closesAt) })}`;
   return `<section class="native-poll" data-native-poll-card="${escapeHtml(poll.id)}"
@@ -77,10 +85,8 @@ export function renderNativePoll(
     <header class="native-poll-header">
       <span class="material-symbols-outlined md-20" aria-hidden="true">poll</span>
       <h3>${escapeHtml(poll.question)}</h3>
-      ${poll.audience.visibility === 'private' ? `<span class="community-private-badge"><span class="material-symbols-outlined md-16" aria-hidden="true">lock</span>${t('audience.privateBadge')}</span>` : ''}
-      ${poll.anonymousVotes ? `<span class="community-private-badge native-poll-anonymous"><span class="material-symbols-outlined md-16" aria-hidden="true">visibility_off</span>${t('poll.anonymousBadge')}</span>` : ''}
-      ${poll.liveAction ? `<span class="native-poll-live">${t('poll.liveAction')}</span>` : ''}
     </header>
+    ${badges ? `<div class="native-poll-badges">${badges}</div>` : ''}
     ${poll.allowMultiple ? `<p class="native-poll-hint">${t('poll.multipleAllowed')}</p>` : ''}
     <div class="native-poll-options">${answers}</div>
     <footer class="native-poll-footer">
@@ -88,7 +94,7 @@ export function renderNativePoll(
       <span class="native-poll-footer-end">
         ${publicVotes ? `<button type="button" class="native-poll-view-votes" data-native-poll-voters="${escapeHtml(poll.id)}"
           ${options.preview ? 'disabled' : ''}><span class="material-symbols-outlined md-16" aria-hidden="true">groups</span>${t('poll.viewVotes')}</button>` : ''}
-        <strong>${closed ? t('poll.closed') : t('poll.open')}</strong>
+        <strong class="native-poll-state${closed ? ' native-poll-state--closed' : ''}">${closed ? t('poll.closed') : t('poll.open')}</strong>
       </span>
     </footer>
   </section>`;
@@ -149,7 +155,7 @@ export function openNativePollVoters(
 ): ReturnType<typeof openCommunityModal> {
   const modal = openCommunityModal(t('poll.votesTitle'));
   const card = modal.element.querySelector<HTMLElement>('.community-modal');
-  card?.classList.add('native-poll-voters-modal');
+  card?.classList.add('modal-sheet', 'native-poll-voters-modal');
   const profile = config.profile ?? sameVoter;
   let current = poll;
   let request = 0;

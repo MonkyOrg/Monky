@@ -1,3 +1,4 @@
+import { botScreenPlatformReason } from '@monky/client-core';
 import { appEvents } from '../../core/EventBus';
 import { sessionManager } from '../../core/SessionManager';
 import { gameShareSuggestion } from '../../core/GameShareSuggestion';
@@ -5,6 +6,7 @@ import { overlayBridgeService } from '../../core/OverlayBridgeService';
 import { voiceStore } from '../../stores/voiceStore';
 import { escapeHtml } from '../../utils/html';
 import { getBotVoiceContext } from '../../utils/botVoice';
+import { MINIAPP_PLATFORM } from '../../utils/miniappPlatform';
 import { screenShareFailureMessage } from '../../utils/screenShareFailure';
 import { cancelVisibilityMotion, setSurfaceVisible } from '../../utils/surfaceVisibility';
 import { chooseSharesToStop, screenShareChooser, stopChosenShares } from '../ScreenShareChooser';
@@ -218,13 +220,14 @@ export class CallNotices {
     }
 
     for (const screen of screens) {
-      const label = escapeHtml(t('botScreen.invitation', { title: screen.title }));
+      const unavailable = botScreenPlatformReason(screen, MINIAPP_PLATFORM);
+      const label = escapeHtml([t('botScreen.invitation', { title: screen.title }), unavailable].filter(Boolean).join(' '));
       parts.push(`
-        <div class="screenshare-notice bot-screen-invitation">
+        <div class="screenshare-notice${unavailable ? ' screenshare-notice--stacked' : ''} bot-screen-invitation">
           <span class="material-symbols-outlined md-16 screenshare-notice-icon" aria-hidden="true">apps</span>
           <span class="screenshare-notice-text" title="${label}">${label}</span>
           <button type="button" class="screenshare-notice-btn" data-watch-bot-screen="${escapeHtml(screen.id)}"
-            data-bot-screen-instance="${escapeHtml(screen.instanceId)}"
+            data-bot-screen-instance="${escapeHtml(screen.instanceId)}"${unavailable ? ' disabled' : ''}
             aria-label="${escapeHtml(t('botScreen.open', { title: screen.title }))}">${t('botScreen.watch')}</button>
         </div>
       `);

@@ -26,7 +26,7 @@ export class BotDeviceStorageList {
   private unsubscribe: (() => void) | null = null;
 
   static html(): string {
-    return `<p style="color: var(--text-muted);">${escapeHtml(t('botStorage.localDescription'))}</p>
+    return `<p class="settings-group-desc">${escapeHtml(t('botStorage.localDescription'))}</p>
       <div data-bot-storage-list aria-live="polite"></div>`;
   }
 
@@ -87,11 +87,11 @@ export class BotDeviceStorageList {
       return;
     }
     if (this.failed) {
-      root.innerHTML = `<p style="color: var(--text-muted);">${escapeHtml(t('botStorage.localLoadFailed'))}</p>`;
+      root.innerHTML = `<p class="settings-group-desc">${escapeHtml(t('botStorage.localLoadFailed'))}</p>`;
       return;
     }
     if (!this.entries.length) {
-      root.innerHTML = `<p style="color: var(--text-muted);">${escapeHtml(t('botStorage.localEmpty'))}</p>`;
+      root.innerHTML = `<p class="settings-group-desc">${escapeHtml(t('botStorage.localEmpty'))}</p>`;
       return;
     }
     root.innerHTML = this.entries.map((entry) => `<div class="bot-device-storage-entry">

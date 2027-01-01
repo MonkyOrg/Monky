@@ -139,8 +139,8 @@ through the proxy: the UDP ports in the table above still apply.
 In the app, under **Join a server**, type the host with `wss://` in front
 (`wss://monky.example.com`) and port `443`. Without the scheme the app connects
 without TLS (`ws://`), as always. An invitation made by someone connected
-through the proxy already carries TLS: in **Invite Friends**, pick **This connection,
-over TLS**. Older app versions open that invitation but try to connect without
+through the proxy already carries TLS, with nothing to pick in **Invite Friends**.
+App versions from before TLS support open that invitation but try to connect without
 TLS, and cannot join until they are updated.
 :::
 

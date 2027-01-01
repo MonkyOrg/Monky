@@ -175,6 +175,11 @@ export class BotClient extends EventEmitter {
       return Promise.reject(new BotRequestError('Update the Monky server to use browser miniapps.',
         ProtocolErrorCode.FEATURE_REQUIRES_UPDATE));
     }
+    if (input.kind !== 'browser' && input.platforms && connection && !connection.protocolFeatures?.includes('miniapp-platforms')) {
+      // An older server refuses the unknown field; the miniapp still opens there, just without the notice.
+      const { platforms: _undeclared, ...supported } = input;
+      return this.screens.createScreen(serverId, supported);
+    }
     return this.screens.createScreen(serverId, input);
   }
 
@@ -1136,7 +1141,7 @@ export type {
 } from './tooling/requirements';
 export type {
   BotSelector, BotSelectorCreate, BotSelectorPatch, BotSelectorPublic, BotSelectorRespondedPayload,
-  BotScreen, BotScreenRef, BotScreenCreate, BotScreenCommandCreate, BotBrowserCreate, BotScreenPatch, BotScreenActionEvent, BotScreenJson, BotScreenRemoved,
+  BotScreen, BotScreenRef, BotScreenCreate, BotScreenCommandCreate, BotBrowserCreate, BotScreenPatch, BotScreenActionEvent, BotScreenJson, BotScreenRemoved, BotScreenPlatform,
   BotScreenBridge, BotScreenViewer, BotScreenBeforeCloseEvent, BotScreenBeforeCloseReason, BotScreenCloseEvent, BotScreenCloseReason,
 } from '@monky/shared';
 export type {

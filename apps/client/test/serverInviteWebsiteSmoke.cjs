@@ -36,7 +36,7 @@ if (!process.versions.electron) {
   });
 } else {
   const { app, BrowserWindow, nativeImage } = require('electron');
-  const { createServerInviteLink, parseServerInviteLink } = require('@monky/shared');
+  const { MONKY_WEB_APP_URL, createServerInviteLink, createServerInviteSiteLink, parseServerInviteLink } = require('@monky/shared');
   app.setPath('userData', process.env.MONKY_INVITE_WEBSITE_PROFILE);
   app.on('window-all-closed', () => {});
   const dist = path.join(repoRoot, 'docs-site', '.vitepress', 'dist');
@@ -104,7 +104,7 @@ if (!process.versions.electron) {
       throw new Error('Invitation page did not reach the expected state');
     })()`);
     const invite = { v: 1, host: 'invite-fixture.test', port: 4321, name: '\ufeffSala <em> & teste', password: '\ufefffixture-only-password', eventId: 'calendar-event-123' };
-    const hash = new URL(createServerInviteLink(invite)).hash;
+    const hash = new URL(createServerInviteSiteLink(invite)).hash;
     const meta = (html, key) => html.match(new RegExp(`<meta (?:property|name)="${key}" content="([^"]*)"`))?.[1];
     const open = async url => {
       await window.loadURL(url).catch(error => {
@@ -115,7 +115,7 @@ if (!process.versions.electron) {
     for (const language of ['pt-BR', 'en']) {
       const prefix = language === 'en' ? '/Monky/en/' : '/Monky/';
       const invitePage = `${prefix}convite/`;
-      const link = createServerInviteLink(invite, language);
+      const link = createServerInviteSiteLink(invite, language);
       assert.equal(new URL(link).pathname, invitePage, 'links use the page whose card describes an invitation');
 
       // What WhatsApp, Discord and Telegram read: the HTML without scripts, never the fragment.
@@ -123,17 +123,19 @@ if (!process.versions.electron) {
       const title = language === 'en' ? 'Invitation to a Monky server' : 'Convite para um servidor no Monky';
       assert.equal(meta(html, 'og:title'), title);
       assert.ok(html.includes(`<title>${title}</title>`), 'the tab and fallback previews use the invitation title');
-      assert.match(meta(html, 'og:description') ?? '', language === 'en' ? /invited to join a server on Monky/ : /convite para entrar em um servidor no Monky/);
+      assert.match(meta(html, 'og:description') ?? '', language === 'en' ? /Join the server/ : /Entre no servidor/);
       assert.equal(meta(html, 'og:url'), `https://monkyorg.github.io${invitePage}`);
       assert.equal(meta(html, 'twitter:card'), 'summary_large_image');
-      assert.equal(meta(html, 'og:image'), 'https://monkyorg.github.io/Monky/convite-og.jpg');
-      const imageResponse = await fetch(origin + new URL(meta(html, 'og:image')).pathname);
-      assert.equal(imageResponse.status, 200, 'the preview image is published with the site');
-      const image = Buffer.from(await imageResponse.arrayBuffer());
-      assert.ok(image.length < 300 * 1024, 'WhatsApp drops large preview images');
-      assert.deepEqual(nativeImage.createFromBuffer(image).getSize(),
-        { width: Number(meta(html, 'og:image:width')), height: Number(meta(html, 'og:image:height')) });
+      const imageName = language === 'en' ? 'en' : 'pt';
+      assert.equal(meta(html, 'og:image'), `${MONKY_WEB_APP_URL}previa/${imageName}.jpg`);
+      assert.equal(meta(html, 'og:image:width'), undefined, 'WhatsApp receives another image, with another size');
+      for (const [file, size] of [[`grande-${imageName}.jpg`, { width: 1200, height: 630 }], ['pequena.jpg', { width: 630, height: 630 }]]) {
+        const image = fs.readFileSync(path.join(repoRoot, 'apps', 'client', 'web', 'previa', file));
+        assert.ok(image.length < 300 * 1024, 'WhatsApp drops large preview images');
+        assert.deepEqual(nativeImage.createFromBuffer(image).getSize(), size);
+      }
       const home = await (await fetch(origin + prefix)).text();
+      assert.equal(meta(home, 'og:image'), meta(html, 'og:image'), 'every page of the site shares the same image');
       assert.notEqual(meta(home, 'og:title'), title, 'sharing the documentation keeps the documentation card');
 
       await open(`${origin}${invitePage}${hash}`);
@@ -150,7 +152,7 @@ if (!process.versions.electron) {
       assert.equal(page.port, String(invite.port));
       assert.deepEqual(parseServerInviteLink(page.app), { ok: true, invite });
       assert.ok(page.app.startsWith('monky://#~'), 'the complete invitation reaches the minimal native URI');
-      assert.equal(await read(`!!document.querySelector('.VPHero')`), false, 'the invitation is the landing view, not hidden below the home hero');
+      assert.equal(await read(`!!document.querySelector('.mk')`), false, 'the invitation is the landing view, not hidden below the home hero');
       assert.equal(page.download, `${prefix}download.html`);
       assert.equal((await fetch(origin + page.download)).status, 200, 'download fallback points to a real page');
       assert.equal(page.injected, false);
@@ -166,7 +168,7 @@ if (!process.versions.electron) {
         writeText: async value => { window.inviteCopied = value; },
       } }); document.querySelector('.invite-actions button').click();`);
       await wait(`window.inviteCopied`);
-      assert.equal(await read('window.inviteCopied'), link, 'the copied link keeps the page and its language');
+      assert.equal(await read('window.inviteCopied'), createServerInviteLink(invite, language), 'the copied link previews with the server name, in the language of the page');
       await wait(`document.querySelector('.server-invite [role="status"]')`);
       await read(`navigator.clipboard.writeText = async () => { throw new Error('Fixture clipboard denial'); };
         document.querySelector('.invite-actions button').click();`);
@@ -176,7 +178,7 @@ if (!process.versions.electron) {
       assert.equal(await read(`!!document.querySelector('.invite-actions')`), false, 'malformed links never enable an app action');
       const beforeEmpty = attempts.length;
       await read(`window.location.hash = '';`);
-      await wait(`document.querySelector('.server-invite [role="alert"]') && !document.querySelector('.VPHero')`);
+      await wait(`document.querySelector('.server-invite [role="alert"]') && !document.querySelector('.mk')`);
       assert.equal(attempts.length, beforeEmpty, 'an invitation page without data neither shows the home nor relaunches');
 
       // Links shared before the dedicated page pointed at the docs home.
@@ -184,7 +186,7 @@ if (!process.versions.electron) {
       assert.equal(await read(`document.querySelector('[data-invite-host]').textContent`), invite.host);
       const beforeHome = attempts.length;
       await read(`window.location.hash = '';`);
-      await wait(`document.querySelector('.VPHero') && !document.querySelector('.server-invite')`);
+      await wait(`document.querySelector('.mk') && !document.querySelector('.server-invite')`);
       await read(`window.location.hash = 'ordinary-home-anchor';`);
       assert.equal(await read(`!!document.querySelector('.server-invite')`), false, 'normal home anchors are not treated as invitations');
       assert.equal(attempts.length, beforeHome, 'returning to the homepage does not relaunch a stale invitation');

@@ -53,7 +53,7 @@ export class ForumService {
   async create(userId: string, payload: unknown, current: () => boolean): Promise<ForumPostSaved> {
     const parsed = forumCreatePostSchema.safeParse(payload);
     if (!parsed.success) throw new ForumError('Invalid forum post.');
-    const { id, channelId, title, content, attachmentIds = [] } = parsed.data;
+    const { id, channelId, title, content, attachmentIds = [], conceal } = parsed.data;
     const forum = await this.requireAccess(userId, channelId, true);
     if (forum.type !== 'FORUM') throw new ForumError('Not a forum.');
     if (attachmentIds.length && !await this.channels.canUserAccessChannel(userId, channelId, Permission.ATTACH_FILES)) {
@@ -70,7 +70,7 @@ export class ForumService {
     this.repository.create(id, forum, userId, title, Date.now());
     try {
       if (!this.repository.moveAttachments(attachmentIds, userId, channelId, id)) throw new ForumError('Attachment unavailable.');
-      const result = await this.chat.sendMessage(userId, id, content, attachmentIds, undefined, undefined, undefined, current);
+      const result = await this.chat.sendMessage(userId, id, content, attachmentIds, undefined, undefined, undefined, current, undefined, conceal);
       if (!result.success || !result.message) throw new ForumError(result.errorMessage ?? 'Could not create post.', result.errorCode);
       const post = this.repository.get(id);
       if (!post) throw new ForumError('Post unavailable.');

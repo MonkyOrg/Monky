@@ -10,6 +10,7 @@ import { shareRemoteFile } from '../platform/remoteFiles';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { reportError } from './feedback';
 import { Icon } from './ui';
+import { ZoomView } from './ZoomView';
 
 export interface MediaItem {
   key: string;
@@ -33,6 +34,7 @@ export function MediaViewer({ items, index, onClose }: { items: MediaItem[]; ind
   const reduced = useReducedMotion();
   const [current, setCurrent] = useState(index ?? 0);
   const [sharing, setSharing] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const list = useRef<FlatList<MediaItem>>(null);
 
   useEffect(() => { if (index !== null) setCurrent(index); }, [index]);
@@ -64,6 +66,7 @@ export function MediaViewer({ items, index, onClose }: { items: MediaItem[]; ind
           data={items}
           horizontal
           pagingEnabled
+          scrollEnabled={!zoomed}
           initialScrollIndex={index}
           getItemLayout={(_, page) => ({ length: width, offset: width * page, index: page })}
           keyExtractor={entry => entry.key}
@@ -72,7 +75,11 @@ export function MediaViewer({ items, index, onClose }: { items: MediaItem[]; ind
           renderItem={({ item: entry, index: page }) => (
             <View style={{ width, height }}>
               {entry.kind === 'image'
-                ? <Image source={{ uri: entry.url }} style={styles.media} resizeMode="contain" accessibilityLabel={entry.name} />
+                ? (
+                  <ZoomView resetKey={page === current} onZoomed={page === current ? setZoomed : undefined}>
+                    <Image source={{ uri: entry.url }} style={styles.media} resizeMode="contain" accessibilityLabel={entry.name} />
+                  </ZoomView>
+                )
                 : page === current ? <VideoPage url={entry.url} /> : <ActivityIndicator style={styles.media} color={colors.textSecondary} />}
             </View>
           )}

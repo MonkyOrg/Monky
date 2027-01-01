@@ -9,14 +9,19 @@ import {
 import { t } from '../../i18n';
 import { releaseTrack, videoCodecs } from '../../platform/media';
 import type { MobileSession } from '../monky';
+import { preferences } from '../preferences';
 import { playCue } from '../sounds';
+import { phoneQualityProfile } from './phoneQuality';
 
 /**
- * What the phone shares: its long side at 1280 pixels, at the 30 FPS Android captures the screen at. The
- * screen goes out in the compatible format, H.264 Constrained Baseline, which every receiver decodes and
- * the phones' hardware encoders produce.
+ * What the phone shares: the quality picked in Settings, its long side at that profile's width, at the 30 FPS
+ * Android captures the screen at. The screen goes out in the compatible format, H.264 Constrained Baseline,
+ * which every receiver decodes and the phones' hardware encoders produce.
  */
-const PHONE_SHARE_PROFILE = Object.freeze({ width: 1280, height: 720, fps: 30, maxBitrateKbps: 2500 });
+function shareProfile() {
+  const { screenWidth, screenHeight, screenFps, screenBitrateKbps } = phoneQualityProfile(preferences().voice.quality);
+  return { width: screenWidth, height: screenHeight, fps: screenFps, maxBitrateKbps: screenBitrateKbps };
+}
 
 /** Whether this phone can share its screen, or why not: the iPhone needs ReplayKit, and some phones lack an H.264 encoder. */
 export type ScreenShareAvailability = 'available' | 'ios' | 'encoder';
@@ -66,6 +71,10 @@ export class MobileScreenShare {
     return this.share !== null;
   }
 
+  public get shareId(): string | null {
+    return this.share?.source.shareId ?? null;
+  }
+
   public availability(): ScreenShareAvailability {
     if (Platform.OS !== 'android') return 'ios';
     const codecs = RTCRtpSender.getCapabilities('video')?.codecs ?? [];
@@ -108,10 +117,11 @@ export class MobileScreenShare {
     if (this.share) return true;
     if (!this.config) throw new Error(t('call.screenShareFailed'));
     const revision = ++this.revision;
+    const profile = shareProfile();
     const screen = Dimensions.get('screen');
     const longSide = Math.max(screen.width, screen.height) * PixelRatio.get();
     const options: PhoneDisplayMediaOptions = {
-      video: true, audio: false, android: { resolutionScale: Math.min(1, PHONE_SHARE_PROFILE.width / longSide) },
+      video: true, audio: false, android: { resolutionScale: Math.min(1, profile.width / longSide) },
     };
     let stream: MediaStream;
     try {
@@ -130,7 +140,7 @@ export class MobileScreenShare {
     }
     const source: NativeScreenSource = {
       shareId: crypto.randomUUID(), instanceId: crypto.randomUUID(), audio: false, codec: 'h264',
-      video: browserSourceProfile(PHONE_SHARE_PROFILE, track.getSettings(), 'compatible', false),
+      video: browserSourceProfile(profile, track.getSettings(), 'compatible', false),
     };
     this.log.info('VIDEO', 'Screen share started', {
       shareId: source.shareId, video: source.video, capture: track.getSettings(), mode: config.mode, sendCodecs: videoCodecs('send'),

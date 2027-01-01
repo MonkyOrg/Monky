@@ -26,6 +26,12 @@ export class SignalingService {
   // person, so the same user can be in voice from two devices at once (#309).
   private voiceStates: Map<string, VoiceParticipantState> = new Map();
   private voiceMembershipListener?: () => void;
+  /**
+   * When the call of each voice channel began: the first arrival in an empty room. Outlives the last departure on
+   * purpose, for whoever dropped and is coming back (isCallAwaited); an arrival after a real ending replaces it.
+   */
+  private readonly callStartedAt = new Map<string, number>();
+  private isCallAwaited: (channelId: string) => boolean = () => false;
   private screenRoleIds = new Map<string, Set<string>>();
   private screenRoleVersion: number | null = null;
   /** Moves whenever the role answers behind screen audiences may have changed. */
@@ -130,7 +136,24 @@ export class SignalingService {
   constructor(
     private channelRepo: IChannelRepository,
     private voiceRestrictions: IVoiceRestrictionRepository,
+    private readonly now: () => number = () => Date.now(),
   ) {}
+
+  /** Who tells whether someone may still return to an emptied room, which keeps its call going. */
+  public setCallAwaited(awaited: (channelId: string) => boolean): void {
+    this.isCallAwaited = awaited;
+  }
+
+  /** How long the call of a voice channel with someone in it has been going. */
+  public callElapsedMs(channelId: string): number | undefined {
+    const startedAt = this.callStartedAt.get(channelId);
+    return startedAt === undefined ? undefined : Math.max(0, this.now() - startedAt);
+  }
+
+  private isOccupied(channelId: string): boolean {
+    for (const state of this.voiceStates.values()) if (state.channelId === channelId) return true;
+    return false;
+  }
 
   public setVoiceMembershipListener(listener: (() => void) | undefined): void {
     this.voiceMembershipListener = listener;
@@ -209,6 +232,9 @@ export class SignalingService {
     };
 
     this.dropNativeScreenSubscriptionsFor(sessionId);
+    if (!this.isOccupied(channelId) && !(this.callStartedAt.has(channelId) && this.isCallAwaited(channelId))) {
+      this.callStartedAt.set(channelId, this.now());
+    }
     this.voiceStates.set(sessionId, newState);
     this.voiceMembershipListener?.();
     Logger.info('WEBRTC', `Session ${sessionId} joined voice channel ${channelId}`);

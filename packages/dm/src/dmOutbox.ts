@@ -10,7 +10,7 @@ import {
   type StatementType,
   type StoredMessage,
 } from './dmModel';
-import { isRecord } from './dmWire';
+import { isRecord, messageBody } from './dmWire';
 
 /** Queued items not confirmed this long after they went out go again with the next round. */
 const RESEND_AFTER_MS = 20_000;
@@ -176,15 +176,7 @@ export class DmOutbox {
    */
   requeueMessage(record: PeerRecord, message: StoredMessage): DmRelayItem | null {
     const now = this.ledger.now();
-    const body = {
-      content: message.content,
-      replyTo: message.replyTo,
-      attachments: message.attachments.map(({ fileId, name, size, mime, sha256 }) => ({ fileId, name, size, mime, sha256 })),
-      ...(message.forwarded ? { forwarded: message.forwarded } : {}),
-      // Edited while it waited: older edits still on their way stay behind this text (see `editMessage`).
-      ...(message.contentAt !== undefined ? { contentAt: message.contentAt } : {}),
-    };
-    const entry: OutboxEntry = { id: message.id, kind: 'envelope', type: 'msg', ts: message.createdAt, body, lastSentAt: now, queuedAt: now };
+    const entry: OutboxEntry = { id: message.id, kind: 'envelope', type: 'msg', ts: message.createdAt, body: messageBody(message), lastSentAt: now, queuedAt: now };
     this.entries(record.publicKey).push(entry);
     return this.item(record, entry);
   }

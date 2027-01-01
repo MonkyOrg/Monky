@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { encodeScreenShareFailure, errorChain, nativeErrorCodes, type NativeScreenVideoProfile } from '@monky/shared';
+import {
+  encodeScreenShareFailure, errorChain, nativeErrorCodes, screenShareFailureCategory, type NativeScreenVideoProfile,
+} from '@monky/shared';
 import {
   sanitizeCaptureEvidence, type CaptureFailureEvidence,
 } from '@monky/screen-share/runtime/captureFailureEvidence.cjs';
@@ -121,9 +123,11 @@ function messageDiagnostics(error: Error): NativeErrorDiagnostic[] {
 
 /**
  * What the renderer is told about a failure: the messages of the error, its causes and its aggregated errors,
- * and the code of a game capture the system refused, which the renderer explains to the user.
+ * and what the renderer explains to the user: a game capture the system refused or an unavailable encoder.
  */
-export function errorDetails(error: unknown): { message: string; code?: 'ERR_SCREEN_CAPTURE_GAME_UNAVAILABLE' } {
+export function errorDetails(error: unknown): {
+  message: string; code?: 'ERR_SCREEN_CAPTURE_GAME_UNAVAILABLE'; category?: 'encoder';
+} {
   const messages = new Set<string>();
   let code: 'ERR_SCREEN_CAPTURE_GAME_UNAVAILABLE' | undefined;
   for (const current of errorChain(error)) {
@@ -131,7 +135,8 @@ export function errorDetails(error: unknown): { message: string; code?: 'ERR_SCR
     messages.add(current instanceof Error ? current.message : String(current));
   }
   return { message: [...messages].join(' / ').slice(0, 4096) || 'Native screen operation failed.',
-    ...(code ? { code } : {}) };
+    ...(code ? { code } : {}),
+    ...(screenShareFailureCategory(nativeErrorCodes(error)) === 'encoder' ? { category: 'encoder' } : {}) };
 }
 
 /** A failure whose message Main already wrote for the person, in the app's language. */

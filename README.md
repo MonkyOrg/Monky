@@ -25,7 +25,7 @@ Como funciona na prática:
 
 1. **Uma pessoa hospeda** pelo app ou em um VPS, sem conta, e-mail ou nuvem no meio.
 2. **Os amigos entram** informando IP e porta.
-3. **A conversa é direta ou centralizada:** por padrão, voz, vídeo e tela trafegam P2P via WebRTC (mesh direto); para chamadas maiores e transmissões pesadas em 1080p 60fps, o anfitrião pode ativar o modo **SFU** (Selective Forwarding Unit com `mediasoup`). Quando dois membros estão atrás de CGNAT e não conseguem se conectar no modo P2P, quem hospeda em Linux pode ligar um [relay TURN opcional](https://monkyorg.github.io/Monky/cli#relay-de-midia-turn).
+3. **A conversa é direta ou centralizada:** por padrão, voz, vídeo e tela passam pelo servidor no modo **SFU** (Selective Forwarding Unit com `mediasoup`), que aguenta chamadas maiores e transmissões em 1080p 60fps; em grupos pequenos, o anfitrião pode preferir o **P2P** via WebRTC (mesh direto). Quando dois membros estão atrás de CGNAT e não conseguem se conectar no modo P2P, quem hospeda em Linux pode ligar um [relay TURN opcional](https://monkyorg.github.io/Monky/cli#relay-de-midia-turn).
 
 Tudo o que é seu fica com você: histórico e usuários no SQLite (`server.db`) do anfitrião; nickname, avatar e preferências no seu PC.
 
@@ -60,14 +60,14 @@ O Monky separa **o que o servidor controla** do **que trafega entre as pessoas**
 
 ```mermaid
 flowchart TB
-    subgraph P2P["Modo P2P Mesh (Padrão)"]
+    subgraph P2P["Modo P2P Mesh (Direto)"]
         direction LR
         A1["Ana"] <-->|"WebRTC direto"| B1["Bruno"]
         B1 <-->|"WebRTC direto"| C1["Carla"]
         A1 <-->|"WebRTC direto"| C1
     end
 
-    subgraph SFU["Modo SFU (Centralizado)"]
+    subgraph SFU["Modo SFU (Centralizado, padrão)"]
         direction LR
         A2["Ana"] <-->|"1 stream (1080p60)"| MS[("mediasoup<br/>Worker")]
         B2["Bruno"] <-->|"1 stream"| MS
@@ -83,8 +83,8 @@ flowchart TB
     S -.->|"Roteamento"| SFU
 ```
 
-- **P2P Mesh (Padrão):** O servidor apenas sinaliza; áudio, vídeo e tela vão direto entre os usuários. Não consome banda de mídia no host.
-- **SFU Centralizado (mediasoup):** O servidor roteia os fluxos WebRTC. Quem compartilha tela em 1080p60 envia apenas 1 stream, economizando CPU e upload. Se o processo SFU cair, o cliente avisa em tela e refaz a sessão sozinho assim que ele voltar.
+- **P2P Mesh:** O servidor apenas sinaliza; áudio, vídeo e tela vão direto entre os usuários. Não consome banda de mídia no host.
+- **SFU Centralizado (mediasoup), o padrão ao criar um servidor:** O servidor roteia os fluxos WebRTC. Quem compartilha tela em 1080p60 envia apenas 1 stream, economizando CPU e upload. Se o processo SFU cair, o cliente avisa em tela e refaz a sessão sozinho assim que ele voltar.
 
 O detalhe completo — protocolo, autenticação por chave pública, banco, permissões, topologias de mídia, perfis de qualidade e limites — está em **[Arquitetura](https://monkyorg.github.io/Monky/arquitetura)**.
 

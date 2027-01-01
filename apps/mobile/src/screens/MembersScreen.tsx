@@ -61,7 +61,7 @@ export function MembersScreen({ navigation, route }: ScreenProps<'Members'>) {
               style={({ pressed }) => [styles.member, presence.offline && styles.offline, pressed && styles.pressed]}
             >
               <View>
-                <Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, baseUrl)} />
+                <Avatar uri={resolveImageUrl(member.avatarUrl, baseUrl)} />
                 <View style={styles.dot}><PresenceDot presence={presence} /></View>
               </View>
               <View style={styles.text}>

@@ -12,7 +12,7 @@ export function showBotPermissionReview(preview: BotInstallPreview, signal: Abor
     let result: BotCapability[] | null = null;
     const shell = openModal({
       backdropClass: 'bot-permission-review',
-      card: `<div class="modal-card bot-permission-review-card" aria-labelledby="bot-permission-review-title">
+      card: `<div class="modal-card modal-sheet bot-permission-review-card" aria-labelledby="bot-permission-review-title">
       <div class="modal-header"><h2 id="bot-permission-review-title" class="modal-title">${escapeHtml(t('botPermissions.reviewTitle', { name: preview.manifest.name }))}</h2></div>
       <div class="bot-permission-review-body">
         ${preview.manifest.description ? `<p>${escapeHtml(preview.manifest.description)}</p>` : ''}

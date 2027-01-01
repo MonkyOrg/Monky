@@ -726,6 +726,10 @@ export const voiceAttentionSendSchema = z.object({
   targetUserId: messageReferenceSchema,
 }).strict();
 
+export const voiceInviteSendSchema = z.object({
+  targetUserId: messageReferenceSchema,
+}).strict();
+
 export const voiceAttentionPreferenceSchema = z.object({
   enabled: z.boolean(),
 }).strict();

@@ -1405,6 +1405,22 @@ test('nested Game Capture failures preserve an actionable IPC code without chang
   assert.equal(shared.nativeScreenEventSchema.safeParse({ ...event, code: 'UNKNOWN' }).success, false);
 });
 
+test('an encoder failure tells the renderer its category without changing the public reason', async t => {
+  const f = fixture(t);
+  await f.join();
+  const { source } = await f.addSource();
+  await f.command({ action: 'preview-start', shareId: source.shareId,
+    sourceInstanceId: source.instanceId, presentationId: randomUUID() });
+  f.endpoints[0].options.onError(Object.assign(new Error('The selected hardware codec is not registered for this GPU'),
+    { code: 'ERR_SCREEN_CAPTURE_ENCODER_UNSUPPORTED' }));
+  await tick(); await tick();
+  const event = f.sent.find(value => value.type === 'error' && value.shareId === source.shareId);
+  assert.equal(event?.category, 'encoder');
+  assert.equal(event.reason, 'capture-failed');
+  assert.equal(event.code, undefined);
+  assert.equal(shared.nativeScreenEventSchema.safeParse({ ...event, category: 'unknown' }).success, false);
+});
+
 test('AMF level rejection uses unsupported while retaining bounded required/maximum native measurements', async t => {
   const message = 'AMF H264 requires level_idc=60 for 3840x2160@120; selected adapter/runtime reports MaxLevel=52.'
     + ' This rendition is unsupported; no lower-level or software fallback was applied.';

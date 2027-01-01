@@ -37,7 +37,8 @@ class CaptureRecorder {
   }
 }
 
-function follow(capture: CaptureRecorder, signal?: AbortSignal, pointerType = 'mouse', target: EventTarget | null = null) {
+function follow(capture: CaptureRecorder, signal?: AbortSignal, pointerType = 'mouse', target: EventTarget | null = null,
+  options: Partial<PointerReorder> = {}) {
   const log: string[] = [];
   const reorder: PointerReorder = {
     capture,
@@ -46,6 +47,7 @@ function follow(capture: CaptureRecorder, signal?: AbortSignal, pointerType = 'm
     onMove: (x, y) => log.push(`move ${x},${y}`),
     onDrop: (x, y) => log.push(`drop ${x},${y}`),
     onCancel: () => log.push('cancel'),
+    ...options,
   };
   followPointerReorder({ button: 0, isPrimary: true, pointerId: 1, pointerType, clientX: 100, clientY: 100, target }, reorder);
   return log;
@@ -103,6 +105,18 @@ test('compact navigation leaves mouse and pen drags to scrolling instead of reor
     assert.deepEqual(log, [], pointerType);
     assert.deepEqual(capture.calls, [], pointerType);
     assert.equal(movement.defaultPrevented, false, pointerType);
+  }
+});
+
+test('where nothing scrolls, a mouse drags at once in compact layouts, while touch still holds', (context) => {
+  context.mock.timers.enable({ apis: ['setTimeout'] });
+  const target = fakeWindow(context, true);
+  for (const [pointerType, expected] of [['mouse', ['start', 'move 100,160', 'drop 100,200']], ['touch', []]] as const) {
+    const log = follow(new CaptureRecorder(), undefined, pointerType, null, { mouseAtOnce: true });
+    target.dispatchEvent(pointer('pointermove', 100, 160));
+    target.dispatchEvent(pointer('pointerup', 100, 200));
+    context.mock.timers.tick(REORDER_HOLD_MS);
+    assert.deepEqual(log, expected, pointerType);
   }
 });
 

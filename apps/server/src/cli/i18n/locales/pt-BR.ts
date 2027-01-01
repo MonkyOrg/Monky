@@ -78,7 +78,7 @@ export const ptBR = {
   'create.defaultServerName': 'Servidor dos Amigos',
   'create.serverPort': 'Porta do servidor',
   'create.serverPassword': 'Senha do servidor (deixe vazio para sem senha): ',
-  'create.voiceModeChoice': 'Modo de voz/vídeo (p2p: Ponto a ponto direto | sfu: Centralizado via servidor)',
+  'create.voiceModeChoice': 'Modo de voz/vídeo (sfu: Centralizado via servidor | p2p: Ponto a ponto direto)',
   'create.sfuCapacityTitle': 'Capacidade Estimada do Modo SFU:',
   'create.summary': 'Resumo do novo servidor',
   'create.passwordSet': 'definida',

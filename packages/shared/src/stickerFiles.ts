@@ -1,3 +1,5 @@
+import { fileNameExtension } from './soundDownloads.js';
+
 /** Image types a chat sticker (#356) may be, by lower-case file extension. */
 export const STICKER_MIME_TYPES: Readonly<Record<string, string>> = {
   '.png': 'image/png',
@@ -20,4 +22,10 @@ export const MAX_STICKERS_LISTED = 500;
 
 export function stickerMimeType(extension: string): string | undefined {
   return Object.hasOwn(STICKER_MIME_TYPES, extension) ? STICKER_MIME_TYPES[extension] : undefined;
+}
+
+/** A name a sticker may have inside the person's collection: never a path, a hidden file or another kind of file. */
+export function isStickerFileName(name: string): boolean {
+  return name.length > 0 && name.length <= 255 && !name.startsWith('.') && !/[/\\\x00-\x1f\x7f]/.test(name) &&
+    stickerMimeType(fileNameExtension(name)) !== undefined;
 }

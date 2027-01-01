@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Com a janela estreita, os textos das configurações do app, do servidor e dos canais voltam a ter tamanhos coerentes: títulos e descrições não aparecem mais maiores em um cartão e menores no do lado.",
+  "en": "In a narrow window, text in the app, server and channel settings has consistent sizes again: titles and descriptions are no longer larger in one card and smaller in the next."
+}

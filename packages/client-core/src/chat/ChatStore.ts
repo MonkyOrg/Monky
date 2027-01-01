@@ -8,6 +8,7 @@ import {
   type ChatMessage,
   type NativePoll,
   type ChatSendPayload,
+  type MessageConcealRequest,
   type MessageReply,
   type ResolvedMessageBlock,
   type ChatReactionEventPayload,
@@ -81,6 +82,7 @@ interface ComposerRecovery {
   blocks: Map<string, ResolvedMessageBlock[]>;
   drafts: Map<string, string>;
   replies: Map<string, MessageReply>;
+  conceals: Map<string, MessageConcealRequest>;
   edits: Map<string, MessageEditDraft>;
   commands: Map<string, CommandDraft>;
 }
@@ -122,6 +124,12 @@ export interface BotInvocation extends CommandInvokedPayload {
   };
 }
 
+/** Files picked for something not sent yet. Each app holds them its own way; the store keeps them per channel. */
+export interface UnsentFiles {
+  /** Lets every file go, cancelling the uploads still running. The holder stays usable. */
+  clear(): void;
+}
+
 export class ChatStore {
   public readonly typing = new ChannelTypingStore(channelId => this.bus.emit('chat.typing_updated', { channelId }));
   /** See ServerStore.bus: background servers get a silent bus (#400). */
@@ -141,7 +149,11 @@ export class ChatStore {
   // center area switches between chat and the voice stage.
   private drafts: Map<string, string> = new Map();
   private replyDrafts = new Map<string, MessageReply>();
+  /** Channels whose next message goes out hidden: lost with the view, the draft would be sent in the open. */
+  private concealDrafts = new Map<string, MessageConcealRequest>();
   private blockDrafts = new Map<string, ResolvedMessageBlock[]>();
+  /** Files picked and not sent, which outlive the view as the text does. A forum's new post is kept under the forum. */
+  private unsentFiles = new Map<string, UnsentFiles>();
   private messageEdits = new Map<string, MessageEditDraft>();
   private composerScope: string | null = null;
   private commands: SlashCommand[] = [];
@@ -381,13 +393,15 @@ export class ChatStore {
   }
 
   public messageReply(message: ChatMessage): MessageReply {
+    const withheld = !!message.deletedAt || !!message.concealed;
     return {
       messageId: message.id,
       ...(message.deletedAt ? {} : { createdAt: message.createdAt }),
       userNickname: message.deletedAt ? '' : message.userNickname,
-      content: message.deletedAt ? '' : message.content.slice(0, 200),
+      content: withheld ? '' : message.content.slice(0, 200),
       ...(message.isBot && !message.deletedAt
-        ? { isBot: true, localizations: botMessagePreviewLocalizations(message.localizations) } : {}),
+        ? { isBot: true, ...(withheld ? {} : { localizations: botMessagePreviewLocalizations(message.localizations) }) } : {}),
+      ...(message.concealed && !message.deletedAt ? { concealed: true as const } : {}),
       deleted: !!message.deletedAt,
       hasAttachments: !message.deletedAt && !!message.attachments?.length,
     };
@@ -402,6 +416,30 @@ export class ChatStore {
 
   public getReplyDraft(channelId: string): MessageReply | undefined {
     return this.replyDrafts.get(channelId);
+  }
+
+  public getConcealDraft(channelId: string): MessageConcealRequest | undefined {
+    return this.concealDrafts.get(channelId);
+  }
+
+  public setConcealDraft(channelId: string, conceal?: MessageConcealRequest): void {
+    if (conceal) this.concealDrafts.set(channelId, conceal);
+    else this.concealDrafts.delete(channelId);
+  }
+
+  /** What `channelId` holds unsent, as a `Kind`: created on the first visit, the same one on the next. */
+  public unsentFilesOf<T extends UnsentFiles>(channelId: string, Kind: new () => T): T {
+    const kept = this.unsentFiles.get(channelId);
+    if (kept instanceof Kind) return kept;
+    kept?.clear();
+    const created = new Kind();
+    this.unsentFiles.set(channelId, created);
+    return created;
+  }
+
+  /** The holders stay in place: a view still on screen keeps using the one it has. */
+  private clearUnsentFiles(): void {
+    for (const files of this.unsentFiles.values()) files.clear();
   }
 
   public getBlockDraft(channelId: string): ResolvedMessageBlock[] {
@@ -529,10 +567,12 @@ export class ChatStore {
       this.retainDisconnectedComposer();
       this.drafts.clear();
       this.replyDrafts.clear();
+      this.concealDrafts.clear();
       this.blockDrafts.clear();
       this.messageEdits.clear();
       this.commandDrafts.clear();
       this.outgoing.clear();
+      this.clearUnsentFiles();
     }
     this.composerScope = key;
     const recovered = disconnectedComposers.get(key);
@@ -540,6 +580,7 @@ export class ChatStore {
     disconnectedComposers.delete(key);
     this.drafts = recovered.drafts;
     this.replyDrafts = recovered.replies;
+    this.concealDrafts = recovered.conceals;
     this.blockDrafts = recovered.blocks;
     this.messageEdits = recovered.edits;
     this.commandDrafts = recovered.commands;
@@ -597,6 +638,7 @@ export class ChatStore {
       ])),
       drafts: new Map(this.drafts),
       replies: new Map(this.replyDrafts),
+      conceals: new Map(this.concealDrafts),
       blocks: new Map([...this.blockDrafts].map(([channel, blocks]) => [channel, blocks.map(block => ({ ...block }))])),
       edits: new Map([...this.messageEdits].map(([channelId, edit]) => [
         channelId, { ...edit, pending: false, error: edit.pending ? 'failed' : edit.error },
@@ -956,9 +998,11 @@ export class ChatStore {
     this.ephemeralMessages.delete(channelId);
     this.historicalChannels.delete(channelId);
     this.replyDrafts.delete(channelId);
+    this.concealDrafts.delete(channelId);
     this.blockDrafts.delete(channelId);
     this.messageEdits.delete(channelId);
     this.drafts.delete(channelId);
+    this.unsentFiles.get(channelId)?.clear();
     if (this.mentionChannels.delete(channelId)) this.bus.emit('chat.mentions_updated');
     if (this.unreadChannels.delete(channelId)) this.bus.emit('chat.unread_updated');
     this.bus.emit('chat.history_loaded', { channelId });
@@ -1001,11 +1045,13 @@ export class ChatStore {
     this.ephemeralMessages.clear();
     this.historicalChannels.clear();
     this.replyDrafts.clear();
+    this.concealDrafts.clear();
     this.blockDrafts.clear();
     this.messages.clear();
     this.mentionChannels.clear();
     this.unreadChannels.clear();
     this.drafts.clear();
+    this.clearUnsentFiles();
     this.messageEdits.clear();
     this.composerScope = null;
     this.commands = [];

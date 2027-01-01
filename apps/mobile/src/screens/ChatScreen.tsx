@@ -1,14 +1,15 @@
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LIMITS, MessageType, Permission, getMessageText, type ChatMessage, type NativePoll } from '@monky/shared';
+import { LIMITS, MessageType, Permission, getMessageText, type ChatMessage, type MessageConcealRequest, type NativePoll } from '@monky/shared';
 import {
-  canUndoDeletion, channelSendBlocker, channelTypingText, commandDeniedReason, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage,
-  isInvocationCardShown, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, resolveAttachmentUrl,
-  restoreDeletedMessage, serverMentionMatcher, submitNativePollVote, transmitChatMessage, type BotInvocation, type ForwardItem,
+  canUndoDeletion, channelSendBlocker, channelTypingText, commandDeniedReason, concealChannelMessage, concealedMessageText, dayOf, deleteChannelMessages, forwardItemOf, forwardSourceLabel, isForwardableMessage,
+  isInvocationCardShown, messageActionRules, nativePollSelectionBlocker, nativePollVoterProfile, nextNativePollSelection, attachmentRemovalKey, resolveAttachmentUrl, splitStickers,
+  removableAttachments, restoreDeletedMessage, serverMentionMatcher, submitNativePollVote, transmitChatMessage, type BotInvocation, type ForwardItem,
 } from '@monky/client-core';
 import { monky } from '../app/monky';
+import { confirmServerFilesRemoval, removeServerFiles } from '../app/serverFiles';
 import { useReducedMotion } from '../app/motion';
 import { useBus } from '../app/useBus';
 import { useDirectMessages } from '../app/useDirectMessages';
@@ -18,11 +19,14 @@ import { InvocationCard } from '../components/chat/InvocationCard';
 import { HeaderButton, HeaderTitle } from '../components/CompactHeader';
 import { CallStrip } from '../components/main/UserCard';
 import { ChannelMessage, type ReactionView } from '../components/chat/ChannelMessage';
+import { DayDivider } from '../components/chat/DayDivider';
+import { ConcealReasonSheet, concealActions, useRevealedMessages } from '../components/chat/MessageConceal';
+import { DeleteFilesSheet } from '../components/chat/DeleteFilesSheet';
 import { ForwardSheet } from '../components/chat/ForwardSheet';
 import { MessageActionsSheet, type MessageAction } from '../components/chat/MessageActionsSheet';
 import { PollVotersSheet } from '../components/chat/PollCard';
-import { PollWizard } from '../components/chat/PollWizard';
 import { EmojiPicker } from '../components/EmojiPicker';
+import { StickerError, saveSticker } from '../app/stickers';
 import { reportError, reportSuccess } from '../components/feedback';
 import { MediaViewer, type MediaItem } from '../components/MediaViewer';
 import { MemberSheet } from '../components/MemberSheet';
@@ -31,13 +35,19 @@ import { Icon, KeyboardScreen, useKeyboardVisible } from '../components/ui';
 import { getLanguage, i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
+import { confirmDialog } from '../components/Dialog';
 
 const MAX_SELECTION = 100;
 
-/** A row of the conversation: a message, or a command this person started, in time order. */
-type FeedItem = { kind: 'message'; message: ChatMessage } | { kind: 'invocation'; invocation: BotInvocation };
+/** What was said: a message, or a command this person started, in time order. */
+type FeedEntry = { kind: 'message'; message: ChatMessage } | { kind: 'invocation'; invocation: BotInvocation };
+/** A row of the conversation: what was said, and where each day begins. */
+type FeedItem = FeedEntry | { kind: 'day'; ts: number };
+
+const entryTime = (entry: FeedEntry) => entry.kind === 'message' ? entry.message.createdAt : entry.invocation.createdAt;
 
 function feedKey(item: FeedItem): string {
+  if (item.kind === 'day') return `day:${dayOf(item.ts)}`;
   return item.kind === 'message' ? item.message.id : `invocation:${item.invocation.invocationId}`;
 }
 const tCount = (key: 'chat.selectionCount' | 'chat.deleteMessagesTitle' | 'chat.deleteMessagesConfirm', count: number) =>
@@ -58,11 +68,12 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
   const [reactionDetails, setReactionDetails] = useState<ReactionView | null>(null);
   const [viewer, setViewer] = useState<{ items: MediaItem[]; index: number } | null>(null);
   const [voters, setVoters] = useState<{ poll: NativePoll; optionId?: string } | null>(null);
-  const [pollWizard, setPollWizard] = useState<{ edit?: NativePoll } | null>(null);
   const [forwarding, setForwarding] = useState<ForwardItem[] | null>(null);
   const [selection, setSelection] = useState<string[] | null>(null);
   const [pendingVotes, setPendingVotes] = useState<Record<string, readonly string[]>>({});
   const [profileOf, setProfileOf] = useState<string | null>(null);
+  const [concealFor, setConcealFor] = useState<ChatMessage | null>(null);
+  const [filesFor, setFilesFor] = useState<ChatMessage | null>(null);
   const list = useRef<FlatList<FeedItem>>(null);
   const composer = useRef<ComposerHandle>(null);
   const pendingJump = useRef<string | null>(null);
@@ -129,12 +140,18 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
 
   // A message asked for from a reply or a search: once it is in the list, the list goes to it.
   const messages = session ? [...session.stores.chat.getMessages(channelId)].reverse() : [];
+  const revealed = useRevealedMessages(messages);
   const invocations = session ? session.stores.chat.getInvocations(channelId) : [];
-  const feed: FeedItem[] = [
-    ...messages.map((message): FeedItem => ({ kind: 'message', message })),
-    ...invocations.filter(isInvocationCardShown).map((invocation): FeedItem => ({ kind: 'invocation', invocation })),
-  ].sort((a, b) => (b.kind === 'message' ? b.message.createdAt : b.invocation.createdAt)
-    - (a.kind === 'message' ? a.message.createdAt : a.invocation.createdAt));
+  const entries: FeedEntry[] = [
+    ...messages.map((message): FeedEntry => ({ kind: 'message', message })),
+    ...invocations.filter(isInvocationCardShown).map((invocation): FeedEntry => ({ kind: 'invocation', invocation })),
+  ].sort((a, b) => entryTime(b) - entryTime(a));
+  // The list is upside down: a day's divider comes after its oldest row.
+  const feed = entries.flatMap((entry, index): FeedItem[] => {
+    const ts = entryTime(entry);
+    const older = entries[index + 1];
+    return older && dayOf(entryTime(older)) === dayOf(ts) ? [entry] : [entry, { kind: 'day', ts }];
+  });
   useEffect(() => {
     const target = pendingJump.current ?? route.params.messageId;
     if (!target) return;
@@ -204,6 +221,15 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
     void Clipboard.setStringAsync(text).then(() => reportSuccess(t('chat.messageCopied')), () => reportError(null, t('chat.copyFailed')));
   };
 
+  /** Copying a covered message must not hand over what the reader has not opened. */
+  const copiedText = (message: ChatMessage) => message.concealed && revealed.covers(message)
+    ? concealedMessageText(message.concealed) : splitStickers(getMessageText(message, getLanguage()), message.attachments).text;
+
+  const changeConceal = (message: ChatMessage, conceal: MessageConcealRequest | null) => {
+    concealChannelMessage({ client: session.client, server, chat }, message, conceal)
+      .catch((error: unknown) => reportError(error, t('chat.concealFailed')));
+  };
+
   const forward = (selected: ChatMessage[]) => {
     const source = forwardSourceLabel(server, channelId);
     const items = selected.filter(isForwardableMessage).map(message => forwardItemOf(message, source, url => resolveAttachmentUrl(url, baseUrl) || null));
@@ -214,16 +240,18 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
     setForwarding(items);
   };
 
-  const confirmDelete = (ids: string[]) => {
-    Alert.alert(tCount('chat.deleteMessagesTitle', ids.length), tCount('chat.deleteMessagesConfirm', ids.length), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('chat.deleteMessage'), style: 'destructive', onPress: () => {
-        void deleteChannelMessages({ client: session.client, server, chat }, channelId, ids).then(failed => {
-          setSelection(null);
-          if (failed > 0) reportError(null, ids.length === 1 ? t('chat.deleteFailed') : t('chat.deleteSomeFailed', { failed, total: ids.length }));
-        });
-      } },
-    ]);
+  const confirmDelete = async (ids: string[]) => {
+    if (!await confirmDialog({
+      title: tCount('chat.deleteMessagesTitle', ids.length), message: tCount('chat.deleteMessagesConfirm', ids.length),
+      confirm: t('chat.deleteMessage'), destructive: true,
+    })) return;
+    const failed = await deleteChannelMessages({ client: session.client, server, chat }, channelId, ids);
+    setSelection(null);
+    if (failed > 0) reportError(null, ids.length === 1 ? t('chat.deleteFailed') : t('chat.deleteSomeFailed', { failed, total: ids.length }));
+  };
+
+  const deleteFiles = async (files: ReturnType<typeof removableAttachments>, confirmed = false) => {
+    if (files.length && (confirmed || await confirmServerFilesRemoval(files))) await removeServerFiles(session, files, () => true);
   };
 
   const undo = (message: ChatMessage) => {
@@ -242,6 +270,14 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
     });
   };
 
+  const keepSticker = async (url: string, name: string) => {
+    try {
+      reportSuccess(t('chat.stickerSaved', { name: await saveSticker(url, name) }));
+    } catch (error) {
+      reportError(error instanceof StickerError ? error : null, t('stickers.saveFailed'));
+    }
+  };
+
   const press = (message: ChatMessage) => {
     if (selecting) {
       if (!message.isSystem && !message.deletedAt) toggleSelected(message);
@@ -257,21 +293,36 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
       return canUndoDeletion(message, server) ? [{ key: 'undo', icon: 'undo', label: t('chat.undoDelete'), onPress: close(() => undo(message)) }] : [];
     }
     const rules = messageActionRules(message, server, channelId, !!chat.getOutgoing(message.id));
-    const text = getMessageText(message, getLanguage());
+    const text = copiedText(message);
     const noPermission = t('chat.sendPermissionDenied');
     return rules ? [
       { key: 'reply', icon: 'reply', label: t('chat.replyMessage'), onPress: close(() => composer.current?.startReply(message)),
         disabledReason: rules.reply ? undefined : noPermission },
       ...(text.trim() ? [{ key: 'copy', icon: 'content-copy' as const, label: t('chat.copyMessage'), onPress: close(() => copy(text)) }] : []),
+      ...(!message.concealed || revealed.has(message.id) ? splitStickers(message.content, message.attachments).stickers.map(sticker => {
+        const url = resolveAttachmentUrl(sticker.url, baseUrl);
+        return { key: `sticker-${sticker.id}`, icon: 'bookmark-add' as const, label: t('stickers.save'), onPress: close(() => { if (url) void keepSticker(url, sticker.originalName); }),
+          disabledReason: url ? undefined : t(attachmentRemovalKey(sticker)) };
+      }) : []),
       { key: 'forward', icon: 'forward', label: t('chat.forwardMessage'), onPress: close(() => forward([message])),
         disabledReason: rules.forward ? undefined : t('chat.selectionForwardUnsupported') },
+      { key: 'select', icon: 'checklist', label: t('chat.selectMessages'), onPress: close(() => setSelection([message.id])) },
       ...(message.userId === me?.id && !message.poll ? [{ key: 'edit', icon: 'edit' as const, label: t('chat.editMessage'),
         onPress: close(() => composer.current?.startEdit(message)), disabledReason: rules.edit ? undefined : t('chat.editPermissionDenied') }] : []),
       ...(message.poll && rules.editPoll ? [{ key: 'edit-poll', icon: 'edit' as const, label: t('poll.edit'),
-        onPress: close(() => setPollWizard({ edit: message.poll })) }] : []),
-      { key: 'select', icon: 'checklist', label: t('chat.selectMessages'), onPress: close(() => setSelection([message.id])) },
+        onPress: close(() => navigation.navigate('PollForm', { key, channelId, edit: message.poll })) }] : []),
+      ...(rules.conceal ? concealActions(message.concealed, rules.concealBlocker, {
+        ask: close(() => setConcealFor(message)), reveal: close(() => changeConceal(message, null)),
+      }) : []),
       ...(rules.delete ? [{ key: 'delete', icon: 'delete' as const, label: t('chat.deleteMessage'), danger: true,
         onPress: close(() => confirmDelete([message.id])) }] : []),
+      ...(rules.deleteFiles ? [{ key: 'delete-files', icon: 'folder-delete' as const, danger: true,
+        label: t(removableAttachments(message).length > 1 ? 'chat.deleteFiles' : 'chat.deleteFile'),
+        onPress: close(() => {
+          const files = removableAttachments(message);
+          if (files.length > 1) setFilesFor(message);
+          else void deleteFiles(files);
+        }) }] : []),
     ] : [];
   };
 
@@ -289,13 +340,14 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
         </Pressable>
       ) : null}
       <FlatList
+        keyboardShouldPersistTaps="handled"
         ref={list}
         inverted
         data={feed}
         keyExtractor={feedKey}
         contentContainerStyle={styles.list}
         onScrollToIndexFailed={info => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: !reduced })}
-        renderItem={({ item: row }) => row.kind === 'invocation' ? (
+        renderItem={({ item: row }) => row.kind === 'day' ? <DayDivider ts={row.ts} /> : row.kind === 'invocation' ? (
           <InvocationCard session={session} invocation={row.invocation} canSend={canSend && !commandDeniedReason(server, channelId)}
             onChanged={() => setFormVersion(value => value + 1)} />
         ) : (
@@ -319,6 +371,8 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
                 onRespond={value => selectors.respond(selector, value)} />
             )}
             selecting={selecting}
+            revealed={revealed.has(row.message.id)}
+            onToggleConceal={message => revealed.toggle(message.id)}
             onLongPress={message => selecting ? toggleSelected(message) : setActionsFor(message)}
             onPress={press}
             onRetry={press}
@@ -342,7 +396,7 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
           <SelectionButton icon="reply" label={t('chat.replyMessage')} disabled={!selected.length || !canSend || (selected.length > 1 && !features.includes('chat-blocks'))}
             onPress={() => { selected.forEach(message => composer.current?.startReply(message)); setSelection(null); }} />
           <SelectionButton icon="content-copy" label={t('chat.copyMessage')} disabled={!selected.length}
-            onPress={() => { copy(selected.map(message => getMessageText(message, getLanguage())).join('\n\n')); setSelection(null); }} />
+            onPress={() => { copy(selected.map(copiedText).join('\n\n')); setSelection(null); }} />
           <SelectionButton icon="forward" label={t('chat.forwardMessage')} disabled={!selected.some(isForwardableMessage)}
             onPress={() => forward(selected)} />
           <SelectionButton icon="delete" label={t('chat.deleteMessage')} danger
@@ -360,13 +414,14 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
         </Text>
         <ChannelComposer ref={composer} session={session} channelId={channelId} channelName={channel.name} bottomInset={bottom}
           onConfigureBot={botId => navigation.navigate('BotSettings', { key, botId })}
-          onCreatePoll={() => setPollWizard({})} />
+          onCreatePoll={() => navigation.navigate('PollForm', { key, channelId })} />
         </>
       )}
       {callStrip ? (
         <View style={[styles.callStrip, { paddingBottom: insets.bottom }]}><CallStrip onOpenCall={() => navigation.navigate('Call')} /></View>
       ) : null}
 
+      <DeleteFilesSheet message={filesFor} onClose={() => setFilesFor(null)} onConfirm={files => { setFilesFor(null); void deleteFiles(files, true); }} />
       <MessageActionsSheet
         visible={!!actionsFor}
         title={actionsFor ? `${actionsFor.userNickname}` : ''}
@@ -392,13 +447,16 @@ export function ChatScreen({ navigation, route }: ScreenProps<'Chat'>) {
           {reactionDetails?.names.map((name, index) => <Text key={`${name}-${index}`} style={styles.detailName}>{name}</Text>)}
         </View>
       </Sheet>
+      <ConcealReasonSheet message={concealFor} onClose={() => setConcealFor(null)} onConfirm={(_, conceal) => {
+        if (concealFor) changeConceal(concealFor, conceal);
+        setConcealFor(null);
+      }} />
       <MediaViewer items={viewer?.items ?? []} index={viewer?.index ?? null} onClose={() => setViewer(null)} />
       <MemberSheet session={session} member={profileOf ? server.getAllMembersInDisplayOrder().find(user => user.id === profileOf) ?? null : null}
         onClose={() => setProfileOf(null)} onMessage={peer => navigation.navigate('Dm', { peer })} onEditProfile={() => navigation.navigate('Profile')}
         onBotSettings={botId => navigation.navigate('BotSettings', { key, botId })} />
       <PollVotersSheet client={session.client} poll={voters?.poll ?? null} optionId={voters?.optionId} baseUrl={baseUrl}
         profile={voterProfile} onClose={() => setVoters(null)} />
-      <PollWizard session={session} channelId={channelId} edit={pollWizard?.edit} visible={!!pollWizard} onClose={() => setPollWizard(null)} />
       <ForwardSheet items={forwarding} session={session} dms={dms} source={{ kind: 'channel', channelId }}
         onClose={sent => { setForwarding(null); if (sent) setSelection(null); }} />
     </KeyboardScreen>
@@ -420,7 +478,8 @@ function SelectionButton({ icon, label, onPress, disabled = false, danger = fals
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   callStrip: { backgroundColor: colors.bgPanel },
-  list: { paddingVertical: spacing.sm, flexGrow: 1 },
+  // Upside down: a short conversation starts at the top of the screen, as in the web app.
+  list: { paddingVertical: spacing.sm, flexGrow: 1, justifyContent: 'flex-end' },
   center: { alignItems: 'center', gap: spacing.sm, marginTop: spacing.xl },
   // No transform of its own: the inverted list already turns its empty state right side up.
   empty: { fontFamily: fonts.regular, fontSize: fontSize.lg, color: colors.textSecondary, textAlign: 'center', margin: spacing.xl },

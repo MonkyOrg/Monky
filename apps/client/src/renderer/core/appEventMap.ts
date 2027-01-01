@@ -17,7 +17,8 @@ import type { CameraState } from './VideoService';
 export type { ServerMessageEvents } from '@monky/client-core';
 
 /** Why a native screen share stopped working, as the user is told. */
-export type NativeScreenFailureNotice = Pick<Extract<NativeScreenEvent, { type: 'error' }>, 'reason' | 'code' | 'shareId'>;
+export type NativeScreenFailureNotice = Pick<Extract<NativeScreenEvent, { type: 'error' }>,
+  'reason' | 'code' | 'category' | 'shareId'>;
 
 /**
  * Every event of the app bus (`appEvents`) and what it carries (R-SHELL-8).

@@ -375,6 +375,8 @@ export const LIMITS = {
     // "Chamar a atenção" (voice-attention): how long the same person waits before
     // calling the same person again, so the cue cannot be turned into a siren.
     VOICE_ATTENTION_COOLDOWN_MS: 10000,
+    // "Chamar para o canal de voz" (voice-invite): the same wait for an invitation, longer because it asks for an answer.
+    VOICE_INVITE_COOLDOWN_MS: 30000,
     MAX_AVATAR_SIZE: 5 * 1024 * 1024, // 5 MB
     MAX_USERS_DEFAULT: 20,
     // Sentinel stored in `max_users` when the owner chose not to cap membership
@@ -515,6 +517,9 @@ export const LIMITS = {
     // FIFO eviction low-watermark: when the total budget is exceeded, prune oldest
     // attachments until usage drops to this fraction of the max (avoids per-upload churn).
     ATTACHMENT_EVICTION_LOW_WATERMARK: 0.9,
+    // How long an upload waits for its message before the server drops it. A client
+    // that keeps a draft longer uploads the file again.
+    ATTACHMENT_PENDING_TTL_MS: 24 * 60 * 60 * 1000,
     // Short-lived token that authorizes an HTTP POST /attachments upload.
     UPLOAD_TOKEN_TTL_MS: 60000,
 } as const;
@@ -622,7 +627,7 @@ export type ManagedToolRepository = "yt-dlp/yt-dlp" | "yt-dlp/FFmpeg-Builds" | "
 
 ## `MessageType` {#messagetype}
 
-[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L88)
+[Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/protocol.ts#L90)
 
 ```ts
 export enum MessageType {
@@ -717,6 +722,7 @@ export enum MessageType {
     AUTH_CONNECT = 'AUTH_CONNECT',
     AUTH_CHALLENGE_RESPONSE = 'AUTH_CHALLENGE_RESPONSE',
     CHAT_SEND = 'CHAT_SEND',
+    CHAT_TYPING = 'CHAT_TYPING',
     CHAT_REACTION_ADD = 'CHAT_REACTION_ADD',
     CHAT_REACTION_REMOVE = 'CHAT_REACTION_REMOVE',
     CHAT_REACTION_ADDED = 'CHAT_REACTION_ADDED',
@@ -728,6 +734,8 @@ export enum MessageType {
     /** Client -> server: delete a message (own, or anyone's with MANAGE_SERVER) (#504). */
     CHAT_DELETE = 'CHAT_DELETE',
     CHAT_RESTORE = 'CHAT_RESTORE',
+    /** Client -> server (`message-conceal`): hide a sent message, change its reason or show it to everyone again. */
+    CHAT_CONCEAL = 'CHAT_CONCEAL',
     CHAT_REQUEST_UPLOAD_TOKEN = 'CHAT_REQUEST_UPLOAD_TOKEN',
     CHANNEL_CREATE = 'CHANNEL_CREATE',
     CHANNEL_UPDATE = 'CHANNEL_UPDATE',
@@ -811,6 +819,12 @@ export enum MessageType {
     VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
     /** Client -> server: this device receives attention calls, or not (voice-attention). */
     VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
+    /** Client -> server: invite someone who is in no voice channel to the one the caller is in (voice-invite). */
+    VOICE_INVITE_SEND = 'VOICE_INVITE_SEND',
+    /** Server -> caller: the invitation reached the person, or they turned the calls off (voice-invite). */
+    VOICE_INVITE_SENT = 'VOICE_INVITE_SENT',
+    /** Server -> invited person: someone invites them to a voice channel (voice-invite). */
+    VOICE_INVITE_RECEIVED = 'VOICE_INVITE_RECEIVED',
     /** Client -> server: mute someone's microphone, or deafen them, in a way they can undo themselves (voice-soft-mute). */
     ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
     /** Server -> moderator: the person was asked to mute or deafen, or already was (voice-soft-mute). */
@@ -920,6 +934,12 @@ export enum MessageType {
     /** Client -> server (`server-audit`): one page of the server audit log. */
     SERVER_AUDIT_GET = 'SERVER_AUDIT_GET',
     SERVER_AUDIT_PAGE = 'SERVER_AUDIT_PAGE',
+    /** Client -> server (`server-files`): one page of the chat files the server keeps. */
+    SERVER_FILES_LIST = 'SERVER_FILES_LIST',
+    SERVER_FILES_PAGE = 'SERVER_FILES_PAGE',
+    /** Client -> server (`server-files`): a manager removes files; their messages keep a placeholder. */
+    SERVER_FILES_DELETE = 'SERVER_FILES_DELETE',
+    SERVER_FILES_DELETED = 'SERVER_FILES_DELETED',
     /**
      * Server -> client, while coturn is being installed (#438). Purely
      * informational: a client that does not know it simply ignores it.
@@ -979,7 +999,7 @@ export enum MessageType {
 [Origem e validação](https://github.com/MonkyOrg/Monky/blob/main/packages/shared/src/constants.ts#L1)
 
 ```ts
-export const PROTOCOL_VERSION = 41;
+export const PROTOCOL_VERSION = 42;
 ```
 
 ## `ProtocolErrorCode` {#protocolerrorcode}
@@ -990,6 +1010,8 @@ export const PROTOCOL_VERSION = 41;
 export enum ProtocolErrorCode {
     IDENTITY_BANNED = 'IDENTITY_BANNED',
     GUEST_OWNER_REQUIRED = 'GUEST_OWNER_REQUIRED',
+    /** The owner link (owner-claim) is wrong, already used, or the server already has an owner. */
+    OWNER_CLAIM_INVALID = 'OWNER_CLAIM_INVALID',
     AUTH_INVALID_PASSWORD = 'AUTH_INVALID_PASSWORD',
     NICKNAME_ALREADY_EXISTS = 'NICKNAME_ALREADY_EXISTS',
     NICKNAME_INVALID = 'NICKNAME_INVALID',

@@ -71,14 +71,15 @@ async function runUserContextMenuSmoke() {
     { settingsStore: settings }, { networkClient: network }, { audioProcessor: audio },
     { webRtcManager: rtc }, { soundEffects: sounds }, { appEvents }, language,
     { connectionStore: connection }, { gameShareRequests: shares },
-    { gameShareSuggestion: suggestion, GAME_SHARE_SUGGESTION_SLOT: suggestionSlot }, { videoService: video }] = await Promise.all([
+    { gameShareSuggestion: suggestion, GAME_SHARE_SUGGESTION_SLOT: suggestionSlot }, { videoService: video },
+    { voiceInvite: invites }, { sessionManager: sessions }] = await Promise.all([
     import('/views/UserContextMenu.ts'), import('/stores/serverStore.ts'),
     import('/core/ParticipantManager.ts'), import('/stores/voiceStore.ts'),
     import('/stores/settingsStore.ts'), import('/core/NetworkClient.ts'),
     import('/core/AudioProcessor.ts'), import('/core/WebRtcManager.ts'),
     import('/core/SoundEffects.ts'), import('/core/EventBus.ts'), import('/i18n/index.ts'),
     import('/stores/connectionStore.ts'), import('/core/GameShareRequests.ts'), import('/core/GameShareSuggestion.ts'),
-    import('/core/VideoService.ts'),
+    import('/core/VideoService.ts'), import('/core/VoiceInvite.ts'), import('/core/SessionManager.ts'),
   ]);
   let checks = 0;
   let lastClose;
@@ -251,6 +252,48 @@ async function runUserContextMenuSmoke() {
     menu.close();
     server.serverDetails.protocol = undefined;
     shares.ask = originalAsk;
+
+    // "Chamar para o canal de voz": the row is always there and says why it cannot be used.
+    const invited = [];
+    const { call } = invites;
+    const { getActiveKey } = sessions;
+    invites.call = target => { invited.push(target); return Promise.resolve(); };
+    sessions.getActiveKey = () => 'fixture-session';
+    voice.voiceSessionKey = 'fixture-session';
+    voice.currentVoiceChannelId = 'room';
+    const reason = () => button('invite-to-voice')?.querySelector('.context-menu-row-note')?.textContent;
+    const blocked = why => button('invite-to-voice')?.disabled && reason() === language.t(`userMenu.inviteBlocked.${why}`);
+    const invitable = { version: 36, minimumVersion: 35, features: ['voice-invite'] };
+    server.serverDetails.protocol = invitable;
+    await open(remote);
+    check(!button('invite-to-voice'), 'Nobody is called to the room they are already in');
+    await open(user);
+    check(!button('invite-to-voice'), 'Nobody calls themselves');
+    manager.updateVoiceState({ ...state(remote), channelId: 'other-room' });
+    await open(remote);
+    check(blocked('in-voice'), 'Who is in another room is not called away from it');
+    manager.removeVoiceState(remote.sessionId);
+    server.serverDetails.protocol = { ...invitable, features: [] };
+    await open(remote);
+    check(blocked('server'), 'An older server says so');
+    server.serverDetails.protocol = invitable;
+    await open(offline);
+    check(blocked('offline'), 'Who is offline cannot be called');
+    voice.voiceSessionKey = 'another-server';
+    await open(remote);
+    check(blocked('not-in-voice'), 'A call on another server does not count');
+    voice.voiceSessionKey = 'fixture-session';
+    await open(remote);
+    check(!button('invite-to-voice').disabled && !reason(), 'Who is online and out of voice can be called');
+    click('invite-to-voice');
+    check(invited.length === 1 && invited[0].id === remote.id && invited[0].nickname === remote.nickname, 'The call goes to that person');
+    await delay();
+    check(!document.querySelector('.user-context-menu:not([data-ui-closing])'), 'Calling closes the menu');
+    invites.call = call;
+    sessions.getActiveKey = getActiveKey;
+    voice.voiceSessionKey = null;
+    server.serverDetails.protocol = undefined;
+    manager.updateVoiceState(state(remote));
 
     // The game strip atop the voice panel (#763): in a call with a game running
     // it names the game with one written action, and turns into the live status.

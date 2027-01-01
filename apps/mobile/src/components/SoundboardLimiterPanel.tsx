@@ -6,7 +6,7 @@ import { soundboardPlayer } from '../app/soundboard/playback';
 import { useBus } from '../app/useBus';
 import { getLanguage, t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
-import { Card, Stepper, Toggle } from './ui';
+import { Card, GroupRow, Stepper, Toggle, groupedRow } from './ui';
 
 /** How often the meter follows the clip: the desktop's limiter reports 20 times a second. */
 const METER_MS = 50;
@@ -65,14 +65,14 @@ function LimiterMeter({ enabled, limit }: { enabled: boolean; limit: number }) {
  * The desktop's soundboard limiter: a switch, the ceiling from 1 to 10 and the meter of the clip
  * playing now. The ceiling stays in view while the limiter is off, turned off with it.
  */
-export function SoundboardLimiterPanel({ enabled, limit }: { enabled: boolean; limit: number }) {
+export const SoundboardLimiterPanel = groupedRow(function SoundboardLimiterPanel({ enabled, limit }: { enabled: boolean; limit: number }) {
   return (
     <>
       <Card title={t('settings.soundboardLimiter')} description={t('settings.soundboardLimiterDesc')}>
         <Toggle value={enabled} label={t('settings.soundboardLimiter')}
           onChange={soundboardLimiterEnabled => updatePreferences({ soundboardLimiterEnabled })} />
       </Card>
-      <View style={styles.panel}>
+      <GroupRow style={styles.panel}>
         <View style={styles.heading}>
           <View style={styles.text}>
             <Text style={styles.title}>{t('settings.soundboardCeiling')}</Text>
@@ -83,16 +83,13 @@ export function SoundboardLimiterPanel({ enabled, limit }: { enabled: boolean; l
             onChange={soundboardLoudnessLimit => updatePreferences({ soundboardLoudnessLimit })} />
         </View>
         <LimiterMeter enabled={enabled} limit={limit} />
-      </View>
+      </GroupRow>
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  panel: {
-    gap: spacing.md, padding: spacing.md, borderRadius: radius.md,
-    backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
-  },
+  panel: { gap: spacing.md },
   heading: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   text: { flex: 1, gap: 2 },
   title: { fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },

@@ -1,21 +1,23 @@
-import { Permission, getMessageText } from '@monky/shared';
+import { Permission, getMessageText, messageBlocksContent } from '@monky/shared';
 import type { AttachmentMeta, ChatMessage, MentionMatcher } from '@monky/shared';
 import { getLanguage, t } from '../../i18n';
 import type { OutgoingMessage } from '../../stores/chatStore';
 import { serverStore } from '../../stores/serverStore';
-import { fileIconName, formatBytes, getAttachmentUrl } from '../../utils/attachment';
+import { fileIconName, formatBytes, getAttachmentUrl, isAudioFile } from '../../utils/attachment';
 import { getAvatarUrl } from '../../utils/avatar';
 import { escapeHtml, html, trustedHtml, type SafeHtml } from '../../utils/html';
 import { renderCodeBlock, renderMarkdown } from '@monky/client-core';
 import { serverMentionMatcher } from '@monky/client-core';
 import { renderForwardedBadge } from '../../utils/messageForward';
 import { formatMessageTime } from '../../utils/messageReply';
-import { extractStickerIds, stripStickerTokens } from '@monky/client-core';
-import { attachmentRemovalKey } from '@monky/client-core';
+import { splitStickers } from '@monky/client-core';
+import { attachmentRemovalKey, dayLabel } from '@monky/client-core';
 import { renderBotCommandContext } from '../botResponse';
-import { renderImageCarousel } from '../ImageCarousel';
+import { renderCarouselFrame, renderImageCarousel } from '../ImageCarousel';
 import { nativePollVoterProfile } from '@monky/client-core';
+import { renderConcealCollapse, renderConcealCover, type ConcealedContent } from '../MessageConceal';
 import { renderNativePoll } from '../nativePoll';
+import { renderAudioPlayer } from './audioPlayer';
 import type { ChatContext } from './chatContext';
 import { lockedAttributes } from '../../utils/desktopOnly';
 import {
@@ -35,19 +37,8 @@ export const isMessageKey = (key: string): boolean => key.startsWith('message:')
 export const isDayKey = (key: string): boolean => key.startsWith('day:');
 export const isInvocationKey = (key: string): boolean => key.startsWith('invocation:');
 
-/** The calendar day of a timestamp, as the feed groups messages under day dividers. */
-export function dayOf(ts: number): string {
-  const d = new Date(ts);
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
-
 export function renderDayDivider(ts: number): string {
-  const label = new Date(ts).toLocaleDateString(getLanguage(), {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-  return `<div class="chat-date-divider"><span class="chat-date-divider-label">${escapeHtml(label)}</span></div>`;
+  return `<div class="chat-date-divider"><span class="chat-date-divider-label">${escapeHtml(dayLabel(ts))}</span></div>`;
 }
 
 /** One message of a channel, as a feed row. */
@@ -96,20 +87,9 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
         : undefined),
     });
   }
-  // Attachments flagged as stickers are drawn as fixed-size squares instead of
-  // going into the regular media grid (#356). A marker only takes effect when
-  // it resolves to an image attachment of this message: anything else (a
-  // hand-typed marker, an id that no longer exists, a video/file attachment)
-  // is left alone so no text or attachment can disappear from the UI.
-  const stickers: AttachmentMeta[] = [];
-  for (const id of extractStickerIds(messageText)) {
-    const found = m.attachments?.find((a) => a.id === id);
-    if (found && found.kind === 'image') stickers.push(found);
-  }
-  const stickerIds = stickers.map((a) => a.id);
-  const visibleText = stickerIds.length > 0 ? stripStickerTokens(messageText, stickerIds) : messageText;
-  const otherAttachments =
-    stickerIds.length > 0 ? m.attachments?.filter((a) => !stickerIds.includes(a.id)) : m.attachments;
+  const covered = !!m.concealed && !ctx.feed.isRevealed(m.id);
+  // Attachments flagged as stickers are drawn as fixed-size squares instead of going into the regular media grid (#356).
+  const { stickers, text: visibleText, attachments: otherAttachments } = splitStickers(messageText, m.attachments);
 
   const textHtml = m.poll ? '' : m.blocks?.length
     ? `<div class="chat-message-text">${m.blocks.map(block => block.type === 'reply'
@@ -149,7 +129,7 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
     ...author,
     id: m.id,
     classes: [isMentioned && 'chat-message-mentioned', m.isEphemeral && 'chat-message-private', isBot && 'chat-bot-response',
-      sending && 'chat-message-row--sending'],
+      sending && 'chat-message-row--sending', covered && 'chat-message-row--concealed'],
     data: { 'user-id': m.userId },
     toolbar: actionable ? renderMessageToolbar([
       { action: 'emoji', icon: 'add_reaction', label: t('chat.emojiAction'), popup: 'dialog', className: 'chat-reaction-add', disabled: !canSend },
@@ -159,7 +139,8 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
     ]) : undefined,
     meta: html`${me?.id === m.userId && !isBot ? trustedHtml(renderDelivery(outgoing)) : ''}${m.editedAt
       ? renderEditedBadge(formatMessageTime(m.editedAt)) : ''}`,
-    content: html`
+    // Covered, the page holds the blurred pictures and the outline of the rest, never its words or file names.
+    content: covered && m.concealed ? renderConcealCover(m.concealed, concealedContent(m, visibleText, stickers, otherAttachments ?? [])) : html`
       ${m.forwarded ? trustedHtml(renderForwardedBadge(m.forwarded, (value) => formatMessageTime(value))) : ''}
       ${m.reply && !m.blocks?.length ? renderReplyReference(m.reply) : ''}
       ${trustedHtml(textHtml)}
@@ -167,9 +148,23 @@ export function renderChannelMessage(ctx: ChatContext, m: ChatMessage, mentions:
       ${trustedHtml(botComponentsHtml)}
       ${trustedHtml(renderStickers(stickers))}
       <div class="chat-link-previews" data-message-id="${m.id}"></div>
-      ${trustedHtml(renderAttachments(otherAttachments, m))}`,
+      ${trustedHtml(renderAttachments(otherAttachments, m))}
+      ${m.concealed ? renderConcealCollapse(m.concealed) : ''}`,
     reactions: actionable ? renderChannelReactions(m, ctx.channelId) : undefined,
   });
+}
+
+function concealedContent(m: ChatMessage, text: string, stickers: AttachmentMeta[], attachments: AttachmentMeta[]): ConcealedContent {
+  const media = attachments.filter(isInlineMedia);
+  return {
+    text: m.poll ? '' : m.blocks?.length ? messageBlocksContent(m.blocks.filter(block => block.type !== 'reply')) : text,
+    media: [
+      ...media.map(attachment => ({ kind: attachment.kind === 'video' ? 'video' as const : 'image' as const, src: getAttachmentUrl(attachment.url) })),
+      ...stickers.filter(sticker => sticker.url).map(sticker => ({ kind: 'sticker' as const, src: getAttachmentUrl(sticker.url) })),
+    ],
+    album: media.length > 1,
+    cards: attachments.length - media.length + (m.poll ? 1 : 0) + (m.botComponents?.length ?? 0),
+  };
 }
 
 /** Sending is shown by fading the row; only a failure keeps a visible indicator. */
@@ -219,32 +214,23 @@ function renderStickers(stickers: AttachmentMeta[]): string {
   return html`<div class="chat-stickers">${items}</div>`.toString();
 }
 
+const isInlineMedia = (attachment: AttachmentMeta): boolean =>
+  !!attachment.url && (attachment.kind === 'image' || attachment.kind === 'video');
+
 /** Renders the attachment grid below a message body (#11). */
 export function renderAttachments(attachments?: AttachmentMeta[], message?: ChatMessage): string {
   if (!attachments || attachments.length === 0) return '';
-  const media = attachments.filter(attachment =>
-    !!attachment.url && (attachment.kind === 'image' || attachment.kind === 'video'));
+  const media = attachments.filter(isInlineMedia);
   const separate = media.length > 1
     ? attachments.filter(attachment => !media.includes(attachment))
     : attachments;
-  const carousel = media.length > 1 ? `
-    <section class="image-carousel chat-attachment-carousel" data-image-carousel data-carousel-index="0"
-      aria-label="${escapeHtml(t('community.images'))}">
-      <div class="image-carousel-track">${media.map(attachment => `
-        <div class="image-carousel-slide chat-attachment-carousel-slide">
-          ${renderAttachment(attachment, message)}
-        </div>`).join('')}</div>
-      <button type="button" class="image-carousel-arrow image-carousel-arrow--previous" data-carousel-move="-1"
-        aria-label="${escapeHtml(t('community.previous'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_left</span></button>
-      <button type="button" class="image-carousel-arrow image-carousel-arrow--next" data-carousel-move="1"
-        aria-label="${escapeHtml(t('community.next'))}"><span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></button>
-      <div class="image-carousel-dots" role="group" aria-label="${escapeHtml(t('community.images'))}">
-        ${media.map((_, index) => `<button type="button" class="image-carousel-dot${index === 0 ? ' is-active' : ''}"
-          data-carousel-index="${index}" aria-label="${escapeHtml(t('community.imagePosition', {
-            current: index + 1, total: media.length,
-          }))}" aria-current="${index === 0 ? 'true' : 'false'}"></button>`).join('')}
-      </div>
-    </section>` : '';
+  const carousel = media.length > 1 ? renderCarouselFrame({
+    count: media.length,
+    className: 'chat-attachment-carousel',
+    slide: (index, inert) => `<div class="image-carousel-slide chat-attachment-carousel-slide" ${inert}>
+      ${renderAttachment(media[index], message)}
+    </div>`,
+  }) : '';
   const items = separate.map(attachment => renderAttachment(attachment, message)).join('');
   return `<div class="chat-attachments">${carousel}${items}</div>`;
 }
@@ -332,29 +318,13 @@ function renderAttachment(a: AttachmentMeta, message?: ChatMessage): string {
     `.toString();
   }
 
-  if (a.mimeType.startsWith('audio/')) {
-    return html`
-      <div class="chat-audio-player">
-        <audio class="chat-attachment-audio" preload="metadata" src="${src}"></audio>
-        <div class="chat-audio-meta">
-          <span class="material-symbols-outlined md-24 chat-audio-icon" aria-hidden="true">audio_file</span>
-          <span class="chat-audio-copy">
-            <strong title="${name}">${name}</strong>
-            <small>${formatBytes(a.sizeBytes)}</small>
-          </span>
-          <button
-            type="button"
-            class="chat-audio-download chat-attachment-download"
-            data-download-url="${src}"
-            data-file-name="${name}"
-            title="${t('common.download')}"
-            aria-label="${t('common.download')} ${name}"
-          >
-            <span class="material-symbols-outlined md-20" aria-hidden="true">download</span>
-          </button>
-        </div>
-      </div>
-    `.toString();
+  if (isAudioFile(a.mimeType, a.originalName)) {
+    return renderAudioPlayer({
+      name: a.originalName,
+      sizeBytes: a.sizeBytes,
+      source: html`src="${src}"`,
+      download: html`data-download-url="${src}" data-file-name="${name}"`,
+    });
   }
 
   return html`

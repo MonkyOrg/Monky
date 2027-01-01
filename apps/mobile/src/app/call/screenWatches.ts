@@ -1,18 +1,19 @@
 import { Platform } from 'react-native';
 import {
-  MessageType, nativeScreenProducerSchema, nativeScreenSignalAckSchema, nativeScreenSignalSchema,
+  MessageType, nativeScreenProducerSchema, nativeScreenSignalAckSchema, nativeScreenSignalSchema, screenViewersResultSchema,
   type NativeScreenCall, type NativeScreenFailure, type NativeScreenRpcMethod, type NativeScreenSignalPayload,
   type NativeScreenSource, type ScreenShareQuality,
 } from '@monky/shared';
 import { BrowserScreenSubscription, browserScreenFailureReason, screenCallConfig, type CoreLogger } from '@monky/client-core';
 import { videoCodecs } from '../../platform/media';
+import { setTrackVolume } from './volumes';
 import type { MobileSession } from '../monky';
 
 /**
- * What a phone asks of a screen: 720p at 60 FPS, enough for its own screen and
- * kinder to mobile data. A smaller screen is sent at its own size.
+ * What a phone asks of a screen until the person picks another quality: 720p at 60 FPS, enough for its
+ * own screen and kinder to mobile data. A smaller screen is sent at its own size.
  */
-const PHONE_SCREEN_QUALITY: ScreenShareQuality = '720p60';
+export const PHONE_SCREEN_QUALITY: ScreenShareQuality = '720p60';
 
 /**
  * Android's H.264 decoder (MediaCodec) plays Main under the Constrained Baseline receiver the phone's WebRTC
@@ -49,6 +50,8 @@ export class MobileScreenWatches {
   private readonly watches = new Map<string, Watch>();
   /** The last outcome of a screen no longer watched, so its tile can say why. */
   private readonly outcomes = new Map<string, ScreenWatchState>();
+  /** The quality picked for a screen, by publisher and share. */
+  private readonly qualities = new Map<string, ScreenShareQuality>();
   private muted = false;
   private readonly unbind: () => void;
 
@@ -57,6 +60,8 @@ export class MobileScreenWatches {
     private readonly channelId: () => string,
     private readonly changed: () => void,
     private readonly log: CoreLogger,
+    /** How loud a person's screens play, 1 as they came. */
+    private readonly gain: (publisherSessionId: string) => number,
   ) {
     const { events, bus } = session;
     const stops = [
@@ -98,6 +103,7 @@ export class MobileScreenWatches {
     this.suspend();
     this.wanted.clear();
     this.outcomes.clear();
+    this.qualities.clear();
     this.unbind();
   }
 
@@ -125,6 +131,43 @@ export class MobileScreenWatches {
     const watch = this.watches.get(key);
     if (watch) this.retire(watch, true);
     this.changed();
+  }
+
+  public quality(publisherSessionId: string, shareId: string): ScreenShareQuality {
+    return this.qualities.get(keyOf(publisherSessionId, shareId)) ?? PHONE_SCREEN_QUALITY;
+  }
+
+  /** Another quality is another subscription: the screen connects again with it. */
+  public setQuality(publisherSessionId: string, shareId: string, quality: ScreenShareQuality): void {
+    if (this.quality(publisherSessionId, shareId) === quality) return;
+    const key = keyOf(publisherSessionId, shareId);
+    this.qualities.set(key, quality);
+    const watch = this.watches.get(key);
+    if (watch) this.retire(watch, true);
+    this.sync();
+  }
+
+  /** The sessions watching a screen of the room now; it fails when the screen was replaced meanwhile. */
+  public async viewers(publisherSessionId: string, shareId: string): Promise<string[]> {
+    const channelId = this.channelId();
+    const instance = () => this.session.stores.participants.get(publisherSessionId)?.voiceState?.nativeScreenShares
+      ?.find(source => source.shareId === shareId)?.instanceId ?? null;
+    const sourceInstanceId = instance();
+    const result = screenViewersResultSchema.parse(await this.session.client.sendRequest<unknown>(
+      MessageType.SCREEN_VIEWERS_GET, { channelId, publisherSessionId, shareId, sourceInstanceId },
+    ));
+    if (instance() !== sourceInstanceId || result.channelId !== channelId || result.publisherSessionId !== publisherSessionId
+      || result.shareId !== shareId || result.sourceInstanceId !== sourceInstanceId) {
+      throw new Error('Screen viewers response belongs to another source.');
+    }
+    return result.viewerSessionIds;
+  }
+
+  /** A volume changed: every screen plays at its publisher's. */
+  public applyVolumes(): void {
+    for (const watch of this.watches.values()) {
+      for (const track of watch.tracks) setTrackVolume(track, this.gain(watch.publisherSessionId));
+    }
   }
 
   /** Screen audio follows the call's sound: silent while deafened. */
@@ -158,6 +201,7 @@ export class MobileScreenWatches {
       if (!source) {
         // The screen ended: nothing is left to watch.
         this.wanted.delete(key);
+        this.qualities.delete(key);
         continue;
       }
       if (!this.watches.has(key) && this.config) this.open(key, source);
@@ -170,14 +214,15 @@ export class MobileScreenWatches {
     if (!config) return;
     const publisherSessionId = key.slice(0, key.indexOf('\n'));
     const { client } = this.session;
+    const quality = this.quality(publisherSessionId, source.shareId);
     const details = {
-      shareId: source.shareId, codec: source.codec ?? 'h264', video: source.video, quality: PHONE_SCREEN_QUALITY, mode: config.mode,
+      shareId: source.shareId, codec: source.codec ?? 'h264', video: source.video, quality, mode: config.mode,
     };
     this.log.info('VIDEO', 'Screen watch requested', { ...details, receiveCodecs: videoCodecs('receive') });
     const watch: Watch = {
       key, publisherSessionId, source, status: { state: 'connecting' }, tracks: [],
       subscription: new BrowserScreenSubscription({
-        call: config, publisherSessionId, source, quality: PHONE_SCREEN_QUALITY, muted: this.muted,
+        call: config, publisherSessionId, source, quality, muted: this.muted,
         mainUnderBaseline: MAIN_UNDER_BASELINE,
         send: signal => this.send(signal),
         rpc: async <T>(method: NativeScreenRpcMethod, payload: Record<string, unknown>): Promise<T> => {
@@ -193,6 +238,7 @@ export class MobileScreenWatches {
             return;
           }
           watch.tracks.push(track);
+          setTrackVolume(track, this.gain(publisherSessionId));
           // Screen audio plays with the call's audio on its own; the video becomes the tile's stream.
           if (track.kind !== 'video') return;
           const stream = new MediaStream([track]);

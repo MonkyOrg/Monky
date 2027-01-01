@@ -70,6 +70,8 @@
 
 .stage-bot-browser-card .stage-card-controls {
   position: static;
+  padding: 0;
+  box-shadow: none;
   opacity: 1;
 }
 

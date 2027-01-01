@@ -14,7 +14,7 @@ Clique no **nome do servidor → Configurações do Servidor**. Você precisa se
 dono, administrador ou ter as permissões correspondentes. Os controles
 disponíveis dependem do seu acesso.
 
-<AppScreenshot src="/screenshots/administrar-servidor-pt.png" alt="Aba Geral das configurações do servidor, com nome, limite de membros e cards de modo de voz P2P e SFU." caption="Estas escolhas afetam o servidor, não apenas o computador de quem abriu a janela." />
+<AppScreenshot src="/screenshots/administrar-servidor-pt.png" alt="Aba Geral das configurações do servidor, com nome, limite de caracteres por mensagem, limite de membros e modo de voz e vídeo." caption="Estas escolhas afetam o servidor, não apenas o computador de quem abriu a janela." />
 
 | Aba | Para que serve |
 | --- | --- |
@@ -187,7 +187,9 @@ de categoria ou cargos. Não aparecem como canais soltos na barra lateral.
 Use a busca por título e a ordenação por atividade, mais recentes ou mais
 antigos. A lista mostra prévia, miniatura, respostas e reações. Quem criou a
 postagem pode alterar seu título; **Gerenciar canais** permite fixar e bloquear
-respostas pelo menu de contexto da postagem. **Nova postagem** expande o
+respostas pelo menu de contexto da postagem. Uma postagem
+[oculta](/usando-o-app#mensagens-ocultas) mantém o título na lista, sem prévia nem
+miniatura. **Nova postagem** expande o
 compositor na própria lista. Abrir uma discussão mantém a lista à esquerda e
 o chat à direita; o **X** fecha apenas a discussão, preservando busca e rascunho.
 
@@ -257,7 +259,9 @@ interpretados de forma diferente pelo aplicativo de calendário; confira essas
 ocorrências após importar.
 
 O banner fica em **Geral**, junto do nome e da foto do servidor. Quem tem
-**Gerenciar servidor** pode configurá-lo com recorte 1000 × 400.
+**Gerenciar servidor** pode configurá-lo com recorte 1000 × 400. O botão de
+lápis sobre o banner abre um menu para ver, trocar ou remover a imagem. A foto do
+servidor abre um menu com as mesmas opções.
 O banner ocupa o topo da barra lateral, atrás do nome do servidor. O recorte
 oferece zoom, arraste, rotação e redefinição. Os atalhos de **Eventos** e
 **Ações ao vivo** mostram estado e contagem, mas banners e carrosséis aparecem
@@ -468,7 +472,7 @@ A lista é atualizada após a confirmação do servidor, preservando a busca.
 Um toast confirma cada adição ou remoção concluída, sem texto de carregamento
 no rodapé. Falhas mantêm o estado confirmado e permitem tentar novamente.
 
-<AppScreenshot src="/screenshots/cargos-pt.png" alt="Lista de cargos de um servidor demonstrativo, mostrando os cargos padrão e um cargo de facilitadores." caption="Separe permissões de uso e de administração. Evite conceder Administrador quando um acesso específico basta." />
+<AppScreenshot src="/screenshots/cargos-pt.png" alt="Lista de cargos de um servidor demonstrativo, com o cargo Todos e um cargo de facilitadores." caption="Separe permissões de uso e de administração. Evite conceder Administrador quando um acesso específico basta." />
 
 Arraste um cargo para reordená-lo ou, no celular e pelo teclado, use **Mover
 para cima** e **Mover para baixo** no menu de três pontos dele. A hierarquia
@@ -544,7 +548,8 @@ anterior e o novo:
   em destaque. Enquetes comuns só entram quando alguém altera a de outra pessoa.
 - **Bots**: vínculos, instalação, remoção, acessos concedidos ou removidos,
   configurações alteradas e comandos usados.
-- **Moderação**: mensagens de outras pessoas apagadas ou restauradas e
+- **Moderação**: mensagens de outras pessoas apagadas, restauradas, ocultas ou
+  mostradas de novo, e
   publicações de fórum fixadas, trancadas, renomeadas ou excluídas por quem modera.
 
 Os filtros por tipo e a busca por pessoa, canal, cargo ou bot podem ser

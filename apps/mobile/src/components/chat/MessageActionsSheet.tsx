@@ -1,5 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { quickReactions } from '../../app/recentEmojis';
+import { recentEmojis } from '../../app/recentEmojis';
 import { t } from '../../i18n';
 import { colors, fontSize, radius, spacing } from '../../theme';
 import { Sheet, SheetAction } from '../Sheet';
@@ -33,7 +33,7 @@ export function MessageActionsSheet({ visible, title, onClose, onReact, onMoreRe
       <ScrollView>
         {onReact ? (
           <View style={styles.reactions}>
-            {quickReactions().map(emoji => (
+            {recentEmojis.quick().map(emoji => (
               <Pressable key={emoji} accessibilityRole="button" accessibilityLabel={`${t('chat.addReaction')} ${emoji}`}
                 onPress={() => onReact(emoji)} style={({ pressed }) => [styles.reaction, pressed && styles.pressed]}>
                 <Text style={styles.emoji}>{emoji}</Text>

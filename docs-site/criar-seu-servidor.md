@@ -1,5 +1,5 @@
 ---
-description: "Hospede um servidor do Monky pelo próprio aplicativo: porta, senha, canais iniciais e modo de voz P2P ou SFU."
+description: "Hospede um servidor do Monky pelo próprio aplicativo: nome, senha, opções avançadas e modo de voz SFU ou P2P."
 ---
 
 # Criar Seu Servidor
@@ -10,12 +10,21 @@ desliga o computador, e amigos de outra rede precisam de porta liberada, VPN
 ou VPS para entrar. Veja as [perguntas frequentes](/faq).
 :::
 
-Na Home, clique no botão **+** no trilho de servidores e escolha
-**Criar meu servidor**. Preencha nome do servidor, porta local, senha opcional,
-os canais iniciais de texto e voz e, se quiser, um limite de membros. O Monky
-usa o nickname global salvo em **Meu Perfil**.
+Escolha onde o servidor vai ficar e siga os passos. O texto abaixo detalha a
+criação pelo aplicativo.
 
-<AppScreenshot src="/screenshots/criar-servidor-pt.png" alt="Formulário Criar meu servidor com nome, porta, canais iniciais, limite de membros e a escolha entre P2P Mesh e SFU." caption="O aplicativo hospeda na sua máquina. A disponibilidade pela internet depende também da rede e do firewall." />
+<ServerGuide />
+
+Na Home, clique no botão **+** no trilho de servidores e escolha
+**Criar meu servidor**. Basta dar um nome e, se quiser, uma senha. O servidor já
+nasce com um canal de texto e um de voz, que você renomeia ou completa depois.
+O Monky usa o nickname global salvo em **Meu Perfil**.
+
+Em **Opções avançadas** ficam a porta local, o limite de membros e o
+[modo de voz](#modos-de-voz-e-midia-p2p-mesh-vs-sfu). Os valores sugeridos
+servem para a maioria dos servidores.
+
+<AppScreenshot src="/screenshots/criar-servidor-pt.png" alt="Formulário Criar meu servidor com as opções avançadas abertas: a escolha entre SFU e P2P Mesh e a estimativa de quantas pessoas o servidor aguenta." caption="O aplicativo hospeda na sua máquina. A disponibilidade pela internet depende também da rede e do firewall." />
 
 Clique em **Criar e Iniciar Servidor**. O servidor sobe na sua máquina, escuta em todas as interfaces de rede na porta escolhida e abre para visualização. Entrar em um canal de voz é uma ação separada.
 
@@ -49,24 +58,28 @@ trilho lateral.
 
 ## Convidar amigos
 
-Dentro do servidor, clique no **nome do servidor** › **Convidar Amigos**. O app mostra nome, IP público e porta, e copia o convite.
+Dentro do servidor, clique no **nome do servidor** › **Convidar Amigos**. Clique em **Copiar convite** e mande o link para seus amigos.
 
-| Situação | IP que seus amigos devem usar |
+O mesmo link serve para todo mundo. Ele leva os endereços do servidor que podem funcionar, e o Monky de quem recebe encontra sozinho o que funciona. A tela mostra quem consegue entrar:
+
+| Quem entra | O que precisa |
 |---|---|
-| Mesma rede local | Seu IP local, ou a descoberta automática do app |
-| Outra internet | Seu IP público + porta liberada no roteador |
-| Sem mexer no roteador | IP da VPN, como Radmin VPN, Hamachi, ZeroTier ou Tailscale |
+| Quem está na mesma casa que o servidor | Nada: basta o mesmo Wi-Fi ou cabo |
+| Quem está em outro lugar, pela internet | A porta do servidor [liberada no roteador](#liberar-acesso-pela-internet) |
+| Quem está na sua VPN (Radmin VPN, Hamachi, ZeroTier ou Tailscale) | A VPN aberta e na mesma rede, sem mexer no roteador |
+
+Quem recebe o convite consegue ver esses endereços. Para escolher quais vão no link, ou acrescentar um domínio, abra **Opções avançadas**.
 
 ## Modos de Voz e Mídia (P2P Mesh vs SFU)
 
 Ao criar ou administrar o servidor, você escolhe o modo de voz e vídeo:
-- **P2P Mesh (Padrão):** O áudio e vídeo tentam um caminho direto entre participantes. Sem relay, o servidor não encaminha essa mídia; se TURN for necessário, o relay usa banda para repassá-la.
-- **SFU Centralizado (mediasoup):** O fluxo de cada membro é enviado uma única vez ao servidor, que repassa aos demais participantes. Economiza CPU e upload de quem transmite telas em 1080p60. O app e o CLI incluem um **Estimador de Capacidade** para calcular o hardware e banda necessários.
+- **SFU Centralizado (mediasoup), o padrão ao criar:** O fluxo de cada membro é enviado uma única vez ao servidor, que repassa aos demais participantes. Economiza CPU e upload de quem transmite telas em 1080p60, mas usa a banda de quem hospeda. Com o SFU escolhido, abra **Quantas pessoas o servidor aguenta?** e informe a velocidade de upload para ver uma estimativa. O CLI também mostra essa estimativa.
+- **P2P Mesh:** O áudio e vídeo tentam um caminho direto entre participantes. Sem relay, o servidor não encaminha essa mídia; se TURN for necessário, o relay usa banda para repassá-la.
 
 ## Liberar acesso pela internet
 
 - **Porta TCP principal:** Libere a porta `3000` (ou a escolhida) no firewall e configure o port forwarding no roteador.
-- **Portas para o SFU (mediasoup):** Se usar o modo SFU, libere também a porta `40000` — em UDP e em TCP — no roteador/firewall (quem já liberou a faixa `40000-49151` não precisa mudar nada). Numa VPS, veja [Abrindo as portas do Modo SFU](/hospedar-em-vps#abrindo-as-portas-do-modo-sfu).
+- **Portas para o SFU (mediasoup):** No modo SFU, o padrão, libere também a porta `40000` — em UDP e em TCP — no roteador/firewall; sem ela, os amigos entram, mas não há voz nem tela (quem já liberou a faixa `40000-49151` não precisa mudar nada). Numa VPS, veja [Abrindo as portas do Modo SFU](/hospedar-em-vps#abrindo-as-portas-do-modo-sfu).
 - **Sem mexer no roteador:** É possível usar uma VPN como Radmin VPN, Hamachi, ZeroTier ou Tailscale.
 - **Conexão segura (wss://) sem domínio:** Com IP público e porta aberta, clique com o botão direito no ícone do servidor e abra **Conexão segura automática**. O servidor obtém e renova sozinho um certificado da Let's Encrypt para o seu IP; para isso, a porta `80` (TCP) também precisa estar aberta e redirecionada para este computador. Não funciona por VPN, CGNAT ou só rede local. Veja [`monky tls`](/cli#monky-tls).
 - **Atrás de um proxy reverso ou túnel:** Clique com o botão direito no ícone do servidor e abra **Proxy reverso** para informar os endereços dos seus proxies. Sem isso, todos dividem o mesmo limite de tentativas de login. Veja [Atrás de um proxy reverso](/hospedar-em-vps#atras-de-um-proxy-reverso).

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { SaveFormat, manipulateAsync } from 'expo-image-manipulator';
 import { MessageType, Permission, type ServerUpdateSettingsPayload } from '@monky/shared';
@@ -9,18 +8,14 @@ import {
 import { reportError } from '../components/feedback';
 import { t } from '../i18n';
 import { monky, type MobileSession } from './monky';
+import { confirmDialog } from '../components/Dialog';
 
 /** Settings that install a relay can take minutes on the server, as on the desktop. */
 export const SETTINGS_TIMEOUT_MS = 11 * 60 * 1000;
 
 /** Asks before something with consequences; resolves whether the person agreed. Closing the question is a no. */
 export function confirmAction(options: { title: string; message: string; confirm: string; destructive?: boolean }): Promise<boolean> {
-  return new Promise(resolve => {
-    Alert.alert(options.title, options.message, [
-      { text: t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
-      { text: options.confirm, style: options.destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
-    ], { cancelable: true, onDismiss: () => resolve(false) });
-  });
+  return confirmDialog(options);
 }
 
 /**

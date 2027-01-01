@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import ExpoModulesCore
 import UIKit
 
@@ -49,6 +50,9 @@ public class MonkyCallModule: Module {
 
     Function("update") { (_: String, _: String, _: String) in }
 
+    // iOS stops every camera while the app is off screen; no background mode keeps it (see cameraVisibility.ts).
+    Function("setCamera") { (_: Bool) in }
+
     Function("stop") {
       self.unwatchRoute()
       self.chosen = nil
@@ -66,6 +70,11 @@ public class MonkyCallModule: Module {
       self.chosen = id.flatMap { wanted in self.devices().contains(where: { $0.id == wanted }) ? wanted : nil }
       try self.apply()
       self.sendEvent("onRouteChange", self.snapshot())
+    }
+
+    // The floating window itself belongs to react-native-webrtc's video view (see useFloatingScreen.ts).
+    Function("floatingSupport") { () -> String in
+      AVPictureInPictureController.isPictureInPictureSupported() ? "ready" : "unsupported"
     }
   }
 

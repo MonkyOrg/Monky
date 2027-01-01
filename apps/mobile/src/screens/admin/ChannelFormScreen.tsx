@@ -13,6 +13,7 @@ import {
 import { monky, type MobileSession } from '../../app/monky';
 import { bindSession, confirmAction, useLeave } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
+import { Dropdown } from '../../components/bots/BotFields';
 import { reportError } from '../../components/feedback';
 import { Avatar, Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, PillChoices, SearchField, Section, Toggle, type IconName } from '../../components/ui';
 import { i18nEvents, t } from '../../i18n';
@@ -233,7 +234,7 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
     <KeyboardScreen style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {!editing && kind === 'channel' ? (
-          <Section icon="category" title={t('channelModal.typeLabel')}>
+          <Section title={t('channelModal.typeLabel')}>
             <ChoiceCards value={type} onChange={setType} options={[
               { value: 'TEXT', label: t('channelModal.typeText'), description: t('channelModal.typeTextDesc'), icon: TYPE_ICONS.TEXT },
               { value: 'FORUM', label: t('forum.title'), description: t('forum.description'), icon: TYPE_ICONS.FORUM },
@@ -242,7 +243,7 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
           </Section>
         ) : null}
 
-        <Section icon="tune" title={t('roles.generalTab')}>
+        <Section title={editing ? t('roles.generalTab') : undefined}>
           <Field label={t(kind === 'category' ? 'categories.name' : 'channelModal.nameLabel')} value={name} onChangeText={setName}
             placeholder={t(kind === 'category' ? 'categories.placeholder' : 'channelModal.namePlaceholder')}
             maxLength={LIMITS.MAX_CHANNEL_NAME_LENGTH} autoFocus={!editing} />
@@ -252,9 +253,10 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
           ) : null}
           {kind === 'channel' ? (
             <View style={styles.group}>
-              <Text style={styles.label}>{t('categories.category').toUpperCase()}</Text>
-              <PillChoices label={t('categories.category')} value={categoryId ?? ''} onChange={value => chooseCategory(value || null)}
-                options={[{ value: '', label: t('categories.uncategorized') }, ...categories.map(item => ({ value: item.id, label: item.name }))]} />
+              <Text style={styles.label}>{t('categories.category')}</Text>
+              <Dropdown label={t('categories.category')} placeholder={t('categories.uncategorized')} value={categoryId ?? ''} required
+                invalid={false} disabled={busy} onValue={value => chooseCategory(value || null)}
+                choices={[{ value: '', label: t('categories.uncategorized') }, ...categories.map(item => ({ value: item.id, label: item.name }))]} />
             </View>
           ) : null}
           {!editing && kind === 'channel' && categoryId ? (
@@ -270,13 +272,13 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
         </Section>
 
         {showCreatePrivacy ? (
-          <Section icon="lock" title={t('roles.permissionsTab')}>
+          <Section>
             <Card title={privateLabel} description={t(kind === 'category' ? 'categories.privateHint' : 'channelModal.privateHint')}>
               <Toggle value={isPrivate} onChange={setIsPrivate} label={privateLabel} />
             </Card>
             {isPrivate ? (
               <View style={styles.group}>
-                <Text style={styles.label}>{t('channelModal.allowedRolesLabel').toUpperCase()}</Text>
+                <Text style={styles.label}>{t('channelModal.allowedRolesLabel')}</Text>
                 {roles.length ? roles.map(role => (
                   <Card key={role.id} title={role.name}
                     leading={<View style={[styles.dot, { backgroundColor: isHexColor(role.color) ? role.color : colors.textMuted }]} />}>
@@ -291,7 +293,7 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
         ) : null}
 
         {editing ? (
-          <Section icon="lock" title={t('roles.permissionsTab')} description={t('channelPermissions.explanation')}>
+          <Section title={t('roles.permissionsTab')} description={t('channelPermissions.explanation')}>
             {parent && opened?.kind === 'channel' ? (
               <View style={styles.sync} accessibilityLiveRegion="polite">
                 <Text style={styles.ruleLabel}>{t(inherited ? 'channelPermissions.synced' : 'channelPermissions.unsynced')}</Text>
@@ -307,7 +309,7 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
                 return (
                   <Pressable key={item.key} accessibilityRole="radio" accessibilityLabel={item.name} accessibilityState={{ selected: active }}
                     onPress={() => setSelected(item.key)} style={({ pressed }) => [styles.target, active && styles.targetActive, pressed && styles.pressed]}>
-                    {item.member ? <Avatar name={item.name} size={18} />
+                    {item.member ? <Avatar size={18} />
                       : <View style={[styles.dot, { backgroundColor: isHexColor(item.color) ? item.color : colors.textMuted }]} />}
                     <Text style={[styles.targetText, active && styles.targetTextActive]} numberOfLines={1}>{item.name}</Text>
                   </Pressable>
@@ -324,7 +326,7 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
                 <SearchField label={t('channelPermissions.targets')} placeholder={t('roles.searchMembersPlaceholder')} value={query} onChangeText={setQuery} />
                 {candidates.slice(0, CANDIDATES_SHOWN).map(item => (
                   <Card key={channelPermissionTargetKey(item.rule)} title={item.name} onPress={() => addTarget(item.rule)}
-                    leading={item.member ? <Avatar name={item.name} size={24} />
+                    leading={item.member ? <Avatar size={24} />
                       : <View style={[styles.dot, { backgroundColor: isHexColor(item.color) ? item.color : colors.textMuted }]} />}>
                     <Icon name="add" />
                   </Card>
@@ -347,7 +349,7 @@ export function ChannelFormScreen({ navigation, route }: ScreenProps<'ChannelFor
         ) : null}
 
         <Button label={t(editing ? 'channelModal.saveSubmit' : kind === 'category' ? 'categories.create' : 'channelModal.submit')}
-          icon={editing ? 'check' : 'add'} busy={busy} onPress={save} />
+          icon={editing ? 'check' : undefined} busy={busy} onPress={save} />
         {editing ? (
           isAfk ? (
             <Card title={t('main.deleteChannel')} description={t('afk.deleteDisabled')}>

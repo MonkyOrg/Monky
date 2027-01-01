@@ -271,6 +271,7 @@ async function runDom(fixture) {
   sidebar.mount(document.querySelector('#sidebar'));
   await modal.open();
   const root = () => document.querySelector('.soundboard-modal-card');
+  check(document.activeElement?.id === 'sb-search-input', 'The soundboard opens ready to filter by typing');
   const menuTrigger = fileName => [...root().querySelectorAll('[data-file-menu]')]
     .find(button => button.dataset.filepath.endsWith(fileName));
   const popup = () => document.querySelector('.floating-context-menu:not([data-ui-closing])');

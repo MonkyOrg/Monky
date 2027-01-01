@@ -30,7 +30,7 @@ export function openIdentityBanDialog(userId: string): void {
   let busy = false;
   const shell = openModal({
     closeWithSession: true, canClose: () => !busy, onClose: () => requests.cancel(),
-    card: html`<div class="modal-card">
+    card: html`<div class="modal-card modal-sheet">
       <div class="modal-header"><h2 class="modal-title">${t('identity.banTitle', { name: target.nickname })}</h2>
         <button type="button" class="btn btn-icon" data-modal-close aria-label="${t('common.close')}">×</button></div>
       <p>${t('identity.banScope')}</p>

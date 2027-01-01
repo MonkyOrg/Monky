@@ -125,20 +125,28 @@ async function runMediaSettingsPopoverSmoke() {
     keyTolerance: 'cameraEffects.keyToleranceHelp', keySoftness: 'cameraEffects.keySoftnessHelp',
     spillReduction: 'cameraEffects.spillReductionHelp', backgroundSource: 'cameraEffects.chromaReplacementHelp',
     backgroundColor: 'cameraEffects.backgroundColorHelp', backgroundImage: 'cameraEffects.imageHelp',
-    limitQuality: 'cameraEffects.limitQualityHelp', mirror: 'cameraEffects.mirrorHelp',
+    mirror: 'cameraEffects.mirrorHelp',
     personFocus: 'cameraEffects.personFocusHelp', backgroundFraming: 'cameraEffects.framingHelp',
     backgroundZoom: 'cameraEffects.backgroundZoomHelp',
   };
-  const verifyHelp = scope => {
-    check(scope.querySelectorAll('[data-camera-help]').length === Object.keys(helpKeys).length,
+  const joined = (...keys) => keys.map(key => language.t(key)).join(' ');
+  // The quick menu keeps the tab's long explanations behind its question marks.
+  const quickHelp = () => ({
+    ...Object.fromEntries(Object.entries(helpKeys).map(([setting, key]) => [setting, language.t(key)])),
+    mode: joined('cameraEffects.localOnly', `cameraEffects.${effects.snapshot.settings.mode}Description`),
+    personFocus: joined('cameraEffects.personFocusHelp', 'cameraEffects.focusMainHint', 'cameraEffects.approximation'),
+    backgroundImage: joined('cameraEffects.imageHelp', 'cameraEffects.imageHint'),
+  });
+  const verifyHelp = (scope, texts = Object.fromEntries(Object.entries(helpKeys).map(([setting, key]) => [setting, language.t(key)]))) => {
+    check(scope.querySelectorAll('[data-camera-help]').length === Object.keys(texts).length,
       'Every camera-effect adjustment has its own help affordance');
-    for (const [setting, key] of Object.entries(helpKeys)) {
+    for (const [setting, text] of Object.entries(texts)) {
       const help = scope.querySelector(`[data-camera-help="${setting}"]`);
       const description = document.getElementById(help.getAttribute('data-tooltip-source'));
       check(help.type === 'button' && help.textContent.trim() === '?' && help.tabIndex === 0
         && Boolean(help.getAttribute('aria-label')) && !help.closest('label'),
         `${setting}: question-mark help is keyboard accessible and cannot activate a label's control`);
-      check(description?.hidden && description.textContent === language.t(key),
+      check(description?.hidden && description.textContent === text,
         `${setting}: help uses the current locale and the shared text-only tooltip source`);
       const input = scope.querySelector(`[data-camera-setting="${setting}"], .color-picker-trigger[name="${setting}"]`);
       if (input) {
@@ -161,7 +169,7 @@ async function runMediaSettingsPopoverSmoke() {
     voice.isDeafened = true;
     voice.isCameraOn = false;
     video.setQualityPreset('NORMAL');
-    await video.setCameraEffects({ mode: 'off', backgroundSource: 'color', backgroundColor: '#1122dd', limitQuality: false });
+    await video.setCameraEffects({ mode: 'off', backgroundSource: 'color', backgroundColor: '#1122dd' });
     await wait(120);
     check(requests.length === 0, 'Attaching and even activating a hidden pre-rendered camera panel never captures hardware');
     root.querySelector('[data-noise-slot]').innerHTML = '<button data-primary="noise">noise</button><button data-audio-device="noise">up</button>';
@@ -228,7 +236,7 @@ async function runMediaSettingsPopoverSmoke() {
 
     await openCamera();
     check(panel().getAttribute('aria-label') === language.t('cameraEffects.quickOptions'), 'Camera quick controls use the selected locale');
-    verifyHelp(panel());
+    verifyHelp(panel(), quickHelp());
     verifyHelp(hidden);
     check(panel().querySelector('[data-camera-preview-toggle]').getAttribute('aria-checked') === 'true',
       'Visible camera controls open with preview enabled by default');
@@ -248,8 +256,19 @@ async function runMediaSettingsPopoverSmoke() {
       }
     }
     check(!panel().querySelector('.audio-device-current b'), 'Camera device labels are rendered as text, not HTML');
+    const top = selector => panel().querySelector(selector).getBoundingClientRect().top;
+    const order = ['[data-camera-preview-frame]', '.audio-device-current', '[data-camera-mirror]', '[data-camera-mode]', '.audio-device-settings'];
+    check(order.every((selector, index) => !index || top(order[index - 1]) < top(selector)),
+      'The quick camera menu reads preview, device, switches, background and settings from top to bottom');
+    check(new Set([...panel().querySelectorAll('[data-camera-mode]')].map(card => Math.round(card.getBoundingClientRect().top))).size === 1,
+      'All five backgrounds share one row');
+    const badge = panel().querySelector('[data-camera-preview-badge]');
+    check(!badge.hidden && badge.textContent === language.t('cameraEffects.quickBadge'), 'A live preview says it is what the others see');
+    check(!panel().querySelector('.camera-effects-notices, .camera-effects-hint') && hidden.querySelectorAll('.camera-effects-notices a').length === 3,
+      'Long hints and licenses stay in the settings tab');
     panel().querySelector('[data-camera-preview-toggle]').click();
     await until(() => video.getCameraState().status === 'idle', 'Hiding the only preview releases capture');
+    check(badge.hidden, 'A hidden preview does not claim to be what the others see');
     const hiddenBox = frame.getBoundingClientRect();
     check(!preview().srcObject && panel().querySelector('[data-camera-preview-placeholder]').textContent === 'Visualização desligada'
       && Math.abs(hiddenBox.width - initialBox.width) < 1 && Math.abs(hiddenBox.height - initialBox.height) < 1,
@@ -262,6 +281,19 @@ async function runMediaSettingsPopoverSmoke() {
     await until(ready, 'Explicitly showing preview reacquires only its own lease');
     panel().querySelector('[data-camera-mode="chroma"]').click();
     await until(() => ready() && effects.snapshot.settings.mode === 'chroma', 'Quick effects use the real local chroma processor');
+    const tuning = panel().querySelector('[data-camera-tuning-toggle]');
+    const tuningRegion = document.getElementById(tuning.getAttribute('aria-controls'));
+    const tuningSummary = tuning.querySelector('[data-camera-tuning-summary]');
+    check(tuning.getAttribute('aria-expanded') === 'false' && tuningRegion.hidden
+      && tuningSummary.textContent === language.t('cameraEffects.quickTuningChroma'),
+    'Rarely used chroma adjustments start folded under a summary of what is inside');
+    tuning.click();
+    await video.setCameraEffects({ keyTolerance: effects.snapshot.settings.keyTolerance + 1 });
+    check(tuning.getAttribute('aria-expanded') === 'true' && !tuningRegion.hidden && !tuningSummary.textContent
+      && tuningRegion.querySelector('[data-camera-setting="keySoftness"]').offsetParent,
+    'Unfolded adjustments stay open while a setting refreshes the menu');
+    tuning.click();
+    await until(() => tuningRegion.hidden, 'Fine-tuning folds again');
     const sample = document.createElement('canvas');
     sample.width = 32;
     sample.height = 18;
@@ -313,20 +345,10 @@ async function runMediaSettingsPopoverSmoke() {
       }, `A neutral ${color} key must preserve the real nonmatching green background`);
     }
     await video.setCameraEffects({ backgroundColor: '#1122dd', keyColor: '#00ff00' });
-    const qualityLimit = panel().querySelector('[data-camera-quality-limit]');
-    check(qualityLimit.getAttribute('role') === 'switch' && qualityLimit.getAttribute('aria-checked') === 'false'
-      && document.getElementById(qualityLimit.getAttribute('aria-labelledby')).textContent === language.t('cameraEffects.limitQuality')
-      && !panel().querySelector('[data-camera-setting="maxFps"], [data-camera-fps-limit]'),
-      'Effects expose one default-off switch labeled with both 720p and 30 FPS limits');
+    check(!panel().querySelector('[data-camera-quality-limit], [data-camera-setting="limitQuality"]'),
+      'Effects follow the quality profile without a separate limit');
     check(!panel().querySelector('[data-camera-green]') && !hidden.querySelector('[data-camera-green]'),
       'Replacement color uses the picker without a separate green shortcut in either surface');
-    qualityLimit.click();
-    await until(() => !qualityLimit.disabled && effects.snapshot.settings.limitQuality && ready(), 'Optional quality limit must apply');
-    check(qualityLimit.getAttribute('aria-checked') === 'true'
-      && hidden.querySelector('[data-camera-quality-limit]').getAttribute('aria-checked') === 'true',
-      'The combined quality limit remains synchronized between popup and full settings');
-    qualityLimit.click();
-    await until(() => !qualityLimit.disabled && !effects.snapshot.settings.limitQuality && ready(), 'Disabling the cap must restore profile quality');
     const help = panel().querySelector('[data-camera-help="keyTolerance"]');
     help.scrollIntoView({ block: 'nearest', behavior: 'instant' });
     // Scrolling dismisses tooltip intent; hover only after queued scroll events settle.
@@ -463,7 +485,7 @@ async function runMediaSettingsPopoverSmoke() {
     language.setLanguage('en');
     await openCamera();
     check(panel().getAttribute('aria-label') === language.t('cameraEffects.quickOptions'), 'Reopened quick controls honor a changed locale');
-    verifyHelp(panel());
+    verifyHelp(panel(), quickHelp());
     panel().querySelector('[data-camera-preview-toggle]').click();
     check(panel().querySelector('[data-camera-preview-placeholder]').textContent === 'Preview off',
       'The retained placeholder also uses the English catalog');
@@ -509,6 +531,9 @@ async function runMediaSettingsPopoverSmoke() {
           await until(() => !currentPanel.querySelector('[data-camera-mode]').disabled, 'Chroma image selection settles');
         }
         const beforeMissing = requests.length;
+        check(currentPanel.querySelector('[data-camera-pick-image]').textContent === language.t('cameraEffects.quickChoose')
+          && currentPanel.querySelector('[data-camera-tuning-toggle]').parentElement.hidden === (mode === 'image'),
+        `${mode}: without an image the menu offers choosing one and no image fine-tuning`);
         check(panel() === currentPanel && !preview().srcObject
           && currentPanel.querySelector('[data-camera-preview-toggle]').disabled,
         `${mode}: an absent background stops and blocks preview without dismissing its editor`);
@@ -543,14 +568,17 @@ async function runMediaSettingsPopoverSmoke() {
           'Choosing a background in the same panel unlocks preview');
         check(!imagePicker.disabled && !imagePicker.dataset.loading && !imagePicker.hasAttribute('aria-busy'),
           'Selecting a camera background restores the native picker trigger');
+        const tuningPanel = panel().querySelector('[data-camera-tuning-toggle]').parentElement;
+        check(imagePicker.textContent === language.t('cameraEffects.quickChange') && !tuningPanel.hidden
+          && panel().querySelector('.camera-effects-thumbnail img').src.startsWith('blob:'),
+        'A chosen image shows its thumbnail, can be changed and unlocks its fine-tuning');
         check(panel() && !panel().textContent.includes(language.t('cameraEffects.errorImageMissing')),
           'The missing-image error clears after the image is saved');
-        panel().querySelector('[data-camera-preview-toggle]').click();
         await until(() => {
           const error = video.getCameraState().error;
           if (error) throw new Error(`${mode}: processed preview failed: ${error.message}`, { cause: error });
           return ready();
-        }, `${mode}: a completed background preference can start a processed preview`, 125_000);
+        }, `${mode}: the preview paused by the missing image comes back processed once it is chosen`, 125_000);
         escape();
         await video.setCameraEffects({ mode: 'off' });
         await video.removeCameraBackgroundImage();

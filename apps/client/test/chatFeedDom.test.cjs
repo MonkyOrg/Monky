@@ -232,6 +232,11 @@ if (!process.versions.electron) {
           await check(followed.grew && followed.distance <= 1 && followed.lastVisible && followed.following,
             `${label}: following the end right after the reveal keeps it, so the composer growing then leaves the newest message in view (${JSON.stringify(followed)})`);
 
+          await evaluate(`window.fixture.rest(${JSON.stringify(view)})`);
+          const shown = await evaluate(`window.fixture.openTrayAcrossScroll(${JSON.stringify(view)})`);
+          await check(shown.opened.took > 48 && shown.opened.left > 48 && shown.distance <= 1 && shown.lastVisible && shown.following,
+            `${label}: files going on show in the same frame as a scroll at the end keep the newest message in view (${JSON.stringify(shown)})`);
+
           // While a scroll to the end is on its way, the reader also scrolls up in
           // ways the feed's own events never see: keys with the focus on the body,
           // a selection dragged past the top. That stops following all the same,
@@ -1017,6 +1022,31 @@ async function setupFixture() {
         return { grew: true, ...(await settle(view)) };
       } finally {
         composer.style.paddingBottom = '';
+        await settle(view);
+      }
+    },
+    // A photo goes on show below the feed in the same frame as a scroll event of the
+    // reader's, who is at the end: a slow machine opens the row in one step, so that
+    // event already finds the end further than the feed follows from.
+    openTrayAcrossScroll: async (view) => {
+      const target = views[view];
+      const element = target.feed();
+      const tray = element.closest('.chat-container').querySelector('#chat-attachment-tray');
+      element.scrollTop -= 20;
+      await frames();
+      const end = () => element.scrollHeight - element.clientHeight;
+      const before = end();
+      // Between frames: from inside one, the feed would see the tray before the scroll event.
+      await new Promise(resolve => setTimeout(resolve));
+      try {
+        element.scrollTop += 10;
+        tray.hidden = false;
+        tray.style.cssText = 'display:flex;height:120px';
+        const opened = { took: end() - before, left: end() - element.scrollTop };
+        return { opened, ...(await settle(view)) };
+      } finally {
+        tray.hidden = true;
+        tray.style.cssText = '';
         await settle(view);
       }
     },

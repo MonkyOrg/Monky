@@ -1,3 +1,5 @@
+import type { FocusLayout } from '../../utils/focusLayout';
+
 /** The shape most focused tiles show: a share or a camera on its side. */
 const TILE_ASPECT = 16 / 9;
 
@@ -24,7 +26,8 @@ export function focusedGridColumns(count: number, width: number, height: number,
 }
 
 /**
- * Several focused tiles split the focus area (`--split`). Three or more share
+ * Several focused tiles split the focus area (`--split`), in the layout the
+ * viewer picked (`data-focus-layout`). In the automatic one, three or more share
  * it as a grid (`--grid`) whose column count follows the area's size; two keep
  * the side-by-side split, which the compact layouts arrange themselves.
  */
@@ -33,11 +36,13 @@ export class FocusedStackGrid {
   private stack: HTMLElement | null = null;
 
   /** Lays out `stack` for `count` focused tiles; null when the stage left focus. */
-  sync(stack: HTMLElement | null, count: number): void {
-    const grid = !!stack && count > 2;
+  sync(stack: HTMLElement | null, count: number, layout: FocusLayout): void {
+    const grid = !!stack && count > 2 && layout === 'auto';
     if (stack) {
       stack.classList.toggle('stage-focused-stack--split', count > 1);
       stack.classList.toggle('stage-focused-stack--grid', grid);
+      if (layout === 'auto') stack.removeAttribute('data-focus-layout');
+      else stack.dataset.focusLayout = layout;
     }
     if (!grid) {
       stack?.style.removeProperty('--stage-focus-columns');

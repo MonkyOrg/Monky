@@ -7,26 +7,26 @@
  */
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-async function openTextChannel(scene, key = 'text') {
+export async function openTextChannel(scene, key = 'text') {
   const { page, context } = scene;
   await page.click(`[data-channel-id="${context.channels[key].id}"][data-channel-type="TEXT"]`);
   await page.waitFor('#chat-message-input');
 }
 
-async function openServerSettings(page, tab) {
+export async function openServerSettings(page, tab) {
   await page.click('#server-dropdown-toggle');
   await page.click('#btn-server-settings');
   await page.click(`.server-settings-modal-card [data-tab="${tab}"]`);
   await delay(400);
 }
 
-async function openUserSettings(page, tab) {
+export async function openUserSettings(page, tab) {
   await page.click('#bar-btn-settings');
   await page.click(`.settings-modal-card [data-tab="${tab}"]`);
   await delay(400);
 }
 
-async function closeModals(page) {
+export async function closeModals(page) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const open = await page.eval(`!!document.querySelector('.modal-backdrop, .modal-overlay, .server-settings-modal-card')`);
     if (!open) return;
@@ -36,7 +36,7 @@ async function closeModals(page) {
 }
 
 /** Marks the element found by `finder` (a JS expression) so it can be clicked like any other. */
-async function tag(page, finder, name) {
+export async function tag(page, finder, name) {
   const found = await page.eval(`(() => {
     const element = ${finder};
     if (!element) return false;
@@ -58,21 +58,22 @@ async function openCommunityList(scene, icon) {
 async function joinVoice(scene) {
   const { page, context } = scene;
   if (await page.eval(`!!document.querySelector('#stage-participants-area')`)) return;
-  await page.click(`[data-channel-id="${context.channels.voice.id}"]`);
+  await page.click(`.channel-item[data-channel-id="${context.channels.voice.id}"]`);
   await page.waitFor('#stage-participants-area');
   await delay(1200);
 }
 
-/** The game strip only exists on Windows with Steam open; it is not what these shots document. */
-async function hideGameSuggestion(page) {
+/** The game open on this computer, if any, is not what is being documented. */
+export async function hideGameSuggestion(page) {
   await openUserSettings(page, 'account');
-  if (await page.eval(`document.querySelector('#toggle-game-share-suggestion')?.checked === true`)) {
-    await page.click(await tag(page, `document.querySelector('#toggle-game-share-suggestion').closest('label')`, 'game-suggestion'));
+  for (const id of ['toggle-game-share-suggestion', 'toggle-game-activity']) {
+    if (!await page.eval(`document.querySelector('#${id}')?.checked === true`)) continue;
+    await page.click(await tag(page, `document.querySelector('#${id}').closest('label')`, id));
   }
   await closeModals(page);
 }
 
-async function runCommand(scene, name) {
+export async function runCommand(scene, name) {
   const { page } = scene;
   await page.click('#chat-message-input');
   await page.type('/');
@@ -178,8 +179,16 @@ export const shots = [
       await page.click('#add-server-option-create');
       await delay(500);
       await page.fill('#add-server-name', text.server);
-      await page.fill('#add-server-text-channel', text.text);
-      await page.fill('#add-server-voice-channel', text.voice);
+      await page.click('#add-server-advanced-toggle');
+      await delay(500);
+      await page.click('#add-server-capacity-toggle');
+      await delay(500);
+      await page.eval(`(() => {
+        const upload = document.querySelector('#add-server-capacity-upload');
+        upload.value = '100';
+        upload.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await delay(500);
       // The guide is about the voice mode choice; the card scrolls, so bring that part into view.
       await page.eval(`(() => {
         const form = document.querySelector('#add-server-create-form');

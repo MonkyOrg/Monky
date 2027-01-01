@@ -11,7 +11,7 @@ export function bindFooterControlsMotion(root: HTMLElement): () => void {
 
 export function bindChatComposerMotion(root: HTMLElement): () => void {
   return bindControlGlyphMotion(Array.from(root.querySelectorAll<HTMLButtonElement>(
-    '.chat-input-container .chat-input-wrapper > button:is(#btn-attach, #btn-emoji, #btn-format), .chat-format-toolbar > button',
+    '.chat-input-container .chat-input-wrapper > button:is(#btn-attach, #btn-emoji, #btn-format, #btn-conceal), .chat-format-toolbar > button',
   )));
 }
 
@@ -318,6 +318,16 @@ function playHover(glyph: HTMLElement, play: Play, decorate: Decorate): Animatio
         ]);
       }
       return replaceGlyph();
+    }
+    case 'space_dashboard': {
+      const layer = decorate('layout', '<rect x="3" y="3" width="18" height="18" rx="2"/>'
+        + '<path data-divider d="M12 3v18"/><path data-split d="M12 11.5h9"/>');
+      part(layer, '[data-divider]', [
+        { transform: 'translateX(0)' }, { transform: 'translateX(-4px)' },
+        { transform: 'translateX(2px)' }, { transform: 'translateX(0)' },
+      ]);
+      part(layer, '[data-split]', [{ opacity: 1 }, { opacity: 0 }, { opacity: 0 }, { opacity: 1 }]);
+      return crossfadeGlyph(layer);
     }
     case 'rotate_right':
       // Viewer screen turn (#925): a full spin reads as "rotate", and stays above the 480 ms default.

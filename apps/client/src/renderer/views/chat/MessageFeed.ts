@@ -55,6 +55,22 @@ function describe(element: HTMLElement): string {
 }
 
 /**
+ * Moves the players in use to the entry that takes the place of theirs: a
+ * reaction or a read receipt redraws the entry, and what is playing goes on.
+ */
+function keepPlayers(from: HTMLElement, to: HTMLElement): void {
+  const players = (entry: HTMLElement) => [...entry.querySelectorAll<HTMLElement>('.chat-audio-player, .chat-video-player')]
+    .map(element => ({ element, media: element.querySelector<HTMLMediaElement>('audio, video') }));
+  const address = (media: HTMLMediaElement | null) => media?.dataset.dmAudio ?? media?.getAttribute('src');
+  const used = players(from).filter(({ media }) => media && (!media.paused || media.currentTime > 0));
+  if (used.length === 0) return;
+  const next = players(to);
+  for (const { element, media } of used) {
+    next.find(candidate => address(candidate.media) === address(media))?.element.replaceWith(element);
+  }
+}
+
+/**
  * The scrolling list of a conversation, shared by server channels and direct
  * messages (R-CHAT-5). The view says which entries exist and what each one
  * looks like; the feed puts them on screen touching only what changed, so an
@@ -95,6 +111,7 @@ export class MessageFeed {
   private readonly lifetime = new AbortController();
   private readonly resize: ResizeObserver;
   private footer: HTMLElement | null = null;
+  private tray: Element | null = null;
 
   /**
    * Whether the reader is following the newest message. Only the reader moving
@@ -109,8 +126,9 @@ export class MessageFeed {
         this.checkFlight();
         return;
       }
+      const end = this.seenEnd;
       this.look();
-      this.following = this.atEnd();
+      this.following = this.stillFollows(end);
     }, { passive: true, signal });
     // The composer can grow under the feed while the conversation opens (a toolbar
     // wrapping onto another line in a narrow window): the smaller viewport moves the
@@ -122,7 +140,8 @@ export class MessageFeed {
     // it again, and only the net change is seen.
     this.resize = new ResizeObserver(entries => {
       const footerChanged = entries.some(entry => entry.target === this.footer);
-      if ((footerChanged || performance.now() < this.revealingUntil) && this.followsEnd()
+      const trayShown = entries.some(entry => entry.target === this.tray && entry.contentRect.height > 0);
+      if ((footerChanged || trayShown || performance.now() < this.revealingUntil) && this.followsEnd()
         && element.scrollHeight - element.clientHeight - this.pinnedEnd >= 1) this.pinToEnd(true);
     });
     this.resize.observe(element);
@@ -152,13 +171,33 @@ export class MessageFeed {
    */
   public followsEnd(): boolean {
     if (this.autoScrollUntil) this.checkFlight();
-    else if (this.look() > DRIFT_PX) this.following = this.atEnd();
+    else {
+      const end = this.seenEnd;
+      if (this.look() > DRIFT_PX) this.following = this.stillFollows(end);
+    }
     return this.following;
+  }
+
+  /**
+   * Whether the reader follows from where they scrolled to: at the end, or where
+   * the end was until now. The end can move away in the same frame as the scroll
+   * (files going on show below the feed, an image loading), and that is not the
+   * reader leaving it.
+   */
+  private stillFollows(end: number): boolean {
+    return this.atEnd() || (this.following && this.element.scrollTop >= end - END_THRESHOLD_PX);
   }
 
   /** Whether the feed shows a state (placeholders, an empty or locked conversation) instead of entries. */
   public get showsState(): boolean {
     return this.state !== null;
+  }
+
+  /** The files of the next message, on show below the feed, take room from it: the newest message stays in view. */
+  public followOver(tray: Element | null): void {
+    if (this.tray) this.resize.unobserve(this.tray);
+    this.tray = tray;
+    if (tray) this.resize.observe(tray);
   }
 
   /** Transient conversation activity follows the messages inside the same scroller. */
@@ -220,6 +259,7 @@ export class MessageFeed {
       }
       const element = this.create(entry);
       if (!element) continue;
+      if (current) keepPlayers(current, element);
       placed.set(entry.key, element);
       created.push(element);
     }
@@ -280,6 +320,7 @@ export class MessageFeed {
     const element = this.create({ key, html: markup });
     if (!element) return null;
     const focus = current.contains(document.activeElement) ? this.captureFocus() : null;
+    keepPlayers(current, element);
     current.replaceWith(element);
     this.nodes.set(key, element);
     this.bindCreated([element]);

@@ -11,9 +11,9 @@ import { cancelSurfaceMotion, hideWithMotion, showWithMotion } from '../utils/su
 import { getAvatarUrl } from '../utils/avatar';
 import { formatCalendarValue, todayCalendarValue } from '@monky/client-core';
 import { dateFieldValue, setDateFieldValue } from '../utils/calendarDate';
-import { renderMarkdown } from '@monky/client-core';
+import { concealedMessageText, renderMarkdown } from '@monky/client-core';
 import { serverDate } from '../utils/serverTime';
-import { fileIconName, formatBytes, getAttachmentUrl } from '../utils/attachment';
+import { fileIconName, formatBytes, getAttachmentUrl, isAudioFile } from '../utils/attachment';
 import { downloadLightboxFile, lightboxModal, type LightboxMedia } from './LightboxModal';
 import { bindMessageLinks } from './ServerInviteCard';
 import { initializeCustomMediaPlayers } from '../utils/videoPlayer';
@@ -1284,7 +1284,7 @@ export class MessageSearch {
         container.append(player);
         continue;
       }
-      if (attachment.mimeType.startsWith('audio/')) {
+      if (isAudioFile(attachment.mimeType, attachment.originalName)) {
         const player = document.createElement('div');
         player.className = 'chat-audio-player message-search-result-audio-player';
         const audio = document.createElement('audio');
@@ -1458,6 +1458,17 @@ export class MessageSearch {
     }
     const content = document.createElement('div');
     content.className = 'chat-message-text message-search-result-content';
+    if (message.concealed) {
+      // The search finds it, but opening it is still up to the reader, in its channel.
+      content.classList.add('message-search-result-concealed');
+      const icon = document.createElement('span');
+      icon.className = 'material-symbols-outlined md-16';
+      icon.setAttribute('aria-hidden', 'true');
+      icon.textContent = 'visibility_off';
+      content.append(icon, concealedMessageText(message.concealed));
+      result.append(jump, author, time, content);
+      return result;
+    }
     content.innerHTML = renderMarkdown(getMessageText(message, getLanguage()).slice(0, 1200), { interactive: true, mentions });
     content.querySelectorAll('.md-code-copy').forEach(button => button.remove());
     result.append(jump, author, time, content);

@@ -1,6 +1,8 @@
 import os from 'os';
 import net from 'net';
 import dgram from 'dgram';
+// Must come before mediasoup: it fixes the parser mediasoup is about to load.
+import { routerReadsLevel6 } from './h264Parser';
 import * as mediasoup from 'mediasoup';
 import type { RouterRtpCodecCapability, TransportListenInfo } from 'mediasoup/node/lib/types.js';
 import { LIMITS, SCREEN_SHARE_LIMITS, aggregateTransportHealth, VoiceConnectionHealth, type RtcTransportPurpose,
@@ -474,6 +476,9 @@ export class SfuManager {
         }).catch(() => {});
       }
 
+      if (!routerReadsLevel6) {
+        Logger.error('SFU', 'The installed H.264 parser does not know Level 6: screens shared in H.264 Main will be refused. Reinstall the server.');
+      }
       const created = await mediasoup.createWorker({ logLevel: 'warn' });
       worker = created;
 

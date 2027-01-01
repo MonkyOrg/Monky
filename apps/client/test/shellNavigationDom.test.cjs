@@ -1035,26 +1035,25 @@ async function responsiveShellSmoke(width, height, mobile) {
     const openAction = bannerBody.querySelector('[data-community="open"]');
     const openBox = openAction.getBoundingClientRect();
     const bodyBox = bannerBody.getBoundingClientRect();
-    const bodyStyle = getComputedStyle(bannerBody);
     const title = document.createRange();
     title.selectNodeContents(bannerBody.querySelector('h3'));
     const dismissBox = document.querySelector('.community-dismiss').getBoundingClientRect();
     check([...title.getClientRects()].every(box => box.top >= dismissBox.bottom
       || box.right <= dismissBox.left - 4),
       'the live-action title wraps without running under the close button');
-    check(Math.abs(openBox.left - bodyBox.left - parseFloat(bodyStyle.paddingLeft)) < 1
-      && Math.abs(bodyBox.right - openBox.right - parseFloat(bodyStyle.paddingRight)) < 1,
-      'the live-action button fills the card content instead of floating in the corner');
     check(openBox.height >= 44 && parseFloat(getComputedStyle(openAction).fontSize) >= 14,
       'the live-action button has a readable label and a 44px touch target');
     const previousBox = document.querySelector('[data-community="previous"]').getBoundingClientRect();
     const nextBox = document.querySelector('[data-community="next"]').getBoundingClientRect();
     const positionBox = document.querySelector('.community-navigation > span').getBoundingClientRect();
-    check(Math.abs((previousBox.left + nextBox.right) / 2 - (bodyBox.left + bodyBox.right) / 2) < 1
-      && Math.abs(positionBox.left - previousBox.right - 16) < 1
-      && Math.abs(nextBox.left - positionBox.right - 16) < 1
-      && previousBox.top >= openBox.bottom && nextBox.top >= openBox.bottom,
-      'the carousel controls are centered below the full-width action');
+    const middle = box => (box.top + box.bottom) / 2;
+    check(Math.abs(middle(previousBox) - middle(nextBox)) < 1 && Math.abs(middle(positionBox) - middle(nextBox)) < 1
+      && (previousBox.top >= openBox.bottom
+        || (Math.abs(middle(previousBox) - middle(openBox)) < 1 && openBox.right <= previousBox.left))
+      && previousBox.right <= positionBox.left
+      && positionBox.right <= nextBox.left && nextBox.right <= bodyBox.right
+      && [previousBox, nextBox].every(box => box.width >= 44 && box.height >= 44),
+      'the 44px carousel controls stay beside the action, or below it on a narrow list, without overlapping');
     document.querySelector('.channel-item[data-channel-type="TEXT"]').click();
     await until(() => layout().dataset.compactPanel === 'content', 'The text channel did not become visible');
     check(layout().dataset.compactPanel === 'content', 'choosing a text channel reveals its conversation');
@@ -1636,7 +1635,12 @@ async function responsiveShellSmoke(width, height, mobile) {
     } else {
       check(visible(card.querySelector('.settings-sidebar')) && card.querySelector('.settings-main-container').inert,
         'settings start at a full-screen category index');
-      const categories = [...card.querySelectorAll('.settings-tab-btn')];
+      const { settingsPageTarget } = await import('/views/settings/compactSettingsIndex.ts');
+      const categories = [...card.querySelectorAll('.settings-index-row')];
+      check(categories.every(visible) && ![...card.querySelectorAll('.settings-tab-btn')].some(visible),
+        'on a phone the grouped list replaces the sidebar buttons');
+      check(categories.every(row => row.getBoundingClientRect().height >= 43.99 && row.scrollWidth <= row.clientWidth + 1),
+        'every settings page is a full touch row that wraps its label');
       const lastCategory = categories.at(-1);
       categories[0].focus({ preventScroll: true });
       categories[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
@@ -1665,18 +1669,30 @@ async function responsiveShellSmoke(width, height, mobile) {
         active.forEach(animation => animation.play());
       };
       let verifySlide = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      for (const tab of card.querySelectorAll('.settings-tab-btn')) {
+      const pages = categories.filter(row => row.dataset.settingsPage && row.getAttribute('aria-disabled') !== 'true');
+      check(pages.length > 10, `the list opens every page on its own (${pages.length})`);
+      for (const row of pages) {
+        const page = row.dataset.settingsPage;
         if (verifySlide) document.documentElement.style.setProperty('--motion-step-duration', '1000ms');
-        tab.click();
+        row.focus({ preventScroll: true });
+        row.click();
         await until(() => visible(card.querySelector('.settings-main-container')), 'The settings category did not become visible');
         if (verifySlide) await checkPageSlide(1);
         await frame();
         await settleMotion(card);
         const body = card.querySelector('.settings-content-body');
         check(body.scrollWidth <= body.clientWidth + 1,
-          `settings ${tab.dataset.tab} reflows without horizontal overflow (${body.scrollWidth}/${body.clientWidth})`);
-        withinViewport(card.querySelector('.settings-content-header'), `settings ${tab.dataset.tab} close header`);
+          `settings ${page} reflows without horizontal overflow (${body.scrollWidth}/${body.clientWidth})`);
+        check(body.scrollTop === 0, `settings ${page} opens at its top, not where the last page was left (${body.scrollTop})`);
+        withinViewport(card.querySelector('.settings-content-header'), `settings ${page} close header`);
+        const name = row.querySelector('.settings-index-name').textContent.trim();
+        check(page === 'profile' || card.querySelector('.settings-content-header .settings-tab-title').textContent.trim() === name,
+          `settings ${page} is titled as its row`);
+        const sections = [...body.querySelectorAll('[data-settings-section]')].filter(visible).map(section => section.dataset.settingsSection);
+        const own = settingsPageTarget(page).sections;
+        check(!own || (sections.length > 0 && sections.every(section => own.includes(section))), `settings ${page} shows only its own sections: ${sections}`);
         check(!visible(card.querySelector('.settings-sidebar')), 'a settings category replaces, rather than squeezes beside, the index');
+        body.scrollTop = body.scrollHeight;
         card.querySelector('.compact-settings-back').click();
         await until(() => visible(card.querySelector('.settings-sidebar')), 'The settings index did not return');
         if (verifySlide) {
@@ -1687,8 +1703,9 @@ async function responsiveShellSmoke(width, height, mobile) {
         }
         check(visible(card.querySelector('.settings-sidebar')) && card.querySelector('.settings-main-container').inert,
           'back restores the settings category index and hides its detail from the keyboard');
+        check(document.activeElement === row, `back returns the focus to the ${page} row`);
       }
-      card.querySelector('.settings-tab-btn').click();
+      pages[0].click();
       await until(() => visible(card.querySelector('.settings-main-container')), 'The settings detail did not open');
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       await until(() => visible(card.querySelector('.settings-sidebar')), 'Escape did not return to settings categories');
@@ -1722,30 +1739,48 @@ async function responsiveShellSmoke(width, height, mobile) {
         const copy = row.firstElementChild;
         const title = copy.tagName === 'DIV' ? copy.firstElementChild : copy;
         const titleBox = title.getBoundingClientRect();
+        const lines = (copy.tagName === 'DIV' ? [...copy.children].filter(visible) : [copy]).map(line => line.getBoundingClientRect());
+        const copyMiddle = (Math.min(...lines.map(line => line.top)) + Math.max(...lines.map(line => line.bottom))) / 2;
+        const middle = controlBox.top + controlBox.height / 2;
         check(controlBox.width >= 43.99 && controlBox.height >= 43.99
           && titleBox.right <= controlBox.left - 8
-          && Math.abs(titleBox.top + titleBox.height / 2 - controlBox.top - controlBox.height / 2) < 1,
-          `server settings ${tab.dataset.tab}: switches have their own 44px slot aligned with the title: ${
+          && (Math.abs(titleBox.top + titleBox.height / 2 - middle) < 1 || Math.abs(copyMiddle - middle) < 1),
+          `server settings ${tab.dataset.tab}: switches have their own 44px slot aligned with the title or its text: ${
             JSON.stringify({ id: control.querySelector('input').id, control: controlBox.toJSON(), title: titleBox.toJSON() })}`);
+        // How many lines a description takes depends on the machine's fonts: one line must align too.
+        if (copy.tagName === 'DIV' && copy.childElementCount === 2) {
+          const description = copy.lastElementChild;
+          const content = [...description.childNodes];
+          description.replaceChildren('x');
+          const center = element => { const box = element.getBoundingClientRect(); return box.top + box.height / 2; };
+          const top = title.getBoundingClientRect().top;
+          const offset = (top + description.getBoundingClientRect().bottom) / 2 - center(control);
+          check(Math.abs(center(title) - center(control)) < 1 || Math.abs(offset) < 1,
+            `server settings ${tab.dataset.tab}: ${control.querySelector('input').id} stays centered beside a one-line description (${offset}px off)`);
+          description.replaceChildren(...content);
+        }
         const track = control.querySelector('.toggle-slider').getBoundingClientRect();
         check(Math.abs(track.width - 36) < 0.01 && Math.abs(track.height - 20) < 0.01,
           'the larger switch touch target preserves the standard visual track size');
         const descriptions = copy.tagName === 'DIV' ? [...copy.children].slice(1).filter(visible) : [];
         for (const description of descriptions) {
           const box = description.getBoundingClientRect();
-          check(box.top >= Math.max(titleBox.bottom, controlBox.bottom) - 1
-            && box.right >= controlBox.right - 1 && box.left <= titleBox.left + 1
-            && parseFloat(getComputedStyle(description).fontSize) >= 13,
-            `server settings ${tab.dataset.tab}: descriptions use a readable full-width row below the switch`);
+          const beside = box.top >= titleBox.bottom - 1 && box.right <= controlBox.left - 8;
+          const below = box.top >= Math.max(titleBox.bottom, controlBox.bottom) - 1 && box.right >= controlBox.right - 1;
+          check((beside || below) && box.left <= titleBox.left + 1 && parseFloat(getComputedStyle(description).fontSize) >= 12,
+            `server settings ${tab.dataset.tab}: descriptions sit under the title, clear of the switch (${
+              JSON.stringify({ box: box.toJSON(), title: titleBox.toJSON(), control: controlBox.toJSON(), size: getComputedStyle(description).fontSize })})`);
         }
       }
       const footer = serverCard.querySelector('#form-server-settings > .modal-footer');
       const done = footer.querySelector('#btn-done').getBoundingClientRect();
       const hint = footer.querySelector('#server-settings-status').getBoundingClientRect();
       const footerBox = footer.getBoundingClientRect();
-      check(Math.abs(done.left - footerBox.left - 12) < 1
+      // On a phone the page's own back arrow leaves the settings, so there is no Done action.
+      const phonePage = matchMedia('(max-width: 600px) and (pointer: coarse)').matches;
+      check(phonePage ? !visible(footer.querySelector('#btn-done')) : Math.abs(done.left - footerBox.left - 12) < 1
         && Math.abs(footerBox.right - done.right - 12) < 1 && done.height >= 44 && hint.bottom <= done.top,
-        'the server settings footer stacks its status above a full-width Done action');
+        'the server settings footer stacks its status above a full-width Done action, which a phone page leaves out');
       if (!split) {
         serverCard.querySelector('.compact-settings-back').click();
         await until(() => visible(serverCard.querySelector('.settings-sidebar')), 'The server settings index did not return');

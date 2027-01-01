@@ -3,10 +3,11 @@ import type { IDatabaseDriver } from './SqliteWrapper';
 
 type ForumSort = 'latest' | 'newest' | 'oldest';
 
-interface PostRow extends Omit<ForumPost, 'locked' | 'closed' | 'pinned'> {
+interface PostRow extends Omit<ForumPost, 'locked' | 'closed' | 'pinned' | 'concealed'> {
   locked: number;
   closed: number;
   pinned: number;
+  concealed: number;
   thumbnailFilename: string | null;
 }
 const columns = `p.channel_id AS channelId, p.forum_id AS forumId, c.name AS title, p.author_id AS authorId,
@@ -14,16 +15,19 @@ const columns = `p.channel_id AS channelId, p.forum_id AS forumId, c.name AS tit
   COALESCE((SELECT MAX(created_at) FROM messages WHERE channel_id = p.channel_id AND deleted_at IS NULL), p.created_at) AS updatedAt,
   (SELECT COUNT(*) FROM messages WHERE channel_id = p.channel_id AND deleted_at IS NULL AND is_system = 0
     AND id <> (SELECT id FROM messages WHERE channel_id = p.channel_id ORDER BY created_at, rowid LIMIT 1)) AS replyCount,
-  COALESCE((SELECT substr(content, 1, 300) FROM messages WHERE channel_id = p.channel_id AND deleted_at IS NULL ORDER BY created_at, rowid LIMIT 1), '') AS preview,
+  COALESCE((SELECT CASE WHEN conceal_json IS NULL THEN substr(content, 1, 300) ELSE '' END FROM messages WHERE channel_id = p.channel_id AND deleted_at IS NULL ORDER BY created_at, rowid LIMIT 1), '') AS preview,
+  EXISTS (SELECT 1 FROM messages WHERE conceal_json IS NOT NULL AND deleted_at IS NULL
+    AND id = (SELECT id FROM messages WHERE channel_id = p.channel_id ORDER BY created_at, rowid LIMIT 1)) AS concealed,
   (SELECT a.filename FROM message_attachments a JOIN messages m ON m.id = a.message_id
     WHERE m.id = (SELECT id FROM messages WHERE channel_id = p.channel_id ORDER BY created_at, rowid LIMIT 1)
-      AND m.deleted_at IS NULL AND a.kind = 'image' AND a.evicted = 0 LIMIT 1) AS thumbnailFilename,
+      AND m.deleted_at IS NULL AND m.conceal_json IS NULL AND a.kind = 'image' AND a.evicted = 0 LIMIT 1) AS thumbnailFilename,
   (SELECT COUNT(*) FROM message_reactions r JOIN messages m ON m.id = r.message_id
     WHERE m.id = (SELECT id FROM messages WHERE channel_id = p.channel_id ORDER BY created_at, rowid LIMIT 1)
       AND m.deleted_at IS NULL) AS reactionCount,
   (SELECT id FROM messages WHERE channel_id = p.channel_id ORDER BY created_at, rowid LIMIT 1) AS firstMessageId`;
-const map = ({ thumbnailFilename, ...row }: PostRow): ForumPost => ({
+const map = ({ thumbnailFilename, concealed, ...row }: PostRow): ForumPost => ({
   ...row, locked: row.locked === 1, closed: row.closed === 1, pinned: row.pinned === 1,
+  ...(concealed === 1 ? { concealed: true } : {}),
   thumbnailUrl: thumbnailFilename ? `/attachments/${encodeURIComponent(thumbnailFilename)}` : null,
 });
 

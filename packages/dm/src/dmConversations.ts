@@ -1,4 +1,5 @@
 import {
+  DM_CONCEALED_NOTICE,
   DM_MAX_ATTACHMENTS,
   DM_MAX_MESSAGE_LENGTH,
   sanitizeDmForward,
@@ -6,6 +7,8 @@ import {
   type DmDispatch,
   type DmRelayItem,
   type DmSendMessageInput,
+  type MessageConceal,
+  type MessageConcealRequest,
 } from '@monky/shared';
 import { newDmId, sha256Hex, type DmEnvelopeHeader } from './dmCrypto';
 import type { DmFiles } from './dmFiles';
@@ -13,14 +16,26 @@ import type { DmLedger } from './dmLedger';
 import {
   DmError,
   MAX_CLOCK_SKEW_MS,
+  concealWins,
   contentClock,
   contentWins,
   editedAtWins,
+  type PeerRecord,
   type StoredAttachment,
   type StoredMessage,
 } from './dmModel';
 import { dispatchFor, type DmOutbox } from './dmOutbox';
-import { MAX_EMOJI_LENGTH, isDmId, isRecord, parseWireMessage, sanitizeAttachmentMeta, storedMessage, type ParsedMessage } from './dmWire';
+import {
+  MAX_EMOJI_LENGTH,
+  isDmId,
+  isRecord,
+  messageBody,
+  parseWireMessage,
+  readDmConceal,
+  sanitizeAttachmentMeta,
+  storedMessage,
+  type ParsedMessage,
+} from './dmWire';
 
 /**
  * The messages of each conversation (#743): what this device sends, edits,
@@ -75,6 +90,7 @@ export class DmConversations {
     }
     const replyTo = input.replyTo && this.ledger.findMessage(peer, input.replyTo) ? input.replyTo : null;
     const forwarded = sanitizeDmForward(input.forwarded);
+    const concealed = readDmConceal(input.conceal);
     const attachments: StoredAttachment[] = files.map((file) => {
       const data = new Uint8Array(file.data);
       const meta = sanitizeAttachmentMeta({
@@ -101,19 +117,14 @@ export class DmConversations {
       attachments,
       delivery: 'pending',
       forwarded,
+      ...(concealed ? { concealed, concealAt: ts } : {}),
     };
     const meta = this.ledger.meta(peer);
     meta.hidden = false;
     this.insertMessage(peer, message);
     meta.lastReadAt = Math.max(meta.lastReadAt, ts);
     this.ledger.refreshMeta(peer);
-    const body = {
-      content,
-      replyTo,
-      attachments: attachments.map(({ fileId, name, size, mime, sha256 }) => ({ fileId, name, size, mime, sha256 })),
-      // Optional so the body of a plain message stays as older clients expect; they ignore the field.
-      ...(forwarded ? { forwarded } : {}),
-    };
+    const body = messageBody(message);
     const item = this.outbox.queueEnvelope(record, 'msg', body, id, ts);
     this.ledger.changed(peer);
     this.ledger.emitMessages(peer, [message]);
@@ -137,15 +148,13 @@ export class DmConversations {
     message.content = content;
     message.editedAt = editedAt;
     message.contentAt = editedAt;
-    const body = { messageId, content, editedAt };
-    const items: Array<DmRelayItem | null> = [];
-    const pendingMessage = this.outbox.entries(peer).find((entry) => entry.id === messageId && entry.type === 'msg');
-    if (pendingMessage && isRecord(pendingMessage.body)) {
-      // A copy not confirmed yet carries the new text and its clock, so whoever gets it from now on sees the
-      // final version, and an older edit still on its way cannot replace it. Older versions ignore the clock.
-      pendingMessage.body = { ...pendingMessage.body, content, contentAt: editedAt };
-      items.push(this.outbox.item(record, pendingMessage));
-    }
+    const body = {
+      messageId,
+      editedAt,
+      // As in `messageBody`: an app that cannot hide it only gets the notice.
+      ...(message.concealed ? { content: DM_CONCEALED_NOTICE, hidden: { content } } : { content }),
+    };
+    const items: Array<DmRelayItem | null> = [this.refreshQueued(record, message)];
     // "Pending" only means no ack came back: the friend may already have the old text, so the edit always
     // goes out too. Only the newest edit matters (last writer wins), so older queued ones are dropped.
     this.outbox.dropQueued(peer, messageId, ['edit']);
@@ -153,6 +162,39 @@ export class DmConversations {
     this.ledger.changed(peer, [message]);
     this.ledger.emitMessages(peer, [message]);
     return dispatchFor(peer, items, [this.outbox.selfCopy(peer, 'edit', newDmId(), editedAt, body)]);
+  }
+
+  /**
+   * A copy not confirmed yet goes out again as the message is now, with the clocks of what changed, so whoever
+   * gets it from here on sees the final version and an older operation still on its way cannot replace it.
+   */
+  private refreshQueued(record: PeerRecord, message: StoredMessage): DmRelayItem | null {
+    const queued = this.outbox.entries(record.publicKey).find((entry) => entry.id === message.id && entry.type === 'msg');
+    if (!queued) return null;
+    queued.body = messageBody(message);
+    return this.outbox.item(record, queued);
+  }
+
+  /** Hides an own message until each side chooses to see it, changes its reason or, with null, shows it again. */
+  concealMessage(peerKey: string, messageId: string, conceal: MessageConcealRequest | null): DmDispatch {
+    const record = this.ledger.requireFriend(peerKey);
+    const peer = record.publicKey;
+    const message = this.ledger.findMessage(peer, messageId);
+    if (!message || message.author !== this.ledger.me || message.deleted) throw new DmError('not-found', 'Mensagem não encontrada.');
+    const concealed = readDmConceal(conceal);
+    if (!concealed && !message.concealed) return {};
+    const at = Math.max(this.ledger.stamp(), (message.concealAt ?? 0) + 1);
+    this.ledger.observeStamp(at);
+    message.concealed = concealed;
+    message.concealAt = at;
+    const body = { messageId, conceal: concealed, at };
+    const items: Array<DmRelayItem | null> = [this.refreshQueued(record, message)];
+    // Like an edit: it always goes out too, and only the newest matters.
+    this.outbox.dropQueued(peer, messageId, ['conceal']);
+    items.push(this.outbox.queueEnvelope(record, 'conceal', body));
+    this.ledger.changed(peer, [message]);
+    this.ledger.emitMessages(peer, [message]);
+    return dispatchFor(peer, items, [this.outbox.selfCopy(peer, 'conceal', newDmId(), at, body)]);
   }
 
   /**
@@ -183,7 +225,7 @@ export class DmConversations {
     const items: Array<DmRelayItem | null> = [];
     // A copy still queued never reaches anyone new, and neither do edits of it. But "pending" only means no
     // ack came back: the friend may have the message already, so the delete always goes out.
-    this.outbox.dropQueued(peer, messageId, ['msg', 'edit', 'react', 'delete']);
+    this.outbox.dropQueued(peer, messageId, ['msg', 'edit', 'conceal', 'react', 'delete']);
     if (record.relation === 'friend' && !record.blocked && record.cert) {
       items.push(this.outbox.queueEnvelope(record, 'delete', body));
     }
@@ -261,15 +303,18 @@ export class DmConversations {
         // The author's timestamp is kept as-is so every device shares one time base for order and read receipts.
         // `contentAt` is set when the author edited it while it waited for delivery: older edits on their way
         // stay behind it. Only these fields come from the body.
+        const hidden = isRecord(data.hidden) ? data.hidden : null;
         const parsed = parseWireMessage({
           id: header.id,
           author,
           createdAt: ts,
-          content: data.content,
+          content: (hidden ?? data).content,
           replyTo: data.replyTo,
-          attachments: data.attachments,
+          attachments: (hidden ?? data).attachments,
           forwarded: data.forwarded,
           contentAt: data.contentAt,
+          concealed: hidden ? hidden.conceal ?? {} : null,
+          concealAt: data.concealAt,
         }, { me: this.ledger.me, peer, limit: now + MAX_CLOCK_SKEW_MS });
         // Deleted before it got here: the delete that came first is final.
         if (!parsed || this.isTombstoned(peer, parsed.id, author)) return [];
@@ -277,7 +322,7 @@ export class DmConversations {
         const attachments = this.receivedAttachments(parsed, fromPeer);
         const message = storedMessage(parsed, false, attachments, this.ledger.me);
         if (!this.insertMessage(peer, message)) return [];
-        this.ledger.observeStamp(Math.max(message.createdAt, message.contentAt ?? 0));
+        this.ledger.observeStamp(Math.max(message.createdAt, message.contentAt ?? 0, message.concealAt ?? 0));
         meta.hidden = false;
         if (author === this.ledger.me) {
           meta.lastReadAt = Math.max(meta.lastReadAt, message.createdAt);
@@ -299,7 +344,8 @@ export class DmConversations {
       case 'edit': {
         const message = this.ledger.findMessage(peer, data.messageId);
         if (!message || message.author !== author || message.deleted) return [];
-        const content = typeof data.content === 'string' ? data.content.slice(0, DM_MAX_MESSAGE_LENGTH) : '';
+        const text = (isRecord(data.hidden) ? data.hidden : data).content;
+        const content = typeof text === 'string' ? text.slice(0, DM_MAX_MESSAGE_LENGTH) : '';
         const editedAt = typeof data.editedAt === 'number' ? Math.min(data.editedAt, now + MAX_CLOCK_SKEW_MS) : ts;
         // Last writer wins by the text's own clock, which also moves when the text stays: otherwise an older edit
         // arriving later (A → B → A, delivered out of order) would leave each side with a different text.
@@ -313,6 +359,15 @@ export class DmConversations {
           this.ledger.emitMessages(peer, [message]);
         }
         this.ledger.changed(peer, [message]);
+        return [];
+      }
+      case 'conceal': {
+        const message = this.ledger.findMessage(peer, data.messageId);
+        if (!message || message.author !== author || message.deleted) return [];
+        const at = typeof data.at === 'number' ? Math.min(data.at, now + MAX_CLOCK_SKEW_MS) : ts;
+        if (!this.applyConceal(message, readDmConceal(data.conceal), at)) return [];
+        this.ledger.changed(peer, [message]);
+        this.ledger.emitMessages(peer, [message]);
         return [];
       }
       case 'delete': {
@@ -384,7 +439,7 @@ export class DmConversations {
         if (!deleted && !content && attachments.length === 0) continue;
         const message = storedMessage(parsed, deleted, attachments, this.ledger.me);
         if (!this.insertMessage(peer, message)) continue;
-        this.ledger.observeStamp(Math.max(message.createdAt, message.contentAt ?? 0));
+        this.ledger.observeStamp(Math.max(message.createdAt, message.contentAt ?? 0, message.concealAt ?? 0));
         if (author === this.ledger.me) meta.lastReadAt = Math.max(meta.lastReadAt, message.createdAt);
         changedMessages.push(message);
         inserted = true;
@@ -395,7 +450,14 @@ export class DmConversations {
       if (deleted && !existing.deleted) {
         this.markDeleted(existing);
         dirty = true;
-      } else if (!existing.deleted && !deleted && contentAt !== null && contentWins(contentAt, content, existing)) {
+      } else if (!existing.deleted && !deleted && existing.content === DM_CONCEALED_NOTICE && content !== DM_CONCEALED_NOTICE) {
+        // This device got the message before it could show hidden ones: the other one knows what it says.
+        existing.content = content;
+        existing.contentAt = contentAt ?? existing.contentAt;
+        existing.attachments = this.receivedAttachments(parsed, false);
+        dirty = true;
+      } else if (!existing.deleted && !deleted && content !== DM_CONCEALED_NOTICE
+        && contentAt !== null && contentWins(contentAt, content, existing)) {
         // The text follows its own clock, so every device ends with the same text whatever order the edits
         // reached them in.
         existing.content = content;
@@ -410,6 +472,7 @@ export class DmConversations {
         dirty = true;
       }
       if (!existing.deleted) {
+        if (!deleted && parsed.concealAt !== null && this.applyConceal(existing, parsed.concealed, parsed.concealAt)) dirty = true;
         for (const [emoji, users] of Object.entries(parsed.reactions)) {
           for (const [user, value] of Object.entries(users)) {
             if (this.applyReaction(existing, user, emoji, value.on, value.ts)) dirty = true;
@@ -471,6 +534,16 @@ export class DmConversations {
     message.attachments = [];
     message.reactions = {};
     message.forwarded = null;
+    delete message.concealed;
+    delete message.concealAt;
+  }
+
+  private applyConceal(message: StoredMessage, concealed: MessageConceal | null, at: number): boolean {
+    if (!concealWins(at, concealed, message)) return false;
+    message.concealed = concealed;
+    message.concealAt = at;
+    this.ledger.observeStamp(at);
+    return true;
   }
 
   private applyReaction(message: StoredMessage, user: string, emoji: string, on: boolean, ts: number): boolean {

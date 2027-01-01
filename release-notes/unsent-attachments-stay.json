@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Os arquivos anexados não somem mais quando você troca de canal ou fecha e abre o chat antes de enviar: eles continuam no canal, com o texto, à sua espera. No fórum, a publicação que você estava escrevendo também fica guardada.",
+  "en": "Attached files no longer disappear when you switch channels or close and reopen the chat before sending: they stay in the channel, with your text, until you come back. In forums, the post you were writing is kept too."
+}

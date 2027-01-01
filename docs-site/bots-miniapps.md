@@ -184,7 +184,7 @@ No documento isolado, o bridge `window.monkyScreen` fornece:
 | `onBeforeClose(handler)` | Roda antes de um fechamento pedido por esta pessoa; devolver `false` mantém a visualização aberta. Veja [Ciclo de vida da visualização](#ciclo-de-vida-da-visualizacao) |
 | `onClose(handler)` | Roda em todo fechamento, com a visualização já escondida e muda, por até 5 segundos |
 | `onVisibilityChange(handler)` | Diz na hora, e de novo a cada mudança, se a pessoa consegue ver a visualização. Veja [Segundo plano](#segundo-plano) |
-| `storage` | Dados guardados neste computador, quando o bot tem `device_storage` e a pessoa permite; veja [Armazenamento do bot](/bots-armazenamento#nos-computadores). Ausente em clientes antigos |
+| `storage` | Dados guardados neste computador ou celular, quando o bot tem `device_storage` e a pessoa permite; veja [Armazenamento do bot](/bots-armazenamento#nos-computadores). Ausente em clientes antigos |
 
 Leia `window.monkyScreen.viewer.locale` dentro do callback de `onState()` para traduzir os controles de cada pessoa. Trocar o idioma no aplicativo também aciona esse callback, sem mudar o estado/revisão compartilhados nem recriar o iframe. Não escolha o idioma dos controles a partir do estado público ou do idioma de quem criou a tela.
 
@@ -223,6 +223,51 @@ visualização local e revoga ações. **Sair do miniapp** não envia END, não 
 o estado compartilhado e não libera automaticamente uma vaga de jogador.
 
 **Estado compartilhado, sem segredos:** os participantes autorizados que estão naquela sala de voz recebem o HTML e o estado JSON. O servidor também verifica a presença na sala para listar e interagir; estar em outro canal ou em voz em outro dispositivo não autoriza esta conexão. Interações exigem `USE_BOT_COMMANDS`. Não inclua tokens, caminhos locais ou informações secretas de um jogador. A tela não recebe Node.js, preload, IPC nem acesso ao DOM do cliente.
+
+### Plataformas {#plataformas}
+
+O mesmo miniapp HTML abre no aplicativo do computador, no navegador e no
+aplicativo de celular. Quem adapta a interface a cada tela é o desenvolvedor do
+miniapp. Use o campo opcional `platforms` para dizer onde ele funciona bem:
+
+```ts
+await ctx.createScreen({
+  title: 'Tabuleiro',
+  html,
+  state,
+  platforms: ['desktop', 'web', 'mobile'],
+});
+```
+
+| Valor | Onde |
+|-------|------|
+| `desktop` | Aplicativo do Monky no computador |
+| `web` | Monky no navegador, inclusive o navegador de um celular |
+| `mobile` | Aplicativo do Monky no celular |
+
+- **Com a plataforma na lista**, o miniapp abre normalmente.
+- **Sem a plataforma na lista**, o convite continua visível, mas desativado, e
+  diz para quais plataformas o miniapp foi feito.
+- **Sem o campo**, o miniapp abre em todas. No celular, a pessoa vê antes um
+  aviso de que ele talvez não esteja adaptado.
+
+A lista precisa ter pelo menos um valor, sem repetição, e não muda depois que a
+tela é criada. Servidores e aplicativos antigos não conhecem o campo: para eles,
+o SDK cria a tela sem a lista e o miniapp continua abrindo. O campo é um aviso
+para as pessoas, não uma barreira de segurança. O navegador do host
+(`createBrowserScreen`) não o usa, pois só transmite vídeo para a sala.
+
+Para declarar `mobile`, cuide destes pontos:
+
+- Inclua `<meta name="viewport" content="width=device-width, initial-scale=1">`
+  e use medidas que acompanhem a largura. O miniapp ocupa a tela inteira, em pé
+  ou deitado.
+- Funcione só com toque: nada pode depender de passar o mouse, botão direito,
+  teclado físico ou `requestPointerLock()`.
+- Sons começam depois do primeiro toque da pessoa.
+- Câmera, microfone, localização e captura de tela ficam bloqueados, como no
+  computador.
+- Janelas novas e downloads não abrem no celular.
 
 ## Ciclo de vida da visualização {#ciclo-de-vida-da-visualizacao}
 

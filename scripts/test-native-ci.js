@@ -194,11 +194,11 @@ test('DOM lanes run from the start on both systems, independently of native comp
   assert.equal(gate.name, 'Build check (${{ matrix.platform }})');
   assert.deepEqual(gate.strategy.matrix.platform, ['win', 'mac']);
   assert.equal(gate.if, 'always()');
-  assert.deepEqual(gate.needs, ['changes', 'package-win', 'package-mac', 'client-dom', 'client-dom-mac', 'local-execution-e2e',
+  assert.deepEqual(gate.needs, ['changes', 'site', 'package-win', 'package-mac', 'client-dom', 'client-dom-mac', 'local-execution-e2e',
     'mac-native-sources']);
-  const check = step(gate, 'Require packaging, DOM and native hardware success');
+  const check = step(gate, 'Require website, packaging, DOM and native hardware success');
   assert.deepEqual(check.env, {
-    DOCS_ONLY: '${{ needs.changes.outputs.docs-only }}',
+    DOCS_ONLY: '${{ needs.changes.outputs.docs-only }}', SITE: '${{ needs.site.result }}',
     PACKAGE_WIN: '${{ needs.package-win.result }}', PACKAGE_MAC: '${{ needs.package-mac.result }}',
     DOM_WIN: '${{ needs.client-dom.result }}', DOM_MAC: '${{ needs.client-dom-mac.result }}',
     LOCAL_E2E: '${{ needs.local-execution-e2e.result }}',
@@ -206,10 +206,10 @@ test('DOM lanes run from the start on both systems, independently of native comp
   });
   const bash = process.platform === 'win32'
     ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe') : 'bash';
-  const lanes = Object.keys(check.env).filter(name => name !== 'DOCS_ONLY');
-  const passes = (docsOnly, results) => {
+  const lanes = Object.keys(check.env).filter(name => !['DOCS_ONLY', 'SITE'].includes(name));
+  const passes = (docsOnly, results, site = 'success') => {
     const result = spawnSync(bash, ['--noprofile', '--norc', '-e', '-c', check.run],
-      { encoding: 'utf8', env: { ...process.env, DOCS_ONLY: docsOnly, ...results } });
+      { encoding: 'utf8', env: { ...process.env, DOCS_ONLY: docsOnly, SITE: site, ...results } });
     assert.ifError(result.error);
     return result.status === 0;
   };
@@ -220,6 +220,8 @@ test('DOM lanes run from the start on both systems, independently of native comp
   }
   const all = outcome => Object.fromEntries(lanes.map(lane => [lane, outcome]));
   assert.ok(passes('true', all('skipped')), 'A documentation-only PR passes the gate as not applicable.');
+  for (const site of ['failure', 'skipped', 'cancelled']) for (const [docsOnly, outcome] of [['true', 'skipped'], ['false', 'success']])
+    assert.ok(!passes(docsOnly, all(outcome), site), `website ${site} (docs-only "${docsOnly}")`);
   assert.ok(!passes('', all('skipped')), 'Skipped lanes never pass a PR that was not classified as documentation-only.');
   for (const lane of lanes) for (const outcome of ['success', 'failure', 'cancelled'])
     assert.ok(!passes('true', { ...all('skipped'), [lane]: outcome }), `docs-only with ${lane} ${outcome}`);
@@ -904,6 +906,7 @@ test('the extracted DOM lane preserves every existing test command and its order
     'node apps/client/test/tooltipSmoke.cjs',
     'node apps/client/test/tooltipSmoke.cjs --delayed-native-input',
     'node apps/client/test/serverInviteCardDom.cjs',
+    'node apps/client/test/inviteModalDom.cjs',
     'node apps/client/test/microphoneStateSmoke.cjs',
     'node apps/client/test/microphoneTestSmoke.cjs',
     'node apps/client/test/voiceCaptureClockSmoke.cjs',
@@ -916,6 +919,7 @@ test('the extracted DOM lane preserves every existing test command and its order
     'npm run test:settings:ui --workspace=apps/client',
     'node apps/client/test/cameraEffectsSmoke.cjs',
     'node apps/client/test/cameraEffectsSmoke.cjs --packaged',
+    'node apps/client/test/cameraEffectsSmoke.cjs --packaged --people-only',
     'node apps/client/test/cameraEffectsSmoke.cjs --packaged --cpu-compositor --chroma-only --transitions-only',
     'node apps/client/test/cameraEffectsSmoke.cjs --without-track-generator --fps-only --transitions-only',
     'node apps/client/test/cameraPublicationSmoke.cjs',
@@ -1053,9 +1057,9 @@ test('ci:local mirrors CI commands from ci.yml and the DOM runner, skipping only
   assert.ok(pairs(ci).some(([pt, en]) => pt === 'CONTRIBUTING.md' && en === 'CONTRIBUTING.en.md'));
   for (const platform of ['win32', 'darwin']) {
     const docsOnly = plan({ base: 'a', head: 'b', platform, nativeReady: true, docsOnly: true, fixtureFfmpeg: 'ffmpeg', before: new Set() });
-    assert.ok(docsOnly.some(candidate => candidate.stage === 'docs'));
+    for (const stage of ['docs', 'site']) assert.ok(docsOnly.some(candidate => candidate.stage === stage), stage);
     for (const candidate of docsOnly)
-      assert.equal(!!candidate.skip, !['docs', 'clean'].includes(candidate.stage), `${candidate.stage} ${candidate.label}`);
+      assert.equal(!!candidate.skip, !['docs', 'site', 'clean'].includes(candidate.stage), `${candidate.stage} ${candidate.label}`);
   }
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts['ci:local'], 'node scripts/ci-local.cjs');
   const { checkClean } = require('./ci-local.cjs');

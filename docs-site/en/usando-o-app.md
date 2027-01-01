@@ -34,6 +34,51 @@ index: choosing a category opens a full page, and the back arrow or **Esc**
 returns to the index. Widening the window restores your desktop panel
 preferences.
 
+## On a phone
+
+In the Android and iPhone app, almost everything in this guide works the same.
+What changes is where to tap:
+
+- **Volume and quality in a call:** tap someone in the room to open their profile
+  with their volume, from 0% to 200%, or **Silence for me only**. On a shared
+  screen, **Volume and quality** adjusts the sound and picks the resolution and
+  FPS you receive. Pinch to zoom the picture and drag to move around it.
+- **What the phone sends:** voice, camera and screen quality live in
+  **Settings › Voice and Video**. A phone captures its own screen at 30 FPS at
+  most, so the profiles above that show disabled.
+- **Formatting:** select some text in the message field to open the bar with bold,
+  italic, quote, code and lists.
+- **Stickers:** they are kept in the app, with no folder. On the **Stickers** tab
+  of the emoji picker, add photos from your gallery, tap to send and hold to
+  remove. To keep one someone sent, hold the message and choose **Save to my
+  stickers**. As on the computer, stickers work in channels, not in direct
+  messages.
+- **Links:** YouTube and page links show a preview below the message, and a Monky
+  invitation becomes a card. A link to a channel of a server you already have
+  opens the channel right there.
+- **Server bar:** hold a server and drag it to change the order, or drop it on
+  another one to create a folder. Holding without dragging opens the menu, with
+  **Move up**, **Move down** and **Put in a folder**. Hold a folder to change its
+  name and color.
+- **Server monitor:** it is in the server menu, for whoever also sees it on the
+  computer, and only updates while it is open.
+- **Connected devices:** they are in **Settings**.
+- **Bots and miniapps:** the **Bots** tab of the server settings installs, links,
+  reviews and removes bots. A miniapp opened by a bot shows on the call screen,
+  and tapping **Open miniapp** shows the permission request. See
+  [Miniapps on a phone](/en/bots#miniapps-on-a-phone).
+- **Floating window:** with someone's screen open in full size, tap
+  **Picture-in-Picture** or leave Monky to keep watching over other apps. Closing
+  the window does not end the call. To stop it from opening by itself when you
+  leave, turn off **Automatic PiP** in **Settings → Voice and Video**.
+- **Camera background:** the effects button in the call, or **Settings → Voice and
+  Video**, blurs the background or replaces it with a color or a photo. It all
+  happens on the phone: if the effect fails, the camera turns off instead of
+  showing the real background.
+- **Updates:** when a new version comes out with a file for your phone, a notice
+  shows on the home screen and its button opens the download page. You install it
+  yourself, as described in [Download](/en/download#android).
+
 ## Channels and categories
 
 People allowed to manage channels can drag channels to reorder them or move them
@@ -50,7 +95,9 @@ Where a loose channel is already there, drop next to it. Servers not yet updated
 keep uncategorized channels at the top.
 
 In the server bar on the left, drag any server, including the open one, to
-change the order or to move it into and out of a folder.
+change the order or to move it into and out of a folder. In the right-click
+menu, **View server picture** and **View server banner** open each image
+enlarged. Clicking the banner at the top of the sidebar enlarges it too.
 
 ## Forums
 
@@ -65,9 +112,11 @@ creation, photos and videos have a dedicated picker that blocks other formats,
 accepts up to five media items, and shows a compact carousel preview. Focus
 moves directly to the message without enlarging the search field. The file
 picker accepts any attachment, including photos and videos, and shows compact
-cards with their name, format, and size before publishing.
+cards with their name, format, and size before publishing. You can also drag
+files from your computer and drop them on the new post.
 When multiple media items are published, the first message keeps the carousel
-instead of displaying each item separately.
+instead of displaying each item separately. If you leave the forum before
+publishing, the post is kept with its title, text and files until you come back.
 Large forums load threads in batches as you approach the end of the list and
 show skeleton cards during each load.
 
@@ -80,6 +129,8 @@ and explains why in its placeholder without an additional warning.
 ## Voice
 
 Click a **voice channel** to join the call. Whoever speaks gets a green ring around the avatar. The bottom bar has microphone, headphones/deafen and disconnect. The panel shows average ping and lets you leave only the call.
+
+While someone is in the voice channel, a clock next to its name shows **how long the call has been going**, counting from when the first person joined. Even people outside the call see it, it is also on the panel of whoever is in it, and it only resets when the last person leaves. The server must run a version that supports this feature.
 
 On Windows, during a call, Monky's thumbnail on the taskbar also shows microphone, deafen and leave call buttons. Hover over the Monky icon to use them without opening the window.
 
@@ -254,6 +305,21 @@ seconds. Anyone who does not want these turns them off in
 and whoever tries to call them is told so. Both people's Monky, and the call's
 server, must run a version that supports this feature.
 
+### Calling someone to the voice channel {#calling-someone-to-the-voice-channel}
+
+You are in a voice channel and someone is online outside it? Right-click them
+and choose **Call to voice channel**. Their Monky plays a sound and shows a notice with your
+name, the channel and the server, with **Join** and **Not now** buttons.
+They only join if they want to.
+
+When you cannot call someone, the option is disabled and says why: you are not
+in a voice channel, or they are offline or already in one. People without access
+to the channel do not get the invitation. The same person can only be called
+again after 30 seconds, and anyone who turned
+[attention calls](/en/configuracoes#attention-calls) off gets no invitations
+either. Both people's Monky, and the server, must run a version that supports
+this feature.
+
 ## Events
 
 <AppScreenshot src="/screenshots/eventos-en.png" alt="Event list with covers, start date, location, interested count and the Interested and Start now buttons." caption="Events live in the sidebar shortcut. The cover, cropped to 5:2, identifies each one in the list." />
@@ -341,7 +407,17 @@ packet protection. The counter follows changes without reconnecting. On compatib
 servers, controls for features that were not negotiated explain that an update
 is needed.
 
-A message you started but haven't sent stays with the channel you were typing in. Jumping to the voice stage, opening another channel and coming back does not wipe the text — each channel keeps its own draft, which only goes away when you send the message or leave the server.
+A message you started but haven't sent stays with the channel you were typing in. Jumping to the voice stage, opening another channel and coming back does not wipe the text or the attached files — each channel keeps its own draft, which only goes away when you send the message or leave the server.
+
+What you attach shows as thumbnails inside the text box itself, side by side; when
+they don't all fit, arrows slide the row. Click a photo to enlarge it, play a video
+or audio right there before sending, and use the `×` to remove a file. The volume is
+there too: hover the speaker and the slider opens beside it, the same in videos and audio. The
+video's enlarge button opens the large version. Other files, and formats the device can't open, appear as cards with their name and size. This works in channels, forums and direct messages.
+
+Audio you send, such as MP3, OGG, FLAC, M4A, AAC and WAV, shows in the conversation
+with play, a time bar and the same volume, in channels and direct messages. On touch
+screens the slider is already open wherever there is room.
 
 The **+** button opens composer actions. **Attach file** keeps the existing upload
 flow; **Create poll** opens a three-step flow for the question, 2–10 answers with
@@ -379,6 +455,16 @@ be sent.
 Images remain visible in the message even when the poll is not a live action.
 
 Hover over a message (or reach its buttons with `Tab`) to reveal a floating toolbar with **Emoji**, **Reply**, **Copy message** and **More options**. The three-dot menu displays full action names; **Edit message** is only available to the author when the server permits editing, and **Delete message** to the author or moderators. Navigate menus with arrow keys and close them with `Escape`.
+
+### Hidden messages {#hidden-messages}
+
+To send something people should only see if they want to, turn on **Hide** in the message field before sending. The reason is optional: **Spoiler**, **Surprise**, **Sensitive content** or your own text, which appears on the covered message. It applies to the whole message: text, images, videos, audio and files.
+
+Recipients see the photo blurred, at its own size, and bars in place of words and files, with the hidden message notice on top. Each reason has its own animation when you point at it, such as theater curtains for a spoiler and confetti for a surprise. One click opens the message. Opening reveals the content only to the person who clicked. **Hide again** covers the message once more, and it is also covered again when you reopen the conversation. Notifications, replies, search and the conversation list never show the content.
+
+From the message menu, the author can use **Hide message**, change the reason or choose **Show to everyone** after sending. On a server, anyone with **Manage server** can do the same to any message; in that case the author cannot undo it. It works in channels, forums, direct messages and on mobile. The server and each person's Monky must be up to date: older versions show a notice to update instead of the content.
+
+### Deleting and undoing {#deleting-and-undoing}
 
 After deleting a message, **Undo** restores the same message, including its blocks, attachments and reactions, for **60 seconds** by default. Switching channels or reconnecting does not cancel the server-controlled time window. Only the person who deleted it can undo; restoring someone else's message still requires moderation permission. Authors cannot reverse a moderator's deletion. Reply references show the restored message again without creating another message or repeating mention notifications.
 
@@ -486,7 +572,8 @@ The folder stays on your machine: the image is uploaded to the server when you u
 ## Soundboard
 
 The modal and sidebar show each playing sound, elapsed/total time and **Stop
-sound playback**. Opening the modal does not play anything; closing it does
+sound playback**. The modal opens with the cursor in the filter, so you can type
+the sound's name right away. Opening it does not play anything; closing it does
 not interrupt normal playback. Stopping your own sound also notifies the call;
 stopping someone else's sound only silences local playback.
 

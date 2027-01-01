@@ -10,6 +10,13 @@ export function releaseTrack(track: MediaStreamTrack): void {
   if (typeof release === 'function') release.call(track);
 }
 
+/** Passes a captured video through the native processors registered with those names; none gives the camera back as it is. */
+export function setVideoEffects(track: MediaStreamTrack, names: string[]): void {
+  const apply: unknown = Reflect.get(track, '_setVideoEffects');
+  if (typeof apply !== 'function') throw new Error('This track cannot have video effects');
+  apply.call(track, names);
+}
+
 /**
  * The video codecs this phone's WebRTC lists for `direction`, as `H264 42e01f` or `VP8`: they come from the
  * device's encoders and decoders and decide which screens it can share and watch, so the logs carry them.

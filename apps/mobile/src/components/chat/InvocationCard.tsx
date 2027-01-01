@@ -44,7 +44,7 @@ export function InvocationCard({ session, invocation, canSend, onChanged }: {
   return (
     <View style={styles.card} accessibilityLabel={`${invocation.botName} /${presentation}`}>
       <View style={styles.header}>
-        <Avatar name={invocation.botName} uri={resolveImageUrl(invocation.botAvatarUrl, client.getHttpBaseUrl())} size={28} />
+        <Avatar uri={resolveImageUrl(invocation.botAvatarUrl, client.getHttpBaseUrl())} size={28} />
         <Text style={styles.bot} numberOfLines={1}>{invocation.botName}</Text>
         <Text style={styles.badge}>{t('botChat.badge')}</Text>
         <PrivateCue />

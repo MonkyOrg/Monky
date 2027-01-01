@@ -77,6 +77,8 @@ const ACTION_KEYS: Record<ServerAuditAction, CoreTextKey> = {
   'bot.command': 'serverAudit.action.bot.command',
   'message.delete': 'serverAudit.action.message.delete',
   'message.restore': 'serverAudit.action.message.restore',
+  'message.conceal': 'serverAudit.action.message.conceal',
+  'message.reveal': 'serverAudit.action.message.reveal',
   'attachment.delete': 'serverAudit.action.attachment.delete',
   'forum.update': 'serverAudit.action.forum.update',
   'forum.delete': 'serverAudit.action.forum.delete',

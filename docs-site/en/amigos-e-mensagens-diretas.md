@@ -34,6 +34,13 @@ delivered when you meet on a common server.
 Click a friend to open the conversation. The **⋮** button and right-click
 offer **Send message**, **Remove friend** and **Block**.
 
+Under the name of an online friend you see where they are: the voice channel and
+the server, or only the server when they are not in a call. Monky shows only what
+you would already see by going there: servers you are both connected to and
+channels your roles let you view. If they are in a channel you cannot see, only
+the server appears. The right-click menu also offers **Go to** the server they
+are on.
+
 ## Chat
 
 The conversation opens in the middle of Home, and the **Direct messages** list
@@ -48,7 +55,10 @@ attachments. The message box is the same as in text channels, with the
 counter. A DM takes up to **4,000 characters**; pasting longer text shows that
 limit instead of doing nothing. Right-clicking a message offers **Emoji**,
 **Reply** and **Copy message** (with formatting, as Markdown or as plain text)
-and, on your own messages, **Edit message** and **Delete message**. See
+and, on your own messages, **Edit message**, **Hide message** and
+**Delete message**. You can also
+[send a message already hidden](/en/usando-o-app#hidden-messages), which your
+friend only sees after clicking. See
 [Chat](/en/usando-o-app#chat) for the details; polls and stickers remain
 server-only.
 

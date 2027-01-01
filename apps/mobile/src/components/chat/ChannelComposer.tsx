@@ -2,15 +2,17 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { MessageType, Permission, type ChatMessage, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
+import { MessageType, Permission, messageLengthLimitFor, type ChatMessage, type MessageConcealRequest, type ResolvedMessageBlock, type SlashCommand } from '@monky/shared';
 import {
-  ChannelTypingSender, applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, mentionCandidates, mentionQueryAt, messageEditErrorText,
-  parseTypedCommand, queueChatMessage, replyPreviewText, resolveImageUrl, saveMessageEdit, type MentionCandidate, type MentionQuery,
+  ChannelTypingSender, applyMention, channelSendBlocker, commandDeniedReason, composeChatMessage, concealBlocker, mentionCandidates, mentionQueryAt, messageEditErrorText,
+  parseTypedCommand, queueChatMessage, replyPreviewText, resolveImageUrl, saveMessageEdit, stickerToken, uploadAttachment, type MentionCandidate, type MentionQuery,
 } from '@monky/client-core';
-import { useAttachmentTray, type PickedFile } from '../../app/attachmentTray';
+import { useAttachmentTray } from '../../app/attachmentTray';
 import { botLocaleFor } from '../../app/bots';
 import { selectCommand } from '../../app/commandInvocation';
 import type { MobileSession } from '../../app/monky';
+import type { PhoneSticker } from '../../app/stickers';
+import { TrayFiles, type PickedFile } from '../../app/trayFiles';
 import { useBus } from '../../app/useBus';
 import { getLanguage, t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
@@ -21,6 +23,11 @@ import { Sheet, SheetAction } from '../Sheet';
 import { Avatar, Icon, StatusDot } from '../ui';
 import { CommandComposer } from './CommandComposer';
 import { CommandPicker } from './CommandPicker';
+import { ComposeLinkPreview } from './ComposeLinkPreview';
+import { ComposerBanner } from './ComposerBanner';
+import { FormatBar } from './FormatBar';
+import { ConcealPanel } from './MessageConceal';
+import { useTextSelection } from './useTextSelection';
 
 export interface ComposerHandle {
   /** Quotes `message` in the next message: one quote per block where the server has blocks. */
@@ -48,14 +55,13 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   /** Typed text that names several bots' commands: the list asks which one. */
   const [ambiguous, setAmbiguous] = useState<SlashCommand[] | null>(null);
   const [text, setText] = useState(() => chat.getDraft(channelId));
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
-  /** A caret the app moved (after a mention or emoji); the input's own moves are only read, never forced. */
-  const [forced, setForced] = useState<{ start: number; end: number } | undefined>(undefined);
+  const { selection, select, inputProps } = useTextSelection();
+  const [formatting, setFormatting] = useState(false);
   const [, setVersion] = useState(0);
   const [emoji, setEmoji] = useState(false);
   const [attachMenu, setAttachMenu] = useState(false);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const tray = useAttachmentTray(session, channelId);
+  const tray = useAttachmentTray(session, channelId, chat.unsentFilesOf(channelId, TrayFiles));
   const edit = chat.getMessageEdit(channelId);
   const connected = client.getStatus() === 'CONNECTED';
   const blocker = connected ? channelSendBlocker(server, channelId) : t('server.offline');
@@ -64,6 +70,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   const features = server.serverDetails?.protocol?.features ?? [];
   const blocks = chat.getBlockDraft(channelId);
   const reply = chat.getReplyDraft(channelId);
+  const conceal = chat.getConcealDraft(channelId);
   const shown = edit ? edit.content : text;
   const typing = useMemo(() => new ChannelTypingSender(client, channelId, () =>
     client.getStatus() === 'CONNECTED' && !!server.serverDetails?.protocol?.features.includes('channel-typing') &&
@@ -98,10 +105,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
   const mention: MentionQuery | null = !edit && selection.start === selection.end ? mentionQueryAt(shown, selection.start) : null;
   const suggestions: MentionCandidate[] = mention ? mentionCandidates(server, channelId, mention.query, t('chat.everyoneMentionToken')) : [];
 
-  const moveCaret = (caret: number) => {
-    setSelection({ start: caret, end: caret });
-    setForced({ start: caret, end: caret });
-  };
+  const moveCaret = (caret: number) => select({ start: caret, end: caret });
 
   const change = (value: string) => {
     typing.input(!edit && !!value.trim());
@@ -142,8 +146,19 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
     setVersion(value => value + 1);
   };
 
+  const setConceal = (next?: MessageConcealRequest) => {
+    chat.setConcealDraft(channelId, next);
+    setVersion(value => value + 1);
+  };
+
   const cancelEdit = () => {
     if (edit && !edit.pending) chat.finishMessageEdit(channelId, edit);
+  };
+
+  const deliver = async ({ payload, preview }: Extract<ReturnType<typeof composeChatMessage>, { payload: unknown }>) => {
+    if (payload.clientMessageId) queueChatMessage({ client, server, chat }, payload, preview);
+    else if (payload.blocks) await client.sendRequest<ChatMessage>(MessageType.CHAT_SEND, payload);
+    else client.send(MessageType.CHAT_SEND, payload);
   };
 
   const send = async () => {
@@ -167,7 +182,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
       return;
     }
     if (tray.uploading) return;
-    const outcome = composeChatMessage({ channelId, typed: text, blockDraft: blocks, reply, attachments: tray.uploaded, server });
+    const outcome = composeChatMessage({ channelId, typed: text, blockDraft: blocks, reply, attachments: tray.uploaded, server, conceal });
     if (outcome.kind === 'empty') return;
     if (outcome.kind === 'refused') {
       reportError(null, outcome.error);
@@ -175,19 +190,51 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
     }
     try {
       typing.stop();
-      if (outcome.payload.clientMessageId) queueChatMessage({ client, server, chat }, outcome.payload, outcome.preview);
-      else if (outcome.payload.blocks) await client.sendRequest<ChatMessage>(MessageType.CHAT_SEND, outcome.payload);
-      else client.send(MessageType.CHAT_SEND, outcome.payload);
+      await deliver(outcome);
     } catch (error) {
       reportError(error, t('chat.deliveryFailed'));
       return;
     }
     chat.setBlockDraft(channelId, []);
     chat.setReplyDraft(channelId);
+    chat.setConcealDraft(channelId);
     chat.clearDraft(channelId);
     tray.clear();
     setText('');
     moveCaret(0);
+  };
+
+  /** A sticker goes on its own, at once, taking the reply and the cover that were being written. */
+  const sendSticker = async (sticker: PhoneSticker) => {
+    setEmoji(false);
+    if (reply?.deleted) {
+      reportError(null, t('chat.replyUnavailable'));
+      return;
+    }
+    const refused = conceal && concealBlocker(server);
+    if (refused) {
+      reportError(null, refused);
+      return;
+    }
+    const connection = client.getConnectionId();
+    try {
+      const body = await (await fetch(sticker.uri)).blob();
+      const meta = await uploadAttachment(client, channelId, { body, name: sticker.name }).promise;
+      // The connection that got the file may be gone, and with it the file.
+      if (client.getConnectionId() !== connection) throw new Error(t('chat.stickerSendFailed'));
+      const outcome = composeChatMessage({ channelId, typed: stickerToken(meta.id), blockDraft: [], reply, attachments: [meta], server, conceal });
+      if (outcome.kind === 'empty') return;
+      if (outcome.kind === 'refused') {
+        reportError(null, outcome.error);
+        return;
+      }
+      await deliver(outcome);
+      if (chat.getReplyDraft(channelId) === reply) chat.setReplyDraft(channelId);
+      if (chat.getConcealDraft(channelId) === conceal) chat.setConcealDraft(channelId);
+      setVersion(value => value + 1);
+    } catch (error) {
+      reportError(error, t('chat.stickerSendFailed'));
+    }
   };
 
   const pickFiles = async () => {
@@ -242,7 +289,7 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
               onPress={() => pickMention(candidate)} style={({ pressed }) => [styles.suggestion, pressed && styles.pressed]}>
               {candidate.kind === 'user' ? (
                 <>
-                  <Avatar name={candidate.user.nickname} uri={resolveImageUrl(candidate.user.avatarUrl, client.getHttpBaseUrl())} size={24} />
+                  <Avatar uri={resolveImageUrl(candidate.user.avatarUrl, client.getHttpBaseUrl())} size={24} />
                   <Text style={styles.suggestionName} numberOfLines={1}>{candidate.user.nickname}</Text>
                   <StatusDot tone={candidate.user.status === 'DISCONNECTED' ? 'offline' : 'online'} />
                 </>
@@ -258,19 +305,20 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
         </ScrollView>
       ) : null}
       {edit ? (
-        <Banner icon="edit" title={t('chat.editingMessage')} onCancel={cancelEdit} cancelLabel={t('common.cancel')} busy={edit.pending} />
+        <ComposerBanner icon="edit" title={t('chat.editingMessage')} onCancel={cancelEdit} cancelLabel={t('common.cancel')} busy={edit.pending} />
       ) : null}
       {!edit && reply ? (
-        <Banner icon="reply" title={t('chat.replyingTo', { user: reply.userNickname })} detail={replyPreviewText(reply, getLanguage())}
+        <ComposerBanner icon="reply" title={t('chat.replyingTo', { user: reply.userNickname })} detail={replyPreviewText(reply, getLanguage())}
           onCancel={cancelReply} cancelLabel={t('chat.cancelReply')} />
       ) : null}
       {!edit ? quotes.map(({ index, block }) => (
-        <Banner key={`${block.messageId}-${index}`} icon="reply" title={t('chat.replyingTo', { user: block.reply.userNickname })}
+        <ComposerBanner key={`${block.messageId}-${index}`} icon="reply" title={t('chat.replyingTo', { user: block.reply.userNickname })}
           detail={replyPreviewText(block.reply, getLanguage())} onCancel={() => removeBlock(index)} cancelLabel={t('chat.cancelReply')} />
       )) : null}
       {!edit && blocks.some(block => block.type !== 'reply') ? (
         <Text style={styles.blocksNote}>{t('chat.composerBlocksKept', { count: blocks.filter(block => block.type !== 'reply').length })}</Text>
       ) : null}
+      {!edit && conceal ? <ConcealPanel key={channelId} value={conceal} onChange={setConceal} onCancel={() => setConceal()} /> : null}
       {!edit && tray.items.length ? (
         <ScrollView horizontal contentContainerStyle={styles.tray} keyboardShouldPersistTaps="always">
           {tray.items.map(item => (
@@ -285,24 +333,26 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
           ))}
         </ScrollView>
       ) : null}
+      <ComposeLinkPreview key={edit?.message.id ?? ''} text={shown} />
       <View style={styles.row}>
         {!edit ? (
           <Pressable accessibilityRole="button" accessibilityLabel={t('chat.attach')} onPress={() => setAttachMenu(true)}
             style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
             <Icon name="add" size={24} color={colors.textSecondary} />
           </Pressable>
-        ) : null}
+        ) : (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('chat.formatting')} accessibilityState={{ expanded: formatting }}
+            onPress={() => setFormatting(open => !open)} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+            <Icon name="text-format" size={24} color={colors.textSecondary} />
+          </Pressable>
+        )}
         <TextInput
           onBlur={() => typing.stop()}
           ref={input}
           style={styles.input}
           value={shown}
           onChangeText={change}
-          selection={forced}
-          onSelectionChange={event => {
-            setSelection(event.nativeEvent.selection);
-            setForced(undefined);
-          }}
+          {...inputProps}
           placeholder={t('chat.compactInputPlaceholder')}
           placeholderTextColor={colors.textMuted}
           selectionColor={colors.accentPrimary}
@@ -320,7 +370,12 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
           {edit?.pending ? <ActivityIndicator color={colors.textPrimary} /> : <Icon name={edit ? 'check' : 'send'} size={20} color={colors.textPrimary} />}
         </Pressable>
       </View>
-      <EmojiPicker visible={emoji} title={t('chat.emojiAction')} onClose={() => setEmoji(false)} onPick={value => { insert(value); setEmoji(false); }} />
+      {/* Under the field: with text selected, the phone's own cut and copy menu covers what is above it. */}
+      <FormatBar visible={(formatting || selection.start !== selection.end) && !edit?.pending}
+        value={shown} selection={selection} maxLength={messageLengthLimitFor(server.serverDetails)}
+        onEdit={(value, next) => { change(value); select(next); }} onHide={formatting ? () => setFormatting(false) : undefined} />
+      <EmojiPicker visible={emoji} title={t('chat.emojiAction')} onClose={() => setEmoji(false)} onPick={value => { insert(value); setEmoji(false); }}
+        stickers={edit ? undefined : { onPick: sticker => void sendSticker(sticker), disabledReason: canAttach ? undefined : t('chat.stickerPermissionDenied') }} />
       <Sheet visible={attachMenu} onClose={() => setAttachMenu(false)} title={t('chat.attach')}>
         <SheetAction icon="photo-library" label={t('chat.attachGallery')} onPress={() => void pickMedia(false)}
           disabledReason={canAttach ? undefined : t('chat.attachDenied')} />
@@ -330,24 +385,12 @@ export function ChannelComposer({ session, channelId, channelName, onCreatePoll,
           disabledReason={canAttach ? undefined : t('chat.attachDenied')} />
         <SheetAction icon="poll" label={t('poll.create')} onPress={() => { setAttachMenu(false); onCreatePoll(); }}
           disabledReason={features.includes('native-polls') ? undefined : t('chat.featureUpdateRequired')} />
+        <SheetAction icon="text-format" label={t('chat.formatting')} selected={formatting}
+          onPress={() => { setAttachMenu(false); setFormatting(!formatting); }} />
+        <SheetAction icon="visibility-off" label={t('chat.concealToggle')} selected={!!conceal}
+          onPress={() => { setAttachMenu(false); setConceal(conceal ? undefined : {}); }}
+          disabledReason={conceal ? undefined : concealBlocker(server) ?? undefined} />
       </Sheet>
-    </View>
-  );
-}
-
-function Banner({ icon, title, detail, onCancel, cancelLabel, busy = false }: {
-  icon: 'edit' | 'reply'; title: string; detail?: string; onCancel: () => void; cancelLabel: string; busy?: boolean;
-}) {
-  return (
-    <View style={styles.banner}>
-      <Icon name={icon} size={18} color={colors.accentPrimary} />
-      <View style={styles.bannerText}>
-        <Text style={styles.bannerTitle} numberOfLines={1}>{title}</Text>
-        {detail ? <Text style={styles.bannerDetail} numberOfLines={1}>{detail}</Text> : null}
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={cancelLabel} disabled={busy} onPress={onCancel} hitSlop={8}>
-        <Icon name="close" size={20} />
-      </Pressable>
     </View>
   );
 }
@@ -358,13 +401,6 @@ const styles = StyleSheet.create({
   sendPressed: { backgroundColor: colors.accentActive },
   disabled: { opacity: 0.4 },
   readOnly: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textMuted, paddingVertical: spacing.md, textAlign: 'center' },
-  banner: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs,
-    borderRadius: radius.md, backgroundColor: translucent(colors.accentPrimary, 15),
-  },
-  bannerText: { flex: 1 },
-  bannerTitle: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textPrimary },
-  bannerDetail: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
   blocksNote: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
   tray: { gap: spacing.xs },
   chip: {

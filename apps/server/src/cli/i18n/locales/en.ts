@@ -78,7 +78,7 @@ export const en: CliTranslationMap = {
   'create.defaultServerName': 'Friends Server',
   'create.serverPort': 'Server port',
   'create.serverPassword': 'Server password (leave empty for none): ',
-  'create.voiceModeChoice': 'Voice/video mode (p2p: Direct peer-to-peer | sfu: Centralized server relay)',
+  'create.voiceModeChoice': 'Voice/video mode (sfu: Centralized server relay | p2p: Direct peer-to-peer)',
   'create.sfuCapacityTitle': 'Estimated SFU Capacity:',
   'create.summary': 'New server summary',
   'create.passwordSet': 'set',

@@ -14,7 +14,7 @@ Click **server name → Server Settings**. You must be the owner, an
 administrator or have the corresponding permissions. Available controls
 depend on your access.
 
-<AppScreenshot src="/screenshots/administrar-servidor-en.png" alt="The General server settings tab, showing the name, member limit and P2P/SFU voice-mode cards." caption="These choices affect the server, not just the computer that opened the window." />
+<AppScreenshot src="/screenshots/administrar-servidor-en.png" alt="The General server settings tab, with the name, characters per message, member limit and voice and video mode." caption="These choices affect the server, not just the computer that opened the window." />
 
 | Tab | Purpose |
 | --- | --- |
@@ -181,7 +181,8 @@ category and role changes. They do not appear as loose sidebar channels.
 Search by title and sort by activity, newest or oldest. Rows show previews,
 thumbnails, replies and reactions. Authors can rename their posts;
 **Manage channels** permits pinning and locking replies through the post's
-context menu. **New post** expands the composer inline. Discussions open to
+context menu. A [hidden](/en/usando-o-app#hidden-messages) post keeps its title in
+the list, with no preview or thumbnail. **New post** expands the composer inline. Discussions open to
 the right while the list remains on the left; **X** closes only the discussion,
 preserving search and the post draft.
 
@@ -249,7 +250,9 @@ a selected role removes access immediately. The creator and members with
 access.
 
 The banner is under **General**, alongside the server name and photo.
-**Manage server** permits uploading a banner cropped to 1000 × 400.
+**Manage server** permits uploading a banner cropped to 1000 × 400. The
+pencil button over the banner opens a menu to view, change or remove the image.
+The server picture opens a menu with the same options.
 It occupies the top of the sidebar behind the server name. Cropping supports
 zoom, dragging, rotation, and reset. **Events** and **Live Actions** shortcuts
 show status and counts, while banners and carousels appear only in details.
@@ -455,7 +458,7 @@ after the server confirms each change, preserving the search.
 A toast confirms each completed addition or removal without loading text in
 the footer. Failures preserve the acknowledged state and allow a retry.
 
-<AppScreenshot src="/screenshots/cargos-en.png" alt="A demo server's role list, showing the default roles and a facilitators role." caption="Separate ordinary use from administration. Avoid granting Administrator when a specific permission is enough." />
+<AppScreenshot src="/screenshots/cargos-en.png" alt="A demo server's role list, with the Everyone role and a facilitators role." caption="Separate ordinary use from administration. Avoid granting Administrator when a specific permission is enough." />
 
 Drag a role to reorder it or, on a phone and from the keyboard, use **Move up**
 and **Move down** in its three-dot menu. Hierarchy limits who may manage roles and members;
@@ -528,8 +531,8 @@ and the new value:
   polls. Ordinary polls only appear when someone changes another person's poll.
 - **Bots**: links, installation, removal, access granted or removed, changed
   settings and commands used.
-- **Moderation**: other people's messages deleted or restored, and forum posts
-  pinned, locked, renamed or deleted by a moderator.
+- **Moderation**: other people's messages deleted, restored, hidden or
+  shown again, and forum posts pinned, locked, renamed or deleted by a moderator.
 
 Type filters and the search by person, channel, role or bot can be combined.
 New entries appear at the top while the window is open, and **Load more** fetches

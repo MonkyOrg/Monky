@@ -1,7 +1,7 @@
 import {
   LIMITS,
   createServerInviteAppLink,
-  createServerInviteLink,
+  createServerInviteSiteLink,
   serverInviteSchema,
   type ServerInvite,
 } from '@monky/shared';
@@ -79,7 +79,7 @@ export function printOwnerLink(invite: ServerInvite): void {
   console.log(color(t('ownerLink.title'), ANSI.bold));
   console.log(t('ownerLink.instructions'));
   console.log();
-  console.log(color(createServerInviteLink(invite, language), ANSI.cyan));
+  console.log(color(createServerInviteSiteLink(invite, language), ANSI.cyan));
   console.log();
   console.log(color(t('ownerLink.appLink'), ANSI.dim));
   console.log(createServerInviteAppLink(invite));

@@ -34,6 +34,50 @@ As configurações abrem como uma lista vertical de categorias: tocar em uma
 delas abre uma página inteira, e a seta ou **Esc** volta à lista. Ao ampliar a
 janela, o layout desktop recupera suas preferências de painéis.
 
+## No celular
+
+No app para Android e iPhone, quase tudo deste guia funciona igual. O que muda
+é onde tocar:
+
+- **Volume e qualidade na chamada:** toque em uma pessoa da sala para abrir o
+  perfil dela com o volume, de 0% a 200%, ou **Silenciar só para mim**. Em uma tela
+  compartilhada, **Volume e qualidade** ajusta o som e escolhe a resolução e o
+  FPS recebidos. Use dois dedos para ampliar a imagem e arraste para percorrê-la.
+- **O que o telefone envia:** a qualidade de voz, câmera e tela fica em
+  **Configurações › Voz e Vídeo**. O telefone captura a própria tela a no máximo
+  30 FPS, então os perfis acima disso aparecem desativados.
+- **Formatação:** selecione um trecho no campo de mensagem para abrir a barra de
+  negrito, itálico, citação, código e listas.
+- **Figurinhas:** elas ficam guardadas no aplicativo, sem pasta. Na aba
+  **Figurinhas** do seletor de emojis, adicione fotos da galeria, toque para
+  enviar e segure para remover. Para guardar uma que alguém enviou, segure a
+  mensagem e escolha **Salvar nas minhas figurinhas**. Como no computador, as
+  figurinhas valem nos canais, não nas mensagens diretas.
+- **Links:** links do YouTube e de páginas mostram a prévia abaixo da mensagem, e
+  um convite do Monky vira um cartão. O link de um canal de um servidor que você
+  já tem abre o canal ali mesmo.
+- **Barra de servidores:** segure um servidor e arraste para mudar a ordem ou
+  soltá-lo sobre outro e criar uma pasta. Segurar sem arrastar abre o menu, com
+  **Mover para cima**, **Mover para baixo** e **Colocar em uma pasta**. Segure a
+  pasta para mudar o nome e a cor dela.
+- **Monitor do servidor:** fica no menu do servidor, para quem também o vê no
+  computador, e só é atualizado enquanto está aberto.
+- **Dispositivos conectados:** ficam em **Configurações**.
+- **Bots e miniapps:** a aba **Bots** das configurações do servidor instala,
+  vincula, revisa e remove bots. Um miniapp aberto por um bot aparece na tela da
+  chamada, e tocar em **Abrir miniapp** mostra o pedido de permissão. Veja
+  [Miniapps no celular](/bots#miniapps-no-celular).
+- **Janela flutuante:** com a tela de alguém aberta em tamanho grande, toque em
+  **Picture-in-Picture** ou saia do Monky para continuar assistindo por cima de
+  outros aplicativos. Fechar a janela não encerra a chamada. Para ela não abrir
+  sozinha ao sair, desligue **PiP automático** em **Configurações → Voz e Vídeo**.
+- **Fundo da câmera:** o botão de efeitos na chamada, ou **Configurações → Voz e
+  Vídeo**, desfoca o fundo ou o troca por uma cor ou foto. Tudo é feito no próprio
+  celular: se o efeito falhar, a câmera desliga em vez de mostrar o fundo real.
+- **Atualizações:** quando sai uma versão nova com arquivo para o seu celular, o
+  aviso aparece no início e o botão abre a página de download. A instalação é
+  feita por você, como em [Download](/download#android).
+
 ## Canais e categorias
 
 Quem possui permissão para gerenciar canais pode arrastar canais para reordenar
@@ -50,7 +94,9 @@ destacada. Onde já há um canal solto, solte ao lado dele. Servidores ainda nã
 atualizados mantêm os canais sem categoria no topo.
 
 Na barra de servidores à esquerda, arraste qualquer servidor, inclusive o que
-está aberto, para mudar a ordem ou para dentro e fora de uma pasta.
+está aberto, para mudar a ordem ou para dentro e fora de uma pasta. No menu do
+botão direito, **Ver foto do servidor** e **Ver banner do servidor** abrem cada
+imagem ampliada. Clicar no banner, no topo da barra lateral, também o amplia.
 
 ## Fóruns
 
@@ -65,9 +111,11 @@ criação, fotos e vídeos possuem um seletor próprio, que bloqueia outros
 formatos, aceita até cinco mídias e mostra uma prévia compacta em carrossel. O
 foco segue diretamente para a mensagem, sem ampliar o campo de busca. O seletor
 de arquivos aceita qualquer anexo, inclusive fotos e vídeos, e os apresenta em
-cards compactos com nome, formato e tamanho antes da publicação. Ao publicar
+cards compactos com nome, formato e tamanho antes da publicação. Também dá para
+arrastar arquivos do computador e soltá-los na nova postagem. Ao publicar
 várias mídias, a primeira mensagem preserva o
-carrossel em vez de exibir cada item isoladamente.
+carrossel em vez de exibir cada item isoladamente. Se você sair do fórum antes de
+publicar, a postagem fica guardada com título, texto e arquivos até você voltar.
 Fóruns extensos carregam as threads em lotes conforme você se aproxima do fim
 da lista e mostram cards de skeleton durante cada carregamento.
 
@@ -81,6 +129,8 @@ sem exibir um alerta adicional.
 ## Voz
 
 Clique em um **canal de voz** para entrar na chamada. Quem fala ganha um anel verde no avatar. A barra inferior tem microfone, fone/ensurdecer e desconectar. O painel mostra ping médio e permite sair só da chamada.
+
+Enquanto há alguém no canal de voz, um relógio ao lado do nome mostra **há quanto tempo a chamada está no ar**, contando desde que a primeira pessoa entrou. Ele aparece até para quem está fora da chamada, também fica no painel de quem está nela e só zera quando a última pessoa sai. O servidor precisa ser de uma versão com suporte a esse recurso.
 
 No Windows, durante a chamada, a miniatura do Monky na barra de tarefas também mostra os botões de microfone, ensurdecer e sair da chamada. Passe o mouse sobre o ícone do Monky para usá-los sem abrir a janela.
 
@@ -257,6 +307,21 @@ segundos. Quem não quiser receber desliga em
 e quem tentar chamar fica sabendo disso. Os dois precisam de uma versão do
 Monky, e o servidor da chamada também, com suporte a esse recurso.
 
+### Chamar para o canal de voz {#chamar-para-o-canal-de-voz}
+
+Você está em um canal de voz e alguém está online fora dele? Clique com o botão
+direito na pessoa e escolha **Chamar para o canal de voz**. O Monky dela toca um
+som e mostra um aviso com o seu nome, o canal e o servidor, com os botões
+**Entrar** e **Agora não**. Ela só entra se quiser.
+
+Quando não dá para chamar, a opção fica desativada e diz por quê: você não está
+em um canal de voz, a pessoa está offline ou já está em um canal. Quem não tem
+acesso ao canal não recebe o convite. A mesma pessoa só pode ser chamada de novo
+depois de 30 segundos, e quem desligou as
+[chamadas de atenção](/configuracoes#chamadas-de-atencao) também não recebe
+convites. Os dois precisam de uma versão do Monky, e o servidor também, com
+suporte a esse recurso.
+
 ## Eventos
 
 <AppScreenshot src="/screenshots/eventos-pt.png" alt="Lista de eventos com capas, data de início, local, número de interessados e os botões Tenho interesse e Começar agora." caption="Eventos ficam no atalho da barra lateral. A capa recortada em 5:2 identifica cada um na lista." />
@@ -350,7 +415,19 @@ proteção de transporte de 8 MiB por pacote. O contador acompanha mudanças sem
 reconectar. Em servidores compatíveis, os controles de recursos não negociados
 indicam que é preciso atualizar.
 
-Uma mensagem começada e não enviada fica guardada no canal onde você estava digitando. Ir para o palco de voz, abrir outro canal e voltar não apaga o texto — cada canal guarda o seu rascunho, que só some quando você envia a mensagem ou sai do servidor.
+Uma mensagem começada e não enviada fica guardada no canal onde você estava digitando. Ir para o palco de voz, abrir outro canal e voltar não apaga o texto nem os arquivos anexados — cada canal guarda o seu rascunho, que só some quando você envia a mensagem ou sai do servidor.
+
+O que você anexa aparece em miniaturas dentro da própria caixa de escrever, lado a
+lado; quando não cabem todas, setas deslizam a fileira. Clique em uma foto para
+ampliá-la, toque o vídeo ou o áudio ali mesmo antes de enviar e use o `×` para
+retirar um arquivo. O volume também se ajusta ali: passe o mouse no alto-falante e
+o controle abre ao lado dele, igual em vídeos e áudios. O botão de ampliar do vídeo abre a
+versão grande. Outros arquivos, e formatos que o aparelho não consegue abrir, aparecem
+em cards com nome e tamanho. Vale para canais, fóruns e mensagens diretas.
+
+Áudios enviados, como MP3, OGG, FLAC, M4A, AAC e WAV, aparecem na conversa com play,
+barra de tempo e o mesmo volume, nos canais e nas mensagens diretas. Em telas de toque,
+o controle já fica aberto quando há espaço.
 
 O botão **+** abre as ações do compositor. **Anexar arquivo** mantém o fluxo de
 upload existente; **Criar enquete** abre um fluxo em três etapas para a pergunta,
@@ -389,6 +466,16 @@ o switch continua visível com a explicação e a enquete normal pode ser enviad
 As imagens aparecem na mensagem mesmo sem ação ao vivo.
 
 Ao passar o mouse sobre uma mensagem (ou chegar aos botões com `Tab`), uma barra flutuante oferece **Emoji**, **Responder**, **Copiar mensagem** e **Mais opções**. O menu de três pontos mostra os nomes completos; **Editar mensagem** aparece apenas para o autor, se o servidor permitir, e **Apagar mensagem** para o autor ou moderadores. Use as setas para navegar no menu e `Escape` para fechá-lo.
+
+### Mensagens ocultas {#mensagens-ocultas}
+
+Para mandar algo que a pessoa só deve ver se quiser, ative **Ocultar** no campo de mensagem antes de enviar. O motivo é opcional: **Spoiler**, **Surpresa**, **Conteúdo sensível** ou um texto seu, que aparece na mensagem coberta. Vale para a mensagem inteira: texto, imagens, vídeos, áudios e arquivos.
+
+Quem recebe vê a foto borrada, no tamanho dela, e barras no lugar das palavras e dos arquivos, com o aviso de mensagem oculta por cima. Ao passar o mouse, cada motivo tem a sua animação, como cortinas de cinema no spoiler e confete na surpresa. Um clique abre a mensagem. Abrir mostra o conteúdo apenas para quem clicou. **Ocultar de novo** cobre a mensagem outra vez, e ela também volta coberta ao reabrir a conversa. Notificações, respostas, busca e a lista de conversas não mostram o conteúdo.
+
+No menu da mensagem, o autor pode usar **Ocultar mensagem**, trocar o motivo ou escolher **Mostrar para todos** depois de enviar. Num servidor, quem tem **Gerenciar servidor** faz o mesmo com a mensagem de qualquer pessoa; nesse caso, o autor não consegue desfazer. Funciona em canais, fóruns, mensagens diretas e no celular. O servidor e o Monky de cada pessoa precisam estar atualizados: numa versão antiga aparece um aviso para atualizar no lugar do conteúdo.
+
+### Apagar e desfazer {#apagar-e-desfazer}
 
 Depois de apagar, **Desfazer** restaura a mesma mensagem, com seus blocos, anexos e reações, durante **60 segundos** por padrão. O prazo continua ao trocar de canal ou reconectar e é controlado pelo servidor. Só quem apagou pode desfazer; para mensagens de outra pessoa, essa pessoa ainda precisa ter permissão de moderação. O autor não pode reverter uma exclusão feita por um moderador. As referências de respostas voltam a mostrar a mensagem restaurada, sem enviar uma nova mensagem nem repetir notificações de menção.
 
@@ -497,7 +584,8 @@ A pasta fica só na sua máquina: a imagem é enviada ao servidor quando você u
 ## Soundboard
 
 O modal e a barra lateral mostram o som em reprodução, o tempo decorrido/duração
-e **Parar reprodução de som**. Abrir o modal não toca nada; fechá-lo não
+e **Parar reprodução de som**. O modal abre com o cursor no filtro: basta digitar
+o nome do áudio. Abrir o modal não toca nada; fechá-lo não
 interrompe a reprodução normal. Parar seu som também avisa a chamada; parar o
 som de outra pessoa só silencia a reprodução local.
 

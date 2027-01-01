@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +16,7 @@ import type { ClientSession } from './infrastructure/websocket/ClientSession';
 import { SignalingService } from './application/services/SignalingService';
 import { AuthService, serverSettingsPayload } from './application/services/AuthService';
 import { BotLocalExecutionService } from './application/services/BotLocalExecutionService';
+import { ensureLevel6Parser } from './infrastructure/sfu/h264Parser';
 import { SfuManager } from './infrastructure/sfu/SfuManager';
 import { Logger } from './infrastructure/logger/Logger';
 import { readSfuMediaPort } from './infrastructure/sfu/sfuPortRecord';
@@ -41,6 +43,30 @@ test('SFU advertises AV1 forwarding limits and preserves legacy/native H264 prof
   assert.deepEqual(av1[0].parameters, { profile: 0, tier: 0, 'level-idx': 23 });
   assert.equal(codecs.filter((repair) => repair.mimeType.toLowerCase() === 'video/rtx'
     && repair.parameters?.['apt'] === av1[0].preferredPayloadType).length, 1);
+});
+
+test('a package with its own H264 parser gets one that knows Level 6, unless its copy already does', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'monky-h264-parser-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  // Same shape as the published releases: an ES module, so its exports are read-only.
+  const consumerWithParser = (name: string, highestLevel: string) => {
+    const parser = path.join(root, name, 'node_modules', 'h264-profile-level-id');
+    fs.mkdirSync(parser, { recursive: true });
+    fs.writeFileSync(path.join(parser, 'package.json'), JSON.stringify({ name: 'h264-profile-level-id', type: 'module', exports: './index.js' }));
+    fs.writeFileSync(path.join(parser, 'index.js'), `export const own = true;
+      export const parseProfileLevelId = (id) => (parseInt(id.slice(4), 16) <= ${highestLevel} ? {} : undefined);
+      export const isSameProfile = () => false;`);
+    return createRequire(path.join(root, name, 'index.js'));
+  };
+
+  const outdated = consumerWithParser('outdated', '0x34');
+  assert.equal(ensureLevel6Parser(outdated), true);
+  assert.equal(outdated('h264-profile-level-id')
+    .isSameProfile({ 'profile-level-id': '4d0033' }, { 'profile-level-id': '4d003c' }), true);
+
+  const current = consumerWithParser('current', '0x3c');
+  assert.equal(ensureLevel6Parser(current), true);
+  assert.equal(current('h264-profile-level-id').own, true, 'A parser that already knows Level 6 is kept.');
 });
 
 /**

@@ -20,7 +20,7 @@ import type {
   BotSettingsListResponsePayload, BotSettingsSnapshotPayload, BotSettingsUpdatePayload, CategoriesUpdatedPayload,
   CategoryCreatePayload, CategoryDeletePayload, CategoryReorderPayload, CategoryUpdatePayload, ChannelCreatedPayload,
   ChannelCreatePayload, ChannelDeletedPayload, ChannelDeletePayload, ChannelReorderPayload, ChannelsReorderedPayload,
-  ChannelUpdatedPayload, ChannelUpdatePayload, ChatDeletePayload, ChatEditPayload, ChatHistoryPayload, ChatLoadHistoryPayload,
+  ChannelUpdatedPayload, ChannelUpdatePayload, ChatConcealPayload, ChatDeletePayload, ChatEditPayload, ChatHistoryPayload, ChatLoadHistoryPayload,
   ChatMentionsReadPayload, ChatMessageUpdatedPayload, ChatRequestUploadTokenPayload, ChatRestorePayload, ChatSendPayload,
   ChatUploadTokenPayload, CommandAutocompleteCancelPayload, CommandAutocompleteExecutionPayload, CommandAutocompletePayload,
   CommandAutocompleteResultPayload, CommandCancelPayload, CommandExecutionPayload, CommandFinishedPayload, CommandFinishPayload,
@@ -40,7 +40,8 @@ import type {
   UserChangeNicknamePayload, UserConnectionStatePayload, UserJoinedPayload, UserLeftPayload, UserUpdateActivityPayload,
   UserUpdateAvatarPayload, UserUpdateBrbPayload, UserUpdateCustomStatusPayload, UserUpdatedPayload,
   UserUpdateVisibilityPayload, VoiceAfkPayload, VoiceAttentionPreferencePayload, VoiceAttentionReceivedPayload,
-  VoiceAttentionSendPayload, VoiceAttentionSentPayload, VoiceJoinPayload, VoiceLeavePayload, VoiceReconnectPayload,
+  VoiceAttentionSendPayload, VoiceAttentionSentPayload, VoiceInviteReceivedPayload, VoiceInviteSendPayload, VoiceInviteSentPayload,
+  VoiceJoinPayload, VoiceLeavePayload, VoiceReconnectPayload,
   VoiceRestrictionsUpdatedPayload, VoiceSoftMutedPayload, VoiceStateChangedPayload, VoiceStateUpdatePayload, VoiceUserJoinedPayload,
   VoiceUserLeftPayload, ProtocolMessage,
 } from './protocol.js';
@@ -123,6 +124,7 @@ export interface ClientToServerPayloads {
   [MessageType.CHAT_EDIT]: ChatEditPayload;
   [MessageType.CHAT_DELETE]: ChatDeletePayload;
   [MessageType.CHAT_RESTORE]: ChatRestorePayload;
+  [MessageType.CHAT_CONCEAL]: ChatConcealPayload;
   [MessageType.CHAT_REQUEST_UPLOAD_TOKEN]: ChatRequestUploadTokenPayload;
   [MessageType.CHAT_SEARCH]: MessageSearchPayload;
   [MessageType.POLL_CREATE]: NativePollCreate;
@@ -209,6 +211,7 @@ export interface ClientToServerPayloads {
   [MessageType.GAME_SHARE_RESPONSE]: GameShareResponsePayload;
   [MessageType.VOICE_ATTENTION_SEND]: VoiceAttentionSendPayload;
   [MessageType.VOICE_ATTENTION_PREFERENCE]: VoiceAttentionPreferencePayload;
+  [MessageType.VOICE_INVITE_SEND]: VoiceInviteSendPayload;
   [MessageType.ADMIN_SOFT_MUTE_USER]: AdminSoftMuteUserPayload;
   [MessageType.SERVER_SOUND_SET]: ServerSoundSetPayload;
   [MessageType.SERVER_SOUND_REMOVE]: ServerSoundRemovePayload;
@@ -376,6 +379,8 @@ export interface ServerToClientPayloads {
   [MessageType.GAME_SHARE_CLOSED]: GameShareClosedPayload;
   [MessageType.VOICE_ATTENTION_SENT]: VoiceAttentionSentPayload;
   [MessageType.VOICE_ATTENTION_RECEIVED]: VoiceAttentionReceivedPayload;
+  [MessageType.VOICE_INVITE_SENT]: VoiceInviteSentPayload;
+  [MessageType.VOICE_INVITE_RECEIVED]: VoiceInviteReceivedPayload;
   [MessageType.ADMIN_SOFT_MUTE_RESULT]: AdminSoftMuteResultPayload;
   [MessageType.VOICE_SOFT_MUTED]: VoiceSoftMutedPayload;
   [MessageType.SERVER_SOUND_PACK_UPDATED]: ServerSoundPackUpdatedPayload;

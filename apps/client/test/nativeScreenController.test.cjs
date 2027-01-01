@@ -982,6 +982,12 @@ test('active local Game Capture errors preserve the typed code, public reason an
   f.emit(generic);
   await tick();
   assert.deepEqual(notices()[1], ['native_screen.source_failed', { reason: 'capture-failed', shareId: source.shareId }]);
+  f.emit({ type: 'preview-state', publisherSessionId: 'self', shareId: source.shareId,
+    sourceInstanceId: source.instanceId, state: 'playing' });
+  f.emit({ ...generic, category: 'encoder' });
+  await tick();
+  assert.deepEqual(notices()[2], ['native_screen.source_failed',
+    { reason: 'capture-failed', shareId: source.shareId, category: 'encoder' }]);
 });
 
 test('one failing source episode cannot queue alerts for every pipeline cleanup error', async t => {

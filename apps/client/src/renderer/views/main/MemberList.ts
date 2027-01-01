@@ -1,5 +1,4 @@
-import { Permission, type UserSummary } from '@monky/shared';
-import { memberPresenceKind, memberPresenceText } from '@monky/client-core';
+import type { UserSummary } from '@monky/shared';
 import { html, trustedHtml } from '../../utils/html';
 import { participantManager } from '../../core/ParticipantManager';
 import { isViewingCallServer } from '../../core/voiceControls';
@@ -8,7 +7,8 @@ import { voiceStore } from '../../stores/voiceStore';
 import { renderKeyedList, type KeyedItem } from '../../utils/keyedList';
 import { preserveViewState } from '../../utils/preserveViewState';
 import { getAvatarUrl } from '../../utils/avatar';
-import { customStatusDotStyle, renderPresenceTag, visibleCustomStatus } from '../../utils/presenceTag';
+import { memberPresence } from '../../utils/memberPresence';
+import { customStatusDotStyle, renderPresenceTag } from '../../utils/presenceTag';
 import { LivePulseClock } from '../../utils/livePulse';
 import { renderRoleTags } from '../../utils/roleTags';
 import { renderAudioMuteIndicators, audioMuteLabels } from '../AudioStateIcon';
@@ -76,38 +76,25 @@ export class MemberList {
     if (!serverStore.serverDetails) return;
 
     const listEl = this.host.root.querySelector<HTMLElement>('#members-list-items');
-    const countEl = this.host.root.querySelector<HTMLElement>('#members-count-label');
+    const countEl = this.host.root.querySelector<HTMLElement>('#members-count');
 
     const allMembers = serverStore.getAllMembersInDisplayOrder();
     const onlineMembers = allMembers.filter((m) => m.status !== 'DISCONNECTED');
     const offlineMembers = allMembers.filter((m) => m.status === 'DISCONNECTED');
 
-    // For private channel visibility: determine which voice channels the local
-    // user can see, so members in invisible private channels appear as offline.
-    const visibleChannelIds = new Set(
-      (serverStore.serverDetails.channels ?? [])
-        .filter((ch) => serverStore.hasPermission(Permission.VIEW_CHANNEL, ch.id))
-        .map((ch) => ch.id)
-    );
-
     if (countEl) {
-      const count = t('main.membersCount', { count: allMembers.length });
+      const count = ` — ${allMembers.length}`;
       if (countEl.textContent !== count) countEl.textContent = count;
     }
 
     const badgeRoles = serverStore.badgeRoles();
     const liveMembers = new Set<string>();
-    const renderMemberItem = (m: UserSummary, isOffline: boolean): KeyedItem => {
+    const renderMemberItem = (m: UserSummary): KeyedItem => {
       const isLocal = m.id === serverStore.currentUser?.id;
       const isLocalCall = isLocal && isViewingCallServer() && !!voiceStore.currentVoiceChannelId;
       const vm = participantManager.getByUserId(m.id);
       const voiceState = vm?.voiceState;
-      // If the member is in a private channel the local user cannot access,
-      // mask them as offline so their presence is not leaked (#401).
-      const inPrivateHiddenChannel = voiceState && !visibleChannelIds.has(voiceState.channelId);
-      const effectiveOffline = isOffline || inPrivateHiddenChannel;
-      const inVoice = !!voiceState && !inPrivateHiddenChannel;
-      const isReconnecting = !effectiveOffline && participantManager.isUserReconnecting(m.id);
+      const { kind: statusClass, text: statusText, customStatus, offline: effectiveOffline, inVoice, reconnecting: isReconnecting } = memberPresence(m);
       const avatar = getAvatarUrl(m.avatarUrl);
       const isServerDeafened = !effectiveOffline && (isLocalCall ? voiceStore.serverDeafened : (voiceState?.serverDeafened ?? false));
       const isServerMuted = !effectiveOffline && (isLocalCall ? voiceStore.serverMuted : (voiceState?.serverMuted ?? false));
@@ -118,9 +105,6 @@ export class MemberList {
       const isLive = !effectiveOffline && !!voiceState?.isScreenSharing;
       if (isLive) liveMembers.add(m.id);
       const livePulseStyle = isLive ? html` style="animation-delay: ${this.livePulse.delay(m.id)}"` : '';
-      const customStatus = effectiveOffline ? null : visibleCustomStatus(m);
-      const statusClass = memberPresenceKind(m, { offline: !!effectiveOffline, inVoice, reconnecting: isReconnecting });
-      const statusText = memberPresenceText(statusClass, customStatus, inVoice);
       const userRoles = badgeRoles(m.id);
       const watchLabel = t('main.watchLiveAria', { name: m.nickname });
       const muteState = { ...voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted };
@@ -172,11 +156,11 @@ export class MemberList {
       const items: KeyedItem[] = [];
       if (onlineMembers.length > 0) {
         items.push({ key: 'online', html: html`<div class="member-section-header">${t('main.membersOnline')} — ${onlineMembers.length}</div>` });
-        for (const member of onlineMembers) items.push(renderMemberItem(member, false));
+        for (const member of onlineMembers) items.push(renderMemberItem(member));
       }
       if (offlineMembers.length > 0) {
         items.push({ key: 'offline', html: html`<div class="member-section-header">${t('main.membersOffline')} — ${offlineMembers.length}</div>` });
-        for (const member of offlineMembers) items.push(renderMemberItem(member, true));
+        for (const member of offlineMembers) items.push(renderMemberItem(member));
       }
       preserveViewState(listEl, () => renderKeyedList(listEl, items), {
         scroller: null,

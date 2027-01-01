@@ -145,6 +145,24 @@ function browserFixture() {
   return { ...f, createBrowser, publish };
 }
 
+test('declared platforms reach only people whose app negotiated them; a strict older client keeps its snapshot', async () => {
+  const f = fixture();
+  f.bob.protocol = { version: 42, minimumVersion: 35, features: ['miniapp-platforms'] };
+  const created = await f.call(f.bot, MessageType.BOT_SCREEN_CREATE, {
+    id: 'game', channelId: 'voice', title: 'Game', html: '<h1>Game</h1>', state: null, platforms: ['desktop', 'web'], invocationId: 'invocation',
+  });
+  assert.equal(created.type, MessageType.BOT_SCREEN_SNAPSHOT);
+  const delivered = (entry: BotInteractionSession) => f.messages.filter(({ session, message }) =>
+    session === entry && message.type === MessageType.BOT_SCREEN_SNAPSHOT).map(({ message }) => botScreenSchema.parse(message.payload));
+  assert.deepEqual(delivered(f.bob).map((screen) => screen.kind !== 'browser' && screen.platforms), [['desktop', 'web']]);
+  assert.equal(delivered(f.alice).length, 1);
+  assert.ok(delivered(f.alice).every((screen) => !('platforms' in screen)));
+  const list = async (entry: BotInteractionSession) =>
+    botScreenListResultSchema.parse((await f.call(entry, MessageType.BOT_SCREEN_LIST, { channelId: 'voice' })).payload).screens[0]!;
+  assert.deepEqual(await list(f.bob).then((screen) => screen.kind !== 'browser' && screen.platforms), ['desktop', 'web']);
+  assert.ok(!('platforms' in await list(f.alice)));
+});
+
 test('browser host is the exact invocation session; creation ACK is not publication or permission to capture', async t => {
   const f = browserFixture(); t.after(() => f.handler.close());
   assert.equal((await f.createBrowser(null)).type, MessageType.SERVER_ERROR);

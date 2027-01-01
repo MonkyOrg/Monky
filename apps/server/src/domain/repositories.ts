@@ -164,6 +164,8 @@ export interface IMessageRepository {
   listByChannel(channelId: string, limit: number, beforeTimestamp?: number): Promise<MessageRecord[]>;
   /** Rewrites the content of a message and stamps it as edited (#504). */
   updateContent(messageId: string, content: string, editedAt: number, blocks?: import('@monky/shared').MessageBlock[]): Promise<void>;
+  /** Hides a message, changes its reason or, with null, shows it again (message-conceal). */
+  updateConceal(messageId: string, conceal: import('@monky/shared').MessageConceal | null): Promise<void>;
   /** Blanks a message's content and stamps it as deleted, keeping the row (#504). */
   markDeleted(messageId: string, deletedAt: number, actorId?: string, undoUntil?: number): Promise<void>;
   restoreDeleted(messageId: string, actorId: string, deletedAt: number, revision: number, now: number): Promise<boolean>;
@@ -207,12 +209,16 @@ export interface IAttachmentRepository {
   create(att: AttachmentRecord): Promise<void>;
   findByIds(ids: string[]): Promise<AttachmentRecord[]>;
   listByMessageIds(messageIds: string[]): Promise<AttachmentRecord[]>;
-  /** Links pending uploads to a message once it is sent (#11). */
-  linkToMessage(ids: string[], messageId: string): Promise<void>;
-  /** Sum of size_bytes across non-evicted rows — the current storage usage. */
+  /** Bytes the files of sent messages take — the current storage usage. An upload counts only once its message is sent. */
   sumActiveBytes(): Promise<number>;
-  /** Oldest non-evicted attachments first, for FIFO eviction. */
-  listOldestActive(limit: number): Promise<AttachmentRecord[]>;
+  /** Bytes of files the cleanup may not take: their message was deleted, but can still be restored. */
+  sumRestorableBytes(): Promise<number>;
+  /** Oldest files of sent messages first, for FIFO eviction, leaving out those of `exceptMessageId`. */
+  listOldestActive(limit: number, exceptMessageId?: string): Promise<AttachmentRecord[]>;
+  /** Bytes of the uploads still waiting for their message. */
+  sumPendingBytes(): Promise<number>;
+  /** The waiting uploads that add up to at least `bytes`: those of `userId` first, then the oldest. */
+  listPendingToFree(bytes: number, userId: string): Promise<AttachmentRecord[]>;
   /**
    * Removes files whose message stays: clears filename, sets evicted=1 and who
    * removed them, and advances the revision of their messages, so a client
@@ -232,8 +238,10 @@ export interface IAttachmentRepository {
   countStored(query: Omit<StoredFileQuery, 'after' | 'limit'>): Promise<{ count: number; bytes: number }>;
   /** Pending uploads (never linked to a message) older than a cutoff. */
   listPendingBefore(timestamp: number): Promise<AttachmentRecord[]>;
-  /** Hard-deletes a row (used for pending uploads that were never linked). */
+  /** Hard-deletes a row. */
   deleteById(id: string): Promise<void>;
+  /** Hard-deletes an upload that is still waiting for its message; false when it was sent meanwhile. */
+  deletePending(id: string): Promise<boolean>;
   /** All on-disk filenames still referenced by non-evicted rows (reconciliation). */
   listActiveFilenames(): Promise<string[]>;
   /** Everything posted in a channel and, for a forum, in its topics. */

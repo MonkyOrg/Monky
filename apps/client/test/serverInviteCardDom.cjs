@@ -34,7 +34,7 @@ if (!process.versions.electron) {
   });
 } else {
   const { app, BrowserWindow } = require('electron');
-  const { createServerInviteAppLink, createServerInviteLink } = require('@monky/shared');
+  const { createServerInviteAppLink, createServerInviteLink, createServerInviteSiteLink } = require('@monky/shared');
   app.disableHardwareAcceleration();
   app.setPath('userData', process.env.MONKY_INVITE_CARD_PROFILE);
   app.setPath('sessionData', process.env.MONKY_INVITE_CARD_PROFILE);
@@ -60,7 +60,7 @@ if (!process.versions.electron) {
     channelLink: createServerInviteLink(channel),
     pt: createServerInviteLink(server),
     en: createServerInviteLink(server, 'en'),
-    legacy: createServerInviteLink(event).replace('/Monky/convite/', '/Monky/'),
+    legacy: createServerInviteSiteLink(event).replace('/Monky/convite/', '/Monky/'),
     unnamedLink: createServerInviteLink(unnamed),
     native: createServerInviteAppLink(server),
   };
@@ -141,7 +141,7 @@ async function runInviteCardSmoke(language, fixture) {
   let checks = 0;
   const check = (condition, message) => { if (!condition) throw new Error(message); checks++; };
   const flush = async () => { for (let index = 0; index < 20; index++) await Promise.resolve(); };
-  const [{ setLanguage, t }, cards, { renderMarkdown }, { linkPreviewService }] = await Promise.all([
+  const [{ setLanguage, t }, cards, { renderMarkdown, serverInviteFromLink }, { linkPreviewService }] = await Promise.all([
     import('/i18n/index.ts'), import('/views/ServerInviteCard.ts'), import('/@id/@monky/client-core'),
     import('/core/LinkPreviewService.ts'),
   ]);
@@ -205,7 +205,7 @@ async function runInviteCardSmoke(language, fixture) {
   check(fetched.length === 1 && fetched[0] === 'https://example.org/page', 'invitations never fetch the generic docs page preview');
 
   check(cards.openServerInviteLink('https://example.org/page') === false, 'other links keep opening in the browser');
-  check(cards.serverInviteFromLink(fixture.en)?.host === fixture.server.host, 'English links decode');
+  check(serverInviteFromLink(fixture.en)?.host === fixture.server.host, 'English links decode');
   const compose = document.createElement('div');
   compose.innerHTML = cards.renderComposeServerInvite(fixture.event);
   check(compose.querySelector('.compose-link-preview-site').textContent === t('invite.cardComposeEvent'), 'the composer labels the invitation before it is sent');
@@ -242,7 +242,7 @@ async function runInviteCardSmoke(language, fixture) {
   const unbindLinks = cards.bindMessageLinks(feed);
   const links = [...document.querySelectorAll('[data-message-id="mine"] .chat-message-text a.md-link')];
   const external = links.find(link => link.dataset.externalLink === 'https://example.org/page');
-  const invitation = links.find(link => cards.serverInviteFromLink(link.dataset.externalLink));
+  const invitation = links.find(link => serverInviteFromLink(link.dataset.externalLink));
   const outside = new MouseEvent('click', { bubbles: true, cancelable: true });
   external.dispatchEvent(outside);
   await flush();

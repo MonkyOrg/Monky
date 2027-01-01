@@ -53,7 +53,7 @@ export function openSendLogsModal(owner: AbortSignal): void {
   const modal = openModal({
     signal: owner,
     canClose: () => !busy,
-    card: html`<div class="modal-card send-logs-modal">
+    card: html`<div class="modal-card modal-sheet send-logs-modal">
       <div class="modal-header"><h2>${t('settings.logsSendTitle')}</h2></div>
       <div class="modal-body">
         <p class="send-logs-description">${t('settings.logsSendDesc')}</p>

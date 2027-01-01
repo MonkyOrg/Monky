@@ -1,14 +1,4 @@
-import {
-  BOT_STORAGE_LIMITS, botDeviceStorageRequestSchema,
-  type BotDeviceStorageRequest, type BotDeviceStorageResponse, type BotDeviceStorageStatus, type BotScreenStorage,
-  type BotScreenStorageEntry, type BotScreenStorageUsage,
-} from '@monky/shared';
-
-/** What the document receives about its storage; never the scope, the bot or the usage. */
-export interface MiniappStorageStatusMessage {
-  type: 'storage-status';
-  status: BotDeviceStorageStatus;
-}
+import type { BotDeviceStorageStatus, BotScreenStorage, BotScreenStorageEntry, BotScreenStorageUsage } from '@monky/shared';
 
 export interface MiniappStorageBridge {
   api: BotScreenStorage;
@@ -20,7 +10,8 @@ export interface MiniappStorageBridge {
 /**
  * `window.monkyScreen.storage`, installed before the bot's own scripts. The source is
  * serialized into the isolated miniapp document, so it must stay self-contained: no
- * imports or module-level references (types are fine). Requests carry no server, bot
+ * imports or module-level references (`import type` is fine: phones serialize it too,
+ * with `apps/mobile/scripts/buildMiniappBridge.mjs`). Requests carry no server, bot
  * or account: Monky binds them to the document it created for this view.
  */
 export function installMiniappStorage(objectBytes: number): MiniappStorageBridge {
@@ -131,44 +122,4 @@ export function installMiniappStorage(objectBytes: number): MiniappStorageBridge
       return true;
     },
   };
-}
-
-/** Validates a storage request from the miniapp document before it reaches the main process. */
-export function readMiniappStorageRequest(data: unknown): { id: number; request: BotDeviceStorageRequest } | null {
-  if (typeof data !== 'object' || data === null || !('type' in data) || data.type !== 'storage' || !('id' in data) ||
-      typeof data.id !== 'number' || !Number.isSafeInteger(data.id) || data.id <= 0) return null;
-  const { type: _type, id, ...message } = data;
-  const value = 'value' in message && typeof message.value === 'object' && message.value !== null &&
-    'bytes' in message.value && message.value.bytes instanceof ArrayBuffer
-    ? { ...message.value, bytes: new Uint8Array(message.value.bytes) } : 'value' in message ? message.value : undefined;
-  const parsed = botDeviceStorageRequestSchema.safeParse(value === undefined ? message : { ...message, value });
-  return parsed.success ? { id, request: parsed.data } : null;
-}
-
-/** The answer posted back to the document; bytes are transferred, never shared. */
-export function miniappStorageResult(id: number, response: BotDeviceStorageResponse): { message: object; transfer: Transferable[] } {
-  const usage = response.usage ? { usedBytes: response.usage.usedBytes, maxBytes: response.usage.maxBytes, level: response.usage.level } : null;
-  if (!response.ok) return { message: { type: 'storage-result', id, ok: false, reason: response.reason, usage }, transfer: [] };
-  switch (response.op) {
-    case 'get': {
-      if (!response.value) return { message: { type: 'storage-result', id, ok: true, value: null, usage }, transfer: [] };
-      if (response.value.kind === 'text') {
-        return { message: { type: 'storage-result', id, ok: true, value: { kind: 'text', text: response.value.text }, usage }, transfer: [] };
-      }
-      const bytes = response.value.bytes.slice().buffer;
-      return { message: { type: 'storage-result', id, ok: true, value: { kind: 'bytes', bytes }, usage }, transfer: [bytes] };
-    }
-    case 'remove':
-      return { message: { type: 'storage-result', id, ok: true, removed: response.removed, usage }, transfer: [] };
-    case 'list':
-      return { message: { type: 'storage-result', id, ok: true, keys: response.keys, usage }, transfer: [] };
-    default:
-      return { message: { type: 'storage-result', id, ok: true, usage }, transfer: [] };
-  }
-}
-
-export const MINIAPP_STORAGE_OBJECT_BYTES = BOT_STORAGE_LIMITS.objectBytes;
-
-export function storageStatusMessage(status: BotDeviceStorageStatus): MiniappStorageStatusMessage {
-  return { type: 'storage-status', status };
 }

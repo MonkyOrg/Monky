@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createPublicKey, randomUUID, verify } from 'node:crypto';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Writable } from 'node:stream';
 import test from 'node:test';
-import { ProtocolErrorCode } from '@monky/shared';
+import { ProtocolErrorCode, serverAuthChallenge, serverIdentityProbe, serverIdentityProofSchema } from '@monky/shared';
 import { MonkyServer } from './server';
 import { AttachmentService } from './application/services/AttachmentService';
 import { LanBroadcaster } from './infrastructure/discovery/LanBroadcaster';
@@ -447,6 +447,29 @@ test('/invite-info answers only this machine, and exact routes accept query stri
 
   assert.equal((await send(port, { path: '/health?probe=1' })).status, 200);
   assert.equal((await send(port, { path: '/preview?lang=pt-BR' })).status, 200);
+});
+
+test('/identity proves which server answers at an address, and never signs a sign-in challenge', async (t) => {
+  t.mock.method(ipScanner, 'scanServerNetworkInterfaces', async () => []);
+  const { port } = await startServer(t);
+  const info: unknown = JSON.parse((await send(port, { path: '/invite-info' })).body.toString());
+  assert.ok(info && typeof info === 'object' && 'identityProof' in info && info.identityProof === true,
+    'the invite screen learns that several addresses may go in one link');
+
+  const nonce = 'ab'.repeat(32);
+  const answer = await send(port, { path: `/identity?nonce=${nonce}` });
+  assert.equal(answer.status, 200);
+  assert.equal(answer.headers['access-control-allow-origin'], '*', 'the web version asks too');
+  const { serverKey, signature } = serverIdentityProofSchema.parse(JSON.parse(answer.body.toString()));
+  const key = createPublicKey({ key: Buffer.from(serverKey, 'hex'), format: 'der', type: 'spki' });
+  const signed = (message: string) => verify(null, Buffer.from(message, 'utf8'), key, Buffer.from(signature, 'hex'));
+  assert.equal(signed(serverIdentityProbe(nonce, serverKey)), true);
+  assert.equal(signed(serverAuthChallenge(nonce, serverKey)), false);
+
+  for (const query of ['', '?nonce=', '?nonce=abc', `?nonce=${'g'.repeat(64)}`, `?nonce=${'ab'.repeat(33)}`]) {
+    assert.equal((await send(port, { path: `/identity${query}` })).status, 400, query);
+  }
+  assert.equal((await send(port, { method: 'POST', path: `/identity?nonce=${nonce}` })).status, 404);
 });
 
 test('concurrent invites share one public IP lookup, and a failed lookup is not repeated at once (S-WS-11)', async (t) => {

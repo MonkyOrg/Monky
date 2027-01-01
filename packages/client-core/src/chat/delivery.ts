@@ -1,6 +1,6 @@
 import {
   LIMITS, MessageType, Permission,
-  type ChatMessage, type ChatSendPayload, type MessageReply, type ResolvedMessageBlock,
+  type ChatMessage, type ChatSendPayload, type ResolvedMessageBlock,
 } from '@monky/shared';
 import type { ProtocolClient } from '../connection/ProtocolClient';
 import { coreText } from '../i18n/text';
@@ -13,6 +13,9 @@ export interface ChatDeliveryContext {
   readonly server: ServerStore;
   readonly chat: ChatStore;
 }
+
+/** What the pending copy of a message shows beyond its text. */
+export type OutgoingPreview = Pick<ChatMessage, 'reply' | 'attachments' | 'concealed'> & { blocks?: ResolvedMessageBlock[] };
 
 /** Whether a message fits in one WebSocket frame the server accepts, envelope included. */
 export function fitsChatPacket(payload: ChatSendPayload): boolean {
@@ -42,9 +45,7 @@ export async function transmitChatMessage(context: ChatDeliveryContext, outgoing
  * Shows a message at once, pending, and sends it. The payload carries its
  * `clientMessageId`, which becomes the message's id once the server confirms.
  */
-export function queueChatMessage(context: ChatDeliveryContext, payload: ChatSendPayload, preview: {
-  reply?: MessageReply; blocks?: ResolvedMessageBlock[]; attachments?: ChatMessage['attachments'];
-} = {}): OutgoingMessage {
+export function queueChatMessage(context: ChatDeliveryContext, payload: ChatSendPayload, preview: OutgoingPreview = {}): OutgoingMessage {
   const user = context.server.currentUser;
   if (!user || !payload.clientMessageId) throw new Error(coreText('chat.deliveryFailed'));
   const outgoing = context.chat.enqueueMessage(payload, {

@@ -5,7 +5,7 @@ title: Download
 
 # Download
 
-The buttons below point straight at the files from the latest release — no need to hunt for anything on GitHub.
+The buttons below point straight at the files from the latest release — no need to hunt for anything on GitHub. If you'd rather not install anything, use the [web version](https://monkyweb.vercel.app/) in your browser.
 
 <DownloadPanel lang="en" />
 

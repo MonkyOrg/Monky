@@ -45,7 +45,7 @@ default. Pick one option:
 | A VPN such as Radmin VPN, Hamachi, ZeroTier or Tailscale | You don't want to or can't change your router; everyone joins the same VPN |
 | [Host on a VPS](/en/hospedar-em-vps) | You want the server online all the time |
 
-The invite carries the address and port, but it **doesn't open ports or set up
+The invite carries the server's addresses and port, but it **doesn't open ports or set up
 the VPN**. See [Open access over the internet](/en/criar-seu-servidor#open-access-over-the-internet).
 If your ISP uses CGNAT, opening the port isn't enough; check
 [how to know if you're behind CGNAT](/en/solucao-de-problemas#how-to-know-if-you-re-behind-cgnat).
@@ -81,10 +81,11 @@ machine loses its data, the server's history is lost with it.
 
 ### P2P or SFU: which should I choose?
 
-Start with **P2P Mesh**, the default: voice and video go directly between
-people and the server uses almost no bandwidth. **SFU** helps with large calls
-and heavy streams, but it needs more open ports and more bandwidth from the
-host. See [P2P and SFU](/en/criar-seu-servidor#voice-media-modes-p2p-mesh-vs-sfu).
+Keep **SFU**, the default when creating: each person sends voice and screen only
+once and the server passes them on, which holds up better in large calls and
+heavy streams. In return, it uses the host's bandwidth and needs one more open
+port. **P2P Mesh** sends everything directly between people and suits small
+groups or hosts with little bandwidth. See [P2P and SFU](/en/criar-seu-servidor#voice-media-modes-p2p-mesh-vs-sfu).
 
 ## Don't know what a VPN or a VPS is?
 
