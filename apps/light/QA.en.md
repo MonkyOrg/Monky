@@ -189,3 +189,4 @@ available, so the terminal shows what each click did.
 | 6.68 | Right button on someone in another channel | The volume appears disabled and explains that you have to join their channel | | |
 | 6.69 | Drop the network, send messages from the full app, and come back | While down, the channels have no people; once back, the people and the missed messages appear | | |
 | 6.70 | Enlarge, shrink, and maximize the window | The tree and the chat share the space, and nothing overlaps | | |
+| 6.71 | In a call, stay silent for 10 s in a room with a fan or hiss, then speak quietly and speak normally | Nobody stays lit while silent; the quiet and the normal voice light up at once and go out within half a second | | |

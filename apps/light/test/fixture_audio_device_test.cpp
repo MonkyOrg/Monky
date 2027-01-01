@@ -483,25 +483,38 @@ void CheckSpeechActivity() {
               media::LevelOf(full.data(), 0) == media::kSilentLevel,
           "Levels use the RFC 6464 -dBov scale");
   media::SpeechDetector detector;
-  Require(!detector.Sample(media::kSilentLevel) && detector.Sample(media::kSpeechLevel) == true &&
-              !detector.Sample(media::kSpeechLevel + 1) && !detector.Sample(media::kSilentLevel) &&
-              !detector.Sample(media::kSilentLevel) && !detector.Sample(10),
+  Require(!detector.Sample(media::kSilentLevel) && detector.Sample(media::kLoudLevel) == true &&
+              !detector.Sample(media::kFaintLevel + 1) && !detector.Sample(media::kSilentLevel) &&
+              !detector.Missing() && !detector.Sample(10),
           "Speech starts at the threshold and survives short gaps");
   for (unsigned index = 1; index < media::kSpeechHoldSamples; ++index) {
-    Require(!detector.Sample(media::kSilentLevel), "Speech holds through the quiet window");
+    Require(!detector.Missing(), "Speech holds through the quiet window");
   }
-  Require(detector.Sample(media::kSilentLevel) == false && !detector.speaking(),
-          "Speech ends after the quiet window");
+  Require(detector.Missing() == false && !detector.speaking(), "Speech ends after the quiet window");
   Require(detector.Sample(0) == true && detector.Silence() == false && !detector.Silence() &&
               !detector.Sample(media::kSilentLevel),
           "Silence ends speech at once and reports only one change");
-  const std::array<int16_t, 4> quiet{1, -1, 1, -1};
-  Require(detector.Sample(media::LevelOf(quiet.data(), quiet.size())) == true &&
-              detector.Silence() == false,
-          "Even one PCM quantization step lights the indicator");
-  Require(detector.Sample(126) == true && detector.Silence() == false &&
-              !detector.Sample(media::kSilentLevel),
-          "Quiet RTP audio lights the indicator, but RFC silence does not");
+  // A sender with a noise gate is at RFC silence between words.
+  Require(detector.Sample(65) == true && detector.Silence() == false,
+          "A quiet voice over silence lights the indicator");
+  const std::array<int16_t, 4> step{1, -1, 1, -1};
+  Require(!detector.Sample(media::LevelOf(step.data(), step.size())), "An inaudible sound is not speech");
+
+  // A microphone without one always hears the room, which varies a little.
+  media::SpeechDetector open;
+  for (unsigned index = 0; index < 100; ++index) {
+    Require(!open.Sample(static_cast<std::uint8_t>(58 + index % 6)), "The noise of a room is not speech");
+  }
+  Require(!open.Missing() && !open.Sample(58), "A late block must not make the noise look like speech");
+  Require(open.Sample(50) == true, "A quiet voice stands out from the noise of its room");
+  for (unsigned index = 0; index < 100; ++index) {
+    Require(!open.Sample(static_cast<std::uint8_t>(index % 5 == 4 ? 62 : 48)), "Speech with pauses lasts");
+  }
+  for (unsigned index = 0; index < media::kSpeechHoldSamples; ++index) (void)open.Sample(62);
+  Require(!open.speaking(), "Back to the noise of the room, speech ends");
+  // A fan turned on is louder than the room was, until it becomes the background.
+  for (unsigned index = 0; index < 3 * media::kBackgroundSamples; ++index) (void)open.Sample(50);
+  Require(!open.speaking(), "A new steady noise must stop looking like speech");
 }
 
 void CheckFailures() {

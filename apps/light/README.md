@@ -173,10 +173,13 @@ cada cliente deduz quem fala a partir do áudio.
   remetente já envia, consultado a cada 100 ms. Nada é decodificado ou medido
   à parte. Enquanto o usuário está em deafen, ninguém aparece falando.
 - **Próprio usuário:** o nível é medido na captura bruta, antes do cancelamento
-  de eco e da supressão de ruído. Ruído de fundo alto e constante pode contar
+  de eco e da supressão de ruído. Ruído de fundo acima de -40 dBov conta
   como fala.
-- O limiar é -40 dBov (o `audioLevel` 0,01 usado pelo cliente completo), e a
-  fala só termina após 400 ms de silêncio, para não piscar entre palavras.
+- Um som acima de -40 dBov é fala, e abaixo de -70 dBov não é. Entre os dois, ele
+  precisa ficar 10 dB acima do ruído de fundo da própria pessoa, que é o nível
+  mais baixo dos últimos 2 a 4 segundos. Assim, uma voz baixa aparece e um
+  microfone sem filtro de ruído não fica aceso o tempo todo. A fala só termina
+  após 400 ms sem fala, para não piscar entre palavras.
 - A amostragem só existe durante a chamada; fora dela nenhuma thread acorda.
 
 `set-input-mode` escolhe `voice_activity` (padrão: transmite sempre) ou

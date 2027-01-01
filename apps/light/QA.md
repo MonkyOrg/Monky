@@ -189,3 +189,4 @@ valendo, então o terminal serve para conferir o que cada clique fez.
 | 6.68 | Botão direito em alguém de outro canal | O volume aparece desativado e explica que é preciso entrar no canal da pessoa | | |
 | 6.69 | Derrubar a rede, mandar mensagens pelo app completo e voltar | Na queda, os canais ficam sem pessoas; na volta, as pessoas e as mensagens perdidas aparecem | | |
 | 6.70 | Aumentar, diminuir e maximizar a janela | A árvore e o chat dividem o espaço e nada se sobrepõe | | |
+| 6.71 | Na chamada, ficar calado 10 s num ambiente com ventilador ou chiado, depois falar baixo e falar normal | Ninguém fica aceso enquanto está calado; a voz baixa e a normal acendem na hora e apagam em meio segundo | | |

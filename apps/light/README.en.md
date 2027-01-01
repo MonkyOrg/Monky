@@ -172,10 +172,13 @@ each client derives who is speaking from the audio.
   sender already includes, read every 100 ms. Nothing is decoded or measured
   separately. While the user is deafened, no one is shown speaking.
 - **Local user:** the level is measured on raw capture, before echo
-  cancellation and noise suppression. Loud, steady background noise can count
-  as speech.
-- The threshold is -40 dBov (the 0.01 `audioLevel` the full client uses), and
-  speech ends only after 400 ms of silence so it does not flicker between words.
+  cancellation and noise suppression. Background noise above -40 dBov counts as
+  speech.
+- A sound above -40 dBov is speech, and one below -70 dBov is not. In between, it
+  has to be 10 dB above that person's own background noise, which is the lowest
+  level of the last 2 to 4 seconds. A quiet voice then shows, and a microphone
+  with no noise filter does not stay lit all the time. Speech ends only after
+  400 ms without it, so it does not flicker between words.
 - Sampling exists only during a call; outside one, no thread wakes up.
 
 `set-input-mode` selects `voice_activity` (default: always transmitting) or
