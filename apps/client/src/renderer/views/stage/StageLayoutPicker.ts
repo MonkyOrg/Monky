@@ -48,7 +48,7 @@ export function renderStageLayoutPicker(): SafeHtml {
   return html`<div class="stage-layout-picker">
     <button id="stage-btn-layout" type="button" class="btn btn-icon stage-layout-button" aria-haspopup="dialog"
       aria-expanded="false" aria-controls="stage-layout-menu" aria-label="${t('stage.layout')}" title="${t('stage.layout')}">
-      <span class="material-symbols-outlined" aria-hidden="true">view_quilt</span>
+      <span class="material-symbols-outlined" aria-hidden="true">space_dashboard</span>
     </button>
     <div id="stage-layout-menu" class="stage-layout-menu" role="dialog" aria-label="${t('stage.layout')}" popover="manual" hidden>
       ${PARTS.map(part => html`<div class="stage-layout-section" data-part="${part}" hidden></div>`)}

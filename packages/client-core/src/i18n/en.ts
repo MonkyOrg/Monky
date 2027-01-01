@@ -1634,6 +1634,7 @@ export const coreTextsEn: CoreTextMap = {
   'cameraEffects.percentage': '{value}%',
   'cameraEffects.pixels': '{value} px',
   'cameraEffects.errorUnsupported': 'This device lacks the features needed for local video processing. The camera was stopped; explicitly choose Off to use the original camera.',
+  'cameraEffects.errorAcceleration': 'This effect needs hardware acceleration, which is turned off or unavailable. The camera was stopped. Turn acceleration on in the browser settings and reopen it, or choose Chroma key or Off.',
   'cameraEffects.errorModel': 'The local model or processing engine could not load. The camera was stopped without sending the original background. Retry or explicitly choose Off.',
   'cameraEffects.errorProcessing': 'Video processing failed. The camera was stopped without reverting to the original video. Retry or explicitly choose Off.',
   'cameraEffects.errorImageMissing': 'Choose an image for this effect. The camera stays stopped until the background is ready.',

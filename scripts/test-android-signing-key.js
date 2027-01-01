@@ -33,11 +33,12 @@ test('the Android release key is created once, outside the repository, as the re
     '-storepass:env', 'MONKY_TEST_PASSWORD'], { encoding: 'utf8', env: { ...process.env, MONKY_TEST_PASSWORD: password } });
   assert.equal(list.status, 0, `The keystore must open with its password and hold the "${keyAlias}" key: ${list.stderr}${list.stdout}`);
   assert.match(list.stdout, /PrivateKeyEntry/u);
-  // "until: Tue Dec 14 19:50:00 BRT 2056": JavaScript can't read the zone, the year is enough.
-  const until = /Valid from: .+ until: .+ (\d{4})$/mu.exec(list.stdout)?.[1];
+  // "until: Tue Dec 14 19:50:00 BRT 2056": JavaScript can't read the zone, so the day is read without it.
+  // Comparing only the year fails early in January: 10950 days end a week before the 30th anniversary.
+  const until = /Valid from: .+ until: \w{3} (\w{3}) (\d{1,2}) [\d:]+ \S+ (\d{4})$/mu.exec(list.stdout);
   assert.ok(until, list.stdout);
-  const years = Number(until) - new Date().getFullYear();
-  assert.ok(years > 29, `No update can change the key, so it must last: ${years} years.`);
+  const days = (Date.parse(`${until[1]} ${until[2]}, ${until[3]} UTC`) - Date.now()) / 86_400_000;
+  assert.ok(days > 10_940, `No update can change the key, so it must last 30 years: ${Math.floor(days)} days.`);
   for (const line of [`gh secret set MONKY_ANDROID_KEYSTORE_BASE64 --env release < "${files.base64}"`,
     `gh secret set MONKY_ANDROID_KEYSTORE_PASSWORD --env release < "${files.password}"`,
     `gh secret set MONKY_ANDROID_KEY_ALIAS --env release --body ${keyAlias}`])

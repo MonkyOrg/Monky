@@ -1714,6 +1714,7 @@ export const en: TranslationMap = {
   // The phone's person detection still counts people touching each other as one, so its text stays in the core.
   'cameraEffects.focusMainHint': 'The main person is the one who appears largest in the image, and the focus stays on them as they move. Anyone behind or touching them also gets the background effect.',
   'cameraEffects.framingHelp': 'Drag the image inside the frame to choose the part that shows behind you, and scroll over it to zoom in or out at the pointer. With the keyboard, use the arrow keys; hold Shift for larger steps. The frame has the shape of the video you send.',
+  'cameraEffects.accelerationHint': 'Blur, color and image need hardware acceleration, which is turned off or unavailable. Turn it on in the browser settings and reopen it. Chroma key and mirroring work without it.',
   'cameraEffects.quickOptions': 'Camera options',
   'cameraEffects.quickMirror': 'Mirror',
   'cameraEffects.quickPreview': 'Show preview',

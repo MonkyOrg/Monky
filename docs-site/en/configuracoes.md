@@ -461,6 +461,11 @@ stops the preview, which returns on its own once you pick one.
 | Image | A local image used as a virtual background. |
 | Chroma key | Removes a color from the physical scene, usually a green screen, replacing it with a color or image. |
 
+Blur, color and image need **hardware acceleration**. When it is turned off or
+unavailable, these options appear disabled with a note. In the web version,
+turn it on in the browser settings and reopen the browser. Chroma key and
+mirroring work without it.
+
 Chroma key differs from a green virtual background: it removes the selected
 color throughout the image, including clothing and objects of that color.
 Call video does not carry transparency; the cutout receives the selected

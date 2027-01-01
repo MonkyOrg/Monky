@@ -1716,6 +1716,7 @@ export const ptBR = {
   // The phone's person detection still counts people touching each other as one, so its text stays in the core.
   'cameraEffects.focusMainHint': 'A pessoa em destaque \u00E9 a que aparece maior na imagem, e o foco continua nela enquanto ela se mexe. Quem est\u00E1 atr\u00E1s ou encostado nela tamb\u00E9m recebe o efeito do fundo.',
   'cameraEffects.framingHelp': 'Arraste a imagem dentro da moldura para escolher a parte que aparece atr\u00E1s de voc\u00EA e use a roda do mouse sobre ela para ampliar ou reduzir no ponto do cursor. Pelo teclado, use as setas; com Shift, o passo \u00E9 maior. A moldura tem o formato do v\u00EDdeo enviado.',
+  'cameraEffects.accelerationHint': 'Desfoque, cor e imagem precisam da aceleração de hardware, que está desligada ou indisponível. Ligue-a nas configurações do navegador e abra-o de novo. Chroma key e espelhar funcionam sem ela.',
   'cameraEffects.quickOptions': 'Op\u00E7\u00F5es da c\u00E2mera',
   'cameraEffects.quickMirror': 'Espelhar',
   'cameraEffects.quickPreview': 'Mostrar pr\u00E9via',

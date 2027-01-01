@@ -72,6 +72,7 @@ export const CAMERA_EFFECT_LIMITS = Object.freeze({
 
 export type CameraEffectErrorCode =
   | 'unsupported'
+  | 'acceleration'
   | 'model'
   | 'processing'
   | 'imageMissing'
@@ -88,6 +89,7 @@ export type CameraEffectErrorCode =
 /** What the person reads for each failure; the camera is stopped in all of them. */
 export const CAMERA_EFFECT_ERROR_TEXTS: Readonly<Record<CameraEffectErrorCode, CoreTextKey>> = Object.freeze({
   unsupported: 'cameraEffects.errorUnsupported',
+  acceleration: 'cameraEffects.errorAcceleration',
   model: 'cameraEffects.errorModel',
   processing: 'cameraEffects.errorProcessing',
   imageMissing: 'cameraEffects.errorImageMissing',
