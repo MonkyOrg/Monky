@@ -226,6 +226,7 @@ class Application final {
     } catch (const std::exception& error) {
       output({{"event", "warning"}, {"detail", std::string("Ignoring profile settings: ") + error.what()}});
     }
+    output(preferences());
     // Saved like any other choice, so later starts and the tray keep the key.
     if (options_.pushToTalkKey && options_.pushToTalkKey != settings_.pushToTalkKey) {
       try {
@@ -312,7 +313,7 @@ class Application final {
       [this, attempt](std::string frame) {
         // What this client never reads is dropped here, before it takes room
         // in the queue: a soundboard broadcast alone carries up to ~4 MiB.
-        if (overrun_.load() == attempt || reader::discardable(frame)) return;
+        if (overrun_.load() == attempt || reader::discardable(frame, chatOpen_.load())) return;
         const auto bytes = frame.size();
         if (loop_.offer([this, attempt, frame = std::move(frame)] {
               if (attempt == attempt_ && epoch_) session_.receive(*epoch_, frame, Clock::now());
@@ -523,6 +524,44 @@ class Application final {
     operationDeadline_ = Clock::now() + 10ms;
   }
 
+  // What an interface shows of the profile's preferences. Sent at start, so it
+  // is right even while the server is unreachable, and after every change.
+  Json preferences() const {
+    const auto optional = [](const std::optional<std::string>& value) { return value ? Json(*value) : Json(nullptr); };
+    return {{"event", "settings"},
+            {"language", optional(settings_.language)},
+            {"inputMode", settings_.pushToTalk ? "push_to_talk" : "voice_activity"},
+            {"pushToTalkKey", optional(settings_.pushToTalkKey)},
+            {"inputDeviceId", optional(settings_.inputDeviceId)},
+            {"outputDeviceId", optional(settings_.outputDeviceId)}};
+  }
+
+  // Takes effect only once stored, so a refusal leaves the previous settings.
+  void save(ProfileSettings settings, const char* what) {
+    try {
+      identity_.saveSettings(settings);
+    } catch (const std::invalid_argument&) {
+      throw;
+    } catch (const std::exception& error) {
+      throw std::invalid_argument("Could not save " + std::string(what) + ": " + error.what());
+    }
+    const auto before = preferences();
+    settings_ = std::move(settings);
+    auto after = preferences();
+    if (after != before) output(std::move(after));
+  }
+
+  // The core speaks no language of its own; it keeps the choice for interfaces.
+  void setLanguage(const Json& value) {
+    const auto& language = value.at("language");
+    if (!language.is_null() && !language.is_string()) {
+      throw std::invalid_argument("language must be pt-BR, en or null for the system language");
+    }
+    auto settings = settings_;
+    settings.language = language.is_null() ? std::nullopt : std::optional<std::string>(language.get<std::string>());
+    save(std::move(settings), "interface language");
+  }
+
   void selectDevice(bool input, const Json& value) {
     if (!value.contains("deviceId")) throw std::invalid_argument("deviceId is required; use null for the system default");
     const auto& device = value.at("deviceId");
@@ -530,14 +569,7 @@ class Application final {
     auto settings = settings_;
     (input ? settings.inputDeviceId : settings.outputDeviceId) =
         device.is_null() ? std::nullopt : std::optional<std::string>(device.get<std::string>());
-    try {
-      identity_.saveSettings(settings);
-    } catch (const std::invalid_argument&) {
-      throw;
-    } catch (const std::exception& error) {
-      throw std::invalid_argument(std::string("Could not save audio device settings: ") + error.what());
-    }
-    settings_ = std::move(settings);
+    save(std::move(settings), "audio device settings");
     if (active_) active_->select_devices(devicePreference());
   }
 
@@ -548,14 +580,7 @@ class Application final {
     }
     auto settings = settings_;
     settings.pushToTalk = mode == "push_to_talk";
-    try {
-      identity_.saveSettings(settings);
-    } catch (const std::invalid_argument&) {
-      throw;
-    } catch (const std::exception& error) {
-      throw std::invalid_argument(std::string("Could not save input mode: ") + error.what());
-    }
-    settings_ = std::move(settings);
+    save(std::move(settings), "input mode");
     // A key held while switching modes must not keep transmitting later.
     pushToTalkActive_ = false;
     applyAudioPolicy();
@@ -577,14 +602,7 @@ class Application final {
     if (key && !parsePushToTalkKey(*key)) throw std::invalid_argument("Unknown push-to-talk key");
     auto settings = settings_;
     settings.pushToTalkKey = key;
-    try {
-      identity_.saveSettings(settings);
-    } catch (const std::invalid_argument&) {
-      throw;
-    } catch (const std::exception& error) {
-      throw std::invalid_argument(std::string("Could not save push-to-talk key: ") + error.what());
-    }
-    settings_ = std::move(settings);
+    save(std::move(settings), "push-to-talk key");
     output({{"event", "push-to-talk-key"}, {"key", key ? Json(*key) : Json(nullptr)}});
   }
 
@@ -612,6 +630,39 @@ class Application final {
     if (!closing_) output({{"event", "participants"}, {"members", members()}});
   }
 
+  void watchChat(bool enabled) {
+    chatOpen_.store(enabled);
+    session_.watchChat(enabled);
+  }
+
+  static Json failureOf(const Json& id, const Failure& failure) {
+    return {{"event", "command-error"}, {"id", id}, {"code", failure.code}, {"detail", failure.detail}};
+  }
+
+  void loadChatHistory(const Json& id, const Json& value) {
+    const auto channel = value.at("channelId").get<std::string>();
+    std::optional<std::int64_t> before;
+    if (value.contains("before") && !value.at("before").is_null()) before = value.at("before").get<std::int64_t>();
+    const auto limit = value.contains("limit") ? value.at("limit").get<int>() : kChatPage;
+    watchChat(true);
+    session_.loadChatHistory(channel, before, limit, [this, id](RpcResult result) {
+      if (closing_) return;
+      if (result.failure) output(failureOf(id, *result.failure));
+      else output({{"event", "chat-history"}, {"id", id}, {"channelId", result.payload.at("channelId")},
+                   {"messages", result.payload.at("messages")}});
+    }, Clock::now());
+  }
+
+  void sendChat(const Json& id, const Json& value) {
+    watchChat(true);
+    session_.sendChat(value.at("channelId").get<std::string>(), value.at("content").get<std::string>(),
+                      [this, id](RpcResult result) {
+                        if (closing_) return;
+                        if (result.failure) output(failureOf(id, *result.failure));
+                        else output({{"event", "chat-sent"}, {"id", id}, {"message", result.payload.at("message")}});
+                      }, Clock::now());
+  }
+
   void applyAudioPolicy() {
     if (active_ && activeGeneration_ == session_.generation()) active_->update_policy(audioPolicy());
   }
@@ -627,14 +678,7 @@ class Application final {
     auto settings = settings_;
     if (volume == kDefaultUserVolume) settings.userVolumes.erase(session);
     else settings.userVolumes[session] = volume;
-    try {
-      identity_.saveSettings(settings);
-    } catch (const std::invalid_argument&) {
-      throw;
-    } catch (const std::exception& error) {
-      throw std::invalid_argument(std::string("Could not save participant volume: ") + error.what());
-    }
-    settings_ = std::move(settings);
+    save(std::move(settings), "participant volume");
     if (active_) active_->set_volume(session, volume / 100.0);
     output({{"event", "participant-volume"}, {"sessionId", session}, {"volume", volume}});
   }
@@ -746,6 +790,12 @@ class Application final {
         }
         output({{"event", "disconnected"}, {"reconnecting", !closing_ && session_.phase() == SessionPhase::offline}});
         finishOperations(Clock::now());
+        break;
+      case SessionEventKind::chatMessage:
+        if (!closing_) {
+          output({{"event", event.type == message::CHAT_MESSAGE_UPDATED ? "chat-message-updated" : "chat-message"},
+                  {"message", event.payload}});
+        }
         break;
       case SessionEventKind::channelsChanged:
         // Channel creation, renaming and deletion used to be visible only by
@@ -911,6 +961,10 @@ class Application final {
       else if (name == "set-input-mode") setInputMode(value);
       else if (name == "ptt") pushToTalk(value.at("active").get<bool>());
       else if (name == "set-volume") setVolume(value);
+      else if (name == "chat-watch") watchChat(value.at("enabled").get<bool>());
+      else if (name == "chat-history") loadChatHistory(id, value);
+      else if (name == "chat-send") sendChat(id, value);
+      else if (name == "set-language") setLanguage(value);
       else if (name == "set-ptt-key") {
         const auto& key = value.at("key");
         if (!key.is_null() && !key.is_string()) throw std::invalid_argument("key must be a key name or null");
@@ -923,7 +977,7 @@ class Application final {
       else if (name == "reconnect") restartConnection();
       else if (name != "quit") {
         throw std::invalid_argument("Unknown command; use join, leave, mute, deafen, devices, set-input, "
-                                    "set-output, set-input-mode, ptt, set-ptt-key, set-volume, stats, channels, reconnect or quit");
+                                    "set-output, set-input-mode, ptt, set-ptt-key, set-language, set-volume, chat-watch, chat-history, chat-send, stats, channels, reconnect or quit");
       }
       output({{"event", "command-accepted"}, {"id", id}, {"command", name}});
       if (name == "quit") quit();
@@ -943,6 +997,8 @@ class Application final {
   std::uint64_t attempt_ = 0;
   // The connection attempt whose input outran the core; written by the transport.
   std::atomic<std::uint64_t> overrun_ = 0;
+  // Read by the transport thread: chat frames are kept only while chat is read.
+  std::atomic<bool> chatOpen_ = false;
   std::optional<std::uint64_t> epoch_;
   std::unique_ptr<media::VoiceEngine> active_;
   std::uint64_t activeGeneration_ = 0;
@@ -953,6 +1009,8 @@ class Application final {
   StopWatchingAudioDevices stopWatchingDevices_;
   // Device notifications arrive in bursts; apply the preference once they settle.
   static constexpr auto kDeviceChangeSettle = 300ms;
+  // One screen of a text window; the server caps a page at 100.
+  static constexpr int kChatPage = 50;
   ApplicationLoop::Deadline devicesChangedDeadline_;
   ApplicationLoop::Deadline operationDeadline_;
   ApplicationLoop::Deadline drainDeadline_;
@@ -996,7 +1054,11 @@ int runHeadless(std::vector<std::string> arguments, HeadlessConfiguration audio)
                    "{\"command\":\"set-input-mode\",\"mode\":\"voice_activity\"|\"push_to_talk\"}\n"
                    "{\"command\":\"ptt\",\"active\":true|false}\n"
                    "{\"command\":\"set-ptt-key\",\"key\":\"F13\"|null}\n"
+                   "{\"command\":\"set-language\",\"language\":\"pt-BR\"|\"en\"|null}\n"
                    "{\"command\":\"set-volume\",\"sessionId\":\"...\",\"volume\":0-200}\n"
+                   "{\"command\":\"chat-history\",\"channelId\":\"...\",\"before\":<ms>?} / "
+                   "{\"command\":\"chat-send\",\"channelId\":\"...\",\"content\":\"...\"}\n"
+                   "{\"command\":\"chat-watch\",\"enabled\":false} stops reading chat until the next chat command\n"
                    "{\"command\":\"stats\"} / {\"command\":\"channels\"}\n"
                    "{\"command\":\"leave\"} / {\"command\":\"reconnect\"} / {\"command\":\"quit\"}\n"
                    "EOF and Ctrl+C release the connection and media resources.\n"

@@ -27,6 +27,8 @@ struct ProfileSettings {
   // invitation's password is never stored), and the nickname used there.
   std::optional<std::string> server{};
   std::optional<std::string> nickname{};
+  // One of kInterfaceLanguages; nullopt follows the operating system.
+  std::optional<std::string> language{};
 };
 
 constexpr std::size_t kMaxSavedServerBytes = 2048;

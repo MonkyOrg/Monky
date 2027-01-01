@@ -4,8 +4,8 @@
 
 Núcleo nativo **headless** do Monky Light, em desenvolvimento. Conecta ao servidor
 Monky e participa de chamadas de voz P2P e SFU, sem janela ou navegador residente.
-Já existe uma interface de bandeja (`--tray`); ainda não existem painéis nativos
-nem instalador publicado.
+Já existe uma interface de bandeja (`--tray`), com janelas de chat e de
+configurações; ainda não existe instalador publicado.
 
 O núcleo não depende de Electron, Node ou webview em tempo de execução. Node é
 uma ferramenta de construção: compila o `@monky/shared` e gera os contratos C++
@@ -89,6 +89,9 @@ Digite um objeto JSON por linha no terminal, usando o ID recebido:
 {"command":"set-input-mode","mode":"push_to_talk"}
 {"command":"ptt","active":true}
 {"command":"set-volume","sessionId":"ID-DA-SESSAO","volume":150}
+{"command":"set-language","language":"pt-BR"}
+{"command":"chat-history","channelId":"ID-DO-CANAL-DE-TEXTO"}
+{"command":"chat-send","channelId":"ID-DO-CANAL-DE-TEXTO","content":"oi"}
 {"command":"stats","id":"minha-consulta"}
 {"command":"leave"}
 {"command":"reconnect"}
@@ -178,6 +181,40 @@ não há processamento extra, e 100% não custa nada. Voltar a 100 apaga a entra
 O perfil guarda até 256 sessões com volume alterado; acima disso, `set-volume`
 é recusado até que alguma volte a 100.
 
+### Chat de texto
+
+O chat é **lido sob demanda**. Enquanto nada o abre, as mensagens que o
+servidor transmite a todos são descartadas no transporte, antes de serem
+interpretadas, como já acontece com o soundboard: um servidor movimentado não
+custa nada a um Light que ninguém está lendo.
+
+- `chat-history` (`channelId`, opcional `before` em ms e `limit` até 100,
+  padrão 50) responde com `chat-history` e as mensagens, da mais antiga para a
+  mais recente. Para paginar, passe em `before` o `createdAt` da mais antiga.
+- `chat-send` (`channelId`, `content`) responde com `chat-sent` quando o
+  servidor guardou a mensagem. Cada envio leva um `clientMessageId` (recurso
+  `chat-delivery`), então o servidor nunca grava a mesma mensagem duas vezes.
+  Uma recusa, como falta de permissão ou texto longo demais, volta como
+  `command-error` com o `code` do servidor, sem derrubar a sessão.
+- Os dois comandos ligam a leitura. A partir daí chegam `chat-message` (nova,
+  inclusive as suas) e `chat-message-updated` (editada ou apagada) de todos os
+  canais de texto que você pode ler. `chat-watch` com `enabled:false` volta a
+  descartar tudo.
+- As mensagens chegam reduzidas ao que uma interface de texto mostra: `id`,
+  `channelId`, `userId`, `author`, `content`, `createdAt` e, quando existirem,
+  `editedAt`, `deletedAt` (com `content` vazio), os nomes dos anexos, a
+  resposta citada, `forwarded` e as marcas de sistema e de bot. Reações,
+  enquetes, blocos e o conteúdo dos anexos ficam de fora.
+- O chat não depende da chamada: entrar, sair ou trocar de sala não cancela um
+  histórico ou envio pendente. Só a queda da conexão os encerra.
+
+Na bandeja, `Chat de texto…` abre uma janela nativa com a escolha do canal, a
+conversa, `Carregar mensagens antigas` e o campo da mensagem (Enter envia, Esc
+fecha). Ela só existe enquanto está aberta: fechar descarta as mensagens da
+memória e manda `chat-watch false`. A janela guarda até 500 mensagens do canal
+aberto, e uma mensagem nova é acrescentada ao fim do texto, sem redesenhar a
+conversa. As recusas do servidor aparecem na própria janela, não como balão.
+
 ## Abrir como aplicativo
 
 Sem nenhum argumento (duplo clique, Finder ou atalho), o Light abre só com a
@@ -253,13 +290,14 @@ renderizando entre as ativações. Ele traz:
 - `Na chamada`, com cada participante, quem está falando e o volume, em
   predefinições de 0 a 200%;
 - `Dispositivos de áudio`, com entrada, saída e `Padrão do sistema`;
+- `Chat de texto…`, que abre a janela de chat;
+- `Configurações…`, que abre o painel de configurações;
 - `Reconectar agora`, `Trocar de servidor…` e `Iniciar com o sistema` (os dois
   só quando aberto como aplicativo) e `Sair do Monky Light`.
 
 Em menu nativo, escolha exclusiva (canal, dispositivo) usa marca de rádio e
 liga/desliga usa marca de seleção: são os equivalentes nativos do card
-selecionável e do switch da interface web. Switch e card propriamente ditos valem
-para os painéis, que não fazem parte desta etapa.
+selecionável e do switch da interface web. O painel de configurações usa switches.
 
 O ícone reflete o estado com as mesmas cores do cliente completo: cinza
 desconectado, accent conectado sem chamada, verde em chamada, verde claro
@@ -282,12 +320,31 @@ no macOS: notificação nativa no macOS exige bundle assinado e autorizado, o qu
 pertence à etapa de distribuição. A dica do ícone e o rótulo de acessibilidade
 carregam o estado atual, para o leitor de tela não anunciar apenas "ícone".
 
-O idioma acompanha o do sistema operacional, entre português e inglês. Escolher o
-idioma dentro do Light depende do painel de configurações, que ainda não existe.
+O idioma acompanha o do sistema operacional, entre português e inglês, até ser
+escolhido no painel de configurações.
+
+### Painel de configurações
+
+`Configurações…` abre uma janela nativa que só existe enquanto está aberta, com:
+
+- **Idioma:** `Padrão do sistema`, português ou inglês. Vale na hora para a
+  bandeja, o painel e o chat aberto, e nas próximas aberturas também para a
+  janela de conexão.
+- **Entrada e saída de áudio**, as mesmas listas da bandeja.
+- **Apertar para falar**, com `Alterar tecla…`, que espera você apertar a tecla
+  ou um botão lateral do mouse sobre a janela, e `Remover tecla`.
+- **Iniciar com o sistema**, desativado e com o motivo quando o Light foi aberto
+  pela linha de comando ou com `MONKY_LIGHT_PROFILE`.
+
+O painel não guarda estado: ele desenha o mesmo que a bandeja e envia os mesmos
+comandos, então uma mudança recusada volta ao valor em uso. O núcleo emite
+`settings` ao iniciar e a cada preferência salva (`language`, `inputMode`,
+`pushToTalkKey`, `inputDeviceId`, `outputDeviceId`), por isso o painel também
+funciona com o servidor fora do ar. `set-language` aceita `pt-BR`, `en` ou `null`.
 
 ### Atalho do apertar para falar
 
-A tecla é escolhida com `--ptt-key` e salva no perfil: `A`–`Z`, `0`–`9`,
+A tecla é escolhida no painel de configurações ou com `--ptt-key` e salva no perfil: `A`–`Z`, `0`–`9`,
 `F1`–`F24`, `Mouse4`, `Mouse5` (botões laterais), `RightControl`, `RightAlt`,
 `RightShift`, `Backquote`, `Insert` ou `Pause`. Não há tecla padrão, para não
 tomar uma tecla que a pessoa usa em jogo; sem tecla, o item do menu diz como
@@ -308,8 +365,7 @@ repetição automática do teclado vira um único aperto.
   Os botões do mouse não exigem essa autorização. O atalho no macOS ainda
   precisa de qualificação em um Mac.
 
-Ainda não há painéis nativos, tela de conexão nem instalador: a bandeja é
-iniciada com as mesmas opções de linha de comando do núcleo.
+Ainda não há instalador.
 
 ## Contratos compartilhados
 

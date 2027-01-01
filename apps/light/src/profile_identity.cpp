@@ -2,6 +2,7 @@
 
 #include "identity_key.hpp"
 #include "platform/identity_store.hpp"
+#include "interface_language.hpp"
 #include "push_to_talk_key.hpp"
 
 #include <json.hpp>
@@ -556,6 +557,15 @@ std::optional<std::string> settingsKey(const Json& data) {
   return found->get<std::string>();
 }
 
+std::optional<std::string> settingsLanguage(const Json& data) {
+  const auto found = data.find("language");
+  if (found == data.end() || found->is_null()) return std::nullopt;
+  if (!found->is_string() || !knownInterfaceLanguage(found->get_ref<const std::string&>())) {
+    throw std::runtime_error("Profile settings contain an unknown interface language");
+  }
+  return found->get<std::string>();
+}
+
 bool validUserVolume(const std::string& session, int volume) {
   return !session.empty() && session.size() <= kMaxVolumeSessionBytes && volume >= 0 &&
          volume <= kMaxUserVolume && volume != kDefaultUserVolume;
@@ -607,7 +617,7 @@ ProfileSettings parseSettings(const std::string& contents) {
   }
   return {settingsDevice(data, "inputDeviceId"), settingsDevice(data, "outputDeviceId"), mode == kPushToTalk,
           settingsVolumes(data), settingsKey(data), settingsText(data, "server", kMaxSavedServerBytes),
-          settingsText(data, "nickname", kMaxSavedNicknameBytes)};
+          settingsText(data, "nickname", kMaxSavedNicknameBytes), settingsLanguage(data)};
 }
 
 std::string encodeSettings(const ProfileSettings& settings) {
@@ -622,6 +632,9 @@ std::string encodeSettings(const ProfileSettings& settings) {
   }
   if (settings.pushToTalkKey && !parsePushToTalkKey(*settings.pushToTalkKey)) {
     throw std::invalid_argument("Unknown push-to-talk key");
+  }
+  if (settings.language && !knownInterfaceLanguage(*settings.language)) {
+    throw std::invalid_argument("Unknown interface language");
   }
   if (settings.userVolumes.size() > kMaxUserVolumes) {
     throw std::invalid_argument("Too many participant volumes are stored; reset some to 100");
@@ -643,7 +656,8 @@ std::string encodeSettings(const ProfileSettings& settings) {
                   {"userVolumes", Json(settings.userVolumes)},
                   {"pushToTalkKey", optional(settings.pushToTalkKey)},
                   {"server", optional(settings.server)},
-                  {"nickname", optional(settings.nickname)}}.dump(2) + "\n";
+                  {"nickname", optional(settings.nickname)},
+                  {"language", optional(settings.language)}}.dump(2) + "\n";
   } catch (const Json::exception&) {
     throw std::invalid_argument("Audio device and session IDs must be valid UTF-8");
   }
