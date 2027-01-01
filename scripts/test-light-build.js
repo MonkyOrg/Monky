@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { nativeBuildPlan, findCmake } from './build-light.js';
+import { packageLight } from './package-light.js';
 
 const base = { root: path.resolve('fixture-repository'), nodeExecutable: process.execPath, jobs: 2 };
 
@@ -45,6 +46,42 @@ test('unsupported platforms, architectures and malformed arguments fail instead 
     assert.throws(() => nativeBuildPlan({ ...base, platform: 'darwin', architecture: 'arm64', args }));
   }
   assert.throws(() => nativeBuildPlan({ ...base, platform: 'darwin', architecture: 'arm64', jobs: 0 }), /parallelism/);
+});
+
+test('the package carries the built program with the licenses of what it links, and nothing else', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'monky-light-package-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [platform, arch, program] of [['win32', 'x64', ['monky-light.exe']],
+    ['darwin', 'arm64', ['monky-light.app', 'Contents', 'MacOS', 'monky-light']]]) {
+    const options = { ...base, root, platform, architecture: arch };
+    const { buildDirectory } = nativeBuildPlan(options);
+    const write = (...parts) => {
+      const file = path.join(buildDirectory, ...parts);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, parts.join('/'));
+    };
+    write('bin', ...program);
+    write('bin', 'monky-light-fixture');
+    write('_deps', 'monky_webrtc_sdk-src', 'NOTICE');
+    write('_deps', 'monky_mediasoupclient-src', 'LICENSE');
+    const calls = [];
+    const execute = (command, args) => {
+      calls.push(command);
+      // ditto archives the signed copy, which must still be complete.
+      if (command !== 'ditto') return;
+      assert.ok(fs.existsSync(path.join(args.at(-2), ...program.slice(1))));
+      fs.writeFileSync(args.at(-1), 'archive');
+    };
+    assert.throws(() => packageLight({ ...options, execute }), /missing .*libsdptransform/u,
+      'A program must not be packaged without every license.');
+    write('_deps', 'libsdptransform-src', 'LICENSE');
+    const output = packageLight({ ...options, execute });
+    assert.deepEqual(fs.readdirSync(output).sort(),
+      ['licenses', platform === 'win32' ? 'monky-light.exe' : 'monky-light.zip']);
+    assert.deepEqual(fs.readdirSync(path.join(output, 'licenses')).sort(),
+      ['libmediasoupclient-LICENSE.txt', 'libsdptransform-LICENSE.txt', 'webrtc-NOTICE.txt']);
+    assert.deepEqual(calls, platform === 'win32' ? [] : ['codesign', 'ditto']);
+  }
 });
 
 test('pinned downloads retry transport errors, verify content and reuse only valid cache entries', { timeout: 60000 }, async context => {

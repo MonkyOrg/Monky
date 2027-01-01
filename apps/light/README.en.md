@@ -4,8 +4,8 @@
 
 Native **headless** Monky Light core, under development. It connects to a Monky
 server and participates in P2P and SFU voice calls without a resident window
-or browser. A tray interface already exists (`--tray`); native panels and a
-published installer do not.
+or browser. A tray interface (`--tray`), with chat and settings windows, already
+exists; a published installer does not.
 
 The core does not depend on Electron, Node, or a webview at runtime. Node is a
 build tool: it compiles `@monky/shared` and generates the C++ contracts before
@@ -40,6 +40,21 @@ npm run build:light -- --arch arm64
 Outputs go to `apps\light\build\windows-x64`, `macos-x64`, or `macos-arm64`.
 The script builds the `Release` configuration. To use CMake outside `PATH`,
 set `MONKY_LIGHT_CMAKE` to the executable's path.
+
+### Testing without building
+
+Every CI run keeps the Light that passed the tests for 7 days, under
+*Artifacts*: `monky-light-windows-x64`, `monky-light-macos-x64`, and
+`monky-light-macos-arm64`. Downloading requires being signed in to GitHub. This is
+neither an installer nor a release: the executable is not signed.
+
+- **Windows:** extract it and open `monky-light.exe`. If SmartScreen warns, use
+  *More info › Run anyway*.
+- **macOS:** extract the `monky-light.zip` inside the package and release the
+  application before opening it: `xattr -dr com.apple.quarantine monky-light.app`.
+
+To keep away from the real profile, set `MONKY_LIGHT_PROFILE` to a disposable
+folder before opening it (see *Opening as an application*).
 
 ## Running the core
 
@@ -88,6 +103,9 @@ Enter one JSON object per line in the terminal, using the received channel ID:
 {"command":"set-input-mode","mode":"push_to_talk"}
 {"command":"ptt","active":true}
 {"command":"set-volume","sessionId":"SESSION-ID","volume":150}
+{"command":"set-language","language":"en"}
+{"command":"chat-history","channelId":"TEXT-CHANNEL-ID"}
+{"command":"chat-send","channelId":"TEXT-CHANNEL-ID","content":"hi"}
 {"command":"stats","id":"my-query"}
 {"command":"leave"}
 {"command":"reconnect"}
@@ -176,6 +194,40 @@ processing, and 100% costs nothing. Setting 100 again removes the entry. The
 profile keeps up to 256 sessions with a changed volume; beyond that, `set-volume`
 is rejected until one is set back to 100.
 
+### Text chat
+
+Chat is **read on demand**. Until something opens it, the messages the server
+broadcasts to everyone are dropped at the transport before they are parsed, as
+soundboard broadcasts already are: a busy server costs nothing to a Light that
+nobody is reading.
+
+- `chat-history` (`channelId`, optional `before` in ms and `limit` up to 100,
+  default 50) answers with `chat-history` and its messages, oldest first. To
+  page back, pass the oldest message's `createdAt` as `before`.
+- `chat-send` (`channelId`, `content`) answers with `chat-sent` once the server
+  stored the message. Each send carries a `clientMessageId` (the
+  `chat-delivery` feature), so the server never stores it twice. A refusal,
+  such as a missing permission or a message that is too long, comes back as
+  `command-error` with the server's `code`, without hurting the session.
+- Both commands turn reading on. From then on `chat-message` (new, yours
+  included) and `chat-message-updated` (edited or deleted) arrive for every
+  text channel you can read. `chat-watch` with `enabled:false` drops them again.
+- Messages are reduced to what a text interface shows: `id`, `channelId`,
+  `userId`, `author`, `content`, `createdAt` and, when present, `editedAt`,
+  `deletedAt` (with an empty `content`), attachment names, the quoted reply,
+  `forwarded`, and the system and bot marks. Reactions, polls, blocks, and
+  attachment contents are left out.
+- Chat does not depend on the call: joining, leaving, or switching rooms never
+  cancels a pending history or send. Only a lost connection ends them.
+
+In the tray, `Text chat…` opens a native window with the channel choice, the
+conversation, `Load older messages`, and the message field (Enter sends, Escape
+closes). It exists only while open: closing drops the messages from memory and
+sends `chat-watch false`. The window keeps up to 500 messages of the open
+channel, and a new message is appended at the end of the text, without
+redrawing the conversation. Server refusals appear in the window itself, not as
+a balloon.
+
 ## Opening as an application
 
 With no arguments at all (double click, Finder, or a shortcut), the Light opens
@@ -251,13 +303,14 @@ rendering between activations. It carries:
 - `In the call`, with each participant, who is speaking, and the volume, in
   presets from 0 to 200%;
 - `Audio devices`, with input, output, and `System default`;
+- `Text chat…`, which opens the chat window;
+- `Settings…`, which opens the settings panel;
 - `Reconnect now`, `Change server…` and `Start with the system` (both only when
   opened as an application), and `Quit Monky Light`.
 
 In a native menu an exclusive choice (channel, device) uses a radio mark and a
 toggle uses a check mark: these are the native equivalents of the selectable card
-and the switch of the web interface. Actual switches and cards belong to the
-panels, which are not part of this milestone.
+and the switch of the web interface. The settings panel uses switches.
 
 The icon reports the state with the same colours as the full client: grey
 disconnected, accent connected without a call, green in a call, light green
@@ -280,13 +333,31 @@ macOS: a native macOS notification needs an authorized, signed bundle, which
 belongs to the distribution step. The icon tooltip and the accessibility label
 carry the current state, so a screen reader does not announce just "icon".
 
-The language follows the operating system, between Portuguese and English.
-Choosing the language inside the Light depends on the settings panel, which does
-not exist yet.
+The language follows the operating system, between Portuguese and English, until
+one is chosen in the settings panel.
+
+### Settings panel
+
+`Settings…` opens a native window that exists only while it is open, with:
+
+- **Language:** `System default`, Portuguese, or English. It applies at once to
+  the tray, the panel, and an open chat, and from the next start also to the
+  connection window.
+- **Audio input and output**, the same lists as the tray.
+- **Push-to-talk**, with `Change key…`, which waits for you to press the key or
+  a side mouse button over the window, and `Remove key`.
+- **Start with the system**, disabled and with the reason when the Light was
+  opened from the command line or with `MONKY_LIGHT_PROFILE`.
+
+The panel keeps no state: it draws what the tray draws and sends the same
+commands, so a refused change returns to the value in use. The core emits
+`settings` at start and after every saved preference (`language`, `inputMode`,
+`pushToTalkKey`, `inputDeviceId`, `outputDeviceId`), so the panel also works
+while the server is unreachable. `set-language` accepts `pt-BR`, `en`, or `null`.
 
 ### Push-to-talk shortcut
 
-The key is chosen with `--ptt-key` and saved in the profile: `A`–`Z`, `0`–`9`,
+The key is chosen in the settings panel or with `--ptt-key` and saved in the profile: `A`–`Z`, `0`–`9`,
 `F1`–`F24`, `Mouse4`, `Mouse5` (side buttons), `RightControl`, `RightAlt`,
 `RightShift`, `Backquote`, `Insert`, or `Pause`. There is no default key, so it
 never takes one the user plays with; without a key, the menu row says how to
@@ -307,8 +378,7 @@ keyboard auto-repeat becomes a single press.
   buttons need no such permission. The macOS shortcut still requires
   qualification on a Mac.
 
-There are still no native panels, connection screen, or installer: the tray
-starts with the same command-line options as the core.
+There is no installer yet.
 
 ## Shared contracts
 
@@ -438,7 +508,10 @@ call instead of ending the process.
 `ConsoleControl` delivers input lines and shutdown signals; its destruction
 cancels blocked reads before releasing callbacks. On Windows, closing the
 console window holds the process while the core leaves the call and logs out;
-main itself then ends the process, with its own exit code.
+main itself then ends the process, with its own exit code. While it uses the
+console, the Light turns selection by click (QuickEdit) off, since it would block
+the core until the selection ends, and gives it back on exit. Selecting through
+*Edit › Mark*, in the window menu, still works and still blocks.
 
 `ProtocolSession` confirms admission before creating media, reconciles the
 participant roster, and correlates replies by connection, generation, ID, and

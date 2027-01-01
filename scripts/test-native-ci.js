@@ -1173,6 +1173,22 @@ test('the mediasoup worker cache pins the locked package, host and compiler, and
   await assert.rejects(verifyWorker({ base }), /does not run on this host/u, 'A binary that is not the worker is rejected.');
 });
 
+test('CI offers the Light only after its tests passed, never as a release asset', () => {
+  const job = ci.jobs['light-native'];
+  const collect = step(job, 'Package the tested Light for manual QA');
+  const upload = step(job, 'Upload the tested Light');
+  assert.equal(collect.run, 'node scripts/package-light.js --arch ${{ matrix.arch }}');
+  assert.equal(upload.uses, 'actions/upload-artifact@v4');
+  assert.deepEqual(upload.with, { name: 'monky-light-${{ matrix.target }}-${{ github.run_attempt }}',
+    path: 'apps/light/build/package', 'if-no-files-found': 'error', 'retention-days': 7 });
+  const order = ['Exercise native components without media devices',
+    'Exercise native and Chromium voice through a real isolated server',
+    'Package the tested Light for manual QA', 'Upload the tested Light'].map(name => job.steps.indexOf(step(job, name)));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  for (const candidate of [collect, upload]) assert.equal(candidate.if, undefined, 'A failed test must stop the package.');
+  assert.doesNotMatch(JSON.stringify(release), /monky-light|package-light/u);
+});
+
 test('main keeps the Light caches that pull requests can only read, under the exact keys CI uses', () => {
   const warm = workflow('warm-ci-caches.yml');
   assert.deepEqual(warm.on, { push: { branches: ['main'] }, workflow_dispatch: null });

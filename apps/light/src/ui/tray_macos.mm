@@ -1,4 +1,6 @@
 #include "ui/tray.hpp"
+#include "ui/chat_window_macos.hpp"
+#include "ui/settings_window_macos.hpp"
 #include "ui/tray_controller.hpp"
 
 #import <AppKit/AppKit.h>
@@ -30,15 +32,8 @@ constexpr NSInteger kPushToTalk = 9;
 constexpr NSInteger kVolume = 10;
 constexpr NSInteger kSwitchServer = 11;
 constexpr NSInteger kStartup = 12;
-
-// Device-dependent modifier bits (NX_DEVICER*KEYMASK): a right-hand modifier
-// arrives as flagsChanged, and only these bits tell it from the left one.
-std::optional<NSUInteger> rightModifierMask(std::uint16_t code) {
-  if (code == 0x3C) return 0x00000004;  // Right Shift
-  if (code == 0x3E) return 0x00002000;  // Right Control
-  if (code == 0x3D) return 0x00000040;  // Right Option
-  return std::nullopt;
-}
+constexpr NSInteger kChat = 13;
+constexpr NSInteger kSettings = 14;
 
 NSString* text(const std::string& value) {
   NSString* result = [NSString stringWithUTF8String:value.c_str()];
@@ -64,7 +59,7 @@ namespace monky::light::ui {
 class MacTray final : public CoreInterface {
  public:
   MacTray(CoreCommands core, Language language, std::optional<Startup> startup)
-      : controller_(std::move(core), language, std::move(startup)), text_(textFor(language)) {
+      : controller_(core, language, std::move(startup)), chat_(std::move(core), language), text_(&textFor(language)) {
     @autoreleasepool {
       NSApplication* application = [NSApplication sharedApplication];
       // An accessory application has no Dock tile and no window; the status item
@@ -92,6 +87,13 @@ class MacTray final : public CoreInterface {
   }
 
   void observe(const Json& event) override {
+    // The chat model always follows the channel list; messages only while open.
+    const auto change = chat_.observe(event);
+    if (change != ChatChange::none || (event.is_object() && event.value("event", "") == "command-error")) {
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (chatWindow_ && !chatWindow_->closed()) chatWindow_->update(change);
+      });
+    }
     if (!controller_.observe(event)) return;
     // The main queue is the interface thread. Blocks queued after the run loop
     // stops simply never execute, which is why this never blocks on a result.
@@ -133,16 +135,16 @@ class MacTray final : public CoreInterface {
     if (alert_) add(menu, *alert_, 0, false, false, nil);
     [menu addItem:[NSMenuItem separatorItem]];
     if (view.channels.empty()) {
-      add(menu, text_.noChannels, 0, false, false, nil);
+      add(menu, text_->noChannels, 0, false, false, nil);
     } else {
       NSMenu* channels = [[NSMenu alloc] init];
       channels.autoenablesItems = NO;
       for (const auto& channel : view.channels) {
         add(channels, channel.name, kJoin, true, channel.selected, text(channel.id));
       }
-      submenu(menu, text_.channels, channels, view.canJoin);
+      submenu(menu, text_->channels, channels, view.canJoin);
     }
-    add(menu, text_.leaveChannel, kLeave, view.canLeave, false, nil);
+    add(menu, text_->leaveChannel, kLeave, view.canLeave, false, nil);
     [menu addItem:[NSMenuItem separatorItem]];
     add(menu, view.muteLabel, kMute, view.muteEnabled, view.muteChecked, nil);
     add(menu, view.deafenLabel, kDeafen, view.deafenEnabled, view.deafenChecked, nil);
@@ -160,22 +162,24 @@ class MacTray final : public CoreInterface {
         }
         auto label = person.name;
         if (person.volume != 100) label += " · " + std::to_string(person.volume) + "%";
-        if (person.speaking) label += " (" + std::string(text_.speaking) + ")";
+        if (person.speaking) label += " (" + std::string(text_->speaking) + ")";
         submenu(people, label, volumes, true);
       }
-      submenu(menu, text_.inThisCall, people, true);
+      submenu(menu, text_->inThisCall, people, true);
     }
     [menu addItem:[NSMenuItem separatorItem]];
     NSMenu* devices = [[NSMenu alloc] init];
     devices.autoenablesItems = NO;
-    submenu(devices, text_.input, rows(view.inputs, kInput), true);
-    submenu(devices, text_.output, rows(view.outputs, kOutput), true);
-    submenu(menu, text_.audioDevices, devices, true);
+    submenu(devices, text_->input, rows(view.inputs, kInput), true);
+    submenu(devices, text_->output, rows(view.outputs, kOutput), true);
+    submenu(menu, text_->audioDevices, devices, true);
     [menu addItem:[NSMenuItem separatorItem]];
-    add(menu, text_.reconnectNow, kReconnect, true, false, nil);
-    if (view.canSwitchServer) add(menu, text_.switchServer, kSwitchServer, true, false, nil);
-    if (view.startupAvailable) add(menu, text_.startWithSystem, kStartup, true, view.startupChecked, nil);
-    add(menu, text_.quit, kQuit, true, false, nil);
+    add(menu, text_->reconnectNow, kReconnect, true, false, nil);
+    if (view.canSwitchServer) add(menu, text_->switchServer, kSwitchServer, true, false, nil);
+    add(menu, text_->textChat, kChat, view.connected, false, nil);
+    if (view.startupAvailable) add(menu, text_->startWithSystem, kStartup, true, view.startupChecked, nil);
+    add(menu, text_->settings, kSettings, true, false, nil);
+    add(menu, text_->quit, kQuit, true, false, nil);
   }
 
   void activate(NSMenuItem* item) {
@@ -194,6 +198,8 @@ class MacTray final : public CoreInterface {
       case kReconnect: controller_.reconnect(); break;
       case kPushToTalk: controller_.setPushToTalk(wanted); break;
       case kSwitchServer: controller_.switchServer(); break;
+      case kChat: openChat(); break;
+      case kSettings: openSettings(); break;
       case kStartup:
         controller_.setStartup(wanted);
         refresh();  // A refusal arrives as an alert.
@@ -238,7 +244,16 @@ class MacTray final : public CoreInterface {
 
   void refresh() {
     const auto view = controller_.presentation();
-    if (auto alert = controller_.takeAlert()) alert_ = std::move(alert);
+    auto alert = controller_.takeAlert();
+    if (text_ != view.text) {
+      text_ = view.text;
+      if (chatWindow_ && !chatWindow_->closed()) chatWindow_->relabel(*text_);
+    }
+    if (settingsWindow_ && !settingsWindow_->closed()) {
+      settingsWindow_->update(view);
+      if (alert) settingsWindow_->notice(*alert);
+    }
+    if (alert) alert_ = std::move(alert);
     watch(view.hotkey);
     @autoreleasepool {
       NSString* symbol = !view.connected  ? @"bolt.horizontal.circle"
@@ -263,6 +278,35 @@ class MacTray final : public CoreInterface {
     }
   }
 
+  void openChat() {
+    if (chatWindow_ && !chatWindow_->closed()) {
+      chatWindow_->focus();
+      return;
+    }
+    chatWindow_ = std::make_unique<MacChatWindow>(chat_, *text_, [this] {
+      // Released after the window's own close callback has returned.
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (chatWindow_ && chatWindow_->closed()) chatWindow_.reset();
+      });
+    });
+  }
+
+  void openSettings() {
+    if (settingsWindow_ && !settingsWindow_->closed()) {
+      settingsWindow_->focus();
+      return;
+    }
+    settingsWindow_ = std::make_unique<MacSettingsWindow>(
+        controller_, [this] { dispatch_async(dispatch_get_main_queue(), ^{ refresh(); }); },
+        [this] {
+          // Released after the window's own close callback has returned.
+          dispatch_async(dispatch_get_main_queue(), ^{
+            if (settingsWindow_ && settingsWindow_->closed()) settingsWindow_.reset();
+          });
+        });
+    controller_.refreshDevices();
+  }
+
   // A global monitor sees input meant for other applications. It is added only
   // while push-to-talk can transmit and never consumes the event. Keys need the
   // Accessibility permission; without it macOS delivers no key events at all,
@@ -279,10 +323,10 @@ class MacTray final : public CoreInterface {
       // Shows the system prompt once; the setting itself stays the user's.
       NSDictionary* options = @{(__bridge NSString*)kAXTrustedCheckOptionPrompt : @YES};
       AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
-      alert_ = std::string(text_.accessibilityRequired);
+      alert_ = std::string(text_->accessibilityRequired);
     }
     const auto code = *key->mac;
-    const auto modifier = rightModifierMask(code);
+    const auto modifier = macRightModifierMask(code);
     NSEventMask mask = keyboard ? (modifier ? NSEventMaskFlagsChanged : (NSEventMaskKeyDown | NSEventMaskKeyUp))
                                 : (NSEventMaskOtherMouseDown | NSEventMaskOtherMouseUp);
     TrayController* controller = &controller_;
@@ -309,7 +353,11 @@ class MacTray final : public CoreInterface {
   }
 
   TrayController controller_;
-  const Strings& text_;
+  ChatController chat_;
+  std::unique_ptr<MacChatWindow> chatWindow_;
+  std::unique_ptr<MacSettingsWindow> settingsWindow_;
+  // Follows the language setting; see refresh().
+  const Strings* text_;
   id monitor_ = nil;
   std::optional<std::string> watched_;
   bool trusted_ = false;
