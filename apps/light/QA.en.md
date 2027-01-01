@@ -165,3 +165,11 @@ available, so the terminal shows what each click did.
 | 6.46 | A message edited or deleted on the full app | The line turns into `(edited)` or `(message deleted)` | | |
 | 6.47 | Text above the server limit, or a channel without write permission | The reason shows at the bottom of the window, no balloon | | |
 | 6.48 | Close the window and measure at rest | Back to the use before opening chat; new messages do not wake the Light | | |
+| 6.49 | `Settings…` in the tray, with the server up and down | Opens the panel with the saved language, devices, mode, and key; opening it again brings the same window forward | | |
+| 6.50 | Change the language with chat open and some text typed | Panel, menu, icon tooltip, and chat change at once, and the typed text stays; the language is kept after reopening the Light | | |
+| 6.51 | Choose another input and output in the panel | The tray marks the same devices at once; in a call, the audio moves without leaving it | | |
+| 6.52 | `Change key…` and press F13, then `Mouse4`, then right Control | The panel and the tray show the chosen key, and it transmits in a call | | |
+| 6.53 | `Change key…` and press Caps Lock, then Esc; repeat and switch windows | Caps Lock is refused with an explanation; Esc and switching windows cancel and keep the previous key | | |
+| 6.54 | `Remove key` | The panel shows `none` and the tray says where to choose one | | |
+| 6.55 | Turn `Start with the system` on in the panel; repeat with `MONKY_LIGHT_PROFILE` | It follows the tray both ways; with a test profile the switch is disabled and says why | | |
+| 6.56 | Use the panel with only Tab, arrows, Space, and Esc, and with a screen reader and high contrast | Everything is reachable, focus is visible, switches announce on or off, and Esc closes | | |

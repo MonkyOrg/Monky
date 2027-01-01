@@ -32,7 +32,7 @@ class TrayController final {
     }
     // Enumerating opens the audio module briefly and releases it, so the list is
     // only refreshed when the core says it changed, never on a timer.
-    if (refresh) core_.command(Json{{"command", "devices"}});
+    if (refresh) refreshDevices();
     return changed;
   }
 
@@ -84,6 +84,19 @@ class TrayController final {
   void selectInput(const std::string& deviceId) { selectDevice("set-input", deviceId); }
 
   void selectOutput(const std::string& deviceId) { selectDevice("set-output", deviceId); }
+
+  // Asked when the settings panel opens, which can happen before any sign-in.
+  void refreshDevices() { core_.command(Json{{"command", "devices"}}); }
+
+  // An empty code follows the operating system language.
+  void setLanguage(const std::string& code) {
+    core_.command(Json{{"command", "set-language"}, {"language", code.empty() ? Json(nullptr) : Json(code)}});
+  }
+
+  // nullopt leaves push-to-talk without a key.
+  void setPushToTalkKey(const std::optional<std::string>& name) {
+    core_.command(Json{{"command", "set-ptt-key"}, {"key", name ? Json(*name) : Json(nullptr)}});
+  }
 
   void reconnect() { core_.command(Json{{"command", "reconnect"}}); }
 

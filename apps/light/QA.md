@@ -166,3 +166,11 @@ valendo, então o terminal serve para conferir o que cada clique fez.
 | 6.46 | Mensagem editada ou apagada no app completo | A linha muda para `(editada)` ou `(mensagem apagada)` | | |
 | 6.47 | Texto acima do limite do servidor ou canal sem permissão de escrita | O motivo aparece embaixo da janela, sem balão | | |
 | 6.48 | Fechar a janela e medir em repouso | Volta ao consumo de antes de abrir o chat; mensagens novas não acordam o Light | | |
+| 6.49 | `Configurações…` na bandeja, com o servidor no ar e fora do ar | Abre o painel com o idioma, os dispositivos, o modo e a tecla salvos; abrir de novo traz a mesma janela para a frente | | |
+| 6.50 | Trocar o idioma com o chat aberto e um texto digitado | Painel, menu, dica do ícone e chat mudam na hora, e o texto digitado continua; ao reabrir o Light, o idioma continua | | |
+| 6.51 | Escolher outra entrada e outra saída no painel | A bandeja marca os mesmos dispositivos na hora; em chamada, o áudio muda sem sair dela | | |
+| 6.52 | `Alterar tecla…` e apertar F13, depois `Mouse4`, depois Control direito | O painel e a bandeja mostram a tecla escolhida, e ela transmite em chamada | | |
+| 6.53 | `Alterar tecla…` e apertar Caps Lock, depois Esc; repetir e trocar de janela | Caps Lock é recusada com explicação; Esc e a troca de janela cancelam e mantêm a tecla anterior | | |
+| 6.54 | `Remover tecla` | O painel mostra `nenhuma` e a bandeja indica onde escolher | | |
+| 6.55 | Ligar `Iniciar com o sistema` no painel; repetir com `MONKY_LIGHT_PROFILE` | Liga e desliga junto com a bandeja; com perfil de teste, o switch fica desativado e explica o motivo | | |
+| 6.56 | Usar o painel só com Tab, setas, Espaço e Esc, e com leitor de tela e alto contraste | Tudo é alcançável, o foco é visível, os switches anunciam ligado ou desligado e Esc fecha | | |

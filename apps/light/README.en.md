@@ -4,8 +4,8 @@
 
 Native **headless** Monky Light core, under development. It connects to a Monky
 server and participates in P2P and SFU voice calls without a resident window
-or browser. A tray interface already exists (`--tray`); native panels and a
-published installer do not.
+or browser. A tray interface (`--tray`), with chat and settings windows, already
+exists; a published installer does not.
 
 The core does not depend on Electron, Node, or a webview at runtime. Node is a
 build tool: it compiles `@monky/shared` and generates the C++ contracts before
@@ -88,6 +88,7 @@ Enter one JSON object per line in the terminal, using the received channel ID:
 {"command":"set-input-mode","mode":"push_to_talk"}
 {"command":"ptt","active":true}
 {"command":"set-volume","sessionId":"SESSION-ID","volume":150}
+{"command":"set-language","language":"en"}
 {"command":"chat-history","channelId":"TEXT-CHANNEL-ID"}
 {"command":"chat-send","channelId":"TEXT-CHANNEL-ID","content":"hi"}
 {"command":"stats","id":"my-query"}
@@ -288,13 +289,13 @@ rendering between activations. It carries:
   presets from 0 to 200%;
 - `Audio devices`, with input, output, and `System default`;
 - `Text chat…`, which opens the chat window;
+- `Settings…`, which opens the settings panel;
 - `Reconnect now`, `Change server…` and `Start with the system` (both only when
   opened as an application), and `Quit Monky Light`.
 
 In a native menu an exclusive choice (channel, device) uses a radio mark and a
 toggle uses a check mark: these are the native equivalents of the selectable card
-and the switch of the web interface. Actual switches and cards belong to the
-panels, which are not part of this milestone.
+and the switch of the web interface. The settings panel uses switches.
 
 The icon reports the state with the same colours as the full client: grey
 disconnected, accent connected without a call, green in a call, light green
@@ -317,13 +318,31 @@ macOS: a native macOS notification needs an authorized, signed bundle, which
 belongs to the distribution step. The icon tooltip and the accessibility label
 carry the current state, so a screen reader does not announce just "icon".
 
-The language follows the operating system, between Portuguese and English.
-Choosing the language inside the Light depends on the settings panel, which does
-not exist yet.
+The language follows the operating system, between Portuguese and English, until
+one is chosen in the settings panel.
+
+### Settings panel
+
+`Settings…` opens a native window that exists only while it is open, with:
+
+- **Language:** `System default`, Portuguese, or English. It applies at once to
+  the tray, the panel, and an open chat, and from the next start also to the
+  connection window.
+- **Audio input and output**, the same lists as the tray.
+- **Push-to-talk**, with `Change key…`, which waits for you to press the key or
+  a side mouse button over the window, and `Remove key`.
+- **Start with the system**, disabled and with the reason when the Light was
+  opened from the command line or with `MONKY_LIGHT_PROFILE`.
+
+The panel keeps no state: it draws what the tray draws and sends the same
+commands, so a refused change returns to the value in use. The core emits
+`settings` at start and after every saved preference (`language`, `inputMode`,
+`pushToTalkKey`, `inputDeviceId`, `outputDeviceId`), so the panel also works
+while the server is unreachable. `set-language` accepts `pt-BR`, `en`, or `null`.
 
 ### Push-to-talk shortcut
 
-The key is chosen with `--ptt-key` and saved in the profile: `A`–`Z`, `0`–`9`,
+The key is chosen in the settings panel or with `--ptt-key` and saved in the profile: `A`–`Z`, `0`–`9`,
 `F1`–`F24`, `Mouse4`, `Mouse5` (side buttons), `RightControl`, `RightAlt`,
 `RightShift`, `Backquote`, `Insert`, or `Pause`. There is no default key, so it
 never takes one the user plays with; without a key, the menu row says how to
@@ -344,8 +363,7 @@ keyboard auto-repeat becomes a single press.
   buttons need no such permission. The macOS shortcut still requires
   qualification on a Mac.
 
-There are still no native panels, connection screen, or installer: the tray
-starts with the same command-line options as the core.
+There is no installer yet.
 
 ## Shared contracts
 

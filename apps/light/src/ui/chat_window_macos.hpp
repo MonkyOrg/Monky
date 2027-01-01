@@ -21,6 +21,8 @@ class MacChatWindow final {
   bool closed() const;
   void focus();
   void update(ChatChange change);
+  // The language changed in the settings panel; what is being typed stays.
+  void relabel(const Strings& text);
 
   struct Impl;
 

@@ -34,7 +34,7 @@ class ChatModel final {
   // Oldest messages are let go beyond this; the window is a reader, not an archive.
   static constexpr std::size_t kMaxMessages = 500;
 
-  explicit ChatModel(Language language = Language::english) : text_(textFor(language)) {}
+  explicit ChatModel(Language language = Language::english) : system_(language), text_(&textFor(language)) {}
 
   ChatChange apply(const Json& event) {
     if (!event.is_object()) return ChatChange::none;
@@ -42,6 +42,11 @@ class ChatModel final {
     if (name == "authenticated" || name == "channels-changed") {
       applyChannels(event);
       return ChatChange::channels;
+    }
+    if (name == "settings") {
+      const auto* wanted = &textFor(languageFor(stringAt(event, "language"), system_));
+      // Lines are formatted when read, so a new language only needs a redraw.
+      return std::exchange(text_, wanted) == wanted ? ChatChange::none : ChatChange::reset;
     }
     if (name == "chat-history") return applyHistory(event);
     if (name == "chat-message") return applyMessage(event, false);
@@ -220,31 +225,32 @@ class ChatModel final {
   ChatLine line(const Json& message) const {
     std::string result = "[" + clock(message) + "] ";
     auto author = stringAt(message, "author");
-    if (author.empty()) author = text_.participant;
+    if (author.empty()) author = text_->participant;
     result += author;
     if (message.value("isBot", false)) result += " [bot]";
     result += ": ";
     if (const auto reply = message.find("reply"); reply != message.end() && reply->is_object()) {
       auto quoted = stringAt(*reply, "content");
       if (quoted.size() > 60) quoted = quoted.substr(0, 57) + "...";
-      result += "(" + std::string(text_.replyingTo) + " " + stringAt(*reply, "userNickname") + ": " + quoted + ") ";
+      result += "(" + std::string(text_->replyingTo) + " " + stringAt(*reply, "userNickname") + ": " + quoted + ") ";
     }
-    if (message.value("forwarded", false)) result += "(" + std::string(text_.forwarded) + ") ";
+    if (message.value("forwarded", false)) result += "(" + std::string(text_->forwarded) + ") ";
     if (message.contains("deletedAt")) {
-      result += "(" + std::string(text_.messageDeleted) + ")";
+      result += "(" + std::string(text_->messageDeleted) + ")";
     } else {
       result += stringAt(message, "content");
       if (const auto files = message.find("attachments"); files != message.end() && files->is_array()) {
         for (const auto& file : *files) {
-          if (file.is_string()) result += " [" + std::string(text_.attachment) + ": " + file.get<std::string>() + "]";
+          if (file.is_string()) result += " [" + std::string(text_->attachment) + ": " + file.get<std::string>() + "]";
         }
       }
-      if (message.contains("editedAt")) result += " (" + std::string(text_.edited) + ")";
+      if (message.contains("editedAt")) result += " (" + std::string(text_->edited) + ")";
     }
     return {stringAt(message, "id"), std::move(result)};
   }
 
-  const Strings& text_;
+  const Language system_;
+  const Strings* text_;
   std::vector<MenuEntry> channels_;
   std::optional<std::string> channel_;
   std::vector<Json> messages_;

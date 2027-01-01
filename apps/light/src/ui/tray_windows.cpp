@@ -1,6 +1,7 @@
 #include "platform/utf8.hpp"  // Defines NOMINMAX and WIN32_LEAN_AND_MEAN before <windows.h>.
 #include "ui/tray.hpp"
 #include "ui/chat_window_windows.hpp"
+#include "ui/settings_window_windows.hpp"
 #include "ui/tray_controller.hpp"
 
 #include <shellapi.h>
@@ -36,6 +37,7 @@ constexpr UINT kPushToTalk = 6;
 constexpr UINT kSwitchServer = 7;
 constexpr UINT kStartup = 8;
 constexpr UINT kChat = 9;
+constexpr UINT kSettings = 10;
 constexpr UINT kRange = 0x0400;
 constexpr UINT kChannels = 0x1000;
 constexpr UINT kInputs = kChannels + kRange;
@@ -145,7 +147,7 @@ void copyInto(WCHAR* destination, std::size_t capacity, const std::string& value
 class WindowsTray final : public CoreInterface {
  public:
   WindowsTray(CoreCommands core, Language language, std::optional<Startup> startup)
-      : controller_(core, language, std::move(startup)), chat_(std::move(core), language), text_(textFor(language)) {
+      : controller_(core, language, std::move(startup)), chat_(std::move(core), language), text_(&textFor(language)) {
     WNDCLASSEXW description{};
     description.cbSize = sizeof(description);
     description.lpfnWndProc = &WindowsTray::proc;
@@ -199,13 +201,13 @@ class WindowsTray final : public CoreInterface {
       const auto result = GetMessageW(&message, nullptr, 0, 0);
       if (result == 0) return 0;
       if (result == -1) return 1;
-      if (chatWindow_ && chatWindow_->dialogMessage(message)) {
-        releaseClosedChat();
-        continue;
+      const bool handled = (chatWindow_ && chatWindow_->dialogMessage(message)) ||
+                           (settingsWindow_ && settingsWindow_->dialogMessage(message));
+      if (!handled) {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
       }
-      TranslateMessage(&message);
-      DispatchMessageW(&message);
-      releaseClosedChat();
+      releaseClosedWindows();
     }
   }
 
@@ -248,6 +250,7 @@ class WindowsTray final : public CoreInterface {
     }
     if (message == kStoppedMessage) {
       chatWindow_.reset();
+      settingsWindow_.reset();
       DestroyWindow(window);
       return 0;
     }
@@ -288,7 +291,7 @@ class WindowsTray final : public CoreInterface {
     if (!icon_) icon_ = drawIcon(kIdle, false);
     if (!icon_) return false;
     data.hIcon = icon_;
-    copyInto(data.szTip, std::size(data.szTip), text_.application);
+    copyInto(data.szTip, std::size(data.szTip), text_->application);
     if (!Shell_NotifyIconW(NIM_ADD, &data)) return false;
     data.uVersion = NOTIFYICON_VERSION_4;
     Shell_NotifyIconW(NIM_SETVERSION, &data);
@@ -304,8 +307,13 @@ class WindowsTray final : public CoreInterface {
   }
 
   void refresh() {
-    if (!added_) return;
     const auto view = controller_.presentation();
+    if (text_ != view.text) {
+      text_ = view.text;
+      if (chatWindow_ && !chatWindow_->closed()) chatWindow_->relabel(*text_);
+    }
+    if (settingsWindow_ && !settingsWindow_->closed()) settingsWindow_->update(view);
+    if (!added_) return;
     const auto colour = !view.connected ? kOffline
                         : view.silenced ? kSilenced
                         : view.speaking ? kSpeaking
@@ -331,7 +339,7 @@ class WindowsTray final : public CoreInterface {
     if (alert) {
       data.uFlags |= NIF_INFO;
       data.dwInfoFlags = NIIF_WARNING;
-      copyInto(data.szInfoTitle, std::size(data.szInfoTitle), text_.application);
+      copyInto(data.szInfoTitle, std::size(data.szInfoTitle), text_->application);
       copyInto(data.szInfo, std::size(data.szInfo), *alert);
     }
     Shell_NotifyIconW(NIM_MODIFY, &data);
@@ -401,7 +409,7 @@ class WindowsTray final : public CoreInterface {
   std::string personLabel(const Person& person) const {
     auto result = person.name;
     if (person.volume != 100) result += " · " + std::to_string(person.volume) + "%";
-    if (person.speaking) result += " (" + std::string(text_.speaking) + ")";
+    if (person.speaking) result += " (" + std::string(text_->speaking) + ")";
     return result;
   }
 
@@ -419,9 +427,9 @@ class WindowsTray final : public CoreInterface {
     if (!menu) return;
     appendLabel(menu, view.status);
     separator(menu);
-    if (view.channels.empty()) appendLabel(menu, text_.noChannels);
-    else appendRows(menu, text_.channels, view.channels, kChannels, view.canJoin);
-    append(menu, kLeave, text_.leaveChannel, false, view.canLeave, false);
+    if (view.channels.empty()) appendLabel(menu, text_->noChannels);
+    else appendRows(menu, text_->channels, view.channels, kChannels, view.canJoin);
+    append(menu, kLeave, text_->leaveChannel, false, view.canLeave, false);
     separator(menu);
     append(menu, kMute, view.muteLabel, view.muteChecked, view.muteEnabled, false);
     append(menu, kDeafen, view.deafenLabel, view.deafenChecked, view.deafenEnabled, false);
@@ -441,22 +449,23 @@ class WindowsTray final : public CoreInterface {
           }
           attach(people, personLabel(entry), volumes, true);
         }
-        attach(menu, text_.inThisCall, people, true);
+        attach(menu, text_->inThisCall, people, true);
       }
     }
     separator(menu);
     const auto devices = CreatePopupMenu();
     if (devices) {
-      appendRows(devices, text_.input, view.inputs, kInputs, true);
-      appendRows(devices, text_.output, view.outputs, kOutputs, true);
-      attach(menu, text_.audioDevices, devices, true);
+      appendRows(devices, text_->input, view.inputs, kInputs, true);
+      appendRows(devices, text_->output, view.outputs, kOutputs, true);
+      attach(menu, text_->audioDevices, devices, true);
     }
     separator(menu);
-    append(menu, kReconnect, text_.reconnectNow, false, true, false);
-    if (view.canSwitchServer) append(menu, kSwitchServer, text_.switchServer, false, true, false);
-    if (view.startupAvailable) append(menu, kStartup, text_.startWithSystem, view.startupChecked, true, false);
-    append(menu, kChat, text_.textChat, false, view.connected, false);
-    append(menu, kQuit, text_.quit, false, true, false);
+    append(menu, kReconnect, text_->reconnectNow, false, true, false);
+    if (view.canSwitchServer) append(menu, kSwitchServer, text_->switchServer, false, true, false);
+    if (view.startupAvailable) append(menu, kStartup, text_->startWithSystem, view.startupChecked, true, false);
+    append(menu, kChat, text_->textChat, false, view.connected, false);
+    append(menu, kSettings, text_->settings, false, true, false);
+    append(menu, kQuit, text_->quit, false, true, false);
     POINT cursor{};
     GetCursorPos(&cursor);
     // The menu only dismisses on an outside click while our window is active.
@@ -481,6 +490,7 @@ class WindowsTray final : public CoreInterface {
     else if (identifier == kPushToTalk) controller_.setPushToTalk(!view.pushToTalkChecked);
     else if (identifier == kSwitchServer) controller_.switchServer();
     else if (identifier == kChat) openChat();
+    else if (identifier == kSettings) openSettings();
     else if (identifier == kStartup) {
       controller_.setStartup(!view.startupChecked);
       refresh();  // A refusal arrives as an alert.
@@ -558,13 +568,24 @@ class WindowsTray final : public CoreInterface {
       chatWindow_->focus();
       return;
     }
-    chatWindow_ = std::make_unique<WindowsChatWindow>(chat_, text_);
+    chatWindow_ = std::make_unique<WindowsChatWindow>(chat_, *text_);
+  }
+
+  void openSettings() {
+    if (settingsWindow_ && !settingsWindow_->closed()) {
+      settingsWindow_->focus();
+      return;
+    }
+    settingsWindow_ = std::make_unique<WindowsSettingsWindow>(
+        controller_, [this] { PostMessageW(target_, kRefreshMessage, 0, 0); });
+    controller_.refreshDevices();
   }
 
   // Closing only hides the window from inside its own procedure; it is freed
   // here, once that procedure returned.
-  void releaseClosedChat() {
+  void releaseClosedWindows() {
     if (chatWindow_ && chatWindow_->closed()) chatWindow_.reset();
+    if (settingsWindow_ && settingsWindow_->closed()) settingsWindow_.reset();
   }
 
   // A hook procedure has no context argument; the process has one tray.
@@ -573,7 +594,9 @@ class WindowsTray final : public CoreInterface {
   TrayController controller_;
   ChatController chat_;
   std::unique_ptr<WindowsChatWindow> chatWindow_;
-  const Strings& text_;
+  std::unique_ptr<WindowsSettingsWindow> settingsWindow_;
+  // Follows the language setting; see refresh().
+  const Strings* text_;
   HHOOK hook_ = nullptr;
   PushToTalkKey hotkey_;
   std::optional<std::string> watched_;

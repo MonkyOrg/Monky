@@ -26,7 +26,7 @@ class WindowsChatWindow final {
   // Enter in the message field presses IDOK (send); Escape presses IDCANCEL.
 
   WindowsChatWindow(ChatController& chat, const Strings& text)
-      : chat_(chat), text_(text) {
+      : chat_(chat), text_(&text) {
     NONCLIENTMETRICSW metrics{};
     metrics.cbSize = sizeof(metrics);
     if (SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0)) {
@@ -43,15 +43,15 @@ class WindowsChatWindow final {
     description.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
     description.lpszClassName = kClassName;
     if (!RegisterClassExW(&description)) throw std::runtime_error("Could not register the chat window");
-    window_ = CreateWindowExW(0, kClassName, wide(text_.chatTitle).c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+    window_ = CreateWindowExW(0, kClassName, wide(text_->chatTitle).c_str(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                               CW_USEDEFAULT, scale(560), scale(620), nullptr, nullptr, instance_, this);
     if (!window_) {
       UnregisterClassW(kClassName, instance_);
       throw std::runtime_error("Could not create the chat window");
     }
-    label_ = add(L"STATIC", wide(text_.textChannel), WS_CHILD | WS_VISIBLE, 0);
+    label_ = add(L"STATIC", wide(text_->textChannel), WS_CHILD | WS_VISIBLE, 0);
     channel_ = add(L"COMBOBOX", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | CBS_DROPDOWNLIST, kChannel);
-    older_ = add(L"BUTTON", wide(text_.loadOlder), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, kOlder);
+    older_ = add(L"BUTTON", wide(text_->loadOlder), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON, kOlder);
     transcript_ = add(L"EDIT", L"",
                       WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | WS_VSCROLL | ES_MULTILINE | ES_READONLY |
                           ES_AUTOVSCROLL,
@@ -59,8 +59,8 @@ class WindowsChatWindow final {
     // The default 32K-character limit would cut a long conversation short.
     SendMessageW(transcript_, EM_SETLIMITTEXT, 8 * 1024 * 1024, 0);
     input_ = add(L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL, kInput);
-    SendMessageW(input_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(wide(text_.messageField).c_str()));
-    send_ = add(L"BUTTON", wide(text_.send), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
+    SendMessageW(input_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(wide(text_->messageField).c_str()));
+    send_ = add(L"BUTTON", wide(text_->send), WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK);
     status_ = add(L"STATIC", L"", WS_CHILD | WS_VISIBLE, kStatus);
     layout();
     channels();
@@ -86,6 +86,18 @@ class WindowsChatWindow final {
   void focus() {
     if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
     SetForegroundWindow(window_);
+  }
+
+  // The language changed in the settings panel. The conversation follows by its
+  // own update; what is being typed stays.
+  void relabel(const Strings& text) {
+    text_ = &text;
+    SetWindowTextW(window_, wide(text_->chatTitle).c_str());
+    SetWindowTextW(label_, wide(text_->textChannel).c_str());
+    SetWindowTextW(older_, wide(text_->loadOlder).c_str());
+    SetWindowTextW(send_, wide(text_->send).c_str());
+    SendMessageW(input_, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(wide(text_->messageField).c_str()));
+    SetWindowTextW(status_, (ids_.empty() ? wide(text_->noTextChannels) : std::wstring()).c_str());
   }
 
   // Interface thread, after the core reported a change.
@@ -155,7 +167,7 @@ class WindowsChatWindow final {
       if (current && *current == entry.id) selected = index;
     }
     if (entries.empty()) {
-      SetWindowTextW(status_, wide(text_.noTextChannels).c_str());
+      SetWindowTextW(status_, wide(text_->noTextChannels).c_str());
       return;
     }
     // The first opening reads the first channel; a list refresh keeps the open one.
@@ -268,7 +280,7 @@ class WindowsChatWindow final {
   }
 
   ChatController& chat_;
-  const Strings& text_;
+  const Strings* text_;
   HINSTANCE instance_ = nullptr;
   HWND window_ = nullptr;
   HWND label_ = nullptr;

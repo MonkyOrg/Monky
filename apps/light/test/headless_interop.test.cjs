@@ -240,6 +240,18 @@ for (const voiceMode of ['p2p', 'sfu']) {
       assert.equal((await alice.command('set-ptt-key', { key })).event, 'command-error', `Key ${key} must be refused`);
     }
 
+    // An interface learns the saved preferences at start and after each change.
+    assert.deepEqual(alice.events.find(event => event.event === 'settings'), { event: 'settings', language: null,
+      inputMode: 'voice_activity', pushToTalkKey: null, inputDeviceId: null, outputDeviceId: null });
+    const languageSince = alice.events.length;
+    assert.equal((await alice.command('set-language', { language: 'pt-BR' })).event, 'command-accepted');
+    await alice.wait(event => event.event === 'settings' && event.language === 'pt-BR' && event.pushToTalkKey === 'F13',
+      languageSince);
+    for (const language of ['xx', '', 7]) {
+      assert.equal((await alice.command('set-language', { language })).event, 'command-error',
+        `Language ${language} must be refused`);
+    }
+
     assert.equal((await alice.command('ptt', { active: true })).event, 'command-error',
       'Push-to-talk must not be accepted in voice-activity mode');
     const modeSince = alice.events.length;

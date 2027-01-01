@@ -32,7 +32,7 @@ namespace monky::light::ui {
 
 struct MacChatWindow::Impl {
   ChatController& chat;
-  const Strings& strings;
+  const Strings* strings;
   std::function<void()> onClosed;
   MonkyLightChatTarget* target = nil;
   NSWindow* window = nil;
@@ -40,13 +40,14 @@ struct MacChatWindow::Impl {
   NSButton* older = nil;
   NSTextView* transcript = nil;
   NSTextField* input = nil;
+  NSButton* sendButton = nil;
   NSTextField* status = nil;
   std::vector<ChatLine> shown;
   bool keepTop = false;
   bool closed = false;
 
   Impl(ChatController& controller, const Strings& value, std::function<void()> closedCallback)
-      : chat(controller), strings(value), onClosed(std::move(closedCallback)) {}
+      : chat(controller), strings(&value), onClosed(std::move(closedCallback)) {}
 
   void build() {
     target = [[MonkyLightChatTarget alloc] initWithOwner:this];
@@ -56,7 +57,7 @@ struct MacChatWindow::Impl {
                                            backing:NSBackingStoreBuffered
                                              defer:NO];
     window.releasedWhenClosed = NO;
-    window.title = text(strings.chatTitle);
+    window.title = text(strings->chatTitle);
     window.minSize = NSMakeSize(380, 300);
     window.delegate = target;
     NSView* content = window.contentView;
@@ -69,10 +70,10 @@ struct MacChatWindow::Impl {
     channel.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
     channel.target = target;
     channel.action = @selector(channel:);
-    channel.accessibilityLabel = text(strings.textChannel);
+    channel.accessibilityLabel = text(strings->textChannel);
     [content addSubview:channel];
 
-    older = [NSButton buttonWithTitle:text(strings.loadOlder) target:target action:@selector(older:)];
+    older = [NSButton buttonWithTitle:text(strings->loadOlder) target:target action:@selector(older:)];
     older.frame = NSMakeRect(width - margin - 200, height - margin - 26, 200, 26);
     older.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
     older.enabled = NO;  // Until the first page arrives.
@@ -90,16 +91,16 @@ struct MacChatWindow::Impl {
     input = [NSTextField textFieldWithString:@""];
     input.frame = NSMakeRect(margin, 36, width - 2 * margin - 100, 24);
     input.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
-    input.placeholderString = text(strings.messageField);
-    input.accessibilityLabel = text(strings.messageField);
+    input.placeholderString = text(strings->messageField);
+    input.accessibilityLabel = text(strings->messageField);
     input.target = target;
     input.action = @selector(send:);  // Return sends.
     [content addSubview:input];
 
-    NSButton* send = [NSButton buttonWithTitle:text(strings.send) target:target action:@selector(send:)];
-    send.frame = NSMakeRect(width - margin - 92, 34, 92, 28);
-    send.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
-    [content addSubview:send];
+    sendButton = [NSButton buttonWithTitle:text(strings->send) target:target action:@selector(send:)];
+    sendButton.frame = NSMakeRect(width - margin - 92, 34, 92, 28);
+    sendButton.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
+    [content addSubview:sendButton];
 
     status = [NSTextField labelWithString:@""];
     status.frame = NSMakeRect(margin, 8, width - 2 * margin, 20);
@@ -129,7 +130,7 @@ struct MacChatWindow::Impl {
       if (current && *current == entry.id) selected = channel.numberOfItems - 1;
     }
     if (entries.empty()) {
-      status.stringValue = text(strings.noTextChannels);
+      status.stringValue = text(strings->noTextChannels);
       return;
     }
     // The first opening reads the first channel; a list refresh keeps the open one.
@@ -188,6 +189,17 @@ struct MacChatWindow::Impl {
     older.enabled = chat.canLoadOlder();
   }
 
+  void relabel(const Strings& value) {
+    strings = &value;
+    window.title = text(strings->chatTitle);
+    channel.accessibilityLabel = text(strings->textChannel);
+    older.title = text(strings->loadOlder);
+    input.placeholderString = text(strings->messageField);
+    input.accessibilityLabel = text(strings->messageField);
+    sendButton.title = text(strings->send);
+    status.stringValue = channel.numberOfItems == 0 ? text(strings->noTextChannels) : @"";
+  }
+
   void send() {
     if (chat.send(utf8(input.stringValue))) {
       input.stringValue = @"";
@@ -237,6 +249,12 @@ void MacChatWindow::focus() {
 void MacChatWindow::update(ChatChange change) {
   @autoreleasepool {
     impl_->update(change);
+  }
+}
+
+void MacChatWindow::relabel(const Strings& text) {
+  @autoreleasepool {
+    impl_->relabel(text);
   }
 }
 
