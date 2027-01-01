@@ -2,6 +2,7 @@
 
 #include "application_loop.hpp"
 #include "identity_key.hpp"
+#include "media/rtc_logging.hpp"
 #include "platform/console_control.hpp"
 #include "platform/utf8.hpp"
 #include "platform/websocket.hpp"
@@ -11,7 +12,6 @@
 #include "push_to_talk_key.hpp"
 #include "server_invite.hpp"
 
-#include <rtc_base/logging.h>
 
 #include <algorithm>
 #include <atomic>
@@ -1078,8 +1078,7 @@ int runHeadless(std::vector<std::string> arguments, HeadlessConfiguration audio)
     }
     const auto options = parseOptions(arguments);
     if (!audio.create) throw std::invalid_argument("An explicit audio device factory is required");
-    webrtc::LogMessage::LogToDebug(webrtc::LS_ERROR);
-    webrtc::LogMessage::SetLogToStderr(true);
+    media::LogOnlyErrors();
     auto createInterface = std::move(audio.createInterface);
     Application application(options, std::move(audio));
     if (!options.tray) return application.run();

@@ -1,7 +1,7 @@
 #include "fixture_audio_device.hpp"
 #include "protocol.hpp"
+#include "rtc_logging.hpp"
 #include "voice_engine.hpp"
-#include <rtc_base/logging.h>
 
 #include <chrono>
 #include <iostream>
@@ -94,8 +94,7 @@ JoinConfig Configuration(std::string user, std::string session,
 
 int main() {
   try {
-    webrtc::LogMessage::LogToDebug(webrtc::LS_ERROR);
-    webrtc::LogMessage::SetLogToStderr(true);
+    LogOnlyErrors();
     const auto catalog = std::make_shared<FixtureDeviceCatalog>();
     catalog->Set({{"mic-a", "Mic A"}, {"mic-b", "Mic B"}}, {{"out-a", "Out A"}, {"out-b", "Out B"}});
     auto device_a = FixtureAudioDevice::Create(catalog);

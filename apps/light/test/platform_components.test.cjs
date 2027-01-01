@@ -15,6 +15,7 @@ function run(component, args) {
     throw new Error(`${component}: ${result.stderr || result.stdout}`, { cause: result.error });
   }
   assert.equal(result.status, 0, result.stderr || result.stdout);
+  return result.stderr;
 }
 
 test('native SDK links and initializes crypto/audio processing without physical devices', () => {
@@ -54,7 +55,8 @@ test('native media lifecycle rejects invalid devices and cancels owned work', ()
 });
 
 test('native P2P engines exchange decoded synthetic PCM and stop devices under mute/deafen', () => {
-  run('monky-light-media-loopback-test', []);
+  const log = run('monky-light-media-loopback-test', []);
+  assert.doesNotMatch(log, /ufrag|pwd:|candidate/iu, 'A call must not log addresses or ICE passwords');
 });
 
 test('native tray state follows the session and turns menu rows into core commands', () => {
