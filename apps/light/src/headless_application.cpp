@@ -171,6 +171,10 @@ class Application final {
                   [] { return randomUuid(); },
                   [this](const SessionEvent& event) {
                     const auto attempt = attempt_;
+                    // The list is read when it is reported, so one report covers every
+                    // change until then. One per change would queue two events for each
+                    // state frame, and a backlog of those would outgrow the queue.
+                    if (event.kind == SessionEventKind::occupancyChanged && std::exchange(occupancyQueued_, true)) return;
                     loop_.post([this, attempt, event] { onSession(attempt, event); }, event.payload.dump().size());
                   }}) {}
 
@@ -716,6 +720,7 @@ class Application final {
   }
 
   void onSession(std::uint64_t attempt, const SessionEvent& event) {
+    if (event.kind == SessionEventKind::occupancyChanged) occupancyQueued_ = false;
     if (event.connection != session_.connection()) return;
     switch (event.kind) {
       case SessionEventKind::authenticated:
@@ -1003,6 +1008,8 @@ class Application final {
   std::atomic<std::uint64_t> overrun_ = 0;
   // Read by the transport thread: chat frames are kept only while chat is read.
   std::atomic<bool> chatOpen_ = false;
+  // A report of who is in the voice channels waits in the queue. Loop thread only.
+  bool occupancyQueued_ = false;
   std::optional<std::uint64_t> epoch_;
   std::unique_ptr<media::VoiceEngine> active_;
   std::uint64_t activeGeneration_ = 0;
