@@ -338,8 +338,8 @@ struct VoiceEngine::Impl : std::enable_shared_from_this<VoiceEngine::Impl> {
   std::mutex ingress_mutex;
   std::shared_ptr<CallToken> ingress_token;
   std::recursive_mutex audio_mutex;
-  // WebRTC runs the audio device and processing on its network thread.
   std::unique_ptr<webrtc::Thread> network;
+  std::unique_ptr<webrtc::Thread> worker;
   std::unique_ptr<webrtc::Thread> signaling;
   std::optional<webrtc::Environment> environment;
   webrtc::scoped_refptr<PolicyAudioDevice> adm;
@@ -756,18 +756,20 @@ void VoiceEngine::Impl::InitializeAudio() {
   {
     std::lock_guard lock(audio_mutex);
     network = webrtc::Thread::CreateWithSocketServer();
+    worker = webrtc::Thread::Create();
     signaling = webrtc::Thread::Create();
-    if (!network || !signaling)
+    if (!network || !worker || !signaling)
       throw std::runtime_error("Could not allocate WebRTC threads");
-    network->SetName("monky-media", nullptr);
+    network->SetName("monky-ice", nullptr);
+    worker->SetName("monky-audio", nullptr);
     signaling->SetName("monky-sdp", nullptr);
-    if (!network->Start() || !signaling->Start())
+    if (!network->Start() || !worker->Start() || !signaling->Start())
       throw std::runtime_error("Could not start WebRTC threads");
   }
   std::exception_ptr initialization_error;
   webrtc::scoped_refptr<PolicyAudioDevice> audio;
   webrtc::scoped_refptr<webrtc::AudioProcessing> processing;
-  network->BlockingCall([this, &initialization_error, &audio, &processing] {
+  worker->BlockingCall([this, &initialization_error, &audio, &processing] {
     try {
       auto native = callbacks.create_audio_device(*environment);
       if (!native)
@@ -792,7 +794,7 @@ void VoiceEngine::Impl::InitializeAudio() {
   token->CheckActive();
   video_codec_activity = std::make_shared<VideoCodecActivity>();
   factory = webrtc::CreatePeerConnectionFactory(
-      network.get(), signaling.get(), adm,
+      network.get(), worker.get(), signaling.get(), adm,
       webrtc::CreateBuiltinAudioEncoderFactory(),
       webrtc::CreateBuiltinAudioDecoderFactory(),
       std::make_unique<NegotiationVideoEncoderFactory>(video_codec_activity),
@@ -811,7 +813,7 @@ void VoiceEngine::Impl::InitializeAudio() {
 
 void VoiceEngine::Impl::ApplyDevices() {
   token->CheckActive();
-  auto [result, input, output] = network->BlockingCall([this] {
+  auto [result, input, output] = worker->BlockingCall([this] {
     const auto result = adm->SelectDevices(config.devices);
     return std::tuple(result, adm->input_selection(), adm->output_selection());
   });
@@ -860,16 +862,16 @@ void VoiceEngine::Impl::ApplyProcessing() {
     processing.noise_suppression.level = Level::kVeryHigh;
     break;
   }
-  network->BlockingCall([this, processing] { apm->ApplyConfig(processing); });
+  worker->BlockingCall([this, processing] { apm->ApplyConfig(processing); });
 }
 
 void VoiceEngine::Impl::GateAudio(const std::shared_ptr<CallToken> &call) {
   std::lock_guard lock(audio_mutex);
-  if (!network || !adm || audio_token != call)
+  if (!worker || !adm || audio_token != call)
     return;
   auto audio = adm;
   auto weak = weak_from_this();
-  network->PostTask([audio, call, weak] {
+  worker->PostTask([audio, call, weak] {
     const bool active = !call->cancelled.load();
     const bool output = active && !call->deafened.load();
     if (audio->SetPolicy(output && !call->muted.load(), output) != 0) {
@@ -944,7 +946,7 @@ void VoiceEngine::Impl::ApplyPolicy() {
   publish_refused = false;
   // Stop physical capture before potentially blocking SFU close/produce calls.
   if (muted || deafened) {
-    const auto result = network->BlockingCall([this] {
+    const auto result = worker->BlockingCall([this] {
       const bool output = !token->cancelled.load() && !token->deafened.load();
       return adm->SetPolicy(output && !token->muted.load(), output);
     });
@@ -977,7 +979,7 @@ void VoiceEngine::Impl::ApplyPolicy() {
   ApplyProcessing();
   token->CheckActive();
   const bool refused = publish_refused;
-  const auto result = network->BlockingCall([this, refused] {
+  const auto result = worker->BlockingCall([this, refused] {
     const bool output = !token->cancelled.load() && !token->deafened.load();
     return adm->SetPolicy(output && !token->muted.load() && !refused, output);
   });
@@ -1001,10 +1003,10 @@ std::string VoiceEngine::Impl::Cleanup() {
       Emit(EventKind::warning, failure);
     }
   };
-  if (network && adm)
+  if (worker && adm)
     attempt("audio stop", [this] {
       const auto result =
-          network->BlockingCall([this] { return adm->SetPolicy(false, false); });
+          worker->BlockingCall([this] { return adm->SetPolicy(false, false); });
       if (result != 0)
         throw std::runtime_error("Native ADM stop failed");
     });
@@ -1039,9 +1041,9 @@ std::string VoiceEngine::Impl::Cleanup() {
   video_codec_activity.reset();
   {
     std::lock_guard lock(audio_mutex);
-    if (network && adm)
+    if (worker && adm)
       attempt("device terminate", [this] {
-        const int result = network->BlockingCall([this] {
+        const int result = worker->BlockingCall([this] {
           const int result = adm->Terminate();
           adm = nullptr;
           apm = nullptr;
@@ -1052,9 +1054,12 @@ std::string VoiceEngine::Impl::Cleanup() {
       });
     if (signaling)
       signaling->Stop();
+    if (worker)
+      worker->Stop();
     if (network)
       network->Stop();
     signaling.reset();
+    worker.reset();
     network.reset();
     adm = nullptr;
     apm = nullptr;
@@ -1629,7 +1634,7 @@ void VoiceEngine::Impl::RecoverSfu() {
   ++sfu_recovery_attempts;
   try {
     const int stopped =
-        network->BlockingCall([this] { return adm->SetPolicy(false, false); });
+        worker->BlockingCall([this] { return adm->SetPolicy(false, false); });
     if (stopped != 0)
       throw std::runtime_error("Could not stop audio for SFU recovery");
     StopMicrophone(true);
@@ -1765,7 +1770,7 @@ void VoiceEngine::Impl::CloseConsumer(const std::string &id) {
 void VoiceEngine::Impl::Stats() {
   if (!initialized)
     return;
-  Json audio = network->BlockingCall([this] {
+  Json audio = worker->BlockingCall([this] {
     Json result{{"recording", adm->Recording()}, {"playing", adm->Playing()},
                 {"inputDeviceId", DeviceId(adm->input_selection())},
                 {"outputDeviceId", DeviceId(adm->output_selection())},
@@ -1904,7 +1909,8 @@ struct VoiceEngine::Owner {
     bool owned_rtc_thread = false;
     {
       std::lock_guard lock(impl->audio_mutex);
-      owned_rtc_thread = (impl->signaling && impl->signaling->IsCurrent()) ||
+      owned_rtc_thread = (impl->worker && impl->worker->IsCurrent()) ||
+                         (impl->signaling && impl->signaling->IsCurrent()) ||
                          (impl->network && impl->network->IsCurrent());
     }
     if (thread.get_id() == std::this_thread::get_id() || owned_rtc_thread)
@@ -2059,7 +2065,7 @@ void VoiceEngine::update_policy(AudioPolicy policy) {
   if (auto call = self->Ingress()) {
     call->muted.store(policy.muted);
     call->deafened.store(policy.deafened);
-    // The audio gate can stop input while media control is waiting for an RPC.
+    // The worker gate can stop input while media control is waiting for an RPC.
     // Enabling waits for serialized source/producer creation below.
     if (policy.muted || policy.deafened)
       self->GateAudio(call);

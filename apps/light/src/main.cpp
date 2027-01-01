@@ -28,7 +28,7 @@ namespace {
 
 webrtc::scoped_refptr<webrtc::AudioDeviceModule> createAudioDevice(const webrtc::Environment& environment) {
 #ifdef _WIN32
-  return webrtc::CreateWindowsCoreAudioAudioDeviceModule(&environment.task_queue_factory());
+  return webrtc::CreateWindowsCoreAudioAudioDeviceModule(environment);
 #else
   return webrtc::CreateAudioDeviceModule(environment, webrtc::AudioDeviceModule::kPlatformDefaultAudio);
 #endif

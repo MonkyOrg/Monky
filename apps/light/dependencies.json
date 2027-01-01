@@ -6,25 +6,25 @@
   },
   "webrtc": {
     "distribution": "crow-misia/libwebrtc-bin",
-    "version": "159.8154.0.0",
-    "revision": "a9a462f4232b49f63ed3b22b0ff57725c82625ec",
-    "boringsslRevision": "0131ae9d78e42fcc2c1811315e62410ad96d8230",
+    "version": "155.8059.4.0",
+    "revision": "5bd86a2f17a35dfc986b87d058f511e45805bd1d",
+    "boringsslRevision": "ebd832c3924065de594ffda62b376aeb2e4f61a9",
     "targets": {
       "windows-x64": {
-        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/159.8154.0.0/libwebrtc-win-x64.7z",
-        "sha256": "4930900b8c7ed05e98a5fabcb7868d3e4f0da42552048054573670462f657e23",
+        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/155.8059.4.0/libwebrtc-win-x64.7z",
+        "sha256": "10b882e6a6d30f76a0239336fa316d068f88f010688b75d800d967c0ad2640b2",
         "libraryDirectory": "release",
         "libraryName": "webrtc.lib"
       },
       "macos-x64": {
-        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/159.8154.0.0/libwebrtc-macos-x64.tar.xz",
-        "sha256": "73de0948afd37e5c033970620ff48f04dbe2649ca86d33ebf4d730f5e3bc5c36",
+        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/155.8059.4.0/libwebrtc-macos-x64.tar.xz",
+        "sha256": "705f6aa3273d3fa20c9fba25751baab1cad1b5e78680ebe68b2b963b3a077745",
         "libraryDirectory": "lib",
         "libraryName": "libwebrtc.a"
       },
       "macos-arm64": {
-        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/159.8154.0.0/libwebrtc-macos-arm64.tar.xz",
-        "sha256": "3405562f50c92d3f29272ceaf9cdee9c7bd4e2b3afe2e7d01b7fb3d850cb4fb2",
+        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/155.8059.4.0/libwebrtc-macos-arm64.tar.xz",
+        "sha256": "fe40b082f8413c55a726e3abc129e363c19c1c32e88828a55d236c47f4af7350",
         "libraryDirectory": "lib",
         "libraryName": "libwebrtc.a"
       }
@@ -45,7 +45,7 @@
       },
       "src/PeerConnection.cpp": {
         "sourceSha256": "9ff62ca00b87a35ef93ab5e2f9d3372f5b144a2eb9f2f9fed7b735673f792ba4",
-        "correctedSha256": "cbb3499623889646bd35acce00c1d3df9be5eb36be4300aef10c45cec676302a"
+        "correctedSha256": "52af5b6b733cc600ef883de20900c293cf2bd478a131dc40d9ced3e64852d252"
       }
     }
   },

@@ -708,11 +708,13 @@ ficam para marcos posteriores, com recursos opcionais carregados sob demanda.
 
 ## Distribuição
 
-`dependencies.json` fixa a combinação WebRTC M159/libmediasoupclient usada para
-qualificação local, incluindo hashes dos SDKs de cada arquitetura. O SDK corresponde
-ao início do ramo M159: correções publicadas depois nesse ramo só chegam com um SDK
-mais novo. Antes de cada distribuição pública, confira as correções de segurança do
-WebRTC e atualize o SDK.
+`dependencies.json` fixa a combinação WebRTC M155/libmediasoupclient usada para
+qualificação local, incluindo hashes dos SDKs de cada arquitetura. Antes de cada
+distribuição pública, confira as correções de segurança do WebRTC e atualize o SDK.
+
+O M155 é o mais novo que dá para usar hoje: a partir do M156 o WebRTC tem uma parte em
+Rust que os SDKs prontos não incluem, e a ligação falha. O M159 também remove a thread
+de trabalho separada, na qual o áudio do Light roda, e que o M155 já marca como obsoleta.
 
 O `libmediasoupclient` 3.5.0 foi feito para o WebRTC M140. O CMake compila uma cópia
 corrigida, conferindo os hashes de cada arquivo antes e depois, sem modificar o
@@ -722,7 +724,7 @@ checkout baixado:
   ausentes causavam comportamento indefinido; agora contam como listas vazias.
   `sdk_check.cpp` cobre o caso.
 - O WebRTC removeu o aviso de candidatos ICE retirados, que a biblioteca só anotava no
-  log, e a thread de trabalho separada. O áudio do Light roda na thread de rede.
+  log.
 - A fábrica de conexões interna da biblioteca, que o Light nunca usa, deixa de pedir
   `FieldTrials`, cuja implementação o SDK omite.
 

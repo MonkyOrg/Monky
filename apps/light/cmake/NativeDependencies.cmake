@@ -115,14 +115,13 @@ monky_correct_media(src/sdp/Utils.cpp
   "m[\"rtcpFb\"]" "m.value(\"rtcpFb\", json::array())"
   "m[\"ext\"]" "m.value(\"ext\", json::array())")
 # libmediasoupclient targets WebRTC M140. Since then WebRTC removed a callback
-# that it only logs, and the separate worker thread. The factory it can create is
-# never used (the Light always provides its own), so neither are the field trials
-# of that factory, whose implementation the SDK leaves out.
+# that it only logs. The factory it can create is never used (the Light always
+# provides its own), so neither are the field trials of that factory, whose
+# implementation the SDK leaves out.
 monky_correct_media(include/PeerConnection.hpp
   "OnIceCandidatesRemoved(const std::vector<webrtc::Candidate>& candidates) override"
   "OnIceCandidatesRemoved(const std::vector<webrtc::Candidate>& candidates)")
 monky_correct_media(src/PeerConnection.cpp
-  "this->workerThread.get()," "/* no worker thread */"
   "webrtc::FieldTrials::Create(trials)" "std::unique_ptr<webrtc::FieldTrialsView>()")
 add_subdirectory("${MONKY_MEDIA_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/mediasoupclient" EXCLUDE_FROM_ALL SYSTEM)
 

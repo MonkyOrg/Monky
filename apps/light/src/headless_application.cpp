@@ -1078,10 +1078,8 @@ int runHeadless(std::vector<std::string> arguments, HeadlessConfiguration audio)
     }
     const auto options = parseOptions(arguments);
     if (!audio.create) throw std::invalid_argument("An explicit audio device factory is required");
-    webrtc::LoggingConfig logging;
-    logging.set_debug_severity(webrtc::LS_ERROR);
-    logging.set_log_to_stderr(true);
-    webrtc::InitializeLogging(std::move(logging));
+    webrtc::LogMessage::LogToDebug(webrtc::LS_ERROR);
+    webrtc::LogMessage::SetLogToStderr(true);
     auto createInterface = std::move(audio.createInterface);
     Application application(options, std::move(audio));
     if (!options.tray) return application.run();
