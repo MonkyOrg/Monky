@@ -890,12 +890,18 @@ test('a native SFU call recovers from transport drops in a row, each recovery st
   await alice.decodedFrom(bobAuth.sessionId);
   for (let drop = 1; drop <= 2; ++drop) {
     const since = alice.events.length;
+    const dropped = new Map(fixture.server.sfuManager.transports);
+    assert.ok([...dropped.values()].some(item => item.sessionId === auth.sessionId && item.direction === 'recv'),
+      `Drop ${drop} found no receiving transport to lose`);
     // The server loses the call's receiving transport, as on a network change.
     fixture.server.sfuManager.closeTransportsFor(auth.sessionId, channelId, 'recv');
     const retry = await alice.wait(event => event.event === 'media-reconnecting', since, 60_000);
     // Each drop after a recovery is a first attempt again, not the next step down.
     assert.equal(retry.detail, 'Retrying SFU transport in 1 seconds', `Drop ${drop} continued an earlier recovery`);
-    await alice.wait(event => event.event === 'media-connected', since, 60_000);
+    // A late report from the lost connection is not the recovery: until the new
+    // one exists, the next drop would have nothing to lose.
+    await alice.wait(event => event.event === 'media-connected' &&
+      !dropped.has(event.detail.replace('SFU transport ', '')), since, 60_000);
     await alice.decodedFrom(bobAuth.sessionId);
   }
   assert.equal((await alice.state()).phase, 'admitted');
