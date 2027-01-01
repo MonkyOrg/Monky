@@ -159,13 +159,13 @@ valendo, então o terminal serve para conferir o que cada clique fez.
 | 6.38 | Abrir uma segunda cópia com o mesmo perfil | Aviso de perfil indisponível; a primeira cópia continua conectada | | |
 | 6.39 | Cancelar a janela | O Light encerra sem conectar e sem deixar processo | | |
 | 6.40 | Ligar `Iniciar com o sistema`, sair da sessão do sistema e entrar de novo | O Light abre sozinho, só com a bandeja, e conecta ao último servidor; desligar remove o registro e ele não abre mais | | |
-| 6.41 | `Chat de texto…` na bandeja | Abre a janela no primeiro canal de texto, com as mensagens recentes, da mais antiga para a mais nova | | |
+| 6.41 | `Chat de texto…` na bandeja | Abre ou traz para a frente a janela principal, com o cursor no campo da mensagem e as mensagens recentes do primeiro canal de texto, da mais antiga para a mais nova | | |
 | 6.42 | Alguém manda uma mensagem no canal aberto | Aparece no fim da conversa na hora, sem a conversa piscar ou voltar ao topo | | |
 | 6.43 | Escrever e apertar Enter | A mensagem aparece para quem está no app completo e na própria janela; o campo esvazia | | |
 | 6.44 | `Carregar mensagens antigas` até o começo do canal | Cada clique traz as anteriores sem repetir; no começo o botão fica desabilitado | | |
 | 6.45 | Trocar de canal na lista | A conversa troca, sem misturar mensagens dos dois canais | | |
 | 6.46 | Mensagem editada ou apagada no app completo | A linha muda para `(editada)` ou `(mensagem apagada)` | | |
-| 6.47 | Texto acima do limite do servidor ou canal sem permissão de escrita | O motivo aparece embaixo da janela, sem balão | | |
+| 6.47 | Texto acima do limite do servidor ou canal sem permissão de escrita | O motivo aparece embaixo do chat, sem balão | | |
 | 6.48 | Fechar a janela e medir em repouso | Volta ao consumo de antes de abrir o chat; mensagens novas não acordam o Light | | |
 | 6.49 | `Configurações…` na bandeja, com o servidor no ar e fora do ar | Abre o painel com o idioma, os dispositivos, o modo e a tecla salvos; abrir de novo traz a mesma janela para a frente | | |
 | 6.50 | Trocar o idioma com o chat aberto e um texto digitado | Painel, menu, dica do ícone e chat mudam na hora, e o texto digitado continua; ao reabrir o Light, o idioma continua | | |
@@ -176,12 +176,16 @@ valendo, então o terminal serve para conferir o que cada clique fez.
 | 6.55 | Ligar `Iniciar com o sistema` no painel; repetir com `MONKY_LIGHT_PROFILE` | Liga e desliga junto com a bandeja; com perfil de teste, o switch fica desativado e explica o motivo | | |
 | 6.56 | Usar o painel só com Tab, setas, Espaço e Esc, e com leitor de tela e alto contraste | Tudo é alcançável, o foco é visível, os switches anunciam ligado ou desligado e Esc fecha | | |
 | 6.57 | No Windows, clicar e arrastar no console clássico durante uma chamada, e esperar 60 s | Nada é selecionado e o Light continua conectado; ao sair, o terminal volta a selecionar como antes | | |
-| 6.58 | No Windows, abrir as janelas de conexão, chat e configurações com escala de 100% e de 150% | Visual atual do sistema, texto nítido, nada cortado, e a dica `Mensagem` aparece no campo vazio do chat | | |
-| 6.59 | No Windows, ver o Light no Explorer, na barra de tarefas com o chat aberto, no Gerenciador de Tarefas e no mixer de volume, ao lado do Monky | Ícone do macaco sobre o disco âmbar e nome `Monky Light`, fáceis de distinguir do Monky | | |
+| 6.58 | No Windows, abrir as janelas de conexão, principal e de configurações com escala de 100% e de 150% | Visual atual do sistema, texto nítido, nada cortado, e a dica `Mensagem` aparece no campo vazio do chat | | |
+| 6.59 | No Windows, ver o Light no Explorer, na barra de tarefas com a janela principal aberta, no Gerenciador de Tarefas e no mixer de volume, ao lado do Monky | Ícone do macaco sobre o disco âmbar e nome `Monky Light`, fáceis de distinguir do Monky | | |
 | 6.60 | No Windows 11 24H2 ou mais novo, abrir com duplo clique; depois abrir por um terminal com `--help` | Nenhum console aparece no duplo clique; no terminal, a ajuda aparece nele | | |
-| 6.61 | Abrir o Light com duplo clique e conectar | A janela principal aparece com o servidor no título, o estado e os canais de voz | | |
-| 6.62 | Na janela, entrar num canal por duplo clique, por Enter e por `Entrar`; depois sair | Entra e sai; o canal atual fica indicado e `Entrar` só fica ativo em outro canal | | |
-| 6.63 | Com outra pessoa na chamada, falar dos dois lados, mudar o volume dela pelo menu e usar os switches de mute e deafen | A lista mostra quem está falando e o volume na hora, sem piscar; switches, menu e ícone concordam | | |
+| 6.61 | Abrir o Light com duplo clique e conectar, com gente em dois canais | A janela principal mostra o servidor, os canais e quem está em cada um, sem entrar em nenhum | | |
+| 6.62 | Entrar num canal por duplo clique, por Enter, por `Entrar` e pelo botão direito; depois sair | Entra e sai; o canal atual fica em negrito e `Entrar` só fica ativo em outro canal | | |
+| 6.63 | Com outra pessoa na chamada, falar dos dois lados, mudar o volume dela pelo botão direito e usar os switches de mute e deafen | A árvore mostra na hora quem fala, o volume e quem está mudo, sem piscar; switches, menu e ícone concordam | | |
 | 6.64 | Fechar a janela, clicar no ícone e, no Windows, usar o botão direito | O Light continua na chamada; o clique reabre a janela no Windows e o menu no macOS, que tem `Abrir o Monky Light`; o botão direito abre o menu | | |
 | 6.65 | Ligar `Iniciar com o sistema` e entrar de novo no sistema | Só o ícone aparece, sem janela; se o servidor recusar o login, a janela de conexão aparece | | |
-| 6.66 | Usar a janela principal só pelo teclado e com leitor de tela, a 150% de escala | Listas, botões e switches são alcançáveis e anunciados, e nada fica cortado | | |
+| 6.66 | Usar a janela principal só pelo teclado e com leitor de tela, a 150% de escala | Árvore, chat, botões e switches são alcançáveis e anunciados, e nada fica cortado | | |
+| 6.67 | Pelo app completo, entrar, mudar de canal, ficar mudo, ser movido e sair, com o Light fora da chamada e com uma linha escolhida na árvore | A árvore acompanha, sem duplicar ninguém nem perder a linha escolhida ou a rolagem | | |
+| 6.68 | Botão direito em alguém de outro canal | O volume aparece desativado e explica que é preciso entrar no canal da pessoa | | |
+| 6.69 | Derrubar a rede, mandar mensagens pelo app completo e voltar | Na queda, os canais ficam sem pessoas; na volta, as pessoas e as mensagens perdidas aparecem | | |
+| 6.70 | Aumentar, diminuir e maximizar a janela | A árvore e o chat dividem o espaço e nada se sobrepõe | | |

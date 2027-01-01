@@ -11,7 +11,7 @@
 
 namespace monky::light::ui {
 
-// The chat window's link to the core, shared by both platforms. Events arrive
+// The chat panel's link to the core, shared by both platforms. Events arrive
 // on the core thread and are applied under the lock; the window reads on the
 // interface thread and sends the same commands the console accepts.
 class ChatController final {
@@ -46,6 +46,11 @@ class ChatController final {
     return true;
   }
   void close() { command([&] { return model_.close(); }); }
+
+  bool takeStale() {
+    std::lock_guard lock(mutex_);
+    return model_.takeStale();
+  }
 
   std::vector<MenuEntry> channels() const {
     std::lock_guard lock(mutex_);

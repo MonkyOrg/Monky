@@ -80,7 +80,8 @@ void ProtocolSession::event(SessionEventKind kind, std::string type, Json payloa
     if (callScoped && (value.connection != connection_ || value.generation != generation_)) return;
     if (kind == SessionEventKind::authenticated && (!online_ || !auth_ || value.connection != connection_)) return;
     if (kind == SessionEventKind::policyChanged && value.connection != connection_) return;
-    if (kind == SessionEventKind::channelsChanged && value.connection != connection_) return;
+    if ((kind == SessionEventKind::channelsChanged || kind == SessionEventKind::occupancyChanged) &&
+        value.connection != connection_) return;
     if (kind == SessionEventKind::reconnectRequested && (online_ || phase_ != SessionPhase::offline)) return;
     callbacks_.event(value);
   });
@@ -214,6 +215,7 @@ void ProtocolSession::authenticate(const Json& payload) {
     ice = payload.at("iceServers");
   }
   auth_ = Authenticated{userId, session, server, std::move(ice), boundKey_};
+  occupancy_.reset(server);
   mode_ = mode;
   policy_.serverMuted = serverMuted;
   policy_.serverDeafened = serverDeafened;
@@ -357,6 +359,7 @@ void ProtocolSession::dispatch(const std::string& type, const Json& payload,
     loseConnection(now, {FailureKind::disconnected, {}, "Server shutdown"}, true);
     return;
   }
+  if (occupancy_.observe(type, payload)) event(SessionEventKind::occupancyChanged, type);
   if (type == msg::VOICE_USER_JOINED || type == msg::VOICE_RECONNECTED) {
     if (phase_ == SessionPhase::joining && id == joinId_ && type == joinReply_) {
       // Validate everything before removing the pending entry or changing media state.

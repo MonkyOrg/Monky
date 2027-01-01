@@ -1,14 +1,13 @@
 #include "platform/utf8.hpp"  // Defines NOMINMAX and WIN32_LEAN_AND_MEAN before <windows.h>.
 #include "ui/tray.hpp"
-#include "ui/chat_window_windows.hpp"
 #include "ui/main_window_windows.hpp"
 #include "ui/settings_window_windows.hpp"
+#include "ui/status_icon_windows.hpp"
 #include "ui/tray_controller.hpp"
 
 #include <shellapi.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -47,92 +46,6 @@ constexpr UINT kOutputs = kInputs + kRange;
 // Each person owns one row per volume preset.
 constexpr UINT kPeople = kOutputs + kRange;
 constexpr UINT kPresets = static_cast<UINT>(kVolumePresets.size());
-
-// The product palette, matching the accent, success and danger tokens of the
-// full client so both editions report the same states with the same colours.
-constexpr std::uint32_t kIdle = 0x5865F2;
-constexpr std::uint32_t kInCall = 0x23A55A;
-// Lighter than the call colour, so speaking reads as the same state, active.
-constexpr std::uint32_t kSpeaking = 0x57F287;
-constexpr std::uint32_t kSilenced = 0xF23F43;
-constexpr std::uint32_t kOffline = 0x8A8A8A;
-
-// The Light has no application identity of its own yet, and borrowing the full
-// Monky icon would misreport which edition is running, so the status dot is
-// drawn here. Plain GDI has no antialiasing, hence the manual supersampling.
-HICON drawIcon(std::uint32_t colour, bool slashed) {
-  const auto size = std::max(16, GetSystemMetrics(SM_CXSMICON));
-  BITMAPV5HEADER header{};
-  header.bV5Size = sizeof(header);
-  header.bV5Width = size;
-  header.bV5Height = -size;  // Top-down, so the row index is the y coordinate.
-  header.bV5Planes = 1;
-  header.bV5BitCount = 32;
-  header.bV5Compression = BI_BITFIELDS;
-  header.bV5RedMask = 0x00FF0000;
-  header.bV5GreenMask = 0x0000FF00;
-  header.bV5BlueMask = 0x000000FF;
-  header.bV5AlphaMask = 0xFF000000;
-  void* bits = nullptr;
-  const auto screen = GetDC(nullptr);
-  const auto bitmap = CreateDIBSection(screen, reinterpret_cast<const BITMAPINFO*>(&header),
-                                       DIB_RGB_COLORS, &bits, nullptr, 0);
-  if (screen) ReleaseDC(nullptr, screen);
-  if (!bitmap || !bits) {
-    if (bitmap) DeleteObject(bitmap);
-    return nullptr;
-  }
-  auto* pixels = static_cast<std::uint32_t*>(bits);
-  const auto extent = static_cast<double>(size);
-  const auto centre = extent / 2.0;
-  const auto radius = extent * 0.44;
-  const auto thickness = extent * 0.08;
-  constexpr int kSamples = 4;
-  constexpr auto kTotal = static_cast<double>(kSamples * kSamples);
-  for (int y = 0; y < size; ++y) {
-    for (int x = 0; x < size; ++x) {
-      int inside = 0;
-      int slash = 0;
-      for (int row = 0; row < kSamples; ++row) {
-        for (int column = 0; column < kSamples; ++column) {
-          const auto dx = x + (column + 0.5) / kSamples - centre;
-          const auto dy = y + (row + 0.5) / kSamples - centre;
-          if (dx * dx + dy * dy > radius * radius) continue;
-          ++inside;
-          // The bar is the diagonal through the centre, clipped to the dot.
-          if (std::abs(dx - dy) / std::sqrt(2.0) <= thickness) ++slash;
-        }
-      }
-      const auto coverage = inside / kTotal;
-      const auto bar = slashed ? slash / kTotal : 0.0;
-      // Premultiplied alpha: a 32-bit icon is composited, not masked.
-      const auto channel = [&](unsigned shift) {
-        const auto base = static_cast<double>((colour >> shift) & 0xFFu);
-        const auto lightened = base + (255.0 - base) * (coverage > 0.0 ? bar / coverage : 0.0);
-        return static_cast<std::uint32_t>(std::clamp(lightened, 0.0, 255.0) * coverage + 0.5) & 0xFFu;
-      };
-      const auto alpha = static_cast<std::uint32_t>(coverage * 255.0 + 0.5) & 0xFFu;
-      pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(size) +
-             static_cast<std::size_t>(x)] =
-          (alpha << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0);
-    }
-  }
-  // Windows ignores the mask of a 32-bit icon but still requires one.
-  const auto stride = (static_cast<std::size_t>(size) + 15) / 16 * 2;
-  const std::vector<std::uint8_t> empty(stride * static_cast<std::size_t>(size), 0);
-  const auto mask = CreateBitmap(size, size, 1, 1, empty.data());
-  HICON result = nullptr;
-  if (mask) {
-    ICONINFO info{};
-    info.fIcon = TRUE;
-    info.hbmColor = bitmap;
-    info.hbmMask = mask;
-    result = CreateIconIndirect(&info);
-    DeleteObject(mask);
-  }
-  DeleteObject(bitmap);
-  return result;
-}
 
 void copyInto(WCHAR* destination, std::size_t capacity, const std::string& value) {
   std::wstring wide;
@@ -213,8 +126,7 @@ class WindowsTray final : public CoreInterface {
       const auto result = GetMessageW(&message, nullptr, 0, 0);
       if (result == 0) return 0;
       if (result == -1) return 1;
-      const bool handled = (chatWindow_ && chatWindow_->dialogMessage(message)) ||
-                           (settingsWindow_ && settingsWindow_->dialogMessage(message)) ||
+      const bool handled = (settingsWindow_ && settingsWindow_->dialogMessage(message)) ||
                            (mainWindow_ && mainWindow_->dialogMessage(message));
       if (!handled) {
         TranslateMessage(&message);
@@ -260,14 +172,13 @@ class WindowsTray final : public CoreInterface {
       return 0;
     }
     if (message == kStoppedMessage) {
-      chatWindow_.reset();
       settingsWindow_.reset();
       mainWindow_.reset();
       DestroyWindow(window);
       return 0;
     }
     if (message == kChatMessage) {
-      if (chatWindow_ && !chatWindow_->closed()) chatWindow_->update(static_cast<ChatChange>(first));
+      if (mainWindow_ && !mainWindow_->closed()) mainWindow_->updateChat(static_cast<ChatChange>(first));
       return 0;
     }
     if (taskbarRestarted_ && message == taskbarRestarted_) {
@@ -320,10 +231,7 @@ class WindowsTray final : public CoreInterface {
 
   void refresh() {
     const auto view = controller_.presentation();
-    if (text_ != view.text) {
-      text_ = view.text;
-      if (chatWindow_ && !chatWindow_->closed()) chatWindow_->relabel(*text_);
-    }
+    text_ = view.text;
     if (settingsWindow_ && !settingsWindow_->closed()) settingsWindow_->update(view);
     if (mainWindow_ && !mainWindow_->closed()) mainWindow_->update(view);
     if (!added_) return;
@@ -577,16 +485,12 @@ class WindowsTray final : public CoreInterface {
       return;
     }
     mainWindow_.reset();
-    mainWindow_ = std::make_unique<WindowsMainWindow>(
-        controller_, [this] { openChat(); }, [this] { openSettings(); });
+    mainWindow_ = std::make_unique<WindowsMainWindow>(controller_, chat_, [this] { openSettings(); });
   }
 
   void openChat() {
-    if (chatWindow_ && !chatWindow_->closed()) {
-      chatWindow_->focus();
-      return;
-    }
-    chatWindow_ = std::make_unique<WindowsChatWindow>(chat_, *text_);
+    openMain();
+    mainWindow_->focusChat();
   }
 
   void openSettings() {
@@ -602,7 +506,6 @@ class WindowsTray final : public CoreInterface {
   // Closing only hides the window from inside its own procedure; it is freed
   // here, once that procedure returned.
   void releaseClosedWindows() {
-    if (chatWindow_ && chatWindow_->closed()) chatWindow_.reset();
     if (settingsWindow_ && settingsWindow_->closed()) settingsWindow_.reset();
     if (mainWindow_ && mainWindow_->closed()) mainWindow_.reset();
   }
@@ -612,7 +515,6 @@ class WindowsTray final : public CoreInterface {
 
   TrayController controller_;
   ChatController chat_;
-  std::unique_ptr<WindowsChatWindow> chatWindow_;
   std::unique_ptr<WindowsSettingsWindow> settingsWindow_;
   std::unique_ptr<WindowsMainWindow> mainWindow_;
   // Follows the language setting; see refresh().

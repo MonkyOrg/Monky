@@ -726,6 +726,7 @@ class Application final {
                   {"voiceMode", session_.voiceMode() == VoiceMode::sfu ? "sfu" : "p2p"},
                   {"serverName", auth.server.at("name")},
                   {"channels", auth.server.at("channels")},
+                  {"occupants", session_.occupants()},
                   // An interface starts from these instead of asking for state.
                   {"inputMode", settings_.pushToTalk ? "push_to_talk" : "voice_activity"},
                   {"pushToTalkKey", settings_.pushToTalkKey ? Json(*settings_.pushToTalkKey) : Json(nullptr)}});
@@ -801,6 +802,9 @@ class Application final {
         // Channel creation, renaming and deletion used to be visible only by
         // polling the state snapshot, which an interface must not do.
         if (!closing_) output({{"event", "channels-changed"}, {"channels", event.payload.at("channels")}});
+        break;
+      case SessionEventKind::occupancyChanged:
+        if (!closing_) output({{"event", "voice-occupancy"}, {"occupants", session_.occupants()}});
         break;
       case SessionEventKind::kicked:
         output({{"event", "kicked"}, {"type", event.type}});

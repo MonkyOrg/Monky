@@ -72,7 +72,6 @@ struct Strings {
   const char* profileUnavailable;
   const char* startWithSystem;
   const char* textChat;
-  const char* chatTitle;
   const char* textChannel;
   const char* noTextChannels;
   const char* loadOlder;
@@ -96,6 +95,9 @@ struct Strings {
   const char* joinChannel;
   const char* openWindow;
   const char* staysNearClock;
+  const char* muted;
+  const char* deafened;
+  const char* volumeOnlyInCall;
 };
 
 inline constexpr Strings kEnglish{
@@ -157,7 +159,6 @@ inline constexpr Strings kEnglish{
     "Monky Light could not open its profile. It may already be running: look for its icon near the clock.",
     "Start with the system",
     "Text chat…",
-    "Text chat",
     "Channel",
     "This server has no text channel you can read.",
     "Load older messages",
@@ -181,6 +182,9 @@ inline constexpr Strings kEnglish{
     "Join",
     "Open Monky Light",
     "Closing this window does not quit: Monky Light stays in the icon near the clock.",
+    "muted",
+    "deafened",
+    "Volume: join this person's channel to change it",
 };
 
 inline constexpr Strings kPortuguese{
@@ -242,7 +246,6 @@ inline constexpr Strings kPortuguese{
     "O Monky Light não conseguiu abrir o perfil. Ele talvez já esteja aberto: procure o ícone perto do relógio.",
     "Iniciar com o sistema",
     "Chat de texto…",
-    "Chat de texto",
     "Canal",
     "Este servidor não tem canal de texto que você possa ler.",
     "Carregar mensagens antigas",
@@ -266,6 +269,9 @@ inline constexpr Strings kPortuguese{
     "Entrar",
     "Abrir o Monky Light",
     "Fechar esta janela não encerra: o Monky Light continua no ícone perto do relógio.",
+    "mudo",
+    "sem ouvir",
+    "Volume: entre no canal desta pessoa para mudar",
 };
 
 inline constexpr const Strings& textFor(Language language) {

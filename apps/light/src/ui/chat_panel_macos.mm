@@ -1,4 +1,4 @@
-#include "ui/chat_window_macos.hpp"
+#include "ui/chat_panel_macos.hpp"
 
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
@@ -22,20 +22,18 @@ std::string utf8(NSString* value) {
 
 }  // namespace
 
-// The window delegate and action target. It holds the window's state as an
-// opaque pointer so the C++ header needs no Objective-C type.
-@interface MonkyLightChatTarget : NSObject <NSWindowDelegate>
+// The action target. It holds the panel's state as an opaque pointer so the C++ header needs no Objective-C type.
+@interface MonkyLightChatTarget : NSObject
 - (instancetype)initWithOwner:(void*)owner;
 @end
 
 namespace monky::light::ui {
 
-struct MacChatWindow::Impl {
+struct MacChatPanel::Impl {
   ChatController& chat;
   const Strings* strings;
-  std::function<void()> onClosed;
   MonkyLightChatTarget* target = nil;
-  NSWindow* window = nil;
+  NSView* content = nil;
   NSPopUpButton* channel = nil;
   NSButton* older = nil;
   NSTextView* transcript = nil;
@@ -44,23 +42,12 @@ struct MacChatWindow::Impl {
   NSTextField* status = nil;
   std::vector<ChatLine> shown;
   bool keepTop = false;
-  bool closed = false;
 
-  Impl(ChatController& controller, const Strings& value, std::function<void()> closedCallback)
-      : chat(controller), strings(&value), onClosed(std::move(closedCallback)) {}
+  Impl(ChatController& controller, const Strings& value) : chat(controller), strings(&value) {}
 
   void build() {
     target = [[MonkyLightChatTarget alloc] initWithOwner:this];
-    window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 560, 600)
-                                         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                                                   NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
-                                           backing:NSBackingStoreBuffered
-                                             defer:NO];
-    window.releasedWhenClosed = NO;
-    window.title = text(strings->chatTitle);
-    window.minSize = NSMakeSize(380, 300);
-    window.delegate = target;
-    NSView* content = window.contentView;
+    content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 560, 320)];
     const CGFloat margin = 10;
     const CGFloat width = content.bounds.size.width;
     const CGFloat height = content.bounds.size.height;
@@ -108,16 +95,9 @@ struct MacChatWindow::Impl {
     [content addSubview:status];
 
     channels();
-    [window center];
-    focus();
-    [window makeFirstResponder:input];
   }
 
-  void focus() {
-    // An accessory application is not active on its own.
-    [NSApp activateIgnoringOtherApps:YES];
-    [window makeKeyAndOrderFront:nil];
-  }
+  void focus() { [content.window makeFirstResponder:input]; }
 
   void channels() {
     const auto entries = chat.channels();
@@ -133,10 +113,12 @@ struct MacChatWindow::Impl {
       status.stringValue = text(strings->noTextChannels);
       return;
     }
-    // The first opening reads the first channel; a list refresh keeps the open one.
-    if (selected < 0) {
-      selected = 0;
-      choose(0);
+    // The first opening reads the first channel; a list refresh keeps the open one,
+    // and a reconnection reads it again.
+    const bool stale = chat.takeStale();
+    if (selected < 0 || stale) {
+      selected = std::max<NSInteger>(selected, 0);
+      choose(selected);
     }
     [channel selectItemAtIndex:selected];
   }
@@ -191,7 +173,6 @@ struct MacChatWindow::Impl {
 
   void relabel(const Strings& value) {
     strings = &value;
-    window.title = text(strings->chatTitle);
     channel.accessibilityLabel = text(strings->textChannel);
     older.title = text(strings->loadOlder);
     input.placeholderString = text(strings->messageField);
@@ -205,7 +186,7 @@ struct MacChatWindow::Impl {
       input.stringValue = @"";
       status.stringValue = @"";
     }
-    [window makeFirstResponder:input];
+    focus();
   }
 
   void loadOlder() {
@@ -213,46 +194,38 @@ struct MacChatWindow::Impl {
     older.enabled = NO;
     chat.older();
   }
-
-  void closedByUser() {
-    if (closed) return;
-    closed = true;
-    chat.close();
-    window.delegate = nil;
-    // Released by the tray after this callback returns.
-    if (onClosed) onClosed();
-  }
 };
 
-MacChatWindow::MacChatWindow(ChatController& chat, const Strings& text, std::function<void()> closed)
-    : impl_(std::make_unique<Impl>(chat, text, std::move(closed))) {
+MacChatPanel::MacChatPanel(ChatController& chat, const Strings& text) : impl_(std::make_unique<Impl>(chat, text)) {
   @autoreleasepool {
     impl_->build();
   }
 }
 
-MacChatWindow::~MacChatWindow() {
+MacChatPanel::~MacChatPanel() {
   @autoreleasepool {
-    impl_->window.delegate = nil;
-    [impl_->window orderOut:nil];
+    impl_->chat.close();
+    // Controls keep their target unretained.
+    for (NSControl* control in @[ impl_->channel, impl_->older, impl_->input, impl_->sendButton ]) control.target = nil;
+    [impl_->content removeFromSuperview];
   }
 }
 
-bool MacChatWindow::closed() const { return impl_->closed; }
+NSView* MacChatPanel::view() const { return impl_->content; }
 
-void MacChatWindow::focus() {
+void MacChatPanel::focus() {
   @autoreleasepool {
     impl_->focus();
   }
 }
 
-void MacChatWindow::update(ChatChange change) {
+void MacChatPanel::update(ChatChange change) {
   @autoreleasepool {
     impl_->update(change);
   }
 }
 
-void MacChatWindow::relabel(const Strings& text) {
+void MacChatPanel::relabel(const Strings& text) {
   @autoreleasepool {
     impl_->relabel(text);
   }
@@ -270,8 +243,8 @@ void MacChatWindow::relabel(const Strings& text) {
   return self;
 }
 
-- (monky::light::ui::MacChatWindow::Impl*)chat {
-  return static_cast<monky::light::ui::MacChatWindow::Impl*>(_owner);
+- (monky::light::ui::MacChatPanel::Impl*)chat {
+  return static_cast<monky::light::ui::MacChatPanel::Impl*>(_owner);
 }
 
 - (void)send:(id)sender {
@@ -286,11 +259,6 @@ void MacChatWindow::relabel(const Strings& text) {
 
 - (void)channel:(NSPopUpButton*)sender {
   [self chat]->choose(sender.indexOfSelectedItem);
-}
-
-- (void)windowWillClose:(NSNotification*)notification {
-  (void)notification;
-  [self chat]->closedByUser();
 }
 
 @end

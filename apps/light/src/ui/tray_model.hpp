@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <set>
 #include <optional>
 #include <string>
@@ -31,13 +32,27 @@ struct Person {
   std::string name;
   int volume = 100;
   bool speaking = false;
+  bool muted = false;
+  bool deafened = false;
+};
+
+// Someone in a voice channel, whether or not the local user is there too.
+struct Occupant {
+  std::string channelId;
+  Person person;
+  bool self = false;
+  // In the local user's call, where a volume applies.
+  bool heard = false;
 };
 
 // How a list or a menu names someone in the call.
 inline std::string personLabel(const Person& person, const Strings& text) {
   auto result = person.name;
   if (person.volume != 100) result += " · " + std::to_string(person.volume) + "%";
-  if (person.speaking) result += " (" + std::string(text.speaking) + ")";
+  const auto* state = person.speaking ? text.speaking : person.deafened ? text.deafened
+                                                    : person.muted    ? text.muted
+                                                                      : nullptr;
+  if (state) result += " (" + std::string(state) + ")";
   return result;
 }
 
@@ -81,8 +96,8 @@ struct Presentation {
   // global hook costs nothing when it is not installed.
   std::optional<PushToTalkKey> hotkey;
   std::vector<Person> people;
-  // The local user, while in a call.
-  std::optional<Person> self;
+  // By name; empty while disconnected, when nobody knows who is where.
+  std::vector<Occupant> occupants;
   // Only when opened as an application, where the window can ask again.
   bool canSwitchServer = false;
   // Same condition, minus development and QA profiles: see systemStartup().
@@ -90,27 +105,71 @@ struct Presentation {
   bool startupChecked = false;
 };
 
-// The main window's lists, one line per row, in the order of `channels`.
-inline std::vector<std::string> channelLines(const Presentation& view) {
-  std::vector<std::string> result;
+// One row of the main window's tree: the server, its voice channels and, inside
+// each, the people there. The depth of a row is its kind.
+struct TreeRow {
+  enum class Kind { server, channel, person };
+  // What the icon says. The label says it too, for who cannot see the icon.
+  enum class Mark { server, channel, currentChannel, idle, speaking, muted, deafened };
+  Kind kind = Kind::server;
+  // The channel or session; empty for the server.
+  std::string id;
+  std::string label;
+  Mark mark = Mark::server;
+  // The local user's channel, which reads as the current one.
+  bool current = false;
+  // Someone else in the local user's call, whose volume can change.
+  bool heard = false;
+  bool self = false;
+  int volume = 100;
+
+  bool sameItem(const TreeRow& other) const { return kind == other.kind && id == other.id; }
+};
+
+inline std::vector<TreeRow> serverTree(const Presentation& view) {
+  std::vector<TreeRow> result;
+  TreeRow server;
+  server.label = view.serverName.empty() ? std::string(view.text->application) : view.serverName;
+  result.push_back(std::move(server));
   for (const auto& channel : view.channels) {
-    auto line = channel.name;
-    if (channel.selected) line += " · " + std::string(view.inCall ? view.text->inCall : view.text->joining);
-    result.push_back(std::move(line));
+    TreeRow row;
+    row.kind = TreeRow::Kind::channel;
+    row.id = channel.id;
+    row.label = channel.name;
+    row.current = channel.selected;
+    if (channel.selected && view.connected && !view.inCall) row.label += " · " + std::string(view.text->joining);
+    row.mark = channel.selected ? TreeRow::Mark::currentChannel : TreeRow::Mark::channel;
+    result.push_back(std::move(row));
+    for (const auto& occupant : view.occupants) {
+      if (occupant.channelId != channel.id) continue;
+      const auto& person = occupant.person;
+      TreeRow entry;
+      entry.kind = TreeRow::Kind::person;
+      entry.id = person.sessionId;
+      entry.label = personLabel(person, *view.text);
+      entry.mark = person.speaking ? TreeRow::Mark::speaking : person.deafened ? TreeRow::Mark::deafened
+                                                           : person.muted    ? TreeRow::Mark::muted
+                                                                             : TreeRow::Mark::idle;
+      entry.heard = occupant.heard;
+      entry.self = occupant.self;
+      entry.volume = person.volume;
+      result.push_back(std::move(entry));
+    }
   }
   return result;
 }
 
-// Everyone in the call, the local user first.
-inline std::vector<std::string> callLines(const Presentation& view) {
-  std::vector<std::string> result;
-  if (view.self) {
-    auto self = *view.self;
-    self.name = self.name.empty() ? std::string(view.text->you) : self.name + " (" + view.text->you + ")";
-    result.push_back(personLabel(self, *view.text));
-  }
-  for (const auto& person : view.people) result.push_back(personLabel(person, *view.text));
-  return result;
+// The row to select after the tree changed: the one the user chose while it
+// exists, else the channel of the call, else the first channel.
+inline std::size_t treeSelection(const std::vector<TreeRow>& rows, const std::optional<TreeRow>& chosen) {
+  const auto find = [&](auto matches) {
+    return static_cast<std::size_t>(std::find_if(rows.begin(), rows.end(), matches) - rows.begin());
+  };
+  auto result = rows.size();
+  if (chosen) result = find([&](const TreeRow& row) { return row.sameItem(*chosen); });
+  if (result == rows.size()) result = find([](const TreeRow& row) { return row.current; });
+  if (result == rows.size()) result = find([](const TreeRow& row) { return row.kind == TreeRow::Kind::channel; });
+  return result == rows.size() ? 0 : result;
 }
 
 // Rebuilds the interface state from the events the console consumer already
@@ -132,6 +191,7 @@ class TrayModel final {
       selfSession_ = stringAt(event, "sessionId");
       applyInput(event);
       applyChannels(event);
+      applyOccupants(event);
       // The list is only enumerated on demand; ask once the session is usable.
       refreshDevices_ = true;
       relink(Link::ready);
@@ -175,6 +235,10 @@ class TrayModel final {
       else speakers_.erase(session);
       // Only the local user's speech changes the icon; the menu reads the rest when it opens.
       return session == selfSession_;
+    }
+    if (name == "voice-occupancy") {
+      applyOccupants(event);
+      return false;
     }
     if (name == "channels-changed") {
       applyChannels(event);
@@ -245,12 +309,12 @@ class TrayModel final {
     return false;
   }
 
-  // Events that change only how people in the call are listed. apply() leaves them
-  // out because a closed menu shows nothing; an open main window does.
-  static bool changesCallList(const Json& event) {
+  // Events that change only how people are listed. apply() leaves them out because
+  // a closed menu shows nothing; an open main window does.
+  static bool changesTree(const Json& event) {
     if (!event.is_object()) return false;
     const auto name = stringAt(event, "event");
-    return name == "speaking" || name == "participant-volume";
+    return name == "speaking" || name == "participant-volume" || name == "voice-occupancy";
   }
 
   Presentation presentation() const {
@@ -298,16 +362,34 @@ class TrayModel final {
     if (key && !usable) result.pushToTalkKeyName += " (" + std::string(text_->keyUnavailable) + ")";
     if (pushToTalk_ && usable && channelId_) result.hotkey = key;
     for (const auto& member : members_) {
-      if (member.sessionId == selfSession_) {
-        result.self = member;
-        // Only an established call transmits.
-        result.self->speaking = result.speaking;
-        continue;
-      }
+      if (member.sessionId == selfSession_) continue;
       auto person = member;
       person.speaking = speakers_.contains(member.sessionId);
       if (person.name.empty()) person.name = text_->participant;
       result.people.push_back(std::move(person));
+    }
+    if (!result.connected) return result;
+    result.occupants = occupants_;
+    for (auto& occupant : result.occupants) {
+      auto& person = occupant.person;
+      occupant.self = person.sessionId == selfSession_;
+      if (occupant.self) {
+        person.name = person.name.empty() ? std::string(text_->you) : person.name + " (" + text_->you + ")";
+        if (channelId_ != occupant.channelId) continue;
+        // The own state is known here before the server repeats it.
+        person.speaking = result.speaking;
+        person.muted = result.muteChecked;
+        person.deafened = result.deafenChecked;
+        continue;
+      }
+      if (person.name.empty()) person.name = text_->participant;
+      const auto member = std::find_if(members_.begin(), members_.end(), [&](const Person& value) {
+        return value.sessionId == person.sessionId;
+      });
+      if (member == members_.end()) continue;
+      occupant.heard = true;
+      person.volume = member->volume;
+      person.speaking = speakers_.contains(person.sessionId);
     }
     return result;
   }
@@ -353,6 +435,25 @@ class TrayModel final {
     }
     // Someone who left cannot still be speaking.
     std::erase_if(speakers_, [&](const std::string& session) { return !present.contains(session); });
+  }
+
+  void applyOccupants(const Json& event) {
+    const auto found = event.find("occupants");
+    if (found == event.end() || !found->is_array()) return;
+    occupants_.clear();
+    for (const auto& value : *found) {
+      if (!value.is_object()) continue;
+      Occupant occupant;
+      occupant.channelId = stringAt(value, "channelId");
+      occupant.person.sessionId = stringAt(value, "sessionId");
+      occupant.person.name = stringAt(value, "name");
+      occupant.person.muted = boolAt(value, "muted");
+      occupant.person.deafened = boolAt(value, "deafened");
+      if (!occupant.channelId.empty() && !occupant.person.sessionId.empty()) occupants_.push_back(std::move(occupant));
+    }
+    std::stable_sort(occupants_.begin(), occupants_.end(), [](const Occupant& left, const Occupant& right) {
+      return left.person.name < right.person.name;
+    });
   }
 
   static std::string stringAt(const Json& value, const char* key) {
@@ -565,6 +666,7 @@ class TrayModel final {
   bool pushToTalk_ = false;
   std::optional<std::string> pushToTalkKey_;
   std::vector<Person> members_;
+  std::vector<Occupant> occupants_;
   std::set<std::string> speakers_;
 };
 

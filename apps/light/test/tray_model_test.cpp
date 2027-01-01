@@ -16,6 +16,7 @@ using monky::light::ui::Language;
 using monky::light::ui::MenuEntry;
 using monky::light::ui::TrayController;
 using monky::light::ui::TrayModel;
+using monky::light::ui::TreeRow;
 
 void require(bool condition, const char* message) {
   if (!condition) throw std::runtime_error(message);
@@ -399,16 +400,37 @@ void peopleCarrySpeechAndVolume() {
   require(view.people.empty() && !view.speaking, "Leaving the call clears the people and the speech");
 }
 
-void theMainWindowListsTheChannelsAndTheCall() {
+std::vector<std::string> labels(const std::vector<TreeRow>& rows) {
+  std::vector<std::string> result;
+  for (const auto& row : rows) result.push_back(std::string(static_cast<std::size_t>(row.kind), '>') + row.label);
+  return result;
+}
+
+Json occupant(const char* session, const char* channel, const char* name, bool muted = false, bool deafened = false) {
+  return {{"sessionId", session}, {"channelId", channel}, {"name", name}, {"muted", muted}, {"deafened", deafened}};
+}
+
+void theTreeListsEveryVoiceChannelAndItsPeople() {
   TrayController controller({[](Json) {}, [] {}}, Language::english);
-  controller.observe(authenticated());
-  auto view = controller.presentation();
-  require(view.serverName == "Casa", "The window must name the server");
-  require(channelLines(view) == std::vector<std::string>({"General", "Games"}), "Every voice channel has a line");
-  require(callLines(view).empty() && !view.self, "Outside a call nobody is listed");
+  auto start = authenticated();
+  start["occupants"] = Json::array({occupant("bia:a", "second", "Bia", true), occupant("caio:a", "second", "Caio", true, true),
+                                    occupant("ana:b", "first", "Ana"), occupant("x:a", "first", ""),
+                                    occupant("y:a", "hidden", "Nobody sees this room"), Json("not read")});
+  controller.observe(start);
+  auto rows = serverTree(controller.presentation());
+  require(labels(rows) == std::vector<std::string>({"Casa", ">General", ">>participant", ">>Ana", ">Games",
+                                                    ">>Bia (muted)", ">>Caio (deafened)"}),
+          "The tree must show who is in every channel, before joining any");
+  require(rows[5].mark == TreeRow::Mark::muted && rows[6].mark == TreeRow::Mark::deafened && !rows[3].heard,
+          "The icons must carry the state, and nobody is heard outside a call");
+  require(treeSelection(rows, std::nullopt) == 1, "The first channel is chosen at first");
+  const auto bia = rows[5];
 
   controller.observe({{"event", "voice-admitted"}, {"channelId", "first"}});
-  require(channelLines(controller.presentation())[0] == "General · Joining the channel…",
+  controller.observe({{"event", "voice-occupancy"}, {"occupants", Json::array({
+      occupant("ana:b", "first", "Ana"), occupant("user:a", "first", "Me"), occupant("bia:a", "second", "Bia")})}});
+  rows = serverTree(controller.presentation());
+  require(rows[1].label == "General · Joining the channel…" && rows[1].current,
           "A pending call must not read as established");
   controller.observe({{"event", "media-connected"}});
   controller.observe({{"event", "participants"}, {"members", Json::array({
@@ -416,18 +438,33 @@ void theMainWindowListsTheChannelsAndTheCall() {
       {{"sessionId", "user:a"}, {"name", "Me"}, {"volume", 100}}})}});
   const Json speech{{"event", "speaking"}, {"sessionId", "ana:b"}, {"speaking", true}};
   require(!controller.observe(speech), "A closed window must not redraw for someone else's speech");
-  view = controller.presentation();
-  require(channelLines(view)[0] == "General · In a call", "The channel of the call must say so");
-  require(callLines(view) == std::vector<std::string>({"Me (you)", "Ana · 150% (speaking)"}),
-          "The call lists the local user first, then the others with volume and speech");
+  controller.observe({{"event", "voice-policy"}, {"policy", {{"muted", true}}}});
+  rows = serverTree(controller.presentation());
+  require(labels(rows) == std::vector<std::string>({"Casa", ">General", ">>Ana · 150% (speaking)", ">>Me (you) (muted)",
+                                                    ">Games", ">>Bia"}),
+          "The own call must show volume, speech and the own state");
+  require(rows[2].heard && rows[2].mark == TreeRow::Mark::speaking && rows[3].self && !rows[3].heard && !rows[5].heard,
+          "Only the others in the own call have a volume");
+  require(treeSelection(rows, std::nullopt) == 1 && treeSelection(rows, bia) == 5,
+          "The chosen person stays chosen when the rows move");
+  auto gone = bia;
+  gone.id = "gone";
+  require(treeSelection(rows, gone) == 1, "Who left gives way to the own channel");
 
-  controller.showCallList(true);
-  require(controller.observe(speech), "An open window must follow who is speaking");
+  const Json moved{{"event", "voice-occupancy"}, {"occupants", Json::array()}};
+  require(!controller.observe(moved), "A closed window must not redraw for other channels");
+  controller.showTree(true);
+  require(controller.observe(speech) && controller.observe(moved), "An open window must follow speech and arrivals");
   require(controller.observe({{"event", "participant-volume"}, {"sessionId", "ana:b"}, {"volume", 50}}),
           "An open window must follow a changed volume");
   require(!controller.observe({{"event", "media-stats"}}), "Measurements still must not wake the window");
-  controller.showCallList(false);
+  controller.showTree(false);
   require(!controller.observe(speech), "Closing the window stops the extra redraws");
+
+  controller.observe(start);
+  controller.observe({{"event", "disconnected"}, {"reconnecting", true}});
+  require(labels(serverTree(controller.presentation())) == std::vector<std::string>({"Casa", ">General", ">Games"}),
+          "A lost connection must not keep people it no longer knows about");
 }
 
 void theControllerGatesPushToTalk() {
@@ -609,6 +646,12 @@ void chatKeepsOnlyTheOpenChannelAndFormatsLines() {
   chat.apply({{"event", "command-error"}, {"id", "someone-else"}, {"detail", "Not ours"}});
   require(!chat.takeAlert(), "Errors of other commands are not the chat's");
 
+  require(!chat.takeStale(), "Nothing was missed while connected");
+  chat.apply({{"event", "disconnected"}, {"reconnecting", true}});
+  require(!chat.takeStale(), "The history cannot be asked before the sign-in");
+  chat.apply(start);
+  require(chat.takeStale() && !chat.takeStale(), "After a reconnection the open channel is read again, once");
+
   require(chat.close() == Json{{"command", "chat-watch"}, {"enabled", false}} && chat.lines().empty() && !chat.channel(),
           "Closing stops reading and releases the messages");
 }
@@ -681,7 +724,7 @@ int main() {
     theControllerSendsConsoleCommands();
     pushToTalkWatchesTheKeyOnlyWhileItCanTransmit();
     peopleCarrySpeechAndVolume();
-    theMainWindowListsTheChannelsAndTheCall();
+    theTreeListsEveryVoiceChannelAndItsPeople();
     theControllerGatesPushToTalk();
     settingsReachTheInterfaceBeforeAnySignIn();
     theSettingsPanelSendsConsoleCommands();

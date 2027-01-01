@@ -1196,6 +1196,55 @@ void serverKeyBinding() {
     check(f.signedCount == 0 && refusal(f) == code, "An invitation bypassed the server key rule");
   }
 }
+// Whoever is in the other rooms is listed too, without joining any of them.
+void everyVisibleRoomIsListed() {
+  Fixture f;
+  const auto find = [&](const std::string& session) -> std::optional<Json> {
+    for (const auto& value : f.session.occupants()) if (value.at("sessionId") == session) return value;
+    return std::nullopt;
+  };
+  f.open();
+  const auto id = f.lastId();
+  auto payload = authenticated();
+  payload["server"]["members"].push_back({{"id", "ana"}, {"nickname", "Ana"}});
+  payload["server"]["voiceStates"] = {{"ana:a", voice("ana", "ana:a", "other")}, {"broken", "not read"}};
+  f.receive(message::AUTH_CHALLENGE, {{"nonce", std::string(64, '1')}}, id);
+  f.receive(message::AUTH_SUCCESS, payload, id);
+  check(f.session.occupants().size() == 1 && find("ana:a")->at("name") == "Ana" && find("ana:a")->at("channelId") == "other",
+        "The people found at sign-in are missing");
+  check(f.count(SessionEventKind::occupancyChanged) == 0, "The sign-in already carries them");
+
+  const auto arrive = [&](const std::string& user, const std::string& session, const std::string& channel) {
+    f.receive(message::VOICE_USER_JOINED, {{"channelId", channel}, {"userId", user}, {"sessionId", session},
+        {"voiceState", voice(user, session, channel)}, {"user", {{"id", user}, {"nickname", "Bia"}}}});
+  };
+  arrive("bia", "bia:a", "room");
+  check(f.count(SessionEventKind::occupancyChanged) == 1 && find("bia:a")->at("name") == "Bia", "An arrival was missed");
+  check(f.count(SessionEventKind::peerJoined) == 0, "An arrival outside a call reached the media");
+  auto state = voice("bia", "bia:a");
+  state["isCameraOn"] = true;
+  f.receive(message::VOICE_STATE_CHANGED, {{"voiceState", state}});
+  check(f.count(SessionEventKind::occupancyChanged) == 1, "A camera is not listed and must not wake an interface");
+  state["serverMuted"] = true;
+  f.receive(message::VOICE_STATE_CHANGED, {{"voiceState", state}});
+  check(f.count(SessionEventKind::occupancyChanged) == 2 && find("bia:a")->at("muted") == true, "A mute was missed");
+  f.receive(message::VOICE_STATE_CHANGED, {{"voiceState", voice("ghost", "ghost:a")}});
+  check(!find("ghost:a"), "A state that crossed a departure listed a ghost");
+
+  // A move may be told as an arrival before the departure from the old room.
+  arrive("bia", "bia:a", "other");
+  f.receive(message::VOICE_USER_LEFT, {{"channelId", "room"}, {"userId", "bia"}, {"sessionId", "bia:a"}});
+  check(find("bia:a")->at("channelId") == "other", "A late departure removed someone who moved");
+
+  // The own admission brings the room as it is now.
+  arrive("old", "old:a", "room");
+  f.join();
+  check(!find("old:a") && find("self:device") && find("peer:b") && find("ana:a"),
+        "The admission must replace its room and only that one");
+  f.receive(message::VOICE_USER_LEFT, {{"channelId", "other"}, {"userId", "ana"}, {"sessionId", "ana:a"}});
+  check(!find("ana:a"), "A departure from another room was missed");
+  check(f.count(SessionEventKind::failure) == 0, "Listing the rooms reported a failure");
+}
 } // namespace
 
 int main() {
@@ -1219,7 +1268,8 @@ int main() {
     unreadFramesAreDroppedUnparsed();
     chatIsReadOnDemandAndOutlivesCalls();
     serverKeyBinding();
-    std::cout << "Protocol session: 18 focused native test groups passed\n";
+    everyVisibleRoomIsListed();
+    std::cout << "Protocol session: 19 focused native test groups passed\n";
     return 0;
   } catch (const std::exception& error) {
     std::cerr << "Protocol session test failure: " << error.what() << '\n';

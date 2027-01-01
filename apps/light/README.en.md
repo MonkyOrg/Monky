@@ -94,7 +94,10 @@ A channel link enters only the server: Light ignores the link's channel, and
 the call is still chosen with `--channel`, the `join` command or the tray.
 
 Output consists of JSON events, including `authenticated` with the server name
-and the channel list, and `channels-changed` whenever that list changes.
+the channel list and, in `occupants`, who is in each visible voice channel.
+`channels-changed` arrives whenever the channel list changes, and
+`voice-occupancy`, with the whole `occupants`, when someone enters, leaves,
+changes channel, or mutes.
 Enter one JSON object per line in the terminal, using the received channel ID:
 
 ```json
@@ -225,13 +228,13 @@ nobody is reading.
 - Chat does not depend on the call: joining, leaving, or switching rooms never
   cancels a pending history or send. Only a lost connection ends them.
 
-In the tray, `Text chat…` opens a native window with the channel choice, the
-conversation, `Load older messages`, and the message field (Enter sends, Escape
-closes). It exists only while open: closing drops the messages from memory and
-sends `chat-watch false`. The window keeps up to 500 messages of the open
-channel, and a new message is appended at the end of the text, without
-redrawing the conversation. Server refusals appear in the window itself, not as
-a balloon.
+The chat fills the lower part of the main window, with the channel choice, the
+conversation, `Load older messages`, and the message field (Enter sends). It
+exists only while the window is open: closing it drops the messages from memory
+and sends `chat-watch false`. The chat keeps up to 500 messages of the open
+channel, and a new message is appended to the end of the text without redrawing
+the conversation. After a reconnection, the open channel is read again. The
+server's refusals appear in the window itself, not as a balloon.
 
 ## Opening as an application
 
@@ -311,7 +314,7 @@ rendering between activations. It carries:
   presets from 0 to 200%;
 - `Audio devices`, with input, output, and `System default`;
 - `Open Monky Light`, which opens the main window;
-- `Text chat…`, which opens the chat window;
+- `Text chat…`, which opens the main window in the message field;
 - `Settings…`, which opens the settings panel;
 - `Reconnect now`, `Change server…` and `Start with the system` (both only when
   opened as an application), and `Quit Monky Light`.
@@ -347,21 +350,24 @@ one is chosen in the settings panel.
 
 ### Main window
 
-It opens with the application. On Windows, a click on the tray icon brings it
-back, and the right button opens the menu; on macOS, it is in the menu. It has:
+It follows the classic layout of a voice client, with the server as a tree and the
+chat below. It opens with the application. On Windows, a click on the tray icon
+brings it back, and the right button opens the menu; on macOS, it is in the menu.
 
-- the server in the title, and the session and call state;
-- the voice channels, with the current one marked. A double click, Enter, or `Join`
-  enters the chosen one, and `Leave the channel` leaves;
-- who is in the call, you first, with the volume and who is speaking;
-- mute and deafen as switches, disabled when the server imposed them;
-- buttons for the chat, the settings, reconnecting, and changing server (the last
-  one disabled when the Light was opened from the command line).
+- **At the top:** mute and deafen as switches, disabled when the server imposed
+  them; settings, reconnecting, and changing server (the last one disabled when
+  the Light was opened from the command line).
+- **Tree:** the server, the voice channels and, inside each, who is there, even
+  before you join. The icon and the text say who is muted or deafened and, in your
+  call, who is speaking. Your channel is in bold.
+- **A double click, Enter, or `Join`** enters the channel; `Leave the channel`
+  leaves. The right button, or the menu key on Windows, has the same actions and,
+  on someone in your call, their volume.
+- **Chat** and, at the bottom, the session and call state.
 
 Closing the window does not quit the Light, and the window itself says so. Like
-the panel, it keeps no state and exists only while open: only then does each
-person's speech wake the interface. The volume per person and the devices stay in
-the menu.
+the panel, it keeps no state and exists only while open: only then do other
+people's speech and arrivals wake the interface. The devices are in the settings.
 
 ### Settings panel
 

@@ -26,7 +26,7 @@ struct ChatLine {
 // What changed for the window after an event, so it redraws only that.
 enum class ChatChange { none, channels, reset, appended, replaced };
 
-// The platform-free half of the chat window. It keeps only the open channel's
+// The platform-free half of the chat panel. It keeps only the open channel's
 // messages (bounded), correlates history answers by the command ID it chose,
 // and formats every line, so platform code only appends or replaces text.
 class ChatModel final {
@@ -41,6 +41,7 @@ class ChatModel final {
     const auto name = stringAt(event, "event");
     if (name == "authenticated" || name == "channels-changed") {
       applyChannels(event);
+      if (name == "authenticated" && std::exchange(lost_, false)) stale_ = channel_.has_value();
       return ChatChange::channels;
     }
     if (name == "settings") {
@@ -67,6 +68,7 @@ class ChatModel final {
       // Answers to requests of the lost connection never come.
       historyRequest_.clear();
       sendRequests_.clear();
+      lost_ = true;
     }
     return ChatChange::none;
   }
@@ -105,6 +107,10 @@ class ChatModel final {
     historyRequest_.clear();
     return {{"command", "chat-watch"}, {"enabled", false}};
   }
+
+  // True once after a reconnection with a channel open: what was said meanwhile
+  // never arrives by itself, so the channel has to be opened again.
+  bool takeStale() { return std::exchange(stale_, false); }
 
   const std::vector<MenuEntry>& channels() const { return channels_; }
   const std::optional<std::string>& channel() const { return channel_; }
@@ -257,6 +263,8 @@ class ChatModel final {
   std::string historyRequest_;
   bool olderRequest_ = false;
   bool exhausted_ = false;
+  bool lost_ = false;
+  bool stale_ = false;
   std::set<std::string> sendRequests_;
   std::optional<ChatLine> changed_;
   std::optional<std::string> alert_;

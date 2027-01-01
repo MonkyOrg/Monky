@@ -1,6 +1,7 @@
 #pragma once
 
 #include "protocol_reader.hpp"
+#include "voice_occupancy.hpp"
 
 #include <json.hpp>
 
@@ -65,6 +66,8 @@ enum class SessionEventKind {
   authenticated, admitted, rosterChanged, peerJoined, peerLeft, policyChanged,
   rtcSignal, sfuEvent, topologyChanged, teardown, disconnected, reconnectRequested,
   kicked, channelsChanged, failure,
+  // Who is in the visible voice channels changed; see occupants().
+  occupancyChanged,
   // A new or changed chat message (type CHAT_MESSAGE or CHAT_MESSAGE_UPDATED),
   // already reduced by reader::chatMessage, delivered only while chat is read.
   chatMessage
@@ -176,6 +179,8 @@ public:
   const VoicePolicy& policy() const { return policy_; }
   const std::optional<Authenticated>& authentication() const { return auth_; }
   const std::optional<Admission>& admission() const { return admission_; }
+  // Everyone in the voice channels this connection sees, in a call or not.
+  Json occupants() const { return occupancy_.describe(); }
   const std::optional<std::string>& desiredChannel() const { return desired_; }
 
 private:
@@ -233,6 +238,7 @@ private:
   bool muteBeforeDeafen_ = false;
   std::optional<Authenticated> auth_;
   std::optional<Admission> admission_;
+  VoiceOccupancy occupancy_;
   std::optional<std::string> desired_;
   // The server move the next join follows (voice-move-id), consumed by it.
   std::optional<std::string> followedMove_;

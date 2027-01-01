@@ -1,5 +1,4 @@
 #include "ui/tray.hpp"
-#include "ui/chat_window_macos.hpp"
 #include "ui/main_window_macos.hpp"
 #include "ui/settings_window_macos.hpp"
 #include "ui/tray_controller.hpp"
@@ -96,7 +95,7 @@ class MacTray final : public CoreInterface {
     const auto change = chat_.observe(event);
     if (change != ChatChange::none || (event.is_object() && event.value("event", "") == "command-error")) {
       dispatch_async(dispatch_get_main_queue(), ^{
-        if (chatWindow_ && !chatWindow_->closed()) chatWindow_->update(change);
+        if (mainWindow_ && !mainWindow_->closed()) mainWindow_->updateChat(change);
       });
     }
     if (!controller_.observe(event)) return;
@@ -250,10 +249,7 @@ class MacTray final : public CoreInterface {
   void refresh() {
     const auto view = controller_.presentation();
     auto alert = controller_.takeAlert();
-    if (text_ != view.text) {
-      text_ = view.text;
-      if (chatWindow_ && !chatWindow_->closed()) chatWindow_->relabel(*text_);
-    }
+    text_ = view.text;
     if (settingsWindow_ && !settingsWindow_->closed()) {
       settingsWindow_->update(view);
       if (alert) settingsWindow_->notice(*alert);
@@ -294,7 +290,7 @@ class MacTray final : public CoreInterface {
     }
     mainWindow_.reset();
     mainWindow_ = std::make_unique<MacMainWindow>(
-        controller_, [this] { openChat(); }, [this] { openSettings(); },
+        controller_, chat_, [this] { openSettings(); },
         [this] {
           // Released after the window's own close callback has returned.
           dispatch_async(dispatch_get_main_queue(), ^{
@@ -304,16 +300,8 @@ class MacTray final : public CoreInterface {
   }
 
   void openChat() {
-    if (chatWindow_ && !chatWindow_->closed()) {
-      chatWindow_->focus();
-      return;
-    }
-    chatWindow_ = std::make_unique<MacChatWindow>(chat_, *text_, [this] {
-      // Released after the window's own close callback has returned.
-      dispatch_async(dispatch_get_main_queue(), ^{
-        if (chatWindow_ && chatWindow_->closed()) chatWindow_.reset();
-      });
-    });
+    openMain();
+    mainWindow_->focusChat();
   }
 
   void openSettings() {
@@ -379,7 +367,6 @@ class MacTray final : public CoreInterface {
 
   TrayController controller_;
   ChatController chat_;
-  std::unique_ptr<MacChatWindow> chatWindow_;
   std::unique_ptr<MacSettingsWindow> settingsWindow_;
   std::unique_ptr<MacMainWindow> mainWindow_;
   // Follows the language setting; see refresh().

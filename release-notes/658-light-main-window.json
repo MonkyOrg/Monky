@@ -1,5 +1,5 @@
 {
   "group": "novidades",
-  "pt-BR": "O Monky Light agora abre uma janela com os canais de voz, quem está na chamada, mudo e atalhos para o chat e as configurações. Fechar a janela o mantém no ícone perto do relógio.",
-  "en": "Monky Light now opens a window with the voice channels, who is in the call, mute, and shortcuts to the chat and the settings. Closing it keeps the Light in the icon near the clock."
+  "pt-BR": "O Monky Light agora abre uma janela com a árvore do servidor: os canais de voz e quem está em cada um, com mudo, volume por pessoa e o chat embaixo. Fechar a janela o mantém no ícone perto do relógio.",
+  "en": "Monky Light now opens a window with the server as a tree: the voice channels and who is in each, with mute, volume per person, and the chat below. Closing it keeps the Light in the icon near the clock."
 }

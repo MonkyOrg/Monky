@@ -95,7 +95,9 @@ chamada continua sendo escolhida por `--channel`, pelo comando `join` ou pela
 bandeja.
 
 A saída contém eventos JSON, incluindo `authenticated` com o nome do servidor
-e a lista de canais, e `channels-changed` quando essa lista muda.
+a lista de canais e, em `occupants`, quem está em cada canal de voz visível.
+`channels-changed` chega quando a lista de canais muda, e `voice-occupancy`, com
+`occupants` inteiro, quando alguém entra, sai, troca de canal ou muda de mute.
 Digite um objeto JSON por linha no terminal, usando o ID recebido:
 
 ```json
@@ -228,12 +230,13 @@ custa nada a um Light que ninguém está lendo.
 - O chat não depende da chamada: entrar, sair ou trocar de sala não cancela um
   histórico ou envio pendente. Só a queda da conexão os encerra.
 
-Na bandeja, `Chat de texto…` abre uma janela nativa com a escolha do canal, a
-conversa, `Carregar mensagens antigas` e o campo da mensagem (Enter envia, Esc
-fecha). Ela só existe enquanto está aberta: fechar descarta as mensagens da
-memória e manda `chat-watch false`. A janela guarda até 500 mensagens do canal
-aberto, e uma mensagem nova é acrescentada ao fim do texto, sem redesenhar a
-conversa. As recusas do servidor aparecem na própria janela, não como balão.
+O chat ocupa a parte de baixo da janela principal, com a escolha do canal, a
+conversa, `Carregar mensagens antigas` e o campo da mensagem (Enter envia). Ele só
+existe enquanto a janela está aberta: fechá-la descarta as mensagens da memória e
+manda `chat-watch false`. O chat guarda até 500 mensagens do canal aberto, e uma
+mensagem nova é acrescentada ao fim do texto, sem redesenhar a conversa. Depois de
+uma reconexão, o canal aberto é lido de novo. As recusas do servidor aparecem na
+própria janela, não como balão.
 
 ## Abrir como aplicativo
 
@@ -313,7 +316,7 @@ renderizando entre as ativações. Ele traz:
   predefinições de 0 a 200%;
 - `Dispositivos de áudio`, com entrada, saída e `Padrão do sistema`;
 - `Abrir o Monky Light`, que abre a janela principal;
-- `Chat de texto…`, que abre a janela de chat;
+- `Chat de texto…`, que abre a janela principal no campo da mensagem;
 - `Configurações…`, que abre o painel de configurações;
 - `Reconectar agora`, `Trocar de servidor…` e `Iniciar com o sistema` (os dois
   só quando aberto como aplicativo) e `Sair do Monky Light`.
@@ -349,20 +352,24 @@ escolhido no painel de configurações.
 
 ### Janela principal
 
-Abre junto com o aplicativo. No Windows, um clique no ícone da bandeja a traz de
-volta, e o botão direito abre o menu; no macOS, ela está no menu. Ela tem:
+Segue a organização clássica de um cliente de voz, com o servidor em árvore e o
+chat embaixo. Abre junto com o aplicativo. No Windows, um clique no ícone da
+bandeja a traz de volta, e o botão direito abre o menu; no macOS, ela está no menu.
 
-- o servidor no título e o estado da sessão e da chamada;
-- os canais de voz, com o atual indicado. Duplo clique, Enter ou `Entrar` entra no
-  escolhido, e `Sair do canal` sai;
-- quem está na chamada, você primeiro, com volume e quem está falando;
-- mute e deafen em switches, desativados quando a restrição é do servidor;
-- botões para o chat, as configurações, reconectar e trocar de servidor (este,
-  desativado quando o Light foi aberto pela linha de comando).
+- **Em cima:** mute e deafen em switches, desativados quando a restrição é do
+  servidor; configurações, reconectar e trocar de servidor (este, desativado
+  quando o Light foi aberto pela linha de comando).
+- **Árvore:** o servidor, os canais de voz e, dentro de cada um, quem está nele,
+  mesmo sem você ter entrado. O ícone e o texto dizem quem está mudo ou sem ouvir
+  e, na sua chamada, quem está falando. O seu canal fica em negrito.
+- **Duplo clique, Enter ou `Entrar`** entra no canal; `Sair do canal` sai. O botão
+  direito, ou a tecla de menu no Windows, traz as mesmas ações e, em uma pessoa da
+  sua chamada, o volume dela.
+- **Chat** e, no rodapé, o estado da sessão e da chamada.
 
 Fechar a janela não encerra o Light, e a própria janela avisa. Como o painel, ela
-não guarda estado e só existe enquanto está aberta: só então a fala de cada pessoa
-acorda a interface. O volume por pessoa e os dispositivos continuam no menu.
+não guarda estado e só existe enquanto está aberta: só então a fala e a entrada de
+outras pessoas acordam a interface. Os dispositivos ficam nas configurações.
 
 ### Painel de configurações
 
