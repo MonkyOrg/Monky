@@ -1183,7 +1183,8 @@ test('CI offers the Light only after its tests passed, never as a release asset'
     path: 'apps/light/build/package', 'if-no-files-found': 'error', 'retention-days': 7 });
   const order = ['Exercise native components without media devices',
     'Exercise native and Chromium voice through a real isolated server',
-    'Package the tested Light for manual QA', 'Upload the tested Light'].map(name => job.steps.indexOf(step(job, name)));
+    'Package the tested Light for manual QA', 'Install, update and remove the packaged Light (Windows)',
+    'Upload the tested Light'].map(name => job.steps.indexOf(step(job, name)));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   for (const candidate of [collect, upload]) assert.equal(candidate.if, undefined, 'A failed test must stop the package.');
   assert.doesNotMatch(JSON.stringify(release), /monky-light|package-light/u);

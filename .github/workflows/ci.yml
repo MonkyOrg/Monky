@@ -144,6 +144,9 @@ jobs:
       # Real use needs people and devices; this spares whoever tests it a local native build.
       - name: Package the tested Light for manual QA
         run: node scripts/package-light.js --arch ${{ matrix.arch }}
+      - name: Install, update and remove the packaged Light (Windows)
+        if: runner.os == 'Windows'
+        run: node --test apps/light/test/installer.test.cjs
       - name: Upload the tested Light
         uses: actions/upload-artifact@v4
         with:

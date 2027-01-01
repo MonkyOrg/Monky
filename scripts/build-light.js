@@ -60,7 +60,7 @@ export function nativeBuildPlan({
   }
   const build = ['--build', buildDirectory, '--config', 'Release', '--parallel', String(jobs)];
   if (target) build.push('--target', target);
-  return { sourceDirectory, buildDirectory, configure, build };
+  return { sourceDirectory, buildDirectory, version, configure, build };
 }
 
 function isFile(candidate) {

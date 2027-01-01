@@ -5,7 +5,7 @@
 Núcleo nativo **headless** do Monky Light, em desenvolvimento. Conecta ao servidor
 Monky e participa de chamadas de voz P2P e SFU, sem janela ou navegador residente.
 Já existe uma interface de bandeja (`--tray`), com janelas de chat e de
-configurações; ainda não existe instalador publicado.
+configurações; o instalador do Windows existe só para teste e não é publicado.
 
 O núcleo não depende de Electron, Node ou webview em tempo de execução. Node é
 uma ferramenta de construção: compila o `@monky/shared` e gera os contratos C++
@@ -51,10 +51,11 @@ do Monky por `node scripts/generate-light-icons.js`.
 Cada execução do CI guarda por 7 dias o Light que passou nos testes, em
 *Artifacts*: `monky-light-windows-x64`, `monky-light-macos-x64` e
 `monky-light-macos-arm64`. É preciso estar conectado ao GitHub para baixar. Não é
-um instalador nem uma release: o executável não é assinado.
+uma release: nada ali é assinado.
 
 - **Windows:** extraia e abra `monky-light.exe`. Se o SmartScreen avisar, use
-  *Mais informações › Executar assim mesmo*.
+  *Mais informações › Executar assim mesmo*. O mesmo pacote traz o instalador
+  (veja *Instalador do Windows*).
 - **macOS:** extraia o `monky-light.zip` de dentro do pacote e libere o
   aplicativo antes de abrir: `xattr -dr com.apple.quarantine monky-light.app`.
 
@@ -416,7 +417,23 @@ repetição automática do teclado vira um único aperto.
   Os botões do mouse não exigem essa autorização. O atalho no macOS ainda
   precisa de qualificação em um Mac.
 
-Ainda não há instalador.
+### Instalador do Windows
+
+`scripts/package-light.js` monta `Monky-Light-<versão>-win-x64-setup.exe` com o
+executável que passou nos testes, a partir de `resources/installer.nsi` e do mesmo
+NSIS que gera o instalador do Monky completo. Ele ainda não entra na release.
+
+- Instala só para o usuário atual, sem pedir administrador, em
+  `%LOCALAPPDATA%\Programs\Monky Light`, com atalho no Menu Iniciar. Pasta,
+  registro e atalho são próprios: o Monky completo não é tocado.
+- Instalar de novo atualiza. Com o Light aberto, o instalador e o desinstalador
+  pedem para encerrá-lo, porque fechar sozinho poderia derrubar uma chamada. Em
+  modo silencioso (`/S`), desistem com o código 2.
+- Desinstalar remove o que foi instalado e o início com o sistema, mas **mantém o
+  perfil** (`%LOCALAPPDATA%\Monky Light\Profile`), onde fica a identidade.
+
+O teste `test/installer.test.cjs` instala e remove de verdade, por isso só roda no
+CI. No macOS ainda não há instalador.
 
 ## Contratos compartilhados
 

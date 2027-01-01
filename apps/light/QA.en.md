@@ -190,3 +190,6 @@ available, so the terminal shows what each click did.
 | 6.69 | Drop the network, send messages from the full app, and come back | While down, the channels have no people; once back, the people and the missed messages appear | | |
 | 6.70 | Enlarge, shrink, and maximize the window | The tree and the chat share the space, and nothing overlaps | | |
 | 6.71 | In a call, stay silent for 10 s in a room with a fan or hiss, then speak quietly and speak normally | Nobody stays lit while silent; the quiet and the normal voice light up at once and go out within half a second | | |
+| 6.72 | Open `Monky-Light-...-setup.exe` with the full Monky installed | It installs without asking for an administrator and offers to open it; the Start menu has both programs, and the full Monky is unchanged | | |
+| 6.73 | With the Light open, open the installer again | It asks to quit from the icon; after quitting and retrying, it updates and keeps server and settings | | |
+| 6.74 | Uninstall from Windows Settings and install again | The Light leaves the Start menu and the start with the system; after installing again, identity and settings are still there | | |

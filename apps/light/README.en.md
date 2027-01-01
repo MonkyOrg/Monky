@@ -5,7 +5,7 @@
 Native **headless** Monky Light core, under development. It connects to a Monky
 server and participates in P2P and SFU voice calls without a resident window
 or browser. A tray interface (`--tray`), with chat and settings windows, already
-exists; a published installer does not.
+exists; the Windows installer is for testing only and is not published.
 
 The core does not depend on Electron, Node, or a webview at runtime. Node is a
 build tool: it compiles `@monky/shared` and generates the C++ contracts before
@@ -51,10 +51,11 @@ by `node scripts/generate-light-icons.js`.
 Every CI run keeps the Light that passed the tests for 7 days, under
 *Artifacts*: `monky-light-windows-x64`, `monky-light-macos-x64`, and
 `monky-light-macos-arm64`. Downloading requires being signed in to GitHub. This is
-neither an installer nor a release: the executable is not signed.
+not a release: nothing in it is signed.
 
 - **Windows:** extract it and open `monky-light.exe`. If SmartScreen warns, use
-  *More info › Run anyway*.
+  *More info › Run anyway*. The same package has the installer (see *Windows
+  installer*).
 - **macOS:** extract the `monky-light.zip` inside the package and release the
   application before opening it: `xattr -dr com.apple.quarantine monky-light.app`.
 
@@ -414,7 +415,24 @@ keyboard auto-repeat becomes a single press.
   buttons need no such permission. The macOS shortcut still requires
   qualification on a Mac.
 
-There is no installer yet.
+### Windows installer
+
+`scripts/package-light.js` builds `Monky-Light-<version>-win-x64-setup.exe` with the
+executable that passed the tests, from `resources/installer.nsi` and the same NSIS
+that makes the full Monky's installer. It is not part of the release yet.
+
+- It installs for the current user only, without asking for an administrator, in
+  `%LOCALAPPDATA%\Programs\Monky Light`, with a Start menu shortcut. Folder,
+  registry and shortcut are its own: the full Monky is not touched.
+- Installing again updates. While the Light is open, the installer and the
+  uninstaller ask for it to be quit, since closing it could drop a call. In silent
+  mode (`/S`) they give up with code 2.
+- Uninstalling removes what was installed and the start with the system, but
+  **keeps the profile** (`%LOCALAPPDATA%\Monky Light\Profile`), which holds the
+  identity.
+
+`test/installer.test.cjs` really installs and removes, so it runs only in CI. There
+is no installer for macOS yet.
 
 ## Shared contracts
 

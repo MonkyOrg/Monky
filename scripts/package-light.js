@@ -1,10 +1,14 @@
 // Gathers the Monky Light that CI just built and tested, so a person can run it
-// without a local build. Not an installer: it is unsigned and never released.
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+// without a local build, and wraps the Windows one in an installer. Both are
+// unsigned and never released.
+import { cpSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { nativeBuildPlan } from './build-light.js';
+
+const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // The binary links these statically, so their terms travel with it.
 const LICENSES = [
@@ -20,6 +24,7 @@ export function packageLight({ execute = execFileSync, ...options } = {}) {
   const program = platform === 'win32' ? 'monky-light.exe' : 'monky-light.app';
   const sources = [
     [path.join(buildDirectory, 'bin', program), path.join(output, program)],
+    [path.join(options.root ?? REPOSITORY, 'LICENSE'), path.join(output, 'LICENSE')],
     ...LICENSES.map(([name, dependency, file]) =>
       [path.join(buildDirectory, '_deps', dependency, file), path.join(output, 'licenses', name)]),
   ];
@@ -40,6 +45,34 @@ export function packageLight({ execute = execFileSync, ...options } = {}) {
   return output;
 }
 
+// The makensis of the full Monky's installer: electron-builder pins its version and hash.
+async function findMakensis() {
+  const { NSIS_PATH, NsisTargetOptions } = createRequire(import.meta.url)('app-builder-lib/out/targets/nsis/nsisUtil');
+  NsisTargetOptions.resolve({});
+  return path.join(await NSIS_PATH(), 'Bin', 'makensis.exe');
+}
+
+export async function buildInstaller(output, { execute = execFileSync, makensis = findMakensis, ...options } = {}) {
+  const { sourceDirectory, version } = nativeBuildPlan(options);
+  const installer = path.join(output, `Monky-Light-${version}-win-x64-setup.exe`);
+  const definitions = {
+    VERSION: version,
+    VERSION_NUMBERS: `${version.split('-')[0]}.0`,
+    PACKAGE: output,
+    OUTPUT: installer,
+    ICON: path.join(sourceDirectory, 'resources', 'monky-light.ico'),
+    SIZE_KB: Math.ceil(statSync(path.join(output, 'monky-light.exe')).size / 1024),
+  };
+  // A warning is a mistake in the script, such as a text missing in one language.
+  execute(await makensis(), ['-WX', '-V2', '-INPUTCHARSET', 'UTF8',
+    ...Object.entries(definitions).map(([name, value]) => `-D${name}=${value}`),
+    path.join(sourceDirectory, 'resources', 'installer.nsi')], { stdio: 'inherit' });
+  return installer;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  console.log(`Monky Light package: ${packageLight({ args: process.argv.slice(2) })}`);
+  const args = process.argv.slice(2);
+  const output = packageLight({ args });
+  console.log(`Monky Light package: ${output}`);
+  if (process.platform === 'win32') console.log(`Monky Light installer: ${await buildInstaller(output, { args })}`);
 }

@@ -190,3 +190,6 @@ valendo, então o terminal serve para conferir o que cada clique fez.
 | 6.69 | Derrubar a rede, mandar mensagens pelo app completo e voltar | Na queda, os canais ficam sem pessoas; na volta, as pessoas e as mensagens perdidas aparecem | | |
 | 6.70 | Aumentar, diminuir e maximizar a janela | A árvore e o chat dividem o espaço e nada se sobrepõe | | |
 | 6.71 | Na chamada, ficar calado 10 s num ambiente com ventilador ou chiado, depois falar baixo e falar normal | Ninguém fica aceso enquanto está calado; a voz baixa e a normal acendem na hora e apagam em meio segundo | | |
+| 6.72 | Abrir o `Monky-Light-...-setup.exe` com o Monky completo instalado | Instala sem pedir administrador e oferece abrir; o Menu Iniciar tem os dois programas, e o Monky completo continua igual | | |
+| 6.73 | Com o Light aberto, abrir o instalador de novo | Avisa para encerrar pelo ícone; depois de encerrar e tentar de novo, atualiza e mantém servidor e configurações | | |
+| 6.74 | Desinstalar pelas Configurações do Windows e instalar outra vez | O Light some do Menu Iniciar e do início com o sistema; ao instalar de novo, a identidade e as configurações continuam | | |
