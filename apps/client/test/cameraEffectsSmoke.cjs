@@ -20,6 +20,7 @@ if (!process.versions.electron) {
   app.commandLine.appendSwitch('allow-loopback-in-peer-connection');
   const cpuCompositor = process.argv.includes('--cpu-compositor');
   let injectedCpuCompositors = 0;
+  let safariWorkers = 0;
   app.on('window-all-closed', () => {});
   let vite, window, timeout;
   let blockModel = false;
@@ -103,6 +104,16 @@ if (!process.versions.electron) {
         server: { host: '127.0.0.1', port: 0, strictPort: true, open: false, hmr: false,
           watch: { ignored: ['**/dist-test/**'] } },
         plugins: [{
+          // Safari is one of the browsers without the track pipeline, and TensorFlow treats it differently inside workers.
+          name: 'camera-safari-worker-fixture',
+          transform(code, id) {
+            if (!process.argv.includes('--without-track-generator') || !id.split('?')[0].endsWith('cameraEffects.worker.ts')) return null;
+            safariWorkers++;
+            return { code: `${code}\nfor (const [key, value] of [['vendor', 'Apple Computer, Inc.'], ['userAgent', 'Version/18.5 Safari/604.1']]) {
+              Object.defineProperty(navigator, key, { configurable: true, value });
+            }`, map: null };
+          },
+        }, {
           name: 'camera-effect-model-fault',
           configureServer(server) {
             server.middlewares.use((request, response, next) => {
@@ -178,6 +189,7 @@ if (!process.versions.electron) {
       ...(fpsOnly ? ['quality'] : []), ...(transitionsOnly ? ['transitions'] : []), ...(chromaOnly ? ['chroma'] : []),
       ...(gpuOnly ? ['gpu'] : []), ...(warmUpOnly ? ['warm-up'] : []), ...(peopleOnly ? ['people'] : []),
       ...(normalOnly ? ['normal'] : []), ...(stallOnly ? ['stall'] : []),
+      ...(withoutTrackGenerator || process.argv.includes('--browsers-only') ? ['browsers'] : []),
     ];
     // 'people' runs as its own command: software WebGL on CI runners takes minutes on it alone.
     const phases = selectedPhases.length ? selectedPhases
@@ -191,7 +203,7 @@ if (!process.versions.electron) {
       if (blockModel && packagedModel) fs.renameSync(packagedModel, `${packagedModel}.smoke-missing`);
       try {
         const run = phase === 'gpu' ? runCameraGpuChecks : phase === 'warm-up' ? runMattingWarmUpChecks
-          : phase === 'people' ? runPeopleChecks : runCameraEffectsSmoke;
+          : phase === 'people' ? runPeopleChecks : phase === 'browsers' ? runBrowserDifferenceChecks : runCameraEffectsSmoke;
         checks += await window.webContents.executeJavaScript(`window.cameraEffectsTrace = ${process.argv.includes('--camera-trace')}; (${run.toString()})('${phase}')`, true);
       } finally {
         if (blockModel && packagedModel) fs.renameSync(`${packagedModel}.smoke-missing`, packagedModel);
@@ -201,10 +213,121 @@ if (!process.versions.electron) {
       throw new Error('The real local model must be requested and its missing-file failure exercised');
     }
     if (externalRequests.length) throw new Error(`Unexpected external requests: ${externalRequests.join(', ')}`);
+    if (withoutTrackGenerator && !safariWorkers) throw new Error('The Safari fixture did not reach the camera worker');
     if (cpuCompositor && !injectedCpuCompositors) throw new Error('CPU fallback fixture did not reach the worker context factory');
     console.log(`Camera effects ${phases.join(' + ')} (${packaged ? 'packaged offline' : 'dev'}${withoutTrackGenerator ? ', main-thread fallback' : ''}) smoke: ${checks} checks passed; no external requests`);
     await finish(0);
   }).catch(async error => { console.error(error); await finish(1); });
+}
+
+async function runBrowserDifferenceChecks() {
+  const { videoService: service, cameraEffectsStore: store, CameraEffectsControl, RvmPersonMatting, t } = window.cameraEffectsFixture;
+  let checks = 0;
+  const check = (value, message) => { if (!value) throw new Error(message); checks++; };
+  const within = (promise, message) => Promise.race([
+    promise, new Promise((_, reject) => setTimeout(() => reject(new Error(message)), 20000)),
+  ]);
+  const until = async (probe, message) => {
+    const end = performance.now() + 20000;
+    while (!probe()) {
+      if (performance.now() > end) throw new Error(message);
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  };
+  const track = CanvasCaptureMediaStreamTrack.prototype;
+  const video = HTMLVideoElement.prototype;
+  const requestFrame = Object.getOwnPropertyDescriptor(track, 'requestFrame');
+  const original = {
+    gum: navigator.mediaDevices.getUserMedia, play: HTMLMediaElement.prototype.play,
+    callback: video.requestVideoFrameCallback, page: HTMLCanvasElement.prototype.getContext,
+    worker: OffscreenCanvas.prototype.getContext, processor: window.MediaStreamTrackProcessor,
+  };
+  // Firefox and Safari read the camera through a <video>.
+  delete window.MediaStreamTrackProcessor;
+  const source = document.createElement('canvas');
+  source.width = 160; source.height = 90;
+  const context = source.getContext('2d');
+  const draw = () => { context.fillStyle = '#00ff00'; context.fillRect(0, 0, 160, 90); };
+  draw();
+  const painting = setInterval(draw, 40);
+  const captures = [];
+  navigator.mediaDevices.getUserMedia = async () => {
+    const stream = source.captureStream(30);
+    captures.push(stream);
+    return stream;
+  };
+  const container = document.createElement('div');
+  document.body.append(container);
+  let control = null;
+  try {
+    console.log('CAMERA TEST differences between browsers');
+    service.stopCamera();
+    await service.setCameraEffects({ mode: 'chroma', keyColor: '#00ff00', backgroundColor: '#1122dd', backgroundSource: 'color' });
+
+    let published = 0;
+    delete track.requestFrame;
+    MediaStream.prototype.requestFrame = function () {
+      published++;
+      for (const output of this.getVideoTracks()) requestFrame.value.call(output);
+    };
+    video.requestVideoFrameCallback = () => 1;
+    await within(service.startCamera(), 'The camera did not start with Firefox frames and silent video callbacks');
+    await until(() => published > 5, 'Frames stopped when the browser withheld its video callbacks');
+    check(true, 'Frames requested from the stream are published without video callbacks');
+    service.stopCamera();
+    Object.defineProperty(track, 'requestFrame', requestFrame);
+    delete MediaStream.prototype.requestFrame;
+    video.requestVideoFrameCallback = original.callback;
+
+    let plays = 0;
+    HTMLMediaElement.prototype.play = function () { plays++; return new Promise(() => {}); };
+    const stuck = service.startCamera().then(() => null, error => error);
+    await until(() => plays > 0, 'The effect never tried to play the camera');
+    service.stopCamera();
+    HTMLMediaElement.prototype.play = original.play;
+    check((await within(stuck, 'A video that never plays held the camera'))?.name === 'AbortError', 'Stopping cancels a video that never plays');
+    await within(service.startCamera(), 'The camera stayed stuck after a video that never played');
+    check(service.getCameraState().status === 'ready', 'The camera opens again after a video that never played');
+    service.stopCamera();
+    check(captures.every(stream => stream.getTracks().every(item => item.readyState === 'ended')), 'Every capture was released');
+    check(!document.querySelector('body > video[aria-hidden="true"]'), 'The processing video leaves the page');
+
+    const withoutGpu = getContext => function (type, attributes) {
+      return type === 'webgl2' && attributes?.failIfMajorPerformanceCaveat ? null : getContext.call(this, type, attributes);
+    };
+    HTMLCanvasElement.prototype.getContext = withoutGpu(original.page);
+    OffscreenCanvas.prototype.getContext = withoutGpu(original.worker);
+    const failure = await RvmPersonMatting.create().then(() => null, error => error);
+    check(failure?.code === 'acceleration', 'Missing hardware acceleration has its own explanation');
+    for (const layout of ['full', 'quick']) {
+      control = new CameraEffectsControl('', layout);
+      container.innerHTML = control.renderHtml();
+      control.attachEvents(container);
+      const disabled = [...container.querySelectorAll('[data-camera-mode]')].filter(card => card.disabled);
+      check(disabled.map(card => card.dataset.cameraMode).sort().join() === 'blur,color,image',
+        `Without a GPU the ${layout} layout disables only the effects that find the person`);
+      const hint = container.querySelector('[data-camera-acceleration]');
+      check(hint.textContent === t('cameraEffects.accelerationHint') && hint.getBoundingClientRect().height > 0
+        && disabled.every(card => card.getAttribute('aria-describedby') === hint.id), `The ${layout} layout says why`);
+      control.cleanup();
+      control = null;
+    }
+    return checks;
+  } finally {
+    window.MediaStreamTrackProcessor = original.processor;
+    HTMLCanvasElement.prototype.getContext = original.page;
+    OffscreenCanvas.prototype.getContext = original.worker;
+    HTMLMediaElement.prototype.play = original.play;
+    video.requestVideoFrameCallback = original.callback;
+    Object.defineProperty(track, 'requestFrame', requestFrame);
+    delete MediaStream.prototype.requestFrame;
+    control?.cleanup();
+    service.stopCamera();
+    await store.update({ mode: 'off' });
+    clearInterval(painting);
+    container.remove();
+    navigator.mediaDevices.getUserMedia = original.gum;
+  }
 }
 
 async function runMattingWarmUpChecks() {

@@ -8,6 +8,9 @@ import type { CameraEffectOutputLimits, CameraEffectRequest, CameraEffectRespons
 
 // Cold Metal shader compilation can exceed 30s; steady-state frames keep their 8s deadline.
 const STARTUP_TIMEOUT_MS = 60000;
+const VIDEO_START_TIMEOUT_MS = 8000;
+/** Longest wait for a video callback: browsers may withhold them from a video nobody sees. */
+const VIDEO_CALLBACK_GRACE_MS = 250;
 
 declare const MediaStreamTrackProcessor: {
   new(options: { track: MediaStreamTrack; maxBufferSize: number }): { readable: ReadableStream<VideoFrame> };
@@ -23,13 +26,22 @@ interface PendingConfiguration {
   reject: (error: unknown) => void;
 }
 
-function isCanvasTrack(track: MediaStreamTrack | undefined): track is CanvasCaptureMediaStreamTrack {
-  return !!track && 'requestFrame' in track && typeof track.requestFrame === 'function';
+/** Publishes what the canvas shows. The standard puts it on the track; Firefox only has it on the stream. */
+function canvasFrameRequester(stream: MediaStream, track: MediaStreamTrack): (() => void) | null {
+  for (const owner of [track, stream]) {
+    if ('requestFrame' in owner && typeof owner.requestFrame === 'function') {
+      const { requestFrame } = owner;
+      return () => { requestFrame.call(owner); };
+    }
+  }
+  return null;
 }
 
-function waitForVideo(video: HTMLVideoElement, signal: AbortSignal): Promise<void> {
+/** Plays until there is a picture. `play()` may never settle, so the deadline and the abort cover it too. */
+function playVideo(video: HTMLVideoElement, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     let timeout: ReturnType<typeof setTimeout> | undefined;
+    let playing = false;
     const cleanup = () => {
       clearTimeout(timeout);
       video.removeEventListener('loadeddata', ready);
@@ -38,11 +50,11 @@ function waitForVideo(video: HTMLVideoElement, signal: AbortSignal): Promise<voi
       signal.removeEventListener('abort', cancelled);
     };
     const ready = () => {
-      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) return;
+      if (!playing || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) return;
       cleanup();
       resolve();
     };
-    const failed = () => { cleanup(); reject(new CameraEffectError('camera')); };
+    const failed = (cause: unknown) => { cleanup(); reject(new CameraEffectError('camera', { cause })); };
     const cancelled = () => { cleanup(); reject(cameraOperationCancelled()); };
     if (signal.aborted) {
       cancelled();
@@ -52,8 +64,8 @@ function waitForVideo(video: HTMLVideoElement, signal: AbortSignal): Promise<voi
     video.addEventListener('resize', ready);
     video.addEventListener('error', failed);
     signal.addEventListener('abort', cancelled, { once: true });
-    timeout = setTimeout(failed, 8000);
-    ready();
+    timeout = setTimeout(() => failed(new Error('The camera video did not start in time')), VIDEO_START_TIMEOUT_MS);
+    video.play().then(() => { playing = true; ready(); }, failed);
   });
 }
 
@@ -65,7 +77,7 @@ export class CameraEffectProcessor {
   private context: CanvasRenderingContext2D | null = null;
   private output: MediaStream | null = null;
   private outputTrack: MediaStreamTrack | null = null;
-  private canvasTrack: CanvasCaptureMediaStreamTrack | null = null;
+  private requestOutputFrame: (() => void) | null = null;
   /** The worker reads camera frames and writes the output track itself, off the main thread. */
   private pipeline = false;
   private outputWidth = 0;
@@ -79,6 +91,7 @@ export class CameraEffectProcessor {
   private inFlightRevision: number | null = null;
   private frameCallback: number | null = null;
   private animationFrame: number | null = null;
+  private frameFallback: ReturnType<typeof setTimeout> | undefined;
   private configurationTimeout: ReturnType<typeof setTimeout> | undefined;
   private frameTimeout: ReturnType<typeof setTimeout> | undefined;
   private readonly admission = new CameraFrameAdmission();
@@ -156,9 +169,9 @@ export class CameraEffectProcessor {
     this.context.fillRect(0, 0, 2, 2);
     this.output = this.canvas.captureStream(0);
     const track = this.output.getVideoTracks()[0];
-    if (!isCanvasTrack(track)) throw new CameraEffectError('unsupported');
+    this.requestOutputFrame = track ? canvasFrameRequester(this.output, track) : null;
+    if (!track || !this.requestOutputFrame) throw new CameraEffectError('unsupported');
     this.outputTrack = track;
-    this.canvasTrack = track;
     track.enabled = false;
     track.contentHint = 'motion';
     if (typeof MediaStreamTrackProcessor === 'function') {
@@ -172,7 +185,10 @@ export class CameraEffectProcessor {
       this.video.playsInline = true;
       this.video.setAttribute('aria-hidden', 'true');
       this.video.srcObject = this.source;
-      await Promise.all([this.video.play(), waitForVideo(this.video, this.abort.signal)]);
+      // Safari may stop decoding a video that is not part of the page.
+      this.video.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
+      document.body.append(this.video);
+      await playVideo(this.video, this.abort.signal);
     }
   }
 
@@ -239,7 +255,7 @@ export class CameraEffectProcessor {
     if (this.context && this.canvas) {
       this.context.fillStyle = '#000000';
       this.context.fillRect(0, 0, this.canvas.width, this.canvas.height);
-      this.canvasTrack?.requestFrame();
+      this.requestOutputFrame?.();
     }
     if (this.pipeline && this.worker && !this.stopped) {
       clearTimeout(this.frameTimeout);
@@ -257,7 +273,7 @@ export class CameraEffectProcessor {
     this.output?.getTracks().forEach((track) => track.stop());
     this.output = null;
     this.outputTrack = null;
-    this.canvasTrack = null;
+    this.requestOutputFrame = null;
     const reader = this.reader;
     this.reader = null;
     if (reader) {
@@ -332,14 +348,14 @@ export class CameraEffectProcessor {
     if (message.type === 'frame') {
       try {
         if (!this.stopped && this.active && message.revision === this.revision
-          && this.canvas && this.context && this.canvasTrack && this.output) {
+          && this.canvas && this.context && this.requestOutputFrame && this.output) {
           if (this.canvas.width !== message.bitmap.width || this.canvas.height !== message.bitmap.height) {
             this.canvas.width = message.bitmap.width;
             this.canvas.height = message.bitmap.height;
           }
           this.context.drawImage(message.bitmap, 0, 0);
           this.present(message.revision, message.bitmap.width, message.bitmap.height);
-          this.canvasTrack.requestFrame();
+          this.requestOutputFrame();
         }
       } catch (error) {
         this.fail(new CameraEffectError('processing', { cause: error }));
@@ -395,8 +411,7 @@ export class CameraEffectProcessor {
     }
     if (!this.video) return;
     const frame = (now: number) => {
-      this.frameCallback = null;
-      this.animationFrame = null;
+      this.cancelScheduledFrame();
       if (!this.active || this.stopped || !this.video) return;
       if (this.video.currentTime === this.lastVideoTime || !this.admitFrame(now)) {
         this.scheduleFrame();
@@ -418,6 +433,7 @@ export class CameraEffectProcessor {
     } else {
       this.animationFrame = requestAnimationFrame(frame);
     }
+    this.frameFallback = setTimeout(() => frame(performance.now()), VIDEO_CALLBACK_GRACE_MS);
   }
 
   private admitFrame(now: number): boolean {
@@ -488,6 +504,7 @@ export class CameraEffectProcessor {
   private cancelScheduledFrame(): void {
     if (this.frameCallback !== null && this.video) this.video.cancelVideoFrameCallback(this.frameCallback);
     if (this.animationFrame !== null) cancelAnimationFrame(this.animationFrame);
+    clearTimeout(this.frameFallback);
     this.frameCallback = null;
     this.animationFrame = null;
   }

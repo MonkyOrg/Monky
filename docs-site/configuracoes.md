@@ -471,6 +471,11 @@ sem ter uma imagem, a prévia para e volta sozinha quando você escolher uma.
 | Imagem | Uma imagem local como fundo virtual. |
 | Chroma key | Remove uma cor do cenário físico, normalmente uma tela verde, substituindo-a por cor ou imagem. |
 
+Desfoque, cor e imagem precisam da **aceleração de hardware**. Se ela estiver
+desligada ou indisponível, essas opções aparecem desativadas com um aviso. Na
+versão web, ligue-a nas configurações do navegador e abra-o de novo. Chroma key
+e espelhar funcionam sem ela.
+
 Chroma key e fundo virtual verde são coisas diferentes: o primeiro recorta a
 cor escolhida em toda a imagem, inclusive roupas e objetos dessa cor. O vídeo
 da chamada não transmite transparência; o recorte recebe o fundo escolhido.

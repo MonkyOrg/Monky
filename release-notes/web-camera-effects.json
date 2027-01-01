@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "Na versão web, os efeitos de câmera funcionam no Firefox e a câmera não fica mais presa quando o vídeo não começa. Sem aceleração de hardware, desfoque, cor e imagem aparecem desativados com a explicação.",
+  "en": "In the web version, camera effects work in Firefox and the camera no longer gets stuck when the video does not start. Without hardware acceleration, blur, color and image appear disabled with an explanation."
+}

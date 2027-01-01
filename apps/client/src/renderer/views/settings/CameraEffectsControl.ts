@@ -4,10 +4,11 @@ import { CAMERA_EFFECT_RANGES, cameraEffectPanels } from '@monky/client-core';
 import {
   CAMERA_EFFECT_MODES, CAMERA_FRAMING_KEYS, CAMERA_PERSON_FOCUS, CameraEffectError, DEFAULT_CAMERA_EFFECT_SETTINGS,
   backgroundImageRect, isCameraEffectMode, isCameraOperationCancelled, moveBackground, needsBackgroundImage,
-  zoomBackgroundAt, type CameraBackgroundFraming, type CameraEffectMode, type CameraEffectSettings,
+  needsPersonSegmentation, zoomBackgroundAt, type CameraBackgroundFraming, type CameraEffectMode, type CameraEffectSettings,
   type CameraPersonFocus,
 } from '../../utils/cameraEffects';
 import { CameraPreferenceError, cameraDeviceSelectionError, selectCameraDevice } from './CameraDeviceSelection';
+import { hasWebglAcceleration } from '../../core/cameraEffects/webglAcceleration';
 import { ColorPicker } from '../ColorPicker';
 import { escapeHtml } from '../../utils/html';
 import { t, type TranslationKey } from '../../i18n';
@@ -114,6 +115,9 @@ export class CameraEffectsControl {
   } | null = null;
   private readonly colorPickers: Record<'keyColor' | 'backgroundColor', ColorPicker>;
   private tuningOpen = false;
+  /** Without a GPU the effects that find the person stay visible, disabled and explained. */
+  private readonly accelerated = hasWebglAcceleration(
+    (attributes) => document.createElement('canvas').getContext('webgl2', attributes));
 
   /** `quick` is the compact menu beside the camera button; `full` is the settings tab. */
   public constructor(private readonly prefix = '', private readonly layout: 'full' | 'quick' = 'full') {
@@ -216,6 +220,15 @@ export class CameraEffectsControl {
       </button>`).join('');
   }
 
+  private renderAccelerationHint(): string {
+    return this.accelerated ? '' : `
+        <p id="${this.id('camera-effects-acceleration')}" class="camera-effects-hint" data-camera-acceleration>${t('cameraEffects.accelerationHint')}</p>`;
+  }
+
+  private modeAvailable(mode: string | undefined): boolean {
+    return this.accelerated || !isCameraEffectMode(mode) || !needsPersonSegmentation(mode);
+  }
+
   private renderFocusCards(settings: CameraEffectSettings): string {
     return focusChoices.map((choice) => `
       <button type="button" class="voice-mode-card camera-effect-card" data-camera-focus="${choice.value}" aria-pressed="${settings.personFocus === choice.value}">
@@ -273,7 +286,7 @@ export class CameraEffectsControl {
         </div>
         <div class="camera-effects-cards" role="group" aria-label="${escapeHtml(t('cameraEffects.title'))}" aria-describedby="${this.id('camera-effects-local')} ${this.id('camera-effects-description')}">
           ${this.renderModeCards(settings, modeLabels)}
-        </div>
+        </div>${this.renderAccelerationHint()}
         <p id="${this.id('camera-effects-description')}" class="camera-effects-hint">${t(modeDescriptions[settings.mode])}</p>
         <div data-camera-panel="blur" ${shown('blur')}>${this.renderRange('blurRadius')}</div>
         <div data-camera-panel="person" ${shown('person')}>
@@ -391,7 +404,7 @@ export class CameraEffectsControl {
           `<span id="${this.id('camera-effects-local')}">${t('cameraEffects.localOnly')}</span> <span id="${this.id('camera-effects-description')}">${t(modeDescriptions[settings.mode])}</span>`))}
         <div class="camera-effects-cards camera-effects-modes" role="group" aria-labelledby="${backgroundLabel}" aria-describedby="${this.helpId('mode')}">
           ${this.renderModeCards(settings, quickModeLabels)}
-        </div>
+        </div>${this.renderAccelerationHint()}
         <div data-camera-panel="blur" ${shown('blur')}>${this.renderRange('blurRadius')}</div>
         <div data-camera-panel="chroma" ${shown('chroma')}>
           <div class="camera-effects-color-row">
@@ -992,6 +1005,10 @@ export class CameraEffectsControl {
     }
     for (const card of root.querySelectorAll<HTMLButtonElement>('[data-camera-mode]')) {
       card.setAttribute('aria-pressed', String(card.dataset.cameraMode === settings.mode));
+      if (!this.modeAvailable(card.dataset.cameraMode)) {
+        card.disabled = true;
+        card.setAttribute('aria-describedby', this.id('camera-effects-acceleration'));
+      }
     }
     for (const card of root.querySelectorAll<HTMLButtonElement>('[data-camera-background]')) {
       card.setAttribute('aria-pressed', String(card.dataset.cameraBackground === settings.backgroundSource));

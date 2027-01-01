@@ -9,6 +9,7 @@ import { isSamePerson, type CameraFace, type TrackedFace } from '../../utils/cam
 import { ProminentPersonTracker } from '../../utils/cameraPersonFocus';
 import { CameraGpuCompositor } from './CameraGpuCompositor';
 import { matteSide } from './matteSide';
+import { hasWebglAcceleration } from './webglAcceleration';
 import { loadCameraModel } from './cameraModel';
 import { FaceFinder } from './FaceFinder';
 import { PersonOutliner } from './PersonOutliner';
@@ -32,6 +33,11 @@ const WASHED_OUT = 0.93;
 const LIFT_FROM_WASHED_OUT = 0.01;
 const FULL_LIFT_AT_WASHED_OUT = 0.04;
 let modForwarded = false;
+
+/** On Safari TensorFlow insists on a page canvas, which a worker does not have; OffscreenCanvas works there. */
+function allowWorkerWebgl(): void {
+  tf.env().set('IS_SAFARI', false);
+}
 
 // WebGL has no CPU path for FloorMod, so RVM's tiny padding math ran on the GPU and
 // was read back synchronously. Computing it on the CPU avoids those stalls and keeps
@@ -72,6 +78,10 @@ export class RvmPersonMatting {
       return result;
     };
     try {
+      if (!hasWebglAcceleration((attributes) => new OffscreenCanvas(1, 1).getContext('webgl2', attributes))) {
+        throw new CameraEffectError('acceleration');
+      }
+      allowWorkerWebgl();
       if (!tf.findBackendFactory('cpu')) tf.registerBackend('cpu', () => new MathBackendCPU(), 1);
       if (!tf.findBackendFactory('webgl')) tf.registerBackend('webgl', () => new MathBackendWebGL(), 2);
       if (!await tf.setBackend('webgl')) throw new CameraEffectError('unsupported');

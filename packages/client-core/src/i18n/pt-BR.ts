@@ -1634,6 +1634,7 @@ export const coreTextsPtBR = {
   'cameraEffects.percentage': '{value}%',
   'cameraEffects.pixels': '{value} px',
   'cameraEffects.errorUnsupported': 'Este dispositivo não oferece os recursos necessários para processar o vídeo localmente. A câmera foi parada; escolha Desligado conscientemente para usar a câmera original.',
+  'cameraEffects.errorAcceleration': 'Este efeito precisa da aceleração de hardware, que está desligada ou indisponível. A câmera foi parada. Ligue a aceleração nas configurações do navegador e abra-o de novo, ou escolha Chroma key ou Desligado.',
   'cameraEffects.errorModel': 'Não foi possível carregar o modelo ou o processamento local. A câmera foi parada, sem enviar o fundo original. Tente novamente ou escolha Desligado conscientemente.',
   'cameraEffects.errorProcessing': 'O processamento de vídeo falhou. A câmera foi parada, sem voltar ao vídeo original. Tente novamente ou escolha Desligado conscientemente.',
   'cameraEffects.errorImageMissing': 'Escolha uma imagem para este efeito. A câmera permanece parada até que o fundo esteja pronto.',
