@@ -160,7 +160,7 @@ class WindowsSettingsWindow final {
   }
 
   HWND addSwitch(int x, int y, int width, int identifier) {
-    const auto control = add(L"BUTTON", WS_TABSTOP | BS_AUTOCHECKBOX, x, y, width, 26, identifier);
+    const auto control = add(L"BUTTON", WS_TABSTOP | BS_AUTOCHECKBOX | BS_LEFTTEXT, x, y, width, 26, identifier);
     if (control) WindowsSwitch::attach(control);
     return control;
   }

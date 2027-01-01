@@ -99,8 +99,11 @@ class WindowsMainWindow final {
     if (std::exchange(text_, &text) != &text) chat_->relabel(text);
     setControlText(window_, view.serverName.empty() ? std::string(text.application)
                                                     : view.serverName + " · " + text.application);
-    setControlText(mute_, view.muteLabel);
-    setControlText(deafen_, view.deafenLabel);
+    if (std::exchange(switchLabels_, view.muteLabel + view.deafenLabel) != view.muteLabel + view.deafenLabel) {
+      setControlText(mute_, view.muteLabel);
+      setControlText(deafen_, view.deafenLabel);
+      layout();
+    }
     setControlText(settings_, text.settings);
     setControlText(reconnect_, text.reconnectNow);
     setControlText(switchServer_, text.switchServer);
@@ -227,8 +230,12 @@ class WindowsMainWindow final {
       MoveWindow(control, margin + column * (each + gap), top, each, height, FALSE);
     };
     int top = margin;
-    place(mute_, 0, 2, top, scale(26));
-    place(deafen_, 1, 2, top, scale(26));
+    // Side by side and as wide as their words, which may also say who imposed them.
+    const int deafenWidth = std::min(WindowsSwitch::width(deafen_), width / 2);
+    const int muteWidth = std::min(WindowsSwitch::width(mute_), width - deafenWidth - scale(20));
+    const int deafenLeft = margin + muteWidth + scale(20);
+    MoveWindow(mute_, margin, top, muteWidth, scale(26), FALSE);
+    MoveWindow(deafen_, deafenLeft, top, deafenWidth, scale(26), FALSE);
     top += scale(26) + gap;
     place(settings_, 0, 3, top, row);
     place(reconnect_, 1, 3, top, row);
@@ -502,6 +509,7 @@ class WindowsMainWindow final {
   // The tree as drawn: one item per row, in the same order.
   std::vector<TreeRow> rows_;
   std::vector<HTREEITEM> items_;
+  std::string switchLabels_;
   HFONT font_ = nullptr;
   int dpi_ = 96;
   bool canJoin_ = false;

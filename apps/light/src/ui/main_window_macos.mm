@@ -4,6 +4,7 @@
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -77,7 +78,6 @@ struct MacMainWindow::Impl {
     constexpr CGFloat margin = 12;
     constexpr CGFloat gap = 8;
     constexpr CGFloat inner = width - 2 * margin;
-    constexpr CGFloat half = (inner - gap) / 2;
     constexpr CGFloat third = (inner - 2 * gap) / 3;
     const auto view = controller.presentation();
     strings = view.text;
@@ -106,8 +106,8 @@ struct MacMainWindow::Impl {
       [parent addSubview:control];
       return control;
     };
-    const auto toggle = [&](CGFloat x, CGFloat y, SEL action) {
-      NSSwitch* control = [[NSSwitch alloc] initWithFrame:NSMakeRect(x + half - 42, y, 42, 24)];
+    const auto toggle = [&](CGFloat y, SEL action) {
+      NSSwitch* control = [[NSSwitch alloc] initWithFrame:NSMakeRect(margin, y, 42, 24)];
       control.target = target;
       control.action = action;
       control.autoresizingMask = NSViewMinYMargin;
@@ -116,10 +116,11 @@ struct MacMainWindow::Impl {
     };
     // The controls keep their size; the tree and the chat take the rest.
     CGFloat y = height - margin - 24;
-    muteLabel = label(content, NSMakeRect(margin, y + 3, half - 50, 18), NSViewMinYMargin);
-    mute = toggle(margin, y, @selector(mute:));
-    deafenLabel = label(content, NSMakeRect(margin + half + gap, y + 3, half - 50, 18), NSViewMinYMargin);
-    deafen = toggle(margin + half + gap, y, @selector(deafen:));
+    // Placed side by side by arrangeSwitches(), once their words are known.
+    mute = toggle(y, @selector(mute:));
+    muteLabel = label(content, NSMakeRect(margin, y + 3, 0, 18), NSViewMinYMargin);
+    deafen = toggle(y, @selector(deafen:));
+    deafenLabel = label(content, NSMakeRect(margin, y + 3, 0, 18), NSViewMinYMargin);
     y -= gap + 28;
     settings = button(content, NSMakeRect(margin, y, third, 28), NSViewMinYMargin, @selector(settings:));
     reconnect = button(content, NSMakeRect(margin + third + gap, y, third, 28), NSViewMinYMargin, @selector(reconnect:));
@@ -207,6 +208,7 @@ struct MacMainWindow::Impl {
     mute.accessibilityLabel = text(view.muteLabel);
     deafenLabel.stringValue = text(view.deafenLabel);
     deafen.accessibilityLabel = text(view.deafenLabel);
+    arrangeSwitches();
     settings.title = text(strings->settings);
     reconnect.title = text(strings->reconnectNow);
     switchServer.title = text(strings->switchServer);
@@ -227,6 +229,20 @@ struct MacMainWindow::Impl {
     deafen.state = view.deafenChecked ? NSControlStateValueOn : NSControlStateValueOff;
     deafen.enabled = view.deafenEnabled;
     switchServer.enabled = view.canSwitchServer;
+  }
+
+  // Each switch right before its words, which may also say who imposed it.
+  void arrangeSwitches() {
+    const CGFloat limit = window.contentView.bounds.size.width / 2;
+    CGFloat x = mute.frame.origin.x;
+    const auto place = [&](NSSwitch* control, NSTextField* field) {
+      const CGFloat top = field.frame.origin.y;
+      [control setFrameOrigin:NSMakePoint(x, control.frame.origin.y)];
+      field.frame = NSMakeRect(x + 48, top, std::min<CGFloat>(field.intrinsicContentSize.width, limit - 68), 18);
+      x = NSMaxX(field.frame) + 20;
+    };
+    place(mute, muteLabel);
+    place(deafen, deafenLabel);
   }
 
   void fill(std::vector<TreeRow> wanted) {

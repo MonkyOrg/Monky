@@ -36,10 +36,26 @@ class WindowsSwitch final {
  public:
   WindowsSwitch() = delete;
 
-  // `control` is a BS_AUTOCHECKBOX button with its font already set.
+  // `control` is a BS_AUTOCHECKBOX button with its font already set. As in the
+  // native check box, BS_LEFTTEXT puts the words first and the switch at the far
+  // end, which aligns a column of them; without it the two stay together.
   static void attach(HWND control) {
     base_ = reinterpret_cast<WNDPROC>(
         SetWindowLongPtrW(control, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&WindowsSwitch::proc)));
+  }
+
+  // The width that shows the whole label of a switch without BS_LEFTTEXT.
+  static int width(HWND control) {
+    const auto label = controlText(control);
+    SIZE words{};
+    if (const auto device = GetDC(control)) {
+      const auto font = reinterpret_cast<HFONT>(SendMessageW(control, WM_GETFONT, 0, 0));
+      const auto previous = font ? SelectObject(device, font) : nullptr;
+      GetTextExtentPoint32W(device, label.c_str(), static_cast<int>(label.size()), &words);
+      if (previous) SelectObject(device, previous);
+      ReleaseDC(control, device);
+    }
+    return words.cx + MulDiv(34 + 2 + 8 + 4, static_cast<int>(GetDpiForSystem()), 96);
   }
 
   static bool on(HWND control) { return SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED; }
@@ -98,7 +114,9 @@ class WindowsSwitch final {
       const bool checked = on(control);
       const int height = scale(18);
       const int width = scale(34);
-      RECT track{area.right - width - scale(2), (area.bottom - height) / 2, area.right - scale(2), 0};
+      const bool wordsFirst = (GetWindowLongPtrW(control, GWL_STYLE) & BS_LEFTTEXT) != 0;
+      const int start = wordsFirst ? area.right - width - scale(2) : area.left + scale(2);
+      RECT track{start, (area.bottom - height) / 2, start + width, 0};
       track.bottom = track.top + height;
       const auto previousPen = SelectObject(device, GetStockObject(NULL_PEN));
       const auto previousBrush = SelectObject(
@@ -113,6 +131,7 @@ class WindowsSwitch final {
       SetTextColor(device, GetSysColor(enabled ? COLOR_BTNTEXT : COLOR_GRAYTEXT));
       const auto label = controlText(control);
       RECT words{area.left + scale(2), area.top, track.left - scale(8), area.bottom};
+      if (!wordsFirst) words = {track.right + scale(8), area.top, area.right, area.bottom};
       DrawTextW(device, label.c_str(), static_cast<int>(label.size()), &words,
                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
       const auto cues = SendMessageW(control, WM_QUERYUISTATE, 0, 0);
