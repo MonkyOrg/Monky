@@ -24,12 +24,13 @@ NSString* executable() {
   return path;
 }
 
+NSArray* command() { return @[ executable(), @(kBackgroundStart.data()) ]; }
+
 bool enabled() {
   @autoreleasepool {
     NSDictionary* agent = [NSDictionary dictionaryWithContentsOfURL:agentFile() error:nil];
     NSArray* arguments = agent[@"ProgramArguments"];
-    return [arguments isKindOfClass:[NSArray class]] && arguments.count == 1 &&
-           [arguments.firstObject isEqual:executable()];
+    return [arguments isKindOfClass:[NSArray class]] && [arguments isEqualToArray:command()];
   }
 }
 
@@ -53,7 +54,7 @@ void set(bool wanted) {
     // Takes effect at the next login; nothing is started now.
     NSDictionary* agent = @{
       @"Label" : kLabel,
-      @"ProgramArguments" : @[ executable() ],
+      @"ProgramArguments" : command(),
       @"RunAtLoad" : @YES,
       @"ProcessType" : @"Interactive",
       @"LimitLoadToSessionType" : @"Aqua",

@@ -71,4 +71,35 @@ inline std::optional<PushToTalkKey> parsePushToTalkKey(std::string_view name) {
   return std::nullopt;
 }
 
+enum class KeyPlatform { windows, mac };
+
+// The key a platform just reported, when a settings panel asks for a press.
+// nullopt for a key that cannot be used, such as Caps Lock or Escape.
+inline std::optional<PushToTalkKey> pushToTalkKeyFromCode(PushToTalkKey::Kind kind, KeyPlatform platform,
+                                                          std::uint16_t code) {
+  const auto matches = [&](const PushToTalkKey& key) {
+    return platform == KeyPlatform::windows ? key.windows == code : key.mac == std::optional<std::uint16_t>(code);
+  };
+  if (kind == PushToTalkKey::Kind::mouse) {
+    for (const auto* name : {"Mouse4", "Mouse5"}) {
+      if (auto key = parsePushToTalkKey(name); key && matches(*key)) return key;
+    }
+    return std::nullopt;
+  }
+  for (const auto& named : push_to_talk_detail::kKeys) {
+    PushToTalkKey key{PushToTalkKey::Kind::keyboard, std::string(named.name), named.windows, named.mac};
+    if (matches(key)) return key;
+  }
+  return std::nullopt;
+}
+
+// macOS device-dependent modifier bits (NX_DEVICER*KEYMASK): a right-hand
+// modifier arrives as flagsChanged, and only these bits tell it from the left.
+inline std::optional<std::uint32_t> macRightModifierMask(std::uint16_t code) {
+  if (code == 0x3C) return 0x00000004u;  // Right Shift
+  if (code == 0x3E) return 0x00002000u;  // Right Control
+  if (code == 0x3D) return 0x00000040u;  // Right Option
+  return std::nullopt;
+}
+
 }  // namespace monky::light

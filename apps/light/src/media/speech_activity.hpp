@@ -14,8 +14,15 @@ namespace monky::light::media {
 // Levels use the RFC 6464 scale carried by RTP: 0 is full scale, 127 silence,
 // in -dBov. Remote levels come from that header; local ones are measured here.
 constexpr std::uint8_t kSilentLevel = 127;
-// Like the Chromium indicator, show any transmitted sound above RFC 6464 silence.
-constexpr std::uint8_t kSpeechLevel = kSilentLevel - 1;
+// Whoever sends without a noise gate, as the Light does, is never silent: the
+// room is always heard. So a sound this loud is speech, one this faint is not,
+// and in between it has to stand out from that person's own background.
+constexpr std::uint8_t kLoudLevel = 40;
+constexpr std::uint8_t kFaintLevel = 70;
+constexpr int kSpeechOverBackground = 10;
+// The background is the quietest sample of the last two spans, 2 to 4 seconds:
+// longer than speech goes without a pause, short enough to follow the room.
+constexpr unsigned kBackgroundSamples = 20;
 // Consecutive quiet samples before speech ends, so word gaps do not flicker.
 constexpr unsigned kSpeechHoldSamples = 4;
 
@@ -33,19 +40,16 @@ inline std::uint8_t LevelOf(const std::int16_t *samples, std::size_t count) {
 }
 
 // Hysteresis over periodic samples. Missing samples (no packets, stopped
-// capture) count as silence. Owned by a single thread.
+// capture) count as silence, but say nothing about the background. Owned by a
+// single thread.
 class SpeechDetector {
 public:
   // Returns the new state only when it changes.
   std::optional<bool> Sample(std::uint8_t level) {
-    if (level <= kSpeechLevel) {
-      quiet_ = 0;
-      return Set(true);
-    }
-    if (++quiet_ < kSpeechHoldSamples)
-      return std::nullopt;
-    return Set(false);
+    Learn(level);
+    return Judge(level);
   }
+  std::optional<bool> Missing() { return Judge(kSilentLevel); }
   // Ends speech immediately, e.g. when transmission is gated.
   std::optional<bool> Silence() {
     quiet_ = kSpeechHoldSamples;
@@ -54,6 +58,29 @@ public:
   bool speaking() const { return speaking_; }
 
 private:
+  void Learn(std::uint8_t level) {
+    if (samples_ == kBackgroundSamples) {
+      previous_ = quietest_;
+      quietest_ = 0;
+      samples_ = 0;
+    }
+    quietest_ = std::max(quietest_, level);
+    ++samples_;
+  }
+  bool Speech(std::uint8_t level) const {
+    if (level <= kLoudLevel || level > kFaintLevel)
+      return level <= kLoudLevel;
+    return std::max(previous_, quietest_) - level >= kSpeechOverBackground;
+  }
+  std::optional<bool> Judge(std::uint8_t level) {
+    if (Speech(level)) {
+      quiet_ = 0;
+      return Set(true);
+    }
+    if (++quiet_ < kSpeechHoldSamples)
+      return std::nullopt;
+    return Set(false);
+  }
   std::optional<bool> Set(bool value) {
     if (speaking_ == value)
       return std::nullopt;
@@ -62,13 +89,16 @@ private:
   }
   bool speaking_ = false;
   unsigned quiet_ = 0;
+  unsigned samples_ = 0;
+  std::uint8_t quietest_ = 0;
+  std::uint8_t previous_ = 0;
 };
 
 // Sits between the native ADM and WebRTC's audio transport and keeps the
 // loudest capture level since the last read. Measuring costs one pass over
 // each 10 ms block on the capture thread; nothing is copied or allocated.
 // The level is raw device input, before echo cancellation and noise
-// suppression, so steady loud background noise can count as speech.
+// suppression, so a loud room can count as speech.
 class InputLevelMeter final : public webrtc::AudioTransport {
 public:
   void SetTarget(webrtc::AudioTransport *target) { target_.store(target); }
