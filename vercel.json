@@ -4,6 +4,16 @@
   "buildCommand": "npm run build --workspace=packages/shared && npm run build:web --workspace=apps/client",
   "outputDirectory": "apps/client/dist-web",
   "framework": null,
+  "rewrites": [
+    { "source": "/convite/(.*)", "destination": "/api/invite" },
+    { "source": "/invite/(.*)", "destination": "/api/invite" },
+    {
+      "source": "/previa/:language(pt|en).jpg",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*WhatsApp.*" }],
+      "destination": "/previa/pequena.jpg"
+    },
+    { "source": "/previa/:language(pt|en).jpg", "destination": "/previa/grande-:language.jpg" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

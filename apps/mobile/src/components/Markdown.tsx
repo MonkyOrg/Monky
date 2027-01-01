@@ -1,8 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
 import { Fragment, useMemo, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { renderCodeBlock, renderMarkdown, type MarkdownOptions } from '@monky/client-core';
 import { classesOf, parseHtml, textOf, type HtmlElement, type HtmlNode } from '../app/htmlTree';
+import { openLink } from '../app/openLink';
 import { t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../theme';
 import { reportSuccess } from './feedback';
@@ -28,10 +29,6 @@ const CODE_STYLES: Array<[readonly string[], TextStyle]> = [
 
 function codeStyle(classes: string[]): TextStyle | undefined {
   return CODE_STYLES.find(([names]) => classes.some(name => names.includes(name)))?.[1];
-}
-
-function openLink(url: string): void {
-  if (/^https?:\/\//i.test(url)) void Linking.openURL(url);
 }
 
 const find = (nodes: HtmlNode[], match: (node: HtmlElement) => boolean): HtmlElement | undefined => {

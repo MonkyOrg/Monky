@@ -2,6 +2,7 @@ import { Permission, type AttachmentMeta, type ChatMessage } from '@monky/shared
 import { canManageServerFiles } from '../admin/ServerFilesSource';
 import { coreText } from '../i18n/text';
 import type { ServerStore } from '../state/ServerStore';
+import { concealBlocker } from './conceal';
 import { isNativePollClosed } from './polls';
 import { extractStickerIds } from './stickers';
 
@@ -39,6 +40,10 @@ export interface MessageActionRules {
   /** A poll's creator or a server manager edits it while it is open, where the server supports it. */
   readonly editPoll: boolean;
   readonly delete: boolean;
+  /** Hiding a message, changing its reason or showing it again: its author or a server manager. */
+  readonly conceal: boolean;
+  /** Why `conceal` cannot be used right now, or null. */
+  readonly concealBlocker: string | null;
   /** A server manager removes its files while the message stays, where the server supports it (server-files). */
   readonly deleteFiles: boolean;
 }
@@ -62,6 +67,9 @@ export function messageActionRules(message: ChatMessage, server: RuleServer, cha
     editPoll: !!poll && pollOpen && (isAuthor || server.hasPermission(Permission.MANAGE_SERVER))
       && !!server.serverDetails?.protocol?.features.includes('poll-edit'),
     delete: canDeleteMessage(message, server),
+    conceal: canDeleteMessage(message, server),
+    concealBlocker: concealBlocker(server)
+      ?? (message.concealed?.byModerator && !server.hasPermission(Permission.MANAGE_SERVER) ? coreText('chat.concealByModerator') : null),
     deleteFiles: removableAttachments(message).length > 0 && !!server.currentUser && canManageServerFiles(server),
   };
 }

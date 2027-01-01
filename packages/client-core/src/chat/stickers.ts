@@ -1,3 +1,5 @@
+import type { AttachmentMeta } from '@monky/shared';
+
 /**
  * Chat stickers (#356).
  *
@@ -39,4 +41,17 @@ export function stripStickerTokens(content: string, ids: readonly string[]): str
   if (ids.length === 0) return content;
   const rendered = new Set(ids);
   return content.replace(STICKER_TOKEN, (match, id: string) => (rendered.has(id) ? '' : match)).trim();
+}
+
+/**
+ * Separates a message's stickers from the rest of it. A marker only takes effect
+ * when it resolves to an image attachment of this message: anything else (a
+ * hand-typed marker, an id that no longer exists, a video or file) is left
+ * alone, so no text or attachment can disappear from the screen.
+ */
+export function splitStickers(text: string, attachments: readonly AttachmentMeta[] = []): {
+  stickers: AttachmentMeta[]; text: string; attachments: AttachmentMeta[];
+} {
+  const stickers = extractStickerIds(text).flatMap(id => attachments.find(entry => entry.id === id && entry.kind === 'image') ?? []);
+  return { stickers, text: stripStickerTokens(text, stickers.map(({ id }) => id)), attachments: attachments.filter(entry => !stickers.includes(entry)) };
 }

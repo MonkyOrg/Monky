@@ -232,7 +232,7 @@ Client A ◄──────────────► Client B
              WebRTC
 ```
 
-Isso reduz drasticamente o consumo do servidor no modo P2P padrão.
+Isso reduz drasticamente o consumo do servidor no modo P2P.
 
 ### 6.1 Modo Centralizado: SFU (Selective Forwarding Unit)
 
@@ -252,7 +252,7 @@ Vantagens:
 - Quem compartilha tela em 1080p60 transmite apenas 1 stream upstream.
 - Redução exponencial do uso de CPU e banda dos clientes em chamadas com mais de 3 participantes.
 - Reconexão automática ao SFU em caso de interrupção, sem trocar silenciosamente a topologia para P2P.
-- Estimador de capacidade integrado (CPU, RAM, Bandwidth) no client e CLI.
+- Estimador de capacidade integrado (CPU, RAM, Bandwidth) no client e CLI. No client, aparece só com o SFU escolhido, atrás da pergunta "Quantas pessoas o servidor aguenta?".
 
 Diagnóstico e recuperação:
 - Os ícones de cada participante refletem o estado ICE/DTLS observado pelo servidor (conectando, conectado, reconectando ou falha), inclusive para quem apenas observa a lista do canal. A conexão WebSocket não comprova que a mídia está funcionando.

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { memberPresenceText, presenceStatusOf, publishedCustomStatus, resolveImageUrl, type PresenceStatus } from '@monky/client-core';
+import { presenceStatusOf, resolveImageUrl, type PresenceStatus } from '@monky/client-core';
 import type { MobileCall } from '../../app/call/MobileCall';
 import { headphonesLock, microphoneLock, pushToTalkLock } from '../../app/call/voiceLocks';
+import { reportCameraError } from '../cameraFeedback';
 import { reportError } from '../feedback';
 import { haptic } from '../../app/haptics';
 import { monky, type MobileSession } from '../../app/monky';
@@ -12,21 +13,14 @@ import { choosePresenceStatus } from '../../app/profile';
 import { useBus } from '../../app/useBus';
 import { i18nEvents, t, type TranslationKey } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { CallClock } from '../CallClock';
 import { Menu, MenuItem, useMenuAnchor } from '../Menu';
-import { memberPresence, PresenceDot, type MemberPresence } from '../MemberPresence';
+import { memberPresence, ownPresenceView, PresenceDot } from '../MemberPresence';
 import { Avatar, Icon, type IconName } from '../ui';
 
-/** The voice strip's tint: the success tone over the sidebar, as the web mixes it. */
+/** The voice strip's tint: the success tone over the card, as the web mixes it. */
 const STRIP = translucent(colors.success, 10);
 const STRIP_BORDER = translucent(colors.success, 28);
-
-/** The person's own presence where no server tells it: the status they chose on this phone. */
-function ownPresenceView(): MemberPresence {
-  const settings = ownPresence();
-  const kind = presenceStatusOf(settings);
-  const customStatus = publishedCustomStatus(settings);
-  return { kind, text: memberPresenceText(kind, customStatus, false), customStatus, offline: false, inVoice: false };
-}
 
 /** A footer control: the icon alone on the card, red while it is switched off; a locked one says why when touched. */
 function FooterButton({ icon, label, onPress, off = false, unavailable, danger = false }: {
@@ -111,10 +105,13 @@ function CallStripRow({ call, onOpenCall, alone = false, children }: {
     <View style={[styles.strip, alone && styles.stripAlone]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${t('responsive.returnToCall')}: ${channel?.name ?? ''}, ${status.text}`}
         onPress={onOpenCall} style={({ pressed }) => [styles.stripInfo, pressed && styles.buttonPressed]}>
-        <Icon name="signal-cellular-alt" size={20} color={status.warning ? colors.warning : colors.success} />
+        <Icon name="rss-feed" size={20} color={status.warning ? colors.warning : colors.success} />
         <View style={styles.stripText}>
           <Text style={styles.stripChannel} numberOfLines={1}>{channel?.name ?? ''}</Text>
-          <Text style={[styles.stripServer, status.warning && styles.stripWarning]} numberOfLines={1}>{status.text}</Text>
+          <View style={styles.stripDetail}>
+            <Text style={[styles.stripServer, status.warning && styles.stripWarning]} numberOfLines={1}>{status.text}</Text>
+            <CallClock session={call.session} channelId={call.channelId} />
+          </View>
         </View>
       </Pressable>
       {children}
@@ -139,7 +136,7 @@ export function CallStrip({ onOpenCall }: { onOpenCall: () => void }) {
         {preferences().voice.inputMode === 'push_to_talk' ? <PushToTalkButton call={call} /> : null}
         <FooterButton icon={voice.muted ? 'mic-off' : 'mic'} label={voice.muted ? t('main.unmute') : t('main.mute')} off={voice.muted}
           unavailable={voice.micLock} onPress={voice.toggleMic} />
-        <FooterButton icon={voice.deafened ? 'headset-off' : 'headset'} label={voice.deafened ? t('main.undeafen') : t('main.deafen')}
+        <FooterButton icon={voice.deafened ? 'headset-off' : 'headphones'} label={voice.deafened ? t('main.undeafen') : t('main.deafen')}
           off={voice.deafened} unavailable={voice.deafLock} onPress={voice.toggleDeafen} />
         <FooterButton icon="call-end" label={t('main.leaveCall')} danger onPress={() => monky.leaveCall()} />
       </CallStripRow>
@@ -181,46 +178,48 @@ export function UserCard({ session, onOpenCall, onProfile, onSettings }: {
   const camera = !!call?.camera;
 
   return (
-    <View style={styles.card}>
-      {call ? (
-        <CallStripRow call={call} onOpenCall={onOpenCall}>
-          {preferences().voice.inputMode === 'push_to_talk' ? <PushToTalkButton call={call} /> : null}
-          <FooterButton icon="videocam" label={t('main.toggleCamera')} off={camera}
-            onPress={() => { call.setCamera(!camera).catch(() => undefined); }} />
-          <FooterButton icon="call-end" label={t('main.leaveCall')} danger onPress={() => monky.leaveCall()} />
-        </CallStripRow>
-      ) : null}
-      <View style={styles.user}>
-        <Pressable ref={status.ref} accessibilityRole="button" accessibilityLabel={t('main.changeStatusAria', { status: presence.text })}
-          onPress={status.open} style={styles.avatarButton}>
-          <View style={[styles.avatarRing, call?.speaking && styles.avatarSpeaking]}>
-            <Avatar name={nickname || '?'} uri={avatar} size={36} />
-          </View>
-          <View style={styles.dot}><PresenceDot presence={presence} /></View>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${nickname}, ${t('main.profileSettings')}`} onPress={onProfile}
-          style={({ pressed }) => [styles.profile, pressed && styles.buttonPressed]}>
-          <Text style={styles.name} numberOfLines={1}>{nickname}</Text>
-          <Text style={styles.status} numberOfLines={1}>{presence.text}</Text>
-        </Pressable>
-        <FooterButton icon={voice.muted ? 'mic-off' : 'mic'} label={voice.muted ? t('main.unmute') : t('main.mute')} off={voice.muted}
-          unavailable={voice.micLock} onPress={voice.toggleMic} />
-        <FooterButton icon={voice.deafened ? 'headset-off' : 'headset'} label={voice.deafened ? t('main.undeafen') : t('main.deafen')}
-          off={voice.deafened} unavailable={voice.deafLock} onPress={voice.toggleDeafen} />
-        <FooterButton icon="settings" label={t('settings.title')} onPress={onSettings} />
+    <View style={styles.floating}>
+      <View style={[styles.card, styles.floatingCard]}>
+        {call ? (
+          <CallStripRow call={call} onOpenCall={onOpenCall}>
+            {preferences().voice.inputMode === 'push_to_talk' ? <PushToTalkButton call={call} /> : null}
+            <FooterButton icon="videocam" label={t('main.toggleCamera')} off={camera}
+              onPress={() => { call.setCamera(!camera).catch(reportCameraError); }} />
+            <FooterButton icon="call-end" label={t('main.leaveCall')} danger onPress={() => monky.leaveCall()} />
+          </CallStripRow>
+        ) : null}
+        <View style={styles.user}>
+          <Pressable ref={status.ref} accessibilityRole="button" accessibilityLabel={t('main.changeStatusAria', { status: presence.text })}
+            onPress={status.open} style={styles.avatarButton}>
+            <View style={[styles.avatarRing, call?.speaking && styles.avatarSpeaking]}>
+              <Avatar uri={avatar} size={36} />
+            </View>
+            <View style={styles.dot}><PresenceDot presence={presence} /></View>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${nickname}, ${t('main.profileSettings')}`} onPress={onProfile}
+            style={({ pressed }) => [styles.profile, pressed && styles.buttonPressed]}>
+            <Text style={styles.name} numberOfLines={1}>{nickname}</Text>
+            <Text style={styles.status} numberOfLines={1}>{presence.text}</Text>
+          </Pressable>
+          <FooterButton icon={voice.muted ? 'mic-off' : 'mic'} label={voice.muted ? t('main.unmute') : t('main.mute')} off={voice.muted}
+            unavailable={voice.micLock} onPress={voice.toggleMic} />
+          <FooterButton icon={voice.deafened ? 'headset-off' : 'headphones'} label={voice.deafened ? t('main.undeafen') : t('main.deafen')}
+            off={voice.deafened} unavailable={voice.deafLock} onPress={voice.toggleDeafen} />
+          <FooterButton icon="settings" label={t('settings.title')} onPress={onSettings} />
+        </View>
+        <Menu anchor={status.anchor} onClose={status.close}>
+          {PRESENCE_CHOICES.map(choice => (
+            <MenuItem key={choice.status} icon={choice.icon} label={t(choice.label)} selected={chosen === choice.status}
+              onPress={() => {
+                status.close();
+                // A custom status is written in the profile before it can be chosen.
+                if (choice.status === 'custom' && !ownPresence().customStatus) onProfile();
+                else choosePresenceStatus(choice.status);
+              }} />
+          ))}
+          <MenuItem icon="edit" label={t('customStatus.edit')} onPress={() => { status.close(); onProfile(); }} />
+        </Menu>
       </View>
-      <Menu anchor={status.anchor} onClose={status.close}>
-        {PRESENCE_CHOICES.map(choice => (
-          <MenuItem key={choice.status} icon={choice.icon} label={t(choice.label)} selected={chosen === choice.status}
-            onPress={() => {
-              status.close();
-              // A custom status is written in the profile before it can be chosen.
-              if (choice.status === 'custom' && !ownPresence().customStatus) onProfile();
-              else choosePresenceStatus(choice.status);
-            }} />
-        ))}
-        <MenuItem icon="edit" label={t('customStatus.edit')} onPress={() => { status.close(); onProfile(); }} />
-      </Menu>
     </View>
   );
 }
@@ -231,6 +230,12 @@ const styles = StyleSheet.create({
     borderColor: colors.borderColor, backgroundColor: colors.bgSidebar, overflow: 'hidden',
   },
   contentCard: { marginTop: 0 },
+  /** The card floats over the lists; its shadow needs a view that does not clip. */
+  floating: {
+    margin: spacing.sm, borderRadius: radius.xl, backgroundColor: colors.bgPanel, elevation: 8,
+    shadowColor: colors.black, shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 6 },
+  },
+  floatingCard: { marginTop: 0, marginHorizontal: 0, marginBottom: 0, backgroundColor: colors.bgPanel },
   strip: {
     flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingRight: spacing.xs,
     backgroundColor: STRIP, borderBottomWidth: 1, borderBottomColor: STRIP_BORDER,
@@ -239,16 +244,17 @@ const styles = StyleSheet.create({
   stripInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: spacing.md, paddingRight: 6 },
   stripText: { flex: 1, minWidth: 0 },
   stripChannel: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
-  stripServer: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
+  stripDetail: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stripServer: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
   stripWarning: { color: colors.warning },
   user: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: spacing.sm, paddingRight: spacing.xs, gap: 2 },
   avatarButton: { padding: 2 },
   /** Lit while this person speaks in the call, as the desktop's footer picture. */
   avatarRing: { borderRadius: radius.full, borderWidth: 2, borderColor: 'transparent' },
   avatarSpeaking: { borderColor: colors.success },
-  dot: { position: 'absolute', right: 0, bottom: 0, padding: 2, borderRadius: radius.full, backgroundColor: colors.bgSidebar },
+  dot: { position: 'absolute', right: 0, bottom: 0, padding: 2, borderRadius: radius.full, backgroundColor: colors.bgPanel },
   profile: { flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.lg },
-  name: { fontFamily: fonts.semibold, fontSize: fontSize.title, color: colors.textPrimary },
+  name: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
   status: { fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted },
   button: { width: 44, height: 44, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   buttonPressed: { backgroundColor: colors.bgCardHover },

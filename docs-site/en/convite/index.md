@@ -1,13 +1,14 @@
 ---
-# The invitation data lives after # and never reaches the site. That is why the
-# card WhatsApp, Discord and Telegram show is this page's, the same for every
-# invitation; the app and the page read the server locally.
+# The invitation data lives after # and never reaches the site; the app and the
+# page read the server locally. This page's card is the same for every
+# invitation: the one with the server name belongs to the monkyweb.vercel.app
+# links (`api/invite.ts`), which bring people here. The texts match those.
 layout: page
 invite: true
 search: false
 title: Invitation to a Monky server
 titleTemplate: false
-description: You've been invited to join a server on Monky. Open the link to review the server and join from the app.
+description: We're just missing you! Join the server and hang out with us.
 head:
   - - meta
     - name: robots
@@ -29,22 +30,16 @@ head:
       content: Invitation to a Monky server
   - - meta
     - property: og:description
-      content: You've been invited to join a server on Monky. Open the link to review the server and join from the app.
+      content: We're just missing you! Join the server and hang out with us.
   - - meta
     - property: og:image
-      content: https://monkyorg.github.io/Monky/convite-og.jpg
+      content: https://monkyweb.vercel.app/previa/en.jpg
   - - meta
     - property: og:image:type
       content: image/jpeg
   - - meta
-    - property: og:image:width
-      content: '1200'
-  - - meta
-    - property: og:image:height
-      content: '630'
-  - - meta
     - property: og:image:alt
-      content: The Monky mascot with an invitation to join a server.
+      content: 'A Monky call with an empty seat: missing you.'
   - - meta
     - name: twitter:card
       content: summary_large_image

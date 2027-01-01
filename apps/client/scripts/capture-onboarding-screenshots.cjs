@@ -197,7 +197,7 @@ if (!process.versions.electron) {
       phase = `${language} add-server create`;
       await click('#add-server-option-create');
       await waitFor('#add-server-create-form');
-      await capture(`add-server-create-${language}.png`, () => cardRect('.add-server-switch-row'));
+      await capture(`add-server-create-${language}.png`, () => cardRect());
 
       phase = `${language} add-server join`;
       await click('#add-server-create-back');
@@ -566,13 +566,13 @@ function terminalSpecs(language, cli, version) {
         elided,
         out(cliText('create.voiceModeChoice'), 'bold'),
         out(`  ${cliText('prompt.navigate')}`, 'dim'),
-        { s: [['cyan', '❯'], ['plain', ' p2p']] },
+        { s: [['cyan', '❯'], ['plain', ' sfu']] },
         out(),
         out(cliText('create.summary'), 'bold'),
         out(`${cliText('label.dataDir')}: /home/ubuntu/data`),
         out(`${cliText('label.name')}: ${serverName}`),
         out(`${cliText('label.port')}: 3000`),
-        out(`${cliText('label.voiceMode')}: p2p`),
+        out(`${cliText('label.voiceMode')}: sfu`),
         out(`${cliText('label.password')}: ${cliText('create.noPassword')}`),
         out(`${cliText('create.memberLimit')}: ${cliText('create.noLimit')}`),
         out(`${cliText('label.owner')}: ${cliText('create.ownerByLink')}`),
@@ -650,14 +650,14 @@ function waitUntilGone(selector) {
 
 /**
  * Runs in the renderer: opens the real invite modal with the interfaces a
- * server would report, selects the address the tutorial talks about and
- * returns the card rectangle.
+ * server would report on the network the tutorial talks about.
  */
 async function openInviteShot(language, variant) {
-  const [{ inviteModal }, { getActiveNetworkClient }, { sessionManager }] = await Promise.all([
+  const [{ inviteModal }, { getActiveNetworkClient }, { sessionManager }, { connectionStore }] = await Promise.all([
     import('/views/InviteModal.ts'),
     import('/core/NetworkClient.ts'),
     import('/core/SessionManager.ts'),
+    import('/stores/connectionStore.ts'),
   ]);
   const vpns = {
     radmin: { name: 'Radmin VPN', address: '26.144.71.12' },
@@ -668,30 +668,30 @@ async function openInviteShot(language, variant) {
   // Descriptions mimic the server, which only speaks Portuguese; the modal
   // translates them from the type and name.
   const iface = (name, address, type) => ({ name, address, family: 'IPv4', type, description: name });
-  const interfaces = [iface('Internet (IP Público)', '203.0.113.25', 'public')];
+  const interfaces = [];
+  if (variant === 'public') interfaces.push(iface('Internet (IP Público)', '203.0.113.25', 'public'));
   if (vpns[variant]) interfaces.push(iface(vpns[variant].name, vpns[variant].address, 'vpn'));
   interfaces.push(iface('Wi-Fi', '192.168.0.105', 'lan'));
   interfaces.push(iface('Loopback Pseudo-Interface 1', '127.0.0.1', 'loopback'));
-  const selected = variant === 'public' ? '203.0.113.25' : variant === 'lan' ? '192.168.0.105' : vpns[variant].address;
 
   getActiveNetworkClient().sendRequest = async () => ({
-    port: 3000, serverName: language === 'pt-BR' ? 'Galera' : 'Crew', networkInterfaces: interfaces,
+    port: 3000, identityProof: true, serverName: language === 'pt-BR' ? 'Galera' : 'Crew', networkInterfaces: interfaces,
   });
+  const address = { host: '192.168.0.105', port: 3000 };
+  // A server whose key is known gets an invite with every address, as in real use.
+  connectionStore.pinServerKey(address, `302a300506032b6570032100${'a'.repeat(64)}`);
   const getActive = sessionManager.getActive;
-  sessionManager.getActive = () => ({ host: selected, port: 3000, password: 'fixture' });
+  sessionManager.getActive = () => ({ ...address, password: 'fixture' });
   try {
     await inviteModal.open();
   } finally {
     sessionManager.getActive = getActive;
   }
-  const select = document.querySelector('#select-invite-ip');
-  select.value = selected;
-  select.dispatchEvent(new Event('change'));
 }
 
-/** Runs in the renderer: rings the invite address select and returns the card rectangle. */
+/** Runs in the renderer: rings the copy button and returns the card rectangle. */
 async function markInviteShot() {
-  const target = document.querySelector('#select-invite-ip').getBoundingClientRect();
+  const target = document.querySelector('#btn-copy-invite').getBoundingClientRect();
   const ring = document.createElement('div');
   ring.id = 'invite-shot-ring';
   Object.assign(ring.style, {

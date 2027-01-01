@@ -5,20 +5,53 @@ import { html } from '../../utils/html';
 import { openModal, type ModalShell } from '../../utils/modalShell';
 import { cancelCompactPageTransition, cancelSurfaceMotion, hasOwnedSurface, topModal, transitionCompactPage } from '../../utils/surfaceMotion';
 import { COMPACT_VIEWPORT_QUERY, PHONE_LANDSCAPE_QUERY } from '../../utils/viewport';
+import { settingsModal } from '../SettingsModal';
 import { ImmersiveStageChrome } from './ImmersiveStageChrome';
 
 type Panel = 'content' | 'navigation' | 'members';
 
 let nextReasonId = 0;
 
+/** One row of the call's "More options" sheet. */
+interface CallAction {
+  icon: string;
+  label: string;
+  run: () => void;
+  disabled?: boolean;
+  /** The desktop-only feature that locks this row, and why it cannot be used here. */
+  desktopOnly?: string;
+  reason?: string;
+}
+
+/** The row that stands for a button the compact call bar has no room for. */
+function buttonAction(button: HTMLButtonElement | null): CallAction | null {
+  if (!button || button.hidden) return null;
+  const { desktopOnly, tooltip } = button.dataset;
+  return {
+    icon: button.querySelector('.material-symbols-outlined')?.textContent ?? 'settings',
+    label: button.title || button.getAttribute('aria-label') || '',
+    run: () => { if (button.isConnected && !button.disabled) button.click(); },
+    disabled: button.disabled,
+    desktopOnly,
+    // Touch never shows a tooltip, so a locked action explains itself on its own line.
+    reason: desktopOnly ? tooltip : undefined,
+  };
+}
+
 /** Compact navigation is transient: it never changes the saved desktop sidebar preferences. */
 export class ResponsiveShell {
   private panel: Panel = 'navigation';
+  /** Where the members' back arrow leads: the page they were opened from. */
+  private beforeMembers: Panel = 'content';
   private show: ((panel: Panel, focus: boolean) => void) | null = null;
 
   public showContent(): void {
     if (this.show) this.show('content', true);
     else this.panel = 'content';
+  }
+
+  public showMembers(): void {
+    this.show?.('members', true);
   }
 
   public toggle(sidebar: 'navigation' | 'members'): boolean {
@@ -129,7 +162,7 @@ export class ResponsiveShell {
         if (button.dataset.compactToggle !== 'content') button.setAttribute('aria-expanded', String(selected));
       }
       const navButton = toolbar.querySelector<HTMLButtonElement>('[data-compact-back]')!;
-      navButton.setAttribute('aria-label', t(this.panel === 'members' ? 'responsive.content' : 'main.showNavigationSidebar'));
+      navButton.setAttribute('aria-label', t(this.panel === 'members' && this.beforeMembers === 'content' ? 'responsive.content' : 'main.showNavigationSidebar'));
       const membersButton = toolbar.querySelector<HTMLButtonElement>('[data-compact-toggle="members"]');
       membersButton?.setAttribute('aria-label', t(this.panel === 'members' ? 'main.hideMembersSidebar' : 'main.showMembersSidebar'));
       if (split) {
@@ -165,6 +198,7 @@ export class ResponsiveShell {
         return;
       }
       const changed = this.panel !== panel;
+      if (changed && panel === 'members') this.beforeMembers = this.panel;
       this.panel = panel;
       if (changed) {
         // The page snapshot replaces surface motion; staying on the page keeps a chat that is still opening.
@@ -184,7 +218,7 @@ export class ResponsiveShell {
     toolbar.addEventListener('click', event => {
       if (!(event.target instanceof Element)) return;
       if (event.target.closest('[data-compact-back]')) {
-        show(this.panel === 'members' ? 'content' : 'navigation', true);
+        show(this.panel === 'members' && !isSplit() ? this.beforeMembers : this.panel === 'members' ? 'content' : 'navigation', true);
         return;
       }
       if (event.target.closest('[data-compact-search]')) {
@@ -207,32 +241,36 @@ export class ResponsiveShell {
       if (!source) return;
       callOptions?.close('owner', true);
       callOptionsSource = source;
+      const stageAction = (id: string) => buttonAction(source.querySelector<HTMLButtonElement>(id));
       const actions = [
-        ...source.querySelectorAll<HTMLButtonElement>('#stage-btn-screen, #stage-btn-overlay, #stage-btn-soundboard'),
-        ...footer.querySelectorAll<HTMLButtonElement>('#bar-btn-settings'),
-      ].filter(button => !button.hidden);
+        { icon: 'auto_awesome', label: t('cameraEffects.title'), run: () => void settingsModal.open('voice_video', 'camera') },
+        stageAction('#stage-btn-screen'),
+        stageAction('#stage-btn-overlay'),
+        { icon: 'volume_up', label: t('callAudio.title'), run: () => void settingsModal.open('voice_video') },
+        stageAction('#stage-btn-soundboard'),
+        buttonAction(footer.querySelector<HTMLButtonElement>('#bar-btn-settings')),
+      ].filter((action): action is CallAction => action !== null);
       const sheet = openModal({
         backdropClass: 'compact-call-sheet',
         label: t('chat.moreActions'),
         signal,
         closeWithSession: true,
+        initialFocus: '.modal-card',
         onClose: () => { if (callOptions === sheet) callOptions = null; },
-        card: html`<div class="modal-card">
+        card: html`<div class="modal-card modal-sheet" tabindex="-1">
           <div class="compact-sheet-grabber" aria-hidden="true"></div>
           <div class="modal-header"><h2 class="modal-title">${t('chat.moreActions')}</h2>
             <button type="button" class="btn btn-icon" data-modal-close aria-label="${t('common.close')}">
               <span class="material-symbols-outlined" aria-hidden="true">close</span>
             </button></div>
-          <div class="compact-call-action-list">${actions.map((button, index) => {
-            // Touch never shows a tooltip, so a locked action explains itself on its own line.
-            const reason = button.dataset.desktopOnly ? button.dataset.tooltip : undefined;
+          <div class="compact-call-action-list">${actions.map(({ icon, label, disabled, desktopOnly, reason }, index) => {
             const reasonId = `compact-call-reason-${++nextReasonId}`;
             return html`
-            <button type="button" class="compact-call-action" data-call-action="${index}" ${button.disabled ? html`disabled` : null}
-              ${button.dataset.desktopOnly ? html`aria-disabled="true" data-desktop-only="${button.dataset.desktopOnly}"` : null}
+            <button type="button" class="compact-call-action" data-call-action="${index}" ${disabled ? html`disabled` : null}
+              ${desktopOnly ? html`aria-disabled="true" data-desktop-only="${desktopOnly}"` : null}
               ${reason ? html`aria-describedby="${reasonId}"` : null}>
-              <span class="material-symbols-outlined" aria-hidden="true">${button.querySelector('.material-symbols-outlined')?.textContent ?? 'settings'}</span>
-              <span class="compact-call-action__text"><span>${button.title || button.getAttribute('aria-label')}</span>
+              <span class="material-symbols-outlined" aria-hidden="true">${icon}</span>
+              <span class="compact-call-action__text"><span>${label}</span>
                 ${reason ? html`<span class="compact-call-action__reason" id="${reasonId}">${reason}</span>` : null}</span>
             </button>`;
           })}</div></div>`,
@@ -241,9 +279,8 @@ export class ResponsiveShell {
       sheet.card.addEventListener('click', event => {
         const action = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-call-action]') : null;
         if (!action) return;
-        const button = actions[Number(action.dataset.callAction)];
         sheet.close('button');
-        if (button?.isConnected && !button.disabled) button.click();
+        actions[Number(action.dataset.callAction)]?.run();
       }, { signal: sheet.signal });
     }, { signal });
     // The members drawer covers the conversation; touching anything outside it puts it away.

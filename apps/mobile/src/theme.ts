@@ -4,6 +4,8 @@
  * that every color here matches its CSS token, so the two never drift apart.
  */
 const standardColors = {
+  black: '#000000',
+  white: '#ffffff',
   bgApp: '#0b0e14',
   bgSidebar: '#11151c',
   bgPanel: '#161b22',
@@ -65,7 +67,8 @@ export function translucent(color: string, percent: number): string {
 
 export const radius = { sm: 4, md: 8, lg: 12, xl: 16, sheet: 24, full: 9999 } as const;
 
-export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
+/** `row` is the side margin of a settings row, as on the web. */
+export const spacing = { xs: 4, sm: 8, md: 12, row: 14, lg: 16, xl: 24 } as const;
 
 /** The desktop's type scale: badges 10, text from 11 to 13, titles 16 (pages) and 18 (dialogs), chat headings 20 and the compact page heading 24. */
 export const fontSize = { tiny: 10, xs: 11, sm: 12, md: 13, lg: 14, title: 16, heading: 18, display: 20, hero: 24 } as const;

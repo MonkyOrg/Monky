@@ -298,8 +298,8 @@ async function runServerSoundPackSmoke({ base, pack }) {
   const card = (key) => container.querySelector(`[data-server-sound="${key}"]`);
   check(card('join_voice').querySelector('[data-server-sound-status]').textContent === t('serverSounds.fromServer'),
     'a replaced sound says it is the server one');
-  check(!card('join_voice').querySelector('[data-server-sound-action="remove"]').hidden
-    && card('ptt_press').querySelector('[data-server-sound-action="remove"]').hidden, 'only a replaced sound can go back');
+  check(!card('join_voice').querySelector('[data-server-sound-action="remove"]').disabled
+    && card('ptt_press').querySelector('[data-server-sound-action="remove"]').disabled, 'only a replaced sound can go back');
   const sent = [];
   const failures = [];
   const operations = new ServerSettingsOperations({
@@ -327,7 +327,7 @@ async function runServerSoundPackSmoke({ base, pack }) {
   server.setSoundPack({});
   soundsTab.refreshState(container, context);
   check(card('join_voice').querySelector('[data-server-sound-status]').textContent === t('serverSounds.appDefault')
-    && card('join_voice').querySelector('[data-server-sound-action="remove"]').hidden, 'the screen follows the pack');
+    && card('join_voice').querySelector('[data-server-sound-action="remove"]').disabled, 'the screen follows the pack');
   abort.abort();
   serverSoundPack.dispose();
   return checks;

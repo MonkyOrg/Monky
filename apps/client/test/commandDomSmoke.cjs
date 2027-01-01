@@ -2721,16 +2721,16 @@ async function runSettingsNavigationSmoke() {
     check(!document.querySelector('.monky-select-popup:not([data-ui-closing])') && !!document.querySelector('.modal-backdrop--settings'),
       'Escape closes the dropdown without also closing its settings modal');
     const priorCleanup = cleanups;
-    modal.switchTab('account');
+    document.querySelector('.settings-tab-btn[data-tab="account"]').click();
     check(deactivations === 1 && cleanups === priorCleanup, 'Leaving voice stops media without removing the tab control bindings');
-    modal.switchTab('voice_video');
+    document.querySelector('.settings-tab-btn[data-tab="voice_video"]').click();
     check(starts === 2 && cameraActivations === 2 && cleanups === priorCleanup,
       'Returning to voice resumes its media previews without duplicating or dropping bindings');
     check(qualityActivations === 0, 'Voice settings never start the screen encoder checks');
-    modal.switchTab('quality');
+    document.querySelector('.settings-tab-btn[data-tab="quality"]').click();
     check(qualityActivations === 1, 'Showing quality settings starts its encoder checks once');
     const qualityStops = qualityDeactivations;
-    modal.switchTab('account');
+    document.querySelector('.settings-tab-btn[data-tab="account"]').click();
     check(qualityActivations === 1 && qualityDeactivations === qualityStops + 1,
       'Leaving quality settings stops its automatic encoder checks');
     modal.close();
@@ -3660,7 +3660,9 @@ async function runDomSmoke(sharedModule, coreModule) {
   events.appEvents.emit('server.roles_updated');
   check(!find('[data-message-action="emoji"]').disabled && getComputedStyle(find('[data-message-action="emoji"]')).opacity === '1', 'Restoring permission must restore full emoji opacity');
   find('[data-message-action="more"]').click();
-  check(activeAll('.floating-context-menu [role="menuitem"]').length === 6, 'Other authors offer emoji, reply, copy, forward, select and moderator delete but not edit');
+  const otherAuthorItems = activeAll('.floating-context-menu [role="menuitem"]');
+  check(otherAuthorItems.length === 7 && otherAuthorItems.some(item => item.textContent.includes('visibility_off')),
+    'Other authors offer emoji, reply, copy, forward, select, moderator hide and moderator delete but not edit');
   key(document.activeElement, 'ArrowDown');
   check(document.activeElement.textContent.includes('Responder'), 'Arrow keys must navigate message menu');
   key(document.activeElement, 'Escape');

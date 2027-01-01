@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   LIMITS, PUBLIC_AUDIENCE, Permission, eventSaveSchema,
   type EventSave, type ResourceAudience, type ServerEventPublic,
@@ -14,14 +14,17 @@ import { monky } from '../../app/monky';
 import { bindSession, useLeave } from '../../app/serverAdmin';
 import { Dropdown } from '../../components/bots/BotFields';
 import { AudiencePicker, editableAudience, isAudienceValid } from '../../components/chat/AudiencePicker';
+import { EventCard, type EventCardContent } from '../../components/community/EventCard';
 import { DateField, TimeField } from '../../components/DateTimeField';
 import { reportError } from '../../components/feedback';
-import { Button, ChoiceCards, Field, Icon, KeyboardScreen, PillChoices, Section } from '../../components/ui';
+import { Button, ChoiceCards, Field, FieldLabel, Icon, PillChoices } from '../../components/ui';
+import { Wizard } from '../../components/Wizard';
 import { t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
 import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
 
 type Repeat = EventSave['repeat'];
+const REPEATS = ['none', 'daily', 'weekly', 'monthly'] as const satisfies readonly Repeat[];
 type Place = 'channel' | 'external';
 type ChannelKind = 'voice' | 'text';
 /** A kept cover is its path on the server, a new one its data URL; both are what the server takes back. */
@@ -39,7 +42,7 @@ export function EventFormScreen({ navigation, route }: ScreenProps<'EventForm'>)
   const leave = useLeave(navigation);
   const existing: ServerEventPublic | undefined = eventId ? snapshot?.events.find(event => event.id === eventId) : undefined;
   const [ready, setReady] = useState(!eventId);
-  const [place, setPlace] = useState<Place>('channel');
+  const [place, setPlace] = useState<Place | null>(null);
   const [channelKind, setChannelKind] = useState<ChannelKind>('voice');
   const [channelId, setChannelId] = useState<string | undefined>(undefined);
   const [label, setLabel] = useState('');
@@ -110,18 +113,27 @@ export function EventFormScreen({ navigation, route }: ScreenProps<'EventForm'>)
     if (data) setCovers(current => [...current, { source: data, preview: data }].slice(0, LIMITS.MAX_LIVE_ACTION_IMAGES));
   };
 
+  const location = (): EventSave['location'] | null => place === 'external'
+    ? label.trim() ? { kind: 'external', label: label.trim() } : null
+    : place && chosen ? { kind: channelKind, channelId: chosen.id } : null;
+  const schedule = () => eventSchedule({ title, timeZone, starts: `${startDate}T${startTime}`, endDate, endTime, isNew: !existing });
+  const refuse = (reason: string) => { reportError(null, reason); return false; };
+  const validateLocation = () => location() !== null || refuse(t(place === 'channel' ? 'community.selectChannel' : 'community.locationRequired'));
+  const validateDetails = () => {
+    const checked = schedule();
+    if (!checked.ok) return refuse(eventScheduleProblemText(checked.problem));
+    return isAudienceValid(audience) || refuse(t('audience.empty'));
+  };
+
   const save = async () => {
     if (saving || !allowed) return;
-    const location: EventSave['location'] | null = place === 'external'
-      ? label.trim() ? { kind: 'external', label: label.trim() } : null
-      : chosen ? { kind: channelKind, channelId: chosen.id } : null;
-    if (!location) return reportError(null, t(place === 'external' ? 'community.locationRequired' : 'community.selectChannel'));
-    const schedule = eventSchedule({ title, timeZone, starts: `${startDate}T${startTime}`, endDate, endTime, isNew: !existing });
-    if (!schedule.ok) return reportError(null, eventScheduleProblemText(schedule.problem));
-    if (!isAudienceValid(audience)) return reportError(null, t('audience.empty'));
+    const where = location();
+    const when = schedule();
+    // The clock may have passed the start, or the channel gone, since the step was left.
+    if (!where || !when.ok) { if (validateLocation()) validateDetails(); return; }
     const draft: EventSave = {
       ...(existing ? { id: existing.id, expectedRevision: existing.revision } : {}),
-      title: title.trim(), description, location, startsAt: schedule.startsAt, endsAt: schedule.endsAt, repeat, timeZone, audience,
+      title: title.trim(), description, location: where, startsAt: when.startsAt, endsAt: when.endsAt, repeat, timeZone, audience,
       imageSources: covers.map(cover => cover.source),
     };
     if (!eventSaveSchema.safeParse(draft).success) return reportError(null, t('community.scheduleInvalid'));
@@ -137,71 +149,111 @@ export function EventFormScreen({ navigation, route }: ScreenProps<'EventForm'>)
     }
   };
 
+  const planned = schedule();
+  const preview: EventCardContent = {
+    status: existing?.status ?? 'scheduled',
+    startsAt: planned.ok ? planned.startsAt : existing?.startsAt ?? Date.now(),
+    title: title.trim(), description, audience,
+    location: place === 'external' || !chosen ? { kind: 'external', label: label.trim() } : { kind: channelKind, channelId: chosen.id },
+    interestedCount: existing?.interestedCount ?? 0,
+  };
+
   return (
-    <KeyboardScreen style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Section icon="place" title={t('community.locationTitle')} description={t('community.locationHint')}>
-          <ChoiceCards value={place} onChange={setPlace} options={[
-            { value: 'channel', label: t('community.channel'), description: t('community.channelHint'), icon: 'forum' },
-            { value: 'external', label: t('community.external'), description: t('community.externalHint'), icon: 'place' },
-          ]} />
-          {place === 'channel' ? (
+    <Wizard label={t('community.steps')} pending={saving} onCancel={leave} onSubmit={() => void save()}
+      submitLabel={t(eventId ? 'common.save' : 'community.newEvent')}
+      steps={[
+        {
+          label: t('community.location'), title: t('community.locationTitle'), hint: t('community.locationHint'), leave: validateLocation,
+          render: () => (
             <>
-              <PillChoices label={t('community.channelType')} value={channelKind} onChange={kind => { setChannelKind(kind); setChannelId(undefined); }}
-                options={[{ value: 'voice', label: t('community.voice') }, { value: 'text', label: t('community.text') }]} />
-              <Dropdown label={t('community.selectChannel')} placeholder={t('community.selectChannel')} value={chosen?.id} required invalid={false}
-                disabled={saving} choices={channels.map(channel => ({ value: channel.id, label: channel.name }))} onValue={setChannelId} />
-              {channels.length === 0 ? <Text style={styles.hint}>{t('community.noChannels')}</Text> : null}
-              <Text style={styles.hint}>{t('community.privateHint')}</Text>
+              <ChoiceCards value={place} onChange={setPlace} options={[
+                { value: 'channel', label: t('community.channel'), description: t('community.channelHint'), icon: 'forum' },
+                { value: 'external', label: t('community.external'), description: t('community.externalHint'), icon: 'place' },
+              ]} />
+              {place === 'channel' ? (
+                <>
+                  <PillChoices label={t('community.channelType')} value={channelKind} onChange={kind => { setChannelKind(kind); setChannelId(undefined); }}
+                    options={[{ value: 'voice', label: t('community.voice') }, { value: 'text', label: t('community.text') }]} />
+                  <FieldLabel text={t('community.selectChannel')} required />
+                  <Dropdown label={t('community.selectChannel')} placeholder={t('community.selectChannel')} value={chosen?.id} required invalid={false}
+                    disabled={saving} choices={channels.map(channel => ({ value: channel.id, label: channel.name }))} onValue={setChannelId} />
+                  {channels.length === 0 ? <Text style={styles.hint}>{t('community.noChannels')}</Text> : null}
+                  <Text style={styles.hint}>{t('community.privateHint')}</Text>
+                </>
+              ) : place === 'external' ? (
+                <Field label={t('community.externalLabel')} value={label} onChangeText={setLabel} maxLength={500}
+                  placeholder={t('community.externalPlaceholder')} />
+              ) : null}
             </>
-          ) : (
-            <Field label={t('community.externalLabel')} value={label} onChangeText={setLabel} maxLength={500}
-              placeholder={t('community.externalPlaceholder')} />
-          )}
-        </Section>
-        <Section icon="event" title={t('community.detailsTitle')} description={t('community.detailsHint')}>
-          <Field label={t('community.title')} value={title} onChangeText={setTitle} maxLength={100} />
-          <View style={styles.row}>
-            <View style={styles.half}><DateField label={t('community.startDate')} value={startDate} onChange={setStartDate}
-              disabled={existing?.status === 'active'} /></View>
-            <View style={styles.half}><TimeField label={t('community.startTime')} value={startTime} onChange={setStartTime}
-              disabled={existing?.status === 'active'} /></View>
-          </View>
-          <View style={styles.row}>
-            <View style={styles.half}><DateField label={t('community.endDate')} value={endDate} onChange={setEndDate} /></View>
-            <View style={styles.half}><TimeField label={t('community.endTime')} value={endTime} onChange={setEndTime} /></View>
-          </View>
-          <Text style={styles.hint}>{`${t('community.timeZone')}: ${timeZone}`}</Text>
-          <PillChoices label={t('community.repeat')} value={repeat} onChange={setRepeat} options={(['none', 'daily', 'weekly', 'monthly'] as const)
-            .map(value => ({ value, label: t(`community.${value}`) }))} />
-          <Field label={t('community.description')} value={description} onChangeText={setDescription} maxLength={4000} multiline />
-        </Section>
-        <Section icon="image" title={t('community.coverLabel')} description={t('community.coverHint')}>
-          <View style={styles.covers}>
-            {covers.map((cover, index) => (
-              <View key={`${index}-${cover.source.slice(0, 40)}`} style={styles.cover}>
-                <Image source={{ uri: cover.preview }} style={styles.coverImage} accessibilityIgnoresInvertColors />
-                <Pressable accessibilityRole="button" accessibilityLabel={t('community.removeImage')} hitSlop={6}
-                  onPress={() => setCovers(current => current.filter((_, at) => at !== index))} style={styles.coverRemove}>
-                  <Icon name="close" size={16} color={colors.textPrimary} />
-                </Pressable>
+          ),
+        },
+        {
+          label: t('community.details'), title: t('community.detailsTitle'), hint: t('community.detailsHint'), leave: validateDetails,
+          render: () => (
+            <>
+              <Field label={t('community.title')} required placeholder={t('community.detailsTitle')} value={title} onChangeText={setTitle} maxLength={100} />
+              <View style={styles.row}>
+                <View style={styles.half}><DateField label={t('community.startDate')} value={startDate} onChange={setStartDate}
+                  disabled={existing?.status === 'active'} /></View>
+                <View style={styles.half}><TimeField label={t('community.startTime')} value={startTime} onChange={setStartTime}
+                  disabled={existing?.status === 'active'} /></View>
               </View>
-            ))}
-          </View>
-          <Button label={`${t('community.chooseImage')} (${covers.length}/${LIMITS.MAX_LIVE_ACTION_IMAGES})`} icon="add-photo-alternate"
-            variant="secondary" disabled={saving || covers.length >= LIMITS.MAX_LIVE_ACTION_IMAGES} onPress={() => void addCover()} />
-        </Section>
-        <AudiencePicker server={server} value={audience} onChange={setAudience} disabled={saving} />
-        <Button label={t(eventId ? 'common.save' : 'community.newEvent')} icon="check" busy={saving} disabled={!allowed || !ready}
-          onPress={() => void save()} />
-      </ScrollView>
-    </KeyboardScreen>
+              <View style={styles.row}>
+                <View style={styles.half}><DateField label={t('community.endDate')} value={endDate} onChange={setEndDate} /></View>
+                <View style={styles.half}><TimeField label={t('community.endTime')} value={endTime} onChange={setEndTime} /></View>
+              </View>
+              <FieldLabel text={t('community.repeat')} />
+              <Dropdown label={t('community.repeat')} placeholder={t('community.none')} value={repeat} required invalid={false} disabled={saving}
+                choices={REPEATS.map(value => ({ value, label: t(`community.${value}`) }))}
+                onValue={value => setRepeat(REPEATS.find(item => item === value) ?? 'none')} />
+              <Field label={t('community.description')} value={description} onChangeText={setDescription} maxLength={4000} multiline />
+              <View style={styles.heading}>
+                <View style={styles.headingText}>
+                  <FieldLabel text={t('community.coverLabel')} />
+                  <Text style={styles.hint}>{t('community.coverHint')}</Text>
+                </View>
+                <Text style={styles.hint}>{covers.length}/{LIMITS.MAX_LIVE_ACTION_IMAGES}</Text>
+              </View>
+              {covers.length ? <View style={styles.covers}>
+                {covers.map((cover, index) => (
+                  <View key={`${index}-${cover.source.slice(0, 40)}`} style={styles.cover}>
+                    <Image source={{ uri: cover.preview }} style={styles.coverImage} accessibilityIgnoresInvertColors />
+                    <Pressable accessibilityRole="button" accessibilityLabel={t('community.removeImage')} hitSlop={6}
+                      onPress={() => setCovers(current => current.filter((_, at) => at !== index))} style={styles.coverRemove}>
+                      <Icon name="close" size={16} color={colors.textPrimary} />
+                    </Pressable>
+                  </View>
+                ))}
+              </View> : null}
+              <Button label={t('poll.addImage')} icon="add-photo-alternate"
+                variant="secondary" disabled={saving || covers.length >= LIMITS.MAX_LIVE_ACTION_IMAGES} onPress={() => void addCover()} />
+              <Text style={styles.hint}>{`${t('community.timeZone')}: ${timeZone}`}</Text>
+              <AudiencePicker server={server} value={audience} onChange={setAudience} disabled={saving} />
+            </>
+          ),
+        },
+        {
+          label: t('community.review'), ready: allowed && ready,
+          render: () => (
+            <>
+              <EventCard session={session} event={preview} cover={covers[0]?.preview} />
+              <View style={styles.review}>
+                <Text style={styles.reviewTitle} accessibilityRole="header">{t('community.previewTitle')}</Text>
+                <Text style={styles.reviewText}>{t('community.automatic')}</Text>
+              </View>
+            </>
+          ),
+        },
+      ]} />
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bgApp },
-  content: { padding: spacing.lg, gap: spacing.xl },
+  heading: { flexDirection: 'row', gap: spacing.md },
+  headingText: { flex: 1, gap: spacing.xs },
+  review: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg },
+  reviewTitle: { fontFamily: fonts.bold, fontSize: fontSize.heading, color: colors.textPrimary, textAlign: 'center' },
+  reviewText: { fontFamily: fonts.regular, fontSize: fontSize.md, lineHeight: 18, color: colors.textSecondary, textAlign: 'center' },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
   row: { flexDirection: 'row', gap: spacing.sm },
   half: { flex: 1 },

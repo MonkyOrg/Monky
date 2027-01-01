@@ -10,6 +10,7 @@ import { WebSocketServer } from './infrastructure/websocket/WebSocketServer';
 import type { ClientSession } from './infrastructure/websocket/ClientSession';
 import { AuthService, serverSettingsPayload } from './application/services/AuthService';
 import { BotLocalExecutionService } from './application/services/BotLocalExecutionService';
+import { SignalingService } from './application/services/SignalingService';
 import { CoturnManager } from './infrastructure/turn/CoturnManager';
 import { Logger } from './infrastructure/logger/Logger';
 import { SfuManager } from './infrastructure/sfu/SfuManager';
@@ -68,6 +69,7 @@ function fixture() {
   turn.isRunning = () => running;
   server['coturnManager'] = turn;
   server['serverSettings']['ensureRelayCanRun'] = async () => null;
+  server['signalingService'] = Object.create(SignalingService.prototype) as SignalingService;
   const sfu = new SfuManager();
   sfu.checkPortAvailability = async () => ({ port: 40000 });
   sfu.init = async () => true;

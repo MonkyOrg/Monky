@@ -1,7 +1,7 @@
-import type { ReleaseHistoryEntry, ReleaseNotesResult } from '@monky/shared';
+import { ReleaseHistory, parseClientReleaseNotes, releaseNoteGroups, type ClientNoteGroup, type ClientReleaseNotes, type PastRelease } from '@monky/client-core';
+import type { ReleaseNotesResult } from '@monky/shared';
 import { appEvents } from '../core/EventBus';
-import { getLanguage, t, tCount, type TranslationKey } from '../i18n';
-import { CLIENT_NOTE_GROUPS, parseClientReleaseNotes, type ClientNoteGroup, type ClientReleaseNotes } from '../utils/clientReleaseNotes';
+import { getLanguage, t } from '../i18n';
 import { escapeHtml, htmlFragment } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
 import { openExternalUrl } from '../utils/feedback';
@@ -11,11 +11,6 @@ import { renderLoadingSkeleton } from '../utils/loadingSkeleton';
 import { showErrorToast } from './CopyToast';
 
 const RELEASES_URL = 'https://github.com/MonkyOrg/Monky/releases';
-const GROUP_LABELS: Record<ClientNoteGroup, TranslationKey> = {
-  novidades: 'changelog.group.new',
-  correcoes: 'changelog.group.fixes',
-  outros: 'changelog.group.other',
-};
 const GROUP_ICONS: Record<ClientNoteGroup, string> = {
   novidades: 'auto_awesome', correcoes: 'healing', outros: 'tune',
 };
@@ -33,15 +28,6 @@ interface OpenOptions {
   requireContent?: boolean;
 }
 
-interface HistoryRelease {
-  version: string;
-  publishedAt: string | null;
-  notes: ClientReleaseNotes;
-}
-
-type HistoryState = 'idle' | 'loading' | 'error' | 'done';
-
-const baseVersion = (version: string): string => version.split(/[-+]/)[0];
 /** How close (px) the end of the list must be before older releases load. */
 const HISTORY_PREFETCH_PX = 160;
 
@@ -69,11 +55,7 @@ export class ChangelogModal {
   private notes: ClientReleaseNotes = { kind: 'empty' };
   private celebrate = false;
   private githubUrl = RELEASES_URL;
-  private history: HistoryRelease[] = [];
-  private historyBases = new Set<string>();
-  private historyAnchor: string | null = null;
-  private historyPage = 0;
-  private historyState: HistoryState = 'idle';
+  private history: ReleaseHistory | null = null;
   private historyObserver: IntersectionObserver | null = null;
 
   public isOpen(): boolean {
@@ -235,20 +217,13 @@ export class ChangelogModal {
   }
 
   private renderGroups(notes: ClientReleaseNotes, heading: 'h3' | 'h4'): string {
-    if (notes.kind !== 'curated' && notes.kind !== 'legacy') return '';
-    return CLIENT_NOTE_GROUPS.map((group) => {
-      const items = notes.kind === 'curated'
-        ? notes.groups[group].map((note) => note[getLanguage()])
-        : notes.counts[group] ? [tCount(`changelog.legacy.${group}`, notes.counts[group])] : [];
-      if (!items.length) return '';
-      return `<section class="changelog-group">
-        <${heading} class="changelog-group-title"><span class="material-symbols-outlined md-18" aria-hidden="true">${GROUP_ICONS[group]}</span>${escapeHtml(t(GROUP_LABELS[group]))}</${heading}>
+    return releaseNoteGroups(notes).map(({ group, label, items }) => `<section class="changelog-group">
+        <${heading} class="changelog-group-title"><span class="material-symbols-outlined md-18" aria-hidden="true">${GROUP_ICONS[group]}</span>${escapeHtml(label)}</${heading}>
         <ul class="changelog-group-list">${items.map((text) => `<li>${escapeHtml(text)}</li>`).join('')}</ul>
-      </section>`;
-    }).join('');
+      </section>`).join('');
   }
 
-  private renderRelease(release: HistoryRelease): string {
+  private renderRelease(release: PastRelease): string {
     const date = release.publishedAt
       ? new Intl.DateTimeFormat(getLanguage(), { dateStyle: 'medium' }).format(new Date(release.publishedAt))
       : '';
@@ -267,9 +242,10 @@ export class ChangelogModal {
   /** Repaints every loaded release, e.g. after a language change. */
   private renderHistory(): void {
     if (!this.historyEl) return;
-    this.historyEl.hidden = this.history.length === 0;
-    this.historyEl.innerHTML = this.history.length
-      ? `<h3 class="changelog-history-heading">${escapeHtml(t('changelog.olderVersions'))}</h3>${this.history.map((release) => this.renderRelease(release)).join('')}`
+    const releases = this.history?.releases ?? [];
+    this.historyEl.hidden = releases.length === 0;
+    this.historyEl.innerHTML = releases.length
+      ? `<h3 class="changelog-history-heading">${escapeHtml(t('changelog.olderVersions'))}</h3>${releases.map((release) => this.renderRelease(release)).join('')}`
       : '';
     this.renderHistoryStatus();
   }
@@ -277,8 +253,8 @@ export class ChangelogModal {
   private renderHistoryStatus(): void {
     const status = this.historyStatusEl;
     if (!status) return;
-    status.setAttribute('aria-busy', String(this.historyState === 'loading'));
-    switch (this.historyState) {
+    status.setAttribute('aria-busy', String(this.history?.state === 'loading'));
+    switch (this.history?.state) {
       case 'loading':
         status.innerHTML = `<p class="changelog-history-note" role="status">${escapeHtml(t('changelog.historyLoading'))}</p>`;
         break;
@@ -286,7 +262,7 @@ export class ChangelogModal {
         status.innerHTML = `<button type="button" class="btn btn-secondary changelog-history-retry" data-history-retry>${escapeHtml(t('changelog.retry'))}</button>`;
         break;
       case 'done':
-        status.innerHTML = this.history.length
+        status.innerHTML = this.history.releases.length
           ? `<p class="changelog-history-note">${escapeHtml(t('changelog.historyEnd'))}</p>` : '';
         break;
       default:
@@ -301,8 +277,7 @@ export class ChangelogModal {
   private startHistory(): void {
     if (this.historyObserver || !this.bodyEl || !this.historyStatusEl || !this.result?.ok || !this.result.version) return;
     if (!window.api?.getReleaseHistory) return;
-    this.historyAnchor = this.result.version;
-    this.historyBases.add(baseVersion(this.result.version));
+    this.history = new ReleaseHistory(this.result.version, (page, before) => window.api.getReleaseHistory(page, before));
     this.historyObserver = new IntersectionObserver((records) => {
       if (records.some((record) => record.isIntersecting)) void this.loadMoreHistory();
     }, { root: this.bodyEl, rootMargin: `0px 0px ${HISTORY_PREFETCH_PX}px 0px` });
@@ -312,11 +287,7 @@ export class ChangelogModal {
   private stopHistory(): void {
     this.historyObserver?.disconnect();
     this.historyObserver = null;
-    this.history = [];
-    this.historyBases = new Set();
-    this.historyAnchor = null;
-    this.historyPage = 0;
-    this.historyState = 'idle';
+    this.history = null;
   }
 
   private historyNearEnd(): boolean {
@@ -326,43 +297,28 @@ export class ChangelogModal {
   }
 
   private async loadMoreHistory(): Promise<void> {
-    if (this.historyState === 'loading' || this.historyState === 'done' || !this.historyAnchor || !window.api?.getReleaseHistory) return;
-    const requestId = this.requestId;
-    const observer = this.historyObserver;
-    this.historyState = 'loading';
+    const history = this.history;
+    if (!history || history.state === 'loading' || history.state === 'done') return;
+    const loading = history.loadMore();
     this.renderHistoryStatus();
-    let failed = false;
     try {
-      const result = await window.api.getReleaseHistory(this.historyPage + 1, this.historyAnchor);
-      if (requestId !== this.requestId || observer !== this.historyObserver) return;
-      if (!result.ok) throw new Error(result.error ?? 'Release history unavailable');
-      this.historyPage++;
-      const fresh = (result.entries ?? []).filter((entry: ReleaseHistoryEntry) => {
-        const base = baseVersion(entry.version);
-        if (this.historyBases.has(base)) return false;
-        this.historyBases.add(base);
-        return true;
-      }).map((entry) => ({ version: entry.version, publishedAt: entry.publishedAt, notes: parseClientReleaseNotes(entry.body) }));
-      this.historyState = result.hasMore ? 'idle' : 'done';
-      this.appendHistory(fresh);
+      const fresh = await loading;
+      if (history !== this.history) return;
+      this.appendHistory(history, fresh);
     } catch (error) {
-      if (requestId !== this.requestId || observer !== this.historyObserver) return;
+      if (history !== this.history) return;
       console.warn('[ChangelogModal] Could not load release history', error);
-      failed = true;
-      this.historyState = 'error';
       showErrorToast(t('changelog.historyFailed'));
     }
     this.renderHistoryStatus();
     // The observer only reports changes: when a page added little (or only
     // duplicates) the end is still in view, so keep going without a scroll.
-    if (!failed && this.historyState === 'idle' && this.historyNearEnd()) void this.loadMoreHistory();
+    if (history.state === 'idle' && this.historyNearEnd()) void this.loadMoreHistory();
   }
 
-  private appendHistory(releases: HistoryRelease[]): void {
+  private appendHistory(history: ReleaseHistory, releases: PastRelease[]): void {
     if (!releases.length || !this.historyEl) return;
-    const first = this.history.length === 0;
-    this.history.push(...releases);
-    if (first) {
+    if (history.releases.length === releases.length) {
       this.historyEl.hidden = false;
       this.historyEl.innerHTML = `<h3 class="changelog-history-heading">${escapeHtml(t('changelog.olderVersions'))}</h3>`;
     }

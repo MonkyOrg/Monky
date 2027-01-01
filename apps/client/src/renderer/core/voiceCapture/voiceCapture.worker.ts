@@ -180,8 +180,8 @@ class VoiceCaptureWorker {
 
   private async handle(frame: AudioData): Promise<void> {
     const frames = frame.numberOfFrames;
-    const timestamp = frame.timestamp;
     const rate = frame.sampleRate;
+    const capturedUntil = frame.timestamp + frames * 1e6 / rate;
     let samples: Float32Array;
     try {
       const planes: Float32Array[] = [];
@@ -214,7 +214,8 @@ class VoiceCaptureWorker {
     for (;;) {
       const voice = new Float32Array(VOICE_CHUNK_SIZE);
       if (!this.processed.take(voice)) return;
-      const stamp = this.timeline.stamp(timestamp, voice.length);
+      const pending = voice.length + this.processed.length + this.input.length;
+      const stamp = this.timeline.stamp(capturedUntil - pending * 1e6 / VOICE_SAMPLE_RATE, voice.length);
       this.writeLevel(voice, stamp);
       if (this.speech) {
         const raw = new Float32Array(VOICE_CHUNK_SIZE);

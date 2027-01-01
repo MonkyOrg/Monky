@@ -19,7 +19,7 @@ import {
   animatePollBars, capturePollBars, capturePollFocus, openNativePollVoters, renderNativePoll, restorePollFocus,
 } from '../nativePoll';
 import { canCreateLiveAction, canManageLiveItem, liveActionChannels } from '@monky/client-core';
-import { assetUrl, followFeed, keepPlace, type CommunityContext } from './communityContext';
+import { assetUrl, communityCreateButton, followFeed, keepPlace, type CommunityContext } from './communityContext';
 import { renderLiveItemCard } from './communityMarkup';
 import { openBotLiveAction, openNativeFormResponse } from './liveFormModal';
 import { openNativeFormResults } from './nativeFormResults';
@@ -68,15 +68,11 @@ export function openActions(ctx: CommunityContext): void {
   const { server } = feed;
   const modal = ctx.modal(t('community.liveActions'));
   modal.card.classList.add('event-list-modal', 'live-action-list-modal');
-  const header = modal.card.querySelector('.modal-header');
-  if (canCreateLiveAction(server) && header) {
-    const create = document.createElement('button');
-    create.className = 'btn btn-primary';
-    create.dataset.createLiveAction = '';
-    create.textContent = t('liveAction.create');
-    header.insertBefore(create, header.querySelector('[data-community-close]'));
-    create.addEventListener('click', () => openCreateLiveAction(ctx), { signal: modal.signal });
-  }
+  const create = communityCreateButton(modal, t('liveAction.create'), () => {
+    if (feed.snapshot && !feed.snapshot.settings.eventsEnabled) return t('poll.liveActionsDisabled');
+    return canCreateLiveAction(server) ? null : t('poll.liveActionPermission');
+  }, () => openCreateLiveAction(ctx));
+  create.dataset.createLiveAction = '';
   let shown: string | null = null;
   const render = () => {
     const actions = feed.snapshot?.liveActions ?? [];
@@ -179,7 +175,7 @@ function openCreateLiveAction(ctx: CommunityContext): void {
   const { feed } = ctx;
   const { server } = feed;
   const modal = ctx.modal(t('liveAction.create'));
-  modal.card.classList.add('live-action-create-modal');
+  modal.card.classList.add('live-action-create-modal', 'modal-sheet');
   const channels = liveActionChannels(server);
   const features = server.serverDetails?.protocol?.features ?? [];
   const canPoll = channels.some(channel => server.hasPermission(Permission.SEND_MESSAGES, channel.id)) &&
@@ -190,12 +186,12 @@ function openCreateLiveAction(ctx: CommunityContext): void {
       ${channels.map(channel => html`<option value="${channel.id}">${channel.name}</option>`)}
     </select></label>
     <div class="live-action-type-grid">
-      ${canPoll ? html`<button type="button" class="live-action-type-card" data-live-action-type="poll">
+      <button type="button" class="live-action-type-card" data-live-action-type="poll"${canPoll ? '' : html` disabled`}>
         <span class="material-symbols-outlined" aria-hidden="true">poll</span><strong>${t('liveAction.poll')}</strong>
-        <small>${t('liveAction.pollHint')}</small></button>` : ''}
-      ${canForm ? html`<button type="button" class="live-action-type-card" data-live-action-type="form">
+        <small>${t(canPoll ? 'liveAction.pollHint' : 'chat.featureUpdateRequired')}</small></button>
+      <button type="button" class="live-action-type-card" data-live-action-type="form"${canForm ? '' : html` disabled`}>
         <span class="material-symbols-outlined" aria-hidden="true">dynamic_form</span><strong>${t('liveAction.form')}</strong>
-        <small>${t('liveAction.formHint')}</small></button>` : ''}
+        <small>${t(canForm ? 'liveAction.formHint' : 'chat.featureUpdateRequired')}</small></button>
     </div>`);
   if (channels.length === 0) modal.fail(t('liveAction.noChannels'));
   modal.content.addEventListener('click', event => {

@@ -1316,15 +1316,21 @@ async function runSettingsNavigationSmoke() {
   });
   const nicknameInput = accountRoot.querySelector('#settings-nickname-input');
   const saveNickname = accountRoot.querySelector('#btn-save-nickname');
-  nicknameInput.value = 'Ad\u200Bmin';
+  check(saveNickname.disabled, 'There is nothing to save until the nickname changes');
+  const typeNickname = value => {
+    nicknameInput.value = value;
+    nicknameInput.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  typeNickname('Ad\u200Bmin');
   saveNickname.click();
   check(nicknameErrors.at(-1) === language.t('identity.nicknameInvalidCharacters') && savedNicknames.length === 0,
     'An invisible character in the nickname is explained and never saved');
-  nicknameInput.value = ' Joa\u0303o 🐒 ';
+  typeNickname(' Joa\u0303o 🐒 ');
   saveNickname.click();
   await wait(0);
   check(savedNicknames.length === 1 && savedNicknames[0] === 'João 🐒' && nicknameErrors.length === 1,
     'An accented nickname with emoji is saved trimmed and in NFC');
+  check(saveNickname.disabled, 'Saving the nickname leaves nothing to save');
   account.cleanup();
   accountRoot.remove();
   window.matchMedia = originalMatchMedia;

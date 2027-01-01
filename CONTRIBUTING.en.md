@@ -203,10 +203,10 @@ and the installed application are unchanged. No installed profile is copied.
 
 | Scenario | Preconfigured | Deliberately left to test |
 |---|---|---|
-| `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
+| `connected` (default) | Fresh identity, real first-owner authentication, channels, sample message, a server picture and banner, and the custom roles `QA Moderador` (QA Ana) and `QA Convidado` (QA Bruno) | The chat feature under test |
 | `empty-forum` | Empty forum and chat, 20 members including you, 10 roles including built-ins, and events enabled | Empty thread search and scrolling members/roles in private visibility |
 | `server-settings` | Connected owner and the real General settings panel | Editing/applying settings |
-| `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; the labeled fixture is not production music |
+| `voice` | Muted user, synthetic devices and a second SDK participant over real P2P | Voice behavior; `/qa-miniapp` offers a miniapp in the call, opened through the real consent; the labeled fixture is not production music |
 | `voice-receive` | Listening-only SDK fixture, muted user and real room indicators | `/qa-listen` toggles reception; unmuting sends synthetic audio without physical capture or recording |
 | `home` | Fresh identity and completed introduction; Home with no saved servers | Home navigation/addition and server entry |
 | `login` | Home with loopback address, nickname and test password filled | Submitting the form and authenticating |
@@ -229,8 +229,11 @@ npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projects\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
 npm run qa -- connected --two-clients --in-voice --watching
+npm run qa -- connected --two-clients --in-voice --watching --camera
+npm run qa -- connected --two-clients --voice-invite
 npm run qa -- connected --in-voice --sfu
 npm run qa -- connected --two-clients --with-files
+npm run qa -- connected --two-clients --invite
 ```
 
 `--bot=fixture` is an explicitly labeled SDK fixture, never a MonkyBot substitute.
@@ -243,11 +246,14 @@ MonkyBot's compiled `dist\commands\index.js` must export `registerAllCommands`
 and the same `requestedCapabilities` used by its own `BotClient`; QA never invents
 a production declaration. Prepared scenarios use the owner's real manifest
 preview and authorized installation to approve the declared capabilities. The
-fixture requests only commands and local execution, plus voice publishing in
-`voice` or reception in `voice-receive`. In the latter, the bot counts packets
+fixture requests only commands and local execution, plus voice publishing,
+miniapps and device storage in `voice` or reception in `voice-receive`. In the latter, the bot counts packets
 without keeping their contents and shows no publication block because it does
 not request that capability. Administrative mute/deafen still shows the
-corresponding block. `/qa-local-consent` also exercises command preparation
+corresponding block. `/qa-miniapp` has a shared counter, a sound, data kept on the
+device and an attempt to open the camera, which must be refused; its `platforms`
+option picks the declared platforms, to see the notice and the block on desktop,
+web and phone. `/qa-local-consent` also exercises command preparation
 without automatically granting local consent. `bot-install` leaves installation
 and review pending; server permission
 never substitutes for local consent in `tool-consent`/`music`.
@@ -277,6 +283,12 @@ Participants receive a sample status with an emoji and a `QA STATUS` tag.
 The member's window focuses its own card and leaves the owner in the thumbnail
 strip, ready to check the name and avatar, with the status in the thumbnail's hover tooltip.
 
+`--voice-invite` (with `--two-clients`, without `--in-voice`) leaves **QA Host**
+in the first voice room, microphone muted, and **QA Espectador** online out of
+it, already friends. Use it for what needs one person in the call and another
+out of it: calling someone to the voice channel, seeing where a friend is, and
+the call time.
+
 `--watching` (with `--two-clients --in-voice`) has **QA Host** share two screens
 without sound, its monitor and its own window, and **QA Espectador** watch both
 from the stage before **QA_READY**. Use it for what only exists while watching
@@ -289,6 +301,11 @@ The screens' codec follows the app's automatic choice; `--screen-codec=h264` (or
 `av1`) picks another one in **QA Host**'s settings, as someone would in Quality
 and sharing, on the hardware encoder. Use `h264` for what only happens with
 H.264 Main, such as an Android phone watching the desktop's screen.
+Append `--camera` to have **QA Host** turn its synthetic camera on too: **QA
+Espectador** opens with the monitor and that camera in focus, ready to test how the
+focus is arranged (camera floating over the screen, highlight, side by side). It
+cannot be combined with `--real-media`: a real camera only starts when the tester
+turns it on.
 
 `--sfu` (only with `connected`) starts the server in SFU voice mode: voice and
 screens go through the server instead of P2P. Use it for what only happens on
@@ -305,10 +322,16 @@ run at 20 MB/s, like a real link, so their progress can be followed. Storage is 
 settings file list marks the next files to be removed; uploading a file of about
 40 MB makes the automatic cleanup remove them.
 
+`--invite` (with `connected --two-clients`) prepares an invitation test from start to
+finish: **QA Host** is in the server and **QA Espectador** waits at Home, still
+outside it. The server then answers at every address of the computer, the local
+network included, because the invitation carries the real addresses. Copy the
+invitation in **QA Host** and paste it in **+** › **Join with an invitation** in **QA Espectador**.
+
 Wait for **QA_READY**, not merely a visible window. The launcher checks that the
 window is visible in interactive mode and hidden with `--smoke`. Server health, authentication,
 persisted chat, command registration and the voice peer are checked as applicable.
-Services use loopback without LAN announcements; all state stays under
+Services use loopback (except with `--invite`) without LAN announcements; all state stays under
 `.qa\runs\<short-id>` and is deleted on shutdown. Each client uses the `client`
 subdirectory of its own run. Closing the window (both with `--two-clients`) or
 pressing `Ctrl+C` stops owned processes. Startup failures perform the same cleanup.
@@ -483,6 +506,8 @@ merge and tend to catch people off guard:
   native build regressions before the merge.
 - **Docs traduzidos em sincronia** — every page in `docs-site/` needs its PT/EN
   counterpart. Adding only one of the languages fails the PR.
+- **Site do Monky** — builds the website in every PR. A broken internal link or a
+  theme error fails `Build check` before the merge.
 - **Mudanca de protocolo exige release major** — touching `PROTOCOL_VERSION`
   without marking the change as major fails. Client and server require an exact
   match, so bumping the protocol is always a breaking change.
@@ -494,15 +519,17 @@ because `Build check (mac)` runs `--dir`, which skips signing entirely. Only the
 release exercises that path; see
 [macOS signing certificate](#macos-signing-certificate).
 
-A **documentation-only PR** runs only `Docs traduzidos em sincronia`. The
-`Classificar mudanças` job (`scripts/ci-changes.cjs`) compares the PR with its
-base and treats it as documentation only when every changed file is Markdown at
-the root or in `docs/`, or a page, image or diagram source in `docs-site/`. The site theme and
-scripts, and the pages shipped as package READMEs (`bots-desenvolvimento.md`
-and `cli.md`), are excluded; `apps/`, `packages/`, `scripts/`, `.github/` and
-`release-notes/` never count as documentation. The other required checks show
-as passed, marked not applicable. When in doubt, and always on manual runs, CI
-runs everything.
+A **documentation or website PR** runs only `Docs traduzidos em sincronia` and
+`Site do Monky`. The `Classificar mudanças` job (`scripts/ci-changes.cjs`)
+compares the PR with its base and skips the app tests only when every changed
+file is Markdown at the root or in `docs/`, part of `docs-site/` (pages, theme,
+images, videos, fonts and generators) or a tool that records the app for the
+website (`scripts/docs-screenshots*` and `scripts/docs-videos.js`). In
+`docs-site/`, the SDK installers in `public/` and the pages that tests read
+(`bots-desenvolvimento.md`, `cli.md` and `verificar-releases.md`) still run
+everything. So do `apps/`, `packages/`, `.github/`, `release-notes/` and the rest
+of `scripts/`. The other required checks show as passed, marked not applicable.
+When in doubt, and always on manual runs, CI runs everything.
 
 Required checks on `main` require the PR to be up to date with its base.
 When another PR merges first, the previous result is no longer sufficient to
@@ -529,7 +556,7 @@ with the steps that cover the changed files.
 
 Steps that only run on a disposable runner, such as the real clipboard and the
 artifact export, show as **PULADO (só CI)**. If the branch only changes
-documentation, every stage except `docs` shows as skipped, as in CI. Without
+documentation or the website, every stage except `docs` and `site` shows as skipped, as in CI. Without
 `npm run prepare:native-screen`, native tests are also reported as skipped,
 not failed. The local execution E2E (`local-e2e` stage) is skipped until the
 pinned test FFmpeg exists (`node scripts/fixture-ffmpeg.cjs ensure`) or

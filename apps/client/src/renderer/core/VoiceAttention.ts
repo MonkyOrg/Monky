@@ -8,8 +8,7 @@ import { appEvents } from './EventBus';
 import { ProtocolRequestError } from './NetworkClient';
 import { sessionManager } from './SessionManager';
 import { currentEventOrigin } from './sessionRouting';
-import { ATTENTION_CUE_MS } from '@monky/client-core';
-import { soundEffects } from './SoundEffects';
+import { playAttentionCue } from './attentionCue';
 import { getVoiceControlModeration, toggleAudioDeafen, toggleMicrophoneMute } from './voiceControls';
 import { acceptsAttentionCall } from '@monky/client-core';
 import { settingsStore } from '../stores/settingsStore';
@@ -32,8 +31,6 @@ function isReceived(value: unknown): value is VoiceAttentionReceivedPayload {
  */
 export class VoiceAttention {
   private unbind: (() => void) | null = null;
-  /** When the chime last started, so calls from several people at once ring once. */
-  private lastCueAt = Number.NEGATIVE_INFINITY;
 
   public start(): void {
     this.unbind ??= appEvents.on(`message.${MessageType.VOICE_ATTENTION_RECEIVED}`, (payload: unknown) => this.onReceived(payload));
@@ -73,11 +70,7 @@ export class VoiceAttention {
       voiceSessionKey: voiceStore.voiceSessionKey,
       currentVoiceChannelId: voiceStore.currentVoiceChannelId,
     })) return;
-    const now = performance.now();
-    if (now - this.lastCueAt >= ATTENTION_CUE_MS) {
-      this.lastCueAt = now;
-      soundEffects.play('attention');
-    }
+    playAttentionCue();
     showAttentionNotice({ title: t('attention.title', { name: value.nickname }), ...this.prompt() });
   }
 

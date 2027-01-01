@@ -82,6 +82,28 @@ try {
   const debug = createRequire(path.join(mediasoup, 'node', 'lib', 'Logger.js')).resolve('debug');
   assert.ok(inside(prefix, debug), `debug resolved outside the install: ${debug}`);
   assert.equal(readJson(path.join(findInstalled(cliRoot, 'h264-profile-level-id'), 'package.json')).version, '2.3.3');
+  assert.equal(readJson(path.join(mediasoup, 'package.json')).version, manifest.dependencies.mediasoup,
+    'The CLI must install exactly the mediasoup release it was tested with.');
+
+  // npm may give mediasoup its own, unpatched parser. Negotiate a screen the way the router does.
+  const screenCheck = `
+    const fromCli = require('node:module').createRequire(process.argv[1]);
+    fromCli('./dist/infrastructure/sfu/SfuManager.js');
+    const ortc = require(process.argv[2]);
+    const codec = (id, extra) => ({ mimeType: 'video/H264', clockRate: 90000,
+      parameters: { 'packetization-mode': 1, 'profile-level-id': id }, rtcpFeedback: [], ...extra });
+    const router = ortc.generateRouterRtpCapabilities(['42e01f', '4d003c'].map(id => codec(id, { kind: 'video' })));
+    for (const [sent, received] of [['4d0033', '4d003c'], ['42e033', '42e03c']]) {
+      const screen = { codecs: [codec(sent, { payloadType: 98 })], headerExtensions: [],
+        encodings: [{ ssrc: 1 }], rtcp: { cname: 'screen' } };
+      const mapping = ortc.getProducerRtpParametersMapping(screen, router);
+      const consumable = ortc.getConsumableRtpParameters('video', screen, router, mapping);
+      const viewer = { codecs: [codec(received, { kind: 'video', preferredPayloadType: 100 })], headerExtensions: [] };
+      if (!ortc.canConsume(consumable, viewer)) throw new Error('A viewer cannot watch ' + sent);
+    }`;
+  execFileSync(process.execPath, ['--no-global-search-paths', '-e', screenCheck,
+    path.join(cliRoot, 'package.json'), path.join(mediasoup, 'node', 'lib', 'ortc.js')],
+  { cwd: workspace, env, encoding: 'utf8', timeout: 30_000 });
 
   const bin = typeof manifest.bin === 'string' ? manifest.bin : manifest.bin.monky;
   const output = execFileSync(process.execPath, ['--no-global-search-paths', path.join(cliRoot, bin), '--version'], {

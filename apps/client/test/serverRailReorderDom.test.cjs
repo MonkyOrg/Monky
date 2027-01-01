@@ -242,9 +242,9 @@ if (!process.versions.electron) {
       await evaluate(`(() => {
         const input = document.querySelector('#folder-settings-name');
         input.value = 'Amigos';
-        document.querySelector('[data-folder-color="#e91e63"]').click();
+        document.querySelector('[data-swatch-color="#e91e63"]').click();
       })()`);
-      await check(await evaluate(`document.querySelector('[data-folder-color="#e91e63"]').getAttribute('aria-checked') === 'true'`), 'the chosen colour is selected');
+      await check(await evaluate(`document.querySelector('[data-swatch-color="#e91e63"]').getAttribute('aria-checked') === 'true'`), 'the chosen colour is selected');
       const done = await center('[data-folder-settings-done]');
       browser.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...done });
       browser.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...done });
@@ -512,6 +512,19 @@ if (!process.versions.electron) {
       await check(await waitFor('window.discordState().gone'), 'the Discord button puts Discord away in the compact layout');
       await evaluate(`document.getElementById('compact-shell').remove()`);
 
+      // The picture and the banner of a server open large from its menu; without one, the option stays and explains why.
+      await evaluate(`window.repaintRail('#e44')`);
+      const pictures = await evaluate('window.pictureEntries(5101)');
+      await check(pictures.image && !pictures.image.disabled && !pictures.image.hint && pictures.panorama?.disabled && pictures.panorama.hint,
+        `the server's menu offers its picture and explains the missing banner ${JSON.stringify(pictures)}`);
+      await evaluate('window.pictureMenu(5101).image.click()');
+      await check(await waitFor(`document.querySelector('.attachment-lightbox img')?.src === window.liveIcon()`), 'the picture of the server opens large');
+      await evaluate(`document.querySelector('.attachment-lightbox .lightbox-close').click()`);
+      await check(await waitFor(`!document.querySelector('.attachment-lightbox')`), 'the large picture closes');
+      const without = await evaluate('window.pictureEntries(5102)');
+      await check(without.image?.disabled && without.image.hint && without.panorama?.disabled && without.panorama.hint !== pictures.panorama.hint,
+        `a server not entered yet says what is missing ${JSON.stringify(without)}`);
+
       const compactOrder = JSON.stringify(await order());
       for (const [width, height, mobile] of [[390, 844, false], [412, 915, true], [1032, 1376, true]]) {
         await emulateViewport(browser.webContents, width, height, { mobile });
@@ -666,6 +679,21 @@ async function setupRail() {
     serverRailView.render();
   };
   sessionManager.activate(session.key);
+  window.liveIcon = () => session.serverStore.serverDetails.iconUrl;
+  window.pictureMenu = (port) => {
+    document.querySelector(`.server-rail-item[data-port="${port}"] .server-rail-avatar`)
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = document.querySelector('.floating-context-menu:not([data-ui-closing])');
+    return Object.fromEntries(['image', 'panorama'].map(icon => [icon, [...menu.querySelectorAll('button')]
+      .find(button => button.querySelector('.material-symbols-outlined').textContent === icon)]));
+  };
+  window.pictureEntries = (port) => {
+    const found = Object.fromEntries(Object.entries(window.pictureMenu(port)).map(([icon, button]) => [icon, button && {
+      disabled: button.disabled, hint: button.querySelector('.context-menu-hint')?.textContent ?? '',
+    }]));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return found;
+  };
   window.connectCalls = 0;
   // Counts slide animations on folder contents, to tell a smooth opening from a jump.
   const animate = Element.prototype.animate;

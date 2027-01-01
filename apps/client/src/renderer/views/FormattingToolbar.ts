@@ -1,3 +1,4 @@
+import { linePrefixEdit, wrapTextEdit, type TextEdit, type TextSelection } from '@monky/client-core';
 import { MarkdownInput } from './MarkdownInput';
 import { ContextMenu } from './ContextMenu';
 import { escapeHtml } from '../utils/html';
@@ -29,6 +30,8 @@ export function renderFormattingToolbar(): string {
         title="${escapeHtml(t(label))}" aria-label="${escapeHtml(t(label))}">
         <span class="material-symbols-outlined md-20" aria-hidden="true">${icon}</span></button>
         ${action === 'strike' || action === 'numbered' ? '<span class="chat-format-divider" role="separator" aria-orientation="vertical"></span>' : ''}`).join('')}
+      <button type="button" class="chat-format-button chat-format-conceal" title="${escapeHtml(t('chat.concealToggle'))}" aria-label="${escapeHtml(t('chat.concealToggle'))}" aria-pressed="false" aria-controls="chat-conceal-panel">
+        <span class="material-symbols-outlined md-20" aria-hidden="true">visibility_off</span></button>
     </div>
   </div></div>`;
 }
@@ -62,52 +65,16 @@ export function bindFormattingToolbar(root: HTMLElement): () => void {
     if (editor instanceof MarkdownInput) lastInput = editor;
     syncFormats();
   };
-  const replace = (editor: MarkdownInput, text: string, from: number, to: number, selectionFrom: number, selectionTo: number) => {
+  const apply = (editor: MarkdownInput, edit: (value: string, selection: TextSelection) => TextEdit) => {
     if (!editor.isConnected || editor.readOnly || editor.disabled) return;
+    const { from, to, text, selection } = edit(editor.value, { start: editor.selectionStart, end: editor.selectionEnd });
     if (editor.maxLength >= 0 && editor.value.length - (to - from) + text.length > editor.maxLength) {
       void showAlert({ message: t('chat.messageTooLong', { max: editor.maxLength }), variant: 'danger' });
       return;
     }
     editor.insertText(text, from, to);
-    editor.setSelectionRange(selectionFrom, selectionTo);
+    editor.setSelectionRange(selection.start, selection.end);
     editor.focus();
-  };
-  const wrap = (editor: MarkdownInput, delimiter: string) => {
-    let from = editor.selectionStart, to = editor.selectionEnd;
-    let selected = editor.value.slice(from, to);
-    if (selected.startsWith(delimiter) && selected.endsWith(delimiter) && selected.length >= delimiter.length * 2) {
-      selected = selected.slice(delimiter.length, -delimiter.length);
-      replace(editor, selected, from, to, from, from + selected.length);
-    } else if (from >= delimiter.length && editor.value.slice(from - delimiter.length, from) === delimiter && editor.value.slice(to, to + delimiter.length) === delimiter) {
-      from -= delimiter.length;
-      to += delimiter.length;
-      replace(editor, selected, from, to, from, from + selected.length);
-    } else {
-      selected ||= t('chat.formatText');
-      replace(editor, delimiter + selected + delimiter, from, to, from + delimiter.length, from + delimiter.length + selected.length);
-    }
-  };
-  const prefix = (editor: MarkdownInput, kind: string, level = 1) => {
-    const hadSelection = editor.selectionStart !== editor.selectionEnd;
-    const caret = editor.selectionEnd;
-    const from = editor.value.slice(0, editor.selectionStart).lastIndexOf('\n') + 1;
-    const lastSelected = editor.selectionEnd - (editor.selectionEnd > editor.selectionStart ? 1 : 0);
-    const lineEnd = editor.value.indexOf('\n', lastSelected);
-    const to = lineEnd < 0 ? editor.value.length : lineEnd;
-    const original = editor.value.slice(from, to);
-    const pattern = kind === 'heading' ? /^#{1,6}\s+/ : kind === 'quote' ? /^>\s?/ : kind === 'numbered' ? /^\d+\.\s+/ : /^[-*+]\s+/;
-    const lines = original.split('\n');
-    const activePattern = kind === 'heading' ? new RegExp(`^#{${level}}\\s+`) : pattern;
-    const remove = lines.every(line => activePattern.test(line));
-    const text = lines.map((line, index) => {
-      if (remove) return line.replace(pattern, '');
-      const marker = kind === 'heading' ? '#'.repeat(level) + ' ' : kind === 'quote' ? '> '
-        : kind === 'numbered' ? `${index + 1}. ` : '- ';
-      return marker + line.replace(/^(?:#{1,6}|>|[-*+]|\d+\.)\s+/, '');
-    }).join('\n');
-    const firstPrefix = text.match(/^(?:#{1,6}|>|[-*+]|\d+\.)\s+/)?.[0].length ?? 0;
-    const position = Math.max(from, caret + text.length - original.length);
-    replace(editor, text, from, to, hadSelection ? from + firstPrefix : position, hadSelection ? from + text.length : position);
   };
   const onClick = (event: MouseEvent) => {
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-format]') : null;
@@ -119,15 +86,15 @@ export function bindFormattingToolbar(root: HTMLElement): () => void {
       editor.toggleFormat(action);
       syncFormats();
     } else if (action === 'inline-code') {
-      wrap(editor, '`');
+      apply(editor, (value, selection) => wrapTextEdit(value, selection, '`'));
     } else if (action === 'heading') {
       const rect = button.getBoundingClientRect();
       headings.open(rect.left, rect.bottom, Array.from({ length: 6 }, (_, index) => ({
         label: `${t('chat.formatHeading')} ${index + 1}`,
-        onClick: () => { if (editor.isConnected && !editor.readOnly) prefix(editor, 'heading', index + 1); },
+        onClick: () => apply(editor, (value, selection) => linePrefixEdit(value, selection, 'heading', index + 1)),
       })), button);
     } else if (action === 'quote' || action === 'numbered' || action === 'bullet') {
-      prefix(editor, action);
+      apply(editor, (value, selection) => linePrefixEdit(value, selection, action));
     } else if (action === 'link') {
       void editEditorLink(editor, button, lifetime.signal);
     } else if (action === 'code') {

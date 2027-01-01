@@ -9,7 +9,7 @@ import { test } from 'node:test';
 
 const require = createRequire(import.meta.url);
 const { load } = require('js-yaml');
-const { isDocumentation, docsOnly, changedFiles, PACKAGED_PAGES } = require('./ci-changes.cjs');
+const { isDocumentation, docsOnly, changedFiles, TESTED_PAGES } = require('./ci-changes.cjs');
 const root = fileURLToPath(new URL('..', import.meta.url));
 const workflow = name => load(fs.readFileSync(path.join(root, '.github', 'workflows', name), 'utf8'));
 const ci = workflow('ci.yml');
@@ -23,22 +23,27 @@ const REQUIRED = [
   'mac-native-sources / Native media (x64)', 'mac-native-sources / Native media (arm64)',
 ];
 
-test('only files known to be documentation make a PR documentation-only', () => {
+test('only files known to be documentation or the website skip the app lanes', () => {
   for (const file of [
     'README.md', 'README.en.md', 'CONTRIBUTING.md', 'CONTRIBUTING.en.md', 'AGENTS.md', 'docs/crash-recovery.md',
     'docs-site/guia.md', 'docs-site/en/guia.md', 'docs-site/convite/index.md', 'docs-site/bots-api-midia.md',
-    'docs-site/public/screenshots/inicio-pt.png', 'docs-site/public/og/home-en.jpg',
+    'docs-site/public/screenshots/inicio-pt.png', 'docs-site/public/logo-256.webp',
     'docs-site/diagramas/pt/06-camadas.claro.svg', 'docs-site/diagramas/src/pt/06-camadas.mmd',
+    // The website: theme, generators, data, media and the tools that record the app for it.
+    'docs-site/.vitepress/config.ts', 'docs-site/.vitepress/theme/Layout.vue', 'docs-site/.vitepress/theme/custom.css',
+    'docs-site/.vitepress/theme/components/home/recordings.json', 'docs-site/download.data.ts',
+    'docs-site/scripts/generate-bot-reference.mjs', 'docs-site/og/gerar.mjs', 'docs-site/og/template.html',
+    'docs-site/diagramas/scripts/gerar.mjs', 'docs-site/public/videos/jogo-pt.mp4', 'docs-site/public/fonts/archivo.woff2',
+    'scripts/docs-videos.js', 'scripts/docs-screenshots.js', 'scripts/docs-screenshots/scene.js',
   ]) assert.ok(isDocumentation(file), file);
 
   for (const file of [
-    // Pages packed as the SDK and CLI READMEs.
+    // Pages packed as the SDK and CLI READMEs, and the one checked against the release workflow.
     'docs-site/bots-desenvolvimento.md', 'docs-site/en/bots-desenvolvimento.md', 'docs-site/cli.md',
-    // Site code, generators and installers.
-    'docs-site/.vitepress/config.ts', 'docs-site/.vitepress/theme/Layout.vue', 'docs-site/.vitepress/theme/custom.css',
-    'docs-site/scripts/generate-bot-reference.mjs', 'docs-site/og/gerar.mjs', 'docs-site/og/template.html',
-    'docs-site/diagramas/scripts/gerar.mjs', 'docs-site/download.data.ts', 'docs-site/public/install-bot-sdk.sh',
-    'docs-site/public/install-bot-sdk.ps1',
+    'docs-site/verificar-releases.md', 'docs-site/en/verificar-releases.md',
+    // The SDK installers, tested by the SDK, and app code that the website imports.
+    'docs-site/public/install-bot-sdk.sh', 'docs-site/public/install-bot-sdk.ps1', 'scripts/prepare-sdk-installer.js',
+    'scripts/calculate-version.js', 'packages/shared/src/serverInvites.ts', 'apps/client/web/previa/grande-pt.jpg',
     // Markdown that builds, packages or tests read, and everything else that is not documentation.
     'apps/light/README.md', 'apps/client/native/screen-share/README.md', 'packages/bot-sdk/README.md',
     'release-notes/README.md', 'release-notes/800-docs.json', 'scripts/ci-changes.cjs', '.github/workflows/ci.yml',
@@ -52,14 +57,16 @@ test('only files known to be documentation make a PR documentation-only', () => 
   assert.equal(docsOnly([]), false, 'An empty or unreadable diff runs every lane.');
 });
 
-test('every documentation page a CI job packs is treated as code', () => {
+test('every documentation page a CI job packs or checks is treated as code', () => {
   const sdk = fs.readFileSync(path.join(root, 'scripts', 'pack-bot-sdk.js'), 'utf8');
   assert.match(sdk, /\['bots-desenvolvimento\.md', 'README\.md'\]/u);
   assert.match(sdk, /\[path\.join\('en', 'bots-desenvolvimento\.md'\), 'README\.en\.md'\]/u);
   assert.match(sdk, /path\.join\(ROOT, 'docs-site', source\)/u);
   assert.match(fs.readFileSync(path.join(root, 'scripts', 'pack-cli.js'), 'utf8'), /path\.join\(ROOT, 'docs-site', 'cli\.md'\)/u);
-  assert.deepEqual([...PACKAGED_PAGES].sort(),
-    ['docs-site/bots-desenvolvimento.md', 'docs-site/cli.md', 'docs-site/en/bots-desenvolvimento.md']);
+  assert.match(fs.readFileSync(path.join(root, 'scripts', 'test-native-ci.js'), 'utf8'),
+    /\['verificar-releases\.md', path\.join\('en', 'verificar-releases\.md'\)\]/u);
+  assert.deepEqual([...TESTED_PAGES].sort(), ['docs-site/bots-desenvolvimento.md', 'docs-site/cli.md',
+    'docs-site/en/bots-desenvolvimento.md', 'docs-site/en/verificar-releases.md', 'docs-site/verificar-releases.md']);
 });
 
 test('the PR diff is read against the base the PR was merged into, never against later main commits', t => {
@@ -97,7 +104,7 @@ test('the PR diff is read against the base the PR was merged into, never against
   assert.equal(docsOnly(changedFiles(git)), false);
 });
 
-test('a documentation-only PR runs only the docs check and reports every other required check explicitly', () => {
+test('a documentation or website PR runs only the docs and website checks and reports every other required check explicitly', () => {
   const classify = ci.jobs.changes;
   assert.equal(classify.needs, undefined);
   assert.equal(classify['runs-on'], 'ubuntu-latest');
@@ -116,11 +123,15 @@ test('a documentation-only PR runs only the docs check and reports every other r
     // Without its own condition a job is skipped when any job it needs was skipped.
     return job.if === undefined && needs(job).some(skippedWhenDocsOnly);
   };
-  const always = ['changes', 'docs-sync', 'build', 'not-applicable'];
+  const always = ['changes', 'docs-sync', 'site', 'build', 'not-applicable'];
   for (const id of Object.keys(ci.jobs).filter(id => !always.includes(id)))
     assert.ok(skippedWhenDocsOnly(id), `${id} must be skipped for a documentation-only PR`);
-  assert.equal(ci.jobs['docs-sync'].needs, undefined);
-  assert.equal(ci.jobs['docs-sync'].if, undefined, 'The docs check always runs.');
+  for (const id of ['docs-sync', 'site']) {
+    assert.equal(ci.jobs[id].needs, undefined);
+    assert.equal(ci.jobs[id].if, undefined, `${id} always runs.`);
+  }
+  const deploy = workflow('docs-deploy.yml').jobs.build.steps.find(candidate => candidate.name === 'Build docs');
+  assert.equal(ci.jobs.site.steps.at(-1).run, deploy.run, 'PRs build the website exactly as Deploy Docs does.');
   assert.equal(ci.jobs.build.if, 'always()');
   assert.ok(needs(ci.jobs.build).includes('changes'));
 

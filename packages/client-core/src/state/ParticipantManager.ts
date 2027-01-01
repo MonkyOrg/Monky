@@ -30,6 +30,9 @@ export interface ParticipantViewModel {
   isRelayed?: boolean;
 }
 
+/** Smaller differences between two reports of the same call are only the network, and would make its clock jump. */
+const CALL_START_TOLERANCE_MS = 2_000;
+
 export class ParticipantManager {
   /** See ServerStore.bus: background servers get a silent bus (#400). */
   public bus: EventChannel<ParticipantEvents>;
@@ -44,6 +47,8 @@ export class ParticipantManager {
    */
   private participants: Map<string, ParticipantViewModel> = new Map();
   private updateScheduled = false;
+  /** When the call of each voice channel began, on this device's clock. Read through callStartedAt(). */
+  private readonly callStarts = new Map<string, number>();
 
   /** Falls back to the user id so a payload without a session still resolves. */
   private static keyOf(user: UserSummary): string {
@@ -149,10 +154,27 @@ export class ParticipantManager {
   public updateVoiceState(voiceState: VoiceParticipantState): void {
     const participant = this.participants.get(voiceState.sessionId);
     if (participant) {
-      participant.voiceState = voiceState;
+      participant.voiceState = this.takeCallTime(voiceState);
       this.setSpeaking(voiceState.sessionId, voiceState.isSpeaking);
       this.scheduleUpdate();
     }
+  }
+
+  /** Keeps when the call began, and leaves out of the stored state a duration that only held when it was sent. */
+  private takeCallTime(voiceState: VoiceParticipantState): VoiceParticipantState {
+    if (voiceState.callElapsedMs === undefined) return voiceState;
+    const { callElapsedMs, ...state } = voiceState;
+    const startedAt = Date.now() - callElapsedMs;
+    const known = this.callStarts.get(state.channelId);
+    if (known === undefined || Math.abs(known - startedAt) > CALL_START_TOLERANCE_MS) {
+      this.callStarts.set(state.channelId, startedAt);
+    }
+    return state;
+  }
+
+  /** When the call of a voice channel began, on this device's clock; undefined when it is empty or the server does not say. */
+  public callStartedAt(channelId: string): number | undefined {
+    return this.getInVoiceChannel(channelId).length > 0 ? this.callStarts.get(channelId) : undefined;
   }
 
   public reconcileVoiceChannel(channelId: string, roster: VoiceRosterParticipant[]): void {
@@ -271,6 +293,7 @@ export class ParticipantManager {
 
   public clear(): void {
     this.participants.clear();
+    this.callStarts.clear();
     this.scheduleUpdate();
   }
 }

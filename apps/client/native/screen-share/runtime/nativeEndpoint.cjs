@@ -10,6 +10,7 @@ const {
 } = require('@monky/shared');
 const { createCaptureBridge, cloneCaptureTarget: cloneSource, captureEncoderProfile } = require('./captureBackend.cjs');
 const { GPU_PRIORITIES } = require('./captureDiagnostics.cjs');
+const { isEncoderRegistrationFailure } = require('./captureFailureEvidence.cjs');
 const { LiveSenderFlow } = require('./encodedSender.cjs');
 const { NativeRtcCommands, assertNativeRtcEngineClosed } = require('./nativeRtcCommands.cjs');
 const { NativeP2pBroker } = require('./nativeP2pBroker.cjs');
@@ -86,6 +87,7 @@ class NativeScreenEndpoint {
     this.audioApplied = true;
     this.target = target ? cloneSource(target) : null;
     this.captureEncoder = options.captureEncoder ?? 'auto';
+    this.encoderRetried = false;
     this.gpuPriority = options.gpuPriority ?? 'default';
     assert.ok(GPU_PRIORITIES.includes(this.gpuPriority), 'Unknown capture GPU priority.');
     // The compatible format's Constrained Baseline (#858): its encoder and its engine negotiate only that profile.
@@ -449,34 +451,55 @@ class NativeScreenEndpoint {
   async startCapture() {
     this.captureState = 'starting';
     this.observe({ type: 'capture', state: this.captureState });
-    try {
-      await this.startCaptureAttempt(this.target);
-    } catch (error) {
-      if (!this.canRetryGameCapture(error, this.target)) throw error;
-      this.recoveringHost = this.host;
-      // Logged once the host retired: its last OBS lines (why the hook failed) reach stderr after its error.
+    let target = this.target;
+    for (;;) {
       try {
+        await this.startCaptureAttempt(target);
+        break;
+      } catch (error) {
+        const retryEncoder = this.canRetryEncoder(error);
+        if (!retryEncoder && !this.canRetryGameCapture(error, target)) throw error;
+        await this.retireFailedStartup(error);
+        if (retryEncoder) this.encoderRetried = true;
+        else {
+          this.gameCaptureRetirement = this.host.snapshot();
+          target = cloneSource({ ...this.target, kind: 'window' });
+        }
+        await this.removeOwnedDirectory();
+        this.abort.signal.throwIfAborted();
         this.assertSourceCurrent();
-        await this.stopCaptureHost(this.host);
-      } finally { this.onDiagnostic(error); }
-      assert.equal(this.host.snapshot().nativeClosed, true, 'Game Capture must retire before switching to Normal.');
-      assert.equal(this.host.liveFrames.packets, 0, 'A running capture cannot restart its encoded timeline in place.');
-      assert.equal(this.flow.inFlight.size, 0);
-      this.gameCaptureRetirement = this.host.snapshot();
-      await this.removeOwnedDirectory();
-      this.abort.signal.throwIfAborted();
-      this.assertSourceCurrent();
-      this.observe({ type: 'capture-fallback' });
-      await this.startCaptureAttempt(cloneSource({ ...this.target, kind: 'window' }));
+        if (!retryEncoder) this.observe({ type: 'capture-fallback' });
+      }
     }
     this.abort.signal.throwIfAborted();
     this.captureState = 'running';
     this.observe({ type: 'capture', state: this.captureState });
   }
 
+  /** Retires a host that failed before its first frame, so another one can take its place. */
+  async retireFailedStartup(error) {
+    this.recoveringHost = this.host;
+    // Logged once the host retired: its last OBS lines (why it failed) reach stderr after its error.
+    try {
+      this.assertSourceCurrent();
+      await this.stopCaptureHost(this.host);
+    } finally { this.onDiagnostic(error); }
+    assert.equal(this.host.snapshot().nativeClosed, true, 'A failed capture host must retire before another one starts.');
+    assert.equal(this.host.liveFrames.packets, 0, 'A running capture cannot restart its encoded timeline in place.');
+    assert.equal(this.flow.inFlight.size, 0);
+  }
+
+  canRetryStartup() {
+    return !this.abort.signal.aborted && this.captureMode === null && this.host?.liveFrames.packets === 0;
+  }
+
   canRetryGameCapture(error, target) {
-    return target.kind === 'game' && !this.abort.signal.aborted && gameStartupFailures.has(error.code)
-      && this.captureMode === null && this.host?.liveFrames.packets === 0;
+    return target.kind === 'game' && gameStartupFailures.has(error.code) && this.canRetryStartup();
+  }
+
+  /** A new host tests the GPU again. Once per share: a GPU that really lacks the encoder must fail visibly. */
+  canRetryEncoder(error) {
+    return !this.encoderRetried && isEncoderRegistrationFailure(error) && this.canRetryStartup();
   }
 
   /** The Windows host's GPU scheduling and periodic counters, with the sender's, for Main's log. */
@@ -509,7 +532,8 @@ class NativeScreenEndpoint {
         this.report(error);
         return;
       }
-      if (host !== this.recoveringHost || !gameStartupFailures.has(error.code) || !host.snapshot().nativeClosed) throw error;
+      const expected = gameStartupFailures.has(error.code) || isEncoderRegistrationFailure(error);
+      if (host !== this.recoveringHost || !expected || !host.snapshot().nativeClosed) throw error;
     }
   }
 
@@ -542,7 +566,7 @@ class NativeScreenEndpoint {
         scaleMode: this.preserveAspectRatio ? 'fit' : 'stretch' },
       isSourcePaused: this.isSourcePaused,
       onError: error => {
-        if (!this.canRetryGameCapture(error, target)) this.report(error);
+        if (!this.canRetryEncoder(error) && !this.canRetryGameCapture(error, target)) this.report(error);
       }, onPacket: frame => {
         if (this.captureMode === null) {
           this.captureMode = mode;

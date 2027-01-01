@@ -28,7 +28,7 @@ a convidados recusam a entrada, em vez de cadastrar um membro permanente.
 Na Home, clique no botão **+** no trilho de servidores e escolha
 **Entrar em um servidor**. O modal reúne quatro caminhos.
 
-<AppScreenshot src="/screenshots/inicio-pt.png" alt="Home do Monky com trilho de servidores, mensagens diretas e página Amigos." caption="Use o botão + do trilho para entrar em um servidor. O endereço e a porta precisam apontar para o processo que hospeda o servidor." />
+<AppScreenshot src="/screenshots/inicio-pt.png" alt="Janela Adicionar servidor aberta sobre a Home, com campo de convite, busca na rede local, endereço, porta e senha." caption="Use o botão + do trilho para entrar em um servidor. O endereço e a porta precisam apontar para o processo que hospeda o servidor." />
 
 ## Convite por link
 
@@ -39,39 +39,45 @@ O navegador pode pedir sua confirmação. Em execução de desenvolvimento ou
 portátil, cole o link no aplicativo; o teste local não registra um protocolo
 global no seu sistema.
 
-O link usa a página de convite, no formato
-`https://monkyorg.github.io/Monky/convite/#~...` (ou `/Monky/en/convite/`
-quando o aplicativo está em inglês); a abertura direta usa
-`monky://#~...`. O trecho após `#~` contém os dados completos em formato
+O link leva o nome do servidor, no formato
+`https://monkyweb.vercel.app/convite/Nome-do-servidor#~...` (ou `/invite/`
+quando o aplicativo está em inglês), e abre a página de convite; a abertura
+direta usa `monky://#~...`. O trecho após `#~` contém os dados completos em formato
 binário, com compressão sem perda quando ela reduzir o tamanho. Não há
 encurtador, código cadastrado ou serviço central para resolver o convite:
-o aplicativo lê o próprio link, mesmo sem carregar o site. Links gerados antes
-da página de convite, no formato `https://monkyorg.github.io/Monky/#~...`,
-continuam funcionando. Versões anteriores do aplicativo não reconhecem o
+o aplicativo lê o próprio link, mesmo sem carregar o site. Links gerados antes,
+que começam com `https://monkyorg.github.io/Monky/`, continuam funcionando. Versões anteriores do aplicativo não reconhecem o
 formato novo ao colar o link; nelas, abra o convite pelo navegador ou atualize
 o Monky.
 
-Ao compartilhar o link no WhatsApp, Discord ou Telegram, a prévia mostra um
-card de convite do Monky. Ele é igual para todo servidor: esses aplicativos não
-recebem o trecho após `#`, então não sabem qual é o servidor. Já no chat do
-Monky, em canais e mensagens diretas, o próprio aplicativo lê o link e mostra um
+Ao compartilhar o link no WhatsApp, Discord ou Telegram, a prévia mostra o nome
+do servidor e uma mensagem de convite. Só o nome fica à vista: esses aplicativos
+não recebem o trecho após `#`, onde estão o endereço e a senha. O nome vale como
+estava quando o link foi copiado. Já no chat do Monky, em canais e mensagens diretas, o próprio aplicativo lê o link e mostra um
 card com o nome e o endereço do servidor e o botão **Entrar**. O botão e o
 próprio link abrem a mesma confirmação abaixo, sem passar pelo navegador.
 
-Confira nome, endereço e porta no modal e clique em **Entrar**. O Monky usa
+Confira o nome e o endereço no modal e clique em **Entrar**. O Monky usa
 automaticamente o nome da identidade atual, sem pedir que você o redigite.
 O campo de apelido só aparece se a identidade ou seu nome ainda não estiver
 configurado. Um link recebido nunca conecta por conta própria nem encerra suas
 outras sessões ou a chamada atual. Se você já estiver conectado ao servidor,
 a sessão é reaproveitada sem substituir as credenciais salvas.
 
-Para gerar um link, abra **Convidar Amigos** no servidor e copie o convite.
-Ele sai **sem senha por padrão**. O switch **Incluir senha no convite** usa a
-senha já conhecida pelo cliente, sem pedir que você a digite novamente.
-Quando essa senha não estiver disponível, o link continua funcionando sem
-ela: quem entra a informa se o servidor exigir.
+Para gerar um link, abra **Convidar Amigos** no servidor e clique em **Copiar convite**.
+Quando o servidor tem senha e o seu aplicativo a conhece, ela **já vai no convite**.
+Para mandar o link sem ela, desligue **Já deixar a senha no convite**. Se o
+aplicativo não tiver a senha, o link funciona do mesmo jeito, e quem entra a digita.
 Com a senha incluída, não é necessário receber endereço, porta ou senha
 separadamente: basta o convite e a confirmação no aplicativo.
+
+O convite pode levar vários endereços do mesmo servidor: o da rede da casa, o da
+VPN e o da internet. Ao clicar em **Entrar**, o Monky testa todos e usa um que
+prove ser aquele servidor, antes de mandar a senha. Só esse endereço fica salvo;
+se mais tarde ele deixar de servir (por exemplo, você entrou em casa e agora está
+na rua), abra o convite de novo. Quem recebe o link consegue ver os endereços que
+estão nele, e **Opções avançadas** permite escolher quais mandar. Versões
+anteriores do Monky abrem o mesmo link, mas usam só o endereço principal.
 
 Para levar alguém direto a um canal, clique com o botão direito no canal e
 escolha **Copiar link do canal**. Esse link nunca leva a senha. Para quem já

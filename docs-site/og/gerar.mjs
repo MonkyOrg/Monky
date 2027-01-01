@@ -1,12 +1,15 @@
 /**
- * Gera as imagens de prévia (Open Graph) a partir de `template.html`: as da
- * documentação e as da versão web, que reutilizam o mesmo visual.
+ * Gera as imagens de prévia (Open Graph) a partir de `template.html`. São as
+ * mesmas para a documentação, a versão web e os convites.
  *
  * Rode `node docs-site/og/gerar.mjs` depois de mudar o modelo e commite as
- * imagens geradas junto (`docs-site/public/og/` e `apps/client/web/`). Elas
- * são estáticas de propósito: nenhum build depende de navegador, e a mesma
- * imagem serve a todas as páginas de uma seção (`.vitepress/config.ts`
- * escolhe qual; a web usa `apps/client/scripts/webPreview.mjs`).
+ * imagens geradas junto (`apps/client/web/`). Elas são estáticas de propósito:
+ * nenhum build depende de navegador.
+ *
+ * Todas ficam na versão web porque só lá dá para escolher a imagem por quem
+ * pede: o `vercel.json` responde `/previa/pt.jpg` e `/previa/en.jpg` com a
+ * `pequena` para o WhatsApp, que a mostra num quadradinho, e com a `grande`
+ * para os outros apps.
  *
  * Usa o Chrome ou o Edge instalado, pelo protocolo DevTools, porque só ele
  * entrega JPEG — o `--screenshot` da linha de comando salva PNG, e os apps de
@@ -21,16 +24,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const docs = resolve(here, '..', 'public', 'og');
 const web = resolve(here, '..', '..', 'apps', 'client', 'web');
 const template = pathToFileURL(join(here, 'template.html')).href;
-const card = { width: 1200, height: 630, format: 'jpeg' };
 const outputs = [
-  ...['home', 'download', 'guias', 'bots'].flatMap(variant => ['pt', 'en'].map(language =>
-    ({ ...card, variant, language, file: join(docs, `${variant}-${language}.jpg`) }))),
-  // A web tem um endereço só, e o app abre em português.
-  { ...card, variant: 'web', language: 'pt', file: join(web, 'og.jpg') },
-  { width: 180, height: 180, format: 'png', variant: 'touch-icon', language: 'pt', file: join(web, 'apple-touch-icon.png') },
+  { variant: 'grande', language: 'pt', width: 1200, height: 630, format: 'jpeg', file: join(web, 'previa', 'grande-pt.jpg') },
+  { variant: 'grande', language: 'en', width: 1200, height: 630, format: 'jpeg', file: join(web, 'previa', 'grande-en.jpg') },
+  { variant: 'pequena', language: 'pt', width: 630, height: 630, format: 'jpeg', file: join(web, 'previa', 'pequena.jpg') },
+  { variant: 'touch-icon', language: 'pt', width: 180, height: 180, format: 'png', file: join(web, 'apple-touch-icon.png') },
 ];
 
 function findBrowser() {
@@ -109,7 +109,7 @@ async function render(page, { variant, language, width, height, format }) {
   const loaded = page.once('Page.loadEventFired');
   await page.send('Page.navigate', { url: `${template}?variant=${variant}&lang=${language}` });
   await loaded;
-  // O load não espera as fontes: sem isto os ícones saem como o nome em texto.
+  // O load não espera as fontes: sem isto o texto sai na fonte padrão.
   const { result, exceptionDetails } = await page.send('Runtime.evaluate', {
     expression: `document.fonts.ready.then(() => Promise.all([...document.images].map(image => image.decode())))
       .then(() => [...document.fonts].filter(font => font.status === 'error').map(font => font.family))`,

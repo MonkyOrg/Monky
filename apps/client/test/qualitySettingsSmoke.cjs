@@ -184,11 +184,16 @@ async function runQualitySettingsSmoke() {
         && chromiumReceiver.getAttribute('aria-pressed') === 'false',
         'Windows and macOS must persist an explicit switch back to native reception.');
       const qualityTab = root.querySelector('[data-tab="quality"]');
+      // A phone page has only the name in its header; beside the sidebar an icon comes before it.
+      const settingsTitle = () => {
+        const title = root.querySelector('#settings-current-tab-title');
+        return (title.querySelector('span:last-child') ?? title).textContent;
+      };
       const menuLabel = locale === 'pt-BR' ? 'Qualidade e compartilhamento' : 'Quality & sharing';
       check(!/Verification pending|Verificação pendente/.test(quality.textContent),
         'Quality settings must not expose provisional verification notices.');
       check(qualityTab.querySelector('span:last-child').textContent === menuLabel &&
-        root.querySelector('#settings-current-tab-title span:last-child').textContent === menuLabel &&
+        settingsTitle() === menuLabel &&
         qualityTab.classList.contains('active') && getComputedStyle(quality).display !== 'none',
       'The renamed menu and active header must describe media quality plus sharing without changing navigation IDs.');
       check(qualityTab.scrollWidth <= qualityTab.clientWidth + 1,
@@ -765,7 +770,9 @@ async function runQualitySettingsSmoke() {
           && getComputedStyle(aspectSwitch.parentElement).gap === '12px',
         'Aspect ratio must use the same compact label typography and standard switch as picker audio, beside its label.');
         check(aspectHelp.classList.contains('audio-device-status')
-          && helpStyle.fontSize === standardHelperStyle.fontSize && helpStyle.color === standardHelperStyle.color
+          && helpStyle.fontSize === standardHelperStyle.fontSize
+          // A phone's settings page draws its descriptions as the app does; this dialog keeps the muted tone.
+          && (innerWidth <= 960 || helpStyle.color === standardHelperStyle.color)
           && helpStyle.marginTop === standardHelperStyle.marginTop
           && aspectHelp.textContent === language.t('screenShare.preserveAspectRatioDescription')
           && aspectHelp.scrollWidth <= aspectHelp.clientWidth + 1

@@ -45,7 +45,11 @@ export class SettingsSectionNavigation {
     if (!sidebar || !body) throw new Error('Settings section navigation requires a sidebar and content body');
     this.sidebar = sidebar;
     this.body = body;
-    this.compactNavigation = new CompactSettingsNavigation(root, sidebar, options, () => this.schedule(true));
+    this.compactNavigation = new CompactSettingsNavigation(root, sidebar, options, opened => {
+      // Every page shares this body, which holds the last one's scroll until it is on screen again.
+      if (opened && !this.scrollingTo) this.body.scrollTop = 0;
+      this.schedule(true);
+    });
 
     for (const trigger of sidebar.querySelectorAll<HTMLButtonElement>('.settings-tab-btn[data-tab]')) {
       const tab = trigger.dataset.tab!;
@@ -148,6 +152,8 @@ export class SettingsSectionNavigation {
 
   public get pageVisible(): boolean { return this.compactNavigation.visible; }
   public get compactDetail(): boolean { return this.compactNavigation.detail; }
+  /** One page at a time, as on an upright phone, rather than the categories beside the content. */
+  public get paged(): boolean { return this.compactNavigation.paged; }
   public goBack(): boolean { return this.compactNavigation.goBack(); }
 
   private finishMenuMotion(group: SectionMenu): void {

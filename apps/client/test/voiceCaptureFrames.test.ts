@@ -120,11 +120,35 @@ test('the queue hands out whole blocks in order and keeps the remainder', () => 
   assert.equal(taken.at(-1), Math.floor(10000 / 128) * 128 - 1);
 });
 
-test('timestamps follow the samples written, not the input clock', () => {
+test('timestamps stay evenly spaced through capture jitter', () => {
   const timeline = new SampleTimeline();
-  assert.equal(timeline.stamp(5_000_000, 480), 5_000_000);
-  assert.equal(timeline.stamp(5_000_000, 480), 5_010_000);
-  assert.equal(timeline.stamp(1_000, 480), 5_020_000);
+  const jitter = [0, 8_000, -6_000, 15_000, -12_000, 0];
+  const stamps = jitter.map((offset, index) => timeline.stamp(5_000_000 + index * 10_000 + offset, 480));
+  assert.deepEqual(stamps, [5_000_000, 5_010_000, 5_020_000, 5_030_000, 5_040_000, 5_050_000]);
+});
+
+test('samples the microphone lost do not leave the voice stamped in the past', () => {
+  const timeline = new SampleTimeline();
+  timeline.stamp(5_000_000, 480);
+  assert.equal(timeline.stamp(6_010_000, 480), 6_010_000, 'a one second gap');
+  assert.equal(timeline.stamp(6_020_000, 480), 6_020_000);
+
+  let captured = 6_030_000;
+  for (let index = 0; index < 200; index++, captured += 15_000) {
+    const lag = captured - timeline.stamp(captured, 480);
+    assert.ok(lag >= 0 && lag <= 40_000, `repeated small losses accumulated ${lag} us`);
+  }
+});
+
+test('timestamps ahead of the capture fall back in line without going back in time', () => {
+  const timeline = new SampleTimeline();
+  let previous = timeline.stamp(5_500_000, 480);
+  for (let index = 1; index <= 120; index++) {
+    const stamp = timeline.stamp(5_000_000 + index * 10_000, 480);
+    assert.ok(stamp > previous, 'timestamps always increase');
+    previous = stamp;
+  }
+  assert.ok(previous - 6_200_000 <= 40_000, `still ${previous - 6_200_000} us ahead`);
 });
 
 test('the voice gate sends silence of the same chunk size and ramps when it opens or closes', () => {

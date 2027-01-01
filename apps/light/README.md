@@ -64,11 +64,12 @@ adiante. `--channel` aceita o ID de um canal de voz;
 exigir senha, forneça `MONKY_LIGHT_PASSWORD` no ambiente do processo, não na
 linha de comando. Ela não é salva no perfil.
 
-`--server` também aceita um link de convite do Monky (`https://monkyorg.github.io/Monky/convite/#~…`
+`--server` também aceita um link de convite do Monky (`https://monkyweb.vercel.app/convite/<nome>#~…`
 ou `monky://#~…`), lido como o app desktop o lê: o Light entra no endereço do
 convite, usa a senha do convite quando `MONKY_LIGHT_PASSWORD` não está definida
 e, se o convite trouxer a chave de identidade do servidor, espera essa chave.
 É assim que o Light volta a entrar num servidor cuja chave mudou (veja abaixo).
+Quando o convite traz vários endereços do servidor, o Light usa só o principal.
 Um link de canal entra só no servidor: o Light ignora o canal do link, e a
 chamada continua sendo escolhida por `--channel`, pelo comando `join` ou pela
 bandeja.

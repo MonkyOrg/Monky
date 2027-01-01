@@ -10,16 +10,19 @@ import { getActiveServerStore } from '../stores/serverStore';
 import { t, type TranslationKey } from '../i18n';
 import { escapeHtml } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
+import { ContextMenu } from './ContextMenu';
+import { openAvatarViewer } from './avatarViewer';
 import { reportError } from '../utils/feedback';
 import { selectChoiceCard } from '../utils/formControls';
 import { setSurfaceVisible } from '../utils/surfaceVisibility';
+import { setCapacityEstimatorMode } from '../utils/voiceModeInfo';
 import { getAvatarUrl } from '../utils/avatar';
 import { afkChannelIdOf } from '../utils/voiceRooms';
 import logoUrl from '../assets/Logo.png';
 import { pickAndCropImage } from './ImageCropModal';
 import { attachInputEmojiPicker } from '../utils/inputEmojiPicker';
 import { showConfirm } from './Dialog';
-import { ServerGeneralTab } from './serverSettings/tabs/ServerGeneralTab';
+import { ServerGeneralTab, syncLimitGroups } from './serverSettings/tabs/ServerGeneralTab';
 import { ServerSecurityTab } from './serverSettings/tabs/ServerSecurityTab';
 import { ServerVoiceVideoTab, afkChannelName, turnBlockedReason } from './serverSettings/tabs/ServerVoiceVideoTab';
 import { ServerStorageTab } from './serverSettings/tabs/ServerStorageTab';
@@ -29,6 +32,7 @@ import { ServerMembersTab } from './serverSettings/tabs/ServerMembersTab';
 import { ServerRolesTab } from './serverSettings/tabs/ServerRolesTab';
 import { ServerBotsTab } from './serverSettings/tabs/ServerBotsTab';
 import { ServerCommunitySettings } from './serverSettings/ServerCommunitySettings';
+import { pictureMenuItems } from './serverSettings/pictureMenu';
 import { sessionManager } from '../core/SessionManager';
 import { SettingsSectionNavigation } from './settings/SettingsSectionNavigation';
 import { renderSettingsTabButtons, renderSettingsTabLabel, selectSettingsTab, type SettingsTabEntry } from './settings/settingsLayout';
@@ -58,6 +62,7 @@ export class ServerSettingsModal {
   private tabs: readonly SettingsTabEntry[] = [];
   private sectionNavigation: SettingsSectionNavigation | null = null;
   private unbind: Array<() => void> = [];
+  private readonly iconMenu = new ContextMenu();
   private domEvents = new AbortController();
   private bindings: FieldBinding[] = [];
   private generalTab = new ServerGeneralTab();
@@ -268,20 +273,12 @@ export class ServerSettingsModal {
     const inputName = root.querySelector<HTMLInputElement>('#input-server-name');
     const emojiButton = root.querySelector<HTMLButtonElement>('#btn-emoji-server-name');
     if (inputName && emojiButton) this.unbind.push(attachInputEmojiPicker(inputName, emojiButton));
-    root.querySelector('#server-icon-wrapper')?.addEventListener('click', () => {
-      if (context.operations.isPending('icon')) return;
-      void context.operations.run('icon', t('serverSettings.iconAlt'), Permission.MANAGE_SERVER, async () => {
-        const action = await this.showIconActionModal(Boolean(details()?.iconUrl));
-        if (!action) return;
-        const image = action === 'change' ? await pickAndCropImage(
-          root.querySelector<HTMLElement>('#server-icon-wrapper')!,
-        ) : null;
-        if (action === 'change' && !image) return;
-        await context.request<ServerSettingsUpdatedPayload>(
-          [MessageType.SERVER_UPDATE_SETTINGS, { iconBase64: image }], Permission.MANAGE_SERVER, 11 * 60 * 1000,
-        );
-      });
+    const iconButton = root.querySelector<HTMLButtonElement>('#server-icon-wrapper');
+    iconButton?.addEventListener('click', () => {
+      if (this.iconMenu.isOpenFor(iconButton)) this.iconMenu.close();
+      else this.openIconMenu(iconButton, context);
     }, options);
+    this.unbind.push(() => this.iconMenu.close());
     root.querySelectorAll<HTMLButtonElement>('#server-voice-mode-cards [data-mode]').forEach((card) => {
       card.addEventListener('click', () => {
         const mode = card.dataset.mode;
@@ -436,8 +433,7 @@ export class ServerSettingsModal {
     }
     const s = store.serverDetails;
     if (!s) return;
-    const limitGroup = root.querySelector<HTMLElement>('#max-users-group');
-    if (limitGroup) setSurfaceVisible(limitGroup, !!root.querySelector<HTMLInputElement>('#checkbox-limit-members')?.checked);
+    syncLimitGroups(root);
     const afkOptions = root.querySelector<HTMLElement>('#server-afk-options');
     if (afkOptions) setSurfaceVisible(afkOptions, !!root.querySelector<HTMLInputElement>('#checkbox-afk-channel')?.checked);
     if (!operations.isPending('voiceMode')) this.syncVoiceCards(s.voiceMode ?? 'p2p');
@@ -474,33 +470,34 @@ export class ServerSettingsModal {
     if (input) input.value = mode;
     const cards = this.modalEl?.querySelector<HTMLElement>('#server-voice-mode-cards');
     if (cards) selectChoiceCard(cards, 'data-mode', mode);
+    if (this.modalEl) setCapacityEstimatorMode(this.modalEl, 'general', mode);
   }
 
-  private showIconActionModal(hasCustomIcon: boolean): Promise<'change' | 'remove' | null> {
-    return new Promise((resolve) => {
-      let action: 'change' | 'remove' | null = null;
-      const shell = openModal({
-        card: `
-        <div class="modal-card dialog-card" style="max-width: 380px;">
-          <div class="modal-header"><div class="modal-title">${escapeHtml(t('serverSettings.photoDialogTitle'))}</div>
-            <button type="button" class="modal-close-btn" data-action="cancel" data-modal-close aria-label="${escapeHtml(t('common.cancel'))}">&times;</button></div>
-          <div class="dialog-message">${escapeHtml(t('serverSettings.photoDialogPrompt'))}</div>
-          <div style="display: flex; flex-direction: column; gap: 8px;">
-            <button type="button" class="btn btn-primary" data-action="change">${escapeHtml(t('settings.avatarChange'))}</button>
-            ${hasCustomIcon ? `<button type="button" class="btn btn-danger" data-action="remove">${escapeHtml(t('settings.avatarRemove'))}</button>` : ''}
-            <button type="button" class="btn btn-secondary" data-action="cancel" data-modal-close>${escapeHtml(t('common.cancel'))}</button>
-          </div>
-        </div>`,
-        initialFocus: '[data-action="change"]',
-        onClose: () => resolve(action),
+  private openIconMenu(button: HTMLButtonElement, context: ServerSettingsContext): void {
+    const details = context.store.serverDetails;
+    const iconUrl = details?.iconUrl;
+    const apply = (pick: boolean) => {
+      void context.operations.run('icon', t('serverSettings.iconAlt'), Permission.MANAGE_SERVER, async () => {
+        const image = pick ? await pickAndCropImage(button) : null;
+        if (pick && !image) return;
+        await context.request<ServerSettingsUpdatedPayload>(
+          [MessageType.SERVER_UPDATE_SETTINGS, { iconBase64: image }], Permission.MANAGE_SERVER, 11 * 60 * 1000,
+        );
       });
-      shell.card.querySelectorAll<HTMLButtonElement>('[data-action="change"], [data-action="remove"]').forEach((button) => {
-        button.addEventListener('click', () => {
-          action = button.dataset.action === 'remove' ? 'remove' : 'change';
-          shell.close('button');
-        }, { signal: shell.signal });
-      });
-    });
+    };
+    const { left, bottom } = button.getBoundingClientRect();
+    this.iconMenu.open(left, bottom + 6, pictureMenuItems({
+      labels: {
+        view: t('serverSettings.iconView'), change: t('settings.avatarChange'),
+        remove: t('settings.avatarRemove'), empty: t('serverSettings.iconEmpty'),
+      },
+      hasPicture: !!iconUrl,
+      canManage: context.store.hasPermission(Permission.MANAGE_SERVER),
+      busy: context.operations.isPending('icon'),
+      view: () => { if (iconUrl) openAvatarViewer(iconUrl, details.name); },
+      change: () => apply(true),
+      remove: () => apply(false),
+    }), button);
   }
 
   private trackInstallProgress(context: ServerSettingsContext): () => void {

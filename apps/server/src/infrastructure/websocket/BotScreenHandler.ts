@@ -1,7 +1,7 @@
 import { serverMessage,
   BOT_SCREEN_LIMITS, MessageType, Permission, ProtocolErrorCode, hasPermission,
   botBrowserPublishSchema, botScreenActionSchema, botScreenCreateSchema, botScreenRefSchema, botScreenListSchema, botScreenUpdateSchema,
-  type BotScreenActionEvent, type BotScreenRef, type BotScreenRemoved, type ServerMessage, type ServerMessageArgs, type NativeScreenSource,
+  type BotScreen, type BotScreenActionEvent, type BotScreenRef, type BotScreenRemoved, type ServerMessage, type ServerMessageArgs, type NativeScreenSource,
 } from '@monky/shared';
 import { ZodError } from 'zod';
 import type { BotInteractionSession, VoiceInvocationAuthorization } from './BotInteractionHandler';
@@ -39,6 +39,13 @@ class ScreenAccessError extends ServiceError {
 function screenRefusal(denial: BotAccessDenial): ScreenAccessError {
   const { code, message } = BOT_ACCESS_REFUSALS[denial];
   return new ScreenAccessError(message, denial === 'member' ? ProtocolErrorCode.PERMISSION_DENIED : code);
+}
+
+/** The snapshot as `session` can read it: its schema is strict, so a peer without `miniapp-platforms` never gets the field. */
+function screenFor(session: BotInteractionSession, screen: BotScreen): BotScreen {
+  if (screen.kind === 'browser' || !screen.platforms || session.protocol?.features.includes('miniapp-platforms')) return screen;
+  const { platforms: _platforms, ...rest } = screen;
+  return rest;
 }
 
 interface RateWindow { start: number; count: number }
@@ -105,7 +112,7 @@ export class BotScreenHandler {
             if (!session.isBot) this.requireVoiceMembership(session, channelId);
             const listed = visible.filter((entry) => this.screens.get(entry.screen.id) === entry && this.ownerIsCurrent(entry));
             for (const entry of listed) this.remember(session, entry.screen.id);
-            this.send(session, MessageType.BOT_SCREEN_LIST_RESULT, { channelId, screens: listed.map(({ screen }) => screen) }, requestId);
+            this.send(session, MessageType.BOT_SCREEN_LIST_RESULT, { channelId, screens: listed.map(({ screen }) => screenFor(session, screen)) }, requestId);
           });
           return;
         }
@@ -142,7 +149,7 @@ export class BotScreenHandler {
             this.owners.set(created.screen.id, session);
             if (input.kind === 'browser') this.hosts.set(created.screen.id, invocation!.originSession);
             this.remember(session, created.screen.id);
-            this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, created.screen, requestId);
+            this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, screenFor(session, created.screen), requestId);
             return created;
           });
           await this.notify(entry);
@@ -165,7 +172,7 @@ export class BotScreenHandler {
             if (!this.transport.publishBrowserSource) throw new Error('Browser media publication is unavailable.');
             this.transport.publishBrowserSource(session, input, input.source);
             this.screens.publishBrowser(entry, input.source);
-            this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, entry.screen, requestId);
+            this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, screenFor(session, entry.screen), requestId);
           });
           await this.notify(entry);
           return;
@@ -199,7 +206,7 @@ export class BotScreenHandler {
               this.send(owner, MessageType.BOT_SCREEN_ACTION_EVENT, event);
             }
             this.remember(session, entry.screen.id);
-            this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, entry.screen, requestId);
+            this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, screenFor(session, entry.screen), requestId);
           });
           return;
         }
@@ -248,7 +255,7 @@ export class BotScreenHandler {
           const updated = await this.stableAccess(() => this.requireOwner(entry), () => {
             this.requireOwnerSession(entry);
             const result = this.screens.update(input, session.botId!, botScreenUpdateSchema.parse(payload));
-            this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, result.screen, requestId);
+            this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, screenFor(session, result.screen), requestId);
             return result;
           });
           await this.notify(updated);
@@ -415,7 +422,7 @@ export class BotScreenHandler {
           if (!session.isBot) this.requireVoiceMembership(session, entry.screen.channelId);
           this.requireOwnerSession(entry);
           this.remember(session, entry.screen.id);
-          this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, entry.screen);
+          this.send(session, MessageType.BOT_SCREEN_SNAPSHOT, screenFor(session, entry.screen));
         });
       } catch (error: unknown) {
         if (!(error instanceof ScreenAccessError) || error.code === ProtocolErrorCode.BOT_COMMAND_BUSY) throw error;

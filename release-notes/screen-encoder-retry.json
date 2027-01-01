@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "O compartilhamento de tela em placas AMD não para mais quando o PC está ocupado e a placa demora a responder: o Monky tenta de novo sozinho, uma vez. Se o codificador de vídeo falhar mesmo assim, o aviso agora diz isso e o que fazer.",
+  "en": "Screen sharing on AMD cards no longer stops when the PC is busy and the card is slow to answer: Monky now tries again by itself, once. If the video encoder still fails, the message now says so and what to do."
+}

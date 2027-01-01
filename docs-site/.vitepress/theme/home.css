@@ -1,0 +1,125 @@
+/* Peças compartilhadas pelas cenas da home e pelos componentes usados nos guias. */
+
+.mk {
+  --mk-pad: clamp(20px, 5vw, 72px);
+  overflow-x: clip;
+  color: var(--vp-c-text-1);
+}
+
+/* O tema reserva espaço para o rodapé dele, que a home não usa. */
+.VPHome:has(.mk) { margin-bottom: 0 !important; }
+
+.mk-wrap {
+  max-width: 1480px;
+  margin: 0 auto;
+  padding-right: var(--mk-pad);
+  padding-left: var(--mk-pad);
+}
+
+.mk-section { padding-top: clamp(80px, 11vw, 160px); padding-bottom: clamp(80px, 11vw, 160px); }
+
+.mk-h2,
+.mk-h3 {
+  font-family: var(--mk-font-display);
+  font-stretch: 118%;
+  text-wrap: balance;
+}
+.mk-h2 {
+  max-width: 17ch;
+  font-size: clamp(32px, 4.7vw, 66px);
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.022em;
+}
+.mk-h3 { font-size: clamp(20px, 1.9vw, 26px); font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+.mk-lead {
+  max-width: 56ch;
+  margin-top: 20px;
+  font-size: clamp(16px, 1.35vw, 19px);
+  line-height: 1.6;
+  color: var(--vp-c-text-2);
+  text-wrap: pretty;
+}
+.mk-note { max-width: 70ch; font-size: 13px; line-height: 1.6; color: var(--vp-c-text-2); }
+.mk-note a,
+.mk-link { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.mk-link { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--vp-c-text-1); }
+.mk-link:hover, .mk-note a:hover { text-decoration-thickness: 2px; }
+
+.mk-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 24px;
+  border: 1px solid var(--mk-line-strong);
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--vp-c-text-1);
+  cursor: pointer;
+  transition: background-color .2s, border-color .2s, transform .2s;
+}
+.mk-btn:hover { border-color: currentColor; }
+.mk-btn:active { transform: translateY(1px); }
+.mk-btn--primary { border-color: transparent; background: var(--mk-indigo); color: #fff; }
+.mk-btn--primary:hover { border-color: transparent; background: var(--mk-indigo-deep); }
+.mk-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+
+.mk a:focus-visible,
+.mk button:focus-visible,
+.mk input:focus-visible,
+.mk summary:focus-visible { outline: 3px solid var(--mk-focus); outline-offset: 3px; }
+
+/* Faixas de cor cheia: quebram o ritmo da página entre as cenas. */
+.mk-band--amber {
+  --vp-c-text-1: #261503;
+  --vp-c-text-2: #5a3a12;
+  --mk-line-strong: #a8742e;
+  --mk-focus: #261503;
+  background: var(--mk-amber);
+  color: var(--vp-c-text-1);
+}
+.mk-band--indigo {
+  --vp-c-text-1: #fff;
+  --vp-c-text-2: #dfe2ff;
+  --mk-line-strong: #8f98ff;
+  --mk-focus: #fff;
+  background: #4650d8;
+  color: #fff;
+}
+
+/* Cena presa na tela enquanto a página rola; a altura define a duração. */
+.mk-scene { position: relative; }
+.mk-pin { padding-top: 96px; padding-bottom: 48px; }
+@media (prefers-reduced-motion: no-preference) {
+  .mk-scene { height: calc(var(--scene, 300) * 1svh); }
+  .mk-pin {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 100svh;
+    overflow: hidden;
+  }
+  [data-reveal] { transition: opacity .7s cubic-bezier(.2, .7, .2, 1), transform .7s cubic-bezier(.2, .7, .2, 1); }
+  [data-reveal].mk-hidden { opacity: 0; transform: translateY(36px); }
+}
+
+/* Interruptor e controle deslizante das demonstrações. */
+.mk-range { width: 100%; height: 28px; margin: 0; background: transparent; appearance: none; cursor: pointer; }
+.mk-range::-webkit-slider-runnable-track {
+  height: 8px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--mk-amber) var(--fill, 50%), var(--mk-line-strong) var(--fill, 50%));
+}
+.mk-range::-moz-range-track { height: 8px; border-radius: 4px; background: var(--mk-line-strong); }
+.mk-range::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--mk-amber); }
+.mk-range::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 40%); appearance: none; }
+.mk-range::-moz-range-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: #fff; }
+
+@media (max-width: 639px) {
+  .mk-btn { width: 100%; }
+}

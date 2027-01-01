@@ -226,7 +226,7 @@ After the initial language choice, when needed, the command asks for:
 4. **Server password** — leave empty for an open server.
 5. **Member limit** — asks whether you want a cap on registrations. The default
    is no limit.
-6. **Voice/video mode** — `p2p` or `sfu`. In SFU mode, it checks ports and
+6. **Voice/video mode** — `sfu` (already selected) or `p2p`. In SFU mode, it checks ports and
    dependencies and asks for the available upload to estimate capacity.
 
 At the end, it shows a summary, asks for confirmation and offers to start the
@@ -261,7 +261,7 @@ key never leaves your computer, and nothing has to be exported from the app.
 | `--port <n>` | Server port, from 1024 to 65535 | `3000` |
 | `--password <password>` | Server password (empty = no password) | asked |
 | `--max-users <n>` | Registered member limit (`0` = no limit) | asked |
-| `--voice-mode <p2p\|sfu>` | Voice and media mode (`p2p` or `sfu`) | `p2p` |
+| `--voice-mode <p2p\|sfu>` | Voice and media mode (`p2p` or `sfu`) | asked |
 | `--host <address>` | IP or domain the owner link names | public IP |
 | `--identity <code>` | Advanced: sets the owner from an identity code, without an owner link | — |
 
@@ -660,7 +660,7 @@ monky config set <key> [value]     # change it directly
 | `allowSoundboard` | Allows the soundboard (`true`/`false`). Turning it off also turns off the recent sounds cache | `true` |
 | `allowEveryoneMention` | Allows `@everyone`/`@todos` in chat (`true`/`false`) | `true` |
 | `maxAttachmentFileBytes` | Maximum size per attachment, in bytes. Cannot exceed the total storage | no limit |
-| `maxAttachmentStorageBytes` | Total attachment storage, in bytes | no limit |
+| `maxAttachmentStorageBytes` | Total attachment storage, in bytes. Once full, the oldest attachments go as new messages with files are sent | no limit |
 | `voiceMode` | Voice mode: `p2p` (direct mesh) or `sfu` (Selective Forwarding Unit) | `p2p` |
 | `autoUpdate` | Enables the machine's automatic updates (`true`/`false`). See [Automatic updates](#automatic-updates) | `false` |
 | `turn` | Enables the TURN media relay (`true`/`false`). Linux only, requires coturn installed | `false` |
@@ -745,7 +745,7 @@ monky start
 
 ## SFU Mode (Selective Forwarding Unit)
 
-By default, Monky operates in **P2P Mesh**: each participant broadcasts audio and video directly to all other peers. However, streaming 1080p 60fps screen share to 20 users would require ~120 Mbps continuous upstream bandwidth from the host.
+In **P2P Mesh** mode, each participant broadcasts audio and video directly to all other peers. However, streaming 1080p 60fps screen share to 20 users would require ~120 Mbps continuous upstream bandwidth from the host.
 
 **SFU mode** centralizes media forwarding via `mediasoup`. The broadcaster uploads streams **once** to the host server, which forwards them to subscribers.
 

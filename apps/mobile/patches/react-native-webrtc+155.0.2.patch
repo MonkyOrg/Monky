@@ -1,0 +1,13 @@
+diff --git a/node_modules/react-native-webrtc/ios/RCTWebRTC/PIPController.m b/node_modules/react-native-webrtc/ios/RCTWebRTC/PIPController.m
+index 5137c71..516b3ca 100644
+--- a/node_modules/react-native-webrtc/ios/RCTWebRTC/PIPController.m
++++ b/node_modules/react-native-webrtc/ios/RCTWebRTC/PIPController.m
+@@ -229,6 +229,8 @@
+ - (void)pictureInPictureController:(AVPictureInPictureController *)pictureInPictureController
+     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL restored))completionHandler {
+     NSLog(@"%@", NSStringFromSelector(_cmd));  // Objective-C
++    // The view the video came from is still on screen: there is nothing to rebuild before it returns there.
++    completionHandler(YES);
+ }
+ 
+ @end

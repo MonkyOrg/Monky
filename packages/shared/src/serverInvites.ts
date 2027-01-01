@@ -3,10 +3,22 @@ import { deflateSync, Inflate } from 'fflate';
 import { ED25519_SPKI_PUBLIC_KEY_DER_PREFIX_HEX } from './constants.js';
 import { ownerClaimSchema, serverPublicKeySchema } from './serverAuth.js';
 
-// A dedicated page, not the docs home: link previews (WhatsApp, Discord…) never
-// receive the fragment, so the page itself must carry the invitation card.
+/**
+ * The web version of Monky (#858). It only reaches servers over TLS, so the
+ * invitation page offers it only for an invitation marked `tls`.
+ */
+// Both domains (this one and the miniapps' below) are the ones Vercel gave each project; the release deploy pins them from here, so this is the one place to change them.
+export const MONKY_WEB_APP_URL = 'https://monkyweb.vercel.app/';
+
+// The invitation page: it reads the fragment, offers the app and the download.
 export const SERVER_INVITE_WEB_URL = 'https://monkyorg.github.io/Monky/convite/';
 const SERVER_INVITE_WEB_URL_EN = 'https://monkyorg.github.io/Monky/en/convite/';
+// Link previews (WhatsApp, Discord…) never receive the fragment, so an invitation
+// with a name carries it in the path of these addresses, which only build the
+// card (`api/invite.ts`) and pass the person on to the page above.
+const SERVER_INVITE_CARD_URL = `${MONKY_WEB_APP_URL}convite/`;
+const SERVER_INVITE_CARD_URL_EN = `${MONKY_WEB_APP_URL}invite/`;
+const SERVER_INVITE_CARD_PATH = /^\/(?:convite|invite)\/([^/]*)$/;
 // Links shared before the dedicated page keep opening from the docs home.
 const SERVER_INVITE_WEB_PATHS = new Set(['/Monky', '/Monky/en', '/Monky/convite', '/Monky/en/convite']
   .flatMap(base => [base, `${base}/`, `${base}/index.html`]));
@@ -14,6 +26,9 @@ export type ServerInviteLanguage = 'pt-BR' | 'en';
 export const SERVER_INVITE_SCHEME = 'monky';
 export const SERVER_INVITE_FRAGMENT_PREFIX = '~';
 export const MAX_SERVER_INVITE_LENGTH = 16384;
+const MAX_INVITE_NAME_LENGTH = 100;
+// The longest address before the fragment: a name takes up to 9 characters for each of its own.
+const MAX_INVITE_PREFIX_LENGTH = SERVER_INVITE_CARD_URL.length + MAX_INVITE_NAME_LENGTH * 9 + 1;
 const MAX_INVITE_BYTES = 4800;
 // This is part of the invitation format, not a configurable server default.
 const INVITE_DEFAULT_PORT = 3000;
@@ -46,8 +61,26 @@ const EXTENSION_CHANNEL = 4;
 /** The 16 raw bytes of a one-time owner claim (owner-claim): the link `monky create` prints for the owner. */
 const EXTENSION_OWNER_CLAIM = 8;
 const OWNER_CLAIM_BYTES = 16;
+/**
+ * The other addresses of the server, all plain and on one port: how many (with
+ * DIRECT_OWN_PORT when a port follows, for one that is not the main address's),
+ * then each as 0 and its 4 bytes when IPv4, or its length and text.
+ */
+const EXTENSION_DIRECT = 16;
+const DIRECT_OWN_PORT = 0x80;
+export const MAX_INVITE_DIRECT_HOSTS = 8;
+/** The length of all the fields together must fit one byte, next to the longest of the others. */
+const MAX_DIRECT_BYTES = 64;
 
-type InviteExtension = Pick<ServerInvite, 'tls' | 'serverKey' | 'channelId' | 'ownerClaim'>;
+type InviteExtension = Pick<ServerInvite, 'tls' | 'serverKey' | 'channelId' | 'ownerClaim' | 'direct'>;
+
+function directHostBytes(hosts: readonly string[]): number[] {
+  return hosts.flatMap(host => {
+    if (isIpv4(host)) return [0, ...host.split('.').map(Number)];
+    const text = encoder.encode(host);
+    return [text.length, ...text];
+  });
+}
 
 function inviteExtension(invite: ServerInvite): number[] | null {
   let flags = 0;
@@ -66,11 +99,18 @@ function inviteExtension(invite: ServerInvite): number[] | null {
     flags |= EXTENSION_OWNER_CLAIM;
     fields.push(...hexBytes(invite.ownerClaim));
   }
+  if (invite.direct !== undefined) {
+    flags |= EXTENSION_DIRECT;
+    const { port, hosts } = invite.direct;
+    if (port === invite.port) fields.push(hosts.length);
+    else fields.push(hosts.length | DIRECT_OWN_PORT, port >>> 8, port & 255);
+    fields.push(...directHostBytes(hosts));
+  }
   return flags ? [...fields, flags, fields.length, ...EXTENSION_MARKER] : null;
 }
 
 /** Where the deflate stream ends and how to read the fields after it, when the bytes close with an extension. */
-function readInviteExtension(bytes: Uint8Array): { streamEnd: number; fields: () => InviteExtension } | null {
+function readInviteExtension(bytes: Uint8Array): { streamEnd: number; fields: (mainPort: number) => InviteExtension } | null {
   const tail = bytes.length - EXTENSION_TAIL;
   if (tail < 2 || EXTENSION_MARKER.some((value, index) => bytes[tail + 2 + index] !== value)) return null;
   const flags = bytes[tail];
@@ -79,7 +119,7 @@ function readInviteExtension(bytes: Uint8Array): { streamEnd: number; fields: ()
   if (streamEnd < 2) return null;
   return {
     streamEnd,
-    fields: () => {
+    fields: (mainPort) => {
       const extension: InviteExtension = {};
       let offset = 0;
       if (flags & EXTENSION_TLS) extension.tls = true;
@@ -99,10 +139,28 @@ function readInviteExtension(bytes: Uint8Array): { streamEnd: number; fields: ()
         if (offset + OWNER_CLAIM_BYTES > fields.length) throw new Error('Truncated invitation extension');
         extension.ownerClaim = [...fields.subarray(offset, offset + OWNER_CLAIM_BYTES)]
           .map(byte => byte.toString(16).padStart(2, '0')).join('');
+        offset += OWNER_CLAIM_BYTES;
       }
+      if (flags & EXTENSION_DIRECT) extension.direct = readDirectAddresses(fields.subarray(offset), mainPort);
       return extension;
     },
   };
+}
+
+function readDirectAddresses(fields: Uint8Array, mainPort: number): ServerInvite['direct'] {
+  let offset = 0;
+  const take = (length: number): Uint8Array => {
+    if (offset + length > fields.length) throw new Error('Truncated invitation extension');
+    offset += length;
+    return fields.subarray(offset - length, offset);
+  };
+  const [header] = take(1);
+  const portBytes = header & DIRECT_OWN_PORT ? take(2) : null;
+  const hosts = Array.from({ length: header & ~DIRECT_OWN_PORT }, () => {
+    const [length] = take(1);
+    return length === 0 ? [...take(4)].join('.') : decoder.decode(take(length));
+  });
+  return { port: portBytes ? (portBytes[0] << 8) | portBytes[1] : mainPort, hosts };
 }
 
 function validUnicode(value: string): boolean {
@@ -130,15 +188,18 @@ export function isInviteChannelId(value: string): boolean {
   return inviteTargetIdSchema.safeParse(value).success;
 }
 
+const inviteHostSchema = z.string().min(1).max(255).transform((value, context) => {
+  const host = normalizeHost(value);
+  if (host) return host;
+  context.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid server invitation host' });
+  return z.NEVER;
+});
+const invitePortSchema = z.number().int().min(1).max(65535);
+
 export const serverInviteSchema = z.object({
   v: z.literal(1),
-  host: z.string().min(1).max(255).transform((value, context) => {
-    const host = normalizeHost(value);
-    if (host) return host;
-    context.addIssue({ code: z.ZodIssueCode.custom, message: 'Invalid server invitation host' });
-    return z.NEVER;
-  }),
-  port: z.number().int().min(1).max(65535),
+  host: inviteHostSchema,
+  port: invitePortSchema,
   name: z.string().min(1).max(100).refine(validUnicode).optional(),
   password: z.string().min(1).max(1024).refine(validUnicode).refine(value => !/[\x00-\x1f\x7f]/.test(value)).optional(),
   eventId: inviteTargetIdSchema.optional(),
@@ -153,7 +214,18 @@ export const serverInviteSchema = z.object({
    * server keeps only its hash. Apps that predate it ignore it and enter as an ordinary member.
    */
   ownerClaim: ownerClaimSchema.optional(),
-}).strict();
+  /**
+   * Other addresses of the same server, reached plain and without a proxy: the VPN, the home
+   * network. The app only uses one that proves to hold `serverKey`, before sending it anything.
+   * Apps that predate them ignore them and use `host`.
+   */
+  direct: z.object({
+    port: invitePortSchema,
+    hosts: z.array(inviteHostSchema).min(1).max(MAX_INVITE_DIRECT_HOSTS)
+      .refine(hosts => new Set(hosts).size === hosts.length, 'Repeated invitation address')
+      .refine(hosts => directHostBytes(hosts).length + 3 <= MAX_DIRECT_BYTES, 'Invitation addresses are too long'),
+  }).strict().optional(),
+}).strict().refine(invite => !invite.direct || invite.serverKey !== undefined, 'Other addresses need the server key');
 
 export type ServerInvite = z.infer<typeof serverInviteSchema>;
 export type ServerInviteResult =
@@ -175,11 +247,16 @@ function writeText(output: number[], value: string): void {
   output.push(...bytes);
 }
 
+/** A normalized host, so four numbers are always an IPv4 address. */
+function isIpv4(host: string): boolean {
+  return /^\d+\.\d+\.\d+\.\d+$/.test(host);
+}
+
 function hostType(host: string): number {
   if (host === 'localhost') return 3;
   if (host === '127.0.0.1') return 4;
   if (host === '[::1]') return 5;
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return 1;
+  if (isIpv4(host)) return 1;
   return host.startsWith('[') ? 2 : 0;
 }
 
@@ -242,27 +319,64 @@ function inviteToken(value: ServerInvite): string {
     if (host !== 0) keepShorter(encode(0, passwordMode));
   }
   const token = SERVER_INVITE_FRAGMENT_PREFIX + base64Url(bytes) + (invite.eventId ? `.event.${invite.eventId}` : '');
-  if (token.length > MAX_SERVER_INVITE_LENGTH - SERVER_INVITE_WEB_URL_EN.length - 1) {
+  if (token.length > MAX_SERVER_INVITE_LENGTH - MAX_INVITE_PREFIX_LENGTH) {
     throw new Error('Server invitation is too large');
   }
   return token;
 }
 
-/** The language picks the page, and therefore the text of the preview card other apps show. */
+/** The name as a single line of plain text: no control characters, nor the ones that reorder the text around them. */
+function inviteNameLine(name: string): string {
+  const line = name.replace(/[\p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(line).slice(0, MAX_INVITE_NAME_LENGTH).join('').trim();
+}
+
+/** `Sala do Zé` → `Sala-do-Z%C3%A9`; empty when no path segment can carry the name. */
+function inviteNameSegment(name: string): string {
+  const line = inviteNameLine(name);
+  // URL parsers drop a `.` or `..` segment, even an escaped one.
+  if (/^\.{1,2}$/.test(line)) return '';
+  return encodeURIComponent(line.replace(/-/g, '\0')).replace(/%00/g, '%2D').replace(/%20/g, '-')
+    // Chat apps end a link, or format its text, at these.
+    .replace(/[!'()*~_]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/** The server name in the path of an invitation link, for its preview card; null when there is none. */
+export function serverInviteNameFromPath(pathname: string): string | null {
+  const segment = SERVER_INVITE_CARD_PATH.exec(pathname)?.[1]?.replace(/-/g, ' ');
+  if (!segment) return null;
+  try {
+    return inviteNameLine(decodeURIComponent(segment)) || null;
+  } catch {
+    // Not one of our links, or one cut in the middle of a character.
+    return null;
+  }
+}
+
+/**
+ * The link to share. The language picks the text of the preview card other apps
+ * show; the server name, when there is one, goes in the address so the card can
+ * show it. The address, password and keys stay in the fragment.
+ */
 export function createServerInviteLink(invite: ServerInvite, language: ServerInviteLanguage = 'pt-BR'): string {
-  return `${language === 'en' ? SERVER_INVITE_WEB_URL_EN : SERVER_INVITE_WEB_URL}#${inviteToken(invite)}`;
+  const token = inviteToken(invite);
+  const name = invite.name === undefined ? '' : inviteNameSegment(invite.name);
+  if (!name) return createServerInviteSiteLink(invite, language);
+  return `${language === 'en' ? SERVER_INVITE_CARD_URL_EN : SERVER_INVITE_CARD_URL}${name}#${token}`;
+}
+
+/** The invitation page itself, without the server name: every version of the app that reads compact invitations accepts this link. */
+export function createServerInviteSiteLink(invite: ServerInvite, language: ServerInviteLanguage = 'pt-BR'): string {
+  return `${serverInviteSiteUrl(language)}#${inviteToken(invite)}`;
+}
+
+export function serverInviteSiteUrl(language: ServerInviteLanguage): string {
+  return language === 'en' ? SERVER_INVITE_WEB_URL_EN : SERVER_INVITE_WEB_URL;
 }
 
 export function createServerInviteAppLink(invite: ServerInvite): string {
   return `${SERVER_INVITE_SCHEME}://#${inviteToken(invite)}`;
 }
-
-/**
- * The web version of Monky (#858). It only reaches servers over TLS, so the
- * invitation page offers it only for an invitation marked `tls`.
- */
-// Both domains are the ones Vercel gave each project; the release deploy pins them from here, so this is the one place to change them.
-export const MONKY_WEB_APP_URL = 'https://monkyweb.vercel.app/';
 
 /**
  * Where the web version opens bot miniapps: a site of its own, so a miniapp
@@ -366,8 +480,8 @@ function readInvite(header: number, body: Uint8Array): ServerInvite {
 }
 
 /** The body, inflated when compressed, and the extension after its deflate stream. */
-function inviteBody(bytes: Uint8Array): { body: Uint8Array; extension: InviteExtension } {
-  if (!(bytes[0] & 128)) return { body: bytes.subarray(1), extension: {} };
+function inviteBody(bytes: Uint8Array): { body: Uint8Array; extension: (mainPort: number) => InviteExtension } {
+  if (!(bytes[0] & 128)) return { body: bytes.subarray(1), extension: () => ({}) };
   const extension = readInviteExtension(bytes);
   if (extension) {
     let body: Uint8Array | null = null;
@@ -378,9 +492,9 @@ function inviteBody(bytes: Uint8Array): { body: Uint8Array; extension: InviteExt
       if (error instanceof InviteSizeError) throw error;
     }
     // A real extension that cannot be read refuses the invitation, rather than dropping a field.
-    if (body) return { body, extension: extension.fields() };
+    if (body) return { body, extension: extension.fields };
   }
-  return { body: inflateBody(bytes.subarray(1)), extension: {} };
+  return { body: inflateBody(bytes.subarray(1)), extension: () => ({}) };
 }
 
 export function decodeServerInviteToken(token: unknown): ServerInviteResult {
@@ -398,7 +512,7 @@ export function decodeServerInviteToken(token: unknown): ServerInviteResult {
     const { body, extension } = inviteBody(bytes);
     const invite = readInvite(bytes[0], body);
     return { ok: true, invite: serverInviteSchema.parse({
-      ...invite, ...extension, ...(eventId !== undefined ? { eventId } : {}),
+      ...invite, ...extension(invite.port), ...(eventId !== undefined ? { eventId } : {}),
     }) };
   } catch (error: unknown) {
     return { ok: false, reason: error instanceof InviteSizeError ? 'too_long' : 'invalid' };
@@ -414,7 +528,9 @@ export function parseServerInviteLink(value: unknown): ServerInviteResult {
     const native = url.protocol === `${SERVER_INVITE_SCHEME}:` && url.hostname === ''
       && !url.port && (url.pathname === '' || url.pathname === '/');
     const web = url.origin === new URL(SERVER_INVITE_WEB_URL).origin && SERVER_INVITE_WEB_PATHS.has(url.pathname);
-    return native || web ? decodeServerInviteToken(url.hash.slice(1)) : { ok: false, reason: 'invalid' };
+    // The name in the path is only for the card; the one that counts is in the token.
+    const card = url.origin === new URL(MONKY_WEB_APP_URL).origin && SERVER_INVITE_CARD_PATH.test(url.pathname);
+    return native || web || card ? decodeServerInviteToken(url.hash.slice(1)) : { ok: false, reason: 'invalid' };
   } catch {
     return { ok: false, reason: 'invalid' };
   }

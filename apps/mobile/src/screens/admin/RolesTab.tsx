@@ -3,10 +3,34 @@ import { EVERYONE_ROLE_ID, Permission } from '@monky/shared';
 import { describeRolePermissions, isHexColor, roleOrderRequests, type ServerSettingsOperations } from '@monky/client-core';
 import type { MobileSession } from '../../app/monky';
 import { applySettings } from '../../app/serverAdmin';
-import { Badge, Button, Card, Icon, IconButton, Section, Toggle } from '../../components/ui';
+import { Badge, Button, Card, GroupRow, Icon, IconButton, Section, Toggle, groupedRow } from '../../components/ui';
 import { t } from '../../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
 import { PendingNotice, ReadOnlyNotice } from './settingControls';
+
+/** A role of the list: its color, name and what it allows, then the arrows that move it. */
+const RoleRow = groupedRow(function RoleRow({ color, name, automatic, summary, label, onPress, onUp, onDown }: {
+  color: string; name: string; automatic: boolean; summary: string; label: string;
+  onPress?: () => void; onUp?: () => void; onDown?: () => void;
+}) {
+  return (
+    <GroupRow style={styles.role}>
+      <Pressable disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined} accessibilityLabel={label}
+        onPress={onPress} style={({ pressed }) => [styles.roleBody, pressed && styles.pressed]}>
+        <View style={styles.mark}><View style={[styles.dot, { backgroundColor: color }]} /></View>
+        <View style={styles.roleText}>
+          <View style={styles.nameRow}>
+            <Text style={styles.name} numberOfLines={1}>{name}</Text>
+            {automatic ? <Badge label={t('roles.autoBadge')} /> : null}
+          </View>
+          <Text style={styles.hint} numberOfLines={2}>{summary}</Text>
+        </View>
+      </Pressable>
+      <IconButton icon="arrow-upward" label={t('categories.moveUp')} disabled={!onUp} onPress={() => onUp?.()} />
+      <IconButton icon="arrow-downward" label={t('categories.moveDown')} disabled={!onDown} onPress={() => onDown?.()} />
+    </GroupRow>
+  );
+});
 
 /**
  * The server's roles, the desktop's Roles tab: Everyone first, then each role
@@ -37,46 +61,30 @@ export function RolesTab({ session, operations, canManage, onEdit }: {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <PendingNotice count={operations.pendingCount} />
-      <Section icon="visibility" title={t('roles.badgeVisibility')}>
+      <Section title={t('roles.badgesSection')}>
         <Card title={t('roles.badgeVisibility')} description={t('roles.badgeVisibilityDesc')}>
           <Toggle value={server.serverDetails?.showRoleBadgesToEveryone !== false} label={t('roles.badgeVisibility')}
             disabled={!canManage || operations.isPending('roleBadges')}
             onChange={showRoleBadgesToEveryone => void applySettings(session, operations, 'roleBadges', t('roles.badgeVisibility'), { showRoleBadgesToEveryone })} />
         </Card>
       </Section>
-      <Section icon="admin-panel-settings" title={t('roles.rolesList')} description={t('serverAdmin.roleOrderHint')}>
+      <Section title={t('roles.rolesList')} description={t('serverAdmin.roleOrderHint')}>
         {!canManageRoles ? <ReadOnlyNotice text={t('serverAdmin.rolesReadOnly')} /> : null}
-        <Button label={t('roles.createRole')} icon="add" disabled={!canManageRoles} onPress={() => onEdit()} />
         <Card title={t('roles.everyone')} description={t('roles.everyoneSummary')} onPress={canManageRoles ? () => onEdit(EVERYONE_ROLE_ID) : undefined}
-          leading={<Icon name="groups" />}>
-          {canManageRoles ? <Icon name="chevron-right" /> : null}
+          leading={<View style={styles.mark}><Icon name="groups" /></View>}>
+          {canManageRoles ? <Icon name="chevron-right" color={colors.textMuted} /> : null}
         </Card>
         {roles.map((role, index) => {
           const count = members.filter(member => server.getUserRoleIds(member.id).includes(role.id)).length;
+          const summary = `${describeRolePermissions(role, features)} · ${t('serverSettings.membersCount', { count })}`;
           return (
-            <View key={role.id} style={styles.role}>
-              <Pressable disabled={!canManageRoles} accessibilityRole={canManageRoles ? 'button' : undefined}
-                accessibilityLabel={`${role.name}, ${t('roles.membersShown', { shown: count, total: members.length })}`}
-                onPress={() => onEdit(role.id)} style={({ pressed }) => [styles.roleBody, pressed && styles.pressed]}>
-                <View style={[styles.dot, { backgroundColor: isHexColor(role.color) ? role.color : colors.textMuted }]} />
-                <View style={styles.roleText}>
-                  <View style={styles.nameRow}>
-                    <Text style={styles.name} numberOfLines={1}>{role.name}</Text>
-                    {role.isDefault ? <Badge label={t('roles.autoBadge')} /> : null}
-                  </View>
-                  <Text style={styles.hint} numberOfLines={2}>{describeRolePermissions(role, features)}</Text>
-                  <Text style={styles.hint}>{t('roles.membersColumn')}: {count}</Text>
-                </View>
-              </Pressable>
-              <View style={styles.arrows}>
-                <IconButton icon="arrow-upward" label={t('categories.moveUp')} disabled={!canManageRoles || index === 0 || ordering}
-                  onPress={() => move(index, -1)} />
-                <IconButton icon="arrow-downward" label={t('categories.moveDown')} disabled={!canManageRoles || index === roles.length - 1 || ordering}
-                  onPress={() => move(index, 1)} />
-              </View>
-            </View>
+            <RoleRow key={role.id} color={isHexColor(role.color) ? role.color : colors.textMuted} name={role.name} automatic={role.isDefault}
+              summary={summary} label={`${role.name}, ${summary}`} onPress={canManageRoles ? () => onEdit(role.id) : undefined}
+              onUp={!canManageRoles || index === 0 || ordering ? undefined : () => move(index, -1)}
+              onDown={!canManageRoles || index === roles.length - 1 || ordering ? undefined : () => move(index, 1)} />
           );
         })}
+        <Button label={t('roles.createRole')} icon="add" disabled={!canManageRoles} onPress={() => onEdit()} />
       </Section>
     </ScrollView>
   );
@@ -85,16 +93,13 @@ export function RolesTab({ session, operations, canManage, onEdit }: {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   content: { padding: spacing.lg, gap: spacing.xl, paddingBottom: spacing.xl * 2 },
-  role: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.md, borderWidth: 1,
-    borderColor: colors.borderColor, backgroundColor: colors.bgCard,
-  },
-  roleBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.md },
+  role: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  roleBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  mark: { width: 22, alignItems: 'center' },
   roleText: { flex: 1, gap: 2 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   name: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },
-  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
+  hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, lineHeight: 17, color: colors.textSecondary },
   dot: { width: 12, height: 12, borderRadius: radius.full },
-  arrows: { paddingRight: spacing.md, gap: spacing.sm },
-  pressed: { backgroundColor: colors.bgCardHover },
+  pressed: { opacity: 0.7 },
 });

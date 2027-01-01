@@ -38,7 +38,7 @@ test('standalone CLI and bundled shared metadata declare GPL rather than inherit
   const server = { name: '@monky/server', version: '1.0.0', main: 'dist/index.js', bin: { monky: 'dist/cli/index.js' } };
   assert.equal(buildSharedPackageJson(shared).license, license);
   const bundled = { 'h264-profile-level-id': '2.3.3', debug: '4.4.3', ms: '2.1.3' };
-  const cli = buildCliPackageJson(server, shared, '9.0.0', bundled);
+  const cli = buildCliPackageJson(server, shared, '9.0.0', bundled, '3.26.0');
   assert.equal(cli.license, license);
   // Every bundled package must be declared, or npm expects it inside the tarball without installing it.
   assert.deepEqual(cli.bundleDependencies, ['@monky/shared', ...Object.keys(bundled)]);

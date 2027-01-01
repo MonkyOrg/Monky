@@ -28,6 +28,8 @@ import {
   type BotMessageLocalizations,
   MESSAGE_FORWARD_SOURCE_MAX_LENGTH,
   type MessageForward,
+  type MessageConcealRequest,
+  messageConcealRequestSchema,
 } from '@monky/shared';
 import { z } from 'zod';
 import { BotRecord, MentionRecord, MessageRecord, NativePollRecord } from '../../domain/entities';
@@ -40,6 +42,7 @@ import {
 } from '../../domain/repositories';
 import { AvatarStorageService } from '../../infrastructure/security/AvatarStorageService';
 import { RateLimiter } from '../../infrastructure/security/RateLimiter';
+import { Logger } from '../../infrastructure/logger/Logger';
 import { AttachmentService } from './AttachmentService';
 import type { NativePollService } from './NativePollService';
 
@@ -291,13 +294,16 @@ export class ChatService {
       return { messageId: record.replyToMessageId, userNickname: '', content: '', deleted: true, hasAttachments: false };
     }
     const user = original.botAuthor ? null : await this.userRepo.findById(original.userId);
+    const concealed = !!original.concealed;
     const attachments = await this.attachmentService.getForMessages([original.id]);
     return {
       messageId: original.id,
       createdAt: original.createdAt,
       userNickname: original.botAuthor?.name ?? user?.nickname ?? 'Usuário Desconhecido',
-      content: original.content.slice(0, 200),
-      ...(original.botAuthor ? { isBot: true, localizations: botMessagePreviewLocalizations(original.localizations) } : {}),
+      content: concealed ? '' : original.content.slice(0, 200),
+      ...(original.botAuthor ? { isBot: true } : {}),
+      ...(original.botAuthor && !concealed ? { localizations: botMessagePreviewLocalizations(original.localizations) } : {}),
+      ...(concealed ? { concealed } : {}),
       deleted: false,
       hasAttachments: (attachments.get(original.id)?.length ?? 0) > 0,
     };
@@ -312,6 +318,7 @@ export class ChatService {
       localizations: record.localizations,
       createdAt: record.createdAt, isSystem: false, isBot: true, botCommand: record.botCommand,
       editedAt: record.editedAt, deletedAt: record.deletedAt,
+      ...(record.concealed ? { concealed: record.concealed } : {}),
     };
   }
 
@@ -373,6 +380,7 @@ export class ChatService {
     clientMessageId?: string,
     canSend: () => boolean = () => true,
     forward?: unknown,
+    conceal?: unknown,
   ): Promise<{
     success: boolean;
     errorCode?: ProtocolErrorCode;
@@ -402,6 +410,10 @@ export class ChatService {
     const parsedForward = forwardRequestSchema.optional().safeParse(forward);
     if (!parsedForward.success) {
       return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST, errorMessage: 'Encaminhamento inválido.' };
+    }
+    const parsedConceal = messageConcealRequestSchema.optional().safeParse(conceal);
+    if (!parsedConceal.success) {
+      return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST, errorMessage: 'Motivo da mensagem oculta inválido.' };
     }
     const channel = await this.channelRepo.findById(channelId);
     if (!channel || !isMessageChannel(channel.type) || !(await this.canUserAccessChannel(userId, channelId))) {
@@ -477,6 +489,7 @@ export class ChatService {
       createdAt: now,
       isSystem: false,
       forwarded,
+      concealed: parsedConceal.data,
     };
 
     const mentions = ChatService.mentionRows(messageRecord,
@@ -485,12 +498,21 @@ export class ChatService {
         attachmentIds?.length && !await this.canUserAccessChannel(userId, channelId, Permission.ATTACH_FILES)) {
       return { success: false, errorCode: ProtocolErrorCode.PERMISSION_DENIED, errorMessage: 'Envio não permitido neste canal.' };
     }
+    if (attachmentIds?.length && !await this.attachmentService.canStore(attachmentIds)) {
+      return { success: false, errorCode: ProtocolErrorCode.STORAGE_FULL,
+        errorMessage: 'Os anexos não cabem no armazenamento do servidor. Se há mensagens apagadas que ainda podem ser restauradas, tente novamente após o prazo.' };
+    }
     if (!canSend()) return { success: false, errorCode: ProtocolErrorCode.PERMISSION_DENIED, errorMessage: 'Access changed.' };
     const committed = await this.messageRepo.createChatMessage(messageRecord, attachmentIds ?? [], mentions);
     if (!committed) {
       return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST, errorMessage: 'Anexo indisponível. Selecione o arquivo novamente.' };
     }
     if (!committed.created) return replay(committed.message);
+    if (attachmentIds?.length) {
+      // The message is already sent: a cleanup that fails is retried by the next one with files.
+      await this.attachmentService.makeRoomFor(messageRecord.id)
+        .catch((error) => Logger.error('ATTACHMENT', 'Could not make room for the files of a message.', error));
+    }
     const attachments = (await this.attachmentService.getForMessages([messageRecord.id])).get(messageRecord.id) ?? [];
 
     const chatMessage: ChatMessage = {
@@ -506,6 +528,7 @@ export class ChatService {
       reply: await this.resolveReply(messageRecord, userId),
       blocks: await this.resolveBlocks(messageRecord, userId),
       ...(messageRecord.forwarded ? { forwarded: messageRecord.forwarded } : {}),
+      ...(messageRecord.concealed ? { concealed: messageRecord.concealed } : {}),
     };
 
     return {
@@ -593,6 +616,44 @@ export class ChatService {
     const [message] = await this.loadHistory(channelId, 1, undefined, messageId, userId);
     if (!message || message.deletedAt) return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST,
       errorMessage: 'Essa mensagem não pode ser editada.' };
+    return { success: true, message };
+  }
+
+  /**
+   * Hides a sent message, changes its reason or shows it again (message-conceal).
+   * Like deleting, the author does it to their own and a moderator to anyone's;
+   * what a moderator hid, its author cannot show again.
+   */
+  public async concealMessage(
+    userId: string,
+    channelId: string,
+    messageId: string,
+    conceal: MessageConcealRequest | null,
+    canModerate: boolean,
+    canChange: () => boolean = () => true,
+  ): Promise<BotMessageResult> {
+    const existing = await this.messageRepo.findById(messageId);
+    if (!existing || existing.channelId !== channelId || !await this.canViewMessage(userId, existing)) {
+      return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST, errorMessage: 'Mensagem não encontrada.' };
+    }
+    if (existing.isSystem || existing.deletedAt) {
+      return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST, errorMessage: 'Essa mensagem não pode ser ocultada.' };
+    }
+    const own = existing.userId === userId;
+    if (!own && !canModerate) {
+      return { success: false, errorCode: ProtocolErrorCode.PERMISSION_DENIED, errorMessage: 'Você só pode ocultar as suas próprias mensagens.' };
+    }
+    if (existing.concealed?.byModerator && !canModerate) {
+      return { success: false, errorCode: ProtocolErrorCode.PERMISSION_DENIED, errorMessage: 'Um moderador ocultou essa mensagem.' };
+    }
+    if (!canChange()) return { success: false, errorCode: ProtocolErrorCode.PERMISSION_DENIED, errorMessage: 'Access changed.' };
+    if (conceal || existing.concealed) {
+      await this.messageRepo.updateConceal(messageId, conceal && { ...conceal, ...(own ? {} : { byModerator: true as const }) });
+    }
+    const [message] = await this.loadHistory(channelId, 1, undefined, messageId, userId);
+    if (!message || message.deletedAt) {
+      return { success: false, errorCode: ProtocolErrorCode.BAD_REQUEST, errorMessage: 'Essa mensagem não pode ser ocultada.' };
+    }
     return { success: true, message };
   }
 
@@ -807,6 +868,7 @@ export class ChatService {
         blocks: await this.resolveBlocks(m, viewerUserId, viewer),
         poll: pollsByMessage.get(m.id),
         ...(m.forwarded ? { forwarded: m.forwarded } : {}),
+        ...(m.concealed && !m.deletedAt ? { concealed: m.concealed } : {}),
       };
     }));
   }

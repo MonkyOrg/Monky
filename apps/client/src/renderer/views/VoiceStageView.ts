@@ -14,12 +14,12 @@ import { settingsStore } from '../stores/settingsStore';
 import { voiceStore, VoiceStore } from '../stores/voiceStore';
 import { videoService } from '../core/VideoService';
 import { webRtcManager } from '../core/WebRtcManager';
-import { browserScreenRefusal } from '@monky/client-core';
+import { browserScreenRefusal, participantConnectionIndicators } from '@monky/client-core';
 import type { NativeScreenWatchState } from '../core/webrtc/NativeScreenController';
 import { getAvatarUrl } from '../utils/avatar';
 import { screenShareFailureMessage } from '../utils/screenShareFailure';
 import { peerFailureTooltip } from '../utils/peerFailureHint';
-import { isParticipantSpeaking, participantConnectionIndicators, voiceConnectionIndicator } from '../utils/voiceConnection';
+import { isParticipantSpeaking, voiceConnectionIndicator } from '../utils/voiceConnection';
 import { customStatusLabel, renderPresenceTag, visibleCustomStatus } from '../utils/presenceTag';
 import { getVoiceControlModeration, isViewingCallServer, leaveCall, toggleAudioDeafen, toggleMicrophoneMute } from '../core/voiceControls';
 import { renderAudioMuteIndicators, renderAudioStateIcon, updateAudioStateIcon } from './AudioStateIcon';
@@ -42,7 +42,8 @@ import {
 } from './stage/stageTiles';
 import { StageTelemetryMonitor } from './stage/StageTelemetryMonitor';
 import { FocusedScreenZoom } from './stage/FocusedScreenZoom';
-import { FocusedStackGrid } from './stage/FocusedStackGrid';
+import { StageFocusLayout } from './stage/StageFocusLayout';
+import { renderStageLayoutPicker, StageLayoutPicker, type FocusedTileName } from './stage/StageLayoutPicker';
 import { FocusStripAutoHide } from './stage/FocusStripAutoHide';
 import { bindCameraFlip, renderCameraFlipButton } from './stage/StageCameraFlip';
 import { bindScreenRotate, renderScreenRotateButton, syncScreenRotations } from './stage/StageScreenRotate';
@@ -109,7 +110,16 @@ export class VoiceStageView {
   private readonly seenScreenStarts = new WeakSet<MediaStream>();
   private readonly pendingScreenFocus = new Map<string, { tileKey: string; isCurrent: () => boolean }>();
   private readonly zoom = new FocusedScreenZoom(() => { this.suppressCardClickUntil = Date.now() + 200; });
-  private readonly focusGrid = new FocusedStackGrid();
+  private readonly focusLayout = new StageFocusLayout({
+    keys: () => this.focusedTileKeys,
+    reorder: keys => this.setFocusedTiles([...keys]),
+    moved: () => {
+      this.positionBotScreens();
+      const area = this.container.querySelector<HTMLElement>('#stage-participants-area');
+      if (area) this.zoom.attach(area);
+    },
+  });
+  private layoutPicker: StageLayoutPicker | null = null;
   /** Hides the strip beside the focused tiles while nobody touches the stage. */
   private stripAutoHide: FocusStripAutoHide | null = null;
   private ownCameraOptions: ReturnType<typeof bindOwnCameraOptions> | null = null;
@@ -348,18 +358,6 @@ export class VoiceStageView {
           <div class="channel-title-container">
             <span class="material-symbols-outlined" style="color: var(--success); font-size: 20px;" aria-hidden="true">volume_up</span>
             <span class="channel-title">${escapeHtml(channelName)}</span>
-          </div>
-
-          <div style="display: flex; align-items: center; gap: 10px;">
-            <button id="stage-btn-grid" type="button" class="btn btn-icon stage-grid-toggle"
-              aria-label="${t('stage.showGrid')}" title="${t('stage.showGrid')}">
-              <span class="material-symbols-outlined" aria-hidden="true">grid_view</span>
-            </button>
-            <button id="stage-btn-chat" class="btn btn-icon stage-chat-toggle ${this.chatOpen ? 'active' : ''}"
-              aria-pressed="${this.chatOpen}" aria-label="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}"
-              title="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}">
-              <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
-            </button>
             ${joinedHere ? `
             <!-- Ping / Latency Badge -->
             <div id="stage-ping-badge" class="stage-ping-badge good" tabindex="0" data-tooltip-source="ping-tooltip-content">
@@ -370,6 +368,19 @@ export class VoiceStageView {
 
             <div id="stage-header-mode-badge-wrapper">${modeBadge()}</div>
             ` : ''}
+          </div>
+
+          <div class="stage-header-actions">
+            <button id="stage-btn-grid" type="button" class="btn btn-icon stage-grid-toggle"
+              aria-label="${t('stage.showGrid')}" title="${t('stage.showGrid')}">
+              <span class="material-symbols-outlined" aria-hidden="true">grid_view</span>
+            </button>
+            ${renderStageLayoutPicker()}
+            <button id="stage-btn-chat" class="btn btn-icon stage-chat-toggle ${this.chatOpen ? 'active' : ''}"
+              aria-pressed="${this.chatOpen}" aria-label="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}"
+              title="${t(this.chatOpen ? 'voiceChat.hide' : 'voiceChat.show')}">
+              <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
+            </button>
           </div>
         </div>
 
@@ -636,6 +647,21 @@ export class VoiceStageView {
       : [...this.focusedTileKeys, tileKey]);
   }
 
+  /** The focused tiles, main one first, as the layout options name them. */
+  private focusedTileNames(): FocusedTileName[] {
+    const tiles = this.stageTiles();
+    return this.focusedTileKeys.flatMap(key => {
+      const tile = tiles.find(candidate => candidate.key === key);
+      if (!tile) return [];
+      if (tile.kind === 'miniapp') return [{ key, label: tile.screen.title }];
+      const name = participantManager.displayName(tile.p);
+      if (tile.kind === 'voice') return [{ key, label: name }];
+      const what = tile.kind === 'camera' ? t('stage.cameraDevice')
+        : screenShareLabel(screenShareIds(tile.p, tile.local ? voiceStore.screenShareIds : undefined), tile.shareId!);
+      return [{ key, label: `${name} · ${what}` }];
+    });
+  }
+
   private clearFocusError(): void {
     if (this.focusError) removeWithMotion(this.focusError, 'notice');
     this.focusError = null;
@@ -695,6 +721,7 @@ export class VoiceStageView {
     },
   ): void {
     if (!hooks?.screenStart) this.pendingScreenFocus.clear();
+    tileKeys = this.focusLayout.arrange(tileKeys);
     const root = this.container.querySelector('.voice-stage-container');
     if (!root) return;
     const epoch = ++this.focusEpoch;
@@ -847,7 +874,7 @@ export class VoiceStageView {
     }
     if (otherTiles.length === 0) containers.strip?.remove();
     else containers.strip?.setAttribute('data-label', t('stage.inCall', { count: participants.length }));
-    this.focusGrid.sync(containers.focused, focusedTiles.length);
+    this.focusLayout.sync(containers.focused);
     for (const { key, card } of created) {
       if (this.stageCards.get(key) === card) Object.assign(card, this.bindStageCard(card.element));
     }
@@ -856,6 +883,7 @@ export class VoiceStageView {
     this.updateSpeakingClasses();
     this.refreshParticipantMedia(tiles);
     syncFocusedVideoFrames(area);
+    this.layoutPicker?.refresh();
   }
 
   /**
@@ -1029,7 +1057,7 @@ export class VoiceStageView {
         if (Date.now() < this.suppressCardClickUntil) return;
         if ((e.target as HTMLElement).closest('.stage-card-controls, .stage-viewers, .stage-pip-placeholder')) return;
         // While zoomed in, a click pans instead of dropping out of focus (#271).
-        if (this.zoom.zoomed && card.classList.contains('stage-focused-main')) return;
+        if (card.classList.contains('is-zoomed')) return;
         const tileKey = card.getAttribute('data-tile-key');
         if (tileKey) {
           this.toggleFocus(tileKey);
@@ -1375,7 +1403,10 @@ export class VoiceStageView {
   private async toggleVideoFullscreen(videoId: string): Promise<void> {
     const videoEl = document.getElementById(videoId) as HTMLVideoElement | null;
     if (!videoEl) return;
-    const target = (videoEl.closest('.stage-card, .stage-focused-main, .stage-mini-card') as HTMLElement | null) ?? videoEl;
+    const card = videoEl.closest<HTMLElement>('.stage-card, .stage-focused-main, .stage-mini-card');
+    // Tiles floating over the main one go to fullscreen with it.
+    const floating = card?.closest<HTMLElement>('.stage-focused-stack[data-focus-layout="floating"]');
+    const target = (floating && floating.firstElementChild === card ? floating : card) ?? videoEl;
     try {
       if (!await toggleFullscreen(target, videoEl)) reportError(t('common.fullscreenUnavailable'));
     } catch (err) {
@@ -1595,6 +1626,7 @@ export class VoiceStageView {
             ${isRemoteScreen ? html`<span data-volume-slot hidden></span>` : ''}
             ${isRemoteVideo ? renderStopWatchingButton(sidOf(p), tile.shareId) : ''}
             ${renderStageCardMenu(`stage-card-menu-${tileDomId(tile)}`, [
+              ...(isFocused ? [stageMenuItem('featured_video', t('stage.promote'), html`data-promote-key="${tile.key}"`, { className: 'stage-promote-btn' })] : []),
               ...(remoteNative && hasVideo ? [this.renderScreenQuality(remoteNative, sidOf(p))] : []),
               ...(hasVideo && isLocal && tile.kind === 'camera' ? renderOwnCameraMenuItems(tileDomId(tile)) : []),
               ...(hasVideo ? [renderScreenRotateButton(tile.key)] : []),
@@ -1634,8 +1666,8 @@ export class VoiceStageView {
         ${isConnecting ? `<span class="material-symbols-outlined md-14 stage-peer-connecting-icon" title="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}" role="img" aria-label="${t(isSfu ? 'main.sfuConnecting' : 'stage.peerConnecting')}">sync</span>` : ''}
         ${isRelayed ? `<span class="material-symbols-outlined md-14" style="color: var(--warning);" title="${t('stage.peerRelayed')}" role="img" aria-label="${t('stage.peerRelayed')}">swap_horiz</span>` : ''}
         ${renderAudioMuteIndicators({ ...p.voiceState, isMuted: isSelfMuted, isDeafened: isSelfDeafened, serverMuted: isServerMuted, serverDeafened: isServerDeafened, permissionMuted: isPermissionMuted })}
-        ${isCamOn ? '<span class="material-symbols-outlined md-14" style="color: var(--accent-primary);" aria-hidden="true">videocam</span>' : ''}
-        ${isScreenOn ? '<span class="material-symbols-outlined md-14" style="color: var(--success);" aria-hidden="true">screen_share</span>' : ''}
+        ${isCamOn ? '<span class="material-symbols-outlined md-14 stage-badge-media" style="color: var(--accent-primary);" aria-hidden="true">videocam</span>' : ''}
+        ${isScreenOn ? '<span class="material-symbols-outlined md-14 stage-badge-media" style="color: var(--success);" aria-hidden="true">screen_share</span>' : ''}
       </div>
       ${(!isLocal && p.isReconnecting) ? `
         <div class="stage-reconnecting-overlay">
@@ -1827,6 +1859,15 @@ export class VoiceStageView {
 
     // A tap on a phone on its side shows the stage controls, so the grid needs its own way back.
     this.container.querySelector('#stage-btn-grid')?.addEventListener('click', () => this.setFocusedTiles([]));
+    const pickerRoot = this.container.querySelector<HTMLElement>('.stage-layout-picker');
+    if (pickerRoot) {
+      const picker = new StageLayoutPicker(pickerRoot, this.focusLayout, () => this.focusedTileNames());
+      this.layoutPicker = picker;
+      this.unbindEvents.push(() => {
+        picker.destroy();
+        if (this.layoutPicker === picker) this.layoutPicker = null;
+      });
+    }
 
     btnJoin?.addEventListener('click', async () => {
       const channelId = this.currentChannelId;
@@ -2030,7 +2071,7 @@ export class VoiceStageView {
     this.stageCards.clear();
     this.stageLayout = null;
     this.zoom.release();
-    this.focusGrid.release();
+    this.focusLayout.release();
   }
 
   private unbindListeners(): void {

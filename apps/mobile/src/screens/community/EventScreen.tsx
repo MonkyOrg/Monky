@@ -1,6 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   MessageType, ProtocolErrorCode, eventInterestedListResultSchema,
   type EventControl, type EventInterestedListResult, type ServerEventPublic,
@@ -22,6 +22,7 @@ import { Avatar, Button, Icon, PillChoices, type IconName } from '../../componen
 import { t, type TranslationKey } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../../theme';
+import { confirmDialog } from '../../components/Dialog';
 
 const ACTION_LABELS: Record<EventManagementAction, TranslationKey> = {
   start: 'community.start', edit: 'community.edit', cancel: 'community.cancelEvent', end: 'community.end', delete: 'community.delete',
@@ -127,10 +128,9 @@ export function EventScreen({ navigation, route }: ScreenProps<'Event'>) {
     });
     const confirm = CONFIRMS[action];
     if (!confirm) return send();
-    Alert.alert(t(ACTION_LABELS[action]), t(confirm), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t(ACTION_LABELS[action]), style: action === 'start' ? 'default' : 'destructive', onPress: send },
-    ]);
+    void confirmDialog({
+      title: t(ACTION_LABELS[action]), message: t(confirm), confirm: t(ACTION_LABELS[action]), destructive: action !== 'start',
+    }).then(agreed => { if (agreed) send(); });
   };
   const join = () => {
     if (event.location.kind === 'voice') {
@@ -191,7 +191,7 @@ export function EventScreen({ navigation, route }: ScreenProps<'Event'>) {
           <View style={styles.facts}>
             {members.map(member => (
               <View key={member.id} style={styles.member}>
-                <Avatar name={member.nickname} uri={resolveImageUrl(member.avatarUrl, session.client.getHttpBaseUrl())} size={32} />
+                <Avatar uri={resolveImageUrl(member.avatarUrl, session.client.getHttpBaseUrl())} size={32} />
                 <Text style={styles.memberName} numberOfLines={1}>{member.nickname}</Text>
               </View>
             ))}

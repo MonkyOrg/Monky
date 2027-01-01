@@ -1,5 +1,4 @@
 export const automationPtBR = {
-  'automation.title': 'Integração com IA',
   'automation.integration': 'Integração',
   'automation.description': 'Permita que assistentes controlem o Monky neste computador. Escolha os servidores e as ações de cada assistente.',
   'automation.enabled': 'Habilitar integração',
@@ -91,7 +90,6 @@ export const automationPtBR = {
 } as const;
 
 export const automationEn: Record<keyof typeof automationPtBR, string> = {
-  'automation.title': 'AI integration',
   'automation.integration': 'Integration',
   'automation.description': 'Let assistants control Monky on this computer. Choose each assistant’s servers and allowed actions.',
   'automation.enabled': 'Enable integration',

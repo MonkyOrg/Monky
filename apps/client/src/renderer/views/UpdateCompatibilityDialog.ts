@@ -12,7 +12,7 @@ export function showUpdateCompatibility(
     let action: 'install' | 'retry' | 'cancel' = 'cancel';
     const shell = openModal({
       card: `
-      <div class="modal-card update-compatibility-card"
+      <div class="modal-card modal-sheet update-compatibility-card"
         aria-labelledby="update-compatibility-title" aria-describedby="update-compatibility-message">
         <div class="modal-header">
           <div class="modal-title" id="update-compatibility-title">

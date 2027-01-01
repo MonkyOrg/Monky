@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ConnectionStore, DEFAULT_FOLDER_COLOR, type CreatedServer } from '../src/renderer/stores/connectionStore';
+import { DEFAULT_FOLDER_COLOR } from '@monky/client-core';
+import { ConnectionStore, type CreatedServer } from '../src/renderer/stores/connectionStore';
 
 function withStorage(values: Record<string, unknown>, run: (storage: Map<string, string>) => void): void {
   const map = new Map(Object.entries(values).map(([key, value]) => [key, JSON.stringify(value)]));

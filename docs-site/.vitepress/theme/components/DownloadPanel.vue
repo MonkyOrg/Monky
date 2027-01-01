@@ -2,11 +2,11 @@
 import { computed, onMounted, ref } from 'vue';
 import { data } from '../../../download.data';
 import type { ReleaseAsset, ReleaseInfo } from '../../../download.data';
+import { detectOs, WEB_APP_URL, type OsKey } from '../lib/site';
+import SiteIcon from './SiteIcon.vue';
 
 const props = defineProps<{ lang?: string }>();
 const isEn = computed(() => props.lang === 'en');
-
-type OsKey = 'windows' | 'mac' | 'linux' | 'android' | 'ios';
 
 const t = computed(() =>
   isEn.value
@@ -34,6 +34,9 @@ const t = computed(() =>
         ipa: 'IPA (manual install)',
         ipaHint: 'No Apple signature: install it from a computer with AltStore or Sideloadly. iOS 16.4 or newer.',
         recommended: 'Detected on your system',
+        web: 'In the browser',
+        webBody: 'Nothing to install, also on Linux. It only joins servers with a secure connection (wss://).',
+        webOpen: 'Open the web version',
         linuxTitle: 'On Linux?',
         linuxBody:
           'There is no desktop build for Linux yet, but the server runs there through the CLI below.',
@@ -73,6 +76,9 @@ const t = computed(() =>
         ipa: 'IPA (instalação manual)',
         ipaHint: 'Sem assinatura da Apple: instale pelo computador com o AltStore ou o Sideloadly. iOS 16.4 ou mais novo.',
         recommended: 'Detectado no seu sistema',
+        web: 'No navegador',
+        webBody: 'Sem instalar nada, inclusive no Linux. Só entra em servidores com conexão segura (wss://).',
+        webOpen: 'Abrir a versão web',
         linuxTitle: 'Está no Linux?',
         linuxBody:
           'Ainda não existe build do app para Linux, mas o servidor roda por lá através do CLI abaixo.',
@@ -97,15 +103,7 @@ const release = computed<ReleaseInfo | null>(() =>
 
 const detectedOs = ref<OsKey | null>(null);
 
-onMounted(() => {
-  const ua = navigator.userAgent;
-  // Phones first: Android also carries "Linux" in the UA, and iPhones "Mac OS X".
-  if (/Android/i.test(ua)) detectedOs.value = 'android';
-  else if (/iPhone|iPad|iPod/i.test(ua)) detectedOs.value = 'ios';
-  else if (/Windows|Win32|Win64/i.test(ua)) detectedOs.value = 'windows';
-  else if (/Macintosh|Mac OS X/i.test(ua)) detectedOs.value = 'mac';
-  else if (/Linux|X11|CrOS/i.test(ua)) detectedOs.value = 'linux';
-});
+onMounted(() => { detectedOs.value = detectOs(); });
 
 // macOS architecture is not exposed outside Chromium, so both Macs are always
 // offered instead of guessing and sending half the users the wrong file.
@@ -116,7 +114,6 @@ const platforms = computed(() => {
   return [
     {
       key: 'windows' as OsKey,
-      icon: '\u{1F5A5}\uFE0F',
       title: t.value.windows,
       options: [
         {
@@ -135,7 +132,6 @@ const platforms = computed(() => {
     },
     {
       key: 'mac' as OsKey,
-      icon: '\u{1F34E}',
       title: t.value.mac,
       options: [
         {
@@ -149,13 +145,11 @@ const platforms = computed(() => {
     },
     {
       key: 'android' as OsKey,
-      icon: '\u{1F916}',
       title: t.value.android,
       options: [{ asset: current.android, label: t.value.apk, hint: t.value.apkHint, primary: true }],
     },
     {
       key: 'ios' as OsKey,
-      icon: '\u{1F4F1}',
       title: t.value.ios,
       // Not a one-tap install, so it never looks like the main way in.
       options: [{ asset: current.ios, label: t.value.ipa, hint: t.value.ipaHint, primary: false }],
@@ -256,9 +250,9 @@ function formatDate(iso: string) {
     </p>
 
     <div class="dl-grid">
-      <section v-for="platform in platforms" :key="platform.key" class="dl-card">
+      <section v-for="platform in platforms" :key="platform.key" class="dl-card" :class="{ 'dl-detected': platform.detected }">
         <header class="dl-card-head">
-          <span class="dl-icon" aria-hidden="true">{{ platform.icon }}</span>
+          <SiteIcon :name="platform.key" />
           <h3>{{ platform.title }}</h3>
           <span v-if="platform.detected" class="dl-badge">{{ t.recommended }}</span>
         </header>
@@ -272,6 +266,13 @@ function formatDate(iso: string) {
         >
           <span class="dl-button-label">{{ option.label }}</span>
           <span class="dl-button-hint">{{ option.hint }} · {{ formatSize(option.asset) }}</span>
+        </a>
+      </section>
+      <section class="dl-card">
+        <header class="dl-card-head"><SiteIcon name="globe" /><h3>{{ t.web }}</h3></header>
+        <a class="dl-button dl-secondary" :href="WEB_APP_URL">
+          <span class="dl-button-label">{{ t.webOpen }}</span>
+          <span class="dl-button-hint">{{ t.webBody }}</span>
         </a>
       </section>
     </div>
@@ -309,231 +310,47 @@ function formatDate(iso: string) {
 </template>
 
 <style scoped>
-.dl-channels {
-  display: inline-flex;
-  gap: 4px;
-  padding: 4px;
-  margin: 24px 0 12px;
-  border-radius: 10px;
-  background: var(--vp-c-bg-soft);
-}
+.dl-channels { display: inline-flex; gap: 4px; margin: 28px 0 14px; padding: 4px; border: 1px solid var(--mk-line-strong); border-radius: 12px; }
+.dl-channel { min-height: 40px; padding: 6px 20px; border-radius: 8px; font-size: 14px; font-weight: 600; color: var(--vp-c-text-2); transition: color .2s, background-color .2s; }
+.dl-channel:hover { color: var(--vp-c-text-1); }
+.dl-channel.dl-active { background: var(--mk-indigo); color: #fff; }
 
-.dl-channel {
-  padding: 6px 18px;
-  border-radius: 7px;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--vp-c-text-2);
-  transition:
-    color 0.2s,
-    background-color 0.2s;
-}
+.dl-meta { margin: 0 0 24px; font-size: 14px; color: var(--vp-c-text-2); }
+.dl-version { display: block; margin-top: 2px; }
 
-.dl-channel.dl-active {
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
-}
+.dl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.dl-card { padding: 20px; border: 1px solid var(--vp-c-divider); border-radius: 14px; }
+.dl-card.dl-detected { grid-column: 1 / -1; border-color: var(--mk-indigo); background: var(--vp-c-brand-soft); }
+.dl-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
+.dl-card-head h3, .dl-cli h3 { margin: 0; padding: 0; border: 0; font-size: 18px; line-height: 1.3; }
+.dl-badge { padding: 2px 10px; border-radius: 20px; background: var(--mk-amber); font-size: 12px; font-weight: 600; color: #261503; white-space: nowrap; }
 
-.dl-meta {
-  margin: 0 0 24px;
-  color: var(--vp-c-text-2);
-  font-size: 14px;
-}
+.dl-button { display: block; margin-bottom: 10px; padding: 12px 16px; border: 1px solid transparent; border-radius: 10px; font-weight: 600; text-decoration: none; transition: background-color .2s, border-color .2s; }
+.dl-button:last-child { margin-bottom: 0; }
+.dl-button:hover { text-decoration: none; }
+.dl-primary, .dl-copy { background: var(--mk-indigo); color: #fff; }
+.dl-primary:hover, .dl-copy:hover { background: var(--mk-indigo-deep); color: #fff; }
+.dl-secondary { border-color: var(--mk-line-strong); background: var(--vp-c-bg); color: var(--vp-c-text-1); }
+.dl-secondary:hover { border-color: var(--vp-c-brand-1); color: var(--vp-c-text-1); }
+.dl-button-label { display: block; font-size: 15px; }
+.dl-button-hint { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; line-height: 1.5; }
+.dl-secondary .dl-button-hint { color: var(--vp-c-text-2); }
 
-.dl-version {
-  display: block;
-  margin-top: 2px;
-}
+.dl-note, .dl-unavailable, .dl-cli { margin-top: 24px; padding: 20px; border: 1px solid var(--vp-c-divider); border-radius: 14px; background: var(--vp-c-bg-soft); }
+.dl-note p, .dl-unavailable p, .dl-cli p { margin: 6px 0 14px; font-size: 14px; color: var(--vp-c-text-2); }
+.dl-note p { margin-bottom: 0; }
+.dl-unavailable .dl-button { max-width: 260px; text-align: center; }
 
-.dl-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 20px;
-}
+.dl-command { display: flex; align-items: stretch; gap: 8px; margin-bottom: 12px; }
+.dl-command code { flex: 1; overflow-x: auto; padding: 11px 14px; border-radius: 8px; background: #14171f; font-size: 13px; color: #f5c47b; white-space: nowrap; }
+.dl-copy { flex-shrink: 0; min-height: 40px; padding: 0 18px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.dl-manual summary { margin-bottom: 10px; cursor: pointer; font-size: 13px; color: var(--vp-c-text-2); }
+.dl-links { margin-top: 24px; font-size: 14px; }
 
-.dl-card {
-  padding: 20px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-  background: var(--vp-c-bg-soft);
+@media (min-width: 640px) {
+  .dl-detected { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .dl-detected .dl-card-head { grid-column: 1 / -1; }
+  .dl-detected .dl-button { margin-bottom: 0; }
 }
-
-.dl-card-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.dl-card-head h3 {
-  margin: 0;
-  border: 0;
-  padding: 0;
-  font-size: 17px;
-  line-height: 1.3;
-}
-
-.dl-icon {
-  font-size: 20px;
-}
-
-.dl-badge {
-  padding: 2px 8px;
-  border-radius: 20px;
-  background: var(--vp-c-brand-soft);
-  color: var(--vp-c-brand-1);
-  font-size: 11px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.dl-button {
-  display: block;
-  margin-bottom: 10px;
-  padding: 12px 16px;
-  border-radius: 8px;
-  border: 1px solid transparent;
-  font-weight: 600;
-  text-decoration: none;
-  transition:
-    opacity 0.2s,
-    border-color 0.2s;
-}
-
-.dl-button:last-child {
-  margin-bottom: 0;
-}
-
-.dl-button:hover {
-  opacity: 0.88;
-  text-decoration: none;
-}
-
-.dl-primary {
-  background: var(--vp-c-brand-3);
-  color: var(--vp-c-white);
-}
-
-.dl-secondary {
-  border-color: var(--vp-c-divider);
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-1);
-}
-
-.dl-secondary:hover {
-  border-color: var(--vp-c-brand-1);
-}
-
-.dl-button-label {
-  display: block;
-  font-size: 15px;
-}
-
-.dl-button-hint {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  font-weight: 400;
-  opacity: 0.85;
-}
-
-.dl-note,
-.dl-unavailable {
-  margin-top: 24px;
-  padding: 16px 20px;
-  border-radius: 10px;
-  border-left: 4px solid var(--vp-c-brand-1);
-  background: var(--vp-c-bg-soft);
-}
-
-.dl-note p,
-.dl-unavailable p {
-  margin: 6px 0 0;
-  font-size: 14px;
-  color: var(--vp-c-text-2);
-}
-
-.dl-unavailable .dl-button {
-  margin-top: 14px;
-  max-width: 260px;
-  text-align: center;
-}
-
-.dl-cli {
-  margin-top: 32px;
-  padding: 20px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 12px;
-}
-
-.dl-cli h3 {
-  margin: 0 0 6px;
-  border: 0;
-  padding: 0;
-  font-size: 17px;
-}
-
-.dl-cli p {
-  margin: 0 0 14px;
-  font-size: 14px;
-  color: var(--vp-c-text-2);
-}
-
-.dl-command {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.dl-command code {
-  flex: 1;
-  overflow-x: auto;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: var(--vp-c-bg-soft);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.dl-copy {
-  flex-shrink: 0;
-  padding: 0 16px;
-  border-radius: 8px;
-  background: var(--vp-c-brand-3);
-  color: var(--vp-c-white);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.dl-copy:hover {
-  opacity: 0.88;
-}
-
-.dl-manual {
-  margin-bottom: 12px;
-}
-
-.dl-manual summary {
-  margin-bottom: 10px;
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--vp-c-text-2);
-}
-
-.dl-links {
-  margin-top: 28px;
-  font-size: 14px;
-}
-
-@media (max-width: 640px) {
-  .dl-command {
-    flex-direction: column;
-  }
-
-  .dl-copy {
-    padding: 10px 16px;
-  }
-}
+@media (max-width: 640px) { .dl-command { flex-direction: column; } }
 </style>

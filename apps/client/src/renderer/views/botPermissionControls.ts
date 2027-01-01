@@ -1,4 +1,5 @@
 import { botCapabilitySchema, type BotCapability } from '@monky/shared';
+import { changeBotPermission } from '@monky/client-core';
 import { t } from '../i18n';
 import { escapeHtml } from '../utils/html';
 
@@ -32,10 +33,10 @@ export function readBotPermissionChange(
   target: EventTarget | null, requested: BotCapability[] | null, granted: BotCapability[],
 ): BotCapability[] | undefined {
   if (!(target instanceof HTMLInputElement) || target.disabled || requested === null) return undefined;
-  if (target.hasAttribute('data-bot-permissions-all')) return target.checked ? requested.slice() : [];
+  if (target.hasAttribute('data-bot-permissions-all')) return changeBotPermission(requested, granted, 'all', target.checked);
   const capability = botCapabilitySchema.safeParse(target.dataset.botCapability);
   if (!capability.success || !requested.includes(capability.data)) return undefined;
-  return requested.filter((entry) => entry === capability.data ? target.checked : granted.includes(entry));
+  return changeBotPermission(requested, granted, capability.data, target.checked);
 }
 
 export function syncBotPermissionControls(root: HTMLElement, requested: BotCapability[], granted: BotCapability[]): void {

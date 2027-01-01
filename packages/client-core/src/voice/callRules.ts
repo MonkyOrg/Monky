@@ -1,5 +1,5 @@
 import type { VoiceUserJoinedPayload } from '@monky/shared';
-import type { ParticipantManager } from '../state/ParticipantManager';
+import type { ParticipantManager, ParticipantViewModel } from '../state/ParticipantManager';
 
 /**
  * Whether this peer is in the very call we are in right now (#466).
@@ -25,6 +25,17 @@ export function isOwnOtherDevice(
 ): boolean {
   if (!me.userId || peerSessionId === me.sessionId) return false;
   return participants.get(peerSessionId)?.user.id === me.userId;
+}
+
+/** How someone's media link stands, for the icon beside their name: failed, still connecting or through the server's relay. */
+export function participantConnectionIndicators(p: ParticipantViewModel, isSfu: boolean, isLocal: boolean) {
+  if (isSfu) {
+    const health = p.voiceState?.connectionHealth ?? 'connecting';
+    return { isPeerFailed: health === 'failed', isConnecting: health === 'connecting' || health === 'reconnecting', isRelayed: false };
+  }
+  const isPeerFailed = !isLocal && (p.peerConnectionFailed ?? false);
+  const isConnecting = !isLocal && !isPeerFailed && (p.isConnecting ?? false);
+  return { isPeerFailed, isConnecting, isRelayed: !isLocal && !isPeerFailed && !isConnecting && (p.isRelayed ?? false) };
 }
 
 /** The server admitted this very session and member into the room that was asked for, with its moderation. */

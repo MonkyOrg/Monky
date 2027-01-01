@@ -693,7 +693,7 @@ async function runCameraPublicationSmoke(filter) {
       isCameraOn: false, isMuted: false, isDeafened: false, isScreenSharing: false, isSpeaking: false,
     });
     try {
-      await bounded(video.setCameraEffects({ mode: 'off', limitQuality: false }), 'reset persisted camera choice');
+      await bounded(video.setCameraEffects({ mode: 'off' }), 'reset persisted camera choice');
       await until(() => !participants.updateScheduled, 'participant fixture update');
       await bounded(action(), name, 25_000);
       console.log(`CAMERA PASS ${name}: ${checks - before} checks`);
@@ -1000,7 +1000,7 @@ async function runCameraPublicationSmoke(filter) {
           micProducer = await engine.produceMic(mic());
         }
         rtc.setQualityPreset('CUSTOM');
-        await video.setCameraEffects({ mode: 'chroma', backgroundColor: '#1122dd', limitQuality: false });
+        await video.setCameraEffects({ mode: 'chroma', backgroundColor: '#1122dd' });
         const stream = await published();
         await publicationsSettled();
         if (peer) await stable(peer.session);
@@ -1026,7 +1026,7 @@ async function runCameraPublicationSmoke(filter) {
           `${transportMode} applies the selected camera FPS, never the screen-share profile FPS, to the camera encoder`);
         check(video.cameraProcessor.targetFps === 60 && captureRequests.at(-1).video.frameRate.exact === 60
           && captureRequests.at(-1).video.width.exact === 1920 && captureRequests.at(-1).video.height.exact === 1080,
-        'Uncapped effects and hardware capture request the full selected resolution/FPS profile');
+        'Effects and hardware capture request the full selected resolution/FPS profile');
         await decodedColor(getDecoded, [17, 34, 221], 'Both native transports deliver the actual processed chroma composite');
         const expectSize = async (width, height, label) => {
           await until(() => {
@@ -1038,38 +1038,28 @@ async function runCameraPublicationSmoke(filter) {
           const decoded = getDecoded();
           check(decoded.videoWidth === width && decoded.videoHeight === height, label);
         };
-        await expectSize(1920, 1080, 'Uncapped selected 1080p reaches the actual remote decoder');
+        await expectSize(1920, 1080, 'The selected 1080p reaches the actual remote decoder');
         const track = stream.getVideoTracks()[0];
-        await video.setCameraEffects({ limitQuality: true });
-        await publicationsSettled();
-        check(video.cameraProcessor.targetFps === 30 && sender.track === track
-          && sender.getParameters().encodings[0]?.maxFramerate === 60,
-        'Combined quality limit gates source FPS without changing the selected encoder ceiling or sender track');
-        await expectSize(1280, 720, 'The enabled 720p/30 cap also reaches the actual remote decoder');
         settings.customProfile = { ...settings.customProfile, cameraWidth: 640, cameraHeight: 360, cameraFps: 20 };
         rtc.setQualityPreset('CUSTOM');
         await until(() => video.cameraProcessor.targetFps === 20
           && sender.getParameters().encodings[0]?.maxFramerate === 20,
-        'A lower selected profile propagates to both source and encoder while the cap is enabled');
+        'A lower selected profile propagates to both source and encoder');
         check(sender.track === track && captures.length === 1,
           'Live FPS changes preserve the processed track and sole hardware capture');
         await expectSize(640, 360, 'A lower profile updates actual transmitted resolution without upscaling');
-        await video.setCameraEffects({ limitQuality: false });
-        check(video.cameraProcessor.targetFps === 20,
-          'Removing the optional cap does not invent FPS above a lower selected profile');
-        await expectSize(640, 360, 'Removing the quality cap preserves the lower selected transmitted resolution');
         settings.customProfile = { ...settings.customProfile, cameraWidth: 1920, cameraHeight: 1080, cameraFps: 60 };
         rtc.setQualityPreset('CUSTOM');
         await until(() => video.cameraProcessor.targetFps === 60
           && sender.getParameters().encodings[0]?.maxFramerate === 60,
-        'Raising the selected profile restores uncapped source and publisher targets');
+        'Raising the selected profile restores the source and publisher targets');
         await expectSize(1920, 1080, 'Raising the profile restores full 1080p in the actual transmitted stream');
-        await video.setCameraEffects({ mode: 'off', limitQuality: true });
+        await video.setCameraEffects({ mode: 'off' });
         await publicationsSettled();
         check(!video.cameraProcessor && sender.track === video.getCameraStream().getVideoTracks()[0]
           && sender.getParameters().encodings[0]?.maxFramerate === 60 && captures.length === 1,
-        'Off keeps ordinary camera profile behavior even if the effect-only cap preference is enabled');
-        await expectSize(1920, 1080, 'Off ignores the combined limit and transmits the ordinary full-resolution source');
+        'Off keeps ordinary camera profile behavior');
+        await expectSize(1920, 1080, 'Off transmits the ordinary full-resolution source');
         if (peer) preserveOtherMedia(peer);
         else check(!micProducer.closed, 'Effect FPS changes leave the SFU microphone producer intact');
       });
@@ -1385,7 +1375,7 @@ async function runCameraPublicationSmoke(filter) {
       const notices = [];
       listen('camera.error_notice', error => notices.push(error));
       await published();
-      const failure = await rejected(video.setCameraEffects({ maxFps: 0 }), 'Invalid persisted effect settings reject');
+      const failure = await rejected(video.setCameraEffects({ blurRadius: 0 }), 'Invalid persisted effect settings reject');
       await publicationsSettled();
       publication.reportCameraError(failure);
       events.emit('camera.publication_failed', failure);
@@ -1567,7 +1557,7 @@ async function runCameraPublicationSmoke(filter) {
       check(video.getCameraState().stream === processed && replacements.length === 0
         && elements.every(element => element.srcObject === processed),
       'Ready state restores the same processed stream even when no replacement event occurs');
-      await rejected(video.setCameraEffects({ maxFps: 0 }), 'A real source error reaches the stage');
+      await rejected(video.setCameraEffects({ blurRadius: 0 }), 'A real source error reaches the stage');
       await publicationsSettled();
       bridge.syncState();
       check(elements.every(element => element.srcObject === null) && sentinel.isConnected

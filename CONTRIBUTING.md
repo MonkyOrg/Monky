@@ -201,10 +201,10 @@ instalação continuam inalterados. Nada é copiado do perfil instalado.
 
 | Cenário | O que já fica preparado | O que não é pulado |
 |---|---|---|
-| `connected` (padrão) | Identidade nova, autenticação como primeiro administrador, canais, mensagem de exemplo e os cargos personalizados `QA Moderador` (QA Ana) e `QA Convidado` (QA Bruno) | A funcionalidade que será exercitada no chat |
+| `connected` (padrão) | Identidade nova, autenticação como primeiro administrador, canais, mensagem de exemplo, foto e banner do servidor e os cargos personalizados `QA Moderador` (QA Ana) e `QA Convidado` (QA Bruno) | A funcionalidade que será exercitada no chat |
 | `empty-forum` | Fórum e chat vazios, 20 membros incluindo você, 10 cargos incluindo os padrões e eventos habilitados | Busca sem threads e rolagem de membros/cargos na visibilidade privada |
 | `server-settings` | O mesmo, com Geral nas configurações reais aberto | Alterar/aplicar configurações |
-| `voice` | Usuário mutado, dispositivos sintéticos e segundo participante SDK por P2P real | Teste de voz; a fixture é identificada e não simula música de produção |
+| `voice` | Usuário mutado, dispositivos sintéticos e segundo participante SDK por P2P real | Teste de voz; `/qa-miniapp` oferece um miniapp na chamada, a ser aberto com o consentimento real; a fixture é identificada e não simula música de produção |
 | `voice-receive` | Fixture SDK com permissão somente para ouvir, usuário mutado e indicadores reais na sala | `/qa-listen` alterna a escuta; desmutar envia áudio sintético, sem captura física nem gravação |
 | `home` | Identidade nova e introdução concluída; Home sem servidores salvos | Navegação/adição na Home e entrada no servidor |
 | `login` | Home com endereço local, apelido e senha de teste preenchidos | Enviar o formulário e autenticar |
@@ -227,8 +227,11 @@ npm run qa -- connected --real-media
 npm run qa -- connected --two-clients --bot-root="C:\Projetos\MonkyBot"
 npm run qa -- connected --two-clients --in-voice
 npm run qa -- connected --two-clients --in-voice --watching
+npm run qa -- connected --two-clients --in-voice --watching --camera
+npm run qa -- connected --two-clients --voice-invite
 npm run qa -- connected --in-voice --sfu
 npm run qa -- connected --two-clients --with-files
+npm run qa -- connected --two-clients --invite
 ```
 
 `--bot=fixture` é uma fixture SDK claramente identificada, nunca substituição do
@@ -242,9 +245,12 @@ O módulo compilado `dist\commands\index.js` do MonkyBot precisa exportar
 `BotClient`: QA não inventa a declaração de produção. Nos cenários preparados,
 o owner realiza o preview real e aprova as capacidades declaradas via instalação
 autorizada. A fixture solicita apenas comandos e execução local, mais publicação
-de voz em `voice` ou recepção em `voice-receive`. Neste último, o bot conta pacotes
+de voz, miniapps e armazenamento no aparelho em `voice` ou recepção em `voice-receive`. Neste último, o bot conta pacotes
 sem guardar seu conteúdo e não mostra proibição de transmitir, pois não solicita
 essa capacidade. Mute/deafen administrativo ainda exibe o respectivo bloqueio.
+O `/qa-miniapp` tem contador compartilhado, som, dados guardados no aparelho e uma
+tentativa de abrir a câmera, que deve ser recusada; a opção `platforms` escolhe as
+plataformas declaradas, para ver o aviso e o bloqueio no computador, na web e no celular.
 `/qa-local-consent` também permite exercitar a preparação de comandos
 sem conceder consentimento local automaticamente. `bot-install` deixa instalação
 e revisão pendentes; permissão
@@ -275,6 +281,12 @@ Os participantes recebem um status de exemplo com emoji e tag `QA STATUS`.
 A janela do membro já abre com o próprio card em foco e o dono na miniatura,
 para conferir nome e avatar sem sobreposição, com o status no hover da miniatura.
 
+`--voice-invite` (com `--two-clients`, sem `--in-voice`) deixa o **QA Host** na
+primeira sala de voz, com o microfone mutado, e o **QA Espectador** online fora
+dela, com os dois já amigos. Use-o para o que depende de uma pessoa na chamada e
+outra fora: chamar para o canal de voz, ver onde um amigo está e o tempo da
+chamada.
+
 `--watching` (com `--two-clients --in-voice`) faz o **QA Host** compartilhar duas
 telas sem som, o monitor e a própria janela, e o **QA Espectador** assistir às duas
 no palco antes do **QA_READY**. Use-o para o que só existe assistindo transmissões,
@@ -288,6 +300,10 @@ O codec das telas segue a escolha automática do app; `--screen-codec=h264` (ou
 `av1`) escolhe outro nas configurações do **QA Host**, como alguém faria em
 Qualidade e compartilhamento, no encoder de hardware. Use `h264` para o que só
 acontece no H.264 Main, como um celular Android assistindo à tela do computador.
+Acrescente `--camera` para o **QA Host** também ligar a câmera sintética: o
+**QA Espectador** abre com o monitor e a câmera dele em foco, prontos para testar a
+organização do foco (câmera flutuando sobre a tela, destaque, lado a lado). Não
+combina com `--real-media`: a câmera real só liga por ação de quem testa.
 
 `--sfu` (só com `connected`) sobe o servidor no modo de voz SFU: voz e telas
 passam pelo servidor, e não P2P. Use-o para o que só acontece no SFU, como a tela
@@ -303,10 +319,16 @@ confirmação para abrir) e um backup de 400 MB. Os downloads desse servidor sae
 75% em que a lista de arquivos das configurações do servidor marca os próximos a
 serem apagados; enviar um arquivo de uns 40 MB faz a limpeza automática apagá-los.
 
+`--invite` (com `connected --two-clients`) prepara o teste de um convite do começo
+ao fim: **QA Host** está no servidor e **QA Espectador** espera na Home, ainda fora
+dele. O servidor passa a atender em todos os endereços do computador, inclusive na
+rede local, porque o convite leva os endereços reais. Copie o convite no **QA Host** e
+cole em **+** › **Entrar por convite** no **QA Espectador**.
+
 Aguarde **QA_READY**, não apenas a abertura da janela. O launcher confere que a
 janela está visível no modo interativo e oculta em `--smoke`. Servidor, autenticação,
 mensagem persistida, catálogo e peer de voz são conferidos conforme o cenário.
-Os serviços usam loopback, não anunciam na LAN, e os dados ficam exclusivamente
+Os serviços usam loopback (menos com `--invite`), não anunciam na LAN, e os dados ficam exclusivamente
 em `.qa\runs\<id-curto>`, apagados ao encerrar. Cada cliente usa o subdiretório
 `client` de um run próprio. Fechar a janela (ambas em `--two-clients`) ou usar `Ctrl+C`
 encerra os processos próprios; falhas de inicialização também fazem essa limpeza.
@@ -479,6 +501,8 @@ o merge e costumam pegar de surpresa quem não as conhece:
   de módulo nativo antes do merge.
 - **Docs traduzidos em sincronia** — toda página em `docs-site/` precisa do par
   PT/EN. Adicionar só um dos idiomas reprova o PR.
+- **Site do Monky** — compila o site em todo PR. Link interno quebrado ou erro no
+  tema reprova o `Build check` antes do merge.
 - **Mudança de protocolo exige release major** — mexer no `PROTOCOL_VERSION` sem
   marcar a mudança como major reprova. Cliente e servidor exigem igualdade
   exata, então subir o protocolo é sempre breaking change.
@@ -490,14 +514,17 @@ CI**, porque o `Build check (mac)` roda `--dir`, que pula a assinatura por
 completo. Só a release exercita esse caminho; veja
 [Certificado de assinatura do macOS](#certificado-de-assinatura-do-macos).
 
-**PR só de documentação** roda apenas o `Docs traduzidos em sincronia`. O job
-`Classificar mudanças` (`scripts/ci-changes.cjs`) compara o PR com a base e só
-o considera documentação quando todo arquivo alterado é Markdown da raiz ou de
-`docs/`, ou página, imagem ou fonte de diagrama de `docs-site/`. Ficam de fora o tema e os scripts do
-site e as páginas que viram README de pacote (`bots-desenvolvimento.md` e
-`cli.md`); `apps/`, `packages/`, `scripts/`, `.github/` e `release-notes/` nunca
-contam como documentação. Os demais checks obrigatórios aparecem aprovados como
-não aplicáveis. Na dúvida, e sempre em execução manual, o CI roda tudo.
+**PR só de documentação ou do site** roda apenas o `Docs traduzidos em sincronia`
+e o `Site do Monky`. O job `Classificar mudanças` (`scripts/ci-changes.cjs`)
+compara o PR com a base e só pula os testes do app quando todo arquivo alterado é
+Markdown da raiz ou de `docs/`, parte de `docs-site/` (páginas, tema, imagens,
+vídeos, fontes e geradores) ou ferramenta que grava o app para o site
+(`scripts/docs-screenshots*` e `scripts/docs-videos.js`). Em `docs-site/`, rodam
+tudo os instaladores do SDK em `public/` e as páginas que os testes leem
+(`bots-desenvolvimento.md`, `cli.md` e `verificar-releases.md`). `apps/`,
+`packages/`, `.github/`, `release-notes/` e o resto de `scripts/` também rodam
+tudo. Os demais checks obrigatórios aparecem aprovados como não aplicáveis. Na
+dúvida, e sempre em execução manual, o CI roda tudo.
 
 Os checks obrigatórios da `main` exigem que o PR esteja atualizado com a base.
 Quando outro PR entra primeiro, o resultado anterior não basta para liberar o
@@ -523,8 +550,8 @@ A execução completa leva dezenas de minutos. Para reproduzir uma falha do CI,
 use `--only` com os passos que cobrem os arquivos alterados.
 
 Passos que só rodam num runner descartável, como o clipboard real e a exportação
-do artefato, aparecem como **PULADO (só CI)**. Se a branch só muda documentação,
-todos os estágios menos `docs` aparecem como pulados, como no CI. Sem `npm run prepare:native-screen`,
+do artefato, aparecem como **PULADO (só CI)**. Se a branch só muda documentação ou o site,
+todos os estágios menos `docs` e `site` aparecem como pulados, como no CI. Sem `npm run prepare:native-screen`,
 os testes nativos também aparecem como pulados, não como falha. O E2E de execução local
 (estágio `local-e2e`) aparece como pulado até existir o FFmpeg fixado de teste
 (`node scripts/fixture-ffmpeg.cjs ensure`) ou `MONKY_WORKER_TEST_FFMPEG`. No fim, ele

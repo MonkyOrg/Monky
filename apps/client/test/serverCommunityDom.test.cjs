@@ -970,7 +970,7 @@ async function* regression(locale, inviteModule, coreModule) {
   document.querySelector('[data-live-action]').click();
   await until(() => document.querySelector('.live-action-wizard'));
   const actionWizard = document.querySelector('.live-action-wizard');
-  check(actionWizard?.querySelector('.live-action-step > h2')?.textContent.trim() === 'Native interaction'
+  check(actionWizard?.querySelector('.native-form-action-header h2')?.textContent.trim() === 'Native interaction'
     && actionWizard.querySelector('.live-action-footer [data-live-cancel]')
     && getComputedStyle(actionWizard).fontFamily === getComputedStyle(document.body).fontFamily,
   'Live action forms reuse the event wizard shell, fixed actions and app typography');
@@ -999,13 +999,13 @@ async function* regression(locale, inviteModule, coreModule) {
   liveSubmit.focus();
   liveSubmit.click();
   check(document.querySelector('[data-live-submit]').disabled
-    && document.activeElement === actionWizard.querySelector('.live-action-step > h2'),
+    && document.activeElement === actionWizard.querySelector('.native-form-action-header h2'),
   'Sending disables the live action submit button and moves focus to the form title instead of losing it');
   await flush();
   check(!document.querySelector('[data-live-submit]').disabled, 'Failed form response restores controls');
   check(document.querySelector('.chat-copy-toast--danger:not([data-ui-closing])')?.getAttribute('role') === 'alert' && !document.querySelector('[data-community-error]'),
     'Form failure is explained in the alert toast, not in the layout');
-  check(document.activeElement === actionWizard.querySelector('.live-action-step > h2'),
+  check(document.activeElement === actionWizard.querySelector('.native-form-action-header h2'),
     'After a failed send, focus stays on the form title');
   document.querySelector('[data-live-submit]').click();
   await flush();
@@ -1308,9 +1308,10 @@ async function* regression(locale, inviteModule, coreModule) {
     && livePollModal.querySelector('[data-native-poll-option=no]').getBoundingClientRect().width
       === yesOption.getBoundingClientRect().width
     && !livePollModal.querySelector('.native-poll-options').textContent.includes('%')
-    && !livePollModal.querySelector('.native-poll-option-check, .native-poll-option .material-symbols-outlined')
+    && [...livePollModal.querySelectorAll('.native-poll-option')].every(option =>
+      !!option.querySelector('.native-poll-option-check') === (option.getAttribute('aria-pressed') === 'true'))
     && livePollModal.querySelector('.native-poll-view-votes')?.textContent.includes(t('poll.viewVotes')),
-  'Like WhatsApp, each answer shows its voters\' avatars beside the vote count on the right, with no check or percentage');
+  'Like WhatsApp, each answer shows its voters\' avatars beside the vote count on the right, with no percentage, and only the chosen answer is checked');
   // #842: someone else's vote reaches the open live action without a new community snapshot.
   const snapshotsBeforeVote = calls.filter(call => call.type === 'COMMUNITY_GET').length;
   const otherVote = structuredClone(poll);
@@ -3648,7 +3649,7 @@ async function* regression(locale, inviteModule, coreModule) {
   check(document.activeElement === document.querySelector('textarea[name=content]'),
     'Shift+Enter moves focus directly from the title to the thread body');
   const composerSecondaryButtons = [...root.querySelectorAll('.forum-composer-footer .btn-secondary')];
-  check(composerSecondaryButtons.length === 3
+  check(composerSecondaryButtons.length === 4
     && composerSecondaryButtons.every(button => button.getBoundingClientRect().height <= 34)
     && root.querySelector('[data-post-emoji]').getBoundingClientRect().width <= 34,
   'Forum attachment actions use the compact toolbar geometry shared by the app');
@@ -4118,7 +4119,7 @@ async function* regression(locale, inviteModule, coreModule) {
     'Opening chat from the channel list shows the stage controls without joining voice');
     check(/["']FILL["'] 1/.test(getComputedStyle(
       mainRoot.querySelector('#stage-btn-chat .material-symbols-outlined')).fontVariationSettings),
-    'The stage uses the same filled voice-chat icon');
+    'While its chat is open the stage uses the same filled voice-chat icon');
     check(voicePanel.querySelector('.channel-title')?.textContent === 'Voice'
       && voicePanel.querySelector('.channel-title-container .material-symbols-outlined')?.textContent.trim() === 'volume_up'
       && calls.some(call => call.type === 'CHAT_LOAD_HISTORY' && call.payload.channelId === 'voice'),
@@ -4126,6 +4127,9 @@ async function* regression(locale, inviteModule, coreModule) {
     mainRoot.querySelector('#stage-btn-chat').click();
     check(main.voiceChatChannelId === null && mainRoot.querySelector('#stage-btn-chat')?.getAttribute('aria-pressed') === 'false',
       'The stage header button toggles the same voice chat panel');
+    check(!/["']FILL["'] 1/.test(getComputedStyle(
+      mainRoot.querySelector('#stage-btn-chat .material-symbols-outlined')).fontVariationSettings),
+    'With the chat closed the header icons share the same outline');
     main.openVoiceChannelChat('voice');
     await flush();
     check(Math.abs(voicePanel.getBoundingClientRect().width - resizedVoicePanelWidth) <= 1,
@@ -4315,7 +4319,20 @@ async function* regression(locale, inviteModule, coreModule) {
       const hover = getComputedStyle(header.querySelector('.server-dropdown-toggle'));
       check(hover.backdropFilter.includes('blur(') && /rgba\(.+,\s*0\.2\)/.test(hover.backgroundColor),
         'A real pointer hover over a banner uses blur and translucent background');
+      const bannerView = header.querySelector('.server-header-banner-view');
+      const headerBox = header.getBoundingClientRect();
+      check(document.elementFromPoint(headerBox.left + headerBox.width / 2, headerBox.bottom - 30)?.closest('button') === bannerView
+        && header.querySelectorAll('.server-header-banner-view').length === 1 && bannerView.getAttribute('aria-label'),
+        'The banner below the server menu is one labelled button');
+      bannerView.click();
+      await flush();
+      const large = document.querySelector('.attachment-lightbox');
+      check(large?.querySelector('.lightbox-media--image')?.src.endsWith('/avatars/cover.png') && menu.hidden !== false,
+        'Clicking the banner opens it large without opening the server menu');
+      large.querySelector('.lightbox-close').click();
+      await flush();
       sidebarCommunity.setHeaderImage(null);
+      check(!header.querySelector('.server-header-banner-view'), 'Without a banner nothing invites a click');
       check(getComputedStyle(header.querySelector('.server-dropdown-toggle')).backdropFilter === 'none',
         'Removing the banner restores the normal server-menu hover');
     } finally {

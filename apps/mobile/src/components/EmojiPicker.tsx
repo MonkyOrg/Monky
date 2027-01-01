@@ -3,10 +3,12 @@ import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from
 import { EMOJI_CATALOG, EMOJI_GROUP_ICONS, searchEmojis, type EmojiGroupId } from '@monky/client-core';
 import { useReducedMotion } from '../app/motion';
 import { recentEmojis } from '../app/recentEmojis';
+import type { PhoneSticker } from '../app/stickers';
 import { t, type TranslationKey } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
 import { Sheet } from './Sheet';
-import { Icon, SearchField } from './ui';
+import { StickerGrid } from './StickerGrid';
+import { Icon, PillChoices, SearchField } from './ui';
 
 type GroupId = EmojiGroupId | 'recent';
 type Row =
@@ -37,16 +39,19 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 }
 
 /** The desktop's emoji picker on the phone: recent first, categories, and search in the catalog's own terms. */
-export function EmojiPicker({ visible, onClose, onPick, title }: {
+export function EmojiPicker({ visible, onClose, onPick, title, stickers }: {
   visible: boolean;
   onClose: () => void;
   onPick: (emoji: string) => void;
   title?: string;
+  /** Where the person's stickers can also be sent, a second tab with them. */
+  stickers?: { onPick: (sticker: PhoneSticker) => void; disabledReason?: string };
 }) {
   const { width } = useWindowDimensions();
   const reduced = useReducedMotion();
   const list = useRef<FlatList<Row>>(null);
   const [query, setQuery] = useState('');
+  const [tab, setTab] = useState<'emojis' | 'stickers'>('emojis');
   const columns = Math.max(6, Math.floor((width - spacing.lg * 2) / CELL));
 
   const rows = useMemo<Row[]>(() => {
@@ -96,45 +101,56 @@ export function EmojiPicker({ visible, onClose, onPick, title }: {
 
   return (
     <Sheet visible={visible} onClose={close} title={title ?? t('chat.addReaction')} fill>
-      <SearchField label={t('emojiPicker.searchEmojis')} value={query} onChangeText={setQuery} style={styles.search} />
-      {!query.trim() ? (
-        <View style={styles.tabs} accessibilityRole="tablist">
-          {(['recent', ...EMOJI_CATALOG.map(group => group.id)] as GroupId[]).map(group => (
-            <Pressable key={group} accessibilityRole="tab" accessibilityLabel={t(GROUP_LABELS[group])} onPress={() => jump(group)}
-              style={({ pressed }) => [styles.tab, pressed && styles.cellPressed]}>
-              {group === 'recent' ? <Icon name="schedule" size={18} /> : <Text style={styles.tabEmoji}>{EMOJI_GROUP_ICONS[group]}</Text>}
-            </Pressable>
-          ))}
+      {stickers ? (
+        <View style={styles.kinds}>
+          <PillChoices value={tab} onChange={setTab} label={title ?? t('chat.addReaction')}
+            options={[{ value: 'emojis', label: t('emojiPicker.tabEmojis') }, { value: 'stickers', label: t('emojiPicker.tabStickers') }]} />
         </View>
       ) : null}
-      <FlatList
-        ref={list}
-        data={rows}
-        keyExtractor={row => row.key}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.grid}
-        initialNumToRender={14}
-        getItemLayout={(_, index) => ({ length: rows[index]?.kind === 'header' ? HEADER : CELL, offset: offsets[index] ?? 0, index })}
-        renderItem={({ item }) => item.kind === 'header' ? (
-          <Text style={styles.header} accessibilityRole="header">{t(GROUP_LABELS[item.group])}</Text>
-        ) : item.kind === 'empty' ? (
-          <Text style={styles.empty}>{item.text}</Text>
-        ) : (
-          <View style={styles.row}>
-            {item.emojis.map(([char, name]) => (
-              <Pressable key={char} accessibilityRole="button" accessibilityLabel={name} onPress={() => pick(char)}
-                style={({ pressed }) => [styles.cell, pressed && styles.cellPressed]}>
-                <Text style={styles.emoji}>{char}</Text>
-              </Pressable>
-            ))}
-          </View>
-        )}
-      />
+      {stickers && tab === 'stickers' ? <StickerGrid {...stickers} /> : (
+        <>
+          <SearchField label={t('emojiPicker.searchEmojis')} value={query} onChangeText={setQuery} style={styles.search} />
+          {!query.trim() ? (
+            <View style={styles.tabs} accessibilityRole="tablist">
+              {(['recent', ...EMOJI_CATALOG.map(group => group.id)] as GroupId[]).map(group => (
+                <Pressable key={group} accessibilityRole="tab" accessibilityLabel={t(GROUP_LABELS[group])} onPress={() => jump(group)}
+                  style={({ pressed }) => [styles.tab, pressed && styles.cellPressed]}>
+                  {group === 'recent' ? <Icon name="schedule" size={18} /> : <Text style={styles.tabEmoji}>{EMOJI_GROUP_ICONS[group]}</Text>}
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <FlatList
+            ref={list}
+            data={rows}
+            keyExtractor={row => row.key}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.grid}
+            initialNumToRender={14}
+            getItemLayout={(_, index) => ({ length: rows[index]?.kind === 'header' ? HEADER : CELL, offset: offsets[index] ?? 0, index })}
+            renderItem={({ item }) => item.kind === 'header' ? (
+              <Text style={styles.header} accessibilityRole="header">{t(GROUP_LABELS[item.group])}</Text>
+            ) : item.kind === 'empty' ? (
+              <Text style={styles.empty}>{item.text}</Text>
+            ) : (
+              <View style={styles.row}>
+                {item.emojis.map(([char, name]) => (
+                  <Pressable key={char} accessibilityRole="button" accessibilityLabel={name} onPress={() => pick(char)}
+                    style={({ pressed }) => [styles.cell, pressed && styles.cellPressed]}>
+                    <Text style={styles.emoji}>{char}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
+          />
+        </>
+      )}
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
+  kinds: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
   search: { marginHorizontal: spacing.lg },
   tabs: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   tab: { width: 32, height: 32, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center' },

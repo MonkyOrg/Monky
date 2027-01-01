@@ -1,22 +1,25 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   MessageType, Permission, messageLengthLimitFor, type ForumCursor, type ForumPost, type ForumPostSaved,
 } from '@monky/shared';
-import { deletedChannelOf, forumListResult, forumPostRules, forumPostSavedOf, randomId, resolveAttachmentUrl } from '@monky/client-core';
-import { useAttachmentTray, type PickedFile } from '../app/attachmentTray';
+import { concealBlocker, deletedChannelOf, forumListResult, forumPostRules, forumPostSavedOf, randomId, resolveAttachmentUrl } from '@monky/client-core';
+import { useAttachmentTray } from '../app/attachmentTray';
 import { monky, type MobileSession } from '../app/monky';
+import { PostDraft, type PickedFile } from '../app/trayFiles';
 import { useBus } from '../app/useBus';
 import { formatDateTime } from '../components/chat/ChannelMessage';
+import { ConcealPanel } from '../components/chat/MessageConceal';
 import { reportError } from '../components/feedback';
 import { Sheet, SheetAction } from '../components/Sheet';
 import { Button, EmptyState, Field, Icon, PillChoices, SearchField } from '../components/ui';
 import { i18nEvents, t } from '../i18n';
 import type { ScreenProps } from '../navigation';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
+import { confirmDialog } from '../components/Dialog';
 
 type Sort = 'latest' | 'newest' | 'oldest';
 
@@ -124,13 +127,11 @@ export function ForumScreen({ navigation, route }: ScreenProps<'Forum'>) {
       .catch((error: unknown) => reportError(error, t('community.actionFailed')));
   };
 
-  const remove = (post: ForumPost) => Alert.alert(t('forum.delete'), t('forum.deleteConfirm', { title: post.title }), [
-    { text: t('common.cancel'), style: 'cancel' },
-    { text: t('forum.delete'), style: 'destructive', onPress: () => {
-      client.sendRequest(MessageType.FORUM_DELETE_POST, { channelId: post.channelId })
-        .catch((error: unknown) => reportError(error, t('community.actionFailed')));
-    } },
-  ]);
+  const remove = async (post: ForumPost) => {
+    if (!await confirmDialog({ title: t('forum.delete'), message: t('forum.deleteConfirm', { title: post.title }), confirm: t('forum.delete'), destructive: true })) return;
+    client.sendRequest(MessageType.FORUM_DELETE_POST, { channelId: post.channelId })
+      .catch((error: unknown) => reportError(error, t('community.actionFailed')));
+  };
 
   const open = (post: ForumPost) => navigation.navigate('Chat', { key, channelId: post.channelId });
   const rules = menuFor ? forumPostRules(menuFor, server) : null;
@@ -160,7 +161,7 @@ export function ForumScreen({ navigation, route }: ScreenProps<'Forum'>) {
         ListFooterComponent={more ? <ActivityIndicator style={styles.loading} color={colors.accentPrimary} /> : undefined}
         renderItem={({ item: post }) => {
           const author = server.knownMembers.get(post.authorId)?.nickname;
-          const thumbnail = resolveAttachmentUrl(post.thumbnailUrl, baseUrl);
+          const thumbnail = post.concealed ? null : resolveAttachmentUrl(post.thumbnailUrl, baseUrl);
           const replies = whole(post.replyCount);
           const reactions = whole(post.reactionCount);
           return (
@@ -173,7 +174,12 @@ export function ForumScreen({ navigation, route }: ScreenProps<'Forum'>) {
                   {post.pinned ? <Icon name="push-pin" size={16} color={colors.accentPrimary} /> : null}
                   <Text style={styles.title} numberOfLines={2}>{post.title}</Text>
                 </View>
-                {post.preview ? <Text style={styles.preview} numberOfLines={2}>{post.preview}</Text> : null}
+                {post.concealed ? (
+                  <View style={styles.titleRow}>
+                    <Icon name="visibility-off" size={14} color={colors.textMuted} />
+                    <Text style={styles.preview}>{t('chat.concealed')}</Text>
+                  </View>
+                ) : post.preview ? <Text style={styles.preview} numberOfLines={2}>{post.preview}</Text> : null}
                 <View style={styles.stats}>
                   <Icon name="chat-bubble-outline" size={14} color={colors.textMuted} />
                   <Text style={styles.stat}>{replies}</Text>
@@ -235,18 +241,13 @@ function NewPostSheet({ visible, session, channelId, onClose, onPublished }: {
   onClose: () => void;
   onPublished: (post: ForumPost) => void;
 }) {
-  const [title, setTitle] = useState('');
-  const [content, setContent] = useState('');
+  const draft = session.stores.chat.unsentFilesOf(channelId, PostDraft);
+  const { title, content, conceal } = useSyncExternalStore(draft.subscribe, () => draft.fields);
   const [busy, setBusy] = useState(false);
-  const tray = useAttachmentTray(session, channelId);
+  const tray = useAttachmentTray(session, channelId, draft.files);
   const limit = messageLengthLimitFor(session.stores.server.serverDetails);
   const canAttach = session.stores.server.hasPermission(Permission.ATTACH_FILES, channelId);
-
-  const reset = () => {
-    setTitle('');
-    setContent('');
-    tray.clear();
-  };
+  const cannotConceal = concealBlocker(session.stores.server);
 
   const pickMedia = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -279,8 +280,9 @@ function NewPostSheet({ visible, session, channelId, onClose, onPublished }: {
       const result = await session.client.sendRequest<ForumPostSaved>(MessageType.FORUM_CREATE_POST, {
         id: randomId(), channelId, title: title.trim(), content: content.trim(),
         ...(tray.uploaded.length ? { attachmentIds: tray.uploaded.map(meta => meta.id) } : {}),
+        ...(conceal ? { conceal } : {}),
       });
-      reset();
+      draft.clear();
       onPublished(result.post);
     } catch (error) {
       reportError(error, t('community.actionFailed'));
@@ -292,8 +294,8 @@ function NewPostSheet({ visible, session, channelId, onClose, onPublished }: {
   return (
     <Sheet visible={visible} onClose={() => { if (!busy) onClose(); }} title={t('forum.newPost')} fill>
       <View style={styles.form}>
-        <Field label={t('forum.postTitle')} value={title} onChangeText={setTitle} maxLength={100} />
-        <Field label={t('forum.message')} value={content} onChangeText={setContent} multiline maxLength={limit > 0 ? limit : undefined} />
+        <Field label={t('forum.postTitle')} value={title} onChangeText={value => draft.edit({ title: value })} maxLength={100} />
+        <Field label={t('forum.message')} value={content} onChangeText={value => draft.edit({ content: value })} multiline maxLength={limit > 0 ? limit : undefined} />
         <View style={styles.attachRow}>
           <Button label={t('forum.addMedia')} icon="perm-media" variant="secondary" style={styles.flex} disabled={!canAttach} onPress={() => void pickMedia()} />
           <Button label={t('forum.addFiles')} icon="attach-file" variant="secondary" style={styles.flex} disabled={!canAttach} onPress={() => void pickFiles()} />
@@ -309,6 +311,10 @@ function NewPostSheet({ visible, session, channelId, onClose, onPublished }: {
             </Pressable>
           </View>
         ))}
+        {conceal ? <ConcealPanel value={conceal} onChange={value => draft.edit({ conceal: value })} onCancel={() => draft.edit({ conceal: undefined })} /> : (
+          <Button label={t('chat.concealAction')} icon="visibility-off" variant="secondary" disabled={!!cannotConceal} onPress={() => draft.edit({ conceal: {} })} />
+        )}
+        {cannotConceal && !conceal ? <Text style={styles.fabNote}>{cannotConceal}</Text> : null}
         <Button label={t('forum.publish')} icon="send" busy={busy} disabled={tray.uploading || !title.trim() || (!content.trim() && !tray.uploaded.length)}
           onPress={() => void publish()} />
       </View>

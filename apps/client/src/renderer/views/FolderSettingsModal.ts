@@ -1,15 +1,11 @@
 import { t } from '../i18n';
-import { connectionStore, DEFAULT_FOLDER_COLOR } from '../stores/connectionStore';
+import { DEFAULT_FOLDER_COLOR, FOLDER_SWATCHES } from '@monky/client-core';
+import { connectionStore } from '../stores/connectionStore';
+import { bindColorSwatches, renderColorSwatch, selectColorSwatch } from '../utils/formControls';
 import { escapeHtml } from '../utils/html';
 import { openModal, type ModalShell } from '../utils/modalShell';
 import { normalizeHexColor } from '../utils/colors';
 import { ColorPicker } from './ColorPicker';
-
-/** Discord's folder palette: a bright row and a darker one. */
-export const FOLDER_SWATCHES = [
-  '#1abc9c', '#2ecc71', '#3498db', '#9b59b6', '#e91e63', '#f1c40f', '#e67e22', '#e74c3c', '#95a5a6', '#607d8b',
-  '#11806a', '#1f8b4c', '#206694', '#71368a', '#ad1457', '#c27c0e', '#a84300', '#992d22', '#979c9f', '#546e7a',
-] as const;
 
 /**
  * Name and colour of a server folder on the rail. Edits apply on "Done";
@@ -20,7 +16,7 @@ export class FolderSettingsModal {
   private root: HTMLElement | null = null;
   private readonly colorPicker = new ColorPicker({ id: 'folder-settings-custom-color', label: 'folderSettings.customColor', presets: FOLDER_SWATCHES });
   private folderId: string | null = null;
-  private color = DEFAULT_FOLDER_COLOR;
+  private color: string = DEFAULT_FOLDER_COLOR;
 
   public open(folderId: string, returnFocus?: HTMLElement | null): void {
     const folder = connectionStore.findFolder(folderId);
@@ -29,7 +25,7 @@ export class FolderSettingsModal {
     this.folderId = folderId;
     this.color = folder.color ?? DEFAULT_FOLDER_COLOR;
     const shell = openModal({
-      card: `<div class="modal-card folder-settings-modal" aria-labelledby="folder-settings-title">
+      card: `<div class="modal-card modal-sheet folder-settings-modal" aria-labelledby="folder-settings-title">
       <div class="modal-header">
         <div class="modal-title" id="folder-settings-title">${t('folderSettings.title')}</div>
         <button type="button" class="modal-close-btn" data-folder-settings-cancel data-modal-close aria-label="${escapeHtml(t('common.close'))}">&times;</button>
@@ -44,9 +40,9 @@ export class FolderSettingsModal {
           <span class="folder-settings-label" id="folder-settings-color-label">${t('folderSettings.colorLabel')}</span>
           <div class="folder-settings-colors">
             <div class="folder-settings-swatches" role="radiogroup" aria-labelledby="folder-settings-color-label">
-              ${this.swatch(DEFAULT_FOLDER_COLOR, 'folder-settings-swatch--large', t('folderSettings.defaultColor'))}
+              ${renderColorSwatch({ color: DEFAULT_FOLDER_COLOR, label: t('folderSettings.defaultColor'), large: true })}
               <div class="folder-settings-grid">
-                ${FOLDER_SWATCHES.map((color) => this.swatch(color, '', t('folderSettings.swatch', { color: color.toUpperCase() }))).join('')}
+                ${FOLDER_SWATCHES.map((color) => String(renderColorSwatch({ color, label: t('folderSettings.swatch', { color: color.toUpperCase() }) }))).join('')}
               </div>
             </div>
             <div class="folder-settings-custom">${this.colorPicker.renderHtml(this.color)}</div>
@@ -78,33 +74,10 @@ export class FolderSettingsModal {
     this.shell?.close('api');
   }
 
-  private swatch(color: string, extraClass: string, label: string): string {
-    return `<button type="button" role="radio" class="folder-settings-swatch ${extraClass}" data-folder-color="${color}"
-      style="--swatch-color: ${color}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">
-      <span class="material-symbols-outlined md-18" aria-hidden="true">check</span>
-    </button>`;
-  }
-
   private bind(root: HTMLElement, signal: AbortSignal): void {
     const options = { signal };
-    const swatches = () => [...root.querySelectorAll<HTMLButtonElement>('[data-folder-color]')];
-    root.querySelector('.folder-settings-swatches')?.addEventListener('click', (event) => {
-      const swatch = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-folder-color]');
-      if (!swatch?.dataset.folderColor) return;
-      this.setColor(swatch.dataset.folderColor);
-    }, options);
-    // Arrow keys move between the colours like any radio group.
-    root.querySelector('.folder-settings-swatches')?.addEventListener('keydown', (event) => {
-      const key = (event as KeyboardEvent).key;
-      if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(key)) return;
-      const list = swatches();
-      const current = list.indexOf(document.activeElement as HTMLButtonElement);
-      if (current < 0) return;
-      event.preventDefault();
-      const next = list[(current + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1) + list.length) % list.length];
-      next.focus();
-      if (next.dataset.folderColor) this.setColor(next.dataset.folderColor);
-    }, options);
+    const swatches = root.querySelector<HTMLElement>('.folder-settings-swatches');
+    if (swatches) bindColorSwatches(swatches, (color) => this.setColor(color), signal);
     this.colorPicker.attachEvents(root, (color) => this.setColor(color, false));
     root.querySelector('form')?.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -123,18 +96,8 @@ export class FolderSettingsModal {
   private renderSelection(): void {
     const root = this.root;
     if (!root) return;
-    let matched = false;
-    for (const swatch of root.querySelectorAll<HTMLButtonElement>('[data-folder-color]')) {
-      const selected = swatch.dataset.folderColor === this.color;
-      matched ||= selected;
-      swatch.setAttribute('aria-checked', String(selected));
-      swatch.tabIndex = selected ? 0 : -1;
-    }
-    // A custom colour leaves no swatch selected; keep the group reachable.
-    if (!matched) {
-      const first = root.querySelector<HTMLButtonElement>('[data-folder-color]');
-      if (first) first.tabIndex = 0;
-    }
+    // A custom colour leaves no swatch selected.
+    const matched = selectColorSwatch(root, this.color);
     root.querySelector<HTMLElement>('.folder-settings-custom')?.classList.toggle('selected', !matched);
   }
 

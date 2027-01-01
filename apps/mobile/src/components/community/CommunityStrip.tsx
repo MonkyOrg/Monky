@@ -7,7 +7,7 @@ import {
 import { hiddenActivity, useCommunity } from '../../app/community';
 import type { MobileSession } from '../../app/monky';
 import { t } from '../../i18n';
-import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { colors, fontSize, fonts, radius, spacing } from '../../theme';
 import { Button, Icon } from '../ui';
 import { LOCATION_ICONS } from './EventCard';
 
@@ -105,10 +105,10 @@ const styles = StyleSheet.create({
   strip: { gap: spacing.sm, marginBottom: spacing.sm },
   banner: {
     gap: spacing.xs, padding: spacing.md, borderRadius: radius.md, borderWidth: 1,
-    borderColor: translucent(colors.danger, 40), backgroundColor: colors.bgCard,
+    borderColor: colors.borderColor, backgroundColor: colors.bgCard,
   },
   bannerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  live: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  live: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: colors.danger },
   liveText: { fontFamily: fonts.semibold, fontSize: fontSize.xs, color: colors.dangerText, textTransform: 'uppercase' },
   title: { fontFamily: fonts.semibold, fontSize: fontSize.lg, color: colors.textPrimary },
@@ -119,6 +119,6 @@ const styles = StyleSheet.create({
   links: { paddingBottom: spacing.xs, borderBottomWidth: 1, borderBottomColor: colors.borderColor },
   link: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: 10, borderRadius: radius.md },
   pressed: { backgroundColor: colors.bgPanel },
-  linkText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.title, color: colors.textSecondary },
+  linkText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textSecondary },
   muted: { color: colors.textMuted },
 });

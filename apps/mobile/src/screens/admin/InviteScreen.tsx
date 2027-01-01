@@ -1,84 +1,81 @@
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
-import { MessageType, createServerInviteLink, type ServerInviteInfoPayload, type ServerNetworkInterface } from '@monky/shared';
-import { describeServerInterface, inviteTipKey, parseInviteInfo } from '@monky/client-core';
+import { ActivityIndicator, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { MessageType, createServerInviteLink, type ServerInviteInfoPayload } from '@monky/shared';
+import {
+  addInviteAddress, draftServerInvite, inviteAddresses, inviteAddressText, inviteAudience, inviteServerPort, inviteTakesSeveralAddresses,
+  parseInviteInfo, setInviteAddress,
+  type InviteAddress, type InviteAddressKind, type InviteAudienceKind, type InviteDraft, type InviteSource,
+} from '@monky/client-core';
 import { monky, type MobileSession } from '../../app/monky';
 import { bindSession } from '../../app/serverAdmin';
 import { useBus } from '../../app/useBus';
 import { reportError, reportSuccess } from '../../components/feedback';
-import { RichText } from '../../components/RichText';
-import { Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Section, Toggle, type IconName } from '../../components/ui';
+import { Button, Card, ChoiceCards, Field, Icon, KeyboardScreen, Toggle, type IconName } from '../../components/ui';
 import { getLanguage, i18nEvents, t } from '../../i18n';
 import type { ScreenProps } from '../../navigation';
-import { colors, fontSize, fonts, radius, spacing, translucent } from '../../theme';
+import { colors, fontSize, fonts, spacing } from '../../theme';
 
 /** How long the server gets to say where it can be reached, as on the desktop. */
 const DISCOVERY_TIMEOUT_MS = 4000;
-const TLS = '__tls__';
-const CUSTOM = '__custom__';
-const TYPE_ICONS: Record<ServerNetworkInterface['type'], IconName> = { public: 'public', vpn: 'vpn-lock', lan: 'home', loopback: 'computer' };
+const KIND_ICONS: Readonly<Record<InviteAudienceKind | InviteAddressKind, IconName>> = {
+  home: 'home', lan: 'home', vpn: 'group', internet: 'public', public: 'public', virtual: 'dns', loopback: 'computer', custom: 'link',
+};
+const OPEN_PORT_HELP = {
+  'pt-BR': 'https://monkyorg.github.io/Monky/faq#o-que-e-liberar-uma-porta',
+  en: 'https://monkyorg.github.io/Monky/en/faq#what-does-opening-a-port-mean',
+} as const;
 
-/** The addresses the server reports, or, when it cannot tell, the one this phone reached it by. */
-async function discover(session: MobileSession): Promise<{ info: ServerInviteInfoPayload; discovered: boolean }> {
+/** The addresses the server reports; `null` when it cannot tell, and the invitation carries the one of this connection. */
+async function discover(session: MobileSession): Promise<ServerInviteInfoPayload | null> {
   try {
-    return { info: parseInviteInfo(await session.client.sendRequest<unknown>(MessageType.SERVER_GET_INVITE_INFO, {}, undefined, DISCOVERY_TIMEOUT_MS)), discovered: true };
+    return parseInviteInfo(await session.client.sendRequest<unknown>(MessageType.SERVER_GET_INVITE_INFO, {}, undefined, DISCOVERY_TIMEOUT_MS));
   } catch {
     // Older servers answer the same over HTTP.
     const base = session.client.getHttpBaseUrl();
-    if (base) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);
-      try {
-        const response = await fetch(`${base}/invite-info`, { signal: controller.signal });
-        if (response.ok) return { info: parseInviteInfo(await response.json()), discovered: true };
-      } catch {
-        // The connected address below still makes a working invitation.
-      } finally {
-        clearTimeout(timer);
-      }
+    if (!base) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), DISCOVERY_TIMEOUT_MS);
+    try {
+      const response = await fetch(`${base}/invite-info`, { signal: controller.signal });
+      return response.ok ? parseInviteInfo(await response.json()) : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
-  const host = session.address.host;
-  return {
-    discovered: false,
-    info: {
-      port: session.address.port, serverName: session.stores.server.serverDetails?.name ?? '',
-      networkInterfaces: [{
-        name: t('invite.connectedServer'), address: host, family: 'IPv4',
-        type: host === '127.0.0.1' || host === 'localhost' ? 'loopback' : 'lan', description: t('invite.connectedIpDesc', { host }),
-      }],
-    },
-  };
 }
 
 /**
- * Inviting people, as the desktop's "Convidar amigos": the server tells where
- * it can be reached, the person picks the address that suits who they invite,
- * and the link goes out through the phone's share sheet or the clipboard.
+ * Inviting people, as the desktop's "Convidar amigos": one invitation carries
+ * every useful address of the server and goes out through the phone's share
+ * sheet or the clipboard. The addresses are in the advanced options.
  */
 export function InviteScreen({ route }: ScreenProps<'Invite'>) {
   const session = monky.session(route.params.key);
   useBus(session?.events, ['network.status']);
   useBus(i18nEvents, ['language.changed']);
-  const [info, setInfo] = useState<ServerInviteInfoPayload | null>(null);
-  const [discovered, setDiscovered] = useState(true);
-  const [choice, setChoice] = useState('');
-  const [custom, setCustom] = useState('');
-  const [withPassword, setWithPassword] = useState(false);
+  const [source, setSource] = useState<InviteSource | null>(null);
+  const [addresses, setAddresses] = useState<InviteAddress[]>([]);
+  const [withPassword, setWithPassword] = useState(true);
+  const [advanced, setAdvanced] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [typedInvalid, setTypedInvalid] = useState(false);
   const loads = useRef(0);
 
   const load = useCallback(() => {
     if (!session) return;
     const load = ++loads.current;
     const binding = bindSession(session);
-    setInfo(null);
-    void discover(session).then(result => {
+    setSource(null);
+    void discover(session).then(info => {
       if (load !== loads.current || binding.failure()) return;
-      const interfaces = result.info.networkInterfaces.map(iface => ({ ...iface, description: describeServerInterface(iface) }));
-      setInfo({ ...result.info, networkInterfaces: interfaces });
-      setDiscovered(result.discovered);
-      setChoice(session.client.getCurrentServerUrl().startsWith('wss://') ? TLS : interfaces[0]?.address ?? CUSTOM);
+      const { host, port } = session.address;
+      const found = { info, connection: { host, port, secure: session.client.getCurrentServerUrl().startsWith('wss://') } };
+      setSource(found);
+      setAddresses(inviteAddresses(found, inviteTakesSeveralAddresses(info, monky.findServer(session.address)?.serverKey)));
     });
   }, [session]);
   useEffect(() => {
@@ -88,29 +85,27 @@ export function InviteScreen({ route }: ScreenProps<'Invite'>) {
 
   if (!session) return null;
   const saved = monky.findServer(session.address);
-  const password = session.stores.server.serverDetails?.hasPassword ? saved?.password : undefined;
-  // Over TLS the invitation carries the address this phone used: the proxy's, which the server's own interfaces are not.
-  const tls = session.client.getCurrentServerUrl().startsWith('wss://') ? { host: session.address.host, port: session.address.port } : null;
-  const interfaces = info?.networkInterfaces ?? [];
-  const chosen = interfaces.find(iface => iface.address === choice);
-  const host = choice === TLS ? tls?.host ?? '' : choice === CUSTOM ? custom.trim() : choice;
-  const port = choice === TLS && tls ? tls.port : info?.port ?? session.address.port;
-  const tip = t(choice === TLS ? inviteTipKey({ tls: true }) : inviteTipKey({ type: chosen?.type ?? 'custom', secure: chosen?.secure }), { port });
+  const details = session.stores.server.serverDetails;
+  const several = inviteTakesSeveralAddresses(source?.info ?? null, saved?.serverKey);
+  const password = details?.hasPassword !== false ? saved?.password : undefined;
+  const passwordHint = details?.hasPassword === false ? 'invite.passwordNotNeeded' : password ? 'invite.passwordHint' : 'invite.passwordUnavailable';
 
-  const link = (): string | null => {
-    if (!info || !host) return null;
+  const write = (): InviteDraft | null => {
+    if (!source) return null;
     try {
-      const secure = choice === TLS ? tls : chosen?.secure ? { host, port } : null;
-      return createServerInviteLink({
-        v: 1, name: info.serverName || session.stores.server.serverDetails?.name || '', host: secure?.host ?? host, port: secure?.port ?? port,
-        ...(secure ? { tls: true as const } : {}),
-        ...(withPassword && password ? { password } : {}),
-        ...(saved?.serverKey ? { serverKey: saved.serverKey } : {}),
-      }, getLanguage());
+      return draftServerInvite({
+        name: source.info?.serverName || details?.name || '', addresses, serverPort: inviteServerPort(source),
+        password: withPassword ? password : undefined, serverKey: saved?.serverKey,
+      });
     } catch {
       return null;
     }
   };
+  const draft = write();
+  const problem = draft && !draft.ok ? draft.reason : null;
+  const unavailable = !source || problem !== null;
+  const link = (): string | null => draft?.ok ? createServerInviteLink(draft.invite, getLanguage()) : null;
+
   const share = () => {
     const value = link();
     if (!value) return reportError(null, t('invite.copyFailed'));
@@ -121,51 +116,103 @@ export function InviteScreen({ route }: ScreenProps<'Invite'>) {
     if (!value) return reportError(null, t('invite.copyFailed'));
     void Clipboard.setStringAsync(value).then(() => reportSuccess(t('invite.copied')), (error: unknown) => reportError(error, t('invite.copyFailed')));
   };
+  const include = (id: string, included: boolean) => setAddresses(current => setInviteAddress(current, id, included, several));
+  const add = () => {
+    if (!source) return;
+    const added = addInviteAddress(addresses, typed, inviteServerPort(source), several);
+    setTypedInvalid(!added);
+    if (!added) return reportError(null, t('invite.addressInvalid'));
+    setAddresses(added);
+    setTyped('');
+    setAdding(false);
+  };
+  const openPortHelp = () => {
+    const url = OPEN_PORT_HELP[getLanguage()];
+    void Linking.openURL(url).catch((error: unknown) => reportError(error, url));
+  };
+  const addressesHint = several ? 'invite.addressesHint' : source?.info && !source.info.identityProof ? 'invite.addressHint' : 'invite.addressOnlyHint';
 
   return (
     <KeyboardScreen style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <RichText style={styles.intro} text={t('invite.intro', { join: t('addServer.joinTitle') })} />
-        <Section icon="dns" title={info?.serverName || session.stores.server.serverDetails?.name || ''}>
-          <Text style={styles.label}>{t('invite.ipLabel').toUpperCase()}</Text>
-          {!info ? (
-            <View style={styles.loading}>
-              <ActivityIndicator color={colors.accentPrimary} />
-              <Text style={styles.hint}>{t('invite.loadingIps')}</Text>
-            </View>
-          ) : (
-            <ChoiceCards value={choice} onChange={setChoice} options={[
-              ...(tls ? [{ value: TLS, label: `wss://${tls.host}`, description: t('invite.ifaceTls'), icon: 'lock' as const }] : []),
-              ...interfaces.map(iface => ({
-                value: iface.address, label: iface.secure ? `wss://${iface.address}` : iface.address, description: iface.description,
-                icon: iface.secure ? 'lock' as const : TYPE_ICONS[iface.type],
-              })),
-              { value: CUSTOM, label: t('invite.customOption'), icon: 'edit' as const },
-            ]} />
-          )}
-          {info && !discovered ? (
-            <Card title={t('invite.discoveryUnavailable')}>
-              <Button label={t('common.retry')} variant="secondary" icon="refresh" onPress={load} />
-            </Card>
-          ) : null}
-          {choice === CUSTOM ? (
-            <Field label={t('invite.customOption')} value={custom} onChangeText={setCustom} placeholder={t('invite.customIpPlaceholder')}
-              autoCapitalize="none" autoCorrect={false} keyboardType="url" />
-          ) : null}
-          <Card title={t('invite.portLabel')}>
-            <Text style={styles.port}>{port}</Text>
-          </Card>
-          <Card title={t('invite.includePassword')} description={t(password ? 'invite.passwordSharingWarning' : 'invite.passwordUnavailable')}>
-            <Toggle value={withPassword && !!password} onChange={setWithPassword} label={t('invite.includePassword')} disabled={!password} />
-          </Card>
-        </Section>
-        <View style={styles.tip}>
-          <Icon name="info-outline" size={18} color={colors.accentPrimary} />
-          <RichText style={styles.tipText} text={tip} />
+        <Text style={styles.intro}>{t('invite.intro')}</Text>
+        <View style={styles.actions}>
+          <Button label={t('invite.share')} icon="share" disabled={unavailable} onPress={share} />
+          <Button label={t('invite.copyButton')} icon="content-copy" variant="secondary" disabled={unavailable} onPress={copy} />
         </View>
-        <RichText style={styles.notice} text={t('invite.notice')} />
-        <Button label={t('invite.share')} icon="share" disabled={!info || !host} onPress={share} />
-        <Button label={t('invite.copyButton')} icon="content-copy" variant="secondary" disabled={!info || !host} onPress={copy} />
+
+        {!source ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color={colors.accentPrimary} />
+            <Text style={styles.hint}>{t('invite.loadingAddresses')}</Text>
+          </View>
+        ) : problem ? (
+          <Text style={styles.problem} accessibilityLiveRegion="polite">{t(problem === 'none' ? 'invite.addressNone' : 'invite.addressTooMany')}</Text>
+        ) : (
+          <View style={styles.audience} accessibilityLiveRegion="polite">
+            <Text style={styles.title}>{t('invite.audienceTitle')}</Text>
+            {inviteAudience(addresses).map(audience => (
+              <View key={`${audience.kind}:${audience.title}`} style={styles.audienceItem}>
+                <Icon name={KIND_ICONS[audience.kind]} size={20} color={colors.accentPrimary} />
+                <View style={styles.audienceText}>
+                  <Text style={styles.audienceTitle}>{audience.title}</Text>
+                  <Text style={styles.hint}>{audience.hint}</Text>
+                  {audience.needsOpenPort ? (
+                    <Pressable accessibilityRole="link" onPress={openPortHelp} hitSlop={spacing.sm} style={styles.help}>
+                      <Text style={styles.helpText}>{t('invite.openPortHelp')}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+        {source && !source.info ? (
+          <Card title={t('invite.discoveryUnavailable')}>
+            <Button label={t('common.retry')} variant="secondary" icon="refresh" onPress={load} />
+          </Card>
+        ) : null}
+
+        <Card title={t('invite.passwordTitle')} description={t(passwordHint)} leading={<Icon name="lock" color={colors.accentPrimary} />}>
+          <Toggle value={withPassword && !!password} onChange={setWithPassword} label={t('invite.passwordTitle')} disabled={!password} />
+        </Card>
+
+        <View style={styles.advanced}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('invite.advanced')} accessibilityState={{ expanded: advanced }}
+            onPress={() => setAdvanced(open => !open)} style={({ pressed }) => [styles.advancedToggle, pressed && styles.pressed]}>
+            <Icon name="tune" size={18} color={colors.textSecondary} />
+            <Text style={styles.advancedText}>{t('invite.advanced')}</Text>
+            <Icon name={advanced ? 'expand-less' : 'expand-more'} size={20} />
+          </Pressable>
+          {advanced ? (
+            <View style={styles.addresses}>
+              <Text style={styles.title}>{t(several ? 'invite.addressesTitle' : 'invite.addressTitle')}</Text>
+              <Text style={styles.hint}>{t(source ? addressesHint : 'invite.loadingAddresses')}</Text>
+              {source && several ? addresses.map(address => (
+                <Card key={address.id} title={address.label} description={inviteAddressText(address)}
+                  leading={<Icon name={KIND_ICONS[address.kind]} color={colors.accentPrimary} />}>
+                  <Toggle value={address.included} onChange={included => include(address.id, included)} label={`${address.label}, ${inviteAddressText(address)}`} />
+                </Card>
+              )) : null}
+              {source && !several ? (
+                <ChoiceCards value={addresses.find(address => address.included)?.id ?? ''} onChange={id => include(id, true)}
+                  options={addresses.map(address => ({
+                    value: address.id, label: address.label, description: inviteAddressText(address), icon: KIND_ICONS[address.kind],
+                  }))} />
+              ) : null}
+              {adding ? (
+                <>
+                  <Field label={t('invite.addAddressLabel')} value={typed} invalid={typedInvalid}
+                    onChangeText={value => { setTyped(value); setTypedInvalid(false); }} placeholder={t('invite.customIpPlaceholder')}
+                    autoCapitalize="none" autoCorrect={false} autoFocus keyboardType="url" returnKeyType="done" onSubmitEditing={add} />
+                  <Button label={t('invite.addAddressButton')} icon="add" disabled={!typed.trim()} onPress={add} />
+                </>
+              ) : (
+                <Button label={t('invite.addAddress')} icon="add" variant="secondary" disabled={!source} onPress={() => setAdding(true)} />
+              )}
+            </View>
+          ) : null}
+        </View>
       </ScrollView>
     </KeyboardScreen>
   );
@@ -175,17 +222,20 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bgApp },
   content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl * 2 },
   intro: { fontFamily: fonts.regular, fontSize: fontSize.md, color: colors.textSecondary },
-  label: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary },
-  loading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.md },
+  actions: { gap: spacing.sm },
+  title: { fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
   hint: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  port: { fontFamily: fonts.bold, fontSize: fontSize.lg, color: colors.accentPrimary },
-  tip: {
-    flexDirection: 'row', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1,
-    borderColor: translucent(colors.accentPrimary, 30), backgroundColor: translucent(colors.accentPrimary, 10),
-  },
-  tipText: { flex: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textSecondary },
-  notice: {
-    fontFamily: fonts.regular, fontSize: fontSize.xs, color: colors.textMuted, padding: spacing.md,
-    borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor,
-  },
+  problem: { fontFamily: fonts.medium, fontSize: fontSize.md, color: colors.textSecondary },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  audience: { gap: spacing.md },
+  audienceItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  audienceText: { flex: 1 },
+  audienceTitle: { fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
+  help: { alignSelf: 'flex-start' },
+  helpText: { fontFamily: fonts.medium, fontSize: fontSize.sm, color: colors.accentPrimary, textDecorationLine: 'underline' },
+  advanced: { borderTopWidth: 1, borderTopColor: colors.borderColor, paddingTop: spacing.sm, gap: spacing.sm },
+  advancedToggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
+  advancedText: { flex: 1, fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textSecondary },
+  addresses: { gap: spacing.md },
+  pressed: { opacity: 0.7 },
 });

@@ -7,19 +7,17 @@ import { openShortcutCaptureDialog } from '../../ShortcutCaptureDialog';
 export class KeybindsTab {
   public renderHtml(): string {
     return `
-      <div data-settings-section="keybinds" data-settings-label="${escapeHtml(t('keybinds.title'))}" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
-        <span style="font-size: 13px; font-weight: 700; color: var(--text-primary); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px;">
-          <span class="material-symbols-outlined md-16" style="color: var(--accent-primary);" aria-hidden="true">keyboard</span>
+      <div class="settings-group" data-settings-section="keybinds" data-settings-label="${escapeHtml(t('keybinds.title'))}">
+        <div class="settings-group-title">
+          <span class="material-symbols-outlined md-16" aria-hidden="true">keyboard</span>
           ${t('keybinds.title')}
-        </span>
-      </div>
-
-      <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 16px; line-height: 1.5;">
-        ${t('keybinds.description')}
-      </div>
-
-      <div id="keybinds-actions-list-container">
-        ${this.renderActionsList()}
+        </div>
+        <div class="settings-group-desc">
+          ${t('keybinds.description')}
+        </div>
+        <div id="keybinds-actions-list-container" class="settings-group-list">
+          ${this.renderActionsList()}
+        </div>
       </div>
     `;
   }
@@ -31,31 +29,22 @@ export class KeybindsTab {
       const hasShortcut = Boolean(binding);
 
       return `
-        <div class="keybind-action-row" style="display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: 8px; gap: 12px;">
-          <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;">
-            <div style="width: 32px; height: 32px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent-primary) 12%, transparent); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-              <span class="material-symbols-outlined md-18" style="color: var(--accent-primary);" aria-hidden="true">${action.icon}</span>
-            </div>
-            <div style="flex: 1; min-width: 0;">
-              <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">
-                ${t(action.nameKey as TranslationKey)}
-              </div>
-              <div style="font-size: 11px; color: var(--text-muted); line-height: 1.3;">
-                ${t(action.descKey as TranslationKey)}
-              </div>
-            </div>
+        <div class="settings-card settings-card-item keybind-action-row">
+          <span class="settings-card-media material-symbols-outlined md-18" aria-hidden="true">${action.icon}</span>
+          <div class="settings-card-info">
+            <div class="settings-card-title">${t(action.nameKey as TranslationKey)}</div>
+            <div class="settings-card-desc">${t(action.descKey as TranslationKey)}</div>
           </div>
-
-          <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
-            <span class="keybind-badge ${hasShortcut ? 'has-key' : ''}" style="font-family: var(--font-mono); font-size: 12px; font-weight: 600; padding: 4px 10px; background: rgba(255,255,255,0.06); border-radius: var(--radius-md); border: 1px solid var(--border-color); color: ${hasShortcut ? 'var(--accent-primary)' : 'var(--text-muted)'}; min-width: 70px; text-align: center;">
+          <div class="settings-card-control">
+            <span class="settings-key-badge keybind-badge ${hasShortcut ? 'has-key' : ''}">
               ${escapeHtml(displayKey)}
             </span>
-            <button type="button" class="btn-bind-action btn btn-secondary" data-action-id="${action.id}" style="font-size: 11px; padding: 4px 10px; height: 28px;" title="${hasShortcut ? t('keybinds.editShortcut') : t('keybinds.recordShortcut')}">
+            <button type="button" class="btn-bind-action btn btn-secondary" data-action-id="${action.id}" title="${hasShortcut ? t('keybinds.editShortcut') : t('keybinds.recordShortcut')}">
               ${hasShortcut ? t('keybinds.editShortcut') : t('keybinds.recordShortcut')}
             </button>
             ${hasShortcut ? `
-              <button type="button" class="btn-clear-action-keybind btn btn-icon" data-action-id="${action.id}" style="width: 28px; height: 28px;" title="${t('keybinds.clearShortcut')}">
-                <span class="material-symbols-outlined md-16" style="color: var(--danger);" aria-hidden="true">close</span>
+              <button type="button" class="btn-clear-action-keybind btn btn-icon settings-key-clear" data-action-id="${action.id}" title="${t('keybinds.clearShortcut')}">
+                <span class="material-symbols-outlined md-16" aria-hidden="true">close</span>
               </button>
             ` : ''}
           </div>
@@ -97,7 +86,7 @@ export class KeybindsTab {
     openShortcutCaptureDialog({
       idPrefix: 'keybind-capture',
       title: t('keybinds.recordShortcut'),
-      prompt: html`<strong style="color: var(--text-primary);">${actionName}</strong><br>${t('keybinds.pressKeyPrompt')}`,
+      prompt: html`<strong>${actionName}</strong><br>${t('keybinds.pressKeyPrompt')}`,
       owner: container,
       onCaptured: (combo) => {
         settingsStore.keybindShortcuts[actionId] = combo;

@@ -481,6 +481,7 @@ export class LocalScreenSources {
       }
       emitOutsideRouting(() => appEvents.emit('native_screen.source_failed', {
         reason: event.reason, shareId, ...(event.code ? { code: event.code } : {}),
+        ...(event.category ? { category: event.category } : {}),
       }));
     }
   }

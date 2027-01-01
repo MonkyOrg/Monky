@@ -1,5 +1,6 @@
+import { inviteTargets } from '@monky/client-core';
 import { LIMITS, getNicknameIssue, normalizeNickname, serverInviteSchema, type ServerInvite } from '@monky/shared';
-import { getServerSessionForAddress, openServerSession, updateSessionAvatar } from '../core/serverConnection';
+import { chooseInviteAddress, getServerSessionForAddress, openServerSession, updateSessionAvatar } from '../core/serverConnection';
 import { requestChannelOpen } from '../core/serverLinks';
 import { sessionManager } from '../core/SessionManager';
 import { connectionStore } from '../stores/connectionStore';
@@ -120,24 +121,28 @@ export class JoinInviteModal {
       connecting = true;
       form.setAttribute('aria-busy', 'true');
       modal.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button').forEach(control => { control.disabled = true; });
-      join.textContent = t('main.connectingTo', { name: invite.name ?? invite.host });
+      const connectingText = t('main.connectingTo', { name: invite.name ?? invite.host });
+      join.textContent = inviteTargets(invite).length > 1 ? t('invite.findingAddress') : connectingText;
       try {
         if (!window.api?.getIdentity) throw new Error(t('connection.connectError'));
         const identity = await window.api.getIdentity();
         if (shell.closed) return;
         connectionStore.setIdentity(identity);
-        const existing = getServerSessionForAddress(invite.host, invite.port);
+        const target = await chooseInviteAddress(invite, shell.signal);
+        if (shell.closed) return;
+        join.textContent = connectingText;
+        const existing = getServerSessionForAddress(target.host, target.port);
         // An owner link signs in again: a session already open there was made without its claim.
         if (invite.ownerClaim && existing) sessionManager.remove(existing.key);
         const reused = !invite.ownerClaim && existing?.client.getStatus() === 'CONNECTED';
         // The invitation says how the server is reached; one without TLS stays plain.
-        if (!reused) setServerTransport(invite, invite.tls === true);
+        if (!reused) setServerTransport(target, target.secure);
         // The key the invitation names is expected at this address, whatever was pinned there (#821).
-        const forgetInvitedKey = invite.serverKey ? connectionStore.expectInvitedServerKey(invite, invite.serverKey) : null;
-        const forgetOwnerClaim = invite.ownerClaim ? connectionStore.expectOwnerClaim(invite, invite.ownerClaim) : null;
+        const forgetInvitedKey = invite.serverKey ? connectionStore.expectInvitedServerKey(target, invite.serverKey) : null;
+        const forgetOwnerClaim = invite.ownerClaim ? connectionStore.expectOwnerClaim(target, invite.ownerClaim) : null;
         let result: Awaited<ReturnType<typeof openServerSession>>;
         try {
-          result = await openServerSession(invite.host, invite.port, identity, name, serverPassword);
+          result = await openServerSession(target.host, target.port, identity, name, serverPassword);
         } finally {
           forgetInvitedKey?.();
           forgetOwnerClaim?.();
@@ -149,12 +154,12 @@ export class JoinInviteModal {
             void recordProfileChange({ nickname: true });
           }
           connectionStore.addSavedServer({
-            host: invite.host, port: invite.port, name: result.server.name, serverId: result.server.id,
+            host: target.host, port: target.port, name: result.server.name, serverId: result.server.id,
             password: serverPassword, lastConnected: Date.now(),
           });
-          await updateSessionAvatar(invite.host, invite.port, avatar);
+          await updateSessionAvatar(target.host, target.port, avatar);
         }
-        const session = getServerSessionForAddress(invite.host, invite.port);
+        const session = getServerSessionForAddress(target.host, target.port);
         const eventSession = invite.eventId ? session : undefined;
         if (invite.eventId && !eventSession) throw new Error(t('community.loadError'));
         joined = true;

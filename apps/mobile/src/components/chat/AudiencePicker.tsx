@@ -78,8 +78,8 @@ export function AudiencePicker({ server, value, onChange, disabled = false }: {
 
 const styles = StyleSheet.create({
   root: { gap: spacing.sm },
-  panel: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.borderColor, backgroundColor: colors.bgCard },
-  heading: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase', marginTop: spacing.xs },
+  panel: { gap: spacing.xs, padding: spacing.md, borderRadius: radius.xl, backgroundColor: colors.bgPanel },
+  heading: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, marginTop: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.xs, borderRadius: radius.md },
   rowPressed: { backgroundColor: colors.bgCardHover },
   rowText: { flex: 1, fontFamily: fonts.medium, fontSize: fontSize.lg, color: colors.textPrimary },

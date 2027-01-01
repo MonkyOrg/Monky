@@ -1,26 +1,10 @@
+import { linkEdit, normalizeLinkAddress } from '@monky/client-core';
 import { escapeHtml } from '../utils/html';
 import { t } from '../i18n';
 import { animateEnter, ownSurface, removeWithMotion } from '../utils/surfaceMotion';
 import { showAlert } from './Dialog';
 
 let nextId = 0;
-
-export function normalizeEditorLinkAddress(address: string): string | null {
-  const raw = address.trim();
-  if (!raw) return null;
-  const explicit = /^https?:/i.test(raw);
-  if (!explicit && /^[a-z][a-z\d+.-]*:\/\//i.test(raw)) return null;
-  try {
-    const url = new URL(explicit ? raw : `https://${raw}`);
-    if (!['https:', 'http:'].includes(url.protocol)) return null;
-    if (!explicit && (url.username || url.password || !url.hostname.includes('.')
-      || raw.startsWith('/') || raw.includes('\\')
-      || !url.hostname.split('.').every(label => /^[a-z\d](?:[a-z\d-]*[a-z\d])?$/i.test(label)))) return null;
-    return url.href;
-  } catch {
-    return null;
-  }
-}
 
 export function showLinkPopover(
   trigger: HTMLElement, selected: string, signal: AbortSignal, address = '',
@@ -75,7 +59,7 @@ export function showLinkPopover(
     };
     const abort = () => close(null, false);
     const validate = () => {
-      const address = normalizeEditorLinkAddress(inputs[1].value);
+      const address = normalizeLinkAddress(inputs[1].value);
       const messages = [inputs[0].value.trim() ? '' : t('chat.formatLinkTextRequired'),
         address ? '' : t('chat.formatLinkInvalid')];
       messages.forEach((message, index) => {
@@ -139,9 +123,7 @@ export async function editEditorLink(
     void showAlert({ message: t('chat.formatLinkChanged'), variant: 'warning' });
     return;
   }
-  const display = values[0].replace(/[\\[\]]/g, '\\$&');
-  const url = values[1].replace(/\(/g, '%28').replace(/\)/g, '%29');
-  const text = `[${display}](${url})`;
+  const { text } = linkEdit({ start: from, end: to }, values[0], values[1]);
   if (editor.maxLength >= 0 && original.length - (to - from) + text.length > editor.maxLength) {
     void showAlert({ message: t('chat.messageTooLong', { max: editor.maxLength }), variant: 'danger' });
     return;

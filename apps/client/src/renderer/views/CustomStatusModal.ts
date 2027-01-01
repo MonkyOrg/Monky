@@ -212,7 +212,7 @@ export class CustomStatusModal {
   public open(): void {
     this.close();
     const shell = openModal({
-      card: `<div class="modal-card custom-status-modal" aria-labelledby="custom-status-title">
+      card: `<div class="modal-card modal-sheet custom-status-modal" aria-labelledby="custom-status-title">
       <div class="modal-header">
         <div class="modal-title" id="custom-status-title">${t('customStatus.title')}</div>
         <button type="button" class="modal-close-btn" data-custom-status-close data-modal-close aria-label="${escapeHtml(t('common.close'))}">&times;</button>

@@ -30,12 +30,20 @@ export function PrivateBadge() {
   );
 }
 
+/** What the card shows of an event, so one not saved yet can be reviewed as a card too. */
+export type EventCardContent = Pick<ServerEventPublic, 'status' | 'startsAt' | 'title' | 'description' | 'location' | 'audience' | 'interestedCount'>;
+
 /** One event in a list: its cover, state, title, place and how many care, opening the event when pressed. */
-export function EventCard({ session, event, onPress }: { session: MobileSession; event: ServerEventPublic; onPress: () => void }) {
-  const cover = eventImageUrls(session, event)[0];
+export function EventCard({ session, event, cover, onPress }: {
+  session: MobileSession;
+  event: EventCardContent;
+  cover?: string;
+  /** Without it the card is only a preview. */
+  onPress?: () => void;
+}) {
   const place = eventLocationName(session.stores.server, event);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${event.title}, ${eventWhen(event)}, ${place}`} onPress={onPress}
+    <Pressable accessibilityRole={onPress ? 'button' : undefined} disabled={!onPress} accessibilityLabel={`${event.title}, ${eventWhen(event)}, ${place}`} onPress={onPress}
       style={({ pressed }) => [styles.card, event.status === 'active' && styles.active, pressed && styles.pressed]}>
       {cover ? <Image source={{ uri: cover }} style={styles.cover} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
       <View style={styles.body}>

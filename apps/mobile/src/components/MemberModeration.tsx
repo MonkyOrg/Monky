@@ -115,7 +115,7 @@ export function ModerationActions({ session, member, onPage, onDone }: {
 
   return (
     <View style={styles.section}>
-      <Text style={styles.label}>{t('userMenu.adminActions').toUpperCase()}</Text>
+      <Text style={styles.label}>{t('userMenu.adminActions')}</Text>
       {actions.softMute !== 'hidden' ? (
         <SheetAction icon="mic-off" label={t('userMenu.softMute')}
           disabledReason={actions.softMute === 'already' ? t('userMenu.softMuteAlready') : undefined}

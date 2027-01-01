@@ -362,13 +362,13 @@
   {
     "locale": 0,
     "hash": "instalacao-do-sdk",
-    "route": "/bots-desenvolvimento#_1-prepare-o-projeto",
+    "route": "/bots-desenvolvimento#_1-crie-o-projeto",
     "title": "Instalação do SDK"
   },
   {
     "locale": 0,
     "hash": "exemplo-basico",
-    "route": "/bots-desenvolvimento#_2-escreva-o-comando",
+    "route": "/bots-desenvolvimento#_2-adicione-funcionalidades",
     "title": "Exemplo básico"
   },
   {
@@ -410,13 +410,13 @@
   {
     "locale": 1,
     "hash": "sdk-installation",
-    "route": "/en/bots-desenvolvimento#_1-prepare-the-project",
+    "route": "/en/bots-desenvolvimento#_1-create-the-project",
     "title": "SDK Installation"
   },
   {
     "locale": 1,
     "hash": "basic-example",
-    "route": "/en/bots-desenvolvimento#_2-write-the-command",
+    "route": "/en/bots-desenvolvimento#_2-add-features",
     "title": "Basic example"
   },
   {

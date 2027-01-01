@@ -41,6 +41,8 @@ export interface PointerReorder {
   capture: Pick<Element, 'isConnected' | 'setPointerCapture' | 'releasePointerCapture' | 'hasPointerCapture'>;
   /** Aborting it ends the press, or cancels the drag, e.g. when the list is torn down. */
   signal?: AbortSignal;
+  /** Nothing there scrolls, so a mouse drags at once in compact layouts too; touch still holds. */
+  mouseAtOnce?: boolean;
   /** The press became a drag. */
   onStart: () => void;
   /** Where the dragging pointer is, in viewport coordinates. */
@@ -59,7 +61,8 @@ export interface PointerReorder {
  */
 export function followPointerReorder(press: ReorderPress, reorder: PointerReorder): void {
   if (press.button !== 0 || !press.isPrimary || reorder.signal?.aborted) return;
-  const needsHold = press.pointerType === 'touch' || window.matchMedia(COMPACT_VIEWPORT_QUERY).matches;
+  const needsHold = press.pointerType === 'touch'
+    || (!(reorder.mouseAtOnce && press.pointerType === 'mouse') && window.matchMedia(COMPACT_VIEWPORT_QUERY).matches);
   const { pointerId, target } = press;
   const following = new AbortController();
   const signal = following.signal;

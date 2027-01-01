@@ -1,65 +1,37 @@
-import { createServerInviteAppLink, parseServerInviteLink, type ServerInvite } from '@monky/shared';
+import { inviteCard, inviteComposeCard, serverInviteFromLink } from '@monky/client-core';
+import { createServerInviteAppLink, type ServerInvite } from '@monky/shared';
 import { clientLog } from '../core/ClientLogService';
 import { t } from '../i18n';
 import { openExternalUrl } from '../utils/feedback';
 import { escapeHtml } from '../utils/html';
 import { openServerInvite } from './openServerInvite';
 
-/**
- * Invitation links carry the whole server address after `#`, which the docs
- * site never receives. Fetching its preview could only return the generic
- * page card, so the chat decodes the link locally and shows the server itself.
- */
-export function serverInviteFromLink(url: string | null | undefined): ServerInvite | null {
-  if (!url) return null;
-  const result = parseServerInviteLink(url);
-  return result.ok ? result.invite : null;
-}
-
-function inviteName(invite: ServerInvite): string {
-  return invite.name?.trim() || invite.host;
-}
-
-function inviteHeading(invite: ServerInvite, sent: boolean): string {
-  if (invite.eventId) return t(sent ? 'invite.cardEventSent' : 'invite.cardEventReceived');
-  if (invite.channelId) return t(sent ? 'invite.cardChannelSent' : 'invite.cardChannelReceived');
-  return t(sent ? 'invite.cardSent' : 'invite.cardReceived');
-}
-
 export function renderServerInviteCard(invite: ServerInvite, link: string, sent: boolean): string {
-  const name = inviteName(invite);
-  const heading = inviteHeading(invite, sent);
-  // The name is chosen by whoever made the link, so the address stays visible next to it.
-  const address = inviteAddress(invite);
-  const initial = (name.match(/[\p{L}\p{N}]/u)?.[0] ?? Array.from(name)[0] ?? '?').toUpperCase();
+  const card = inviteCard(invite, sent);
   return `
-    <div class="chat-invite-card" role="group" aria-label="${escapeHtml(`${heading}: ${name}`)}">
-      <span class="chat-invite-card-heading">${escapeHtml(heading)}</span>
+    <div class="chat-invite-card" role="group" aria-label="${escapeHtml(`${card.heading}: ${card.name}`)}">
+      <span class="chat-invite-card-heading">${escapeHtml(card.heading)}</span>
       <div class="chat-invite-card-body">
-        <span class="chat-invite-card-icon" aria-hidden="true">${escapeHtml(initial)}</span>
+        <span class="chat-invite-card-icon" aria-hidden="true">${escapeHtml(card.initial)}</span>
         <span class="chat-invite-card-info">
-          <span class="chat-invite-card-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
-          <span class="chat-invite-card-address" title="${escapeHtml(address)}">${escapeHtml(address)}</span>
+          <span class="chat-invite-card-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</span>
+          <span class="chat-invite-card-address" title="${escapeHtml(card.address)}">${escapeHtml(card.address)}</span>
         </span>
         <button type="button" class="btn btn-primary chat-invite-card-join" data-server-invite-link="${escapeHtml(link)}"
-          aria-label="${escapeHtml(t(invite.channelId ? 'invite.cardOpenChannelLabel' : 'invite.cardJoinLabel', { name }))}">${escapeHtml(t(invite.channelId ? 'invite.cardOpenChannel' : 'invite.cardJoin'))}</button>
+          aria-label="${escapeHtml(card.actionLabel)}">${escapeHtml(card.action)}</button>
       </div>
     </div>
   `;
 }
 
-/** The address as the person would type it, with `wss://` when the server is reached over TLS. */
-function inviteAddress(invite: ServerInvite): string {
-  return `${invite.tls ? 'wss://' : ''}${invite.host}:${invite.port}`;
-}
-
 /** Compact version for the composer, before the message is sent. */
 export function renderComposeServerInvite(invite: ServerInvite): string {
+  const card = inviteComposeCard(invite);
   return `
     <div class="compose-link-preview-text">
-      <div class="compose-link-preview-site">${escapeHtml(t(invite.eventId ? 'invite.cardComposeEvent' : invite.channelId ? 'invite.cardComposeChannel' : 'invite.cardCompose'))}</div>
-      <div class="compose-link-preview-title">${escapeHtml(inviteName(invite))}</div>
-      <div class="compose-link-preview-desc">${escapeHtml(inviteAddress(invite))}</div>
+      <div class="compose-link-preview-site">${escapeHtml(card.heading)}</div>
+      <div class="compose-link-preview-title">${escapeHtml(card.name)}</div>
+      <div class="compose-link-preview-desc">${escapeHtml(card.address)}</div>
     </div>
   `;
 }

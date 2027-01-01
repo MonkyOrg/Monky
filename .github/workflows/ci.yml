@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  # A documentation-only PR skips the build, package, native and DOM lanes (scripts/ci-changes.cjs).
+  # A PR that changes only documentation or the website skips the build, package, native and DOM
+  # lanes (scripts/ci-changes.cjs).
   # Manual runs, unreadable diffs and any file outside the documentation list run everything.
   changes:
     name: Classificar mudanças
@@ -429,6 +430,31 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         shell: bash
         run: node scripts/check-protocol-bump.js
+
+  # Runs in every PR, whatever it changes: the website also imports app code (server invites,
+  # version order), and Deploy Docs would only find a broken page after the merge.
+  site:
+    name: Site do Monky
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build the website
+        env:
+          # The download page reads the published releases from the GitHub API.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run docs:build
 
   client-dom:
     name: Client DOM (Windows ${{ matrix.shard }}/3)
@@ -1054,21 +1080,22 @@ jobs:
         run: python scripts/macos-test-keychain.py restore
 
   # Preserve the required check names: neither a failed nor a skipped lane may turn the
-  # original build gate green. Only a documentation-only PR, whose lanes are all skipped by
-  # design, passes it as not applicable.
+  # original build gate green. Only a documentation or website PR, whose app lanes are all
+  # skipped by design, passes it as not applicable. The website must build in every PR.
   build:
     name: Build check (${{ matrix.platform }})
     if: always()
-    needs: [changes, package-win, package-mac, client-dom, client-dom-mac, local-execution-e2e, mac-native-sources]
+    needs: [changes, site, package-win, package-mac, client-dom, client-dom-mac, local-execution-e2e, mac-native-sources]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     strategy:
       matrix:
         platform: [win, mac]
     steps:
-      - name: Require packaging, DOM and native hardware success
+      - name: Require website, packaging, DOM and native hardware success
         env:
           DOCS_ONLY: ${{ needs.changes.outputs.docs-only }}
+          SITE: ${{ needs.site.result }}
           PACKAGE_WIN: ${{ needs.package-win.result }}
           PACKAGE_MAC: ${{ needs.package-mac.result }}
           DOM_WIN: ${{ needs.client-dom.result }}
@@ -1076,10 +1103,11 @@ jobs:
           LOCAL_E2E: ${{ needs.local-execution-e2e.result }}
           NATIVE_MAC: ${{ needs.mac-native-sources.result }}
         run: |
+          test "$SITE" = success
           expected=success
           if [ "$DOCS_ONLY" = true ]; then
             expected=skipped
-            echo "Não aplicável: o PR só muda documentação."
+            echo "Não aplicável: o PR só muda documentação ou o site."
           fi
           for result in "$PACKAGE_WIN" "$PACKAGE_MAC" "$DOM_WIN" "$DOM_MAC" "$LOCAL_E2E" "$NATIVE_MAC"; do
             test "$result" = "$expected"
@@ -1102,6 +1130,6 @@ jobs:
           - mac-native-sources / Native media (x64)
           - mac-native-sources / Native media (arm64)
     steps:
-      - name: Not applicable to a documentation-only PR
+      - name: Not applicable to a documentation or website PR
         run: |
-          echo "Não aplicável: o PR só muda documentação."
+          echo "Não aplicável: o PR só muda documentação ou o site."

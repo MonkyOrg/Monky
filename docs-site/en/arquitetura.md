@@ -427,12 +427,37 @@ the person before filtering and normalizes by the available background
 weight without enlarging the image. This prevents foreground colors from
 bleeding into the contour or producing a second, displaced silhouette.
 RVM takes full-resolution RGB and maintains four recurrent states. Its internal
-ratio is `min(1, 480 / max(width, height))`; foreground RGB and alpha retain full
+ratio is `min(1, 640 / max(width, height))`; foreground RGB and alpha retain full
 resolution without CPU readback. Composition shares TensorFlow's WebGL2 context
 and restores its state. Native alpha is not thresholded or softened using legacy
 segmentation settings; those values remain stored but the UI explains they are
 not applied. AI effects fail explicitly without WebGL2. Physical chroma retains
 the Canvas2D fallback with a log warning; the AI model is never silently replaced.
+
+RVM weights are `float16`: with `int8`, rounding erased hands and fingers in bright
+areas. When a strong light makes the camera darken the rest of the scene, the worker
+lifts the shadows only in the model input and undoes the change in the color that
+comes back, so the video sent does not change. The amount depends on two measures
+smoothed over time, how dark the image is and how much of it is blown out; a dark
+room without a blown-out light is left alone. `scripts/convert-matting-model.py`
+produces the model from the official ONNX file.
+
+RVM alpha, computed at 640 pixels on the longest side, does not tell people apart
+and fades headsets, hands and fingers. `FaceFinder` (BlazeFace, 128 × 128) therefore
+looks for faces every three frames, and `PersonOutliner` (MagicTouch, longest side
+of 512) outlines each person from a touch on their face: one outline per person, at
+most three per frame (from the third on, people share the last one). The outline
+gives the alpha back what RVM faded, as long as it is connected to the person and is
+not the background already seen there. Where the image is still, it is blended with
+the previous frame's, so nothing flickers; where there is movement, the new one is
+used. `cameraFaces` follows each face by its speed between detections and recognizes
+who went behind someone else. With **Main person**, `cameraPersonFocus` decides
+which parts belong to the main person on a grid of at most 128 cells on its longest
+side; only that grid is read by the CPU, and the final alpha is cut on the GPU.
+Without a visible face, the largest alpha region is used. Shaders of the three
+models compile together before the first frame. `scripts/convert-camera-model.py`
+produces both models from the original files listed in `SOURCES.json`.
+
 GPU context loss during processing stops the camera rather than publishing
 raw frames or silently switching backends.
 The model is loaded lazily and reused across blur, color and image modes.
@@ -447,8 +472,7 @@ CI tests use D3D11 WARP on Windows and Metal on macOS ARM, retaining real
 inference without changing the application's graphics selection.
 Turning effects off or ending capture releases the reader, tensors,
 textures, context and worker. Resolution and frame cadence
-follow the selected profile. The optional limiter, off by default, caps both at
-1280 × 720 and 30 FPS without upscaling a smaller capture or duplicating frames
+follow the selected profile, without upscaling a smaller capture or duplicating frames
 to compensate for capture or processing limitations.
 `CameraPublication` coordinates replacements and failures with P2P/SFU
 publishers; capture belongs to `VideoService`, not to the preview or producer.
@@ -499,7 +523,8 @@ what.
 
 Beyond the WebSocket, the server exposes a few HTTP routes: `/health`, `/preview`,
 `/invite-info` (addresses for the invite screen, answered only on the server's own
-machine; members get the same over the WebSocket), `/avatars/*` and the
+machine; members get the same over the WebSocket), `/identity`
+(proof of the identity key, used by invitations with several addresses), `/avatars/*` and the
 `/attachments` upload/download.
 
 The default port is **3000**.
@@ -588,6 +613,12 @@ has its own **Ed25519 identity key** and the signature names that key
    address (TOFU) and keeps it in the saved server itself, which travels with
    the servers backup. An invitation may also carry the key; it still opens in
    earlier versions of the app, which only do not pin it.
+4. An invitation with several addresses also carries the key. Before connecting, the
+   app calls `GET /identity?nonce=…` on each one and uses one that signs the nonce
+   with that key (`findInviteAddress`, in `@monky/client-core`). The other addresses
+   may exist on the recipient's network and be another machine: without the proof
+   they never receive the password. If none proves it, the invitation's main
+   address is used.
 
 The app decides (`decideServerKey`, in `@monky/shared`) before signing
 anything:
@@ -693,9 +724,9 @@ its extension. Renaming an executable to `.png` does not fool the check.
 
 ## The media plane
 
-Monky supports **two voice and media topologies**: default **P2P Mesh** and **SFU (Selective Forwarding Unit)** powered by `mediasoup`.
+Monky supports **two voice and media topologies**: **P2P Mesh** and **SFU (Selective Forwarding Unit)**, powered by `mediasoup`. The app creates servers in SFU; a server with no stored mode runs in P2P Mesh.
 
-### Topology 1: Full Mesh (Default)
+### Topology 1: Full Mesh
 
 Each participant opens a direct connection to **every** other one.
 
@@ -839,9 +870,29 @@ output are separate lists, as on the desktop, but picking one changes the other:
 in a call, Android and iPhone listen and play through the same device. The
 choice is kept for the next calls.
 
+### Link previews on the phone
+
+The desktop reads a link's page in the Main process; the phone reads it through
+the native module `monky-net`, with the same rules from `@monky/shared`
+(`linkPreview.ts`, `publicAddress.ts`): HTTP and HTTPS only, public addresses
+only, checked at every redirect, and a limited size. On Android, the connection
+uses exactly the address that was checked. On the iPhone, the system resolves the
+name again when connecting, so a DNS that changes its answer between the two
+lookups is not stopped. A hidden message fetches no preview before it is revealed.
+
 ### Video and screen sharing
 
 The camera follows the resolution and FPS of the selected quality profile.
+
+On Android, the camera stays on with the phone locked or Monky in the
+background: while it is on, the call's service (`monky-call`) also declares
+camera use, without which the system cuts it. Anyone who prefers otherwise turns
+off **Camera in the background** in the phone's **Settings › Voice and Video**: the
+app then releases the camera when it leaves the screen and opens it again on
+return (`cameraPause.ts`). The iPhone stops the camera of any
+app that is off screen. There, the app tells the room the camera is off
+(`cameraVisibility.ts`), so nobody sees a frozen picture, and tells it again
+when it returns.
 
 Screen sharing is **separate** from the camera — you can transmit both at once.
 The source is announced in the call (`nativeScreenShares`) without requiring

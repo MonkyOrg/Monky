@@ -191,6 +191,8 @@ export enum MessageType {
   /** Client -> server: delete a message (own, or anyone's with MANAGE_SERVER) (#504). */
   CHAT_DELETE = 'CHAT_DELETE',
   CHAT_RESTORE = 'CHAT_RESTORE',
+  /** Client -> server (`message-conceal`): hide a sent message, change its reason or show it to everyone again. */
+  CHAT_CONCEAL = 'CHAT_CONCEAL',
   CHAT_REQUEST_UPLOAD_TOKEN = 'CHAT_REQUEST_UPLOAD_TOKEN',
   CHANNEL_CREATE = 'CHANNEL_CREATE',
   CHANNEL_UPDATE = 'CHANNEL_UPDATE',
@@ -274,6 +276,12 @@ export enum MessageType {
   VOICE_ATTENTION_RECEIVED = 'VOICE_ATTENTION_RECEIVED',
   /** Client -> server: this device receives attention calls, or not (voice-attention). */
   VOICE_ATTENTION_PREFERENCE = 'VOICE_ATTENTION_PREFERENCE',
+  /** Client -> server: invite someone who is in no voice channel to the one the caller is in (voice-invite). */
+  VOICE_INVITE_SEND = 'VOICE_INVITE_SEND',
+  /** Server -> caller: the invitation reached the person, or they turned the calls off (voice-invite). */
+  VOICE_INVITE_SENT = 'VOICE_INVITE_SENT',
+  /** Server -> invited person: someone invites them to a voice channel (voice-invite). */
+  VOICE_INVITE_RECEIVED = 'VOICE_INVITE_RECEIVED',
   /** Client -> server: mute someone's microphone, or deafen them, in a way they can undo themselves (voice-soft-mute). */
   ADMIN_SOFT_MUTE_USER = 'ADMIN_SOFT_MUTE_USER',
   /** Server -> moderator: the person was asked to mute or deafen, or already was (voice-soft-mute). */
@@ -534,6 +542,8 @@ export interface ChatSendPayload {
    * outside the server (a DM) and the badge names no source.
    */
   forward?: { sourceMessageId?: string };
+  /** Hides the message until each reader chooses to see it (message-conceal). */
+  conceal?: import('./messageConceal.js').MessageConcealRequest;
 }
 
 // Client asks the server for a short-lived token authorizing an HTTP upload (#11).
@@ -730,6 +740,11 @@ export interface ChatEditPayload {
 export interface ChatDeletePayload {
   channelId: string;
   messageId: string;
+}
+
+export interface ChatConcealPayload extends ChatDeletePayload {
+  /** The new reason, or null to show the message to everyone. */
+  conceal: import('./messageConceal.js').MessageConcealRequest | null;
 }
 
 export interface ChatRestorePayload extends ChatDeletePayload {
@@ -1121,6 +1136,23 @@ export interface VoiceAttentionPreferencePayload {
   enabled: boolean;
 }
 
+/** Client -> server: "Chamar para o canal de voz"; the channel is always the caller's own (voice-invite). */
+export interface VoiceInviteSendPayload {
+  targetUserId: string;
+}
+
+/** Server -> caller (voice-invite). `disabled` when every device of the person turned the calls off. */
+export interface VoiceInviteSentPayload {
+  outcome: 'delivered' | 'disabled';
+}
+
+/** Server -> invited person: who invites them, and to which voice channel (voice-invite). */
+export interface VoiceInviteReceivedPayload {
+  fromUserId: string;
+  nickname: string;
+  channelId: string;
+}
+
 /** What a moderator turns off on someone's app (voice-soft-mute): the microphone, or all the call's audio. */
 export type SoftMuteAction = 'mute' | 'deafen';
 
@@ -1217,6 +1249,8 @@ export interface ServerInviteInfoPayload {
   serverName: string;
   publicIp?: string | null;
   networkInterfaces: ServerNetworkInterface[];
+  /** The server answers `GET /identity`, so an invitation may carry several of its addresses. */
+  identityProof?: true;
 }
 
 // SFU Payloads (#515)

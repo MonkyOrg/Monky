@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { generateKeyPairSync } from 'node:crypto';
 import {
-  OWNER_CLAIM_FEATURE, SERVER_KEY_AUTH_FEATURE, authChallengeSchema, decideServerKey, memberAuthChallenge, serverAuthChallenge,
+  OWNER_CLAIM_FEATURE, SERVER_KEY_AUTH_FEATURE, authChallengeSchema, decideServerKey, memberAuthChallenge, serverAuthChallenge, serverIdentityProbe,
   serverPublicKeySchema,
 } from '../src/serverAuth';
 import { BOT_PROTOCOL_FEATURES, PROTOCOL_FEATURES } from '../src/protocolCompatibility';
-import { createServerInviteAppLink, createServerInviteLink, parseServerInviteLink, type ServerInvite } from '../src/serverInvites';
+import { createServerInviteAppLink, createServerInviteLink, createServerInviteSiteLink, parseServerInviteLink, type ServerInvite } from '../src/serverInvites';
 import {
   createServerInviteLink as createBefore821, parseServerInviteLink as parseBefore821, serverInviteSchema as beforeSchema,
 } from './fixtures/serverInvitesBefore821';
@@ -97,7 +97,7 @@ test('apps released before #821 open an invitation with a server key, TLS or bot
       // The extension (#829): one marker after the deflate stream for every field the old parsers must skip.
       for (const extension of [{ serverKey: real() }, { tls: true as const }, { serverKey: real(), tls: true as const }]) {
         const extended = { ...invite, ...extension };
-        for (const link of [createServerInviteLink(extended), createServerInviteAppLink(extended), createServerInviteLink(extended, 'en')]) {
+        for (const link of [createServerInviteSiteLink(extended), createServerInviteAppLink(extended), createServerInviteSiteLink(extended, 'en')]) {
           assert.deepEqual(parseBefore821(link), { ok: true, invite: beforeSchema.parse(invite) }, link);
           assert.deepEqual(parseServerInviteLink(link), { ok: true, invite: extended });
         }
@@ -120,7 +120,7 @@ test('a channel link keeps opening the server in apps released before it, alongs
   for (const invite of cases) {
     for (const channelId of channelIds) {
       const linked = { ...invite, channelId };
-      for (const link of [createServerInviteLink(linked), createServerInviteAppLink(linked), createServerInviteLink(linked, 'en')]) {
+      for (const link of [createServerInviteSiteLink(linked), createServerInviteAppLink(linked), createServerInviteSiteLink(linked, 'en')]) {
         assert.deepEqual(parseServerInviteLink(link), { ok: true, invite: linked }, link);
         assert.deepEqual(parseBeforeChannelLinks(link), { ok: true, invite: beforeChannelLinksSchema.parse(invite) }, link);
         const { serverKey: _key, tls: _tls, ...before821 } = invite;
@@ -166,7 +166,7 @@ test('an owner link carries its claim after every other field and still opens th
   ];
   for (const invite of cases) {
     const claimed = { ...invite, ownerClaim };
-    for (const link of [createServerInviteLink(claimed), createServerInviteAppLink(claimed), createServerInviteLink(claimed, 'en')]) {
+    for (const link of [createServerInviteSiteLink(claimed), createServerInviteAppLink(claimed), createServerInviteSiteLink(claimed, 'en')]) {
       assert.deepEqual(parseServerInviteLink(link), { ok: true, invite: claimed }, link);
       // Older apps skip the unknown bit and keep every field they know.
       assert.deepEqual(parseBeforeOwnerLinks(link), { ok: true, invite: beforeOwnerLinksSchema.parse(invite) }, link);
@@ -188,6 +188,70 @@ test('an owner claim the extension announces must be carried whole', () => {
   const forged = Buffer.concat([bytes.subarray(0, bytes.length - 21), bytes.subarray(bytes.length - 20)]);
   forged[forged.length - 4] = 15;
   assert.deepEqual(parseServerInviteLink(`monky://#~${forged.toString('base64url')}`), { ok: false, reason: 'invalid' });
+});
+
+test('an invitation carries the other addresses of the server', () => {
+  const invites: ServerInvite[] = [
+    { v: 1, name: 'Sala do Lucas', host: '203.0.113.7', port: 3000, password: 'segredo', serverKey: key('a') },
+    { v: 1, name: 'Casa', host: 'monky.example', port: 443, tls: true, serverKey: key('b'), channelId: 'c'.repeat(128), ownerClaim: 'ab'.repeat(16) },
+    { v: 1, host: '[2001:db8::1]', port: 4100, serverKey: key('c') },
+  ];
+  for (const invite of invites) {
+    for (const direct of [
+      { port: invite.port, hosts: ['26.10.20.30'] },
+      { port: 3000, hosts: ['26.10.20.30', '100.64.0.9', '192.168.0.10', 'casa.local', '[fd00::1]'] },
+      { port: 55559, hosts: Array.from({ length: 8 }, (_, index) => `10.0.0.${index + 1}`) },
+    ]) {
+      const whole: ServerInvite = { ...invite, direct };
+      for (const link of [createServerInviteLink(whole), createServerInviteSiteLink(whole), createServerInviteAppLink(whole)]) {
+        assert.deepEqual(parseServerInviteLink(link), { ok: true, invite: whole }, link);
+      }
+    }
+  }
+});
+
+test('three more addresses cost about twenty characters', () => {
+  const invite: ServerInvite = { v: 1, name: 'Sala do Lucas', host: '203.0.113.7', port: 3000, serverKey: key('a') };
+  const alone = createServerInviteLink(invite).length;
+  const whole = createServerInviteLink({ ...invite, direct: { port: 3000, hosts: ['26.10.20.30', '100.64.0.9', '192.168.0.10'] } }).length;
+  assert.ok(whole - alone <= 24, `${alone} -> ${whole}`);
+});
+
+test('other addresses need the server key, and keep within the format', () => {
+  const invite = { v: 1 as const, host: '203.0.113.7', port: 3000, serverKey: key('a') };
+  const many = Array.from({ length: 9 }, (_, index) => `10.0.0.${index}`);
+  for (const [reason, value] of [
+    ['no server key', { ...invite, serverKey: undefined, direct: { port: 3000, hosts: ['10.0.0.1'] } }],
+    ['no address', { ...invite, direct: { port: 3000, hosts: [] } }],
+    ['too many', { ...invite, direct: { port: 3000, hosts: many } }],
+    ['repeated', { ...invite, direct: { port: 3000, hosts: ['10.0.0.1', '10.0.0.1'] } }],
+    ['too long', { ...invite, direct: { port: 3000, hosts: [`${'a'.repeat(60)}.example`] } }],
+    ['bad host', { ...invite, direct: { port: 3000, hosts: ['10.0.0.1/path'] } }],
+    ['bad port', { ...invite, direct: { port: 0, hosts: ['10.0.0.1'] } }],
+  ] satisfies [string, ServerInvite][]) assert.throws(() => createServerInviteLink(value), reason);
+
+  const link = createServerInviteAppLink({ ...invite, direct: { port: 3000, hosts: ['10.0.0.1'] } });
+  const bytes = Buffer.from(link.slice('monky://#~'.length), 'base64url');
+  // key (32) | count, 0, address (6) | flags | fields length | "M" "K" | version
+  const count = bytes.length - 5 - 6;
+  assert.equal(bytes[count], 1);
+  for (const [reason, change] of [
+    ['a second address that is not there', { [count]: 2 }],
+    ['a port that is not there', { [count]: 0x81 }],
+    ['no address', { [count]: 0 }],
+    ['a name longer than the field', { [count + 1]: 200 }],
+  ] satisfies [string, Record<number, number>][]) {
+    const forged = Buffer.from(bytes);
+    for (const [index, value] of Object.entries(change)) forged[Number(index)] = value;
+    assert.deepEqual(parseServerInviteLink(`monky://#~${forged.toString('base64url')}`), { ok: false, reason: 'invalid' }, reason);
+  }
+});
+
+test('proving who answers at an address is never a sign-in proof', () => {
+  const probe = serverIdentityProbe(nonce, key('a'));
+  assert.equal(probe, `monky-server-probe:v1:${key('a')}:${nonce}`);
+  assert.notEqual(probe, serverAuthChallenge(nonce, key('a')));
+  assert.throws(() => serverIdentityProbe(`${nonce}:extra`, key('a')));
 });
 
 test('AUTH_CONNECT carries an owner claim only in the invitation format, and owner-claim is offered to people only', () => {

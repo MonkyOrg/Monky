@@ -355,18 +355,26 @@ async function* runRegression(language, sharedModule) {
   check(general.contains(field('#community-events-enabled'))
     && field('#community-events-enabled').closest('[data-settings-section="server-events"]').textContent.includes(t('community.enabled')),
   'The master Events and Live Actions switch is in General with localized copy');
-  const bannerLabel = getComputedStyle(field('[data-settings-section="server-banner"] > label'));
-  const nameLabel = getComputedStyle(field('#input-server-name').closest('.form-group').querySelector('label'));
-  check(['fontSize', 'fontFamily', 'fontWeight', 'textTransform', 'letterSpacing'].every(key => bannerLabel[key] === nameLabel[key]),
-    'Banner title uses the same typography as the server name field');
+  const bannerItems = () => [...document.querySelectorAll('.floating-context-menu:not([data-ui-closing]) button')];
+  const openBannerMenu = async () => { field('#community-banner-menu').click(); await flush(); return bannerItems(); };
+  const closeBannerMenu = async () => { field('#community-banner-menu').click(); await flush(); };
+  const emptyBannerMenu = await openBannerMenu();
+  check(emptyBannerMenu.map(item => item.disabled).join() === 'true,false,true'
+    && emptyBannerMenu[1].textContent.includes(t('community.bannerChoose')) && emptyBannerMenu[0].textContent.includes(t('community.bannerEmpty')),
+  'Without a banner its menu keeps every option and says why viewing and removing are off');
+  await closeBannerMenu();
+  check(!bannerItems().length && field('.server-cover-empty').getBoundingClientRect().height > 0, 'The pencil closes its own menu and the cover says there is no banner');
+  const switchEdge = (selector) => field(selector).closest('.toggle-switch').getBoundingClientRect().right;
   for (const selector of ['#community-events-enabled', '#toggle-message-limit', '#checkbox-limit-members']) {
-    const toggle = field(selector).closest('.toggle-switch');
-    const row = toggle.parentElement;
-    const box = row.getBoundingClientRect();
-    const style = getComputedStyle(row);
-    const inset = parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
-    check(Math.abs(toggle.getBoundingClientRect().right - (box.right - inset)) < 2, `${selector} is aligned at the right edge`);
+    const edge = switchEdge(selector);
+    check(Math.abs(edge - switchEdge('#checkbox-limit-members')) < 1, `${selector} lines up with the other switches: ${edge}`);
   }
+  const limitTitle = getComputedStyle(field('#message-limit-label')), otherTitle = getComputedStyle(field('#member-limit-label'));
+  check(limitTitle.fontSize === otherTitle.fontSize && limitTitle.textTransform === otherTitle.textTransform
+    && field('#message-limit-label').getBoundingClientRect().left === field('#member-limit-label').getBoundingClientRect().left,
+  'The two limits read as the same kind of option');
+  check(field('#toggle-message-limit').disabled && field('#message-limit-desc').textContent === t('chat.featureUpdateRequired'),
+    'A server that cannot limit messages keeps the option in sight and says why it is off');
   yield 'settings-general';
   change('#community-events-enabled', false);
   await flush();
@@ -383,11 +391,13 @@ async function* runRegression(language, sharedModule) {
   store.myPermissions = Permission.MANAGE_EVENTS;
   appEvents.emit('server.updated');
   check(field('#community-events-enabled').matches(':disabled') && field('#input-server-name').matches(':disabled') &&
-    field('#community-choose-banner').matches(':disabled'), 'Event managers cannot change the server-wide master switch');
+    (await openBannerMenu())[1].disabled && bannerItems()[1].textContent.includes(t('serverSettings.manageOnly')), 'Event managers cannot change the server-wide master switch');
+  await closeBannerMenu();
   store.myPermissions = Permission.MANAGE_SERVER;
   appEvents.emit('server.updated');
   check(!field('#community-events-enabled').matches(':disabled') && !field('#input-server-name').matches(':disabled') &&
-    !field('#community-choose-banner').matches(':disabled'), 'Server managers can change the master switch and server profile');
+    !(await openBannerMenu())[1].disabled, 'Server managers can change the master switch and server profile');
+  await closeBannerMenu();
   store.myPermissions = 0xFFFFFFFF;
   appEvents.emit('server.updated');
   change('#community-events-enabled', true);
@@ -398,18 +408,35 @@ async function* runRegression(language, sharedModule) {
   await community.load();
   await settle(() => field('#community-server-banner').complete && field('#community-server-banner').naturalWidth > 0,
     'The server banner preview did not finish loading');
-  check(!field('#community-server-banner').hidden && !field('[data-community-setting="remove"]').disabled,
-    'Banner preview updates without rebuilding the profile form');
-  check(field('#community-server-banner').getBoundingClientRect().right <= profile.getBoundingClientRect().right,
-    'The banner preview fits within the name and photo card');
+  const cover = field('#community-server-banner').getBoundingClientRect();
+  const card = profile.getBoundingClientRect();
+  const picture = field('#server-icon-wrapper').getBoundingClientRect();
+  check(cover.height > 0 && cover.height <= 140 && cover.left >= card.left && cover.right <= card.right && cover.top >= card.top,
+    'The banner is a low cover inside the name and photo card, and updates without rebuilding the form');
+  check(picture.top < cover.bottom && picture.bottom > cover.bottom && picture.bottom <= card.bottom
+    && document.elementFromPoint(picture.left + picture.width / 2, picture.top + 8)?.closest('#server-icon-wrapper'),
+  'The server picture stands on the edge of the cover, over it');
+  field('#community-server-banner').click();
+  await flush();
+  check(!field('.attachment-lightbox') && !bannerItems().length && getComputedStyle(field('#community-server-banner')).cursor === 'auto',
+    'Clicking the cover itself does nothing: only its button acts');
   yield 'settings-banner';
-  field('[data-community-setting="remove"]').click();
+  check((await openBannerMenu()).every(item => !item.disabled) && bannerItems()[1].textContent.includes(t('community.bannerChange')),
+    'With a banner its menu offers viewing, changing and removing it');
+  yield 'settings-banner-menu';
+  bannerItems()[0].click();
+  await flush();
+  check(field('.attachment-lightbox .lightbox-media--image')?.src, 'The banner opens large from its menu');
+  field('.attachment-lightbox .lightbox-close').click();
+  await settle(() => !field('.attachment-lightbox'), 'The large banner did not close');
+  (await openBannerMenu())[2].click();
   await flush();
   check(locked() && pendingRequest('COMMUNITY_UPDATE_SETTINGS').payload.bannerBase64 === null, 'Removing the profile banner preserves immediate persistence');
   acknowledge('COMMUNITY_UPDATE_SETTINGS');
   await flush();
-  check(field('#community-server-banner').hidden && field('[data-community-setting="remove"]').disabled,
+  check(field('#community-server-banner').hidden && (await openBannerMenu())[2].disabled,
     'Removing the banner clears its preview and disables a second removal');
+  await closeBannerMenu();
   tab('members');
   const memberIds = () => [...document.querySelectorAll('#tab-panel-members .member-actions-trigger')].map(button => button.dataset.userId);
   const memberRow = id => field(`#tab-panel-members .member-actions-trigger[data-user-id="${id}"]`)?.closest('[data-member-id]');
@@ -561,6 +588,14 @@ async function* runRegression(language, sharedModule) {
   check(narrowBody.scrollWidth <= narrowBody.clientWidth + 1 && [...document.querySelectorAll('#tab-panel-members .member-actions-trigger')]
     .every(button => button.getBoundingClientRect().width > 0 && button.getBoundingClientRect().right <= innerWidth),
     'On a phone every member, with its actions button, fits the screen without sideways scrolling');
+  const textSizes = selector => {
+    const elements = [...mainBackdrop().querySelectorAll(selector)];
+    return elements.length > 1 ? [...new Set(elements.map(element => getComputedStyle(element).fontSize))].join() : 'missing';
+  };
+  const optionTitles = textSizes('.input-mode-card-title, .settings-card-item .settings-card-title, .server-password-title, .server-setting-card:not([data-settings-section="voice-mode"], [data-settings-section="server-info"], [data-settings-section="bots"]) .server-setting-title');
+  const optionHints = textSizes('.input-mode-card-description, .settings-card-desc, .settings-group-desc, .server-password-desc, .server-setting-desc, .form-group > small');
+  check(optionTitles === '14px' && optionHints === '12px',
+    `On a phone every option shares one title size and one description size (${optionTitles} / ${optionHints})`);
   yield 'viewport-normal';
   tab('members');
   await flush();
@@ -942,22 +977,35 @@ async function* runRegression(language, sharedModule) {
   tab('general');
   field('#server-icon-wrapper').click();
   await flush();
-  document.querySelector('.dialog-card [data-action="remove"]').click();
+  const pictureMenu = () => [...document.querySelectorAll('.floating-context-menu:not([data-ui-closing]) button')];
+  check([t('serverSettings.iconView'), t('settings.avatarChange'), t('settings.avatarRemove')]
+    .every((label, index) => pictureMenu()[index]?.textContent.includes(label)), 'Clicking the server picture offers viewing, changing and removing it');
+  pictureMenu()[0].click();
+  await flush();
+  check(field('.attachment-lightbox .lightbox-media--image')?.src, 'The server picture opens large from its settings');
+  field('.attachment-lightbox .lightbox-close').click();
+  await settle(() => !field('.attachment-lightbox'), 'The large picture did not close');
+  field('#server-icon-wrapper').click();
+  await flush();
+  pictureMenu()[2].click();
   await flush();
   check(pendingRequest('SERVER_UPDATE_SETTINGS').payload.iconBase64 === null && locked(), 'Server icon removal is immediately persisted');
   acknowledge('SERVER_UPDATE_SETTINGS');
   await flush();
+  check(field('#general-capacity').hidden, 'P2P has no SFU capacity question');
   field('[data-mode="sfu"]').click();
   await flush();
   acknowledge('SERVER_UPDATE_SETTINGS');
   await flush();
   check(field('[data-mode="sfu"]').getAttribute('aria-pressed') === 'true' && field('#checkbox-turn-enabled').disabled, 'SFU cards retain persisted selection and disable incompatible TURN');
+  check(!field('#general-capacity').hidden && field('#general-capacity-panel').hidden, 'SFU offers the capacity question, closed');
   field('[data-mode="p2p"]').click();
   await flush();
   check(locked() && document.querySelector('.dialog-card'), 'SFU departure confirmation is part of the pending operation');
   document.querySelector('.dialog-card [data-action="cancel"]').click();
   await flush();
   check(!locked() && field('[data-mode="sfu"]').getAttribute('aria-pressed') === 'true', 'Declining a prerequisite never changes persisted mode');
+  check(!field('#general-capacity').hidden, 'Declining to leave SFU keeps its capacity question');
   tab('roles');
   check(!field('#role-editor-name'), 'Role settings do not render an inline editor below the list');
   const everyoneRow = field('[data-role-menu="@everyone"]').closest('[data-role-id]');
@@ -1410,6 +1458,8 @@ async function* runRegression(language, sharedModule) {
   acknowledge('BOT_REVOKE');
   await flush();
   check(!document.querySelector('[data-bot-configure="created-bot"]') && !locked(), 'Acknowledged unlinking updates the list');
+  check(field('#bot-token-reveal').hidden && field('#bot-token-value').textContent === '',
+    'Unlinking a manually linked bot takes its token off the screen');
   const beforeManifest = requests.length;
   field('#btn-install-bot').click();
   await flush();

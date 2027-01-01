@@ -1,79 +1,57 @@
-import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { MessageType, botScreenListResultSchema, botScreenRemovedSchema, botScreenSchema, type BotScreen } from '@monky/shared';
+import { botScreenPlatformSupport, type BotScreen } from '@monky/shared';
+import { botScreenPlatformReason } from '@monky/client-core';
+import { miniapps } from '../app/miniapps';
 import type { MobileSession } from '../app/monky';
+import { useBus } from '../app/useBus';
 import { t } from '../i18n';
 import { colors, fontSize, fonts, radius, spacing } from '../theme';
-import { Icon } from './ui';
+import { Button, Icon } from './ui';
 
-/**
- * The screens and miniapps bots opened in a voice room, as the server lists
- * them: each new or changed one replaces the one with its id, and a removed
- * instance leaves. A list asked for another room or connection is dropped.
- */
-function useBotScreens(session: MobileSession, channelId: string): BotScreen[] {
-  const [screens, setScreens] = useState<BotScreen[]>([]);
-  useEffect(() => {
-    let alive = true;
-    let generation = 0;
-    const load = async () => {
-      const asked = ++generation;
-      try {
-        const result = botScreenListResultSchema.parse(await session.client.sendRequest<unknown>(MessageType.BOT_SCREEN_LIST, { channelId }));
-        if (alive && asked === generation && result.channelId === channelId) setScreens(result.screens);
-      } catch {
-        // Older servers and rooms without screens answer nothing worth showing.
-        if (alive && asked === generation) setScreens([]);
-      }
-    };
-    const stops = [
-      session.events.on(`message.${MessageType.BOT_SCREEN_SNAPSHOT}`, (payload: unknown) => {
-        const parsed = botScreenSchema.safeParse(payload);
-        if (!alive || !parsed.success || parsed.data.channelId !== channelId) return;
-        const screen = parsed.data;
-        setScreens(current => [...current.filter(entry => entry.id !== screen.id), screen]);
-      }),
-      session.events.on(`message.${MessageType.BOT_SCREEN_REMOVED}`, (payload: unknown) => {
-        const parsed = botScreenRemovedSchema.safeParse(payload);
-        if (!alive || !parsed.success || parsed.data.channelId !== channelId) return;
-        const { id, instanceId } = parsed.data;
-        setScreens(current => current.filter(entry => entry.id !== id || entry.instanceId !== instanceId));
-      }),
-      session.events.on('network.connected', () => void load()),
-    ];
-    void load();
-    return () => {
-      alive = false;
-      stops.forEach(stop => stop());
-    };
-  }, [session, channelId]);
-  return screens;
-}
-
-/** Bot screens in the call, shown with why the phone cannot open them, rather than hidden. */
+/** The miniapps of the call: what each one is, whether it opens on a phone and the way in or back to it. */
 export function BotScreensNotice({ session, channelId }: { session: MobileSession; channelId: string }) {
-  const screens = useBotScreens(session, channelId);
-  if (!screens.length) return null;
-  const { server } = session.stores;
+  useBus(miniapps.bus, ['changed']);
+  const screens = miniapps.screens().filter(screen => screen.channelId === channelId);
+  if (!screens.length && !miniapps.loadFailed) return null;
   return (
     <View style={styles.box} accessibilityRole="summary">
       <Text style={styles.heading}>{t('call.botScreens')}</Text>
-      {screens.map(screen => (
-        <View key={screen.instanceId} style={styles.row} accessibilityState={{ disabled: true }}
-          accessibilityLabel={`${screen.title}. ${t('call.botScreenDesktopOnly')}`}>
-          <Icon name="web" size={22} color={colors.textMuted} />
-          <View style={styles.text}>
-            <Text style={styles.title} numberOfLines={1}>{screen.title}</Text>
-            {server.knownMembers.get(screen.botId) ? (
-              <Text style={styles.note} numberOfLines={1}>{t('call.botScreenBy', { bot: server.knownMembers.get(screen.botId)?.nickname ?? '' })}</Text>
-            ) : null}
-          </View>
+      {miniapps.loadFailed ? (
+        <View style={styles.row}>
+          <Text style={[styles.note, styles.text]}>{t('botScreen.loadFailedList')}</Text>
+          <Button variant="secondary" label={t('common.retry')} onPress={() => miniapps.retry()} />
         </View>
+      ) : null}
+      {screens.map(screen => (
+        <MiniappRow key={screen.instanceId} screen={screen} bot={session.stores.server.knownMembers.get(screen.botId)?.nickname} />
       ))}
-      <View style={styles.reason}>
-        <Icon name="desktop-windows" size={16} color={colors.textMuted} />
-        <Text style={styles.note}>{t('call.botScreenDesktopOnly')}</Text>
+    </View>
+  );
+}
+
+function miniappNote(screen: BotScreen, open: boolean): string | null {
+  if (open) return t('botScreen.keepsRunning');
+  if (miniapps.declined === screen.instanceId) return t('botScreen.permissionDenied');
+  if (screen.kind === 'browser') return t('botScreen.browserHint');
+  return botScreenPlatformSupport(screen, 'mobile') === 'undeclared' ? t('botScreen.platformUndeclared') : null;
+}
+
+function MiniappRow({ screen, bot }: { screen: BotScreen; bot: string | undefined }) {
+  const unavailable = botScreenPlatformReason(screen, 'mobile');
+  const open = miniapps.viewOf(screen) !== undefined;
+  const note = unavailable ?? miniappNote(screen, open);
+  return (
+    <View style={styles.row}>
+      <Icon name={screen.kind === 'browser' ? 'public' : 'web'} size={22} color={unavailable ? colors.textMuted : colors.textSecondary} />
+      <View style={styles.text}>
+        <Text style={styles.title} numberOfLines={1}>{screen.title}</Text>
+        {bot ? <Text style={styles.note} numberOfLines={1}>{t('call.botScreenBy', { bot })}</Text> : null}
+        {note ? <Text style={styles.note}>{note}</Text> : null}
       </View>
+      <Button variant={open ? 'primary' : 'secondary'} label={t(open ? 'common.back' : 'botScreen.watch')}
+        accessibilityLabel={[t(open ? 'botScreen.returnTo' : 'botScreen.open', { title: screen.title }), unavailable].filter(Boolean).join('. ')}
+        disabled={unavailable !== null} busy={miniapps.preparing === screen.instanceId}
+        onPress={() => void miniapps.open(screen)} />
     </View>
   );
 }
@@ -83,9 +61,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.bgCard, borderWidth: 1, borderColor: colors.borderColor,
   },
   heading: { fontFamily: fonts.semibold, fontSize: fontSize.sm, color: colors.textSecondary, textTransform: 'uppercase' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, opacity: 0.6 },
-  text: { flex: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  text: { flex: 1, gap: 2 },
   title: { fontFamily: fonts.semibold, fontSize: fontSize.md, color: colors.textPrimary },
-  note: { flexShrink: 1, fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
-  reason: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  note: { fontFamily: fonts.regular, fontSize: fontSize.sm, color: colors.textMuted },
 });

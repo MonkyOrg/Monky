@@ -183,7 +183,7 @@ Inside the isolated document, the `window.monkyScreen` bridge provides:
 | `onBeforeClose(handler)` | Runs before a close this person asked for; returning `false` keeps the view open. See [View lifecycle](#ciclo-de-vida-da-visualizacao) |
 | `onClose(handler)` | Runs on every close, with the view already hidden and muted, for up to 5 seconds |
 | `onVisibilityChange(handler)` | Tells at once, and again on every change, whether the person can see the view. See [In the background](#segundo-plano) |
-| `storage` | Data kept on this computer, when the bot has `device_storage` and the person allows it; see [Bot storage](/en/bots-armazenamento#nos-computadores). Missing in older clients |
+| `storage` | Data kept on this computer or phone, when the bot has `device_storage` and the person allows it; see [Bot storage](/en/bots-armazenamento#nos-computadores). Missing in older clients |
 
 Read `window.monkyScreen.viewer.locale` inside the `onState()` callback to translate each person's controls. Changing the app language also triggers this callback without changing shared state/revision or recreating the iframe. Do not derive the controls' language from public state or the screen creator's language.
 
@@ -221,6 +221,51 @@ closes local viewing and revokes actions. **Leave miniapp** does not send END,
 erase shared state, or automatically release a player seat.
 
 **Shared state, no secrets:** authorized participants currently in that voice room receive the HTML and JSON state. The server also checks room membership when listing screens or acting; another channel or another device in voice does not authorize this connection. Actions require `USE_BOT_COMMANDS`. Never include tokens, local paths, or a player's secret information. Screens receive no Node.js, preload, IPC, or access to the client's DOM.
+
+### Platforms {#plataformas}
+
+The same HTML miniapp opens in the computer app, in the browser and in the phone
+app. Adapting the interface to each screen is up to the miniapp developer. Use
+the optional `platforms` field to say where it works well:
+
+```ts
+await ctx.createScreen({
+  title: 'Board',
+  html,
+  state,
+  platforms: ['desktop', 'web', 'mobile'],
+});
+```
+
+| Value | Where |
+|-------|-------|
+| `desktop` | The Monky app on a computer |
+| `web` | Monky in the browser, including a phone's browser |
+| `mobile` | The Monky app on a phone |
+
+- **With the platform listed**, the miniapp opens normally.
+- **Without the platform listed**, the invitation stays visible but disabled, and
+  says which platforms the miniapp was made for.
+- **Without the field**, the miniapp opens everywhere. On a phone, the person
+  first sees a notice that it may not be adapted.
+
+The list needs at least one value, without repetition, and does not change after
+the screen is created. Older servers and apps do not know the field: for them,
+the SDK creates the screen without the list and the miniapp still opens. The
+field is a notice for people, not a security barrier. The host browser
+(`createBrowserScreen`) does not use it, since it only broadcasts video to the
+room.
+
+To declare `mobile`, take care of these points:
+
+- Include `<meta name="viewport" content="width=device-width, initial-scale=1">`
+  and use sizes that follow the width. The miniapp fills the whole screen,
+  upright or sideways.
+- Work with touch alone: nothing can depend on hovering, right-clicking, a
+  physical keyboard or `requestPointerLock()`.
+- Sounds start after the person's first touch.
+- Camera, microphone, location and screen capture are blocked, as on a computer.
+- New windows and downloads do not open on a phone.
 
 ## View lifecycle {#ciclo-de-vida-da-visualizacao}
 

@@ -125,8 +125,8 @@ export function showSoftMuteNotice(
 
 /** A choice offered to the person: a titled toast with its answers, which stays long enough to be read and decided. */
 export function showOfferNotice(
-  notice: { title: string; message: string; actions: readonly ToastAction[] },
+  notice: { title: string; message: string; actions: readonly ToastAction[]; icon?: 'notifications_active' },
   durationMs = 20000,
 ): () => void {
-  return showToast(notice.message, 'info', durationMs, 'default', { title: notice.title, actions: notice.actions });
+  return showToast(notice.message, notice.icon ?? 'info', durationMs, notice.icon ? 'attention' : 'default', { title: notice.title, actions: notice.actions });
 }

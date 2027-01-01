@@ -60,6 +60,28 @@ function qaPdf(text) {
   return Buffer.from(body, 'latin1');
 }
 
+/** A WAV of `bytes` with a soft note once a second, so the audio player has something to play. */
+function qaWav(bytes) {
+  const rate = 22_050;
+  const samples = bytes - 44;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0, 'latin1');
+  header.writeUInt32LE(36 + samples, 4);
+  header.write('WAVEfmt ', 8, 'latin1');
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate, 28);
+  header.writeUInt16LE(1, 32);
+  header.writeUInt16LE(8, 34);
+  header.write('data', 36, 'latin1');
+  header.writeUInt32LE(samples, 40);
+  const second = Buffer.alloc(rate);
+  for (let at = 0; at < rate; at++) second[at] = Math.round(128 + 40 * Math.exp((-6 * at) / rate) * Math.sin((2 * Math.PI * 440 * at) / rate));
+  return Buffer.concat([header, Buffer.alloc(samples, second)]);
+}
+
 async function freePort() {
   const probe = net.createServer();
   probe.listen(0, '127.0.0.1');
@@ -78,6 +100,8 @@ async function startServer() {
     SqliteUserRepository,
   } = require(path.join(repo, 'apps', 'server', 'dist', 'infrastructure', 'database', 'SqliteRepositories.js'));
   const port = await freePort();
+  // An invitation carries this computer's real addresses, so the server has to answer at them.
+  const listenHost = config.invite ? '0.0.0.0' : '127.0.0.1';
   const server = await MonkyServer.create({
     port, dataDir: process.cwd(), password: config.password, serverName: `Monky QA ${config.scenario}`,
     maxUsers: config.scenario === 'connected' ? 150 : undefined,
@@ -93,11 +117,11 @@ async function startServer() {
     socketServer.listen = function(requestedPort, host, ...args) {
       assert.equal(requestedPort, port);
       assert.equal(host, '0.0.0.0');
-      return Reflect.apply(listen, this, [port, '127.0.0.1', ...args]);
+      return Reflect.apply(listen, this, [port, listenHost, ...args]);
     };
     server.lanBroadcaster.start = async () => {};
     await server.start();
-    assert.equal(server.listener.address().address, '127.0.0.1');
+    assert.equal(server.listener.address().address, listenHost);
     if (config.scenario === 'connected' && !config.smoke) {
       await new SqliteServerRepository(server.dbConn.getDb()).updateServer({
         recentSoundCacheEnabled: true,
@@ -348,6 +372,17 @@ async function startServer() {
         for (const listener of listeners) listener.call(server.httpServer, req, res);
       });
     };
+    // A server picture and banner, so viewing, changing and removing them can be tested right away.
+    const seedPictures = async () => {
+      assert.equal(config.scenario, 'connected');
+      const { authService, communityService } = server.wsServer;
+      const icon = await authService.updateServerSettings({ iconBase64: qaPng(256, 256, [88, 101, 242]).toString('base64') });
+      assert.ok(icon.success, icon.errorMessage);
+      const { eventsEnabled, disabledAt } = communityService.repository.settings();
+      const banner = await communityService.saveImage(qaPng(1000, 400, [181, 93, 214]).toString('base64'));
+      communityService.repository.setSettings(eventsEnabled, banner, disabledAt);
+      return { icon: icon.settings?.iconUrl, banner: communityService.settings().bannerUrl };
+    };
     // Chat files of every kind, one of them large enough to watch a download progress, with the storage
     // filled past the share where the list marks what the automatic cleanup takes first (server-files).
     const seedFiles = async () => {
@@ -362,11 +397,12 @@ async function startServer() {
       const megabyte = 1024 * 1024;
       const scale = config.smoke ? 1 / 50 : 1;
       const sized = bytes => ({ bytes: Math.max(1024, Math.round(bytes * scale)) });
+      const recording = qaWav(sized(10 * megabyte).bytes);
       const messages = [
         { sender: ana, caption: 'Gravações da call de ontem (1/2)', files: [1, 2, 3, 4].map(number =>
-          ({ name: `gravacao-da-call-0${number}.mp3`, kind: 'file', ...sized(10 * megabyte) })) },
+          ({ name: `gravacao-da-call-0${number}.wav`, kind: 'file', data: recording })) },
         { sender: bruno, caption: 'Gravações da call de ontem (2/2)', files: [5, 6, 7, 8].map(number =>
-          ({ name: `gravacao-da-call-0${number}.mp3`, kind: 'file', ...sized(10 * megabyte) })) },
+          ({ name: `gravacao-da-call-0${number}.wav`, kind: 'file', data: recording })) },
         { sender: carla, caption: 'Prints do jogo', files: [[88, 101, 242], [35, 165, 90], [240, 178, 50], [242, 63, 67], [181, 93, 214]]
           .map((color, index) => ({ name: `print-0${index + 1}.png`, kind: 'image', data: qaPng(480, 270, color) })) },
         { sender: ana, caption: 'Relatório do mês e as fotos', files: [
@@ -399,7 +435,8 @@ async function startServer() {
           }
           await attachments.create({
             id, messageId: null, channelId: channel.id, userId: message.sender.id, kind: file.kind, filename,
-            originalName: file.name, mimeType: file.kind === 'image' ? 'image/png' : file.name.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream',
+            originalName: file.name, mimeType: file.kind === 'image' ? 'image/png' : file.name.endsWith('.pdf') ? 'application/pdf'
+              : file.name.endsWith('.wav') ? 'audio/wav' : 'application/octet-stream',
             sizeBytes: file.data?.length ?? file.bytes, width: null, height: null, durationMs: null, evicted: false, createdAt,
           });
           createdAt += 60_000;
@@ -450,6 +487,7 @@ async function startServer() {
       seedEmptyForum,
       seedForum,
       seedFiles,
+      seedPictures,
       seedChatHistory,
       seedLiveForm,
       close: () => server.stop(),
@@ -469,7 +507,7 @@ async function startBot() {
       'Production MonkyBot must export its actual requestedCapabilities alongside registerAllCommands; QA never invents a production declaration.');
   }
   const requestedCapabilities = shared.botCapabilitiesSchema.parse(production ? definition.requestedCapabilities :
-    ['commands', 'local_execution', ...(config.scenario === 'voice' ? ['publish_voice'] :
+    ['commands', 'local_execution', ...(config.scenario === 'voice' ? ['publish_voice', 'miniapps', 'device_storage'] :
       config.scenario === 'voice-receive' ? ['receive_voice'] : [])]);
   const key = generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }).toString('hex');
   const bot = new sdk.BotClient({
@@ -520,6 +558,44 @@ async function startBot() {
         localCapabilities: ['youtube-audio'],
         handler: context => context.reply('SDK consent fixture only; no music provider is simulated.'),
       });
+      if (config.scenario === 'voice') {
+        const platforms = { all: ['desktop', 'web', 'mobile'], undeclared: undefined, computer: ['desktop', 'web'], phone: ['mobile'] };
+        bot.command({
+          name: 'qa-miniapp', description: 'Open the SDK fixture miniapp in your voice room.',
+          options: [{
+            name: 'platforms', label: 'Platforms', type: 'string', description: 'What the miniapp declares.',
+            choices: [{ label: 'All', value: 'all' }, { label: 'Not declared', value: 'undeclared' },
+              { label: 'Computer and browser', value: 'computer' }, { label: 'Phone only', value: 'phone' }],
+          }],
+          localizations: { 'pt-BR': {
+            description: 'Abrir o miniapp da fixture SDK na sua sala de voz.',
+            options: { platforms: {
+              label: 'Plataformas', description: 'O que o miniapp declara.', placeholder: 'Todas',
+              choices: { all: { label: 'Todas' }, undeclared: { label: 'Não declarar' },
+                computer: { label: 'Computador e navegador' }, phone: { label: 'Só celular' } },
+            } },
+          } },
+          voiceRequirement: 'joined',
+          handler: async context => {
+            const declared = platforms[context.args.platforms ?? 'all'];
+            await context.createScreen({
+              title: context.locale === 'en' ? 'QA miniapp' : 'Miniapp de QA',
+              html: fs.readFileSync(path.join(__dirname, 'miniapp.html'), 'utf8'),
+              state: { count: 0 }, ...(declared && { platforms: declared }),
+            });
+          },
+        });
+        const counts = new Map();
+        bot.on('screenRemoved', event => counts.delete(event.instanceId));
+        bot.on('screenAction', event => {
+          if (event.action !== 'add') return;
+          const count = (counts.get(event.instanceId) ?? 0) + 1;
+          // Two presses over the same revision: the server refuses the second one, and only accepted presses count.
+          bot.updateScreen(event.serverId, { id: event.screenId, instanceId: event.instanceId }, {
+            state: { count }, expectedRevision: event.revision,
+          }).then(() => counts.set(event.instanceId, count), error => console.error('[QA miniapp]', error.message));
+        });
+      }
       if (config.scenario === 'voice-receive') bot.command({
         name: 'qa-listen', description: 'Toggle the SDK fixture microphone reception.',
         localizations: { 'pt-BR': { description: 'Alternar a escuta da fixture SDK.' } },
@@ -597,6 +673,7 @@ process.on('message', message => {
     else if (message.type === 'qa-seed-roles' && service?.seedRoles) value = await service.seedRoles();
     else if (message.type === 'qa-seed-empty-forum' && service?.seedEmptyForum) value = await service.seedEmptyForum();
     else if (message.type === 'qa-seed-forum' && service?.seedForum) value = await service.seedForum(message.value);
+    else if (message.type === 'qa-seed-pictures' && service?.seedPictures) value = await service.seedPictures();
     else if (message.type === 'qa-seed-files' && service?.seedFiles) value = await service.seedFiles();
     else if (message.type === 'qa-seed-chat-history' && service?.seedChatHistory) value = await service.seedChatHistory();
     else if (message.type === 'qa-seed-live-form' && service?.seedLiveForm) value = await service.seedLiveForm(message.value);

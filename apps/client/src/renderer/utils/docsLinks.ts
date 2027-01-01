@@ -12,6 +12,11 @@ const DOCS_PAGES = {
     'pt-BR': 'criar-seu-servidor#liberar-acesso-pela-internet',
     en: 'criar-seu-servidor#open-access-over-the-internet',
   },
+  /** What opening a port is, for an invitation that crosses the internet. */
+  openPort: {
+    'pt-BR': 'faq#o-que-e-liberar-uma-porta',
+    en: 'faq#what-does-opening-a-port-mean',
+  },
 } as const satisfies Readonly<Record<string, Readonly<Record<SupportedLanguage, string>>>>;
 
 export type DocsPage = keyof typeof DOCS_PAGES;

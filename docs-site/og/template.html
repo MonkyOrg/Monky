@@ -1,11 +1,14 @@
 <!doctype html>
 <!--
-  Modelo das imagens de prévia (Open Graph) da documentação e da versão web.
-  Não é publicado: o `gerar.mjs` desta pasta abre este arquivo num Chrome/Edge
-  headless, uma vez por variante e idioma (`?variant=home&lang=pt`), e salva a
-  imagem onde cada site a publica. `?variant=touch-icon` desenha o ícone de
-  tela inicial da versão web. As cores repetem os tokens do app
-  (`apps/client/src/renderer/styles/theme.css`).
+  Modelo das imagens de prévia (Open Graph) da documentação, da versão web e dos
+  convites. Não é publicado: o `gerar.mjs` desta pasta abre este arquivo num
+  Chrome/Edge headless, uma vez por variante e idioma (`?variant=grande&lang=pt`).
+
+  - `grande`: a chamada com um lugar vago, para os apps que mostram a imagem larga.
+  - `pequena`: só o mascote, para o quadradinho do WhatsApp, onde nada menor aparece.
+  - `touch-icon`: o ícone de tela inicial da versão web.
+
+  As cores repetem os tokens do app (`apps/client/src/renderer/styles/theme.css`).
 -->
 <html>
 <head>
@@ -17,219 +20,154 @@
     src: url('../../node_modules/vitepress/dist/client/theme-default/fonts/inter-roman-latin.woff2') format('woff2');
   }
   @font-face {
-    font-family: 'Material Symbols Outlined';
-    font-weight: 100 700;
-    src: url('../../node_modules/material-symbols/material-symbols-outlined.woff2') format('woff2');
+    font-family: 'Archivo';
+    font-weight: 600 800;
+    font-stretch: 118%;
+    src: url('../public/fonts/archivo-latin.woff2') format('woff2');
   }
   :root {
-    --bg-app: #0b0e14;
+    --bg-app: #0c0e15;
+    --bg-tile: #1c232d;
+    --border: #2f3846;
     --accent: #5865f2;
+    --accent-strong: #4650d8;
+    --speaking: #23a55a;
     --text-primary: #f0f3f6;
-    --text-secondary: #9da7b3;
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 1200px; height: 630px; overflow: hidden; }
   body {
     position: relative;
+    overflow: hidden;
     font-family: 'Inter', sans-serif;
     color: var(--text-primary);
-    background:
-      radial-gradient(520px 420px at 290px 330px, rgb(88 101 242 / 26%), transparent 70%),
-      radial-gradient(560px 360px at 1120px -40px, rgb(35 165 90 / 16%), transparent 70%),
-      linear-gradient(160deg, #0f131b, var(--bg-app) 60%);
+    background: var(--bg-app);
   }
-  .icon {
-    font-family: 'Material Symbols Outlined';
-    font-weight: normal;
-    font-style: normal;
-    line-height: 1;
-    letter-spacing: normal;
-    text-transform: none;
-    white-space: nowrap;
-    font-feature-settings: 'liga';
-    font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 48;
-  }
-  .mascot {
+  [data-variant] { display: none; }
+  .grande [data-variant='grande'], .pequena [data-variant='pequena'], .touch-icon [data-variant='touch-icon'] { display: block; }
+
+  .grande body { width: 1200px; height: 630px; }
+  .tile {
     position: absolute;
-    left: 70px;
-    top: 115px;
-    width: 400px;
-    height: 400px;
-    border-radius: 50%;
-    border: 3px solid rgb(88 101 242 / 70%);
-    background: rgb(22 27 34 / 85%);
-    box-shadow: 0 0 0 28px rgb(88 101 242 / 7%);
-  }
-  .mascot img {
-    position: absolute;
-    left: 40px;
-    top: 40px;
-    width: 320px;
-    height: 320px;
-  }
-  .badge {
-    position: absolute;
-    right: 10px;
-    bottom: 34px;
-    width: 104px;
-    height: 104px;
-    border-radius: 50%;
-    border: 10px solid var(--bg-app);
-    background: var(--accent);
+    width: 265px;
+    height: 285px;
     display: grid;
     place-items: center;
+    overflow: hidden;
+    border: 4px solid var(--border);
+    border-radius: 36px;
+    background: var(--bg-tile);
   }
-  .badge .icon { font-size: 46px; color: #fff; }
-  .content {
+  .left { left: 20px; }
+  .right { left: 915px; }
+  .top { top: 20px; }
+  .bottom { top: 325px; }
+  .avatar {
+    width: 150px;
+    height: 150px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    font-size: 70px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .orange { background: linear-gradient(135deg, #fbb024, #f97316); }
+  .pink { background: linear-gradient(135deg, #ec6cb0, #8b5cf6); }
+  .teal { background: linear-gradient(135deg, #22b8cf, #2bbd7e); }
+  .speaking {
+    left: 305px;
+    top: 20px;
+    width: 590px;
+    height: 590px;
+    border: 18px solid var(--speaking);
+    border-radius: 64px;
+    background: var(--accent);
+  }
+  .speaking img { width: 500px; margin: -50px 0 0 -34px; }
+  .plus {
     position: absolute;
-    left: 540px;
-    right: 50px;
-    top: 0;
-    bottom: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+    right: 20px;
+    bottom: 20px;
+    width: 184px;
+    height: 184px;
+    border-radius: 50%;
+    background: #fff;
   }
-  h1 {
-    font-size: 132px;
-    font-weight: 800;
-    letter-spacing: -0.035em;
-    line-height: 1;
+  .plus::before, .plus::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 92px;
+    height: 22px;
+    border-radius: 9px;
+    background: var(--accent-strong);
+    transform: translate(-50%, -50%);
   }
-  .subtitle {
-    margin-top: 18px;
-    font-size: 38px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    color: var(--text-secondary);
+  .plus::after { width: 22px; height: 92px; }
+  .free {
+    border: 7px dashed var(--accent);
+    background: rgb(88 101 242 / 12%);
+    font: 800 44px/1.05 'Archivo';
+    font-stretch: 118%;
+    letter-spacing: -0.02em;
+    text-align: center;
+    white-space: pre-line;
   }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 40px;
-  }
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 18px 12px 14px;
-    border: 2px solid rgb(88 101 242 / 45%);
-    border-radius: 16px;
-    background: rgb(28 35 45 / 90%);
-    font-size: 25px;
-    font-weight: 600;
-  }
-  .chip .icon {
-    font-size: 28px;
-    color: #a2a8ff;
-  }
-  .code {
-    margin-top: 36px;
-    padding: 24px 28px;
-    border: 2px solid rgb(88 101 242 / 45%);
-    border-radius: 18px;
-    background: rgb(13 17 23 / 92%);
-    font-family: 'Cascadia Code', 'Consolas', monospace;
-    font-size: 24px;
-    line-height: 1.5;
-    white-space: pre;
-    /* A Cascadia desenha `=>` como seta; no exemplo o código precisa ser literal. */
-    font-variant-ligatures: none;
-  }
-  .code .k { color: #a2a8ff; }
-  .code .s { color: #7ee2a8; }
-  .code .p { color: var(--text-secondary); }
-  /* Ícone de tela inicial (apple-touch-icon): só o mascote, sem transparência. */
-  html.touch-icon, html.touch-icon body { width: 180px; height: 180px; }
-  html.touch-icon body { background: radial-gradient(circle at 50% 45%, rgb(88 101 242 / 35%), var(--bg-app) 75%); }
-  html.touch-icon .mascot { left: 18px; top: 18px; width: 144px; height: 144px; border: 0; background: none; box-shadow: none; }
-  html.touch-icon .mascot img { left: 0; top: 0; width: 144px; height: 144px; }
-  html.touch-icon .badge, html.touch-icon .content { display: none; }
+
+  .pequena body { width: 630px; height: 630px; }
+  #waves { position: absolute; left: -285px; top: 60px; }
+  .pequena img { position: absolute; left: 15px; top: 15px; width: 600px; }
+
+  /* Sem transparência: o iOS pinta de preto o que for transparente. */
+  .touch-icon body { width: 180px; height: 180px; background: radial-gradient(circle at 50% 45%, rgb(88 101 242 / 35%), #0b0e14 75%); }
+  .touch-icon img { position: absolute; left: 18px; top: 18px; width: 144px; height: 144px; }
 </style>
 </head>
 <body>
-  <div class="mascot">
+  <div data-variant="grande">
+    <div class="tile left top"><div class="avatar orange">M</div></div>
+    <div class="tile left bottom"><div class="avatar pink">N</div></div>
+    <div class="tile speaking"><img src="../public/logo.png" alt=""><div class="plus"></div></div>
+    <div class="tile right top"><div class="avatar teal">R</div></div>
+    <div class="tile right bottom free" id="free"></div>
+  </div>
+  <div data-variant="pequena">
+    <canvas id="waves" width="1200" height="570"></canvas>
     <img src="../public/logo.png" alt="">
-    <div class="badge"><span class="icon" id="badge"></span></div>
   </div>
-  <div class="content">
-    <h1>Monky</h1>
-    <div class="subtitle" id="subtitle"></div>
-    <div id="extra"></div>
-  </div>
+  <div data-variant="touch-icon"><img src="../public/logo.png" alt=""></div>
 <script>
-  const variants = {
-    home: {
-      badge: 'forum',
-      subtitle: { pt: 'Converse. Hospede. Crie.', en: 'Chat. Host. Build.' },
-      chips: [
-        ['chat', { pt: 'Chat', en: 'Chat' }],
-        ['mic', { pt: 'Voz', en: 'Voice' }],
-        ['screen_share', { pt: 'Tela', en: 'Screen' }],
-        ['smart_toy', { pt: 'Bots', en: 'Bots' }],
-      ],
-    },
-    download: {
-      badge: 'download',
-      subtitle: { pt: 'Baixe grátis', en: 'Free download' },
-      chips: [
-        ['desktop_windows', { pt: 'Windows', en: 'Windows' }],
-        ['laptop_mac', { pt: 'macOS', en: 'macOS' }],
-      ],
-    },
-    guias: {
-      badge: 'menu_book',
-      subtitle: { pt: 'Guias para usar e hospedar', en: 'Guides to use and host it' },
-      chips: [
-        ['chat', { pt: 'Usar o app', en: 'Use the app' }],
-        ['dns', { pt: 'Hospedar', en: 'Host' }],
-        ['smart_toy', { pt: 'Bots', en: 'Bots' }],
-      ],
-    },
-    bots: {
-      badge: 'smart_toy',
-      subtitle: { pt: 'SDK de bots em TypeScript', en: 'TypeScript bot SDK' },
-      code: '<span class="k">bot</span>.command({\n  name: <span class="s">\'ping\'</span>,\n'
-        + '  handler: (ctx) <span class="p">=&gt;</span> ctx.reply(<span class="s">\'pong\'</span>),\n});',
-    },
-    web: {
-      badge: 'language',
-      subtitle: { pt: 'Direto do navegador', en: 'Right in your browser' },
-      chips: [
-        ['chat', { pt: 'Chat', en: 'Chat' }],
-        ['mic', { pt: 'Voz', en: 'Voice' }],
-        ['videocam', { pt: 'Vídeo', en: 'Video' }],
-      ],
-    },
-    'touch-icon': { badge: '', subtitle: { pt: '', en: '' } },
-  };
-
   const params = new URLSearchParams(location.search);
-  const lang = params.get('lang') === 'en' ? 'en' : 'pt';
-  const variant = variants[params.get('variant')];
-  document.documentElement.classList.toggle('touch-icon', params.get('variant') === 'touch-icon');
-  if (!variant) throw new Error(`Variante desconhecida: ${params.get('variant')}`);
+  const variant = params.get('variant');
+  if (!document.querySelector(`[data-variant='${variant}']`)) throw new Error(`Variante desconhecida: ${variant}`);
+  const english = params.get('lang') === 'en';
+  document.documentElement.className = variant;
+  document.documentElement.lang = english ? 'en' : 'pt-BR';
+  document.getElementById('free').textContent = english ? 'missing\nyou' : 'falta\nvocê';
 
-  document.documentElement.lang = lang === 'en' ? 'en' : 'pt-BR';
-  document.getElementById('badge').textContent = variant.badge;
-  document.getElementById('subtitle').textContent = variant.subtitle[lang];
-  const extra = document.getElementById('extra');
-  if (variant.chips) {
-    extra.className = 'chips';
-    for (const [icon, label] of variant.chips) {
-      const chip = document.createElement('span');
-      chip.className = 'chip';
-      const glyph = document.createElement('span');
-      glyph.className = 'icon';
-      glyph.textContent = icon;
-      chip.append(glyph, label[lang]);
-      extra.append(chip);
+  // As ondas da home (`.vitepress/theme/components/home/drawings.ts`), com o traço
+  // mais grosso para continuarem visíveis num quadrado de 80 px.
+  const { width, height } = document.getElementById('waves');
+  const context = document.getElementById('waves').getContext('2d');
+  const lines = 15;
+  const step = 10;
+  for (let line = 0; line < lines; line++) {
+    const depth = line / (lines - 1);
+    const base = height * (0.12 + 1.02 * depth ** 1.7);
+    const amplitude = (10 + 50 * depth) * (height / 420);
+    const spread = 1.5 - depth * 0.75;
+    context.beginPath();
+    for (let x = -step; x <= width + step; x += step) {
+      const u = (x / width - 0.5) * spread * 7;
+      const crest = Math.exp(-(((x / width) * 2 - 1) ** 2) * 6) * 0.9;
+      context.lineTo(x, base + Math.sin(u + depth * 4) * amplitude * 0.55
+        + Math.sin(u * 2.3 + depth * 7) * amplitude * 0.24 - crest * amplitude * 0.6);
     }
-  }
-  if (variant.code) {
-    extra.className = 'code';
-    extra.innerHTML = variant.code;
+    const mix = depth ** 1.4;
+    context.strokeStyle = `rgb(${88 + 157 * mix} ${101 + 84 * mix} ${242 - 147 * mix} / ${0.45 + depth * 0.55})`;
+    context.lineWidth = 2.5 + depth * 5;
+    context.stroke();
   }
 </script>
 </body>

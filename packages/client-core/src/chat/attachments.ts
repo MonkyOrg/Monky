@@ -1,4 +1,4 @@
-import type { AttachmentMeta } from '@monky/shared';
+import type { AttachmentKind, AttachmentMeta } from '@monky/shared';
 import type { CoreTextKey } from '../i18n/text';
 
 /** The only attachment address a server produces: `/attachments/<uuid>.<ext>` (#11). */
@@ -24,6 +24,30 @@ export function formatBytes(bytes: number): string {
   const value = bytes / Math.pow(1024, i);
   const rounded = value >= 100 || i === 0 ? Math.round(value) : Math.round(value * 10) / 10;
   return `${rounded} ${units[i]}`;
+}
+
+/**
+ * Whether a file plays as audio. Servers used to recognize only WAV and send every
+ * other format with the generic type, so then the name decides.
+ */
+export function isAudioFile(mimeType: string, name: string): boolean {
+  if (mimeType.startsWith('audio/')) return true;
+  return (!mimeType || mimeType === 'application/octet-stream') && /\.(mp3|wav|og[ga]|opus|flac|m4a|aac)$/i.test(name);
+}
+
+/** Material Symbols icon name for a non-previewable attachment chip. */
+export function fileIconName(kind: AttachmentKind, mimeType: string, name: string): string {
+  if (kind === 'image') return 'image';
+  if (kind === 'video') return 'movie';
+  const lower = (name || '').toLowerCase();
+  if (isAudioFile(mimeType, lower)) return 'audio_file';
+  if (mimeType === 'application/pdf' || lower.endsWith('.pdf')) return 'picture_as_pdf';
+  if (/\.(zip|rar|7z|tar|gz|bz2)$/.test(lower)) return 'folder_zip';
+  if (/\.(doc|docx|odt|rtf)$/.test(lower)) return 'description';
+  if (/\.(xls|xlsx|ods|csv)$/.test(lower)) return 'table_chart';
+  if (/\.(ppt|pptx|odp)$/.test(lower)) return 'slideshow';
+  if (/\.(js|ts|tsx|jsx|py|java|c|cpp|cs|go|rs|rb|php|html|css|json|xml|sh)$/.test(lower)) return 'code';
+  return 'draft';
 }
 
 /**

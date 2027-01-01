@@ -54,7 +54,7 @@ export function buildSharedPackageJson(sharedPkg) {
   };
 }
 
-export function buildCliPackageJson(serverPkg, sharedPkg, version, bundledH264) {
+export function buildCliPackageJson(serverPkg, sharedPkg, version, bundledH264, mediasoupVersion) {
   const dependencies = {
     // npm installs a bundled package as-is but does NOT resolve its own
     // dependencies, so @monky/shared's deps are hoisted here. Node then finds
@@ -63,6 +63,8 @@ export function buildCliPackageJson(serverPkg, sharedPkg, version, bundledH264) 
     ...serverPkg.dependencies,
     '@monky/shared': sharedPkg.version,
     ...bundledH264,
+    // Exactly the release CI tested: a range would hand each host whatever is newest that day.
+    mediasoup: mediasoupVersion,
   };
   return {
     name: serverPkg.name,
@@ -141,6 +143,12 @@ export function bundleH264Dependency(staging, dependencyRoot) {
   return bundled;
 }
 
+function installedMediasoupVersion() {
+  const directory = findInstalledPackage(SERVER_DIR, 'mediasoup');
+  if (!directory) throw new Error('mediasoup is not installed. Run npm install.');
+  return readJson(path.join(directory, 'package.json')).version;
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const serverPkg = readJson(path.join(SERVER_DIR, 'package.json'));
@@ -187,7 +195,7 @@ function main() {
   const bundledH264 = bundleH264Dependency(staging);
   fs.writeFileSync(
     path.join(staging, 'package.json'),
-    JSON.stringify(buildCliPackageJson(serverPkg, sharedPkg, version, bundledH264), null, 2) + '\n'
+    JSON.stringify(buildCliPackageJson(serverPkg, sharedPkg, version, bundledH264, installedMediasoupVersion()), null, 2) + '\n'
   );
 
   // The CLI reference lives in the documentation site, which is also what the

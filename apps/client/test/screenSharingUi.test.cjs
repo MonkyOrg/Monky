@@ -634,6 +634,15 @@ for (const language of ['pt-BR', 'en']) {
     assert.equal(f.traces.length, 0, 'The terminal alert must not start Normal, retry Game Capture or change the selected source');
   });
 
+  test(`an unavailable encoder says what to change instead of a generic interruption (${language})`, t => {
+    const f = fixture(language);
+    t.after(() => f.close());
+    f.notifyNativeFailure({ reason: 'capture-failed', category: 'encoder' });
+    assert.equal(f.alerts.length, 1);
+    assert.equal(f.alerts[0].message, f.i18n.t('screenShare.failure.encoder'));
+    assert.notEqual(f.alerts[0].message, f.i18n.t('screenShare.nativeFailure.capture-failed'));
+  });
+
   test(`fallback reports an attempt through a warning toast, never a success or terminal modal (${language})`, t => {
     const f = fixture(language);
     t.after(() => f.close());

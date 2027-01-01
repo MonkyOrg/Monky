@@ -1,5 +1,6 @@
 import type { CommunityFeed } from '../../core/CommunityFeed';
 import { resolveAvatarUrl } from '../../utils/avatar';
+import { reportError } from '../../utils/feedback';
 import { preserveViewState } from '../../utils/preserveViewState';
 import type { CommunityModal } from '../CommunityModal';
 import { contextMenu } from '../ContextMenu';
@@ -33,6 +34,32 @@ export function assetUrl(feed: CommunityFeed, path: string | null | undefined): 
 export function followFeed(feed: CommunityFeed, modal: CommunityModal, listener: () => void): void {
   const unbind = feed.subscribe(listener);
   modal.signal.addEventListener('abort', unbind, { once: true });
+}
+
+/**
+ * The button of a list's header that starts something new. While `unavailable` gives a
+ * reason it stays in place, faded, and says why when pressed.
+ */
+export function communityCreateButton(
+  modal: CommunityModal, label: string, unavailable: () => string | null, run: () => void,
+): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-primary community-create';
+  button.textContent = label;
+  button.title = label;
+  const refresh = () => {
+    if (unavailable()) button.setAttribute('aria-disabled', 'true');
+    else button.removeAttribute('aria-disabled');
+  };
+  button.addEventListener('click', () => {
+    const reason = unavailable();
+    if (reason) reportError(reason);
+    else run();
+  }, { signal: modal.signal });
+  modal.card.querySelector('.modal-header .modal-title')?.after(button);
+  refresh();
+  return button;
 }
 
 /**
