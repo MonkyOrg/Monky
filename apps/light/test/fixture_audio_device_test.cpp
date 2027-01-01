@@ -429,8 +429,9 @@ void CheckDeviceSelection() {
   Require(listed.inputs.size() == 2 && listed.inputs[1].id == "mic-b" && listed.inputs[1].name == "Mic B" &&
               listed.outputs.size() == 2 && listed.outputs[0].id == "out-a",
           "Enumeration must report catalog IDs and names");
-  webrtc::adm_helpers::Init(device.get());
   auto policy = webrtc::make_ref_counted<media::PolicyAudioDevice>(device);
+  Require(policy->Init() == -1 && policy->Open() == 0 && policy->Init() == 0,
+          "The call opens the device, not WebRTC");
   transport.device = device.get();
   Require(policy->RegisterAudioCallback(&transport) == 0, "Register policy transport");
 
@@ -471,7 +472,17 @@ void CheckDeviceSelection() {
               !device->Recording() && device->Snapshot().selected_input == "mic-b",
           "Switching the input while muted must not reopen capture");
   Require(policy->SetPolicy(true, true) == 0 && device->Recording(), "Unmute resumes on the new device");
-  Require(policy->SetPolicy(false, false) == 0 && policy->Terminate() == 0, "Release the selection device");
+
+  // What WebRTC does when the last connection closes and another one opens.
+  Require(policy->StopPlayout() == 0 && policy->StopRecording() == 0 && policy->Terminate() == 0 &&
+              device->Initialized() && !device->Recording() && !device->Playing(),
+          "The last connection stops audio but keeps the call's device");
+  webrtc::adm_helpers::Init(policy.get());
+  Require(device->Snapshot().selected_input == "mic-b" && device->Snapshot().selected_output == "out-b" &&
+              policy->StartRecording() == 0 && policy->StartPlayout() == 0 && device->Recording() && device->Playing(),
+          "A new connection keeps the chosen devices");
+  Require(policy->SetPolicy(false, false) == 0 && policy->Close() == 0 && !device->Initialized(),
+          "Release the selection device");
   Require(policy->RegisterAudioCallback(nullptr) == 0, "Detach the policy transport");
 }
 

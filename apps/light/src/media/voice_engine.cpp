@@ -775,12 +775,15 @@ void VoiceEngine::Impl::InitializeAudio() {
       if (!native)
         throw std::runtime_error("Audio device factory returned null");
       audio = webrtc::make_ref_counted<PolicyAudioDevice>(std::move(native));
+      if (audio->Open() != 0)
+        throw std::runtime_error("Could not initialize the audio device");
       processing = webrtc::BuiltinAudioProcessingBuilder().Build(*environment);
       if (!processing)
         throw std::runtime_error("Could not create audio processing module");
     } catch (...) {
       // Exceptions cannot escape a WebRTC task; propagate to media control.
       initialization_error = std::current_exception();
+      audio = nullptr;
     }
   });
   if (initialization_error)
@@ -1044,7 +1047,7 @@ std::string VoiceEngine::Impl::Cleanup() {
     if (worker && adm)
       attempt("device terminate", [this] {
         const int result = worker->BlockingCall([this] {
-          const int result = adm->Terminate();
+          const int result = adm->Close();
           adm = nullptr;
           apm = nullptr;
           return result;
