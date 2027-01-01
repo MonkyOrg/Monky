@@ -1,5 +1,6 @@
 #include "platform/utf8.hpp"  // Defines NOMINMAX and WIN32_LEAN_AND_MEAN before <windows.h>.
 #include "ui/connect.hpp"
+#include "ui/windows_resources.h"
 
 #include <knownfolders.h>
 #include <shlobj.h>
@@ -56,6 +57,7 @@ class ConnectWindow final {
     description.cbSize = sizeof(description);
     description.lpfnWndProc = &ConnectWindow::proc;
     description.hInstance = instance_;
+    description.hIcon = LoadIconW(instance_, MAKEINTRESOURCEW(MONKY_PROGRAM_ICON));
     // IDC_ARROW is an ANSI resource name in this build, which defines no UNICODE.
     description.hCursor = LoadCursorA(nullptr, IDC_ARROW);
     description.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);

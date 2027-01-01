@@ -40,6 +40,11 @@ npm run build:light -- --arch arm64
 Os resultados ficam em `apps\light\build\windows-x64`, `macos-x64` ou
 `macos-arm64`. A configuração usada pelo script é `Release`. Para selecionar um
 CMake fora do `PATH`, defina `MONKY_LIGHT_CMAKE` com o caminho do executável.
+`--version 1.2.3` grava a versão que o sistema mostra nas propriedades do
+programa; sem ela, fica `0.0.0`, que marca uma construção fora de release.
+
+O ícone (`resources/monky-light.ico` e `.icns`) é desenhado a partir do logotipo
+do Monky por `node scripts/generate-light-icons.js`.
 
 ### Testar sem compilar
 
@@ -261,9 +266,11 @@ no mesmo processo.
   linha de comando.
 - **Outra cópia aberta:** o perfil continua com lock exclusivo. Uma segunda
   abertura mostra um aviso e encerra, sem tocar na primeira.
-- No Windows, o executável ainda é de console: o duplo clique abre um console
-  por um instante, que o Light solta logo em seguida. Um console compartilhado
-  com o terminal que o iniciou é mantido.
+- No Windows, o executável ainda é de console, mas a partir do Windows 11 24H2 o
+  duplo clique não abre nenhum. Nas versões anteriores, um console aparece por um
+  instante e o Light o solta logo em seguida. Um console compartilhado com o
+  terminal que o iniciou é mantido. Para usar argumentos, abra pelo terminal: no
+  24H2, um atalho com argumentos roda sem console.
 
 - **Iniciar com o sistema**, desligado por padrão, registra este executável
   sem argumentos para abrir no login: um valor em

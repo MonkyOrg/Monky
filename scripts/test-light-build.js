@@ -38,6 +38,15 @@ test('requested CMake targets are passed as separate process arguments', () => {
   assert.ok(plan.configure.includes(`-DMONKY_NODE_EXECUTABLE:FILEPATH=${process.execPath}`));
 });
 
+test('only a version given to this build marks it as a release', () => {
+  const configure = (...args) => nativeBuildPlan({ ...base, platform: 'win32', architecture: 'x64', args }).configure;
+  assert.ok(configure().includes('-DMONKY_LIGHT_VERSION:STRING=0.0.0'));
+  assert.ok(configure('--version', '4.12.3-beta').includes('-DMONKY_LIGHT_VERSION:STRING=4.12.3-beta'));
+  for (const version of ['v1.2.3', '1.2', '1.2.3;x', '1.2.70000']) {
+    assert.throws(() => configure('--version', version), /Invalid Monky Light version/u);
+  }
+});
+
 test('unsupported platforms, architectures and malformed arguments fail instead of selecting a fallback', () => {
   assert.throws(() => nativeBuildPlan({ ...base, platform: 'linux', architecture: 'x64' }), /initial Monky Light targets/);
   assert.throws(() => nativeBuildPlan({ ...base, platform: 'win32', architecture: 'arm64' }), /Unsupported/);

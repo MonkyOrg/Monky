@@ -69,6 +69,20 @@ test('the Windows program declares the current controls and its DPI support',
     assert.match(program, /dpiAware[^>]*>true</u);
   });
 
+test('the Windows program carries its icon, its name, and opens no console on a double click',
+  { skip: process.platform !== 'win32' }, () => {
+    const program = readFileSync(nativeExecutable('monky-light'));
+    const icon = readFileSync(path.join(__dirname, '..', 'resources', 'monky-light.ico'));
+    for (let entry = 6; entry < 6 + icon.readUInt16LE(4) * 16; entry += 16) {
+      const offset = icon.readUInt32LE(entry + 12);
+      assert.ok(program.includes(icon.subarray(offset, offset + icon.readUInt32LE(entry + 8))),
+        `The program lacks the ${icon[entry] || 256} px icon`);
+    }
+    assert.ok(program.includes(Buffer.from('FileDescription\0', 'utf16le')));
+    assert.ok(program.includes(Buffer.from('Monky Light\0', 'utf16le')));
+    assert.match(program.toString('latin1'), /consoleAllocationPolicy[^>]*>detached</u);
+  });
+
 test('macOS transport fixtures share the production bundle network policy, not its identity',
   { skip: process.platform !== 'darwin' }, () => {
     for (const [target, identifier] of [
@@ -80,6 +94,11 @@ test('macOS transport fixtures share the production bundle network policy, not i
       execFileSync('plutil', ['-lint', info], options);
       const value = key => execFileSync('plutil', ['-extract', key, 'raw', '-o', '-', info], options).trim();
       assert.equal(value('CFBundleExecutable'), target);
+      assert.match(value('CFBundleShortVersionString'), /^\d+\.\d+\.\d+$/u);
+      if (target === 'monky-light') {
+        const icon = readFileSync(path.join(path.dirname(info), 'Resources', value('CFBundleIconFile')));
+        assert.equal(icon.toString('ascii', 0, 4), 'icns');
+      }
       assert.equal(value('CFBundleIdentifier'), identifier);
       assert.equal(value('NSAppTransportSecurity.NSAllowsArbitraryLoads'), 'true');
       assert.ok(value('NSMicrophoneUsageDescription').length > 0);

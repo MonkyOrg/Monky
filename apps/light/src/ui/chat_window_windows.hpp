@@ -2,6 +2,7 @@
 
 #include "platform/utf8.hpp"  // Defines NOMINMAX and WIN32_LEAN_AND_MEAN before <windows.h>.
 #include "ui/chat_controller.hpp"
+#include "ui/windows_resources.h"
 
 #include <commctrl.h>
 
@@ -38,6 +39,7 @@ class WindowsChatWindow final {
     description.cbSize = sizeof(description);
     description.lpfnWndProc = &WindowsChatWindow::proc;
     description.hInstance = instance_;
+    description.hIcon = LoadIconW(instance_, MAKEINTRESOURCEW(MONKY_PROGRAM_ICON));
     // IDC_ARROW is an ANSI resource name in this build, which defines no UNICODE.
     description.hCursor = LoadCursorA(nullptr, IDC_ARROW);
     description.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);

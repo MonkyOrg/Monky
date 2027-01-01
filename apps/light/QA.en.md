@@ -177,3 +177,5 @@ available, so the terminal shows what each click did.
 | 6.56 | Use the panel with only Tab, arrows, Space, and Esc, and with a screen reader and high contrast | Everything is reachable, focus is visible, switches announce on or off, and Esc closes | | |
 | 6.57 | On Windows, click and drag in the classic console during a call, and wait 60 s | Nothing is selected and the Light stays connected; on exit, the terminal selects as before | | |
 | 6.58 | On Windows, open the connection, chat, and settings windows at 100% and 150% scale | Current system look, sharp text, nothing cut off, and the `Message` hint shows in the empty chat field | | |
+| 6.59 | On Windows, see the Light in Explorer, on the taskbar with the chat open, in the Task Manager, and in the volume mixer, next to the Monky | The monkey over an amber disc and the name `Monky Light`, easy to tell from the Monky | | |
+| 6.60 | On Windows 11 24H2 or newer, open it with a double click; then from a terminal with `--help` | No console shows on the double click; in the terminal, the help shows there | | |

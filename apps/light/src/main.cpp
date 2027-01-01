@@ -94,8 +94,9 @@ int runApplication() {
   const auto osLanguage = ui::systemLanguage();
   auto language = osLanguage;
 #ifdef _WIN32
-  // A double click gives the program a console of its own; hide it. One shared
-  // with a terminal that started the program is left alone.
+  // Before Windows 11 24H2, which follows the manifest, a double click gives the
+  // program a console of its own; hide it. One shared with a terminal that
+  // started the program is left alone.
   DWORD processes[2]{};
   if (GetConsoleProcessList(processes, 2) == 1) FreeConsole();
 #endif

@@ -1,0 +1,31 @@
+#pragma code_page(65001)
+#include <winver.h>
+#include "@CMAKE_CURRENT_SOURCE_DIR@/src/ui/windows_resources.h"
+
+MONKY_PROGRAM_ICON ICON "@CMAKE_CURRENT_SOURCE_DIR@/resources/monky-light.ico"
+
+// Windows shows FileDescription as the program's name, as in the Task Manager
+// and the volume mixer.
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @MONKY_LIGHT_VERSION_COMMAS@,0
+PRODUCTVERSION @MONKY_LIGHT_VERSION_COMMAS@,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "FileDescription", "Monky Light"
+      VALUE "FileVersion", "@MONKY_LIGHT_VERSION@"
+      VALUE "InternalName", "monky-light"
+      VALUE "OriginalFilename", "monky-light.exe"
+      VALUE "ProductName", "Monky Light"
+      VALUE "ProductVersion", "@MONKY_LIGHT_VERSION@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 0x04B0
+  END
+END
