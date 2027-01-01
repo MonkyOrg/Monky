@@ -93,6 +93,9 @@ struct Strings {
   const char* pressKey;
   const char* keyRefused;
   const char* startupUnavailable;
+  const char* joinChannel;
+  const char* openWindow;
+  const char* staysNearClock;
 };
 
 inline constexpr Strings kEnglish{
@@ -175,6 +178,9 @@ inline constexpr Strings kEnglish{
     "Press the key or a side mouse button over this window. Esc cancels.",
     "This key cannot be used. Press another one, or Esc to cancel.",
     "Only available when Monky Light is opened as an application, without a command line or a test profile.",
+    "Join",
+    "Open Monky Light",
+    "Closing this window does not quit: Monky Light stays in the icon near the clock.",
 };
 
 inline constexpr Strings kPortuguese{
@@ -257,6 +263,9 @@ inline constexpr Strings kPortuguese{
     "Aperte a tecla, ou um botão lateral do mouse sobre esta janela. Esc cancela.",
     "Esta tecla não pode ser usada. Aperte outra, ou Esc para cancelar.",
     "Só funciona com o Monky Light aberto como aplicativo, sem linha de comando nem perfil de teste.",
+    "Entrar",
+    "Abrir o Monky Light",
+    "Fechar esta janela não encerra: o Monky Light continua no ícone perto do relógio.",
 };
 
 inline constexpr const Strings& textFor(Language language) {

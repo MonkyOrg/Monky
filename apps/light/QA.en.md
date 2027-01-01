@@ -179,3 +179,9 @@ available, so the terminal shows what each click did.
 | 6.58 | On Windows, open the connection, chat, and settings windows at 100% and 150% scale | Current system look, sharp text, nothing cut off, and the `Message` hint shows in the empty chat field | | |
 | 6.59 | On Windows, see the Light in Explorer, on the taskbar with the chat open, in the Task Manager, and in the volume mixer, next to the Monky | The monkey over an amber disc and the name `Monky Light`, easy to tell from the Monky | | |
 | 6.60 | On Windows 11 24H2 or newer, open it with a double click; then from a terminal with `--help` | No console shows on the double click; in the terminal, the help shows there | | |
+| 6.61 | Open the Light with a double click and connect | The main window appears with the server in the title, the state, and the voice channels | | |
+| 6.62 | In the window, join a channel by double click, by Enter, and by `Join`; then leave | It joins and leaves; the current channel is marked, and `Join` is enabled only on another one | | |
+| 6.63 | With someone else in the call, speak on both sides, change their volume in the menu, and use the mute and deafen switches | The list shows who is speaking and the volume at once, without flickering; switches, menu, and icon agree | | |
+| 6.64 | Close the window, click the icon, and on Windows use the right button | The Light stays in the call; the click reopens the window on Windows and the menu on macOS, which has `Open Monky Light`; the right button opens the menu | | |
+| 6.65 | Turn `Start with the system` on and sign in to the system again | Only the icon appears, with no window; if the server refuses the sign-in, the connection window appears | | |
+| 6.66 | Use the main window with the keyboard alone and with a screen reader, at 150% scale | Lists, buttons, and switches are reachable and announced, and nothing is cut off | | |

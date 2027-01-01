@@ -179,3 +179,9 @@ valendo, então o terminal serve para conferir o que cada clique fez.
 | 6.58 | No Windows, abrir as janelas de conexão, chat e configurações com escala de 100% e de 150% | Visual atual do sistema, texto nítido, nada cortado, e a dica `Mensagem` aparece no campo vazio do chat | | |
 | 6.59 | No Windows, ver o Light no Explorer, na barra de tarefas com o chat aberto, no Gerenciador de Tarefas e no mixer de volume, ao lado do Monky | Ícone do macaco sobre o disco âmbar e nome `Monky Light`, fáceis de distinguir do Monky | | |
 | 6.60 | No Windows 11 24H2 ou mais novo, abrir com duplo clique; depois abrir por um terminal com `--help` | Nenhum console aparece no duplo clique; no terminal, a ajuda aparece nele | | |
+| 6.61 | Abrir o Light com duplo clique e conectar | A janela principal aparece com o servidor no título, o estado e os canais de voz | | |
+| 6.62 | Na janela, entrar num canal por duplo clique, por Enter e por `Entrar`; depois sair | Entra e sai; o canal atual fica indicado e `Entrar` só fica ativo em outro canal | | |
+| 6.63 | Com outra pessoa na chamada, falar dos dois lados, mudar o volume dela pelo menu e usar os switches de mute e deafen | A lista mostra quem está falando e o volume na hora, sem piscar; switches, menu e ícone concordam | | |
+| 6.64 | Fechar a janela, clicar no ícone e, no Windows, usar o botão direito | O Light continua na chamada; o clique reabre a janela no Windows e o menu no macOS, que tem `Abrir o Monky Light`; o botão direito abre o menu | | |
+| 6.65 | Ligar `Iniciar com o sistema` e entrar de novo no sistema | Só o ícone aparece, sem janela; se o servidor recusar o login, a janela de conexão aparece | | |
+| 6.66 | Usar a janela principal só pelo teclado e com leitor de tela, a 150% de escala | Listas, botões e switches são alcançáveis e anunciados, e nada fica cortado | | |

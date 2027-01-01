@@ -237,11 +237,11 @@ conversa. As recusas do servidor aparecem na própria janela, não como balão.
 
 ## Abrir como aplicativo
 
-Sem nenhum argumento (duplo clique, Finder ou atalho), o Light abre só com a
-bandeja, sem console. Na primeira vez, uma janela pequena pede o link de
+Sem nenhum argumento (duplo clique, Finder ou atalho), o Light abre a janela
+principal e o ícone da bandeja, sem console. Na primeira vez, uma janela pequena pede o link de
 convite ou o endereço do servidor, o apelido e, se o servidor pedir, a senha.
 Nas próximas aberturas ele conecta direto ao último servidor.
-`Trocar de servidor…`, na bandeja, encerra a conexão atual e reabre a janela
+`Trocar de servidor…`, na janela ou na bandeja, encerra a conexão atual e reabre a janela
 no mesmo processo.
 
 - **Perfil:** `%LOCALAPPDATA%\Monky Light\Profile` no Windows e
@@ -272,8 +272,8 @@ no mesmo processo.
   terminal que o iniciou é mantido. Para usar argumentos, abra pelo terminal: no
   24H2, um atalho com argumentos roda sem console.
 
-- **Iniciar com o sistema**, desligado por padrão, registra este executável
-  sem argumentos para abrir no login: um valor em
+- **Iniciar com o sistema**, desligado por padrão, registra este executável com
+  `--background`, que abre só a bandeja, para abrir no login: um valor em
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` no Windows e um
   LaunchAgent `~/Library/LaunchAgents/org.monky.light.plist` no macOS (vale a
   partir do próximo login; funciona desde o macOS 12). O item só aparece
@@ -281,7 +281,7 @@ no mesmo processo.
   oferecido com `MONKY_LIGHT_PROFILE`, para um build de desenvolvimento nunca
   se registrar com o perfil real.
 
-Qualquer argumento mantém o comportamento de linha de comando documentado
+Qualquer outro argumento mantém o comportamento de linha de comando documentado
 acima, inclusive sem `--tray`.
 
 ## Interface de bandeja
@@ -312,6 +312,7 @@ renderizando entre as ativações. Ele traz:
 - `Na chamada`, com cada participante, quem está falando e o volume, em
   predefinições de 0 a 200%;
 - `Dispositivos de áudio`, com entrada, saída e `Padrão do sistema`;
+- `Abrir o Monky Light`, que abre a janela principal;
 - `Chat de texto…`, que abre a janela de chat;
 - `Configurações…`, que abre o painel de configurações;
 - `Reconectar agora`, `Trocar de servidor…` e `Iniciar com o sistema` (os dois
@@ -324,7 +325,8 @@ selecionável e do switch da interface web. O painel de configurações usa swit
 O ícone reflete o estado com as mesmas cores do cliente completo: cinza
 desconectado, accent conectado sem chamada, verde em chamada, verde claro
 enquanto você fala e vermelho com uma barra diagonal quando mudo ou silenciado.
-Só a sua fala redesenha o ícone; a de outras pessoas aparece no menu ao abri-lo. Ele é desenhado em tempo de execução e
+Só a sua fala redesenha o ícone; a de outras pessoas aparece na janela principal
+enquanto ela está aberta, e no menu ao abri-lo. Ele é desenhado em tempo de execução e
 **não** reutiliza o ícone do Monky completo, porque uma edição não deve se passar
 pela outra; a identidade própria do Light faz parte da distribuição, ainda não
 implementada. No macOS o ícone é um símbolo de sistema em modo *template*, que
@@ -344,6 +346,23 @@ carregam o estado atual, para o leitor de tela não anunciar apenas "ícone".
 
 O idioma acompanha o do sistema operacional, entre português e inglês, até ser
 escolhido no painel de configurações.
+
+### Janela principal
+
+Abre junto com o aplicativo. No Windows, um clique no ícone da bandeja a traz de
+volta, e o botão direito abre o menu; no macOS, ela está no menu. Ela tem:
+
+- o servidor no título e o estado da sessão e da chamada;
+- os canais de voz, com o atual indicado. Duplo clique, Enter ou `Entrar` entra no
+  escolhido, e `Sair do canal` sai;
+- quem está na chamada, você primeiro, com volume e quem está falando;
+- mute e deafen em switches, desativados quando a restrição é do servidor;
+- botões para o chat, as configurações, reconectar e trocar de servidor (este,
+  desativado quando o Light foi aberto pela linha de comando).
+
+Fechar a janela não encerra o Light, e a própria janela avisa. Como o painel, ela
+não guarda estado e só existe enquanto está aberta: só então a fala de cada pessoa
+acorda a interface. O volume por pessoa e os dispositivos continuam no menu.
 
 ### Painel de configurações
 

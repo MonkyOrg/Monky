@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/utf8.hpp"  // Defines NOMINMAX and WIN32_LEAN_AND_MEAN before <windows.h>.
+#include "ui/switch_windows.hpp"
 #include "ui/tray_controller.hpp"
 #include "ui/windows_resources.h"
 
@@ -84,12 +85,12 @@ class WindowsSettingsWindow final {
     fill(languages_, view.languages);
     fill(inputs_, view.inputs);
     fill(outputs_, view.outputs);
-    check(pushToTalk_, view.pushToTalkChecked);
-    check(startup_, view.startupChecked);
+    WindowsSwitch::set(pushToTalk_, view.pushToTalkChecked);
+    WindowsSwitch::set(startup_, view.startupChecked);
     EnableWindow(startup_, view.startupAvailable);
     // Never hidden: a switch that cannot be used here says why.
-    setText(startupNote_, view.startupAvailable ? "" : text_->startupUnavailable);
-    setText(key_, std::string(text_->pushToTalkKey) + ": " + view.pushToTalkKeyName);
+    setControlText(startupNote_, view.startupAvailable ? "" : text_->startupUnavailable);
+    setControlText(key_, std::string(text_->pushToTalkKey) + ": " + view.pushToTalkKeyName);
     EnableWindow(removeKey_, view.hasPushToTalkKey);
   }
 
@@ -119,14 +120,6 @@ class WindowsSettingsWindow final {
     HWND control = nullptr;
     std::vector<MenuEntry> rows;
   };
-
-  static std::wstring wide(const std::string& value) {
-    try {
-      return wideFromUtf8(value);
-    } catch (const std::exception&) {
-      return L"?";
-    }
-  }
 
   int scale(int value) const { return MulDiv(value, dpi_, 96); }
 
@@ -166,119 +159,21 @@ class WindowsSettingsWindow final {
     startupNote_ = add(L"STATIC", SS_NOPREFIX, margin, y, inner, 34);
   }
 
-  // A switch that still is a check box to the system: the keyboard, the screen
-  // reader and the checked state stay native, and only the drawing changes.
   HWND addSwitch(int x, int y, int width, int identifier) {
     const auto control = add(L"BUTTON", WS_TABSTOP | BS_AUTOCHECKBOX, x, y, width, 26, identifier);
-    if (control) {
-      switchBase_ = reinterpret_cast<WNDPROC>(
-          SetWindowLongPtrW(control, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&WindowsSettingsWindow::switchProc)));
-    }
+    if (control) WindowsSwitch::attach(control);
     return control;
   }
 
-  static LRESULT CALLBACK switchProc(HWND control, UINT message, WPARAM first, LPARAM second) {
-    const auto* self = reinterpret_cast<const WindowsSettingsWindow*>(
-        GetWindowLongPtrW(GetParent(control), GWLP_USERDATA));
-    if (!self || !self->switchBase_) return DefWindowProcW(control, message, first, second);
-    if (message == WM_PAINT) {
-      self->paintSwitch(control);
-      return 0;
-    }
-    if (message == WM_ERASEBKGND) return 1;
-    const auto result = CallWindowProcW(self->switchBase_, control, message, first, second);
-    // The check box also draws itself outside WM_PAINT when its state changes.
-    switch (message) {
-      case BM_SETCHECK:
-      case BM_SETSTATE:
-      case WM_SETFOCUS:
-      case WM_KILLFOCUS:
-      case WM_ENABLE:
-      case WM_SETTEXT:
-      case WM_UPDATEUISTATE:
-      case WM_LBUTTONDOWN:
-      case WM_LBUTTONUP:
-      case WM_KEYUP:
-        InvalidateRect(control, nullptr, FALSE);
-        break;
-      default:
-        break;
-    }
-    return result;
-  }
-
-  void paintSwitch(HWND control) const {
-    PAINTSTRUCT paint{};
-    const auto screen = BeginPaint(control, &paint);
-    if (!screen) return;
-    RECT area{};
-    GetClientRect(control, &area);
-    const auto device = CreateCompatibleDC(screen);
-    const auto bitmap = CreateCompatibleBitmap(screen, area.right, area.bottom);
-    if (device && bitmap) {
-      const auto previousBitmap = SelectObject(device, bitmap);
-      const auto previousFont = font_ ? SelectObject(device, font_) : nullptr;
-      // System colours, so a high-contrast theme keeps both states readable.
-      FillRect(device, &area, GetSysColorBrush(COLOR_BTNFACE));
-      const bool enabled = IsWindowEnabled(control) != FALSE;
-      const bool on = SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED;
-      const int height = scale(18);
-      const int width = scale(34);
-      RECT track{area.right - width - scale(2), (area.bottom - height) / 2, area.right - scale(2), 0};
-      track.bottom = track.top + height;
-      const auto previousPen = SelectObject(device, GetStockObject(NULL_PEN));
-      const auto previousBrush = SelectObject(
-          device, GetSysColorBrush(!enabled ? COLOR_SCROLLBAR : on ? COLOR_HIGHLIGHT : COLOR_GRAYTEXT));
-      RoundRect(device, track.left, track.top, track.right, track.bottom, height, height);
-      SelectObject(device, GetSysColorBrush(on ? COLOR_HIGHLIGHTTEXT : COLOR_WINDOW));
-      const int inset = scale(3);
-      const int knob = height - 2 * inset;
-      const int left = on ? track.right - inset - knob : track.left + inset;
-      Ellipse(device, left, track.top + inset, left + knob, track.top + inset + knob);
-      SetBkMode(device, TRANSPARENT);
-      SetTextColor(device, GetSysColor(enabled ? COLOR_BTNTEXT : COLOR_GRAYTEXT));
-      std::wstring label(static_cast<std::size_t>(std::max(GetWindowTextLengthW(control), 0)) + 1, L'\0');
-      label.resize(static_cast<std::size_t>(
-          std::max(GetWindowTextW(control, label.data(), static_cast<int>(label.size())), 0)));
-      RECT words{area.left + scale(2), area.top, track.left - scale(8), area.bottom};
-      DrawTextW(device, label.c_str(), static_cast<int>(label.size()), &words,
-                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
-      const auto cues = SendMessageW(control, WM_QUERYUISTATE, 0, 0);
-      if (GetFocus() == control && !(cues & UISF_HIDEFOCUS)) DrawFocusRect(device, &area);
-      BitBlt(screen, 0, 0, area.right, area.bottom, device, 0, 0, SRCCOPY);
-      SelectObject(device, previousBrush);
-      SelectObject(device, previousPen);
-      if (previousFont) SelectObject(device, previousFont);
-      SelectObject(device, previousBitmap);
-    }
-    if (bitmap) DeleteObject(bitmap);
-    if (device) DeleteDC(device);
-    EndPaint(control, &paint);
-  }
-
   void relabel() {
-    setText(window_, text_->settingsTitle);
-    setText(languages_.label, text_->language);
-    setText(inputs_.label, text_->input);
-    setText(outputs_.label, text_->output);
-    setText(pushToTalk_, text_->pushToTalk);
-    setText(startup_, text_->startWithSystem);
-    setText(removeKey_, text_->removeKey);
+    setControlText(window_, text_->settingsTitle);
+    setControlText(languages_.label, text_->language);
+    setControlText(inputs_.label, text_->input);
+    setControlText(outputs_.label, text_->output);
+    setControlText(pushToTalk_, text_->pushToTalk);
+    setControlText(startup_, text_->startWithSystem);
+    setControlText(removeKey_, text_->removeKey);
     stopCapture();
-  }
-
-  // Skips equal text, which would flicker and be read again by screen readers.
-  static void setText(HWND control, const std::string& value) {
-    const auto wanted = wide(value);
-    std::wstring current(static_cast<std::size_t>(std::max(GetWindowTextLengthW(control), 0)) + 1, L'\0');
-    current.resize(static_cast<std::size_t>(
-        std::max(GetWindowTextW(control, current.data(), static_cast<int>(current.size())), 0)));
-    if (current != wanted) SetWindowTextW(control, wanted.c_str());
-  }
-
-  static void check(HWND control, bool wanted) {
-    const bool current = SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED;
-    if (current != wanted) SendMessageW(control, BM_SETCHECK, static_cast<WPARAM>(wanted ? BST_CHECKED : BST_UNCHECKED), 0);
   }
 
   void fill(List& list, const std::vector<MenuEntry>& rows) {
@@ -292,7 +187,7 @@ class WindowsSettingsWindow final {
     if (!same) {
       SendMessageW(list.control, CB_RESETCONTENT, 0, 0);
       for (const auto& row : rows) {
-        SendMessageW(list.control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(wide(row.name).c_str()));
+        SendMessageW(list.control, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(controlText(row.name).c_str()));
       }
     }
     list.rows = rows;
@@ -311,14 +206,14 @@ class WindowsSettingsWindow final {
 
   void startCapture() {
     capturing_ = true;
-    setText(changeKey_, text_->cancel);
-    setText(hint_, text_->pressKey);
+    setControlText(changeKey_, text_->cancel);
+    setControlText(hint_, text_->pressKey);
   }
 
   void stopCapture() {
     capturing_ = false;
-    setText(changeKey_, text_->changeKey);
-    setText(hint_, "");
+    setControlText(changeKey_, text_->changeKey);
+    setControlText(hint_, "");
   }
 
   // Returns true when the message belonged to the choice and goes no further.
@@ -361,7 +256,7 @@ class WindowsSettingsWindow final {
   void choose(PushToTalkKey::Kind kind, std::uint16_t code) {
     const auto key = pushToTalkKeyFromCode(kind, KeyPlatform::windows, code);
     if (!key) {
-      setText(hint_, text_->keyRefused);
+      setControlText(hint_, text_->keyRefused);
       return;
     }
     stopCapture();
@@ -389,8 +284,7 @@ class WindowsSettingsWindow final {
       return;
     }
     if (notification != BN_CLICKED) return;
-    const auto checked = [](HWND control) { return SendMessageW(control, BM_GETCHECK, 0, 0) == BST_CHECKED; };
-    if (identifier == kPushToTalk) controller_.setPushToTalk(checked(pushToTalk_));
+    if (identifier == kPushToTalk) controller_.setPushToTalk(WindowsSwitch::on(pushToTalk_));
     else if (identifier == kRemoveKey) {
       stopCapture();
       controller_.setPushToTalkKey(std::nullopt);
@@ -400,7 +294,7 @@ class WindowsSettingsWindow final {
       if (capturing_) stopCapture();
       else startCapture();
     } else if (identifier == kStartup) {
-      controller_.setStartup(checked(startup_));
+      controller_.setStartup(WindowsSwitch::on(startup_));
       changed_();  // The system answers at once; a refusal arrives as an alert.
     }
   }
@@ -455,7 +349,6 @@ class WindowsSettingsWindow final {
   HWND hint_ = nullptr;
   HWND startup_ = nullptr;
   HWND startupNote_ = nullptr;
-  WNDPROC switchBase_ = nullptr;
   HFONT font_ = nullptr;
   int dpi_ = 96;
   bool capturing_ = false;

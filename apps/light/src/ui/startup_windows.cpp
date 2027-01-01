@@ -11,14 +11,13 @@ namespace {
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kValue[] = L"Monky Light";
 
-// The quoted path of this executable and nothing else: no arguments is an
-// application start, which reuses the saved server.
+// The quoted path of this executable, started without its window.
 std::wstring command() {
   std::vector<wchar_t> path(MAX_PATH);
   for (;;) {
     const auto length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     if (length == 0) throw std::runtime_error("Could not find the Monky Light executable");
-    if (length < path.size()) return L"\"" + std::wstring(path.data(), length) + L"\"";
+    if (length < path.size()) return L"\"" + std::wstring(path.data(), length) + L"\" " + wideFromUtf8(std::string(kBackgroundStart));
     path.resize(path.size() * 2);
   }
 }

@@ -4,6 +4,7 @@
 #include "ui/startup.hpp"
 #include "ui/tray_model.hpp"
 
+#include <atomic>
 #include <exception>
 #include <mutex>
 #include <optional>
@@ -28,6 +29,7 @@ class TrayController final {
     {
       std::lock_guard lock(mutex_);
       changed = model_.apply(event);
+      if (callListOpen_ && TrayModel::changesCallList(event)) changed = true;
       refresh = model_.takeDeviceRefresh();
     }
     // Enumerating opens the audio module briefly and releases it, so the list is
@@ -35,6 +37,9 @@ class TrayController final {
     if (refresh) refreshDevices();
     return changed;
   }
+
+  // Interface thread. While the main window lists the call, every change in it redraws.
+  void showCallList(bool open) { callListOpen_ = open; }
 
   // Interface thread.
   Presentation presentation() const {
@@ -151,6 +156,7 @@ class TrayController final {
   mutable std::mutex mutex_;
   TrayModel model_;
   bool pressed_ = false;
+  std::atomic<bool> callListOpen_ = false;
   std::optional<Startup> startup_;
   std::optional<std::string> startupFailure_;
 };

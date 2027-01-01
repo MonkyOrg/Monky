@@ -236,10 +236,10 @@ a balloon.
 ## Opening as an application
 
 With no arguments at all (double click, Finder, or a shortcut), the Light opens
-with only the tray and no console. The first time, a small window asks for the
+the main window and the tray icon, with no console. The first time, a small window asks for the
 invitation link or server address, the nickname, and the password if the server
 needs one. Later starts connect straight to the last server. `Change server…`,
-in the tray, ends the current connection and reopens the window in the same
+in the window or the tray, ends the current connection and reopens the window in the same
 process.
 
 - **Profile:** `%LOCALAPPDATA%\Monky Light\Profile` on Windows and
@@ -270,8 +270,8 @@ process.
   that started it is kept. To use arguments, open it from a terminal: on 24H2, a
   shortcut with arguments runs without a console.
 
-- **Start with the system**, off by default, registers this executable with no
-  arguments to open at sign-in: a value under
+- **Start with the system**, off by default, registers this executable with
+  `--background`, which opens only the tray, to open at sign-in: a value under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows and a
   LaunchAgent `~/Library/LaunchAgents/org.monky.light.plist` on macOS
   (effective from the next login; works from macOS 12). The row is checked only
@@ -279,7 +279,7 @@ process.
   with `MONKY_LIGHT_PROFILE`, so a development build never registers itself
   with the real profile.
 
-Any argument keeps the command-line behaviour documented above, even without
+Any other argument keeps the command-line behaviour documented above, even without
 `--tray`.
 
 ## Tray interface
@@ -310,6 +310,7 @@ rendering between activations. It carries:
 - `In the call`, with each participant, who is speaking, and the volume, in
   presets from 0 to 200%;
 - `Audio devices`, with input, output, and `System default`;
+- `Open Monky Light`, which opens the main window;
 - `Text chat…`, which opens the chat window;
 - `Settings…`, which opens the settings panel;
 - `Reconnect now`, `Change server…` and `Start with the system` (both only when
@@ -322,7 +323,8 @@ and the switch of the web interface. The settings panel uses switches.
 The icon reports the state with the same colours as the full client: grey
 disconnected, accent connected without a call, green in a call, light green
 while you speak, and red with a diagonal bar when muted or deafened. Only your
-own speech redraws the icon; other people's appears in the menu when it opens. It is drawn at runtime and does **not**
+own speech redraws the icon; other people's appears in the main window while it is
+open, and in the menu when it opens. It is drawn at runtime and does **not**
 reuse the full Monky icon, because one edition must not pass for the other; the
 Light's own identity belongs to distribution, which is not implemented yet. On
 macOS the icon is a template system symbol, which follows the menu bar
@@ -342,6 +344,24 @@ carry the current state, so a screen reader does not announce just "icon".
 
 The language follows the operating system, between Portuguese and English, until
 one is chosen in the settings panel.
+
+### Main window
+
+It opens with the application. On Windows, a click on the tray icon brings it
+back, and the right button opens the menu; on macOS, it is in the menu. It has:
+
+- the server in the title, and the session and call state;
+- the voice channels, with the current one marked. A double click, Enter, or `Join`
+  enters the chosen one, and `Leave the channel` leaves;
+- who is in the call, you first, with the volume and who is speaking;
+- mute and deafen as switches, disabled when the server imposed them;
+- buttons for the chat, the settings, reconnecting, and changing server (the last
+  one disabled when the Light was opened from the command line).
+
+Closing the window does not quit the Light, and the window itself says so. Like
+the panel, it keeps no state and exists only while open: only then does each
+person's speech wake the interface. The volume per person and the devices stay in
+the menu.
 
 ### Settings panel
 

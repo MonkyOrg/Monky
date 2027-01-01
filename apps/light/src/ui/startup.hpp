@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <optional>
+#include <string_view>
 
 namespace monky::light::ui {
 
@@ -12,7 +13,11 @@ struct Startup {
   std::function<void(bool)> set;
 };
 
-// Registers this executable, with no arguments, to open at sign-in: a value
+// Given by the registration below and by nobody else: an application start that
+// opens no window, so signing in shows only the icon.
+inline constexpr std::string_view kBackgroundStart = "--background";
+
+// Registers this executable, with only that argument, to open at sign-in: a value
 // under HKCU\...\CurrentVersion\Run on Windows, a LaunchAgent in
 // ~/Library/LaunchAgents on macOS. Reported as enabled only when the
 // registration points at this very executable, so another copy's entry is

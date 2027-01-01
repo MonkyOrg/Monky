@@ -399,6 +399,37 @@ void peopleCarrySpeechAndVolume() {
   require(view.people.empty() && !view.speaking, "Leaving the call clears the people and the speech");
 }
 
+void theMainWindowListsTheChannelsAndTheCall() {
+  TrayController controller({[](Json) {}, [] {}}, Language::english);
+  controller.observe(authenticated());
+  auto view = controller.presentation();
+  require(view.serverName == "Casa", "The window must name the server");
+  require(channelLines(view) == std::vector<std::string>({"General", "Games"}), "Every voice channel has a line");
+  require(callLines(view).empty() && !view.self, "Outside a call nobody is listed");
+
+  controller.observe({{"event", "voice-admitted"}, {"channelId", "first"}});
+  require(channelLines(controller.presentation())[0] == "General · Joining the channel…",
+          "A pending call must not read as established");
+  controller.observe({{"event", "media-connected"}});
+  controller.observe({{"event", "participants"}, {"members", Json::array({
+      {{"sessionId", "ana:b"}, {"name", "Ana"}, {"volume", 150}},
+      {{"sessionId", "user:a"}, {"name", "Me"}, {"volume", 100}}})}});
+  const Json speech{{"event", "speaking"}, {"sessionId", "ana:b"}, {"speaking", true}};
+  require(!controller.observe(speech), "A closed window must not redraw for someone else's speech");
+  view = controller.presentation();
+  require(channelLines(view)[0] == "General · In a call", "The channel of the call must say so");
+  require(callLines(view) == std::vector<std::string>({"Me (you)", "Ana · 150% (speaking)"}),
+          "The call lists the local user first, then the others with volume and speech");
+
+  controller.showCallList(true);
+  require(controller.observe(speech), "An open window must follow who is speaking");
+  require(controller.observe({{"event", "participant-volume"}, {"sessionId", "ana:b"}, {"volume", 50}}),
+          "An open window must follow a changed volume");
+  require(!controller.observe({{"event", "media-stats"}}), "Measurements still must not wake the window");
+  controller.showCallList(false);
+  require(!controller.observe(speech), "Closing the window stops the extra redraws");
+}
+
 void theControllerGatesPushToTalk() {
   std::vector<Json> sent;
   TrayController controller({[&](Json value) { sent.push_back(std::move(value)); }, [] {}}, Language::english);
@@ -650,6 +681,7 @@ int main() {
     theControllerSendsConsoleCommands();
     pushToTalkWatchesTheKeyOnlyWhileItCanTransmit();
     peopleCarrySpeechAndVolume();
+    theMainWindowListsTheChannelsAndTheCall();
     theControllerGatesPushToTalk();
     settingsReachTheInterfaceBeforeAnySignIn();
     theSettingsPanelSendsConsoleCommands();

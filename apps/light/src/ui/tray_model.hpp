@@ -33,6 +33,14 @@ struct Person {
   bool speaking = false;
 };
 
+// How a list or a menu names someone in the call.
+inline std::string personLabel(const Person& person, const Strings& text) {
+  auto result = person.name;
+  if (person.volume != 100) result += " · " + std::to_string(person.volume) + "%";
+  if (person.speaking) result += " (" + std::string(text.speaking) + ")";
+  return result;
+}
+
 // The volumes a native menu offers.
 inline constexpr std::array<int, 7> kVolumePresets{0, 25, 50, 75, 100, 150, 200};
 
@@ -44,6 +52,7 @@ struct Presentation {
   const Strings* text = &kEnglish;
   std::string tooltip;
   std::string status;
+  std::string serverName;
   // Icon variants. They are independent: a disconnected client can be muted.
   bool connected = false;
   bool inCall = false;
@@ -72,12 +81,37 @@ struct Presentation {
   // global hook costs nothing when it is not installed.
   std::optional<PushToTalkKey> hotkey;
   std::vector<Person> people;
+  // The local user, while in a call.
+  std::optional<Person> self;
   // Only when opened as an application, where the window can ask again.
   bool canSwitchServer = false;
   // Same condition, minus development and QA profiles: see systemStartup().
   bool startupAvailable = false;
   bool startupChecked = false;
 };
+
+// The main window's lists, one line per row, in the order of `channels`.
+inline std::vector<std::string> channelLines(const Presentation& view) {
+  std::vector<std::string> result;
+  for (const auto& channel : view.channels) {
+    auto line = channel.name;
+    if (channel.selected) line += " · " + std::string(view.inCall ? view.text->inCall : view.text->joining);
+    result.push_back(std::move(line));
+  }
+  return result;
+}
+
+// Everyone in the call, the local user first.
+inline std::vector<std::string> callLines(const Presentation& view) {
+  std::vector<std::string> result;
+  if (view.self) {
+    auto self = *view.self;
+    self.name = self.name.empty() ? std::string(view.text->you) : self.name + " (" + view.text->you + ")";
+    result.push_back(personLabel(self, *view.text));
+  }
+  for (const auto& person : view.people) result.push_back(personLabel(person, *view.text));
+  return result;
+}
 
 // Rebuilds the interface state from the events the console consumer already
 // receives, so the tray never needs a second query path into the core.
@@ -211,9 +245,18 @@ class TrayModel final {
     return false;
   }
 
+  // Events that change only how people in the call are listed. apply() leaves them
+  // out because a closed menu shows nothing; an open main window does.
+  static bool changesCallList(const Json& event) {
+    if (!event.is_object()) return false;
+    const auto name = stringAt(event, "event");
+    return name == "speaking" || name == "participant-volume";
+  }
+
   Presentation presentation() const {
     Presentation result;
     result.text = text_;
+    result.serverName = serverName_;
     result.languages = {{{}, text_->systemDefault, !language_},
                         {"pt-BR", "Português (Brasil)", language_ == "pt-BR"},
                         {"en", "English", language_ == "en"}};
@@ -255,7 +298,12 @@ class TrayModel final {
     if (key && !usable) result.pushToTalkKeyName += " (" + std::string(text_->keyUnavailable) + ")";
     if (pushToTalk_ && usable && channelId_) result.hotkey = key;
     for (const auto& member : members_) {
-      if (member.sessionId == selfSession_) continue;
+      if (member.sessionId == selfSession_) {
+        result.self = member;
+        // Only an established call transmits.
+        result.self->speaking = result.speaking;
+        continue;
+      }
       auto person = member;
       person.speaking = speakers_.contains(member.sessionId);
       if (person.name.empty()) person.name = text_->participant;
