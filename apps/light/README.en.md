@@ -41,6 +41,21 @@ Outputs go to `apps\light\build\windows-x64`, `macos-x64`, or `macos-arm64`.
 The script builds the `Release` configuration. To use CMake outside `PATH`,
 set `MONKY_LIGHT_CMAKE` to the executable's path.
 
+### Testing without building
+
+Every CI run keeps the Light that passed the tests for 7 days, under
+*Artifacts*: `monky-light-windows-x64`, `monky-light-macos-x64`, and
+`monky-light-macos-arm64`. Downloading requires being signed in to GitHub. This is
+neither an installer nor a release: the executable is not signed.
+
+- **Windows:** extract it and open `monky-light.exe`. If SmartScreen warns, use
+  *More info › Run anyway*.
+- **macOS:** extract the `monky-light.zip` inside the package and release the
+  application before opening it: `xattr -dr com.apple.quarantine monky-light.app`.
+
+To keep away from the real profile, set `MONKY_LIGHT_PROFILE` to a disposable
+folder before opening it (see *Opening as an application*).
+
 ## Running the core
 
 Use a disposable server from the same branch/protocol version and a dedicated

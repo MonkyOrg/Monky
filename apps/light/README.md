@@ -41,6 +41,21 @@ Os resultados ficam em `apps\light\build\windows-x64`, `macos-x64` ou
 `macos-arm64`. A configuração usada pelo script é `Release`. Para selecionar um
 CMake fora do `PATH`, defina `MONKY_LIGHT_CMAKE` com o caminho do executável.
 
+### Testar sem compilar
+
+Cada execução do CI guarda por 7 dias o Light que passou nos testes, em
+*Artifacts*: `monky-light-windows-x64`, `monky-light-macos-x64` e
+`monky-light-macos-arm64`. É preciso estar conectado ao GitHub para baixar. Não é
+um instalador nem uma release: o executável não é assinado.
+
+- **Windows:** extraia e abra `monky-light.exe`. Se o SmartScreen avisar, use
+  *Mais informações › Executar assim mesmo*.
+- **macOS:** extraia o `monky-light.zip` de dentro do pacote e libere o
+  aplicativo antes de abrir: `xattr -dr com.apple.quarantine monky-light.app`.
+
+Para não usar o perfil de verdade, defina `MONKY_LIGHT_PROFILE` com uma pasta
+descartável antes de abrir (veja *Abrir como aplicativo*).
+
 ## Executar o núcleo
 
 Use um servidor descartável da mesma branch/versão do protocolo e um perfil

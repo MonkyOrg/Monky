@@ -19,7 +19,8 @@ Registre os resultados na issue de continuidade do Light, separando **construç�
 
 ## Preparação
 
-1. `npm ci`, `npm run build:light` e `npm run build --workspace=apps/server`.
+1. `npm ci`, `npm run build:light` e `npm run build --workspace=apps/server`. Em vez
+   de compilar o Light, dá para baixar o do CI (README, *Testar sem compilar*).
 2. Inicie o servidor descartável com `MONKY_HOME` e porta próprios.
 3. Anote em cada rodada: commit, sistema operacional e versão, CPU, dispositivos
    de áudio, rede (LAN, internet, NAT) e topologia (P2P ou SFU).

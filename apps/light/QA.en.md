@@ -18,7 +18,9 @@ audio**, **real hardware**, and **human use** separate.
 
 ## Preparation
 
-1. `npm ci`, `npm run build:light`, and `npm run build --workspace=apps/server`.
+1. `npm ci`, `npm run build:light`, and `npm run build --workspace=apps/server`. Instead
+   of building the Light, you can download the one from CI (README, *Testing
+   without building*).
 2. Start the disposable server with its own `MONKY_HOME` and port.
 3. Record for each round: commit, operating system and version, CPU, audio
    devices, network (LAN, internet, NAT), and topology (P2P or SFU).
