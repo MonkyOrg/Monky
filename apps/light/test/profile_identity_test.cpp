@@ -429,6 +429,9 @@ void settingsBesideIdentity(const fs::path& root) {
                    "An unknown push-to-talk key was saved");
     requireFailure([&] { identity.saveSettings({std::nullopt, std::nullopt, false, {}, std::nullopt, std::string()}); },
                    "An empty saved server was stored");
+    requireFailure([&] { identity.saveSettings({std::nullopt, std::nullopt, false, {}, std::nullopt, std::nullopt,
+                                                std::nullopt, std::string("xx")}); },
+                   "An unknown interface language was saved");
   }
   const auto saved = readFile(settingsPath);
   // An interrupted settings write is not identity state and must not block the profile.
@@ -453,8 +456,12 @@ void settingsBesideIdentity(const fs::path& root) {
   {
     ProfileIdentity identity(profile.path);
     const auto legacy = identity.loadSettings();
-    require(legacy.inputDeviceId == std::optional<std::string>("mic") && !legacy.pushToTalk,
-            "Settings without an input mode did not default to voice activity");
+    require(legacy.inputDeviceId == std::optional<std::string>("mic") && !legacy.pushToTalk && !legacy.language,
+            "Settings without an input mode or language did not take the defaults");
+    auto chosen = legacy;
+    chosen.language = "pt-BR";
+    identity.saveSettings(chosen);
+    require(identity.loadSettings().language == std::optional<std::string>("pt-BR"), "The language did not round-trip");
   }
   for (const auto* invalid : {"", "{", "[]", "{\"format\":\"monky-light-settings\",\"version\":2}",
                               "{\"format\":\"monky-light-settings\",\"version\":1,\"inputMode\":\"always\"}",
@@ -470,7 +477,9 @@ void settingsBesideIdentity(const fs::path& root) {
                               "{\"format\":\"monky-light-settings\",\"version\":1,\"pushToTalkKey\":\"Esc\"}",
                               "{\"format\":\"monky-light-settings\",\"version\":1,\"pushToTalkKey\":13}",
                               "{\"format\":\"monky-light-settings\",\"version\":1,\"server\":\"\"}",
-                              "{\"format\":\"monky-light-settings\",\"version\":1,\"nickname\":7}"}) {
+                              "{\"format\":\"monky-light-settings\",\"version\":1,\"nickname\":7}",
+                              "{\"format\":\"monky-light-settings\",\"version\":1,\"language\":\"xx\"}",
+                              "{\"format\":\"monky-light-settings\",\"version\":1,\"language\":1}"}) {
     writeFile(settingsPath, invalid);
     ProfileIdentity identity(profile.path);
     require(identity.publicKeyHex() == publicKey, "Invalid settings affected identity validation");

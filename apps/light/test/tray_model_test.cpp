@@ -1,6 +1,8 @@
+#include "ui/chat_model.hpp"
 #include "ui/tray_controller.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -340,7 +342,7 @@ void pushToTalkWatchesTheKeyOnlyWhileItCanTransmit() {
   model.apply(start);
   auto view = model.presentation();
   require(view.pushToTalkChecked, "The saved input mode must reach the interface at start");
-  require(view.pushToTalkLabel == "Push-to-talk (no key: start with --ptt-key)",
+  require(view.pushToTalkLabel == "Push-to-talk (no key: choose one in Settings)",
           "Without a key the menu must say how to choose one");
   require(!view.hotkey, "No key means nothing to watch");
 
@@ -430,6 +432,48 @@ void theControllerGatesPushToTalk() {
           "A volume row must carry its session and preset");
 }
 
+Json settings(Json language, Json key = nullptr, Json input = nullptr) {
+  return {{"event", "settings"}, {"language", std::move(language)}, {"inputMode", "push_to_talk"},
+          {"pushToTalkKey", std::move(key)}, {"inputDeviceId", std::move(input)}, {"outputDeviceId", nullptr}};
+}
+
+void settingsReachTheInterfaceBeforeAnySignIn() {
+  TrayModel model(Language::portuguese);
+  require(row(model.presentation().languages, 0).selected, "Without a choice the system language is in use");
+  require(model.apply(settings("en", "F13", "mic-a")), "Saved settings must redraw the interface");
+  auto view = model.presentation();
+  require(view.text == &monky::light::ui::kEnglish && view.status == "Connecting…",
+          "A chosen language must replace the system one at once");
+  require(!row(view.languages, 0).selected && row(view.languages, 2).id == "en" && row(view.languages, 2).selected,
+          "The chosen language must be the marked row");
+  require(view.pushToTalkChecked && view.hasPushToTalkKey && view.pushToTalkKeyName == "F13",
+          "The input mode and key must be known while the server is unreachable");
+  require(!row(view.inputs, 0).selected && row(view.inputs, 1).selected,
+          "A device just chosen must be marked without enumerating again");
+  model.apply(settings(nullptr));
+  view = model.presentation();
+  require(view.text == &monky::light::ui::kPortuguese && view.pushToTalkKeyName == "nenhuma" && !view.hasPushToTalkKey,
+          "Clearing the choices must return to the system language and to no key");
+  require(row(view.inputs, 0).selected, "A cleared device must return to the system default");
+  model.apply(settings("xx"));
+  require(model.presentation().text == &monky::light::ui::kPortuguese, "An unknown language must keep the system one");
+}
+
+void theSettingsPanelSendsConsoleCommands() {
+  std::vector<Json> sent;
+  TrayController controller({[&](Json value) { sent.push_back(std::move(value)); }, [] {}}, Language::english);
+  controller.setLanguage("pt-BR");
+  require(sent.back() == Json({{"command", "set-language"}, {"language", "pt-BR"}}), "A language must carry its code");
+  controller.setLanguage("");
+  require(sent.back().at("language").is_null(), "The first row must return to the system language");
+  controller.setPushToTalkKey("F13");
+  require(sent.back() == Json({{"command", "set-ptt-key"}, {"key", "F13"}}), "A pressed key must carry its name");
+  controller.setPushToTalkKey(std::nullopt);
+  require(sent.back().at("key").is_null(), "Removing the key must clear it");
+  controller.refreshDevices();
+  require(sent.back().at("command") == "devices", "Opening the panel must ask for the devices");
+}
+
 void changingServerExistsOnlyForAnApplicationStart() {
   TrayController console({[](Json) {}, [] {}}, Language::english);
   require(!console.presentation().canSwitchServer, "A command-line start has no window to ask again");
@@ -462,6 +506,112 @@ void startingWithTheSystemFollowsTheRegistration() {
   const auto alert = controller.takeAlert();
   require(alert && *alert == "registry is read-only", "A refused registration must be shown");
   require(!controller.presentation().startupChecked, "A refused registration stays unchecked");
+}
+
+Json chatMessage(std::string id, std::string content, double createdAt, std::string channel = "general") {
+  return {{"id", std::move(id)}, {"channelId", std::move(channel)}, {"userId", "u"}, {"author", "Ana"},
+          {"content", std::move(content)}, {"createdAt", createdAt}};
+}
+
+void chatKeepsOnlyTheOpenChannelAndFormatsLines() {
+  using monky::light::ui::ChatChange;
+  monky::light::ui::ChatModel chat(Language::english);
+  auto start = authenticated();
+  start["channels"].push_back(channel("general", "general", 1, "TEXT"));
+  start["channels"].push_back(channel("news", "news", 0, "TEXT"));
+  require(chat.apply(start) == ChatChange::channels, "Text channels come with authentication");
+  // The fixture already has "Chat" at position 0; equal positions keep the server's order.
+  require(chat.channels().size() == 3 && chat.channels()[0].name == "Chat" && chat.channels()[1].name == "news" &&
+              chat.channels()[2].name == "general",
+          "Only text channels, in server order");
+
+  require(chat.apply({{"event", "chat-message"}, {"message", chatMessage("x", "closed", 1)}}) == ChatChange::none,
+          "Nothing is kept while no channel is open");
+  const auto open = chat.open("general");
+  require(open.at("command") == "chat-history" && open.at("channelId") == "general", "Opening asks for history");
+  require(!chat.older(), "No older page while the first one is on its way");
+  require(chat.apply({{"event", "chat-history"}, {"id", "stale"}, {"channelId", "general"},
+                      {"messages", Json::array({chatMessage("s", "stale", 1)})}}) == ChatChange::none,
+          "An answer to another request is ignored");
+  auto deleted = chatMessage("m2", "", 2000);
+  deleted["deletedAt"] = 2500;
+  auto edited = chatMessage("m3", "ok", 3000);
+  edited["editedAt"] = 3100;
+  edited["attachments"] = Json::array({"foto.png"});
+  edited["reply"] = {{"messageId", "m1"}, {"userNickname", "Bia"}, {"content", "pergunta"}};
+  require(chat.apply({{"event", "chat-history"}, {"id", open.at("id")}, {"channelId", "general"},
+                      {"messages", Json::array({chatMessage("m1", "oi", 1000), deleted, edited})}}) == ChatChange::reset,
+          "The first page fills the window");
+  auto lines = chat.lines();
+  require(lines.size() == 3 && lines[0].text.find("Ana: oi") != std::string::npos, "A line shows the author and text");
+  require(lines[1].text.find("(message deleted)") != std::string::npos, "A deleted message keeps its row");
+  require(lines[2].text.find("(replying to Bia: pergunta)") != std::string::npos &&
+              lines[2].text.find("[file: foto.png]") != std::string::npos &&
+              lines[2].text.find("(edited)") != std::string::npos,
+          "Replies, files and edits are marked");
+
+  require(chat.apply({{"event", "chat-message"}, {"message", chatMessage("m4", "nova", 4000)}}) == ChatChange::appended,
+          "A new message is appended, not redrawn");
+  require(chat.lastChanged()->id == "m4", "The window learns which line to append");
+  require(chat.apply({{"event", "chat-message"}, {"message", chatMessage("m4", "nova", 4000)}}) == ChatChange::replaced,
+          "A repeated message replaces its line");
+  require(chat.apply({{"event", "chat-message"}, {"message", chatMessage("o", "outro", 5000, "news")}}) == ChatChange::none,
+          "Another channel's message is not shown");
+  require(chat.apply({{"event", "chat-message-updated"}, {"message", chatMessage("gone", "x", 1)}}) == ChatChange::none,
+          "An update outside the loaded window changes nothing");
+
+  const auto older = chat.older();
+  require(older && older->at("before") == 1000, "Older pages start before the oldest loaded message");
+  require(chat.apply({{"event", "chat-history"}, {"id", older->at("id")}, {"channelId", "general"},
+                      {"messages", Json::array({chatMessage("m0", "antes", 500), chatMessage("m1", "oi", 1000)})}}) ==
+              ChatChange::reset && chat.lines().size() == 5 && chat.lines()[0].id == "m0",
+          "An older page goes before, without repeating known messages");
+  const auto empty = chat.older();
+  chat.apply({{"event", "chat-history"}, {"id", empty->at("id")}, {"channelId", "general"}, {"messages", Json::array()}});
+  require(!chat.canLoadOlder() && !chat.older(), "An empty older page means the start of the channel");
+
+  require(!chat.send("   "), "Blank text is not sent");
+  const auto send = chat.send("ol\xc3\xa1");
+  require(send && send->at("command") == "chat-send" && send->at("channelId") == "general", "Text is sent to the open channel");
+  chat.apply({{"event", "command-error"}, {"id", send->at("id")}, {"detail", "Too long"}});
+  require(chat.takeAlert() == std::optional<std::string>("Too long"), "A refused message is explained");
+  chat.apply({{"event", "command-error"}, {"id", "someone-else"}, {"detail", "Not ours"}});
+  require(!chat.takeAlert(), "Errors of other commands are not the chat's");
+
+  require(chat.close() == Json{{"command", "chat-watch"}, {"enabled", false}} && chat.lines().empty() && !chat.channel(),
+          "Closing stops reading and releases the messages");
+}
+
+void openChatFollowsTheLanguage() {
+  using monky::light::ui::ChatChange;
+  monky::light::ui::ChatModel chat(Language::english);
+  const auto request = chat.open("general");
+  auto edited = chatMessage("1", "oi", 1000);
+  edited["editedAt"] = 2000;
+  chat.apply({{"event", "chat-history"}, {"id", request.at("id")}, {"messages", Json::array({edited})}});
+  require(chat.lines().at(0).text.ends_with("(edited)"), "A line starts in the system language");
+  require(chat.apply(settings("pt-BR")) == ChatChange::reset, "A new language must redraw the open conversation");
+  require(chat.lines().at(0).text.ends_with("(editada)"), "Loaded lines must follow the new language");
+  require(chat.apply(settings("pt-BR")) == ChatChange::none, "Other settings must not redraw the conversation");
+}
+
+void pressedKeysAreFoundByTheirPlatformCode() {
+  using monky::light::KeyPlatform;
+  using monky::light::pushToTalkKeyFromCode;
+  using Kind = monky::light::PushToTalkKey::Kind;
+  const auto named = [](Kind kind, KeyPlatform platform, std::uint16_t code) {
+    const auto key = pushToTalkKeyFromCode(kind, platform, code);
+    return key ? key->name : std::string();
+  };
+  require(named(Kind::keyboard, KeyPlatform::windows, 0x7C) == "F13", "Windows must report F13 by VK_F13");
+  require(named(Kind::keyboard, KeyPlatform::mac, 0x00) == "A", "The macOS code 0 is the A key, not a missing one");
+  require(named(Kind::keyboard, KeyPlatform::windows, 0xA3) == "RightControl", "A right modifier must keep its side");
+  require(named(Kind::mouse, KeyPlatform::windows, 1) == "Mouse4" && named(Kind::mouse, KeyPlatform::mac, 4) == "Mouse5",
+          "Side buttons must be found by each platform's number");
+  require(named(Kind::keyboard, KeyPlatform::windows, 0x14).empty() &&
+              named(Kind::keyboard, KeyPlatform::windows, 0xA2).empty() &&
+              named(Kind::mouse, KeyPlatform::mac, 2).empty(),
+          "Caps Lock, the left Control and the middle button cannot be chosen");
 }
 
 void pushToTalkKeysAreNamedForBothPlatforms() {
@@ -501,8 +651,13 @@ int main() {
     pushToTalkWatchesTheKeyOnlyWhileItCanTransmit();
     peopleCarrySpeechAndVolume();
     theControllerGatesPushToTalk();
+    settingsReachTheInterfaceBeforeAnySignIn();
+    theSettingsPanelSendsConsoleCommands();
     changingServerExistsOnlyForAnApplicationStart();
     startingWithTheSystemFollowsTheRegistration();
+    chatKeepsOnlyTheOpenChannelAndFormatsLines();
+    openChatFollowsTheLanguage();
+    pressedKeysAreFoundByTheirPlatformCode();
     pushToTalkKeysAreNamedForBothPlatforms();
     malformedEventsAreIgnored();
     std::cout << "Tray interface scenarios passed\n";

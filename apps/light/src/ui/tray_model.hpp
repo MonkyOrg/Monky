@@ -33,13 +33,15 @@ struct Person {
   bool speaking = false;
 };
 
-// The volumes a native menu offers. A slider belongs to the future panels.
+// The volumes a native menu offers.
 inline constexpr std::array<int, 7> kVolumePresets{0, 25, 50, 75, 100, 150, 200};
 
 // Everything the native interface draws, already localized. Platform code only
 // maps these fields onto menu items, so this is the one place where interface
 // behaviour is decided and the only part worth covering with unit tests.
 struct Presentation {
+  // The strings everything below was written with.
+  const Strings* text = &kEnglish;
   std::string tooltip;
   std::string status;
   // Icon variants. They are independent: a disconnected client can be muted.
@@ -61,6 +63,11 @@ struct Presentation {
   bool speaking = false;
   bool pushToTalkChecked = false;
   std::string pushToTalkLabel;
+  // The chosen key for the settings panel, which has room to say only its name.
+  std::string pushToTalkKeyName;
+  bool hasPushToTalkKey = false;
+  // The system language first, then each language in its own name.
+  std::vector<MenuEntry> languages;
   // The key the interface must watch, only while push-to-talk can transmit: a
   // global hook costs nothing when it is not installed.
   std::optional<PushToTalkKey> hotkey;
@@ -76,7 +83,7 @@ struct Presentation {
 // receives, so the tray never needs a second query path into the core.
 class TrayModel final {
  public:
-  explicit TrayModel(Language language = Language::english) : text_(textFor(language)) {}
+  explicit TrayModel(Language language = Language::english) : system_(language), text_(&textFor(language)) {}
 
   // Returns true when the interface must react: redraw, or show a pending alert.
   // Events that only carry statistics deliberately return false so a call does
@@ -97,6 +104,14 @@ class TrayModel final {
       return true;
     }
     if (name == "state") return applyState(event);
+    if (name == "settings") {
+      language_ = idAt(event, "language");
+      text_ = &textFor(languageFor(language_.value_or(""), system_));
+      applyInput(event);
+      inputPreference_ = idAt(event, "inputDeviceId");
+      outputPreference_ = idAt(event, "outputDeviceId");
+      return true;
+    }
     if (name == "input-mode") {
       pushToTalk_ = stringAt(event, "mode") == "push_to_talk";
       return true;
@@ -177,7 +192,7 @@ class TrayModel final {
     if (name == "audio-device-selected") return applySelection(event);
     if (name == "microphone-permission") return applyMicrophone(event);
     if (name == "kicked") {
-      alert_ = text_.kicked;
+      alert_ = text_->kicked;
       return true;
     }
     if (name == "media-error" || name == "media-cleanup-error") {
@@ -186,6 +201,8 @@ class TrayModel final {
       alert_ = detail(event);
       return true;
     }
+    // The chat window explains its own refusals in place.
+    if (name == "command-error" && stringAt(event, "id").starts_with("chat-")) return false;
     if (name == "session-error" || name == "fatal-error" || name == "transport-error" ||
         name == "command-error") {
       alert_ = serverKeyAlert(event).value_or(detail(event));
@@ -196,9 +213,13 @@ class TrayModel final {
 
   Presentation presentation() const {
     Presentation result;
+    result.text = text_;
+    result.languages = {{{}, text_->systemDefault, !language_},
+                        {"pt-BR", "Português (Brasil)", language_ == "pt-BR"},
+                        {"en", "English", language_ == "en"}};
     result.status = status();
-    result.tooltip = serverName_.empty() ? std::string(text_.application) + " — " + result.status
-                                         : std::string(text_.application) + " · " + serverName_ +
+    result.tooltip = serverName_.empty() ? std::string(text_->application) + " — " + result.status
+                                         : std::string(text_->application) + " · " + serverName_ +
                                                " — " + result.status;
     result.connected = link_ == Link::ready;
     result.inCall = channelId_.has_value() && mediaConnected_;
@@ -214,27 +235,30 @@ class TrayModel final {
     result.deafenChecked = deafened_ || serverDeafened_;
     result.deafenEnabled = !serverDeafened_;
     // Who keeps the microphone closed: a moderator, or the room's Speak permission.
-    result.muteLabel = label(text_.muteMicrophone, serverMuted_       ? text_.byServer
-                                                   : permissionMuted_ ? text_.noPermissionToSpeak
+    result.muteLabel = label(text_->muteMicrophone, serverMuted_       ? text_->byServer
+                                                   : permissionMuted_ ? text_->noPermissionToSpeak
                                                                       : nullptr);
-    result.deafenLabel = label(text_.deafen, serverDeafened_ ? text_.byServer : nullptr);
+    result.deafenLabel = label(text_->deafen, serverDeafened_ ? text_->byServer : nullptr);
     result.speaking = result.inCall && speakers_.contains(selfSession_);
     result.pushToTalkChecked = pushToTalk_;
     const auto key = pushToTalkKey_ ? parsePushToTalkKey(*pushToTalkKey_) : std::nullopt;
     const bool usable = key && hotkeyUsable(*key);
-    result.pushToTalkLabel = label(text_.pushToTalk, nullptr);
-    if (!key) result.pushToTalkLabel += " (" + std::string(text_.noPushToTalkKey) + ")";
+    result.pushToTalkLabel = label(text_->pushToTalk, nullptr);
+    if (!key) result.pushToTalkLabel += " (" + std::string(text_->noPushToTalkKey) + ")";
     else {
-      result.pushToTalkLabel += " (" + std::string(text_.key) + ": " + key->name;
-      if (!usable) result.pushToTalkLabel += ", " + std::string(text_.keyUnavailable);
+      result.pushToTalkLabel += " (" + std::string(text_->key) + ": " + key->name;
+      if (!usable) result.pushToTalkLabel += ", " + std::string(text_->keyUnavailable);
       result.pushToTalkLabel += ")";
     }
+    result.hasPushToTalkKey = key.has_value();
+    result.pushToTalkKeyName = key ? key->name : std::string(text_->noKeyChosen);
+    if (key && !usable) result.pushToTalkKeyName += " (" + std::string(text_->keyUnavailable) + ")";
     if (pushToTalk_ && usable && channelId_) result.hotkey = key;
     for (const auto& member : members_) {
       if (member.sessionId == selfSession_) continue;
       auto person = member;
       person.speaking = speakers_.contains(member.sessionId);
-      if (person.name.empty()) person.name = text_.participant;
+      if (person.name.empty()) person.name = text_->participant;
       result.people.push_back(std::move(person));
     }
     return result;
@@ -308,16 +332,16 @@ class TrayModel final {
 
   std::string detail(const Json& event) const {
     auto result = stringAt(event, "detail");
-    return result.empty() ? std::string(text_.disconnected) : result;
+    return result.empty() ? std::string(text_->disconnected) : result;
   }
 
   // A sign-in the core refused over the server's identity key, explained in the interface language (#821).
   std::optional<std::string> serverKeyAlert(const Json& event) const {
     const auto code = stringAt(event, "code");
-    if (code == "SERVER_KEY_CHANGED") return std::string(text_.serverKeyChanged);
-    if (code == "SERVER_KEY_MISSING") return std::string(text_.serverKeyMissing);
-    if (code == "SERVER_KEY_OF_OTHER_SERVER") return std::string(text_.serverKeyOfOtherServer);
-    if (code == "SERVER_KEY_INVALID") return std::string(text_.serverKeyInvalid);
+    if (code == "SERVER_KEY_CHANGED") return std::string(text_->serverKeyChanged);
+    if (code == "SERVER_KEY_MISSING") return std::string(text_->serverKeyMissing);
+    if (code == "SERVER_KEY_OF_OTHER_SERVER") return std::string(text_->serverKeyOfOtherServer);
+    if (code == "SERVER_KEY_INVALID") return std::string(text_->serverKeyInvalid);
     return std::nullopt;
   }
 
@@ -392,7 +416,7 @@ class TrayModel final {
   bool applyMicrophone(const Json& event) {
     const auto state = stringAt(event, "state");
     microphoneRefused_ = state == "denied" || state == "restricted";
-    if (microphoneRefused_) alert_ = text_.microphoneRefused;
+    if (microphoneRefused_) alert_ = text_->microphoneRefused;
     microphonePending_ = state == "requesting";
     return true;
   }
@@ -405,18 +429,18 @@ class TrayModel final {
 
   std::string status() const {
     switch (link_) {
-      case Link::connecting: return text_.connecting;
-      case Link::authenticating: return text_.authenticating;
-      case Link::reconnecting: return text_.reconnecting;
-      case Link::disconnected: return text_.disconnected;
+      case Link::connecting: return text_->connecting;
+      case Link::authenticating: return text_->authenticating;
+      case Link::reconnecting: return text_->reconnecting;
+      case Link::disconnected: return text_->disconnected;
       case Link::ready: break;
     }
-    if (!channelId_) return text_.connected;
+    if (!channelId_) return text_->connected;
     if (!mediaConnected_) {
-      return microphonePending_ ? std::string(text_.microphonePending) : std::string(text_.joining);
+      return microphonePending_ ? std::string(text_->microphonePending) : std::string(text_->joining);
     }
-    auto result = std::string(text_.inCall) + ": " + channelName(*channelId_);
-    if (microphoneRefused_) result += " · " + std::string(text_.microphoneRefused);
+    auto result = std::string(text_->inCall) + ": " + channelName(*channelId_);
+    if (microphoneRefused_) result += " · " + std::string(text_->microphoneRefused);
     return result;
   }
 
@@ -446,13 +470,13 @@ class TrayModel final {
     std::vector<MenuEntry> result;
     // The default row always exists, even before the first enumeration answers:
     // it is the only way to clear a preference.
-    result.push_back({{}, text_.systemDefault, !preference.has_value()});
+    result.push_back({{}, text_->systemDefault, !preference.has_value()});
     for (const auto& device : devices) {
       auto entry = device;
       entry.selected = preference && *preference == device.id;
       // The preference is kept even while the device is gone, so it can return.
       if (unavailable && *unavailable == device.id) {
-        entry.name += " (" + std::string(text_.usingDefault) + ")";
+        entry.name += " (" + std::string(text_->usingDefault) + ")";
       }
       result.push_back(std::move(entry));
     }
@@ -460,12 +484,15 @@ class TrayModel final {
     if (preference && std::none_of(devices.begin(), devices.end(), [&](const MenuEntry& device) {
           return device.id == *preference;
         })) {
-      result.push_back({*preference, *preference + " (" + std::string(text_.usingDefault) + ")", true});
+      result.push_back({*preference, *preference + " (" + std::string(text_->usingDefault) + ")", true});
     }
     return result;
   }
 
-  const Strings& text_;
+  const Language system_;
+  // Points at one of the two constant tables; changes with the language setting.
+  const Strings* text_;
+  std::optional<std::string> language_;
   Link link_ = Link::connecting;
   std::string serverName_;
   std::vector<MenuEntry> channels_;
