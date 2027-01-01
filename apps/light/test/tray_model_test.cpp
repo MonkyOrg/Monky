@@ -424,6 +424,7 @@ void theTreeListsEveryVoiceChannelAndItsPeople() {
   require(rows[5].mark == TreeRow::Mark::muted && rows[6].mark == TreeRow::Mark::deafened && !rows[3].heard,
           "The icons must carry the state, and nobody is heard outside a call");
   require(treeSelection(rows, std::nullopt) == 1, "The first channel is chosen at first");
+  require(treeSelection(rows, rows[0]) == 1, "The server, alone before the sign-in, gives way to a channel");
   const auto bia = rows[5];
 
   controller.observe({{"event", "voice-admitted"}, {"channelId", "first"}});

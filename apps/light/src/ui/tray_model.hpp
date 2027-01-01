@@ -166,7 +166,8 @@ inline std::size_t treeSelection(const std::vector<TreeRow>& rows, const std::op
     return static_cast<std::size_t>(std::find_if(rows.begin(), rows.end(), matches) - rows.begin());
   };
   auto result = rows.size();
-  if (chosen) result = find([&](const TreeRow& row) { return row.sameItem(*chosen); });
+  // The server is the only row before the sign-in, so it is never a choice.
+  if (chosen && chosen->kind != TreeRow::Kind::server) result = find([&](const TreeRow& row) { return row.sameItem(*chosen); });
   if (result == rows.size()) result = find([](const TreeRow& row) { return row.current; });
   if (result == rows.size()) result = find([](const TreeRow& row) { return row.kind == TreeRow::Kind::channel; });
   return result == rows.size() ? 0 : result;
