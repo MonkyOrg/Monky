@@ -1627,10 +1627,12 @@ async function runCameraEffectsSmoke(phase) {
       await watch(service.getCameraState().stream);
       await expectVideoPixel(0.9, 0.85, actual => near(actual, [17, 34, 221]), 'The last rapid effect owns the processed output');
       await tick(1000);
+      // A busy machine draws fewer frames per second; the check below needs enough of them.
+      await until(() => presentedFrames > 10, 'The processed output stopped presenting frames', 12000, () => ({ presentedFrames }));
       await outputFrames.cancel();
       outputCopy.stop();
       await inspectOutput;
-      check(presentedFrames > 10 && rawFrames.length === 0,
+      check(rawFrames.length === 0,
         'Rapid effect switching never presents an unprocessed camera frame', () => ({ presentedFrames, rawFrames: rawFrames.slice(0, 5) }));
       check(failures.length === 0, 'Rapid effect switching reports no false failure');
       previous = 'chroma';
