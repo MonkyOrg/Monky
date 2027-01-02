@@ -193,3 +193,4 @@ available, so the terminal shows what each click did.
 | 6.72 | Open `Monky-Light-...-setup.exe` with the full Monky installed | It installs without asking for an administrator and offers to open it; the Start menu has both programs, and the full Monky is unchanged | | |
 | 6.73 | With the Light open, open the installer again | It asks to quit from the icon; after quitting and retrying, it updates and keeps server and settings | | |
 | 6.74 | Uninstall from Windows Settings and install again | The Light leaves the Start menu and the start with the system; after installing again, identity and settings are still there | | |
+| 6.75 | After a beta is published, download `Monky-Light-...-setup.exe` from the release and check the site | The installer carries the beta's version and updates an installed Light; the download page still offers the full Monky's installer | | |

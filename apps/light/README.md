@@ -5,7 +5,7 @@
 Núcleo nativo **headless** do Monky Light, em desenvolvimento. Conecta ao servidor
 Monky e participa de chamadas de voz P2P e SFU, sem janela ou navegador residente.
 Já existe uma interface de bandeja (`--tray`), com janelas de chat e de
-configurações; o instalador do Windows existe só para teste e não é publicado.
+configurações; o instalador do Windows sai nas versões beta do Monky.
 
 O núcleo não depende de Electron, Node ou webview em tempo de execução. Node é
 uma ferramenta de construção: compila o `@monky/shared` e gera os contratos C++
@@ -421,7 +421,13 @@ repetição automática do teclado vira um único aperto.
 
 `scripts/package-light.js` monta `Monky-Light-<versão>-win-x64-setup.exe` com o
 executável que passou nos testes, a partir de `resources/installer.nsi` e do mesmo
-NSIS que gera o instalador do Monky completo. Ele ainda não entra na release.
+NSIS que gera o instalador do Monky completo.
+
+Cada versão beta do Monky publica esse instalador, com a mesma versão e os mesmos
+checksums assinados. O job `light` do `release.yml` compila de novo, para gravar a
+versão, e instala, atualiza e remove antes de publicar. Se algo falhar, a beta sai
+sem o Light e a execução mostra um aviso. A versão estável ainda não o inclui. O
+instalador não tem certificado do Windows, então o SmartScreen pode avisar.
 
 - Instala só para o usuário atual, sem pedir administrador, em
   `%LOCALAPPDATA%\Programs\Monky Light`, com atalho no Menu Iniciar. Pasta,
@@ -735,6 +741,6 @@ checkout baixado:
 O destino é um artefato separado na mesma release do Monky, usando a versão
 calculada pelo pipeline existente. Identificação da aplicação, perfil,
 instalação e atualização do Light permanecem separados do cliente completo.
-O pipeline de publicação ainda não inclui estes componentes de desenvolvimento.
-Assinatura, instaladores, atualização, política de manutenção do SDK e
-qualificação macOS são pendências anteriores à distribuição pública.
+Por enquanto só as betas o publicam, e só para Windows (veja *Instalador do Windows*).
+Certificado do Windows, aviso de versão nova, política de manutenção do SDK e
+qualificação macOS são pendências anteriores à versão estável.

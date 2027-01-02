@@ -5,7 +5,7 @@
 Native **headless** Monky Light core, under development. It connects to a Monky
 server and participates in P2P and SFU voice calls without a resident window
 or browser. A tray interface (`--tray`), with chat and settings windows, already
-exists; the Windows installer is for testing only and is not published.
+exists; the Windows installer ships in Monky's beta versions.
 
 The core does not depend on Electron, Node, or a webview at runtime. Node is a
 build tool: it compiles `@monky/shared` and generates the C++ contracts before
@@ -419,7 +419,13 @@ keyboard auto-repeat becomes a single press.
 
 `scripts/package-light.js` builds `Monky-Light-<version>-win-x64-setup.exe` with the
 executable that passed the tests, from `resources/installer.nsi` and the same NSIS
-that makes the full Monky's installer. It is not part of the release yet.
+that makes the full Monky's installer.
+
+Every Monky beta publishes this installer, with the same version and the same signed
+checksums. The `light` job in `release.yml` builds again, to record the version, and
+installs, updates and removes it before publishing. If anything fails, the beta ships
+without the Light and the run shows a warning. Stable versions do not include it yet.
+The installer has no Windows certificate, so SmartScreen may warn.
 
 - It installs for the current user only, without asking for an administrator, in
   `%LOCALAPPDATA%\Programs\Monky Light`, with a Start menu shortcut. Folder,
@@ -732,6 +738,6 @@ checkout:
 The intended distribution is a separate asset in the same Monky release, using
 the version resolved by the existing pipeline. Light's application identity,
 profile, installation, and updates remain separate from the full client.
-The publication pipeline does not yet include these development components.
-Signing, installers, updates, an SDK maintenance policy, and macOS qualification
-are prerequisites still outstanding before public distribution.
+For now only betas publish it, and only for Windows (see *Windows installer*). A Windows
+certificate, a new version notice, an SDK maintenance policy, and macOS qualification
+are still outstanding before it reaches stable versions.

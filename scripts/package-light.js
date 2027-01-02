@@ -1,6 +1,6 @@
 // Gathers the Monky Light that CI just built and tested, so a person can run it
-// without a local build, and wraps the Windows one in an installer. Both are
-// unsigned and never released.
+// without a local build, and wraps the Windows one in an installer, which beta
+// releases build again with their version. Neither has a system certificate.
 import { cpSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';

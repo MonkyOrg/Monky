@@ -193,3 +193,4 @@ valendo, então o terminal serve para conferir o que cada clique fez.
 | 6.72 | Abrir o `Monky-Light-...-setup.exe` com o Monky completo instalado | Instala sem pedir administrador e oferece abrir; o Menu Iniciar tem os dois programas, e o Monky completo continua igual | | |
 | 6.73 | Com o Light aberto, abrir o instalador de novo | Avisa para encerrar pelo ícone; depois de encerrar e tentar de novo, atualiza e mantém servidor e configurações | | |
 | 6.74 | Desinstalar pelas Configurações do Windows e instalar outra vez | O Light some do Menu Iniciar e do início com o sistema; ao instalar de novo, a identidade e as configurações continuam | | |
+| 6.75 | Depois de publicar uma beta, baixar o `Monky-Light-...-setup.exe` da release e conferir o site | O instalador traz a versão da beta e atualiza o Light já instalado; a página de download continua oferecendo o instalador do Monky completo | | |

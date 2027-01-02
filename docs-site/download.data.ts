@@ -112,7 +112,8 @@ function toReleaseInfo(release: GitHubRelease): ReleaseInfo {
     tag: release.tag_name,
     url: release.html_url,
     publishedAt: release.published_at,
-    winSetup: findAsset(assets, /-win-x64-setup\.exe$/i),
+    // A release can also carry Monky-Light-…-win-x64-setup.exe, which is another program.
+    winSetup: findAsset(assets, /^Monky-\d.*-win-x64-setup\.exe$/i),
     winPortable: findAsset(assets, /-win-x64-portable\.exe$/i),
     macArm64: findAsset(assets, /-mac-arm64\.dmg$/i),
     macX64: findAsset(assets, /-mac-x64\.dmg$/i),
