@@ -4,6 +4,7 @@
 #include "ui/startup.hpp"
 #include "ui/tray_model.hpp"
 
+#include <atomic>
 #include <exception>
 #include <mutex>
 #include <optional>
@@ -28,13 +29,17 @@ class TrayController final {
     {
       std::lock_guard lock(mutex_);
       changed = model_.apply(event);
+      if (treeOpen_ && TrayModel::changesTree(event)) changed = true;
       refresh = model_.takeDeviceRefresh();
     }
     // Enumerating opens the audio module briefly and releases it, so the list is
     // only refreshed when the core says it changed, never on a timer.
-    if (refresh) core_.command(Json{{"command", "devices"}});
+    if (refresh) refreshDevices();
     return changed;
   }
+
+  // Interface thread. While the main window is open, every change in its tree redraws.
+  void showTree(bool open) { treeOpen_ = open; }
 
   // Interface thread.
   Presentation presentation() const {
@@ -84,6 +89,19 @@ class TrayController final {
   void selectInput(const std::string& deviceId) { selectDevice("set-input", deviceId); }
 
   void selectOutput(const std::string& deviceId) { selectDevice("set-output", deviceId); }
+
+  // Asked when the settings panel opens, which can happen before any sign-in.
+  void refreshDevices() { core_.command(Json{{"command", "devices"}}); }
+
+  // An empty code follows the operating system language.
+  void setLanguage(const std::string& code) {
+    core_.command(Json{{"command", "set-language"}, {"language", code.empty() ? Json(nullptr) : Json(code)}});
+  }
+
+  // nullopt leaves push-to-talk without a key.
+  void setPushToTalkKey(const std::optional<std::string>& name) {
+    core_.command(Json{{"command", "set-ptt-key"}, {"key", name ? Json(*name) : Json(nullptr)}});
+  }
 
   void reconnect() { core_.command(Json{{"command", "reconnect"}}); }
 
@@ -138,6 +156,7 @@ class TrayController final {
   mutable std::mutex mutex_;
   TrayModel model_;
   bool pressed_ = false;
+  std::atomic<bool> treeOpen_ = false;
   std::optional<Startup> startup_;
   std::optional<std::string> startupFailure_;
 };

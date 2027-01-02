@@ -5,6 +5,15 @@ if(CMAKE_HOST_APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 project(MonkyLight LANGUAGES CXX)
 
+# 0.0.0 marks a build that is not a release.
+set(MONKY_LIGHT_VERSION "0.0.0" CACHE STRING "Version the program reports to the system")
+if(NOT MONKY_LIGHT_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)(-[0-9A-Za-z.]+)?$")
+  message(FATAL_ERROR "MONKY_LIGHT_VERSION must look like 1.2.3 or 1.2.3-beta.")
+endif()
+# Windows and macOS accept only numbers in some of their version fields.
+set(MONKY_LIGHT_VERSION_NUMBER "${CMAKE_MATCH_1}")
+string(REPLACE "." "," MONKY_LIGHT_VERSION_COMMAS "${MONKY_LIGHT_VERSION_NUMBER}")
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -235,15 +244,16 @@ if(MONKY_LIGHT_WITH_RTC)
   if(WIN32)
     add_library(monky_light_ui STATIC src/ui/tray_windows.cpp src/ui/connect_windows.cpp
       src/ui/startup_windows.cpp)
-    target_link_libraries(monky_light_ui PUBLIC Shell32 User32 Gdi32 Ole32 Advapi32)
+    target_link_libraries(monky_light_ui PUBLIC Shell32 User32 Gdi32 Ole32 Advapi32 Comctl32)
     target_compile_definitions(monky_light_ui PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
   else()
     find_library(MONKY_APPKIT_FRAMEWORK AppKit REQUIRED)
     # AXIsProcessTrusted: push-to-talk needs Accessibility to see keys.
     find_library(MONKY_APPLICATION_SERVICES_FRAMEWORK ApplicationServices REQUIRED)
-    add_library(monky_light_ui STATIC src/ui/tray_macos.mm src/ui/connect_macos.mm src/ui/startup_macos.mm)
+    add_library(monky_light_ui STATIC src/ui/tray_macos.mm src/ui/connect_macos.mm src/ui/startup_macos.mm
+      src/ui/chat_panel_macos.mm src/ui/settings_window_macos.mm src/ui/main_window_macos.mm)
     set_source_files_properties(src/ui/tray_macos.mm src/ui/connect_macos.mm src/ui/startup_macos.mm
-      PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+      src/ui/chat_panel_macos.mm src/ui/settings_window_macos.mm src/ui/main_window_macos.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(monky_light_ui PUBLIC "${MONKY_APPKIT_FRAMEWORK}"
       "${MONKY_APPLICATION_SERVICES_FRAMEWORK}")
   endif()
@@ -251,9 +261,16 @@ if(MONKY_LIGHT_WITH_RTC)
   target_link_libraries(monky_light_ui PUBLIC monky_light_json)
   add_executable(monky-light src/main.cpp)
   target_link_libraries(monky-light PRIVATE monky_light_application monky_light_ui monky_light_standalone)
+  if(WIN32)
+    configure_file(resources/monky-light.rc.in monky-light.rc @ONLY)
+    target_sources(monky-light PRIVATE resources/monky-light.manifest "${CMAKE_CURRENT_BINARY_DIR}/monky-light.rc")
+  endif()
   if(APPLE)
+    target_sources(monky-light PRIVATE resources/monky-light.icns)
+    set_source_files_properties(resources/monky-light.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(monky-light PROPERTIES
       MACOSX_BUNDLE TRUE
+      MACOSX_BUNDLE_ICON_FILE "monky-light.icns"
       MACOSX_BUNDLE_GUI_IDENTIFIER "org.monky.light"
       MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist.in")
   endif()

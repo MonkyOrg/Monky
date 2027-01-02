@@ -4,8 +4,8 @@
 
 Native **headless** Monky Light core, under development. It connects to a Monky
 server and participates in P2P and SFU voice calls without a resident window
-or browser. A tray interface already exists (`--tray`); native panels and a
-published installer do not.
+or browser. A tray interface (`--tray`), with chat and settings windows, already
+exists; the Windows installer is for testing only and is not published.
 
 The core does not depend on Electron, Node, or a webview at runtime. Node is a
 build tool: it compiles `@monky/shared` and generates the C++ contracts before
@@ -40,6 +40,27 @@ npm run build:light -- --arch arm64
 Outputs go to `apps\light\build\windows-x64`, `macos-x64`, or `macos-arm64`.
 The script builds the `Release` configuration. To use CMake outside `PATH`,
 set `MONKY_LIGHT_CMAKE` to the executable's path.
+`--version 1.2.3` records the version the system shows in the program's
+properties; without it, it stays `0.0.0`, which marks a build that is not a release.
+
+The icon (`resources/monky-light.ico` and `.icns`) is drawn from the Monky logo
+by `node scripts/generate-light-icons.js`.
+
+### Testing without building
+
+Every CI run keeps the Light that passed the tests for 7 days, under
+*Artifacts*: `monky-light-windows-x64`, `monky-light-macos-x64`, and
+`monky-light-macos-arm64`. Downloading requires being signed in to GitHub. This is
+not a release: nothing in it is signed.
+
+- **Windows:** extract it and open `monky-light.exe`. If SmartScreen warns, use
+  *More info › Run anyway*. The same package has the installer (see *Windows
+  installer*).
+- **macOS:** extract the `monky-light.zip` inside the package and release the
+  application before opening it: `xattr -dr com.apple.quarantine monky-light.app`.
+
+To keep away from the real profile, set `MONKY_LIGHT_PROFILE` to a disposable
+folder before opening it (see *Opening as an application*).
 
 ## Running the core
 
@@ -74,7 +95,10 @@ A channel link enters only the server: Light ignores the link's channel, and
 the call is still chosen with `--channel`, the `join` command or the tray.
 
 Output consists of JSON events, including `authenticated` with the server name
-and the channel list, and `channels-changed` whenever that list changes.
+the channel list and, in `occupants`, who is in each visible voice channel.
+`channels-changed` arrives whenever the channel list changes, and
+`voice-occupancy`, with the whole `occupants`, when someone enters, leaves,
+changes channel, or mutes.
 Enter one JSON object per line in the terminal, using the received channel ID:
 
 ```json
@@ -88,6 +112,9 @@ Enter one JSON object per line in the terminal, using the received channel ID:
 {"command":"set-input-mode","mode":"push_to_talk"}
 {"command":"ptt","active":true}
 {"command":"set-volume","sessionId":"SESSION-ID","volume":150}
+{"command":"set-language","language":"en"}
+{"command":"chat-history","channelId":"TEXT-CHANNEL-ID"}
+{"command":"chat-send","channelId":"TEXT-CHANNEL-ID","content":"hi"}
 {"command":"stats","id":"my-query"}
 {"command":"leave"}
 {"command":"reconnect"}
@@ -146,10 +173,13 @@ each client derives who is speaking from the audio.
   sender already includes, read every 100 ms. Nothing is decoded or measured
   separately. While the user is deafened, no one is shown speaking.
 - **Local user:** the level is measured on raw capture, before echo
-  cancellation and noise suppression. Loud, steady background noise can count
-  as speech.
-- The threshold is -40 dBov (the 0.01 `audioLevel` the full client uses), and
-  speech ends only after 400 ms of silence so it does not flicker between words.
+  cancellation and noise suppression. Background noise above -40 dBov counts as
+  speech.
+- A sound above -40 dBov is speech, and one below -70 dBov is not. In between, it
+  has to be 10 dB above that person's own background noise, which is the lowest
+  level of the last 2 to 4 seconds. A quiet voice then shows, and a microphone
+  with no noise filter does not stay lit all the time. Speech ends only after
+  400 ms without it, so it does not flicker between words.
 - Sampling exists only during a call; outside one, no thread wakes up.
 
 `set-input-mode` selects `voice_activity` (default: always transmitting) or
@@ -176,13 +206,47 @@ processing, and 100% costs nothing. Setting 100 again removes the entry. The
 profile keeps up to 256 sessions with a changed volume; beyond that, `set-volume`
 is rejected until one is set back to 100.
 
+### Text chat
+
+Chat is **read on demand**. Until something opens it, the messages the server
+broadcasts to everyone are dropped at the transport before they are parsed, as
+soundboard broadcasts already are: a busy server costs nothing to a Light that
+nobody is reading.
+
+- `chat-history` (`channelId`, optional `before` in ms and `limit` up to 100,
+  default 50) answers with `chat-history` and its messages, oldest first. To
+  page back, pass the oldest message's `createdAt` as `before`.
+- `chat-send` (`channelId`, `content`) answers with `chat-sent` once the server
+  stored the message. Each send carries a `clientMessageId` (the
+  `chat-delivery` feature), so the server never stores it twice. A refusal,
+  such as a missing permission or a message that is too long, comes back as
+  `command-error` with the server's `code`, without hurting the session.
+- Both commands turn reading on. From then on `chat-message` (new, yours
+  included) and `chat-message-updated` (edited or deleted) arrive for every
+  text channel you can read. `chat-watch` with `enabled:false` drops them again.
+- Messages are reduced to what a text interface shows: `id`, `channelId`,
+  `userId`, `author`, `content`, `createdAt` and, when present, `editedAt`,
+  `deletedAt` (with an empty `content`), attachment names, the quoted reply,
+  `forwarded`, and the system and bot marks. Reactions, polls, blocks, and
+  attachment contents are left out.
+- Chat does not depend on the call: joining, leaving, or switching rooms never
+  cancels a pending history or send. Only a lost connection ends them.
+
+The chat fills the lower part of the main window, with the channel choice, the
+conversation, `Load older messages`, and the message field (Enter sends). It
+exists only while the window is open: closing it drops the messages from memory
+and sends `chat-watch false`. The chat keeps up to 500 messages of the open
+channel, and a new message is appended to the end of the text without redrawing
+the conversation. After a reconnection, the open channel is read again. The
+server's refusals appear in the window itself, not as a balloon.
+
 ## Opening as an application
 
 With no arguments at all (double click, Finder, or a shortcut), the Light opens
-with only the tray and no console. The first time, a small window asks for the
+the main window and the tray icon, with no console. The first time, a small window asks for the
 invitation link or server address, the nickname, and the password if the server
 needs one. Later starts connect straight to the last server. `Change server…`,
-in the tray, ends the current connection and reopens the window in the same
+in the window or the tray, ends the current connection and reopens the window in the same
 process.
 
 - **Profile:** `%LOCALAPPDATA%\Monky Light\Profile` on Windows and
@@ -207,12 +271,14 @@ process.
   command-line mode.
 - **Another copy open:** the profile keeps its exclusive lock. A second start
   shows a notice and quits without touching the first one.
-- On Windows the executable is still a console program: a double click opens a
-  console for an instant, which the Light lets go right away. A console shared
-  with the terminal that started it is kept.
+- On Windows the executable is still a console program, but from Windows 11 24H2
+  on a double click opens none. On earlier versions a console shows for an
+  instant and the Light lets it go right away. A console shared with the terminal
+  that started it is kept. To use arguments, open it from a terminal: on 24H2, a
+  shortcut with arguments runs without a console.
 
-- **Start with the system**, off by default, registers this executable with no
-  arguments to open at sign-in: a value under
+- **Start with the system**, off by default, registers this executable with
+  `--background`, which opens only the tray, to open at sign-in: a value under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows and a
   LaunchAgent `~/Library/LaunchAgents/org.monky.light.plist` on macOS
   (effective from the next login; works from macOS 12). The row is checked only
@@ -220,7 +286,7 @@ process.
   with `MONKY_LIGHT_PROFILE`, so a development build never registers itself
   with the real profile.
 
-Any argument keeps the command-line behaviour documented above, even without
+Any other argument keeps the command-line behaviour documented above, even without
 `--tray`.
 
 ## Tray interface
@@ -251,18 +317,21 @@ rendering between activations. It carries:
 - `In the call`, with each participant, who is speaking, and the volume, in
   presets from 0 to 200%;
 - `Audio devices`, with input, output, and `System default`;
+- `Open Monky Light`, which opens the main window;
+- `Text chat…`, which opens the main window in the message field;
+- `Settings…`, which opens the settings panel;
 - `Reconnect now`, `Change server…` and `Start with the system` (both only when
   opened as an application), and `Quit Monky Light`.
 
 In a native menu an exclusive choice (channel, device) uses a radio mark and a
 toggle uses a check mark: these are the native equivalents of the selectable card
-and the switch of the web interface. Actual switches and cards belong to the
-panels, which are not part of this milestone.
+and the switch of the web interface. The settings panel uses switches.
 
 The icon reports the state with the same colours as the full client: grey
 disconnected, accent connected without a call, green in a call, light green
 while you speak, and red with a diagonal bar when muted or deafened. Only your
-own speech redraws the icon; other people's appears in the menu when it opens. It is drawn at runtime and does **not**
+own speech redraws the icon; other people's appears in the main window while it is
+open, and in the menu when it opens. It is drawn at runtime and does **not**
 reuse the full Monky icon, because one edition must not pass for the other; the
 Light's own identity belongs to distribution, which is not implemented yet. On
 macOS the icon is a template system symbol, which follows the menu bar
@@ -280,13 +349,52 @@ macOS: a native macOS notification needs an authorized, signed bundle, which
 belongs to the distribution step. The icon tooltip and the accessibility label
 carry the current state, so a screen reader does not announce just "icon".
 
-The language follows the operating system, between Portuguese and English.
-Choosing the language inside the Light depends on the settings panel, which does
-not exist yet.
+The language follows the operating system, between Portuguese and English, until
+one is chosen in the settings panel.
+
+### Main window
+
+It follows the classic layout of a voice client, with the server as a tree and the
+chat below. It opens with the application. On Windows, a click on the tray icon
+brings it back, and the right button opens the menu; on macOS, it is in the menu.
+
+- **At the top:** mute and deafen as switches, disabled when the server imposed
+  them; settings, reconnecting, and changing server (the last one disabled when
+  the Light was opened from the command line).
+- **Tree:** the server, the voice channels and, inside each, who is there, even
+  before you join. The icon and the text say who is muted or deafened and, in your
+  call, who is speaking. Your channel is in bold.
+- **A double click, Enter, or `Join`** enters the channel; `Leave the channel`
+  leaves. The right button, or the menu key on Windows, has the same actions and,
+  on someone in your call, their volume.
+- **Chat** and, at the bottom, the session and call state.
+
+Closing the window does not quit the Light, and the window itself says so. Like
+the panel, it keeps no state and exists only while open: only then do other
+people's speech and arrivals wake the interface. The devices are in the settings.
+
+### Settings panel
+
+`Settings…` opens a native window that exists only while it is open, with:
+
+- **Language:** `System default`, Portuguese, or English. It applies at once to
+  the tray, the panel, and an open chat, and from the next start also to the
+  connection window.
+- **Audio input and output**, the same lists as the tray.
+- **Push-to-talk**, with `Change key…`, which waits for you to press the key or
+  a side mouse button over the window, and `Remove key`.
+- **Start with the system**, disabled and with the reason when the Light was
+  opened from the command line or with `MONKY_LIGHT_PROFILE`.
+
+The panel keeps no state: it draws what the tray draws and sends the same
+commands, so a refused change returns to the value in use. The core emits
+`settings` at start and after every saved preference (`language`, `inputMode`,
+`pushToTalkKey`, `inputDeviceId`, `outputDeviceId`), so the panel also works
+while the server is unreachable. `set-language` accepts `pt-BR`, `en`, or `null`.
 
 ### Push-to-talk shortcut
 
-The key is chosen with `--ptt-key` and saved in the profile: `A`–`Z`, `0`–`9`,
+The key is chosen in the settings panel or with `--ptt-key` and saved in the profile: `A`–`Z`, `0`–`9`,
 `F1`–`F24`, `Mouse4`, `Mouse5` (side buttons), `RightControl`, `RightAlt`,
 `RightShift`, `Backquote`, `Insert`, or `Pause`. There is no default key, so it
 never takes one the user plays with; without a key, the menu row says how to
@@ -307,8 +415,24 @@ keyboard auto-repeat becomes a single press.
   buttons need no such permission. The macOS shortcut still requires
   qualification on a Mac.
 
-There are still no native panels, connection screen, or installer: the tray
-starts with the same command-line options as the core.
+### Windows installer
+
+`scripts/package-light.js` builds `Monky-Light-<version>-win-x64-setup.exe` with the
+executable that passed the tests, from `resources/installer.nsi` and the same NSIS
+that makes the full Monky's installer. It is not part of the release yet.
+
+- It installs for the current user only, without asking for an administrator, in
+  `%LOCALAPPDATA%\Programs\Monky Light`, with a Start menu shortcut. Folder,
+  registry and shortcut are its own: the full Monky is not touched.
+- Installing again updates. While the Light is open, the installer and the
+  uninstaller ask for it to be quit, since closing it could drop a call. In silent
+  mode (`/S`) they give up with code 2.
+- Uninstalling removes what was installed and the start with the system, but
+  **keeps the profile** (`%LOCALAPPDATA%\Monky Light\Profile`), which holds the
+  identity.
+
+`test/installer.test.cjs` really installs and removes, so it runs only in CI. There
+is no installer for macOS yet.
 
 ## Shared contracts
 
@@ -328,12 +452,6 @@ npm run test:light:scripts
 CI prepares native runs on Windows, Intel macOS, and Apple Silicon macOS.
 Tool versions come from `buildTools` in `dependencies.json`; the cache contains
 downloaded archives, which remain subject to hash validation.
-The pinned `FieldTrials` source also uses this cache: transport failures receive
-up to three attempts, and only content with the expected SHA-256 is accepted.
-The download uses an immutable revision of the WebRTC GitHub mirror, with the same
-Git blob and qualified bytes as the Google origin recorded in the manifest.
-Script tests exercise CMake's actual downloader against a local server,
-including HTTP failures, corrupt cache entries and rejection of mismatched content.
 
 ## Identity and profile isolation
 
@@ -438,7 +556,10 @@ call instead of ending the process.
 `ConsoleControl` delivers input lines and shutdown signals; its destruction
 cancels blocked reads before releasing callbacks. On Windows, closing the
 console window holds the process while the core leaves the call and logs out;
-main itself then ends the process, with its own exit code.
+main itself then ends the process, with its own exit code. While it uses the
+console, the Light turns selection by click (QuickEdit) off, since it would block
+the core until the selection ends, and gives it back on exit. Selecting through
+*Edit › Mark*, in the window menu, still works and still blocks.
 
 `ProtocolSession` confirms admission before creating media, reconciles the
 participant roster, and correlates replies by connection, generation, ID, and
@@ -585,18 +706,28 @@ later milestones, with optional resources loaded on demand.
 
 ## Distribution
 
-`dependencies.json` pins the WebRTC M140/libmediasoupclient combination for local
-qualification, including SDK hashes for each architecture. This older version
-is not automatically approved for public distribution.
-The package omits the `FieldTrials` API object; the build includes the original
-implementation from the same revision with verified hashes, without changing
-the library.
+`dependencies.json` pins the WebRTC M155/libmediasoupclient combination for local
+qualification, including SDK hashes for each architecture. Before each public
+distribution, check WebRTC's security fixes and update the SDK.
 
-There is also a narrowly scoped `libmediasoupclient` correction: codec-less SDP
-sections may omit `rtcpFb` and `ext`. Const lookups of those missing keys caused
-undefined behavior in the library. CMake verifies before/after hashes and
-compiles a corrected copy that treats these two optional lists as empty,
-without modifying the downloaded checkout. `sdk_check.cpp` covers this case.
+M155 is the newest usable one today: from M156 on, WebRTC has a part in Rust that the
+prebuilt SDKs leave out, and linking fails. M159 also removes the separate worker
+thread, where the Light's audio runs, and which M155 already marks as deprecated.
+
+`libmediasoupclient` 3.5.0 was made for WebRTC M140. CMake compiles a corrected copy,
+verifying each file's hash before and after, without modifying the downloaded
+checkout:
+
+- Codec-less SDP sections may omit `rtcpFb` and `ext`. Const lookups of those missing
+  keys caused undefined behavior; they now count as empty lists. `sdk_check.cpp`
+  covers this case.
+- WebRTC now gives a new microphone the extensions of the connection's first one.
+  Muting closes that one and the library erased them: after unmuting, speech stopped
+  showing for the others. They are now kept, and the SFU speech test covers this case.
+- WebRTC removed the notice of withdrawn ICE candidates, which the library only
+  logged.
+- The library's internal connection factory, which the Light never uses, no longer
+  asks for `FieldTrials`, whose implementation the SDK leaves out.
 
 The intended distribution is a separate asset in the same Monky release, using
 the version resolved by the existing pipeline. Light's application identity,

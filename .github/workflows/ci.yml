@@ -141,6 +141,19 @@ jobs:
         with:
           path: ${{ steps.mediasoup.outputs.path }}
           key: ${{ steps.mediasoup.outputs.key }}
+      # Real use needs people and devices; this spares whoever tests it a local native build.
+      - name: Package the tested Light for manual QA
+        run: node scripts/package-light.js --arch ${{ matrix.arch }}
+      - name: Install, update and remove the packaged Light (Windows)
+        if: runner.os == 'Windows'
+        run: node --test apps/light/test/installer.test.cjs
+      - name: Upload the tested Light
+        uses: actions/upload-artifact@v4
+        with:
+          name: monky-light-${{ matrix.target }}-${{ github.run_attempt }}
+          path: apps/light/build/package
+          if-no-files-found: error
+          retention-days: 7
       - name: Restore macOS Keychain configuration
         if: always() && runner.os == 'macOS'
         run: python scripts/macos-test-keychain.py restore

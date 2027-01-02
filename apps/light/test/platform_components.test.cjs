@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const { buildDirectory, nativeExecutable } = require('./native_test_paths.cjs');
@@ -14,6 +15,7 @@ function run(component, args) {
     throw new Error(`${component}: ${result.stderr || result.stdout}`, { cause: result.error });
   }
   assert.equal(result.status, 0, result.stderr || result.stdout);
+  return result.stderr;
 }
 
 test('native SDK links and initializes crypto/audio processing without physical devices', () => {
@@ -53,12 +55,35 @@ test('native media lifecycle rejects invalid devices and cancels owned work', ()
 });
 
 test('native P2P engines exchange decoded synthetic PCM and stop devices under mute/deafen', () => {
-  run('monky-light-media-loopback-test', []);
+  const log = run('monky-light-media-loopback-test', []);
+  assert.doesNotMatch(log, /ufrag|pwd:|candidate/iu, 'A call must not log addresses or ICE passwords');
 });
 
 test('native tray state follows the session and turns menu rows into core commands', () => {
   run('monky-light-tray-test', []);
 });
+
+test('the Windows program declares the current controls and its DPI support',
+  { skip: process.platform !== 'win32' }, () => {
+    const program = readFileSync(nativeExecutable('monky-light')).toString('latin1');
+    // The manifest tool may reorder attributes and add namespace prefixes.
+    assert.match(program, /Microsoft\.Windows\.Common-Controls/u);
+    assert.match(program, /dpiAware[^>]*>true</u);
+  });
+
+test('the Windows program carries its icon, its name, and opens no console on a double click',
+  { skip: process.platform !== 'win32' }, () => {
+    const program = readFileSync(nativeExecutable('monky-light'));
+    const icon = readFileSync(path.join(__dirname, '..', 'resources', 'monky-light.ico'));
+    for (let entry = 6; entry < 6 + icon.readUInt16LE(4) * 16; entry += 16) {
+      const offset = icon.readUInt32LE(entry + 12);
+      assert.ok(program.includes(icon.subarray(offset, offset + icon.readUInt32LE(entry + 8))),
+        `The program lacks the ${icon[entry] || 256} px icon`);
+    }
+    assert.ok(program.includes(Buffer.from('FileDescription\0', 'utf16le')));
+    assert.ok(program.includes(Buffer.from('Monky Light\0', 'utf16le')));
+    assert.match(program.toString('latin1'), /consoleAllocationPolicy[^>]*>detached</u);
+  });
 
 test('macOS transport fixtures share the production bundle network policy, not its identity',
   { skip: process.platform !== 'darwin' }, () => {
@@ -71,6 +96,11 @@ test('macOS transport fixtures share the production bundle network policy, not i
       execFileSync('plutil', ['-lint', info], options);
       const value = key => execFileSync('plutil', ['-extract', key, 'raw', '-o', '-', info], options).trim();
       assert.equal(value('CFBundleExecutable'), target);
+      assert.match(value('CFBundleShortVersionString'), /^\d+\.\d+\.\d+$/u);
+      if (target === 'monky-light') {
+        const icon = readFileSync(path.join(path.dirname(info), 'Resources', value('CFBundleIconFile')));
+        assert.equal(icon.toString('ascii', 0, 4), 'icns');
+      }
       assert.equal(value('CFBundleIdentifier'), identifier);
       assert.equal(value('NSAppTransportSecurity.NSAllowsArbitraryLoads'), 'true');
       assert.ok(value('NSMicrophoneUsageDescription').length > 0);
