@@ -207,7 +207,7 @@ void CheckCapabilities() {
               device->SetRecordingDevice(webrtc::AudioDeviceModule::kDefaultDevice) == 0 &&
               device->SetRecordingDevice(
                   webrtc::AudioDeviceModule::kDefaultCommunicationDevice) == 0,
-          "M140 Windows default-device selectors must map to the synthetic device");
+          "Windows default-device selectors must map to the synthetic device");
   bool available = true;
   Require(device->StereoRecordingIsAvailable(&available) == 0 && !available &&
               device->StereoPlayoutIsAvailable(&available) == 0 && !available,
@@ -239,7 +239,7 @@ void CheckNativeInitialization() {
   webrtc::adm_helpers::Init(device.get());
   Require(device->Initialized() && device->SpeakerIsInitialized() &&
               device->MicrophoneIsInitialized(),
-          "The real M140 initialization helper must reach both synthetic endpoints");
+          "The real WebRTC initialization helper must reach both synthetic endpoints");
   Require(!device->Recording() && !device->Playing() && !device->Snapshot().worker_running,
           "Factory initialization alone must not start synthetic audio");
   bool available = true;
@@ -429,8 +429,9 @@ void CheckDeviceSelection() {
   Require(listed.inputs.size() == 2 && listed.inputs[1].id == "mic-b" && listed.inputs[1].name == "Mic B" &&
               listed.outputs.size() == 2 && listed.outputs[0].id == "out-a",
           "Enumeration must report catalog IDs and names");
-  webrtc::adm_helpers::Init(device.get());
   auto policy = webrtc::make_ref_counted<media::PolicyAudioDevice>(device);
+  Require(policy->Init() == -1 && policy->Open() == 0 && policy->Init() == 0,
+          "The call opens the device, not WebRTC");
   transport.device = device.get();
   Require(policy->RegisterAudioCallback(&transport) == 0, "Register policy transport");
 
@@ -471,7 +472,17 @@ void CheckDeviceSelection() {
               !device->Recording() && device->Snapshot().selected_input == "mic-b",
           "Switching the input while muted must not reopen capture");
   Require(policy->SetPolicy(true, true) == 0 && device->Recording(), "Unmute resumes on the new device");
-  Require(policy->SetPolicy(false, false) == 0 && policy->Terminate() == 0, "Release the selection device");
+
+  // What WebRTC does when the last connection closes and another one opens.
+  Require(policy->StopPlayout() == 0 && policy->StopRecording() == 0 && policy->Terminate() == 0 &&
+              device->Initialized() && !device->Recording() && !device->Playing(),
+          "The last connection stops audio but keeps the call's device");
+  webrtc::adm_helpers::Init(policy.get());
+  Require(device->Snapshot().selected_input == "mic-b" && device->Snapshot().selected_output == "out-b" &&
+              policy->StartRecording() == 0 && policy->StartPlayout() == 0 && device->Recording() && device->Playing(),
+          "A new connection keeps the chosen devices");
+  Require(policy->SetPolicy(false, false) == 0 && policy->Close() == 0 && !device->Initialized(),
+          "Release the selection device");
   Require(policy->RegisterAudioCallback(nullptr) == 0, "Detach the policy transport");
 }
 
@@ -483,25 +494,38 @@ void CheckSpeechActivity() {
               media::LevelOf(full.data(), 0) == media::kSilentLevel,
           "Levels use the RFC 6464 -dBov scale");
   media::SpeechDetector detector;
-  Require(!detector.Sample(media::kSilentLevel) && detector.Sample(media::kSpeechLevel) == true &&
-              !detector.Sample(media::kSpeechLevel + 1) && !detector.Sample(media::kSilentLevel) &&
-              !detector.Sample(media::kSilentLevel) && !detector.Sample(10),
+  Require(!detector.Sample(media::kSilentLevel) && detector.Sample(media::kLoudLevel) == true &&
+              !detector.Sample(media::kFaintLevel + 1) && !detector.Sample(media::kSilentLevel) &&
+              !detector.Missing() && !detector.Sample(10),
           "Speech starts at the threshold and survives short gaps");
   for (unsigned index = 1; index < media::kSpeechHoldSamples; ++index) {
-    Require(!detector.Sample(media::kSilentLevel), "Speech holds through the quiet window");
+    Require(!detector.Missing(), "Speech holds through the quiet window");
   }
-  Require(detector.Sample(media::kSilentLevel) == false && !detector.speaking(),
-          "Speech ends after the quiet window");
+  Require(detector.Missing() == false && !detector.speaking(), "Speech ends after the quiet window");
   Require(detector.Sample(0) == true && detector.Silence() == false && !detector.Silence() &&
               !detector.Sample(media::kSilentLevel),
           "Silence ends speech at once and reports only one change");
-  const std::array<int16_t, 4> quiet{1, -1, 1, -1};
-  Require(detector.Sample(media::LevelOf(quiet.data(), quiet.size())) == true &&
-              detector.Silence() == false,
-          "Even one PCM quantization step lights the indicator");
-  Require(detector.Sample(126) == true && detector.Silence() == false &&
-              !detector.Sample(media::kSilentLevel),
-          "Quiet RTP audio lights the indicator, but RFC silence does not");
+  // A sender with a noise gate is at RFC silence between words.
+  Require(detector.Sample(65) == true && detector.Silence() == false,
+          "A quiet voice over silence lights the indicator");
+  const std::array<int16_t, 4> step{1, -1, 1, -1};
+  Require(!detector.Sample(media::LevelOf(step.data(), step.size())), "An inaudible sound is not speech");
+
+  // A microphone without one always hears the room, which varies a little.
+  media::SpeechDetector open;
+  for (unsigned index = 0; index < 100; ++index) {
+    Require(!open.Sample(static_cast<std::uint8_t>(58 + index % 6)), "The noise of a room is not speech");
+  }
+  Require(!open.Missing() && !open.Sample(58), "A late block must not make the noise look like speech");
+  Require(open.Sample(50) == true, "A quiet voice stands out from the noise of its room");
+  for (unsigned index = 0; index < 100; ++index) {
+    Require(!open.Sample(static_cast<std::uint8_t>(index % 5 == 4 ? 62 : 48)), "Speech with pauses lasts");
+  }
+  for (unsigned index = 0; index < media::kSpeechHoldSamples; ++index) (void)open.Sample(62);
+  Require(!open.speaking(), "Back to the noise of the room, speech ends");
+  // A fan turned on is louder than the room was, until it becomes the background.
+  for (unsigned index = 0; index < 3 * media::kBackgroundSamples; ++index) (void)open.Sample(50);
+  Require(!open.speaking(), "A new steady noise must stop looking like speech");
 }
 
 void CheckFailures() {

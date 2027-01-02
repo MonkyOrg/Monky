@@ -1,7 +1,7 @@
 #include "fixture_audio_device.hpp"
 #include "protocol.hpp"
+#include "rtc_logging.hpp"
 #include "voice_engine.hpp"
-#include <rtc_base/logging.h>
 
 #include <chrono>
 #include <iostream>
@@ -13,6 +13,7 @@
 namespace {
 using namespace monky::light::media;
 using monky::light::test::FixtureAudioDevice;
+using monky::light::test::FixtureDeviceCatalog;
 using namespace std::chrono_literals;
 
 void Require(bool condition, const char *message) {
@@ -93,9 +94,10 @@ JoinConfig Configuration(std::string user, std::string session,
 
 int main() {
   try {
-    webrtc::LogMessage::LogToDebug(webrtc::LS_ERROR);
-    webrtc::LogMessage::SetLogToStderr(true);
-    auto device_a = FixtureAudioDevice::Create();
+    LogOnlyErrors();
+    const auto catalog = std::make_shared<FixtureDeviceCatalog>();
+    catalog->Set({{"mic-a", "Mic A"}, {"mic-b", "Mic B"}}, {{"out-a", "Out A"}, {"out-b", "Out B"}});
+    auto device_a = FixtureAudioDevice::Create(catalog);
     auto device_b = FixtureAudioDevice::Create();
     Bridge bridge;
     VoiceEngine a(bridge.ForDevice(device_a));
@@ -107,6 +109,7 @@ int main() {
     const std::vector<Participant> roster{{"alpha", "alpha:one", false},
                                           {"beta", "beta:two", false}};
     auto config_a = Configuration("alpha", "alpha:one", {roster.front()});
+    config_a.devices = {std::string("mic-b"), std::string("out-b")};
     a.join(config_a).get();
     Require(!device_a->Recording(), "Empty room opened an unused microphone");
     a.update_roster(roster);
@@ -206,6 +209,24 @@ int main() {
                  silenced.nonzero_playout_callbacks + 25;
         },
         "Granting Speak did not play the participant again");
+
+    // The last participant leaves and returns: the call keeps its devices.
+    a.update_roster({roster.front()});
+    b.leave().get();
+    WaitFor([&] { return !device_a->Recording() && !device_a->Playing(); },
+            "The last connection did not release the running audio");
+    a.update_roster(roster);
+    const auto alone = device_a->Snapshot().nonzero_playout_callbacks;
+    b.join(Configuration("beta", "beta:two", roster)).get();
+    WaitFor(
+        [&] {
+          return device_a->Recording() &&
+                 device_a->Snapshot().nonzero_playout_callbacks > alone + 25;
+        },
+        "Audio did not return with the participant");
+    Require(device_a->Snapshot().selected_input == "mic-b" &&
+                device_a->Snapshot().selected_output == "out-b",
+            "A returning participant changed the chosen devices");
 
     a.leave().get();
     b.leave().get();

@@ -775,12 +775,15 @@ void VoiceEngine::Impl::InitializeAudio() {
       if (!native)
         throw std::runtime_error("Audio device factory returned null");
       audio = webrtc::make_ref_counted<PolicyAudioDevice>(std::move(native));
+      if (audio->Open() != 0)
+        throw std::runtime_error("Could not initialize the audio device");
       processing = webrtc::BuiltinAudioProcessingBuilder().Build(*environment);
       if (!processing)
         throw std::runtime_error("Could not create audio processing module");
     } catch (...) {
       // Exceptions cannot escape a WebRTC task; propagate to media control.
       initialization_error = std::current_exception();
+      audio = nullptr;
     }
   });
   if (initialization_error)
@@ -842,7 +845,6 @@ void VoiceEngine::Impl::ApplyDevices() {
 void VoiceEngine::Impl::ApplyProcessing() {
   webrtc::AudioProcessing::Config processing;
   processing.echo_canceller.enabled = config.policy.echo_cancellation;
-  processing.echo_canceller.mobile_mode = false;
   processing.gain_controller1.enabled = config.policy.automatic_gain;
   processing.gain_controller2.enabled = false;
   processing.noise_suppression.enabled =
@@ -1045,7 +1047,7 @@ std::string VoiceEngine::Impl::Cleanup() {
     if (worker && adm)
       attempt("device terminate", [this] {
         const int result = worker->BlockingCall([this] {
-          const int result = adm->Terminate();
+          const int result = adm->Close();
           adm = nullptr;
           apm = nullptr;
           return result;
@@ -1835,24 +1837,27 @@ void VoiceEngine::Impl::ScheduleSpeech() {
 }
 
 void VoiceEngine::Impl::SampleSpeech() {
-  std::map<std::string, std::uint8_t> levels;
+  // Absent while there is nothing to measure.
+  std::map<std::string, std::optional<std::uint8_t>> levels;
   const bool deafened = token->deafened.load();
   // Always drain the meter so audio captured while gated is never reported.
   const auto local = adm->TakeInputLevel();
   const bool transmitting = microphone && config.policy.transmit &&
                             !token->muted.load() && !deafened;
-  levels[config.self_session_id] = transmitting ? local : kSilentLevel;
+  // A real microphone is never at digital silence; that is a late capture block.
+  if (transmitting && local < kSilentLevel)
+    levels[config.self_session_id] = local;
   const auto now = webrtc::TimeMillis();
   const auto remote = [&](const std::string &session,
                           webrtc::RtpReceiverInterface *receiver) {
-    auto &level = levels.try_emplace(session, kSilentLevel).first->second;
+    auto &level = levels.try_emplace(session).first->second;
     // Deafened users hear no one; SFU consumers are paused anyway.
     if (!receiver || deafened)
       return;
     for (const auto &source : receiver->GetSources())
       if (source.audio_level() &&
           now - source.timestamp().ms() <= kSpeechSourceAgeMs)
-        level = std::min(level, *source.audio_level());
+        level = std::min(level.value_or(kSilentLevel), *source.audio_level());
   };
   for (const auto &[id, peer] : peers)
     if (peer->mic_transceiver &&
@@ -1874,10 +1879,11 @@ void VoiceEngine::Impl::SampleSpeech() {
   }
   for (const auto &[session, level] : levels)
     if (roster.contains(session))
-      ReportSpeech(session, speech[session].Sample(level));
+      ReportSpeech(session, level ? speech[session].Sample(*level)
+                                  : speech[session].Missing());
   for (auto &[session, detector] : speech)
     if (!levels.contains(session))
-      ReportSpeech(session, detector.Sample(kSilentLevel));
+      ReportSpeech(session, detector.Missing());
 }
 
 void VoiceEngine::Impl::ReportSpeech(const std::string &session,

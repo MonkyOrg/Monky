@@ -640,9 +640,82 @@ jobs:
           retention-days: 7
           path: apps/mobile/dist/Monky-*-ios.ipa
 
+  # Monky Light's Windows installer, in betas only for now. It never holds Monky back:
+  # everything that can fail is one optional step, and without it the beta ships without the Light.
+  light:
+    name: Build Monky Light (Windows)
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    runs-on: windows-2022
+    outputs:
+      expected: ${{ steps.app.outputs.available }}
+    env:
+      RELEASE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.checkout_ref }}
+          persist-credentials: false
+
+      - name: Check whether this release ships the Light
+        id: app
+        shell: bash
+        env:
+          CHANNEL: ${{ needs.version.outputs.channel }}
+        run: |
+          if [ "$CHANNEL" = beta ] && [ -f apps/light/resources/installer.nsi ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.app.outputs.available == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Python 3.11 (pinned CMake)
+        if: steps.app.outputs.available == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      # CI tested this same code; only the version changes. The installer is exercised
+      # again because it is the file people download.
+      - name: Build, package and exercise the Light
+        id: light
+        if: steps.app.outputs.available == 'true'
+        continue-on-error: true
+        timeout-minutes: 45
+        shell: bash
+        run: |
+          cmake=$(node -p "require('./apps/light/dependencies.json').buildTools.ciCmake")
+          python -m pip install --disable-pip-version-check "cmake==$cmake"
+          npm ci --ignore-scripts
+          npm run postinstall
+          npm run build:light -- --arch x64 --version "$RELEASE_VERSION"
+          node scripts/package-light.js --arch x64 --version "$RELEASE_VERSION"
+          node --test apps/light/test/installer.test.cjs
+
+      - name: Upload the Light installer
+        if: steps.light.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-light
+          if-no-files-found: error
+          retention-days: 7
+          path: apps/light/build/package/Monky-Light-*-win-x64-setup.exe
+
   release:
     name: Publish GitHub Release
-    needs: [version, build, cli, android, ios]
+    needs: [version, build, cli, android, ios, light]
     if: needs.version.outputs.release == 'true'
     timeout-minutes: 30
     runs-on: ubuntu-latest
@@ -704,6 +777,17 @@ jobs:
       - name: List artifacts
         run: ls -R artifacts
 
+      - name: Check for the Monky Light installer
+        id: light
+        env:
+          EXPECTED: ${{ needs.light.outputs.expected }}
+        run: |
+          if [ -f "artifacts/Monky-Light-$RELEASE_VERSION-win-x64-setup.exe" ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EXPECTED" = true ]; then
+            echo "::warning title=Release without Monky Light::The Light could not be built, packaged or exercised, so this beta ships without it. See the job Build Monky Light (Windows)."
+          fi
+
       - name: Verify corresponding sources before publishing binaries
         id: native_sources
         env:
@@ -754,6 +838,8 @@ jobs:
             - **macOS**: `.dmg` (Intel + Apple Silicon) e `.zip`
             - **Android**: `Monky-*-android.apk` — instale no celular (permita apps desta fonte quando o Android pedir)
             - **iPhone e iPad**: `Monky-*-ios.ipa` — sem assinatura da Apple: instale pelo computador com o [AltStore](https://altstore.io) ou o [Sideloadly](https://sideloadly.io), que o assinam com o seu Apple ID
+
+            ${{ steps.light.outputs.published == 'true' && format('**Monky Light (em teste, só Windows)**: `Monky-Light-{0}-win-x64-setup.exe` — programa separado e leve, só para chamadas de voz e chat de texto. Ainda não se atualiza sozinho: para atualizar, baixe e instale a versão nova.', needs.version.outputs.version) || '' }}
 
             **Monky Server (painel do host)**
             - `Monky-Server-*` — instalador desktop para administrar o servidor pela interface gráfica

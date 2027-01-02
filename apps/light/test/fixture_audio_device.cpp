@@ -393,7 +393,7 @@ int32_t FixtureAudioDevice::SetRecordingDevice(uint16_t index) {
   return 0;
 }
 int32_t FixtureAudioDevice::SetPlayoutDevice(WindowsDeviceType device) {
-  // M140's ADM initialization helper selects this logical default on Windows.
+  // WebRTC's ADM initialization helper selects this logical default on Windows.
   if (device != kDefaultDevice && device != kDefaultCommunicationDevice) return -1;
   return SetPlayoutDevice(uint16_t{0});
 }
