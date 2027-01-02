@@ -37,7 +37,7 @@
     "corrections": {
       "src/sdp/Utils.cpp": {
         "sourceSha256": "99de97439cae43af42f665871d8778f39c8f31954cc6a55b8f4972269530e8ca",
-        "correctedSha256": "893e61b8dc0c1d69deab83d523bb4b6adbea1f8a53160eb56d652b851a501f4a"
+        "correctedSha256": "c349faf2ab4929082d5f08809d357df68eb2a9655547c30b65023421e0cd6450"
       },
       "include/PeerConnection.hpp": {
         "sourceSha256": "abe5e315f8df4178f429292d15553b2490e41a3d8f4ac9c63414131d39c64fcf",

@@ -723,6 +723,10 @@ checkout baixado:
 - Seções SDP sem codecs podem omitir `rtcpFb` e `ext`. Consultas const a essas chaves
   ausentes causavam comportamento indefinido; agora contam como listas vazias.
   `sdk_check.cpp` cobre o caso.
+- O WebRTC passou a oferecer um microfone fechado sem extensões, e a biblioteca lia
+  dele o que o próximo podia enviar: depois de silenciar e voltar, a fala deixava de
+  aparecer para os outros. Canais inativos agora são ignorados, com teste no mesmo
+  arquivo.
 - O WebRTC removeu o aviso de candidatos ICE retirados, que a biblioteca só anotava no
   log.
 - A fábrica de conexões interna da biblioteca, que o Light nunca usa, deixa de pedir

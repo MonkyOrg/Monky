@@ -99,6 +99,8 @@ endfunction()
 
 # Rejected video m-lines legitimately omit feedback/extensions. The upstream
 # const operator[] lookup is undefined for missing keys, even in Release builds.
+# A closed microphone is skipped: WebRTC offers it again with only what was
+# negotiated, nothing, and its replacement would be sent without the speech level.
 set(MONKY_MEDIA_CORRECTED src/sdp/Utils.cpp include/PeerConnection.hpp src/PeerConnection.cpp)
 file(GLOB_RECURSE MONKY_MEDIA_FILES RELATIVE "${monky_mediasoupclient_SOURCE_DIR}"
   "${monky_mediasoupclient_SOURCE_DIR}/src/*" "${monky_mediasoupclient_SOURCE_DIR}/include/*")
@@ -113,7 +115,8 @@ foreach(file IN LISTS MONKY_MEDIA_FILES)
 endforeach()
 monky_correct_media(src/sdp/Utils.cpp
   "m[\"rtcpFb\"]" "m.value(\"rtcpFb\", json::array())"
-  "m[\"ext\"]" "m.value(\"ext\", json::array())")
+  "m[\"ext\"]" "m.value(\"ext\", json::array())"
+  "if (gotAudio)" "if (gotAudio || m.value(\"direction\", \"\") == \"inactive\")")
 # libmediasoupclient targets WebRTC M140. Since then WebRTC removed a callback
 # that it only logs. The factory it can create is never used (the Light always
 # provides its own), so neither are the field trials of that factory, whose

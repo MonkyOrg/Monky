@@ -721,6 +721,9 @@ checkout:
 - Codec-less SDP sections may omit `rtcpFb` and `ext`. Const lookups of those missing
   keys caused undefined behavior; they now count as empty lists. `sdk_check.cpp`
   covers this case.
+- WebRTC now offers a closed microphone without extensions, and the library read from
+  it what the next one could send: after muting and unmuting, speech stopped showing
+  for the others. Inactive sections are now skipped, with a test in the same file.
 - WebRTC removed the notice of withdrawn ICE candidates, which the library only
   logged.
 - The library's internal connection factory, which the Light never uses, no longer
