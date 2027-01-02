@@ -1,8 +1,11 @@
 const assert = require('node:assert/strict');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFile, execFileSync, spawnSync } = require('node:child_process');
+const { once } = require('node:events');
 const { readFileSync } = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 const { test } = require('node:test');
+const { promisify } = require('node:util');
 const { buildDirectory, nativeExecutable } = require('./native_test_paths.cjs');
 
 function run(component, args) {
@@ -61,6 +64,29 @@ test('native P2P engines exchange decoded synthetic PCM and stop devices under m
 
 test('native tray state follows the session and turns menu rows into core commands', () => {
   run('monky-light-tray-test', []);
+});
+
+test('a newer Light is offered only from a valid answer that carries it', () => {
+  run('monky-light-update-test', []);
+});
+
+test('the version question is bounded and never holds the program', { skip: process.platform !== 'win32' }, async t => {
+  const asked = [];
+  const server = http.createServer((request, response) => {
+    asked.push(request.url);
+    if (request.url === '/silent') return;
+    response.statusCode = request.url === '/refused' ? 403 : 200;
+    if (request.url !== '/endless') return response.end('[]');
+    const more = () => { while (!response.destroyed && response.write(Buffer.alloc(16 * 1024, 32))); };
+    response.on('drain', more);
+    more();
+  });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  await promisify(execFile)(nativeExecutable('monky-light-update-test'), [`http://127.0.0.1:${server.address().port}`],
+    { timeout: 30_000 });
+  assert.deepEqual(asked, ['/list?per_page=10', '/refused', '/endless', '/silent']);
 });
 
 test('the Windows program declares the current controls and its DPI support',

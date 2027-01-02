@@ -98,6 +98,8 @@ struct Strings {
   const char* muted;
   const char* deafened;
   const char* volumeOnlyInCall;
+  const char* downloadVersion;
+  const char* newVersion;
 };
 
 inline constexpr Strings kEnglish{
@@ -185,6 +187,8 @@ inline constexpr Strings kEnglish{
     "muted",
     "deafened",
     "Volume: join this person's channel to change it",
+    "Download version",
+    "There is a new version. To update, download it from the Monky Light window or from this icon's menu:",
 };
 
 inline constexpr Strings kPortuguese{
@@ -272,6 +276,8 @@ inline constexpr Strings kPortuguese{
     "mudo",
     "sem ouvir",
     "Volume: entre no canal desta pessoa para mudar",
+    "Baixar a versão",
+    "Há uma versão nova. Para atualizar, baixe pela janela do Monky Light ou pelo menu deste ícone:",
 };
 
 inline constexpr const Strings& textFor(Language language) {

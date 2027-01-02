@@ -194,3 +194,5 @@ available, so the terminal shows what each click did.
 | 6.73 | With the Light open, open the installer again | It asks to quit from the icon; after quitting and retrying, it updates and keeps server and settings | | |
 | 6.74 | Uninstall from Windows Settings and install again | The Light leaves the Start menu and the start with the system; after installing again, identity and settings are still there | | |
 | 6.75 | After a beta is published, download `Monky-Light-...-setup.exe` from the release and check the site | The installer carries the beta's version and updates an installed Light; the download page still offers the full Monky's installer | | |
+| 6.76 | On Windows, with a Light beta installed, publish a newer one and open the Light | A balloon says so once; `Download version …` appears in the window and in the icon's menu, and the browser downloads that version's installer | | |
+| 6.77 | On Windows, open the installed Light without internet and quit right away | No error about versions, and it quits at once | | |

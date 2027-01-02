@@ -839,7 +839,7 @@ jobs:
             - **Android**: `Monky-*-android.apk` — instale no celular (permita apps desta fonte quando o Android pedir)
             - **iPhone e iPad**: `Monky-*-ios.ipa` — sem assinatura da Apple: instale pelo computador com o [AltStore](https://altstore.io) ou o [Sideloadly](https://sideloadly.io), que o assinam com o seu Apple ID
 
-            ${{ steps.light.outputs.published == 'true' && format('**Monky Light (em teste, só Windows)**: `Monky-Light-{0}-win-x64-setup.exe` — programa separado e leve, só para chamadas de voz e chat de texto. Ainda não se atualiza sozinho: para atualizar, baixe e instale a versão nova.', needs.version.outputs.version) || '' }}
+            ${{ steps.light.outputs.published == 'true' && format('**Monky Light (em teste, só Windows)**: `Monky-Light-{0}-win-x64-setup.exe` — programa separado e leve, só para chamadas de voz e chat de texto. Ele avisa quando há versão nova; para atualizar, baixe e instale.', needs.version.outputs.version) || '' }}
 
             **Monky Server (painel do host)**
             - `Monky-Server-*` — instalador desktop para administrar o servidor pela interface gráfica

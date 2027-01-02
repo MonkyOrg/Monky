@@ -701,6 +701,19 @@ void pushToTalkKeysAreNamedForBothPlatforms() {
   require(windowsOnly && !windowsOnly->mac, "macOS cannot report F24");
 }
 
+void aNewVersionIsAnnouncedOnceAndStaysOffered() {
+  TrayController controller({[](Json) {}, [] {}}, Language::portuguese);
+  require(controller.presentation().updateLabel.empty() && !controller.takeUpdateNotice(), "Nothing is offered before an answer");
+  require(controller.offerUpdate("43.23.0-beta"), "A new version must redraw");
+  require(controller.takeUpdateNotice().value_or("").ends_with(": 43.23.0-beta."), "The notice must name the version");
+  require(!controller.takeUpdateNotice() && !controller.offerUpdate("43.23.0-beta") && !controller.takeUpdateNotice(),
+          "The same version was announced twice");
+  require(controller.presentation().updateLabel == "Baixar a versão 43.23.0-beta", "The offer must stay after the notice");
+  controller.observe({{"event", "settings"}, {"language", "en"}});
+  require(controller.presentation().updateLabel == "Download version 43.23.0-beta", "The offer must follow the language");
+  require(controller.offerUpdate("43.23.1-beta") && controller.takeUpdateNotice(), "A newer version must be announced");
+}
+
 void malformedEventsAreIgnored() {
   TrayModel model(Language::english);
   require(!model.apply(Json::array({1, 2})), "A non-object event must be ignored");
@@ -735,6 +748,7 @@ int main() {
     openChatFollowsTheLanguage();
     pressedKeysAreFoundByTheirPlatformCode();
     pushToTalkKeysAreNamedForBothPlatforms();
+    aNewVersionIsAnnouncedOnceAndStaysOffered();
     malformedEventsAreIgnored();
     std::cout << "Tray interface scenarios passed\n";
     return 0;

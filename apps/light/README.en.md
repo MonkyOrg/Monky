@@ -373,6 +373,21 @@ Closing the window does not quit the Light, and the window itself says so. Like
 the panel, it keeps no state and exists only while open: only then do other
 people's speech and arrivals wake the interface. The devices are in the settings.
 
+### New version notice
+
+On Windows, a published Light asks GitHub for the latest Monky versions: when it opens
+and then every 12 hours. Without an answer, it tries again in an hour. When there is a
+newer version **that carries the Light's installer**, it says so once in a balloon and
+offers `Download version …` at the top of the main window and in the icon's menu. The
+browser downloads the installer; nothing is installed by itself.
+
+- The question uses Windows' HTTPS and proxy, runs on a thread that exists only while it
+  waits, and carries nothing from the profile or the server. As with any access, GitHub
+  sees the IP address.
+- The Light builds the link from the validated version, and never copies it from the answer.
+- A build without a version (`0.0.0`, such as CI's) asks nothing. Neither does macOS,
+  which has no installer yet.
+
 ### Settings panel
 
 `Settings…` opens a native window that exists only while it is open, with:
@@ -739,5 +754,5 @@ The intended distribution is a separate asset in the same Monky release, using
 the version resolved by the existing pipeline. Light's application identity,
 profile, installation, and updates remain separate from the full client.
 For now only betas publish it, and only for Windows (see *Windows installer*). A Windows
-certificate, a new version notice, an SDK maintenance policy, and macOS qualification
+certificate, automatic updates, an SDK maintenance policy, and macOS qualification
 are still outstanding before it reaches stable versions.

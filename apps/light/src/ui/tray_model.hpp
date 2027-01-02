@@ -103,6 +103,9 @@ struct Presentation {
   // Same condition, minus development and QA profiles: see systemStartup().
   bool startupAvailable = false;
   bool startupChecked = false;
+  // A newer Light to download, and how the interface offers it; empty when there is none.
+  std::string updateVersion;
+  std::string updateLabel;
 };
 
 // One row of the main window's tree: the server, its voice channels and, inside
@@ -318,9 +321,23 @@ class TrayModel final {
     return name == "speaking" || name == "participant-volume" || name == "voice-occupancy";
   }
 
+  // True when it was not known yet, so each version is announced once.
+  bool offerUpdate(const std::string& version) {
+    if (std::exchange(updateVersion_, version) == version) return false;
+    updateNotice_ = true;
+    return true;
+  }
+
+  std::optional<std::string> takeUpdateNotice() {
+    if (!std::exchange(updateNotice_, false)) return std::nullopt;
+    return std::string(text_->newVersion) + " " + updateVersion_ + ".";
+  }
+
   Presentation presentation() const {
     Presentation result;
     result.text = text_;
+    result.updateVersion = updateVersion_;
+    if (!updateVersion_.empty()) result.updateLabel = std::string(text_->downloadVersion) + " " + updateVersion_;
     result.serverName = serverName_;
     result.languages = {{{}, text_->systemDefault, !language_},
                         {"pt-BR", "Português (Brasil)", language_ == "pt-BR"},
@@ -642,6 +659,8 @@ class TrayModel final {
   const Language system_;
   // Points at one of the two constant tables; changes with the language setting.
   const Strings* text_;
+  std::string updateVersion_;
+  bool updateNotice_ = false;
   std::optional<std::string> language_;
   Link link_ = Link::connecting;
   std::string serverName_;

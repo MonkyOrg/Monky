@@ -27,8 +27,9 @@ namespace monky::light::ui {
 // it leaves the Light running in the tray.
 class WindowsMainWindow final {
  public:
-  WindowsMainWindow(TrayController& controller, ChatController& chat, std::function<void()> openSettings)
-      : controller_(controller), openSettings_(std::move(openSettings)) {
+  WindowsMainWindow(TrayController& controller, ChatController& chat, std::function<void()> openSettings,
+                    std::function<void(const std::string&)> download)
+      : controller_(controller), openSettings_(std::move(openSettings)), download_(std::move(download)) {
     INITCOMMONCONTROLSEX controls{sizeof(controls), ICC_TREEVIEW_CLASSES};
     InitCommonControlsEx(&controls);
     NONCLIENTMETRICSW metrics{};
@@ -104,6 +105,11 @@ class WindowsMainWindow final {
       setControlText(deafen_, view.deafenLabel);
       layout();
     }
+    setControlText(update_, view.updateLabel);
+    if (std::exchange(updateVersion_, view.updateVersion) != view.updateVersion) {
+      ShowWindow(update_, view.updateVersion.empty() ? SW_HIDE : SW_SHOWNA);
+      layout();
+    }
     setControlText(settings_, text.settings);
     setControlText(reconnect_, text.reconnectNow);
     setControlText(switchServer_, text.switchServer);
@@ -141,6 +147,7 @@ class WindowsMainWindow final {
   static constexpr int kSettings = 408;
   static constexpr int kReconnect = 409;
   static constexpr int kSwitchServer = 410;
+  static constexpr int kUpdate = 411;
   // Rows of the tree's menu, which never reach WM_COMMAND.
   static constexpr UINT kMenuJoin = 1;
   static constexpr UINT kMenuLeave = 2;
@@ -175,6 +182,8 @@ class WindowsMainWindow final {
 
   // The order of creation is the order of Tab.
   void build(ChatController& chat, const Strings& text) {
+    update_ = button(kUpdate);
+    ShowWindow(update_, SW_HIDE);
     mute_ = toggle(kMute);
     deafen_ = toggle(kDeafen);
     settings_ = button(kSettings);
@@ -230,6 +239,10 @@ class WindowsMainWindow final {
       MoveWindow(control, margin + column * (each + gap), top, each, height, FALSE);
     };
     int top = margin;
+    if (!updateVersion_.empty()) {
+      place(update_, 0, 1, top, row);
+      top += row + gap;
+    }
     // Side by side and as wide as their words, which may also say who imposed them.
     const int deafenWidth = std::min(WindowsSwitch::width(deafen_), width / 2);
     const int muteWidth = std::min(WindowsSwitch::width(mute_), width - deafenWidth - scale(20));
@@ -371,6 +384,7 @@ class WindowsMainWindow final {
       case kSettings: openSettings_(); break;
       case kReconnect: controller_.reconnect(); break;
       case kSwitchServer: controller_.switchServer(); break;
+      case kUpdate: download_(updateVersion_); break;
       default: break;
     }
   }
@@ -489,10 +503,13 @@ class WindowsMainWindow final {
 
   TrayController& controller_;
   std::function<void()> openSettings_;
+  std::function<void(const std::string&)> download_;
+  std::string updateVersion_;
   std::unique_ptr<WindowsChatPanel> chat_;
   const Strings* text_ = nullptr;
   HINSTANCE instance_ = nullptr;
   HWND window_ = nullptr;
+  HWND update_ = nullptr;
   HWND mute_ = nullptr;
   HWND deafen_ = nullptr;
   HWND settings_ = nullptr;

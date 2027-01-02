@@ -4,6 +4,7 @@
 #include "ui/settings_window_windows.hpp"
 #include "ui/status_icon_windows.hpp"
 #include "ui/tray_controller.hpp"
+#include "ui/update_watch_windows.hpp"
 
 #include <shellapi.h>
 
@@ -26,6 +27,9 @@ constexpr UINT kRefreshMessage = WM_APP + 2;
 constexpr UINT kStoppedMessage = WM_APP + 3;
 constexpr UINT kChatMessage = WM_APP + 4;
 
+constexpr UINT_PTR kUpdateTimer = 1;
+constexpr UINT kUpdateTimerMs = 60 * 60 * 1000;
+
 // Menu identifiers. The rows occupy reserved ranges so an activation carries the
 // selected index without a second lookup table.
 constexpr UINT kQuit = 1;
@@ -39,6 +43,7 @@ constexpr UINT kStartup = 8;
 constexpr UINT kChat = 9;
 constexpr UINT kSettings = 10;
 constexpr UINT kOpen = 11;
+constexpr UINT kUpdate = 12;
 constexpr UINT kRange = 0x0400;
 constexpr UINT kChannels = 0x1000;
 constexpr UINT kInputs = kChannels + kRange;
@@ -114,6 +119,8 @@ class WindowsTray final : public CoreInterface {
 
   int run() override {
     refresh();
+    SetTimer(window_, kUpdateTimer, kUpdateTimerMs, nullptr);
+    updates_.poll();
     if (openWindow_) {
       try {
         openMain();
@@ -163,8 +170,13 @@ class WindowsTray final : public CoreInterface {
   LRESULT dispatch(HWND window, UINT message, WPARAM first, LPARAM second) {
     if (message == kIconMessage) {
       const auto notification = static_cast<UINT>(LOWORD(second));
-      if (notification == NIN_SELECT || notification == NIN_KEYSELECT || notification == WM_LBUTTONUP) openMain();
+      if (notification == NIN_SELECT || notification == NIN_KEYSELECT || notification == WM_LBUTTONUP ||
+          notification == NIN_BALLOONUSERCLICK) openMain();
       else if (notification == WM_RBUTTONUP || notification == WM_CONTEXTMENU) popup();
+      return 0;
+    }
+    if (message == WM_TIMER && first == kUpdateTimer) {
+      updates_.poll();
       return 0;
     }
     if (message == kRefreshMessage) {
@@ -257,11 +269,13 @@ class WindowsTray final : public CoreInterface {
     data.hIcon = icon_;
     copyInto(data.szTip, std::size(data.szTip), view.tooltip);
     const auto alert = controller_.takeAlert();
-    if (alert) {
+    // One balloon at a time; a failure goes first and the version waits for the next redraw.
+    const auto notice = alert ? std::nullopt : controller_.takeUpdateNotice();
+    if (alert || notice) {
       data.uFlags |= NIF_INFO;
-      data.dwInfoFlags = NIIF_WARNING;
+      data.dwInfoFlags = static_cast<DWORD>(alert ? NIIF_WARNING : NIIF_INFO | NIIF_RESPECT_QUIET_TIME);
       copyInto(data.szInfoTitle, std::size(data.szInfoTitle), text_->application);
-      copyInto(data.szInfo, std::size(data.szInfo), *alert);
+      copyInto(data.szInfo, std::size(data.szInfo), alert ? *alert : *notice);
     }
     Shell_NotifyIconW(NIM_MODIFY, &data);
   }
@@ -341,6 +355,7 @@ class WindowsTray final : public CoreInterface {
     if (!menu) return;
     appendLabel(menu, view.status);
     append(menu, kOpen, text_->openWindow, false, true, false);
+    if (!view.updateLabel.empty()) append(menu, kUpdate, view.updateLabel, false, true, false);
     separator(menu);
     if (view.channels.empty()) appendLabel(menu, text_->noChannels);
     else appendRows(menu, text_->channels, view.channels, kChannels, view.canJoin);
@@ -405,6 +420,7 @@ class WindowsTray final : public CoreInterface {
     else if (identifier == kPushToTalk) controller_.setPushToTalk(!view.pushToTalkChecked);
     else if (identifier == kSwitchServer) controller_.switchServer();
     else if (identifier == kOpen) openMain();
+    else if (identifier == kUpdate) download(view.updateVersion);
     else if (identifier == kChat) openChat();
     else if (identifier == kSettings) openSettings();
     else if (identifier == kStartup) {
@@ -485,7 +501,12 @@ class WindowsTray final : public CoreInterface {
       return;
     }
     mainWindow_.reset();
-    mainWindow_ = std::make_unique<WindowsMainWindow>(controller_, chat_, [this] { openSettings(); });
+    mainWindow_ = std::make_unique<WindowsMainWindow>(controller_, chat_, [this] { openSettings(); }, &WindowsTray::download);
+  }
+
+  // The browser downloads it: a program of its own can be replaced only once closed.
+  static void download(const std::string& version) {
+    ShellExecuteW(nullptr, L"open", wideFromUtf8(installerUrl(version)).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
   }
 
   void openChat() {
@@ -531,6 +552,10 @@ class WindowsTray final : public CoreInterface {
   bool slashed_ = false;
   UINT taskbarRestarted_ = 0;
   bool added_ = false;
+  // Last, so it is gone before anything its thread reaches.
+  UpdateWatch updates_{MONKY_LIGHT_VERSION, [this](const std::string& version) {
+    if (controller_.offerUpdate(version)) PostMessageW(target_, kRefreshMessage, 0, 0);
+  }};
 };
 
 }  // namespace

@@ -62,6 +62,17 @@ class TrayController final {
     return model_.takeAlert();
   }
 
+  // Any thread. Returns true when the interface must redraw and announce it.
+  bool offerUpdate(const std::string& version) {
+    std::lock_guard lock(mutex_);
+    return model_.offerUpdate(version);
+  }
+
+  std::optional<std::string> takeUpdateNotice() {
+    std::lock_guard lock(mutex_);
+    return model_.takeUpdateNotice();
+  }
+
   // Interface thread. A refusal is shown like any other failure.
   void setStartup(bool enabled) {
     if (!startup_) return;

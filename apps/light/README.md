@@ -375,6 +375,21 @@ Fechar a janela não encerra o Light, e a própria janela avisa. Como o painel, 
 não guarda estado e só existe enquanto está aberta: só então a fala e a entrada de
 outras pessoas acordam a interface. Os dispositivos ficam nas configurações.
 
+### Aviso de versão nova
+
+No Windows, um Light publicado pergunta ao GitHub quais são as últimas versões do
+Monky: ao abrir e, depois, a cada 12 horas. Sem resposta, tenta de novo em uma hora.
+Quando há uma versão mais nova **que traz o instalador do Light**, ele avisa uma vez
+com um balão e oferece `Baixar a versão …` no alto da janela principal e no menu do
+ícone. O navegador baixa o instalador; nada é instalado sozinho.
+
+- A pergunta usa o HTTPS e o proxy do Windows, roda em uma thread que só existe
+  enquanto espera e não leva nada do perfil nem do servidor. Como em qualquer
+  acesso, o GitHub vê o endereço IP.
+- O link é montado pelo Light a partir da versão validada, nunca copiado da resposta.
+- Uma construção sem versão (`0.0.0`, como a do CI) não pergunta nada. O macOS também
+  não, porque ainda não tem instalador.
+
 ### Painel de configurações
 
 `Configurações…` abre uma janela nativa que só existe enquanto está aberta, com:
@@ -742,5 +757,5 @@ O destino é um artefato separado na mesma release do Monky, usando a versão
 calculada pelo pipeline existente. Identificação da aplicação, perfil,
 instalação e atualização do Light permanecem separados do cliente completo.
 Por enquanto só as betas o publicam, e só para Windows (veja *Instalador do Windows*).
-Certificado do Windows, aviso de versão nova, política de manutenção do SDK e
+Certificado do Windows, atualização automática, política de manutenção do SDK e
 qualificação macOS são pendências anteriores à versão estável.

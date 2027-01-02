@@ -133,7 +133,7 @@ endif()
 if(WIN32)
   add_library(monky_light_platform STATIC
     src/platform/identity_store_windows.cpp src/platform/websocket_windows.cpp
-    src/platform/audio_device_watcher_windows.cpp)
+    src/platform/audio_device_watcher_windows.cpp src/platform/http_get_windows.cpp)
   target_link_libraries(monky_light_platform PUBLIC Crypt32 Winhttp Ole32)
   target_compile_definitions(monky_light_platform PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 else()
@@ -241,11 +241,18 @@ if(MONKY_LIGHT_WITH_RTC)
   set_target_properties(monky-light-tray-test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/bin")
+  add_executable(monky-light-update-test test/update_check_test.cpp)
+  target_link_libraries(monky-light-update-test PRIVATE monky_light_platform monky_light_json)
+  set_target_properties(monky-light-update-test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/bin")
   if(WIN32)
     add_library(monky_light_ui STATIC src/ui/tray_windows.cpp src/ui/connect_windows.cpp
       src/ui/startup_windows.cpp)
     target_link_libraries(monky_light_ui PUBLIC Shell32 User32 Gdi32 Ole32 Advapi32 Comctl32)
-    target_compile_definitions(monky_light_ui PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(monky_light_ui PRIVATE monky_light_platform)
+    target_compile_definitions(monky_light_ui PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX
+      "MONKY_LIGHT_VERSION=\"${MONKY_LIGHT_VERSION}\"")
   else()
     find_library(MONKY_APPKIT_FRAMEWORK AppKit REQUIRED)
     # AXIsProcessTrusted: push-to-talk needs Accessibility to see keys.
@@ -285,7 +292,7 @@ if(MONKY_LIGHT_WITH_RTC)
       monky_light_profile monky-light-profile-test monky_light_fixture_audio monky-light-audio-fixture-test
       monky_light_session monky-light-session-test monky_light_media
       monky-light-media-lifecycle-test monky-light-media-loopback-test
-      monky_light_application monky_light_ui monky-light-tray-test monky-light monky-light-fixture
+      monky_light_application monky_light_ui monky-light-tray-test monky-light-update-test monky-light monky-light-fixture
       monky_light_standalone monky-light-standalone-test)
     if(MSVC)
       target_compile_options(${target} PRIVATE /W4 /WX /EHsc /utf-8 /permissive-)
