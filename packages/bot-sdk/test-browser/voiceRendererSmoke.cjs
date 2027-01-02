@@ -803,14 +803,14 @@ async function runRenderer(MessageType, roster, humanId) {
     settingsStore.setUserVolume(botId, 100);
     rtc.setPeerVolume(botId, 100);
     await until(() => rms() > 0.005, `${category}: per-listener unmute failed to restore current audio`);
+    // The audio thread writes the gain back as it renders, so a read right after
+    // the change can still bring the value from before it.
+    const settle = (matches, message) => until(() => matches(routeState()), message)
+      .catch(error => { throw new Error(`${error.message}: ${JSON.stringify(routeState())}`); });
     rtc.setDeafened(true);
-    const deafened = routeState();
-    check(deafened.muted && deafened.gain === 0,
-      `${category}: bot microphone bypassed voice deafen: ${JSON.stringify(deafened)}`);
+    await settle(({ muted, gain }) => muted && gain === 0, `${category}: bot microphone bypassed voice deafen`);
     rtc.setDeafened(false);
-    const restored = routeState();
-    check(!restored.muted && restored.gain > 0,
-      `${category}: bot microphone did not restore its voice volume: ${JSON.stringify(restored)}`);
+    await settle(({ muted, gain }) => !muted && gain > 0, `${category}: bot microphone did not restore its voice volume`);
     if (checkActivity) {
       const beforeRestriction = await syncVoiceState();
       await request('fixture.restrict', category.includes('rejoin')

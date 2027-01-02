@@ -471,8 +471,15 @@ if (!process.versions.electron) {
         const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
         return { x: Math.round(box.left + Math.min(80, box.width / 2)), y: Math.round(box.top + box.height * ${yRatio}) };
       })()`);
+      const treeAtRest = () => browser.webContents.executeJavaScript(
+        'Promise.allSettled(document.getAnimations().map(animation => animation.finished)).then(() => undefined)');
+      // The slots fold back with a transition after each drop, moving the rows: press only once they stopped.
+      const restingPoint = async (...point) => {
+        await treeAtRest();
+        return rootPoint(...point);
+      };
       // Any part of a category's name takes the channel in; leaving is the slots' job.
-      await dragChannelToSelector(await rootPoint('.channel-item[data-channel-id="tail"]'),
+      await dragChannelToSelector(await restingPoint('.channel-item[data-channel-id="tail"]'),
         '[data-category-id="destination"] > .category-title', 0.2, false);
       if (!await pageBecomes(`window.categoryTestRequests.some(({ type, payload }) =>
           type === 'CHANNEL_UPDATE' && payload.channelId === 'tail' && payload.categoryId === 'destination') &&
@@ -482,7 +489,7 @@ if (!process.versions.electron) {
           JSON.stringify(await browser.webContents.executeJavaScript('window.categoryTestRequests')));
       }
       await browser.webContents.executeJavaScript('window.categoryTestRequests.length = 0');
-      await dragChannelToSelector(await rootPoint('.channel-item[data-channel-id="tail"]'), '[data-root-gap="category"]', 0.5, false, async () => {
+      await dragChannelToSelector(await restingPoint('.channel-item[data-channel-id="tail"]'), '[data-root-gap="category"]', 0.5, false, async () => {
         // Every slot names itself while dragging; only the one under the pointer is highlighted.
         if (!await pageBecomes(`(() => {
           const label = selector => document.querySelector(selector + ' .channel-tree-gap-label');
@@ -502,30 +509,28 @@ if (!process.versions.electron) {
         throw new Error('Adjacent categories did not get a slot between them: ' + JSON.stringify(adjacentLayout));
       }
       // Slots the tree kept from the drag fold back with their transition: measure them once at rest (R-SHELL-11).
-      await browser.webContents.executeJavaScript('Promise.allSettled(document.getAnimations().map(animation => animation.finished))');
+      await treeAtRest();
       const restingSlots = await browser.webContents.executeJavaScript(`[...document.querySelectorAll('[data-root-gap]')]
         .map(slot => slot.getBoundingClientRect().height + ':' + getComputedStyle(slot.querySelector('.channel-tree-gap-label')).opacity)`);
       if (JSON.stringify(restingSlots) !== JSON.stringify(['0:0', '16:0', '0:0'])) {
         throw new Error('Resting slots changed the list spacing or showed their label: ' + JSON.stringify(restingSlots));
       }
-      await dragChannelToSelector(await rootPoint('.channel-item[data-channel-id="voice"]'), '[data-root-gap="destination"]', 0.5, false);
+      await dragChannelToSelector(await restingPoint('.channel-item[data-channel-id="voice"]'), '[data-root-gap="destination"]', 0.5, false);
       if (!await pageBecomes(`window.categoryTestRequests.some(({ type, payload }) =>
         type === 'CHANNEL_UPDATE' && payload.channelId === 'voice' && payload.categoryId === null)`)) {
         throw new Error('Leaving a category between two categories did not detach the channel first');
       }
       await rootRequest(['category', 'voice', 'destination', 'loose', 'tail'], 'A channel did not leave its category into the slot between categories');
       await treeLayout(false);
-      // The slots fold back with a transition; drag only once the tree is at rest.
-      await browser.webContents.executeJavaScript('Promise.allSettled(document.getAnimations().map(animation => animation.finished))');
-      await drag(await rootPoint('[data-category-id="destination"] > .category-title'),
+      await drag(await restingPoint('[data-category-id="destination"] > .category-title'),
         await rootPoint('.channel-item[data-channel-id="loose"]', 0.2));
       await rootRequest(['category', 'destination', 'loose', 'tail'], 'A category did not move above a loose channel');
       await browser.webContents.executeJavaScript(`document.querySelector('[data-category-channels=""]').style.minHeight = '96px'`);
-      await dragChannelToSelector(await rootPoint('.channel-item[data-channel-id="text"]'), '[data-category-channels=""]', 0.85, false);
+      await dragChannelToSelector(await restingPoint('.channel-item[data-channel-id="text"]'), '[data-category-channels=""]', 0.85, false);
       await rootRequest(['category', 'loose', 'text', 'destination', 'tail'],
         'Releasing over the empty part of a loose group did not keep the channel in that group');
       await browser.webContents.executeJavaScript(`document.querySelector('[data-category-channels=""]').style.minHeight = ''`);
-      await dragChannelToSelector(await rootPoint('.channel-item[data-channel-id="loose"]'), '.channel-tree-end-dropzone', 0.5, false);
+      await dragChannelToSelector(await restingPoint('.channel-item[data-channel-id="loose"]'), '.channel-tree-end-dropzone', 0.5, false);
       await rootRequest(['category', 'destination', 'tail', 'loose'], 'A loose channel did not move to the end of the list');
       await installReorderClock(browser.webContents);
       await emulateViewport(browser.webContents, 412, 915);
