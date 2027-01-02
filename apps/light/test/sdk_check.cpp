@@ -107,25 +107,12 @@ void checkAudioOnlyCapabilities() {
   }
 }
 
-void checkRestartedMicrophone() {
-  // A closed microphone is offered again, first, with no extensions.
-  const auto parsed = sdptransform::parse(
-      "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n"
-      "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:0\r\na=inactive\r\na=rtpmap:111 opus/48000/2\r\n"
-      "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=mid:1\r\na=extmap:1 urn:ietf:params:rtp-hdrext:ssrc-audio-level\r\n"
-      "a=sendonly\r\na=rtpmap:111 opus/48000/2\r\n");
-  const auto capabilities = mediasoupclient::Sdp::Utils::extractRtpCapabilities(parsed);
-  require(capabilities.at("codecs").size() == 1 && capabilities.at("headerExtensions").size() == 1,
-          "A restarted microphone must keep sending its speech level");
-}
-
 }  // namespace
 
 int main() {
   try {
     MediaRuntime runtime;
     checkAudioOnlyCapabilities();
-    checkRestartedMicrophone();
     checkIdentityCrypto();
     const auto environment = webrtc::CreateEnvironment();
     webrtc::AudioProcessing::Config config;

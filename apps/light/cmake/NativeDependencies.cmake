@@ -81,11 +81,12 @@ function(monky_correct_media file)
   foreach(state source corrected)
     string(JSON expected GET "${MONKY_DEPENDENCY_LOCK}" libmediasoupclient corrections "${file}" "${state}Sha256")
     if(state STREQUAL "corrected")
-      set(pairs "${ARGN}")
-      while(pairs)
-        list(POP_FRONT pairs original replacement)
-        string(REPLACE "${original}" "${replacement}" content "${content}")
-      endwhile()
+      # By position, as a list would split the texts at each semicolon.
+      math(EXPR last "${ARGC} - 1")
+      foreach(original RANGE 1 ${last} 2)
+        math(EXPR replacement "${original} + 1")
+        string(REPLACE "${ARGV${original}}" "${ARGV${replacement}}" content "${content}")
+      endforeach()
     endif()
     string(SHA256 actual "${content}")
     if(NOT actual STREQUAL expected)
@@ -99,9 +100,7 @@ endfunction()
 
 # Rejected video m-lines legitimately omit feedback/extensions. The upstream
 # const operator[] lookup is undefined for missing keys, even in Release builds.
-# A closed microphone is skipped: WebRTC offers it again with only what was
-# negotiated, nothing, and its replacement would be sent without the speech level.
-set(MONKY_MEDIA_CORRECTED src/sdp/Utils.cpp include/PeerConnection.hpp src/PeerConnection.cpp)
+set(MONKY_MEDIA_CORRECTED src/sdp/Utils.cpp src/sdp/MediaSection.cpp include/PeerConnection.hpp src/PeerConnection.cpp)
 file(GLOB_RECURSE MONKY_MEDIA_FILES RELATIVE "${monky_mediasoupclient_SOURCE_DIR}"
   "${monky_mediasoupclient_SOURCE_DIR}/src/*" "${monky_mediasoupclient_SOURCE_DIR}/include/*")
 list(APPEND MONKY_MEDIA_FILES CMakeLists.txt version.hpp.in)
@@ -115,8 +114,12 @@ foreach(file IN LISTS MONKY_MEDIA_FILES)
 endforeach()
 monky_correct_media(src/sdp/Utils.cpp
   "m[\"rtcpFb\"]" "m.value(\"rtcpFb\", json::array())"
-  "m[\"ext\"]" "m.value(\"ext\", json::array())"
-  "if (gotAudio)" "if (gotAudio || m.value(\"direction\", \"\") == \"inactive\")")
+  "m[\"ext\"]" "m.value(\"ext\", json::array())")
+# WebRTC now gives a new microphone the extensions of the connection's first one.
+# Muting closes that one and the library erased them, so after unmuting the
+# others no longer received the speech level.
+monky_correct_media(src/sdp/MediaSection.cpp
+  "\"inactive\";\n\n\t\t\tthis->mediaObject.erase(\"ext\");\n" "\"inactive\";\n\n")
 # libmediasoupclient targets WebRTC M140. Since then WebRTC removed a callback
 # that it only logs. The factory it can create is never used (the Light always
 # provides its own), so neither are the field trials of that factory, whose
