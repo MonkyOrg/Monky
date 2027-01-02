@@ -28,7 +28,7 @@ namespace {
 
 webrtc::scoped_refptr<webrtc::AudioDeviceModule> createAudioDevice(const webrtc::Environment& environment) {
 #ifdef _WIN32
-  return webrtc::CreateWindowsCoreAudioAudioDeviceModule(&environment.task_queue_factory());
+  return webrtc::CreateWindowsCoreAudioAudioDeviceModule(environment);
 #else
   return webrtc::CreateAudioDeviceModule(environment, webrtc::AudioDeviceModule::kPlatformDefaultAudio);
 #endif
@@ -87,13 +87,16 @@ std::optional<std::filesystem::path> profileOverride() {
 }
 
 // Opened like an application (a double click, Finder, a shortcut): no command
-// line, no console reader, the tray as the only interface.
-int runApplication() {
+// line, no console reader, the tray and its windows as the only interface.
+int runApplication(bool openWindow) {
   namespace ui = monky::light::ui;
-  const auto language = ui::systemLanguage();
+  // The windows before the core starts; the tray learns the choice from the core.
+  const auto osLanguage = ui::systemLanguage();
+  auto language = osLanguage;
 #ifdef _WIN32
-  // A double click gives the program a console of its own; hide it. One shared
-  // with a terminal that started the program is left alone.
+  // Before Windows 11 24H2, which follows the manifest, a double click gives the
+  // program a console of its own; hide it. One shared with a terminal that
+  // started the program is left alone.
   DWORD processes[2]{};
   if (GetConsoleProcessList(processes, 2) == 1) FreeConsole();
 #endif
@@ -112,10 +115,12 @@ int runApplication() {
     ui::showProfileUnavailable(error.what(), language);
     return 1;
   }
-  hooks.load = [](const std::filesystem::path& profile) {
+  hooks.load = [&language, osLanguage](const std::filesystem::path& profile) {
     monky::light::ProfileIdentity identity(profile);
     try {
-      return identity.loadSettings();
+      auto settings = identity.loadSettings();
+      language = ui::languageFor(settings.language.value_or(""), osLanguage);
+      return settings;
     } catch (const std::exception&) {
       // Unreadable settings are only preferences; the core reports and replaces them.
       return monky::light::ProfileSettings{};
@@ -125,18 +130,19 @@ int runApplication() {
     monky::light::ProfileIdentity identity(profile);
     identity.saveSettings(settings);
   };
-  hooks.ask = [language](const monky::light::Connection& current, std::optional<monky::light::ConnectionIssue> issue) {
+  hooks.ask = [&language, &openWindow](const monky::light::Connection& current, std::optional<monky::light::ConnectionIssue> issue) {
+    // Someone is here to answer, so the main window may follow.
+    openWindow = true;
     return ui::askConnection(current, issue, language);
   };
-  hooks.profileUnavailable = [language](const std::string& detail) { ui::showProfileUnavailable(detail, language); };
-  hooks.run = [developmentProfile, language](std::vector<std::string> arguments, std::optional<std::string> password,
+  hooks.profileUnavailable = [&language](const std::string& detail) { ui::showProfileUnavailable(detail, language); };
+  hooks.run = [developmentProfile, osLanguage, &openWindow](std::vector<std::string> arguments, std::optional<std::string> password,
                                              std::function<void(std::optional<std::string>)> askAgain) {
     auto audio = configuration();
-    if (!developmentProfile) {
-      audio.createInterface = [language](monky::light::CoreCommands core) {
-        return ui::createTray(std::move(core), language, ui::systemStartup());
-      };
-    }
+    audio.createInterface = [developmentProfile, osLanguage, openWindow](monky::light::CoreCommands core) {
+      return ui::createTray(std::move(core), osLanguage,
+                            developmentProfile ? std::nullopt : std::optional(ui::systemStartup()), openWindow);
+    };
     audio.console = false;
     audio.password = std::move(password);
     audio.askAgain = std::move(askAgain);
@@ -150,7 +156,8 @@ int run(std::vector<std::string> arguments) {
   // Older macOS versions pass a process serial number to applications Finder opens.
   std::erase_if(arguments, [](const std::string& value) { return value.starts_with("-psn_"); });
 #endif
-  if (arguments.empty()) return runApplication();
+  if (arguments.empty()) return runApplication(true);
+  if (arguments.size() == 1 && arguments.front() == monky::light::ui::kBackgroundStart) return runApplication(false);
   return monky::light::runHeadless(std::move(arguments), configuration());
 }
 

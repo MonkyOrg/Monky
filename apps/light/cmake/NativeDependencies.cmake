@@ -1,5 +1,4 @@
 include(FetchContent)
-include("${CMAKE_CURRENT_LIST_DIR}/VerifiedDownload.cmake")
 
 if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
   message(FATAL_ERROR "The pinned SDP dependency requires CMake 3.x; use the qualified 3.31 series.")
@@ -65,75 +64,75 @@ endif()
 
 string(JSON MONKY_MEDIA_REPOSITORY GET "${MONKY_DEPENDENCY_LOCK}" libmediasoupclient repository)
 string(JSON MONKY_MEDIA_REVISION GET "${MONKY_DEPENDENCY_LOCK}" libmediasoupclient revision)
+# An empty SOURCE_SUBDIR downloads the project without adding it: what is built
+# is a corrected copy, never a changed checkout.
 FetchContent_Declare(monky_mediasoupclient
   GIT_REPOSITORY "${MONKY_MEDIA_REPOSITORY}"
   GIT_TAG "${MONKY_MEDIA_REVISION}"
-  EXCLUDE_FROM_ALL
-  SYSTEM)
-set(MEDIASOUPCLIENT_BUILD_TESTS OFF)
-set(MEDIASOUPCLIENT_LOG_TRACE OFF)
-set(MEDIASOUPCLIENT_LOG_DEV OFF)
+  SOURCE_SUBDIR monky-not-added)
 FetchContent_MakeAvailable(monky_mediasoupclient)
+set(MONKY_MEDIA_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/vendor-fixes/mediasoupclient")
+
+# Each correction applies to the exact pinned content and must give the exact
+# qualified result, so a new revision cannot be built with a stale correction.
+function(monky_correct_media file)
+  file(READ "${monky_mediasoupclient_SOURCE_DIR}/${file}" content)
+  string(REPLACE "\r\n" "\n" content "${content}")
+  foreach(state source corrected)
+    string(JSON expected GET "${MONKY_DEPENDENCY_LOCK}" libmediasoupclient corrections "${file}" "${state}Sha256")
+    if(state STREQUAL "corrected")
+      # By position, as a list would split the texts at each semicolon.
+      math(EXPR last "${ARGC} - 1")
+      foreach(original RANGE 1 ${last} 2)
+        math(EXPR replacement "${original} + 1")
+        string(REPLACE "${ARGV${original}}" "${ARGV${replacement}}" content "${content}")
+      endforeach()
+    endif()
+    string(SHA256 actual "${content}")
+    if(NOT actual STREQUAL expected)
+      message(FATAL_ERROR "libmediasoupclient ${file}: the ${state} content is not the qualified one.")
+    endif()
+  endforeach()
+  # Written only when different, so that configuring again does not rebuild it.
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/vendor-fixes/corrected" "${content}")
+  file(COPY_FILE "${CMAKE_CURRENT_BINARY_DIR}/vendor-fixes/corrected" "${MONKY_MEDIA_SOURCE}/${file}" ONLY_IF_DIFFERENT)
+endfunction()
 
 # Rejected video m-lines legitimately omit feedback/extensions. The upstream
 # const operator[] lookup is undefined for missing keys, even in Release builds.
-# Compile an exact, hash-checked correction without changing the vendor checkout.
-foreach(field sourceSha256 patchedSha256)
-  string(JSON MONKY_SDP_FIX_${field} GET "${MONKY_DEPENDENCY_LOCK}"
-    libmediasoupclient optionalSdpFields "${field}")
+set(MONKY_MEDIA_CORRECTED src/sdp/Utils.cpp src/sdp/MediaSection.cpp include/PeerConnection.hpp src/PeerConnection.cpp)
+file(GLOB_RECURSE MONKY_MEDIA_FILES RELATIVE "${monky_mediasoupclient_SOURCE_DIR}"
+  "${monky_mediasoupclient_SOURCE_DIR}/src/*" "${monky_mediasoupclient_SOURCE_DIR}/include/*")
+list(APPEND MONKY_MEDIA_FILES CMakeLists.txt version.hpp.in)
+list(REMOVE_ITEM MONKY_MEDIA_FILES include/version.hpp ${MONKY_MEDIA_CORRECTED})
+foreach(file IN LISTS MONKY_MEDIA_FILES MONKY_MEDIA_CORRECTED)
+  get_filename_component(directory "${MONKY_MEDIA_SOURCE}/${file}" DIRECTORY)
+  file(MAKE_DIRECTORY "${directory}")
 endforeach()
-file(READ "${monky_mediasoupclient_SOURCE_DIR}/src/sdp/Utils.cpp" MONKY_SDP_UTILS)
-string(REPLACE "\r\n" "\n" MONKY_SDP_UTILS "${MONKY_SDP_UTILS}")
-string(SHA256 MONKY_SDP_UTILS_HASH "${MONKY_SDP_UTILS}")
-if(NOT MONKY_SDP_UTILS_HASH STREQUAL MONKY_SDP_FIX_sourceSha256)
-  message(FATAL_ERROR "The optional SDP field correction does not match this libmediasoupclient source.")
-endif()
-foreach(field rtcpFb ext)
-  string(REPLACE "m[\"${field}\"]" "m.value(\"${field}\", json::array())"
-    MONKY_SDP_UTILS "${MONKY_SDP_UTILS}")
+foreach(file IN LISTS MONKY_MEDIA_FILES)
+  file(COPY_FILE "${monky_mediasoupclient_SOURCE_DIR}/${file}" "${MONKY_MEDIA_SOURCE}/${file}" ONLY_IF_DIFFERENT)
 endforeach()
-string(SHA256 MONKY_SDP_UTILS_HASH "${MONKY_SDP_UTILS}")
-if(NOT MONKY_SDP_UTILS_HASH STREQUAL MONKY_SDP_FIX_patchedSha256)
-  message(FATAL_ERROR "The corrected SDP capability parser does not match the qualified content.")
-endif()
-set(MONKY_SDP_FIXED_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/vendor-fixes/mediasoup-sdp-utils.cpp")
-set(MONKY_SDP_WRITE_SOURCE TRUE)
-if(EXISTS "${MONKY_SDP_FIXED_SOURCE}")
-  file(SHA256 "${MONKY_SDP_FIXED_SOURCE}" MONKY_SDP_FIXED_HASH)
-  if(MONKY_SDP_FIXED_HASH STREQUAL MONKY_SDP_FIX_patchedSha256)
-    set(MONKY_SDP_WRITE_SOURCE FALSE)
-  endif()
-endif()
-if(MONKY_SDP_WRITE_SOURCE)
-  file(WRITE "${MONKY_SDP_FIXED_SOURCE}" "${MONKY_SDP_UTILS}")
-endif()
-get_target_property(MONKY_MEDIA_SOURCES mediasoupclient SOURCES)
-list(LENGTH MONKY_MEDIA_SOURCES MONKY_MEDIA_ORIGINAL_SOURCE_COUNT)
-list(FILTER MONKY_MEDIA_SOURCES EXCLUDE REGEX "(^|/)src/sdp/Utils\\.cpp$")
-list(LENGTH MONKY_MEDIA_SOURCES MONKY_MEDIA_SOURCE_COUNT)
-math(EXPR MONKY_MEDIA_EXPECTED_SOURCE_COUNT "${MONKY_MEDIA_ORIGINAL_SOURCE_COUNT} - 1")
-if(NOT MONKY_MEDIA_SOURCE_COUNT EQUAL MONKY_MEDIA_EXPECTED_SOURCE_COUNT)
-  message(FATAL_ERROR "The libmediasoupclient SDP source registration changed unexpectedly.")
-endif()
-list(APPEND MONKY_MEDIA_SOURCES "${MONKY_SDP_FIXED_SOURCE}")
-set_property(TARGET mediasoupclient PROPERTY SOURCES "${MONKY_MEDIA_SOURCES}")
-
-# The SDK ships FieldTrials headers but omits this public API object from webrtc.lib.
-# Compile the unchanged implementation from the exact same upstream revision.
-foreach(field url sha256)
-  string(JSON MONKY_FIELD_TRIALS_${field} GET "${MONKY_DEPENDENCY_LOCK}" webrtc fieldTrials "${field}")
-endforeach()
-set(MONKY_WEBRTC_EXTRA_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/_deps/webrtc-api")
-file(MAKE_DIRECTORY "${MONKY_WEBRTC_EXTRA_DIRECTORY}")
-set(MONKY_FIELD_TRIALS_CACHED
-  "${CMAKE_CURRENT_SOURCE_DIR}/build/downloads/${MONKY_SDK_TARGET}/field_trials-${MONKY_FIELD_TRIALS_sha256}.cc")
-set(MONKY_FIELD_TRIALS_SOURCE "${MONKY_WEBRTC_EXTRA_DIRECTORY}/field_trials.cc")
-monky_download_verified("${MONKY_FIELD_TRIALS_url}" "${MONKY_FIELD_TRIALS_CACHED}" "${MONKY_FIELD_TRIALS_sha256}")
-file(COPY_FILE "${MONKY_FIELD_TRIALS_CACHED}" "${MONKY_FIELD_TRIALS_SOURCE}" ONLY_IF_DIFFERENT)
-target_sources(mediasoupclient PRIVATE "${MONKY_FIELD_TRIALS_SOURCE}")
+monky_correct_media(src/sdp/Utils.cpp
+  "m[\"rtcpFb\"]" "m.value(\"rtcpFb\", json::array())"
+  "m[\"ext\"]" "m.value(\"ext\", json::array())")
+# WebRTC now gives a new microphone the extensions of the connection's first one.
+# Muting closes that one and the library erased them, so after unmuting the
+# others no longer received the speech level.
+monky_correct_media(src/sdp/MediaSection.cpp
+  "\"inactive\";\n\n\t\t\tthis->mediaObject.erase(\"ext\");\n" "\"inactive\";\n\n")
+# libmediasoupclient targets WebRTC M140. Since then WebRTC removed a callback
+# that it only logs. The factory it can create is never used (the Light always
+# provides its own), so neither are the field trials of that factory, whose
+# implementation the SDK leaves out.
+monky_correct_media(include/PeerConnection.hpp
+  "OnIceCandidatesRemoved(const std::vector<webrtc::Candidate>& candidates) override"
+  "OnIceCandidatesRemoved(const std::vector<webrtc::Candidate>& candidates)")
+monky_correct_media(src/PeerConnection.cpp
+  "webrtc::FieldTrials::Create(trials)" "std::unique_ptr<webrtc::FieldTrialsView>()")
+add_subdirectory("${MONKY_MEDIA_SOURCE}" "${CMAKE_CURRENT_BINARY_DIR}/mediasoupclient" EXCLUDE_FROM_ALL SYSTEM)
 
 target_include_directories(mediasoupclient SYSTEM INTERFACE
-  "${monky_mediasoupclient_SOURCE_DIR}/include"
+  "${MONKY_MEDIA_SOURCE}/include"
   "${MONKY_WEBRTC_INCLUDE}"
   "${MONKY_WEBRTC_INCLUDE}/third_party/abseil-cpp"
   "${libsdptransform_SOURCE_DIR}/include")

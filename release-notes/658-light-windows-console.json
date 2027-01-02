@@ -1,0 +1,5 @@
+{
+  "group": "correcoes",
+  "pt-BR": "No Windows, selecionar texto no console do Monky Light não derruba mais a conexão, e as janelas ganharam o visual atual do sistema, com texto nítido em telas com escala maior que 100%.",
+  "en": "On Windows, selecting text in the Monky Light console no longer drops the connection, and its windows gained the current system look, with sharp text on displays scaled above 100%."
+}

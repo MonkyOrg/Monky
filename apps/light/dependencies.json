@@ -6,31 +6,25 @@
   },
   "webrtc": {
     "distribution": "crow-misia/libwebrtc-bin",
-    "version": "140.7339.2.0",
-    "revision": "36ea4535a500ac137dbf1f577ce40dc1aaa774ef",
-    "boringsslRevision": "ddb2ca4b48fca9a1c468d83dc513b837331843ac",
-    "fieldTrials": {
-      "url": "https://raw.githubusercontent.com/webrtc-mirror/webrtc/89a301023b5ab034b38a8946996fdbb6ddd69e57/api/field_trials.cc",
-      "upstreamUrl": "https://webrtc.googlesource.com/src/+show/36ea4535a500ac137dbf1f577ce40dc1aaa774ef/api/field_trials.cc?format=TEXT",
-      "sha256": "b5f82993430c8a1365e5416036b8a2f5dfaa6bf2709e2e2764812927fe358b3c",
-      "gitBlob": "fc896e1258acdfa2a98fe9aa5c3c872a41b67750"
-    },
+    "version": "155.8059.4.0",
+    "revision": "5bd86a2f17a35dfc986b87d058f511e45805bd1d",
+    "boringsslRevision": "ebd832c3924065de594ffda62b376aeb2e4f61a9",
     "targets": {
       "windows-x64": {
-        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/140.7339.2.0/libwebrtc-win-x64.7z",
-        "sha256": "10b95069dc22cf6a60e9818cbcbb6a1d5698473e9ac4ce679e1258b97be58910",
+        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/155.8059.4.0/libwebrtc-win-x64.7z",
+        "sha256": "10b882e6a6d30f76a0239336fa316d068f88f010688b75d800d967c0ad2640b2",
         "libraryDirectory": "release",
         "libraryName": "webrtc.lib"
       },
       "macos-x64": {
-        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/140.7339.2.0/libwebrtc-macos-x64.tar.xz",
-        "sha256": "f218885efef4a706decc0802cb2890fa0949fcb953b1208f8341108ef59869eb",
+        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/155.8059.4.0/libwebrtc-macos-x64.tar.xz",
+        "sha256": "705f6aa3273d3fa20c9fba25751baab1cad1b5e78680ebe68b2b963b3a077745",
         "libraryDirectory": "lib",
         "libraryName": "libwebrtc.a"
       },
       "macos-arm64": {
-        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/140.7339.2.0/libwebrtc-macos-arm64.tar.xz",
-        "sha256": "3654707b3a2fb24261fec1996276753984db50ffdfdc75b97fb0b167116a6ae5",
+        "url": "https://github.com/crow-misia/libwebrtc-bin/releases/download/155.8059.4.0/libwebrtc-macos-arm64.tar.xz",
+        "sha256": "fe40b082f8413c55a726e3abc129e363c19c1c32e88828a55d236c47f4af7350",
         "libraryDirectory": "lib",
         "libraryName": "libwebrtc.a"
       }
@@ -40,9 +34,23 @@
     "repository": "https://github.com/versatica/libmediasoupclient.git",
     "version": "3.5.0",
     "revision": "e345bc4720b8d7cf679e95bde93913969c9cd01d",
-    "optionalSdpFields": {
-      "sourceSha256": "99de97439cae43af42f665871d8778f39c8f31954cc6a55b8f4972269530e8ca",
-      "patchedSha256": "893e61b8dc0c1d69deab83d523bb4b6adbea1f8a53160eb56d652b851a501f4a"
+    "corrections": {
+      "src/sdp/Utils.cpp": {
+        "sourceSha256": "99de97439cae43af42f665871d8778f39c8f31954cc6a55b8f4972269530e8ca",
+        "correctedSha256": "893e61b8dc0c1d69deab83d523bb4b6adbea1f8a53160eb56d652b851a501f4a"
+      },
+      "src/sdp/MediaSection.cpp": {
+        "sourceSha256": "55cba4206d91bf05d13840b01d371229631ec54187c31d7324d2572aaba5aebb",
+        "correctedSha256": "31bbc75f3397e076de51789ca0d223997681a7dae3bbdd7f571334d7fa5c0fce"
+      },
+      "include/PeerConnection.hpp": {
+        "sourceSha256": "abe5e315f8df4178f429292d15553b2490e41a3d8f4ac9c63414131d39c64fcf",
+        "correctedSha256": "47abbb50557978544d65286a51d93f7f62d8df3b86433083eb2f3542173f04e7"
+      },
+      "src/PeerConnection.cpp": {
+        "sourceSha256": "9ff62ca00b87a35ef93ab5e2f9d3372f5b144a2eb9f2f9fed7b735673f792ba4",
+        "correctedSha256": "52af5b6b733cc600ef883de20900c293cf2bd478a131dc40d9ced3e64852d252"
+      }
     }
   },
   "libsdptransform": {

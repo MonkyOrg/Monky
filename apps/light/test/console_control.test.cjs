@@ -95,6 +95,12 @@ test('Ctrl+C typed into the console stops the process without holding it',
     assert.ok(Date.now() - started < 3000, 'Ctrl+C held the process as closing the console does');
   });
 
+test('a click in the console cannot freeze the core, and the console is given back as it was',
+  { skip: process.platform !== 'win32', timeout: 15_000 }, async t => {
+    const fixture = start(t, ['--quick-edit'], { inConsole: true });
+    assert.deepEqual(await fixture.closed, [0, null], JSON.stringify(fixture.output()));
+  });
+
 test('a console that stops working at once, as Windows 10 and Windows Server 2022 close it, ends the input',
   { skip: process.platform !== 'win32', timeout: 15_000 }, async t => {
     const fixture = start(t, [], { inConsole: true });

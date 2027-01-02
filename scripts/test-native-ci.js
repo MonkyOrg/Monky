@@ -751,6 +751,7 @@ test('release grants nothing by default: only the publishing job writes, and onl
     cli: { contents: 'read', actions: 'read' },
     android: { contents: 'read' },
     ios: { contents: 'read' },
+    light: { contents: 'read' },
     release: { contents: 'write', 'id-token': 'write' },
     web: { contents: 'read' },
     miniapps: { contents: 'read' },
@@ -869,6 +870,50 @@ test('third-party actions run from one full commit SHA per action, noted with th
   assert.ok(actions.cooldown['default-days'] >= 3, 'A just-published release is not adopted at once.');
   assert.deepEqual(actions.ignore, [{ 'dependency-name': '*', 'update-types': ['version-update:semver-major'] }],
     'Majors are migrations reviewed on their own; these contract tests name the first-party majors.');
+});
+
+test('only betas ship Monky Light, and it never holds the release back or replaces Monky', () => {
+  const job = release.jobs.light;
+  const bash = process.platform === 'win32'
+    ? path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe') : 'bash';
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'monky-release-light-'));
+  const run = (script, env) => {
+    fs.writeFileSync(path.join(cwd, 'output'), '');
+    const result = spawnSync(bash, ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script],
+      { cwd, encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: 'output', ...env } });
+    assert.equal(result.status, 0, result.stderr);
+    return [fs.readFileSync(path.join(cwd, 'output'), 'utf8').trim(), result.stdout.startsWith('::warning')];
+  };
+  try {
+    const gate = step(job, 'Check whether this release ships the Light').run;
+    assert.deepEqual(run(gate, { CHANNEL: 'beta' }), ['available=false', false], 'A ref without the installer');
+    fs.mkdirSync(path.join(cwd, 'apps', 'light', 'resources'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, 'apps', 'light', 'resources', 'installer.nsi'), '');
+    assert.deepEqual(run(gate, { CHANNEL: 'beta' }), ['available=true', false]);
+    assert.deepEqual(run(gate, { CHANNEL: 'stable' }), ['available=false', false]);
+
+    const check = step(release.jobs.release, 'Check for the Monky Light installer').run;
+    const version = '43.23.0-beta';
+    assert.deepEqual(run(check, { RELEASE_VERSION: version, EXPECTED: 'false' }), ['', false]);
+    assert.deepEqual(run(check, { RELEASE_VERSION: version, EXPECTED: 'true' }), ['', true], 'A missing Light is announced');
+    fs.mkdirSync(path.join(cwd, 'artifacts'));
+    fs.writeFileSync(path.join(cwd, 'artifacts', `Monky-Light-${version}-win-x64-setup.exe`), '');
+    assert.deepEqual(run(check, { RELEASE_VERSION: version, EXPECTED: 'true' }), ['published=true', false]);
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+  const build = step(job, 'Build, package and exercise the Light');
+  const upload = step(job, 'Upload the Light installer');
+  assert.ok(build['continue-on-error'] && upload['continue-on-error']);
+  assert.ok(build['timeout-minutes'] < job['timeout-minutes'], 'A hang ends the optional step, not the job.');
+  assert.match(build.run, /installer\.test\.cjs\s*$/u, 'What people download is exercised last.');
+  assert.equal(upload.if, "steps.light.outcome == 'success'");
+  assert.ok(release.jobs.release.needs.includes('light'));
+
+  const source = fs.readFileSync(path.join(root, 'docs-site', 'download.data.ts'), 'utf8');
+  const [, pattern] = /winSetup: findAsset\(assets, \/(.+)\/i\)/u.exec(source);
+  const names = ['Monky-Light-43.23.0-beta-win-x64-setup.exe', 'Monky-43.23.0-beta-win-x64-setup.exe'];
+  assert.deepEqual(names.filter(name => new RegExp(pattern, 'i').test(name)), [names[1]], 'The site offers Monky, not the Light.');
 });
 
 test('the published Cosign check accepts only the release workflow that runs on main', () => {
@@ -1171,6 +1216,26 @@ test('the mediasoup worker cache pins the locked package, host and compiler, and
   fs.mkdirSync(path.dirname(fake), { recursive: true });
   fs.copyFileSync(process.execPath, fake);
   await assert.rejects(verifyWorker({ base }), /does not run on this host/u, 'A binary that is not the worker is rejected.');
+});
+
+test('CI offers the Light only after its tests passed, and the release never publishes that test package', () => {
+  const job = ci.jobs['light-native'];
+  const collect = step(job, 'Package the tested Light for manual QA');
+  const upload = step(job, 'Upload the tested Light');
+  assert.equal(collect.run, 'node scripts/package-light.js --arch ${{ matrix.arch }}');
+  assert.equal(upload.uses, 'actions/upload-artifact@v4');
+  assert.deepEqual(upload.with, { name: 'monky-light-${{ matrix.target }}-${{ github.run_attempt }}',
+    path: 'apps/light/build/package', 'if-no-files-found': 'error', 'retention-days': 7 });
+  const order = ['Exercise native components without media devices',
+    'Exercise native and Chromium voice through a real isolated server',
+    'Package the tested Light for manual QA', 'Install, update and remove the packaged Light (Windows)',
+    'Upload the tested Light'].map(name => job.steps.indexOf(step(job, name)));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  for (const candidate of [collect, upload]) assert.equal(candidate.if, undefined, 'A failed test must stop the package.');
+  // CI's package has no version: the release builds its own and uploads only the installer.
+  assert.doesNotMatch(JSON.stringify(release), /monky-light-/u);
+  assert.equal(step(release.jobs.light, 'Upload the Light installer').with.path,
+    'apps/light/build/package/Monky-Light-*-win-x64-setup.exe');
 });
 
 test('main keeps the Light caches that pull requests can only read, under the exact keys CI uses', () => {

@@ -12,6 +12,11 @@ namespace monky::light::media {
 // WebRTC can request StartRecording again when a transceiver changes. Gate the
 // native ADM itself, not just track.enabled, so mute cannot reopen the device.
 // All calls, including SetPolicy, are serialized on the WebRTC worker.
+//
+// WebRTC initializes the device when the first connection opens, always with
+// the system default, and terminates it when the last one closes. Here the
+// device belongs to the call: Open and Close bound its life and SelectDevices
+// chooses it, so that people leaving and returning cannot change either.
 class PolicyAudioDevice : public webrtc::AudioDeviceModule {
 public:
   explicit PolicyAudioDevice(
@@ -20,6 +25,9 @@ public:
     if (!native_)
       throw std::runtime_error("Audio device factory returned null");
   }
+
+  int Open() { return native_->Init(); }
+  int Close() { return native_->Terminate(); }
 
   int SetPolicy(bool capture, bool playout) {
     capture_allowed_ = capture;
@@ -45,8 +53,7 @@ public:
     return 0;
   }
 
-  // Applies the preference after WebRTC's own default-device initialization.
-  // An unavailable or failing requested device falls back to the system
+  // Requires an open device. An unavailable or failing requested device falls back to the system
   // default. Running directions restart only when the device really changes.
   int SelectDevices(const AudioDevicePreference &preference) {
     if (SelectDevice(AudioDirection::input, preference.input) != 0)
@@ -99,13 +106,18 @@ public:
     return native_->StopPlayout();
   }
 
+  int32_t Init() override { return native_->Initialized() ? 0 : -1; }
+  int32_t Terminate() override { return 0; }
+  int32_t SetPlayoutDevice(uint16_t) override { return 0; }
+  int32_t SetPlayoutDevice(WindowsDeviceType) override { return 0; }
+  int32_t SetRecordingDevice(uint16_t) override { return 0; }
+  int32_t SetRecordingDevice(WindowsDeviceType) override { return 0; }
+
 #define MONKY_ADM_FORWARD(result, name, parameters, arguments)                 \
   result name parameters override { return native_->name arguments; }
 #define MONKY_ADM_CONST(result, name, parameters, arguments)                   \
   result name parameters const override { return native_->name arguments; }
   MONKY_ADM_CONST(int32_t, ActiveAudioLayer, (AudioLayer * layer), (layer))
-  MONKY_ADM_FORWARD(int32_t, Init, (), ())
-  MONKY_ADM_FORWARD(int32_t, Terminate, (), ())
   MONKY_ADM_CONST(bool, Initialized, (), ())
   MONKY_ADM_FORWARD(int16_t, PlayoutDevices, (), ())
   MONKY_ADM_FORWARD(int16_t, RecordingDevices, (), ())
@@ -115,11 +127,6 @@ public:
   MONKY_ADM_FORWARD(int32_t, RecordingDeviceName,
                     (uint16_t index, char *name, char *guid),
                     (index, name, guid))
-  MONKY_ADM_FORWARD(int32_t, SetPlayoutDevice, (uint16_t index), (index))
-  MONKY_ADM_FORWARD(int32_t, SetPlayoutDevice, (WindowsDeviceType type), (type))
-  MONKY_ADM_FORWARD(int32_t, SetRecordingDevice, (uint16_t index), (index))
-  MONKY_ADM_FORWARD(int32_t, SetRecordingDevice, (WindowsDeviceType type),
-                    (type))
   MONKY_ADM_FORWARD(int32_t, PlayoutIsAvailable, (bool *available), (available))
   MONKY_ADM_FORWARD(int32_t, RecordingIsAvailable, (bool *available),
                     (available))

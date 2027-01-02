@@ -1,14 +1,18 @@
 #include "platform/utf8.hpp"  // Defines NOMINMAX and WIN32_LEAN_AND_MEAN before <windows.h>.
 #include "ui/tray.hpp"
+#include "ui/main_window_windows.hpp"
+#include "ui/settings_window_windows.hpp"
+#include "ui/status_icon_windows.hpp"
 #include "ui/tray_controller.hpp"
+#include "ui/update_watch_windows.hpp"
 
 #include <shellapi.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -21,6 +25,10 @@ constexpr UINT kIconIdentifier = 1;
 constexpr UINT kIconMessage = WM_APP + 1;
 constexpr UINT kRefreshMessage = WM_APP + 2;
 constexpr UINT kStoppedMessage = WM_APP + 3;
+constexpr UINT kChatMessage = WM_APP + 4;
+
+constexpr UINT_PTR kUpdateTimer = 1;
+constexpr UINT kUpdateTimerMs = 60 * 60 * 1000;
 
 // Menu identifiers. The rows occupy reserved ranges so an activation carries the
 // selected index without a second lookup table.
@@ -32,6 +40,10 @@ constexpr UINT kReconnect = 5;
 constexpr UINT kPushToTalk = 6;
 constexpr UINT kSwitchServer = 7;
 constexpr UINT kStartup = 8;
+constexpr UINT kChat = 9;
+constexpr UINT kSettings = 10;
+constexpr UINT kOpen = 11;
+constexpr UINT kUpdate = 12;
 constexpr UINT kRange = 0x0400;
 constexpr UINT kChannels = 0x1000;
 constexpr UINT kInputs = kChannels + kRange;
@@ -39,92 +51,6 @@ constexpr UINT kOutputs = kInputs + kRange;
 // Each person owns one row per volume preset.
 constexpr UINT kPeople = kOutputs + kRange;
 constexpr UINT kPresets = static_cast<UINT>(kVolumePresets.size());
-
-// The product palette, matching the accent, success and danger tokens of the
-// full client so both editions report the same states with the same colours.
-constexpr std::uint32_t kIdle = 0x5865F2;
-constexpr std::uint32_t kInCall = 0x23A55A;
-// Lighter than the call colour, so speaking reads as the same state, active.
-constexpr std::uint32_t kSpeaking = 0x57F287;
-constexpr std::uint32_t kSilenced = 0xF23F43;
-constexpr std::uint32_t kOffline = 0x8A8A8A;
-
-// The Light has no application identity of its own yet, and borrowing the full
-// Monky icon would misreport which edition is running, so the status dot is
-// drawn here. Plain GDI has no antialiasing, hence the manual supersampling.
-HICON drawIcon(std::uint32_t colour, bool slashed) {
-  const auto size = std::max(16, GetSystemMetrics(SM_CXSMICON));
-  BITMAPV5HEADER header{};
-  header.bV5Size = sizeof(header);
-  header.bV5Width = size;
-  header.bV5Height = -size;  // Top-down, so the row index is the y coordinate.
-  header.bV5Planes = 1;
-  header.bV5BitCount = 32;
-  header.bV5Compression = BI_BITFIELDS;
-  header.bV5RedMask = 0x00FF0000;
-  header.bV5GreenMask = 0x0000FF00;
-  header.bV5BlueMask = 0x000000FF;
-  header.bV5AlphaMask = 0xFF000000;
-  void* bits = nullptr;
-  const auto screen = GetDC(nullptr);
-  const auto bitmap = CreateDIBSection(screen, reinterpret_cast<const BITMAPINFO*>(&header),
-                                       DIB_RGB_COLORS, &bits, nullptr, 0);
-  if (screen) ReleaseDC(nullptr, screen);
-  if (!bitmap || !bits) {
-    if (bitmap) DeleteObject(bitmap);
-    return nullptr;
-  }
-  auto* pixels = static_cast<std::uint32_t*>(bits);
-  const auto extent = static_cast<double>(size);
-  const auto centre = extent / 2.0;
-  const auto radius = extent * 0.44;
-  const auto thickness = extent * 0.08;
-  constexpr int kSamples = 4;
-  constexpr auto kTotal = static_cast<double>(kSamples * kSamples);
-  for (int y = 0; y < size; ++y) {
-    for (int x = 0; x < size; ++x) {
-      int inside = 0;
-      int slash = 0;
-      for (int row = 0; row < kSamples; ++row) {
-        for (int column = 0; column < kSamples; ++column) {
-          const auto dx = x + (column + 0.5) / kSamples - centre;
-          const auto dy = y + (row + 0.5) / kSamples - centre;
-          if (dx * dx + dy * dy > radius * radius) continue;
-          ++inside;
-          // The bar is the diagonal through the centre, clipped to the dot.
-          if (std::abs(dx - dy) / std::sqrt(2.0) <= thickness) ++slash;
-        }
-      }
-      const auto coverage = inside / kTotal;
-      const auto bar = slashed ? slash / kTotal : 0.0;
-      // Premultiplied alpha: a 32-bit icon is composited, not masked.
-      const auto channel = [&](unsigned shift) {
-        const auto base = static_cast<double>((colour >> shift) & 0xFFu);
-        const auto lightened = base + (255.0 - base) * (coverage > 0.0 ? bar / coverage : 0.0);
-        return static_cast<std::uint32_t>(std::clamp(lightened, 0.0, 255.0) * coverage + 0.5) & 0xFFu;
-      };
-      const auto alpha = static_cast<std::uint32_t>(coverage * 255.0 + 0.5) & 0xFFu;
-      pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(size) +
-             static_cast<std::size_t>(x)] =
-          (alpha << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0);
-    }
-  }
-  // Windows ignores the mask of a 32-bit icon but still requires one.
-  const auto stride = (static_cast<std::size_t>(size) + 15) / 16 * 2;
-  const std::vector<std::uint8_t> empty(stride * static_cast<std::size_t>(size), 0);
-  const auto mask = CreateBitmap(size, size, 1, 1, empty.data());
-  HICON result = nullptr;
-  if (mask) {
-    ICONINFO info{};
-    info.fIcon = TRUE;
-    info.hbmColor = bitmap;
-    info.hbmMask = mask;
-    result = CreateIconIndirect(&info);
-    DeleteObject(mask);
-  }
-  DeleteObject(bitmap);
-  return result;
-}
 
 void copyInto(WCHAR* destination, std::size_t capacity, const std::string& value) {
   std::wstring wide;
@@ -140,8 +66,11 @@ void copyInto(WCHAR* destination, std::size_t capacity, const std::string& value
 
 class WindowsTray final : public CoreInterface {
  public:
-  WindowsTray(CoreCommands core, Language language, std::optional<Startup> startup)
-      : controller_(std::move(core), language, std::move(startup)), text_(textFor(language)) {
+  WindowsTray(CoreCommands core, Language language, std::optional<Startup> startup, bool openWindow)
+      : controller_(core, language, std::move(startup)),
+        chat_(std::move(core), language),
+        text_(&textFor(language)),
+        openWindow_(openWindow) {
     WNDCLASSEXW description{};
     description.cbSize = sizeof(description);
     description.lpfnWndProc = &WindowsTray::proc;
@@ -179,19 +108,38 @@ class WindowsTray final : public CoreInterface {
 
   void observe(const Json& event) override {
     if (controller_.observe(event)) PostMessageW(target_, kRefreshMessage, 0, 0);
+    // The chat model always follows the channel list; messages only while open.
+    const auto change = chat_.observe(event);
+    if (change != ChatChange::none || (event.is_object() && event.value("event", "") == "command-error")) {
+      PostMessageW(target_, kChatMessage, static_cast<WPARAM>(change), 0);
+    }
   }
 
   void stopped() override { PostMessageW(target_, kStoppedMessage, 0, 0); }
 
   int run() override {
     refresh();
+    SetTimer(window_, kUpdateTimer, kUpdateTimerMs, nullptr);
+    updates_.poll();
+    if (openWindow_) {
+      try {
+        openMain();
+      } catch (const std::exception&) {
+        // The tray alone still offers everything.
+      }
+    }
     for (;;) {
       MSG message{};
       const auto result = GetMessageW(&message, nullptr, 0, 0);
       if (result == 0) return 0;
       if (result == -1) return 1;
-      TranslateMessage(&message);
-      DispatchMessageW(&message);
+      const bool handled = (settingsWindow_ && settingsWindow_->dialogMessage(message)) ||
+                           (mainWindow_ && mainWindow_->dialogMessage(message));
+      if (!handled) {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+      }
+      releaseClosedWindows();
     }
   }
 
@@ -222,10 +170,13 @@ class WindowsTray final : public CoreInterface {
   LRESULT dispatch(HWND window, UINT message, WPARAM first, LPARAM second) {
     if (message == kIconMessage) {
       const auto notification = static_cast<UINT>(LOWORD(second));
-      if (notification == NIN_SELECT || notification == WM_LBUTTONUP ||
-          notification == WM_RBUTTONUP || notification == WM_CONTEXTMENU) {
-        popup();
-      }
+      if (notification == NIN_SELECT || notification == NIN_KEYSELECT || notification == WM_LBUTTONUP ||
+          notification == NIN_BALLOONUSERCLICK) openMain();
+      else if (notification == WM_RBUTTONUP || notification == WM_CONTEXTMENU) popup();
+      return 0;
+    }
+    if (message == WM_TIMER && first == kUpdateTimer) {
+      updates_.poll();
       return 0;
     }
     if (message == kRefreshMessage) {
@@ -233,7 +184,13 @@ class WindowsTray final : public CoreInterface {
       return 0;
     }
     if (message == kStoppedMessage) {
+      settingsWindow_.reset();
+      mainWindow_.reset();
       DestroyWindow(window);
+      return 0;
+    }
+    if (message == kChatMessage) {
+      if (mainWindow_ && !mainWindow_->closed()) mainWindow_->updateChat(static_cast<ChatChange>(first));
       return 0;
     }
     if (taskbarRestarted_ && message == taskbarRestarted_) {
@@ -269,7 +226,7 @@ class WindowsTray final : public CoreInterface {
     if (!icon_) icon_ = drawIcon(kIdle, false);
     if (!icon_) return false;
     data.hIcon = icon_;
-    copyInto(data.szTip, std::size(data.szTip), text_.application);
+    copyInto(data.szTip, std::size(data.szTip), text_->application);
     if (!Shell_NotifyIconW(NIM_ADD, &data)) return false;
     data.uVersion = NOTIFYICON_VERSION_4;
     Shell_NotifyIconW(NIM_SETVERSION, &data);
@@ -285,8 +242,11 @@ class WindowsTray final : public CoreInterface {
   }
 
   void refresh() {
-    if (!added_) return;
     const auto view = controller_.presentation();
+    text_ = view.text;
+    if (settingsWindow_ && !settingsWindow_->closed()) settingsWindow_->update(view);
+    if (mainWindow_ && !mainWindow_->closed()) mainWindow_->update(view);
+    if (!added_) return;
     const auto colour = !view.connected ? kOffline
                         : view.silenced ? kSilenced
                         : view.speaking ? kSpeaking
@@ -309,11 +269,13 @@ class WindowsTray final : public CoreInterface {
     data.hIcon = icon_;
     copyInto(data.szTip, std::size(data.szTip), view.tooltip);
     const auto alert = controller_.takeAlert();
-    if (alert) {
+    // One balloon at a time; a failure goes first and the version waits for the next redraw.
+    const auto notice = alert ? std::nullopt : controller_.takeUpdateNotice();
+    if (alert || notice) {
       data.uFlags |= NIF_INFO;
-      data.dwInfoFlags = NIIF_WARNING;
-      copyInto(data.szInfoTitle, std::size(data.szInfoTitle), text_.application);
-      copyInto(data.szInfo, std::size(data.szInfo), *alert);
+      data.dwInfoFlags = static_cast<DWORD>(alert ? NIIF_WARNING : NIIF_INFO | NIIF_RESPECT_QUIET_TIME);
+      copyInto(data.szInfoTitle, std::size(data.szInfoTitle), text_->application);
+      copyInto(data.szInfo, std::size(data.szInfo), alert ? *alert : *notice);
     }
     Shell_NotifyIconW(NIM_MODIFY, &data);
   }
@@ -379,13 +341,6 @@ class WindowsTray final : public CoreInterface {
     InsertMenuItemW(menu, static_cast<UINT>(GetMenuItemCount(menu)), TRUE, &item);
   }
 
-  std::string personLabel(const Person& person) const {
-    auto result = person.name;
-    if (person.volume != 100) result += " · " + std::to_string(person.volume) + "%";
-    if (person.speaking) result += " (" + std::string(text_.speaking) + ")";
-    return result;
-  }
-
   void separator(HMENU menu) const {
     MENUITEMINFOW item{};
     item.cbSize = sizeof(item);
@@ -399,10 +354,12 @@ class WindowsTray final : public CoreInterface {
     const auto menu = CreatePopupMenu();
     if (!menu) return;
     appendLabel(menu, view.status);
+    append(menu, kOpen, text_->openWindow, false, true, false);
+    if (!view.updateLabel.empty()) append(menu, kUpdate, view.updateLabel, false, true, false);
     separator(menu);
-    if (view.channels.empty()) appendLabel(menu, text_.noChannels);
-    else appendRows(menu, text_.channels, view.channels, kChannels, view.canJoin);
-    append(menu, kLeave, text_.leaveChannel, false, view.canLeave, false);
+    if (view.channels.empty()) appendLabel(menu, text_->noChannels);
+    else appendRows(menu, text_->channels, view.channels, kChannels, view.canJoin);
+    append(menu, kLeave, text_->leaveChannel, false, view.canLeave, false);
     separator(menu);
     append(menu, kMute, view.muteLabel, view.muteChecked, view.muteEnabled, false);
     append(menu, kDeafen, view.deafenLabel, view.deafenChecked, view.deafenEnabled, false);
@@ -420,23 +377,25 @@ class WindowsTray final : public CoreInterface {
                    std::to_string(kVolumePresets[preset]) + "%", entry.volume == kVolumePresets[preset], true,
                    true);
           }
-          attach(people, personLabel(entry), volumes, true);
+          attach(people, personLabel(entry, *text_), volumes, true);
         }
-        attach(menu, text_.inThisCall, people, true);
+        attach(menu, text_->inThisCall, people, true);
       }
     }
     separator(menu);
     const auto devices = CreatePopupMenu();
     if (devices) {
-      appendRows(devices, text_.input, view.inputs, kInputs, true);
-      appendRows(devices, text_.output, view.outputs, kOutputs, true);
-      attach(menu, text_.audioDevices, devices, true);
+      appendRows(devices, text_->input, view.inputs, kInputs, true);
+      appendRows(devices, text_->output, view.outputs, kOutputs, true);
+      attach(menu, text_->audioDevices, devices, true);
     }
     separator(menu);
-    append(menu, kReconnect, text_.reconnectNow, false, true, false);
-    if (view.canSwitchServer) append(menu, kSwitchServer, text_.switchServer, false, true, false);
-    if (view.startupAvailable) append(menu, kStartup, text_.startWithSystem, view.startupChecked, true, false);
-    append(menu, kQuit, text_.quit, false, true, false);
+    append(menu, kReconnect, text_->reconnectNow, false, true, false);
+    if (view.canSwitchServer) append(menu, kSwitchServer, text_->switchServer, false, true, false);
+    if (view.startupAvailable) append(menu, kStartup, text_->startWithSystem, view.startupChecked, true, false);
+    append(menu, kChat, text_->textChat, false, view.connected, false);
+    append(menu, kSettings, text_->settings, false, true, false);
+    append(menu, kQuit, text_->quit, false, true, false);
     POINT cursor{};
     GetCursorPos(&cursor);
     // The menu only dismisses on an outside click while our window is active.
@@ -460,6 +419,10 @@ class WindowsTray final : public CoreInterface {
     else if (identifier == kReconnect) controller_.reconnect();
     else if (identifier == kPushToTalk) controller_.setPushToTalk(!view.pushToTalkChecked);
     else if (identifier == kSwitchServer) controller_.switchServer();
+    else if (identifier == kOpen) openMain();
+    else if (identifier == kUpdate) download(view.updateVersion);
+    else if (identifier == kChat) openChat();
+    else if (identifier == kSettings) openSettings();
     else if (identifier == kStartup) {
       controller_.setStartup(!view.startupChecked);
       refresh();  // A refusal arrives as an alert.
@@ -532,11 +495,52 @@ class WindowsTray final : public CoreInterface {
     return CallNextHookEx(nullptr, code, message, data);
   }
 
+  void openMain() {
+    if (mainWindow_ && !mainWindow_->closed()) {
+      mainWindow_->focus();
+      return;
+    }
+    mainWindow_.reset();
+    mainWindow_ = std::make_unique<WindowsMainWindow>(controller_, chat_, [this] { openSettings(); }, &WindowsTray::download);
+  }
+
+  // The browser downloads it: a program of its own can be replaced only once closed.
+  static void download(const std::string& version) {
+    ShellExecuteW(nullptr, L"open", wideFromUtf8(installerUrl(version)).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  }
+
+  void openChat() {
+    openMain();
+    mainWindow_->focusChat();
+  }
+
+  void openSettings() {
+    if (settingsWindow_ && !settingsWindow_->closed()) {
+      settingsWindow_->focus();
+      return;
+    }
+    settingsWindow_ = std::make_unique<WindowsSettingsWindow>(
+        controller_, [this] { PostMessageW(target_, kRefreshMessage, 0, 0); });
+    controller_.refreshDevices();
+  }
+
+  // Closing only hides the window from inside its own procedure; it is freed
+  // here, once that procedure returned.
+  void releaseClosedWindows() {
+    if (settingsWindow_ && settingsWindow_->closed()) settingsWindow_.reset();
+    if (mainWindow_ && mainWindow_->closed()) mainWindow_.reset();
+  }
+
   // A hook procedure has no context argument; the process has one tray.
   static inline WindowsTray* hooked_ = nullptr;
 
   TrayController controller_;
-  const Strings& text_;
+  ChatController chat_;
+  std::unique_ptr<WindowsSettingsWindow> settingsWindow_;
+  std::unique_ptr<WindowsMainWindow> mainWindow_;
+  // Follows the language setting; see refresh().
+  const Strings* text_;
+  const bool openWindow_;
   HHOOK hook_ = nullptr;
   PushToTalkKey hotkey_;
   std::optional<std::string> watched_;
@@ -548,12 +552,17 @@ class WindowsTray final : public CoreInterface {
   bool slashed_ = false;
   UINT taskbarRestarted_ = 0;
   bool added_ = false;
+  // Last, so it is gone before anything its thread reaches.
+  UpdateWatch updates_{MONKY_LIGHT_VERSION, [this](const std::string& version) {
+    if (controller_.offerUpdate(version)) PostMessageW(target_, kRefreshMessage, 0, 0);
+  }};
 };
 
 }  // namespace
 
-std::unique_ptr<CoreInterface> createTray(CoreCommands core, Language language, std::optional<Startup> startup) {
-  return std::make_unique<WindowsTray>(std::move(core), language, std::move(startup));
+std::unique_ptr<CoreInterface> createTray(CoreCommands core, Language language, std::optional<Startup> startup,
+                                          bool openWindow) {
+  return std::make_unique<WindowsTray>(std::move(core), language, std::move(startup), openWindow);
 }
 
 Language systemLanguage() {
